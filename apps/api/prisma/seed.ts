@@ -1,5 +1,5 @@
 /**
- * Seed idempotente: un tenant y un administrador para poder entrar.
+ * Seed idempotente: un tenant, admin, tutor demo y docente.
  *
  * La contraseña sale de SEED_ADMIN_PASSWORD. Si no la defines usa una de
  * ejemplo y lo grita — no queremos un `admin/admin` silencioso en producción.
@@ -11,6 +11,8 @@ const prisma = new PrismaClient();
 
 const SLUG = 'acceso-escuelas';
 const EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@acceso-escuelas.mx';
+const EMAIL_TUTOR = 'tutor@acceso-escuelas.mx';
+const EMAIL_DOCENTE = 'docente@acceso-escuelas.mx';
 const PASSWORD_EJEMPLO = 'CambiaEstaPassword.2026';
 
 async function main() {
@@ -28,6 +30,7 @@ async function main() {
         '  o cámbiala antes de que esto toque una puerta real.\n',
     );
   }
+  const passwordHash = await bcrypt.hash(password, 10);
 
   const usuario = await prisma.usuario.upsert({
     where: { email: EMAIL },
@@ -35,7 +38,7 @@ async function main() {
     create: {
       email: EMAIL,
       nombre: 'Administrador',
-      passwordHash: await bcrypt.hash(password, 10),
+      passwordHash,
       rol: 'ADMIN',
       tenantId: tenant.id,
     },
@@ -84,12 +87,113 @@ async function main() {
     },
   });
 
+  // --- Familia demo (portal tutor) ---
+  const familia = await prisma.familia.upsert({
+    where: { id: 'seed-familia-demo' },
+    update: { nombre: 'Familia Demo' },
+    create: {
+      id: 'seed-familia-demo',
+      tenantId: tenant.id,
+      nombre: 'Familia Demo',
+    },
+  });
+
+  const tutor = await prisma.tutor.upsert({
+    where: { tenantId_email: { tenantId: tenant.id, email: EMAIL_TUTOR } },
+    update: { nombre: 'Tutor Demo', familiaId: familia.id },
+    create: {
+      tenantId: tenant.id,
+      familiaId: familia.id,
+      nombre: 'Tutor Demo',
+      email: EMAIL_TUTOR,
+      telefono: '5550000000',
+    },
+  });
+
+  const personaAlumno = await prisma.persona.upsert({
+    where: { tenantId_hctPersonId: { tenantId: tenant.id, hctPersonId: 'seed-alumno-primaria' } },
+    update: { nombre: 'Alumno Demo Primaria' },
+    create: {
+      tenantId: tenant.id,
+      hctPersonId: 'seed-alumno-primaria',
+      nombre: 'Alumno Demo Primaria',
+      tipo: 'ALUMNO',
+    },
+  });
+
+  let alumno = await prisma.alumno.findUnique({ where: { personaId: personaAlumno.id } });
+  if (!alumno) {
+    alumno = await prisma.alumno.create({
+      data: {
+        tenantId: tenant.id,
+        personaId: personaAlumno.id,
+        familiaId: familia.id,
+        grupoId: grupo.id,
+        nivel: 'PRIMARIA',
+      },
+    });
+  } else {
+    alumno = await prisma.alumno.update({
+      where: { id: alumno.id },
+      data: { familiaId: familia.id, grupoId: grupo.id, nivel: 'PRIMARIA', activo: true },
+    });
+  }
+
+  await prisma.relacionTutorAlumno.upsert({
+    where: { tutorId_alumnoId: { tutorId: tutor.id, alumnoId: alumno.id } },
+    update: { parentesco: 'madre/padre', puedeConsentir: true },
+    create: {
+      tutorId: tutor.id,
+      alumnoId: alumno.id,
+      parentesco: 'madre/padre',
+      puedeConsentir: true,
+    },
+  });
+
+  const usuarioTutor = await prisma.usuario.upsert({
+    where: { email: EMAIL_TUTOR },
+    update: {
+      nombre: 'Tutor Demo',
+      rol: 'TUTOR',
+      tenantId: tenant.id,
+      tutorId: tutor.id,
+      activo: true,
+    },
+    create: {
+      email: EMAIL_TUTOR,
+      nombre: 'Tutor Demo',
+      passwordHash,
+      rol: 'TUTOR',
+      tenantId: tenant.id,
+      tutorId: tutor.id,
+    },
+  });
+
+  const usuarioDocente = await prisma.usuario.upsert({
+    where: { email: EMAIL_DOCENTE },
+    update: { nombre: 'Docente Demo', rol: 'DOCENTE', tenantId: tenant.id, activo: true },
+    create: {
+      email: EMAIL_DOCENTE,
+      nombre: 'Docente Demo',
+      passwordHash,
+      rol: 'DOCENTE',
+      tenantId: tenant.id,
+    },
+  });
+
   console.log(`Ciclo ${ciclo.nombre} · grupo ${grupo.nombre}`);
+  console.log(`Familia demo: ${familia.nombre} · alumno ${personaAlumno.nombre}`);
+  console.log(`Tutor listo: ${usuarioTutor.email} (rol ${usuarioTutor.rol})`);
+  console.log(`Docente listo: ${usuarioDocente.email} (rol ${usuarioDocente.rol})`);
   console.log('');
-  console.log("Probar el login:");
+  console.log('Probar el login:');
   console.log(
     `  curl -X POST http://localhost:3001/api/auth/login -H "Content-Type: application/json" ` +
       `-d '{"email":"${EMAIL}","password":"<la que definiste>"}'`,
+  );
+  console.log(
+    `  curl -X POST http://localhost:3001/api/auth/login -H "Content-Type: application/json" ` +
+      `-d '{"email":"${EMAIL_TUTOR}","password":"${password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>'}"}'`,
   );
 }
 

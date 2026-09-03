@@ -1,14 +1,26 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificacionesService } from './notificaciones.service';
 
 @Injectable()
 export class AsistenciaService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(AsistenciaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificaciones: NotificacionesService,
+  ) {}
 
   async proyectarDesdeEventos(tenantId: string) {
     const eventos = await this.prisma.eventoAcceso.findMany({
       where: { asistencia: null, persona: { tenantId, tipo: 'ALUMNO' } },
-      include: { persona: { include: { alumno: true } } },
+      include: {
+        persona: {
+          include: {
+            alumno: { include: { tutores: { include: { tutor: true } } } },
+          },
+        },
+      },
       orderBy: { ocurrioEn: 'asc' },
       take: 500,
     });
@@ -17,7 +29,7 @@ export class AsistenciaService {
     for (const e of eventos) {
       const alumno = e.persona?.alumno;
       if (!alumno) continue;
-      await this.prisma.asistenciaMarcaje.create({
+      const marcaje = await this.prisma.asistenciaMarcaje.create({
         data: {
           tenantId,
           alumnoId: alumno.id,
@@ -28,6 +40,18 @@ export class AsistenciaService {
         },
       });
       creados++;
+      // Fail-open: un aviso roto no deshace el marcaje ya persistido.
+      try {
+        await this.notificaciones.avisarAcceso({
+          tenantId,
+          nombreAlumno: e.persona?.nombre ?? 'alumno',
+          ocurrioEn: marcaje.ocurrioEn,
+          sentido: marcaje.sentido,
+          relaciones: alumno.tutores,
+        });
+      } catch (err) {
+        this.logger.warn(`Aviso de asistencia omitido: ${String(err)}`);
+      }
     }
     return { creados };
   }

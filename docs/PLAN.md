@@ -50,11 +50,13 @@ Padres / docentes / dirección     Terminal MinMoe + torniquete
 - Rol DOCENTE vs TUTOR (mismo JWT, nav distinta).
 - Calificaciones / boleta (snapshot JSON; **no** afirma SEP).
 
-### F3 — Dinero — EN CURSO
+### F3 — Dinero — HECHO (API + panel; sin CFDI)
 
-- Stripe + Mercado Pago + DEMO si faltan keys.
-- Condonaciones y becas (`CONDONADO` + motivo + actor).
-- CFDI/IEDU: **no** en estas 3 fases (dictamen SAT aparte).
+- `PagosService.checkout`: DEMO / Stripe Checkout Session / MP Preference. Sin `STRIPE_SECRET_KEY` o `MERCADOPAGO_ACCESS_TOKEN` → DEMO (marca `PAGADO`, `idempotencyKey=demo:{cargoId}`). Nunca llama Stripe sin key.
+- Webhooks `@Publico`: `POST /api/webhooks/pagos/stripe` (Stripe-Signature + rawBody) y `…/mercadopago` (HMAC si hay `MERCADOPAGO_WEBHOOK_SECRET`; si no, exige `x-signature` y loguea el gap).
+- Condonar: ADMIN/DIRECTOR, motivo ≥ 8. TUTOR solo checkout de cargos FAMILIA/PENDIENTE de sus hijos.
+- Panel `/cobranza`: resumen + emitir (staff), pagar DEMO, dialog condonar. Nav ya incluye Cobranza para staff y tutor.
+- CFDI/IEDU: **no** (dictamen SAT aparte).
 
 ### F4 — Privacidad de verdad
 

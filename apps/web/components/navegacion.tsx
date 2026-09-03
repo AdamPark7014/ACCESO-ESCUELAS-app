@@ -5,8 +5,33 @@ import Link from 'next/link';
 import { sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 
+type Enlace = { href: string; label: string };
+
+const ENLACES_STAFF: Enlace[] = [
+  { href: '/', label: 'Panel' },
+  { href: '/alumnos', label: 'Alumnos' },
+  { href: '/acceso', label: 'Acceso' },
+  { href: '/asistencia', label: 'Asistencia' },
+  { href: '/aula', label: 'Aula' },
+  { href: '/visitas', label: 'Visitas' },
+  { href: '/boletas', label: 'Boletas' },
+  { href: '/cobranza', label: 'Cobranza' },
+];
+
+const ENLACES_TUTOR: Enlace[] = [
+  { href: '/familia', label: 'Familia' },
+  { href: '/asistencia', label: 'Asistencia' },
+  { href: '/aula', label: 'Aula' },
+  { href: '/boletas', label: 'Boletas' },
+  { href: '/cobranza', label: 'Cobranza' },
+];
+
 export function Navegacion() {
   const usuario = useUsuario();
+  const esTutor = usuario?.rol === 'TUTOR';
+  const enlaces = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
+  const veAdmin =
+    !esTutor && (usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN');
 
   function salir() {
     sesion.cerrar();
@@ -19,23 +44,18 @@ export function Navegacion() {
         <Typography variant="h6" sx={{ flexGrow: 1 }}>
           acceso-escuelas
         </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Button color="inherit" component={Link} href="/">
-            Panel
-          </Button>
-          <Button color="inherit" component={Link} href="/alumnos">
-            Alumnos
-          </Button>
-          <Button color="inherit" component={Link} href="/asistencia">
-            Asistencia
-          </Button>
-          <Button color="inherit" component={Link} href="/aula">
-            Aula
-          </Button>
-          <Button color="inherit" component={Link} href="/visitas">
-            Visitas
-          </Button>
-          {(usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN') && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          {enlaces.map((e) => (
+            <Button key={e.href} color="inherit" component={Link} href={e.href}>
+              {e.label}
+            </Button>
+          ))}
+          {esTutor && (
+            <Button color="inherit" component={Link} href="/familia/avisos">
+              Avisos
+            </Button>
+          )}
+          {veAdmin && (
             <>
               <Button color="inherit" component={Link} href="/usuarios">
                 Usuarios

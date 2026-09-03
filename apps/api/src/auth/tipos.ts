@@ -7,12 +7,18 @@ export interface JwtPayload {
   rol: RolUsuario;
   /** null solo para SUPER_ADMIN */
   tid: string | null;
+  /** Expediente de familia si el rol es TUTOR (se revalida en DB). */
+  tutorId?: string | null;
 }
 
 /** Lo que queda colgado en `request.usuario` tras pasar el guard. */
 export interface UsuarioActual {
   id: string;
   email: string;
+  /** Siempre viene de DB en validarToken / login. */
+  nombre?: string;
   rol: RolUsuario;
   tenantId: string | null;
+  /** Expediente de familia; null/undefined si no hay vínculo. */
+  tutorId?: string | null;
 }

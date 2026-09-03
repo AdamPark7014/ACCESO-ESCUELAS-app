@@ -11,6 +11,7 @@ import {
   Snackbar,
   Alert,
 } from '@mui/material';
+import Link from 'next/link';
 import { EstadoConexion } from '../components/estado-conexion';
 import { api, type Sitio } from '../lib/api';
 import { useUsuario } from '../components/sesion-guard';
@@ -18,13 +19,15 @@ import { useUsuario } from '../components/sesion-guard';
 export default function Panel() {
   const usuario = useUsuario();
   // El servidor manda: esto solo evita ofrecer un botón que daría 403.
-  const puedeAbrir = usuario?.rol !== 'RECEPCION';
+  const puedeAbrir =
+    usuario?.rol !== 'RECEPCION' && usuario?.rol !== 'TUTOR' && usuario?.rol !== 'DOCENTE';
   const [sitios, setSitios] = React.useState<Sitio[]>([]);
   const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(null);
 
   React.useEffect(() => {
+    if (usuario?.rol === 'TUTOR') return;
     api.sitios().then(setSitios).catch(() => setSitios([]));
-  }, []);
+  }, [usuario?.rol]);
 
   async function abrir(puertaId: string, nombre: string) {
     try {
@@ -33,6 +36,21 @@ export default function Panel() {
     } catch (e) {
       setAviso({ txt: (e as Error).message, tipo: 'error' });
     }
+  }
+
+  if (usuario?.rol === 'TUTOR') {
+    return (
+      <Stack spacing={2}>
+        <Typography variant="h4">Portal familia</Typography>
+        <Typography variant="body1">
+          Hola{usuario.nombre ? `, ${usuario.nombre}` : ''}. Usa el menú Familia para ver a tus
+          hijos, consentimientos y avisos.
+        </Typography>
+        <Button variant="contained" component={Link} href="/familia">
+          Ir a mi familia
+        </Button>
+      </Stack>
+    );
   }
 
   return (

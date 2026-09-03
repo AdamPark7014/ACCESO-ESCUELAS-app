@@ -8,7 +8,9 @@ import { AccesoDenegadoFilter } from './auditoria/acceso-denegado.filter';
 import { BitacoraService } from './auditoria/bitacora.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: webhooks Stripe necesitan el cuerpo crudo para Stripe-Signature.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
+
   const logger = new Logger('acceso-escuelas');
 
   app.setGlobalPrefix('api');

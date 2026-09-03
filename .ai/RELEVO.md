@@ -1,17 +1,17 @@
 # RELEVO
 
-- **Último turno:** (sin registrar)
+- **Último turno:** cursor
 - **Fecha:** 2026-09-03
-- **Rama:** HEAD
+- **Rama:** master
 
 ## Hecho en este turno
-- nada todavia
+- Portal familia: `PortalFamiliaController` + `PortalFamiliaService`, auth `/yo` con `tutorId`/`nombre`, seed tutor+docente, UI `/familia` y `/familia/avisos`, nav filtrada por TUTOR, specs de aislamiento.
 
 ## A medias - CUIDADO
-- nada
+- nada de F1-PADRES
 
 ## Siguiente paso
-- nada
+- Correr seed en DB local y smoke login `tutor@acceso-escuelas.mx`. Otros agentes: registrar Notificaciones/Calificaciones en module si faltan.
 
 ## No tocar
-- nada
+- `schema.prisma`, pagos/lms/hct-client (ownership F2/F3/F1-ACCESO)

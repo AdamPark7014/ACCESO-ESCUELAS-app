@@ -82,6 +82,10 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
                   required
                   fullWidth
                 />
+                <Typography variant="caption" color="text.secondary">
+                  Demo tutor: tutor@acceso-escuelas.mx (misma contraseña del seed /
+                  CambiaEstaPassword.2026).
+                </Typography>
                 <Button type="submit" variant="contained" disabled={enviando}>
                   {enviando ? 'Entrando…' : 'Entrar'}
                 </Button>

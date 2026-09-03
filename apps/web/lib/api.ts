@@ -46,6 +46,7 @@ export interface UsuarioSesion {
   nombre?: string;
   rol: Rol;
   tenantId: string | null;
+  tutorId?: string | null;
 }
 
 export interface Conexion {
@@ -140,5 +141,116 @@ export const api = {
       pedir(`/tenants/${tenantId}/asistencia/proyectar`, { method: 'POST' }),
     cursos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cursos`),
     cobranza: (tenantId: string) => pedir<any>(`/tenants/${tenantId}/cobranza/resumen`),
+    // F3-PAGOS
+    cargos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cobranza/cargos`),
+    emitirCargos: (tenantId: string, cicloId: string) =>
+      pedir(`/tenants/${tenantId}/cobranza/ciclos/${cicloId}/emitir`, { method: 'POST' }),
+    checkout: (
+      tenantId: string,
+      cargoId: string,
+      proveedor: 'DEMO' | 'STRIPE' | 'MERCADOPAGO' = 'DEMO',
+    ) =>
+      pedir(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
+        method: 'POST',
+        body: JSON.stringify({ proveedor }),
+      }),
+    condonar: (tenantId: string, cargoId: string, motivo: string) =>
+      pedir(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/condonar`, {
+        method: 'POST',
+        body: JSON.stringify({ motivo }),
+      }),
+    // F2-BOLETAS
+    calificaciones: (tenantId: string, alumnoId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/alumnos/${alumnoId}/calificaciones`),
+    upsertCalificacion: (
+      tenantId: string,
+      datos: {
+        alumnoId: string;
+        cursoId: string;
+        periodo: string;
+        valor: number;
+        comentario?: string;
+      },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/calificaciones`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    boletas: (tenantId: string, alumnoId?: string) =>
+      pedir<any[]>(
+        `/tenants/${tenantId}/boletas${alumnoId ? `?alumnoId=${alumnoId}` : ''}`,
+      ),
+    publicarBoletas: (tenantId: string, cicloId: string, periodo: string) =>
+      pedir<any>(`/tenants/${tenantId}/ciclos/${cicloId}/boletas/publicar`, {
+        method: 'POST',
+        body: JSON.stringify({ periodo }),
+      }),
+    // F1-ACCESO
+    consentimientoFacial: (tenantId: string, alumnoId: string) =>
+      pedir<{ permitido: boolean; motivo?: string }>(
+        `/tenants/${tenantId}/alumnos/${alumnoId}/consentimiento-facial`,
+      ),
+    enrolarRostro: (
+      tenantId: string,
+      alumnoId: string,
+      body: {
+        personInfo: Record<string, unknown>;
+        photoUrl?: string;
+        photoData?: string;
+        accessLevelList?: unknown[];
+      },
+    ) =>
+      pedir(`/tenants/${tenantId}/alumnos/${alumnoId}/enrolar-rostro`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    qrAlumno: (tenantId: string, alumnoId: string) =>
+      pedir<{ code?: string; personId: string; noPersistir: boolean }>(
+        `/tenants/${tenantId}/alumnos/${alumnoId}/qr`,
+      ),
+    nivelesAcceso: (tenantId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/niveles-acceso`),
+    espejarNiveles: (tenantId: string) =>
+      pedir(`/tenants/${tenantId}/niveles-acceso/espejar`, { method: 'POST' }),
+    asignarNivel: (tenantId: string, alumnoId: string, hctAccessLevelId: string) =>
+      pedir(`/tenants/${tenantId}/alumnos/${alumnoId}/niveles-acceso`, {
+        method: 'POST',
+        body: JSON.stringify({ hctAccessLevelId }),
+      }),
+    quitarNivel: (tenantId: string, alumnoId: string, hctAccessLevelId: string) =>
+      pedir(`/tenants/${tenantId}/alumnos/${alumnoId}/niveles-acceso/quitar`, {
+        method: 'POST',
+        body: JSON.stringify({ hctAccessLevelId }),
+      }),
+  },
+  sincronizarSitios: (tenantId: string) =>
+    pedir(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
+  familia: {
+    hijos: (tenantId: string, tutorId?: string) =>
+      pedir<any[]>(
+        `/tenants/${tenantId}/familia/hijos${tutorId ? `?tutorId=${encodeURIComponent(tutorId)}` : ''}`,
+      ),
+    consentimientos: (tenantId: string, alumnoId?: string) =>
+      pedir<any[]>(
+        `/tenants/${tenantId}/familia/consentimientos${
+          alumnoId ? `?alumnoId=${encodeURIComponent(alumnoId)}` : ''
+        }`,
+      ),
+    otorgarConsentimiento: (
+      tenantId: string,
+      datos: {
+        alumnoId: string;
+        proposito: string;
+        medio?: 'FIRMA_ELECTRONICA' | 'FIRMA_AUTOGRAFA' | 'PORTAL_TUTOR';
+      },
+    ) =>
+      pedir(`/tenants/${tenantId}/familia/consentimientos`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    notificaciones: (tenantId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/familia/notificaciones`),
+    marcarLeida: (tenantId: string, id: string) =>
+      pedir(`/tenants/${tenantId}/familia/notificaciones/${id}/leer`, { method: 'PATCH' }),
   },
 };

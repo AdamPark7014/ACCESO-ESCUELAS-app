@@ -83,19 +83,40 @@ export function crearApi(c: HctClient) {
     borrarPersona: (personId: string) =>
       c.post('/api/hccgw/person/v1/persons/delete', { personId }),
 
+    /** README §5.8.17 — `clientLocalTime` es requerido; respuesta usa `qrCodeData`. */
     qrDePersona: (personId: string) =>
-      c.post<{ code: string }>('/api/hccgw/person/v1/persons/qrcode', { personId }),
+      c.post<{ code?: string; qrCodeData?: string }>('/api/hccgw/person/v1/persons/qrcode', {
+        personId,
+        clientLocalTime: new Date().toISOString(),
+      }),
 
     /* ------------------------------------------------------ niveles de acceso */
 
+    /** README §5.7.4 — body `accessLevelSearchRequest` (pageIndex/pageSize). */
     nivelesDeAcceso: (pageNum = 1, pageSize = 100) =>
-      c.post<Paginado<unknown>>('/api/hccgw/acspm/v1/accesslevel/list', { pageNum, pageSize }),
+      c.post<{
+        total?: number;
+        accessLevelList?: Array<{ accessLevelId: string; name?: string; doorCount?: number }>;
+        accessLevelResponse?: {
+          accessLevelList?: Array<{ accessLevelId: string; name?: string; doorCount?: number }>;
+        };
+      }>('/api/hccgw/acspm/v1/accesslevel/list', {
+        accessLevelSearchRequest: {
+          pageIndex: pageNum,
+          pageSize,
+          searchCriteria: { accessLevelName: '', associateResInfoList: [] },
+        },
+      }),
 
     asignarNivelAPersona: (payload: unknown) =>
       c.post('/api/hccgw/acspm/v1/accesslevel/person/add', payload),
 
     quitarNivelAPersona: (payload: unknown) =>
       c.post('/api/hccgw/acspm/v1/accesslevel/person/delete', payload),
+
+    /** README §5.7.8 — sincroniza la lista completa de niveles de la persona. */
+    modificarNivelDePersona: (payload: unknown) =>
+      c.post('/api/hccgw/acspm/v1/accesslevel/person/modify', payload),
 
     /* ------------------------------------------------------------ visitantes */
 

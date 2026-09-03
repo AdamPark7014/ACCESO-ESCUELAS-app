@@ -1,0 +1,179 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { PagosService } from './pagos.service';
+
+function prismaMock() {
+  return {
+    usuario: { findUnique: jest.fn() },
+    relacionTutorAlumno: { findUnique: jest.fn(), findMany: jest.fn() },
+    cargoPlataforma: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
+    pagoIntento: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  };
+}
+
+function configMock(env: Record<string, string> = {}) {
+  return {
+    get: jest.fn((k: string, def?: string) => env[k] ?? def ?? ''),
+  };
+}
+
+const cargoBase = {
+  id: 'cargo-1',
+  tenantId: 't1',
+  alumnoId: 'al-1',
+  estado: 'PENDIENTE',
+  quienPaga: 'FAMILIA',
+  montoCentavos: 30_000,
+  moneda: 'MXN',
+  alumno: { persona: { nombre: 'Ana' } },
+};
+
+describe('PagosService', () => {
+  it('DEMO checkout es idempotente por idempotencyKey demo:cargoId', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    const intento = {
+      id: 'pi-1',
+      cargoId: 'cargo-1',
+      proveedor: 'DEMO',
+      estado: 'PAGADO',
+      idempotencyKey: 'demo:cargo-1',
+    };
+    prisma.pagoIntento.findUnique.mockResolvedValue(intento);
+    prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
+
+    const actor = { id: 'u1', email: 'a@b.c', rol: 'ADMIN' as const, tenantId: 't1' };
+    const a = await svc.checkout('t1', 'cargo-1', 'DEMO', actor);
+    const b = await svc.checkout('t1', 'cargo-1', 'DEMO', actor);
+
+    expect(a.intento.idempotencyKey).toBe('demo:cargo-1');
+    expect(b.intento.idempotencyKey).toBe('demo:cargo-1');
+    expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
+    expect(a.modo).toBe('DEMO');
+  });
+
+  it('DEMO crea intento y marca PAGADO cuando no existe key', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.pagoIntento.findUnique.mockResolvedValue(null);
+    prisma.pagoIntento.create.mockResolvedValue({
+      id: 'pi-new',
+      idempotencyKey: 'demo:cargo-1',
+      estado: 'PAGADO',
+      proveedor: 'DEMO',
+    });
+    prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
+
+    const out = await svc.checkout('t1', 'cargo-1', 'DEMO', {
+      id: 'u1',
+      email: 'a@b.c',
+      rol: 'ADMIN',
+      tenantId: 't1',
+    });
+
+    expect(out.modo).toBe('DEMO');
+    expect(prisma.pagoIntento.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          idempotencyKey: 'demo:cargo-1',
+          proveedor: 'DEMO',
+          estado: 'PAGADO',
+        }),
+      }),
+    );
+  });
+
+  it('STRIPE sin key cae a DEMO y nunca llama fetch a Stripe', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock({ STRIPE_SECRET_KEY: '' }) as never);
+    const fetchSpy = jest.spyOn(global, 'fetch' as never).mockImplementation(() => {
+      throw new Error('no debe llamar Stripe');
+    });
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.pagoIntento.findUnique.mockResolvedValue(null);
+    prisma.pagoIntento.create.mockResolvedValue({
+      id: 'pi',
+      idempotencyKey: 'demo:cargo-1',
+      estado: 'PAGADO',
+    });
+    prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
+
+    const out = await svc.checkout('t1', 'cargo-1', 'STRIPE', {
+      id: 'u1',
+      email: 'a@b.c',
+      rol: 'ADMIN',
+      tenantId: 't1',
+    });
+
+    expect(out.modo).toBe('DEMO');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('condonar exige motivo >= 8 caracteres', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    await expect(
+      svc.condonar('t1', 'cargo-1', 'corto', {
+        id: 'u1',
+        email: 'a@b.c',
+        rol: 'ADMIN',
+        tenantId: 't1',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cargoPlataforma.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('TUTOR no puede condonar', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    await expect(
+      svc.condonar('t1', 'cargo-1', 'beca completa por mérito', {
+        id: 'u-tutor',
+        email: 'tutor@x.mx',
+        rol: 'TUTOR',
+        tenantId: 't1',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.cargoPlataforma.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('condonar con motivo válido marca CONDONADO', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.cargoPlataforma.update.mockResolvedValue({
+      ...cargoBase,
+      estado: 'CONDONADO',
+      motivoCondonacion: 'beca completa',
+    });
+
+    const out = await svc.condonar('t1', 'cargo-1', 'beca completa', {
+      id: 'admin-1',
+      email: 'a@b.c',
+      rol: 'DIRECTOR',
+      tenantId: 't1',
+    });
+
+    expect(out.estado).toBe('CONDONADO');
+    expect(prisma.cargoPlataforma.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          estado: 'CONDONADO',
+          motivoCondonacion: 'beca completa',
+          condonadoPorId: 'admin-1',
+        }),
+      }),
+    );
+  });
+});

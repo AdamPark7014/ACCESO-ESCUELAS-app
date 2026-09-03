@@ -79,10 +79,18 @@ export class AuthService implements OnModuleInit {
       email: usuario.email,
       rol: usuario.rol,
       tid: usuario.tenantId,
+      tutorId: usuario.tutorId,
     };
 
     await this.bitacora.registrar({
-      usuario: { id: usuario.id, email: usuario.email, rol: usuario.rol, tenantId: usuario.tenantId },
+      usuario: {
+        id: usuario.id,
+        email: usuario.email,
+        nombre: usuario.nombre,
+        rol: usuario.rol,
+        tenantId: usuario.tenantId,
+        tutorId: usuario.tutorId,
+      },
       tenantId: usuario.tenantId,
       accion: 'auth.login',
       metodo: 'POST',
@@ -101,6 +109,7 @@ export class AuthService implements OnModuleInit {
         nombre: usuario.nombre,
         rol: usuario.rol,
         tenantId: usuario.tenantId,
+        tutorId: usuario.tutorId,
       },
     };
   }
@@ -125,11 +134,15 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('La cuenta ya no está activa');
     }
 
+    // Identidad y alcance salen de la DB, no del JWT: desactivar o desvincular
+    // tutorId surte efecto en el siguiente request aunque el token aún viva.
     return {
       id: usuario.id,
       email: usuario.email,
+      nombre: usuario.nombre,
       rol: usuario.rol,
       tenantId: usuario.tenantId,
+      tutorId: usuario.tutorId,
     };
   }
 

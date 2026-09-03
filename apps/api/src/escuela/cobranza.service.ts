@@ -35,12 +35,18 @@ export class CobranzaService {
       acc[c.estado] = (acc[c.estado] ?? 0) + 1;
       return acc;
     }, {});
+    const cicloVigente = await this.prisma.cicloEscolar.findFirst({
+      where: { tenantId, vigente: true },
+      orderBy: { inicia: 'desc' },
+    });
     return {
       total: cargos.length,
       porEstado,
       pesosPendientes:
         cargos.filter((c) => c.estado === 'PENDIENTE').reduce((s, c) => s + c.montoCentavos, 0) /
         100,
+      cicloVigente,
     };
   }
 }
+

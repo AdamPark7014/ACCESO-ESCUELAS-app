@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { AlumnosService } from './alumnos.service';
 import { AsistenciaService } from './asistencia.service';
 import { CobranzaService } from './cobranza.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
-import { LmsService } from './lms.service';
+import { NivelesService } from './niveles.service';
 import type { Proposito } from './dominio/consentimiento';
 
 @ApiTags('escuela')
@@ -18,8 +19,8 @@ export class EscuelaController {
     private readonly consentimiento: ConsentimientoService,
     private readonly asistencia: AsistenciaService,
     private readonly cobranza: CobranzaService,
-    private readonly lms: LmsService,
     private readonly enrolamiento: EnrolamientoService,
+    private readonly niveles: NivelesService,
   ) {}
 
   @Get('alumnos')
@@ -109,31 +110,51 @@ export class EscuelaController {
     return this.cobranza.resumen(tenantId);
   }
 
-  @Get('cursos')
-  cursos(@Param('tenantId') tenantId: string) {
-    return this.lms.cursos(tenantId);
+  // LMS / aula → AulaController (incluye TUTOR en lectura y comentarios)
+
+  // F1-ACCESO
+  @Roles('ADMIN', 'DIRECTOR')
+  @Get('niveles-acceso')
+  listarNivelesAcceso(@Param('tenantId') tenantId: string) {
+    return this.niveles.listarLocales(tenantId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
-  @Post('cursos')
-  crearCurso(
+  @Roles('ADMIN', 'DIRECTOR')
+  @Post('niveles-acceso/espejar')
+  espejarNivelesAcceso(@Param('tenantId') tenantId: string) {
+    return this.niveles.espejar(tenantId);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR')
+  @Post('alumnos/:alumnoId/niveles-acceso')
+  asignarNivelAcceso(
     @Param('tenantId') tenantId: string,
-    @Body() body: { grupoId: string; nombre: string; docenteUsuarioId?: string },
+    @Param('alumnoId') alumnoId: string,
+    @Body() body: { hctAccessLevelId: string },
   ) {
-    return this.lms.crearCurso(tenantId, body.grupoId, body.nombre, body.docenteUsuarioId);
+    return this.niveles.asignarAlumno(tenantId, alumnoId, body.hctAccessLevelId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
-  @Post('cursos/:cursoId/tareas')
-  crearTarea(
-    @Param('cursoId') cursoId: string,
-    @Body() body: { titulo: string; descripcion?: string; venceEn?: string },
+  @Roles('ADMIN', 'DIRECTOR')
+  @Post('alumnos/:alumnoId/niveles-acceso/quitar')
+  quitarNivelAcceso(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Body() body: { hctAccessLevelId: string },
   ) {
-    return this.lms.crearTarea(
-      cursoId,
-      body.titulo,
-      body.descripcion ?? '',
-      body.venceEn ? new Date(body.venceEn) : undefined,
-    );
+    return this.niveles.quitarAlumno(tenantId, alumnoId, body.hctAccessLevelId);
   }
+
+  @Auditar('escuela.qr-alumno')
+  @Roles('ADMIN', 'DIRECTOR')
+  @Get('alumnos/:alumnoId/qr')
+  qrAlumno(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+  ) {
+    return this.enrolamiento.qrDeAlumno(tenantId, alumnoId);
+  }
+
+  // F3-PAGOS — checkout / condonar / listar cargos: PagosController
+  // (webhooks públicos: PagosWebhookController)
 }
