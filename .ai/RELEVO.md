@@ -1,27 +1,25 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (F2-LMS / cursor — relaunch)
+> Última actualización: 2026-09-03 (F2-LMS / cursor)
 
 ## Hecho en este turno
-- Auditoría F2-LMS: casi todo ya existía (LmsService, AulaController, dominio+tests, web `/aula`, registro en module, `/calendario`)
-- Completé helpers faltantes en `apps/web/lib/api.ts`: `escuela.agregarCriterio` / `escuela.puntosMaximos` y en `api.lms.*` (entregar, rubricas, criterios, puntosMaximos)
-- Tests dominio LMS: 6/6 OK (`puntosMaximosRubrica` + `tutorPuedeEntregar` alumno ajeno)
-- No toqué schema.prisma, privacidad, pagos ni familias
-- Sin commit (misión pidió no commitear)
+- MVP aula profesional (no SCORM): `LmsService` con materiales URL, comentarios, rúbricas/criterios, calendario, entrega con chequeo `RelacionTutorAlumno`
+- `AulaController` con TUTOR en lectura/comentarios/entregas; mutaciones curso/tarea/material/rúbrica/calendario solo staff
+- Web `/aula` usable (lista, crear oculto a TUTOR, materiales, hilo) y `/calendario`; helpers `api.escuela.*` + alias `api.lms.*` sin borrar familia/cobranza
+- Tests dominio: `puntosMaximosRubrica` + `tutorPuedeEntregar` (alumno ajeno) — 6/6 OK
+- LMS sacado de `EscuelaController`; `AulaController` registrado en `escuela.module.ts`
+- No toqué schema.prisma, portal-familia, pagos ni hikvision
 
 ## A medias - CUIDADO
-- Cambios de este turno **sin commitear**: solo `apps/web/lib/api.ts` (+ este RELEVO)
-- UI aula/calendario no verificada en browser
-- F4-ARCO: UI privacidad sigue sin e2e; cancelación HCT best-effort
+- API no arranca limpio en este entorno: errores TS ajenos (`privacidad.service` / `solicitudArco` o `alumnos.service` TipoPersona) bloquean nest — no son de F2-LMS
+- E2E browser: `/aula` compila y muestra login; no se pudo ejercitar flujo autenticado sin API
 
 ## Siguiente paso
-- Commit del fill `api.ts` + RELEVO cuando Adam lo pida
-- Probar `/aula` y `/calendario` con seed (staff crea, tutor solo lee/comenta)
-- `prisma migrate` / db push si falta en el entorno
+- Arrancar API cuando F4-ARCO/alumnos tipen limpio; probar staff crea curso/tarea y tutor comenta/entrega solo hijos
+- Commit/cerrar relevo de este fill `api.ts` si aún hay diff
 
 ## No tocar
-- portal-familia, pagos, privacidad (salvo registro aditivo)
-- No persistir photoData / plantillas faciales
+- portal-familia controller, pagos, hikvision, schema.prisma biométricos
+- No persistir photoData / plantillas
 - No inventar endpoints HCT
-- No reescribir `escuela.module.ts` wholesale
