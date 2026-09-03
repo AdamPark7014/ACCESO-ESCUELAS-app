@@ -12,7 +12,7 @@ import {
   AVISO_NO_CUMPLIMIENTO_LFPDPPP,
   relojArco,
   soloFecha,
-  sumarDiasNaturales,
+  sumarDiasHabiles,
   DIAS_RESPUESTA_ARCO,
 } from './dominio/arco';
 
@@ -118,12 +118,12 @@ export class PrivacidadService {
       throw new BadRequestException('La solicitud ya fue respondida');
     }
     if (s.prorrogaUsada) {
-      throw new BadRequestException('La prórroga de 10 días ya se usó (una sola vez)');
+      throw new BadRequestException('La prórroga ya se usó (art. 31: una sola vez)');
     }
-    const original = sumarDiasNaturales(s.recibidaEn, DIAS_RESPUESTA_ARCO);
+    const original = sumarDiasHabiles(s.recibidaEn, DIAS_RESPUESTA_ARCO);
     if (soloFecha(new Date()) > original) {
       throw new BadRequestException(
-        'La prórroga debe avisarse dentro del plazo original de 20 días',
+        'La prórroga debe avisarse dentro del plazo original de 20 días hábiles',
       );
     }
     return this.prisma.solicitudArco.update({

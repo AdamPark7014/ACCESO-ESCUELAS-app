@@ -52,7 +52,7 @@ export class PrivacidadController {
 
   @Post('arco/:id/prorroga')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Prórroga única de 10 días (dentro del plazo original)' })
+  @ApiOperation({ summary: 'Prórroga única por un periodo igual (avisada dentro del plazo original)' })
   prorroga(
     @Param('tenantId') tenantId: string,
     @Param('id') id: string,

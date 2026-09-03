@@ -89,8 +89,9 @@ El Responsable es el punto de contacto frente al titular/tutor. El Encargado aux
 | Fase | Plazo objetivo interno | Acción del Encargado |
 | --- | --- | --- |
 | Acuse / clasificación | **≤ 5 días hábiles** desde que el Responsable notifica la solicitud | Registrar `SolicitudArco` (o equivalente), tipo (Acceso, Rectificación, Cancelación, Oposición), tenant, alumno/tutor. |
-| Respuesta sustantiva | **20 días** (plazo base de atención) | Entregar extracto, corregir, o prepara cancelación/oposición según tipo. |
-| Prórroga justificada | **+15 días** | Solo con motivo documentado y aviso al Responsable. |
+| Respuesta sustantiva | **20 días hábiles** desde la recepción (art. 31) | Entregar extracto, corregir, o preparar cancelación/oposición según tipo. |
+| Ejecución de lo concedido | **15 días hábiles** desde que se comunica la respuesta (art. 31) | Aplicar lo resuelto y dejar constancia. |
+| Prórroga justificada | **una sola vez, por un periodo igual** (art. 31) | Solo con motivo documentado, avisada dentro del plazo original y notificada al Responsable. |
 | Cancelación con biométricos | Dentro del mismo reloj | Coordinar borrado local **y** en HCT/dispositivo; dejar constancia de ejecución o impedimento técnico. |
 
 El aviso de privacidad del Responsable debe estar **versionado**; cambios materiales exigen nuevo consentimiento cuando afecten biométricos (`avisoHash`).

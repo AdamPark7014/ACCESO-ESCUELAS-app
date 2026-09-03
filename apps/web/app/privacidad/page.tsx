@@ -99,9 +99,10 @@ export default function PrivacidadPage() {
       </Alert>
       <Typography variant="body2" color="text.secondary">
         Recibir una solicitud y concederla son actos distintos. El reloj (20 + 15 días
-        naturales, una prórroga de 10) se calcula; no se teclea. Cancelar borra datos
-        locales y conserva bitácora + constancia (conteos/huella). Nunca hay plantillas
-        faciales ni photoData en esta plataforma.
+        hábiles, con una prórroga única por un periodo igual) se calcula; no se teclea.
+        Los días festivos oficiales no se descuentan, así que el aviso llega antes, nunca
+        después. Cancelar borra datos locales y conserva bitácora + constancia
+        (conteos/huella). Nunca hay plantillas faciales ni photoData en esta plataforma.
       </Typography>
 
       {(esTutor || puedeResolver) && (
@@ -190,7 +191,7 @@ export default function PrivacidadPage() {
                       void accion(() => api.privacidad.prorroga(yo!.tenantId!, s.id))
                     }
                   >
-                    Prorrogar 10 días
+                    Prorrogar
                   </Button>
                 )}
                 {!s.respondidaEn && (
