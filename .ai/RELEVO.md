@@ -1,22 +1,26 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (WEB-COBRO / cursor)
+> Última actualización: 2026-09-03 (F4-ARCO / cursor)
 
 ## Hecho en este turno
-- `GET tenants/:id/ciclos` al final de `escuela.controller` (comentario WEB-COBRO) + `CobranzaService.listarCiclos`
-- Cliente `api.escuela.ciclos`; panel `/cobranza` con loading/error/vacío, selector de ciclo, emitir (staff), checkout DEMO, condonar (staff); tutor solo paga FAMILIA/PENDIENTE
-- `/calendario` page (usa GET/POST ya en `AulaController`/`LmsService` — no hizo falta `calendario.controller`)
-- Nav: botón Calendario en staff + tutor (sin reescribir `navegacion.tsx`)
+- Prisma: `SolicitudArco` + `ConstanciaCancelacion` (enums TipoArco/EstadoArco); `alumnoId`/`tutorId` SetNull
+- Dominio puro `escuela/dominio/arco.ts` (`relojArco` 20+10+15) + tests fechas congeladas
+- `PrivacidadService` + `privacidad.controller.ts` bajo `tenants/:tenantId/privacidad`
+- Web `/privacidad` + nav ADMIN/DIRECTOR/TUTOR; disclaimer “No afirma cumplimiento LFPDPPP”
+- Registro aditivo en `escuela.module.ts` (PrivacidadController/Service)
 
 ## A medias - CUIDADO
-- UI no verificada en browser (API/web no levantados)
-- Swarm paralelo dejó WIP sin commit (familias, doctor, health, docs, schema, aula) — **no reescribir** esos archivos; no se metieron en este commit
+- UI privacidad no verificada en browser (API/web no levantados)
+- Cancelación HCT: `borrarPersona` se intenta y se registra error; no hay photoData que exportar
+- Otros agentes tocan `escuela.module`, `navegacion`, `lib/api.ts` en paralelo — no reescribir
 
 ## Siguiente paso
-- Levantar API+web y probar cobranza (emitir→DEMO→condonar) y calendario (crear/listar)
-- Otros agentes: salvar/cerrar su propio WIP (familias, F4, DOCS-LEGAL, etc.)
+- `prisma migrate` / db push en entorno con Postgres
+- Probar flujo ARCO e2e (presentar → prorrogar → conceder → ejecutar cancelación)
+- F4-RETENCION u otros oleada 2 según priorización
 
 ## No tocar
-- `schema.prisma`, `pagos.service.ts`, `lms.service.ts` (calendario ya cubierto)
-- No crear `calendario.controller` duplicado
+- portal-familia, pagos, lms/aula (salvo registro aditivo de providers)
+- No persistir photoData / plantillas faciales
+- No inventar endpoints HCT

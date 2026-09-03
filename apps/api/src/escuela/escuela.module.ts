@@ -9,6 +9,9 @@ import { CobranzaService } from './cobranza.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { EscuelaController } from './escuela.controller';
+import { FamiliasController } from './familias.controller';
+import { FamiliasService } from './familias.service';
+import { EventosRetencionService } from './eventos-retencion.service';
 import { LmsService } from './lms.service';
 import { SmsStubEnviador } from './mensajeria/sms-stub';
 import { WhatsAppCloudEnviador } from './mensajeria/whatsapp-cloud';
@@ -19,6 +22,10 @@ import { PagosWebhookController } from './pagos-webhook.controller';
 import { PagosService } from './pagos.service';
 import { PortalFamiliaController } from './portal-familia.controller';
 import { PortalFamiliaService } from './portal-familia.service';
+import { PrivacidadController } from './privacidad.controller';
+import { PrivacidadService } from './privacidad.service';
+import { ResumenController } from './resumen.controller';
+import { ResumenService } from './resumen.service';
 
 @Module({
   imports: [HikvisionModule],
@@ -29,6 +36,9 @@ import { PortalFamiliaService } from './portal-familia.service';
     PagosController,
     PagosWebhookController,
     CalificacionesController,
+    FamiliasController,
+    ResumenController,
+    PrivacidadController,
   ],
   providers: [
     AlumnosService,
@@ -37,13 +47,17 @@ import { PortalFamiliaService } from './portal-familia.service';
     CobranzaService,
     ConsentimientoService,
     EnrolamientoService,
+    FamiliasService,
+    EventosRetencionService,
     LmsService,
     NivelesService,
     PortalFamiliaService,
     PagosService,
+    ResumenService,
     WhatsAppCloudEnviador,
     SmsStubEnviador,
     NotificacionesService,
+    PrivacidadService,
   ],
   exports: [NotificacionesService],
 })

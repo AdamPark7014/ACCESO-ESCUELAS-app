@@ -58,15 +58,16 @@ Padres / docentes / dirección     Terminal MinMoe + torniquete
 - Panel `/cobranza`: resumen + emitir (staff), pagar DEMO, dialog condonar. Nav ya incluye Cobranza para staff y tutor.
 - CFDI/IEDU: **no** (dictamen SAT aparte).
 
-### F4 — Privacidad de verdad
+### F4 — Privacidad de verdad — EN CURSO (docs + runtime ARCO)
 
-- Clonar patrón ClinicOS ARCO (reloj 20+15 días, aviso versionado, cancelación con huella).
-- Contrato de encargo escuela ↔ nosotros ↔ Hikvision.
-- Retención mínima de eventos de acceso; purga alineada a `BITACORA_RETENCION_DIAS`.
+- Clonar patrón ClinicOS ARCO (reloj 20+15 días, aviso versionado, cancelación con huella) — runtime: agente F4-ARCO.
+- Contrato de encargo escuela ↔ nosotros ↔ Hikvision (subencargado/nube): plantilla [CONTRATO-ENCARGO.md](./CONTRATO-ENCARGO.md) (**no es asesoría legal**).
+- Runbook día 1 piloto: [RUNBOOK-PILOTO.md](./RUNBOOK-PILOTO.md).
+- Retención mínima de eventos de acceso; purga alineada a `BITACORA_RETENCION_DIAS` (F4-RETENCION).
 
-### F5 — Escala
+### F5 — Escala — decisión tenancy HCT documentada
 
-- Una cuenta HCT vs una por colegio (ADR-0002 abierto).
+- **Una cuenta HCT por colegio** en producción hasta confirmación SYSCOM de aislamiento por área: [ADR-0009](./ADR-0009-cuenta-hct-por-colegio.md) (cierra el hueco abierto en ADR-0002). Costo extra típico: `HCT-ACCESO-1P-1A`. No compartir AK/SK entre tenants.
 - HikGateway **solo** si un colegio prohíbe biométricos en nube.
 - No activar webhook HCT sin ticket de soporte.
 

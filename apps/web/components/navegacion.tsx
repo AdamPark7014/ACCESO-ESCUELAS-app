@@ -72,6 +72,11 @@ export function Navegacion() {
               Onboarding
             </Button>
           )}
+          {vePrivacidad && (
+            <Button color="inherit" component={Link} href="/privacidad">
+              Privacidad
+            </Button>
+          )}
           {veAdmin && (
             <>
               <Button color="inherit" component={Link} href="/usuarios">

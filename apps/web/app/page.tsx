@@ -6,28 +6,99 @@ import {
   Card,
   CardContent,
   Chip,
-  Stack,
-  Typography,
+  Box,
   Snackbar,
   Alert,
+  Stack,
+  Typography,
 } from '@mui/material';
 import Link from 'next/link';
-import { EstadoConexion } from '../components/estado-conexion';
-import { api, type Sitio } from '../lib/api';
+import {
+  api,
+  esProhibido,
+  type Conexion,
+  type Sitio,
+} from '../lib/api';
 import { useUsuario } from '../components/sesion-guard';
+
+type Resumen = {
+  alumnos: number;
+  tutores: number;
+  cargosPendientes: number;
+  marcajesHoy: number;
+};
+
+async function oNulo<T>(p: Promise<T>): Promise<T | null> {
+  try {
+    return await p;
+  } catch (e) {
+    if (esProhibido(e)) return null;
+    throw e;
+  }
+}
 
 export default function Panel() {
   const usuario = useUsuario();
-  // El servidor manda: esto solo evita ofrecer un botón que daría 403.
-  const puedeAbrir =
-    usuario?.rol !== 'RECEPCION' && usuario?.rol !== 'TUTOR' && usuario?.rol !== 'DOCENTE';
+  const puedeAbrir = usuario?.rol !== 'RECEPCION' && usuario?.rol !== 'TUTOR';
+  const esTutor = usuario?.rol === 'TUTOR';
+  const tenantId = usuario?.tenantId ?? '';
+
+  const [conexion, setConexion] = React.useState<Conexion | null | undefined>(undefined);
+  const [conexionError, setConexionError] = React.useState<string | null>(null);
+  const [verHct, setVerHct] = React.useState(true);
+  const [resumen, setResumen] = React.useState<Resumen | null>(null);
+  const [nAlumnos, setNAlumnos] = React.useState<number | null>(null);
+  const [nAsistencia, setNAsistencia] = React.useState<number | null>(null);
+  const [nCargos, setNCargos] = React.useState<number | null>(null);
   const [sitios, setSitios] = React.useState<Sitio[]>([]);
-  const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(null);
+  const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(
+    null,
+  );
 
   React.useEffect(() => {
-    if (usuario?.rol === 'TUTOR') return;
-    api.sitios().then(setSitios).catch(() => setSitios([]));
-  }, [usuario?.rol]);
+    const hoy = new Date().toISOString().slice(0, 10);
+    api
+      .conexion()
+      .then((c) => {
+        setConexion(c);
+        setVerHct(true);
+      })
+      .catch((e) => {
+        if (esProhibido(e)) {
+          setVerHct(false);
+          setConexion(null);
+          return;
+        }
+        setConexion(null);
+        setConexionError((e as Error).message);
+      });
+
+    if (!tenantId) return;
+
+    oNulo(api.escuela.resumen(tenantId)).then(setResumen).catch(() => setResumen(null));
+
+    oNulo(api.escuela.alumnos(tenantId))
+      .then((lista) => setNAlumnos(lista ? lista.length : null))
+      .catch(() => setNAlumnos(null));
+
+    oNulo(api.escuela.asistencia(tenantId, hoy))
+      .then((lista) => setNAsistencia(lista ? lista.length : null))
+      .catch(() => setNAsistencia(null));
+
+    oNulo(api.escuela.cobranza(tenantId))
+      .then((r) => {
+        if (!r) {
+          setNCargos(null);
+          return;
+        }
+        setNCargos(Number(r.porEstado?.PENDIENTE ?? 0));
+      })
+      .catch(() => setNCargos(null));
+
+    if (!esTutor) {
+      api.sitios().then(setSitios).catch(() => setSitios([]));
+    }
+  }, [tenantId, esTutor]);
 
   async function abrir(puertaId: string, nombre: string) {
     try {
@@ -38,61 +109,134 @@ export default function Panel() {
     }
   }
 
-  if (usuario?.rol === 'TUTOR') {
-    return (
-      <Stack spacing={2}>
-        <Typography variant="h4">Portal familia</Typography>
-        <Typography variant="body1">
-          Hola{usuario.nombre ? `, ${usuario.nombre}` : ''}. Usa el menú Familia para ver a tus
-          hijos, consentimientos y avisos.
-        </Typography>
-        <Button variant="contained" component={Link} href="/familia">
-          Ir a mi familia
-        </Button>
-      </Stack>
-    );
-  }
+  const alumnos = nAlumnos ?? resumen?.alumnos ?? null;
+  const asistenciaHoy = nAsistencia ?? resumen?.marcajesHoy ?? null;
+  const cargosPendientes = nCargos ?? resumen?.cargosPendientes ?? null;
 
   return (
     <Stack spacing={3}>
       <Typography variant="h4">Panel</Typography>
+      {esTutor && (
+        <Typography variant="body1">
+          Hola{usuario?.nombre ? `, ${usuario.nombre}` : ''}. Los números de abajo son de tu
+          familia.
+        </Typography>
+      )}
 
-      <EstadoConexion />
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' },
+        }}
+      >
+        {verHct && (
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="overline" color="text.secondary">
+                Conexión HCT
+              </Typography>
+              {conexionError && (
+                <Alert severity="error" sx={{ mt: 1 }}>
+                  {conexionError}
+                </Alert>
+              )}
+              {!conexionError && conexion === undefined && (
+                <Typography variant="body2">Probando…</Typography>
+              )}
+              {conexion && !conexion.configurado && (
+                <Typography variant="body2">
+                  El servidor no tiene sesión con Hik-Connect for Teams.
+                </Typography>
+              )}
+              {conexion?.configurado && (
+                <Stack spacing={1} sx={{ mt: 1 }}>
+                  <Chip size="small" color="success" label="Conectado" />
+                  {conexion.areaDomain && (
+                    <Chip size="small" label={conexion.areaDomain} />
+                  )}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
-      {sitios.length === 0 && (
+        {alumnos !== null && (
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="overline" color="text.secondary">
+                Alumnos
+              </Typography>
+              <Typography variant="h4">{alumnos}</Typography>
+            </CardContent>
+          </Card>
+        )}
+
+        {asistenciaHoy !== null && (
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="overline" color="text.secondary">
+                Asistencia hoy
+              </Typography>
+              <Typography variant="h4">{asistenciaHoy}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Marcajes del día
+              </Typography>
+            </CardContent>
+          </Card>
+        )}
+
+        {cargosPendientes !== null && (
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="overline" color="text.secondary">
+                Cargos pendientes
+              </Typography>
+              <Typography variant="h4">{cargosPendientes}</Typography>
+            </CardContent>
+          </Card>
+        )}
+      </Box>
+
+      {esTutor && (
+        <Button variant="contained" component={Link} href="/familia" sx={{ alignSelf: 'flex-start' }}>
+          Ir a mi familia
+        </Button>
+      )}
+
+      {puedeAbrir && sitios.length === 0 && (
         <Card variant="outlined">
           <CardContent>
             <Typography variant="body2" color="text.secondary">
-              Todavía no hay sitios sincronizados. Corre la sincronización:
-              <br />
-              <code>POST /api/plataforma/sitios/&lt;tenantId&gt;/sincronizar</code>
+              Todavía no hay sitios sincronizados. Usa Onboarding o Acceso para espejar el
+              inventario.
             </Typography>
           </CardContent>
         </Card>
       )}
 
-      {sitios.map((s) => (
-        <Card key={s.id} variant="outlined">
-          <CardContent>
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-              <Typography variant="h6">{s.nombre}</Typography>
-              <Chip size="small" label={`${s.puertas.length} puertas`} />
-            </Stack>
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-              {s.puertas.map((p) => (
-                <Button
-                  key={p.id}
-                  variant="outlined"
-                  disabled={!puedeAbrir}
-                  onClick={() => abrir(p.id, p.nombre)}
-                >
-                  Abrir {p.nombre}
-                </Button>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-      ))}
+      {puedeAbrir &&
+        sitios.map((s) => (
+          <Card key={s.id} variant="outlined">
+            <CardContent>
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+                <Typography variant="h6">{s.nombre}</Typography>
+                <Chip size="small" label={`${s.puertas.length} puertas`} />
+              </Stack>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                {s.puertas.map((p) => (
+                  <Button
+                    key={p.id}
+                    variant="outlined"
+                    onClick={() => abrir(p.id, p.nombre)}
+                  >
+                    Abrir {p.nombre}
+                  </Button>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        ))}
 
       <Snackbar
         open={Boolean(aviso)}

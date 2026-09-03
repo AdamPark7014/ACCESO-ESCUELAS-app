@@ -438,4 +438,34 @@ export const api = {
     marcarLeida: (tenantId: string, id: string) =>
       pedir(`/tenants/${tenantId}/familia/notificaciones/${id}/leer`, { method: 'PATCH' }),
   },
+  // F4-ARCO
+  privacidad: {
+    aviso: (tenantId: string) =>
+      pedir<{ aviso: string }>(`/tenants/${tenantId}/privacidad/aviso`),
+    listar: (tenantId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/privacidad/arco`),
+    presentar: (
+      tenantId: string,
+      datos: {
+        alumnoId: string;
+        tipo: 'ACCESO' | 'RECTIFICACION' | 'CANCELACION' | 'OPOSICION';
+        tutorId?: string;
+      },
+    ) =>
+      pedir(`/tenants/${tenantId}/privacidad/arco`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    tramite: (tenantId: string, id: string) =>
+      pedir(`/tenants/${tenantId}/privacidad/arco/${id}/tramite`, { method: 'PATCH' }),
+    prorroga: (tenantId: string, id: string) =>
+      pedir(`/tenants/${tenantId}/privacidad/arco/${id}/prorroga`, { method: 'POST' }),
+    resolver: (tenantId: string, id: string, body: { concedida: boolean; motivo?: string }) =>
+      pedir(`/tenants/${tenantId}/privacidad/arco/${id}/resolver`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    ejecutar: (tenantId: string, id: string) =>
+      pedir(`/tenants/${tenantId}/privacidad/arco/${id}/ejecutar`, { method: 'POST' }),
+  },
 };

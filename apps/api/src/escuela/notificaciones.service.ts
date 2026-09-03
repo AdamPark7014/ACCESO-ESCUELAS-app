@@ -73,6 +73,28 @@ export class NotificacionesService {
     return inapp;
   }
 
+  /** Avisos de bienvenida/recordatorio a todos los tutores del plantel. Sin claves HCT. */
+  async sembrarRecordatoriosOnboarding(tenantId: string) {
+    const tutores = await this.prisma.tutor.findMany({
+      where: { tenantId },
+      select: { id: true, telefono: true },
+    });
+    let enviados = 0;
+    for (const t of tutores) {
+      await this.crear({
+        tenantId,
+        tutorId: t.id,
+        telefono: t.telefono,
+        tipo: 'CONSENTIMIENTO',
+        titulo: 'Recordatorio: portal familia',
+        cuerpo:
+          'Revisa el portal familia: consentimiento facial de tus hijos, avisos de acceso y cargos pendientes. Este mensaje no incluye credenciales de Hikvision.',
+      });
+      enviados++;
+    }
+    return { enviados };
+  }
+
   async avisarAcceso(params: {
     tenantId: string;
     nombreAlumno: string;

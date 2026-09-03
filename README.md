@@ -126,6 +126,7 @@ alguien borrando sus huellas.
 | POST | `/api/auth/login` | público | Devuelve el JWT |
 | GET | `/api/auth/yo` | cualquiera | Quién soy y si sigo activo |
 | GET | `/api/health` | público | Vida del servicio (no toca Hikvision) |
+| GET | `/api/health/escuela` | autenticado | Recuentos del tenant (consentimiento facial, avisos, cargos) |
 | GET | `/api/plataforma/conexion` | cualquiera | Autentica y devuelve el `areaDomain` |
 | GET | `/api/plataforma/paquete` | ADMIN | Licencias contratadas vs consumidas |
 | GET | `/api/plataforma/sitios` | cualquiera | Inventario local (rápido, sin gastar cuota) |

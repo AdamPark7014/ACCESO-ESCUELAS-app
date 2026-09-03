@@ -3,7 +3,14 @@
  * Es lo primero que hay que correr cuando algo "no jala".
  */
 import { config } from 'dotenv';
+import { PrismaClient } from '@prisma/client';
 import { crearApi, HctClient } from '@hik/client';
+import {
+  advertenciasDoctor,
+  contarEscuela,
+  imprimirAdvertenciasDoctor,
+  imprimirConteosEscuela,
+} from '../health/escuela-salud';
 
 config({ path: '../../.env' });
 config();
@@ -48,6 +55,22 @@ async function main() {
   for (const a of areas?.list ?? []) console.log(`  - ${a.areaName}`);
 
   console.log('\nTodo en orden.');
+
+  await informarEscuela();
+}
+
+/** Recuentos locales y avisos de entorno. No imprime secretos ni arranca webhook. */
+async function informarEscuela() {
+  const prisma = new PrismaClient();
+  try {
+    const conteos = await contarEscuela(prisma);
+    imprimirConteosEscuela(conteos);
+  } catch (e) {
+    console.error(`\nNo se pudo leer la BD escolar: ${(e as Error).message}`);
+  } finally {
+    await prisma.$disconnect();
+  }
+  imprimirAdvertenciasDoctor(advertenciasDoctor(process.env));
 }
 
 main().catch((e) => {

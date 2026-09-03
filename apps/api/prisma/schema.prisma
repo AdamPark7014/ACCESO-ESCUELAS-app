@@ -76,6 +76,7 @@ model Tenant {
   boletas          Boleta[]
   calificaciones   Calificacion[]
   rubricas         Rubrica[]
+  solicitudesArco  SolicitudArco[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -367,6 +368,7 @@ model Tutor {
   usuario     Usuario?
   notificaciones Notificacion[]
   comentarios ComentarioTarea[]
+  solicitudesArco SolicitudArco[]
 
   @@unique([tenantId, email])
 }
@@ -397,6 +399,7 @@ model Alumno {
   niveles           NivelAccesoAsignacion[]
   calificaciones    Calificacion[]
   boletas           Boleta[]
+  solicitudesArco   SolicitudArco[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -451,6 +454,57 @@ model Consentimiento {
   aviso       AvisoPrivacidad  @relation(fields: [avisoId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, alumnoId, proposito])
+}
+
+/// Derechos ARCO (LFPDPPP). Recibir ≠ conceder; el reloj se calcula, no se teclea.
+enum TipoArco {
+  ACCESO
+  RECTIFICACION
+  CANCELACION
+  OPOSICION
+}
+
+enum EstadoArco {
+  RECIBIDA
+  EN_TRAMITE
+  CONCEDIDA
+  NEGADA
+  EJECUTADA
+}
+
+model SolicitudArco {
+  id             String     @id @default(cuid())
+  tenantId       String
+  alumnoId       String?
+  tutorId        String?
+  tipo           TipoArco
+  estado         EstadoArco @default(RECIBIDA)
+  recibidaEn     DateTime   @default(now())
+  respondidaEn   DateTime?
+  ejecutadaEn    DateTime?
+  /// Una sola prórroga de 10 días naturales sobre el plazo original de 20.
+  prorrogaUsada  Boolean    @default(false)
+  motivoResolucion String?
+
+  tenant         Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno         Alumno?    @relation(fields: [alumnoId], references: [id], onDelete: SetNull)
+  tutor          Tutor?     @relation(fields: [tutorId], references: [id], onDelete: SetNull)
+  constancia     ConstanciaCancelacion?
+
+  @@index([tenantId, recibidaEn])
+  @@index([tenantId, estado])
+}
+
+/// Prueba de cancelación: conteos + huella, nunca el contenido borrado ni photoData.
+model ConstanciaCancelacion {
+  id            String   @id @default(cuid())
+  solicitudId   String   @unique
+  huellaSha256  String
+  /// Solo conteos por concepto (p. ej. { consentimientos: 2, alumno: 1 }).
+  inventario    Json
+  creadoEn      DateTime @default(now())
+
+  solicitud     SolicitudArco @relation(fields: [solicitudId], references: [id], onDelete: Restrict)
 }
 
 model CargoPlataforma {
