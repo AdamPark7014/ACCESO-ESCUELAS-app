@@ -6,17 +6,13 @@ import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { LmsService } from './lms.service';
 
-const STAFF_AULA = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN'] as const;
-const LECTURA_AULA = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN'] as const;
-const COMENTAR = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN'] as const;
-
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
  * y comentarios sin abrir el resto de rutas escolares a padres.
  */
 @ApiTags('aula')
 @ApiBearerAuth('jwt')
-@Roles(...LECTURA_AULA)
+@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
 @Controller('tenants/:tenantId')
 export class AulaController {
   constructor(
@@ -39,7 +35,7 @@ export class AulaController {
     return this.lms.curso(tenantId, cursoId);
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos')
   crearCurso(
     @Param('tenantId') tenantId: string,
@@ -48,7 +44,7 @@ export class AulaController {
     return this.lms.crearCurso(tenantId, body.grupoId, body.nombre, body.docenteUsuarioId);
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos/:cursoId/tareas')
   crearTarea(
     @Param('cursoId') cursoId: string,
@@ -64,7 +60,7 @@ export class AulaController {
     );
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos/:cursoId/materiales')
   agregarMaterial(
     @Param('cursoId') cursoId: string,
@@ -78,7 +74,7 @@ export class AulaController {
     return this.lms.comentarios(tareaId);
   }
 
-  @Roles(...COMENTAR)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/comentarios')
   async comentar(
     @Param('tareaId') tareaId: string,
@@ -92,7 +88,6 @@ export class AulaController {
       });
       return this.lms.comentar(tareaId, body.cuerpo, {
         autorTutorId: usuario?.tutorId ?? undefined,
-        // Permite que F2 pase autorUsuarioId del request si el tutor también es Usuario.
         autorUsuarioId: body.autorUsuarioId ?? quien.id,
       });
     }
@@ -101,7 +96,7 @@ export class AulaController {
     });
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('rubricas')
   rubricas(
     @Param('tenantId') tenantId: string,
@@ -110,7 +105,7 @@ export class AulaController {
     return this.lms.rubricas(tenantId, cursoId);
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('rubricas')
   crearRubrica(
     @Param('tenantId') tenantId: string,
@@ -119,7 +114,7 @@ export class AulaController {
     return this.lms.crearRubrica(tenantId, body.nombre, body.cursoId);
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('rubricas/:rubricaId/criterios')
   agregarCriterio(
     @Param('rubricaId') rubricaId: string,
@@ -146,7 +141,7 @@ export class AulaController {
     );
   }
 
-  @Roles(...STAFF_AULA)
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('calendario')
   crearEvento(
     @Param('tenantId') tenantId: string,

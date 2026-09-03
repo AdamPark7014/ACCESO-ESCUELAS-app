@@ -1,17 +1,22 @@
 # RELEVO
 
-- **Último turno:** cursor
-- **Fecha:** 2026-09-03
-- **Rama:** master
+> Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
+> Última actualización: 2026-09-03 (F2-BOLETAS / cursor)
 
 ## Hecho en este turno
-- Portal familia: `PortalFamiliaController` + `PortalFamiliaService`, auth `/yo` con `tutorId`/`nombre`, seed tutor+docente, UI `/familia` y `/familia/avisos`, nav filtrada por TUTOR, specs de aislamiento.
+- `CalificacionesService` + `CalificacionesController` (upsert, listar, publicarBoleta con snapshot)
+- Registro en `escuela.module.ts`; cliente web `api.escuela.*` boletas/calificaciones
+- UI `apps/web/app/boletas/page.tsx` (editor staff / solo publicadas para TUTOR)
+- Tests: `dominio/boleta.spec.ts` + `calificaciones.service.spec.ts` (5 OK)
 
 ## A medias - CUIDADO
-- nada de F1-PADRES
+- UI boletas no verificada en browser (API/web no levantados)
+- `escuela.module.ts` / `lib/api.ts` / `navegacion.tsx` los tocan otros agentes en paralelo — no reescribir enteros
 
 ## Siguiente paso
-- Correr seed en DB local y smoke login `tutor@acceso-escuelas.mx`. Otros agentes: registrar Notificaciones/Calificaciones en module si faltan.
+- Levantar API+web y probar captura → publicar → vista tutor
+- Confirmar que CalificacionesController sigue en el module tras merges paralelos
 
 ## No tocar
-- `schema.prisma`, pagos/lms/hct-client (ownership F2/F3/F1-ACCESO)
+- `schema.prisma`, pagos, hct-client, `lms.service.ts`
+- No afirmar certificación ni formato oficial SEP en copy

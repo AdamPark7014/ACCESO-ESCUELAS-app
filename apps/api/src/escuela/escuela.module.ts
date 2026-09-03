@@ -10,7 +10,10 @@ import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { EscuelaController } from './escuela.controller';
 import { LmsService } from './lms.service';
+import { SmsStubEnviador } from './mensajeria/sms-stub';
+import { WhatsAppCloudEnviador } from './mensajeria/whatsapp-cloud';
 import { NivelesService } from './niveles.service';
+import { NotificacionesService } from './notificaciones.service';
 import { PagosController } from './pagos.controller';
 import { PagosWebhookController } from './pagos-webhook.controller';
 import { PagosService } from './pagos.service';
@@ -38,6 +41,10 @@ import { PortalFamiliaService } from './portal-familia.service';
     NivelesService,
     PortalFamiliaService,
     PagosService,
+    WhatsAppCloudEnviador,
+    SmsStubEnviador,
+    NotificacionesService,
   ],
+  exports: [NotificacionesService],
 })
 export class EscuelaModule {}

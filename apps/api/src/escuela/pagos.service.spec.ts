@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import type { UsuarioActual } from '../auth/tipos';
 import { PagosService } from './pagos.service';
 
 function prismaMock() {
@@ -22,6 +23,18 @@ function prismaMock() {
 function configMock(env: Record<string, string> = {}) {
   return {
     get: jest.fn((k: string, def?: string) => env[k] ?? def ?? ''),
+  };
+}
+
+function actor(
+  parcial: Partial<UsuarioActual> & Pick<UsuarioActual, 'id' | 'rol'>,
+): UsuarioActual {
+  return {
+    email: 'a@b.c',
+    nombre: 'Test',
+    tenantId: 't1',
+    tutorId: null,
+    ...parcial,
   };
 }
 
@@ -51,9 +64,9 @@ describe('PagosService', () => {
     prisma.pagoIntento.findUnique.mockResolvedValue(intento);
     prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
-    const actor = { id: 'u1', email: 'a@b.c', rol: 'ADMIN' as const, tenantId: 't1' };
-    const a = await svc.checkout('t1', 'cargo-1', 'DEMO', actor);
-    const b = await svc.checkout('t1', 'cargo-1', 'DEMO', actor);
+    const quien = actor({ id: 'u1', rol: 'ADMIN' });
+    const a = await svc.checkout('t1', 'cargo-1', 'DEMO', quien);
+    const b = await svc.checkout('t1', 'cargo-1', 'DEMO', quien);
 
     expect(a.intento.idempotencyKey).toBe('demo:cargo-1');
     expect(b.intento.idempotencyKey).toBe('demo:cargo-1');
@@ -74,12 +87,7 @@ describe('PagosService', () => {
     });
     prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
-    const out = await svc.checkout('t1', 'cargo-1', 'DEMO', {
-      id: 'u1',
-      email: 'a@b.c',
-      rol: 'ADMIN',
-      tenantId: 't1',
-    });
+    const out = await svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }));
 
     expect(out.modo).toBe('DEMO');
     expect(prisma.pagoIntento.create).toHaveBeenCalledWith(
@@ -108,12 +116,7 @@ describe('PagosService', () => {
     });
     prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
-    const out = await svc.checkout('t1', 'cargo-1', 'STRIPE', {
-      id: 'u1',
-      email: 'a@b.c',
-      rol: 'ADMIN',
-      tenantId: 't1',
-    });
+    const out = await svc.checkout('t1', 'cargo-1', 'STRIPE', actor({ id: 'u1', rol: 'ADMIN' }));
 
     expect(out.modo).toBe('DEMO');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -124,12 +127,7 @@ describe('PagosService', () => {
     const prisma = prismaMock();
     const svc = new PagosService(prisma as never, configMock() as never);
     await expect(
-      svc.condonar('t1', 'cargo-1', 'corto', {
-        id: 'u1',
-        email: 'a@b.c',
-        rol: 'ADMIN',
-        tenantId: 't1',
-      }),
+      svc.condonar('t1', 'cargo-1', 'corto', actor({ id: 'u1', rol: 'ADMIN' })),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.cargoPlataforma.findFirst).not.toHaveBeenCalled();
   });
@@ -138,12 +136,12 @@ describe('PagosService', () => {
     const prisma = prismaMock();
     const svc = new PagosService(prisma as never, configMock() as never);
     await expect(
-      svc.condonar('t1', 'cargo-1', 'beca completa por mérito', {
-        id: 'u-tutor',
-        email: 'tutor@x.mx',
-        rol: 'TUTOR',
-        tenantId: 't1',
-      }),
+      svc.condonar(
+        't1',
+        'cargo-1',
+        'beca completa por mérito',
+        actor({ id: 'u-tutor', rol: 'TUTOR', tutorId: 'tut-1' }),
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.cargoPlataforma.findFirst).not.toHaveBeenCalled();
   });
@@ -158,12 +156,12 @@ describe('PagosService', () => {
       motivoCondonacion: 'beca completa',
     });
 
-    const out = await svc.condonar('t1', 'cargo-1', 'beca completa', {
-      id: 'admin-1',
-      email: 'a@b.c',
-      rol: 'DIRECTOR',
-      tenantId: 't1',
-    });
+    const out = await svc.condonar(
+      't1',
+      'cargo-1',
+      'beca completa',
+      actor({ id: 'admin-1', rol: 'DIRECTOR' }),
+    );
 
     expect(out.estado).toBe('CONDONADO');
     expect(prisma.cargoPlataforma.update).toHaveBeenCalledWith(

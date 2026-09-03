@@ -54,9 +54,10 @@ export class PagosService {
     return solicitado;
   }
 
-  private async tutorIdDeUsuario(usuarioId: string): Promise<string | null> {
+  private async tutorIdEfectivo(actor: UsuarioActual): Promise<string | null> {
+    if (actor.tutorId) return actor.tutorId;
     const u = await this.prisma.usuario.findUnique({
-      where: { id: usuarioId },
+      where: { id: actor.id },
       select: { tutorId: true },
     });
     return u?.tutorId ?? null;
@@ -78,7 +79,7 @@ export class PagosService {
       if (cargo.quienPaga !== 'FAMILIA') {
         throw new ForbiddenException('Solo puedes pagar cargos a cargo de la familia');
       }
-      const tutorId = await this.tutorIdDeUsuario(actor.id);
+      const tutorId = await this.tutorIdEfectivo(actor);
       if (!tutorId) throw new ForbiddenException('Tu cuenta no está ligada a un tutor');
       const relacion = await this.prisma.relacionTutorAlumno.findUnique({
         where: { tutorId_alumnoId: { tutorId, alumnoId: cargo.alumnoId } },
@@ -97,7 +98,7 @@ export class PagosService {
   async listarCargos(tenantId: string, actor: UsuarioActual) {
     const where: { tenantId: string; alumnoId?: { in: string[] } } = { tenantId };
     if (actor.rol === 'TUTOR') {
-      const tutorId = await this.tutorIdDeUsuario(actor.id);
+      const tutorId = await this.tutorIdEfectivo(actor);
       if (!tutorId) return [];
       const relaciones = await this.prisma.relacionTutorAlumno.findMany({
         where: { tutorId },
