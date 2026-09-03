@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Sin esto TypeScript calcula la raíz común y el build sale anidado en
+    // dist/apps/api/src/. `start`, el Dockerfile y el deploy esperan dist/main.js.
+    "rootDir": "src"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts", "prisma"]
+}

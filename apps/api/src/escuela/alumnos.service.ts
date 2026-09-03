@@ -1,0 +1,45 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import type { NivelEscolar } from '@prisma/client';
+
+@Injectable()
+export class AlumnosService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  listar(tenantId: string) {
+    return this.prisma.alumno.findMany({
+      where: { tenantId },
+      include: { persona: true, grupo: true, familia: true },
+      orderBy: { creadoEn: 'desc' },
+    });
+  }
+
+  async crear(params: {
+    tenantId: string;
+    nombre: string;
+    hctPersonId: string;
+    familiaId: string;
+    grupoId?: string;
+    nivel: NivelEscolar;
+    credencialAlterna?: boolean;
+  }) {
+    return this.prisma.alumno.create({
+      data: {
+        tenantId: params.tenantId,
+        familiaId: params.familiaId,
+        grupoId: params.grupoId,
+        nivel: params.nivel,
+        credencialAlterna: params.credencialAlterna ?? params.nivel === 'PREESCOLAR',
+        persona: {
+          create: {
+            tenantId: params.tenantId,
+            hctPersonId: params.hctPersonId,
+            nombre: params.nombre,
+            tipo: 'ALUMNO',
+          },
+        },
+      },
+      include: { persona: true },
+    });
+  }
+}

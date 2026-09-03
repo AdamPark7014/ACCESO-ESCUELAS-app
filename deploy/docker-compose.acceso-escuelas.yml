@@ -1,0 +1,63 @@
+# Producción detrás de Traefik (red externa `proxy`, resolver `letsencrypt`).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: acceso-escuelas-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hik}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-acceso-escuelas}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hik}"]
+      interval: 10s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.Dockerfile
+    container_name: acceso-escuelas-api
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      # Detrás de Traefik: sin esto el rate-limit se comparte entre todos.
+      TRUST_PROXY_HOPS: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [proxy, default]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.acceso-escuelas-api.rule=Host(`${API_HOST:?falta API_HOST}`)
+      - traefik.http.routers.acceso-escuelas-api.entrypoints=websecure
+      - traefik.http.routers.acceso-escuelas-api.tls.certresolver=letsencrypt
+      - traefik.http.services.acceso-escuelas-api.loadbalancer.server.port=3001
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_HOST}/api
+    container_name: acceso-escuelas-web
+    restart: unless-stopped
+    depends_on: [api]
+    networks: [proxy, default]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.acceso-escuelas-web.rule=Host(`${WEB_HOST:?falta WEB_HOST}`)
+      - traefik.http.routers.acceso-escuelas-web.entrypoints=websecure
+      - traefik.http.routers.acceso-escuelas-web.tls.certresolver=letsencrypt
+      - traefik.http.services.acceso-escuelas-web.loadbalancer.server.port=3000
+
+volumes:
+  dbdata:
+
+networks:
+  proxy:
+    external: true

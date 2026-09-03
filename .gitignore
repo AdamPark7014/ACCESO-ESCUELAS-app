@@ -1,0 +1,16 @@
+node_modules/
+.turbo/
+dist/
+.next/
+*.tsbuildinfo
+
+# Credenciales — nunca.
+.env
+.env.local
+**/.env
+**/.env.local
+
+logs/
+*.log
+uploads/
+pgdata/

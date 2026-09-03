@@ -1,0 +1,161 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+import { PrismaService } from '../prisma/prisma.service';
+import type { RolUsuario } from '../auth/roles';
+import type { UsuarioActual } from '../auth/tipos';
+import type { CrearUsuarioDto } from './dto/crear-usuario.dto';
+import type { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto';
+
+/** Nunca devolvemos el hash, ni siquiera a un SUPER_ADMIN. */
+const CAMPOS = {
+  id: true,
+  email: true,
+  nombre: true,
+  rol: true,
+  activo: true,
+  tenantId: true,
+  ultimoAcceso: true,
+  creadoEn: true,
+} as const;
+
+@Injectable()
+export class UsuariosService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Solo un SUPER_ADMIN puede crear o tocar a otro SUPER_ADMIN. */
+  private verificarEscalada(quien: UsuarioActual, rolDestino?: RolUsuario) {
+    if (rolDestino === 'SUPER_ADMIN' && quien.rol !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Solo un SUPER_ADMIN puede otorgar el rol SUPER_ADMIN');
+    }
+  }
+
+  listar(tenantId: string) {
+    return this.prisma.usuario.findMany({
+      where: { tenantId },
+      select: CAMPOS,
+      orderBy: [{ activo: 'desc' }, { nombre: 'asc' }],
+    });
+  }
+
+  async crear(quien: UsuarioActual, tenantId: string, dto: CrearUsuarioDto) {
+    this.verificarEscalada(quien, dto.rol);
+
+    const email = dto.email.toLowerCase().trim();
+    if (await this.prisma.usuario.findUnique({ where: { email } })) {
+      throw new ConflictException('Ese correo ya está registrado');
+    }
+
+    return this.prisma.usuario.create({
+      data: {
+        email,
+        nombre: dto.nombre,
+        passwordHash: await bcrypt.hash(dto.password, 10),
+        rol: dto.rol ?? 'OPERADOR',
+        tenantId,
+      },
+      select: CAMPOS,
+    });
+  }
+
+  async actualizar(
+    quien: UsuarioActual,
+    tenantId: string,
+    id: string,
+    dto: ActualizarUsuarioDto,
+  ) {
+    const destino = await this.prisma.usuario.findFirst({ where: { id, tenantId } });
+    if (!destino) throw new NotFoundException('Usuario no encontrado en este tenant');
+
+    this.verificarEscalada(quien, dto.rol);
+    if (destino.rol === 'SUPER_ADMIN' && quien.rol !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('No puedes modificar a un SUPER_ADMIN');
+    }
+
+    // Barandilla contra el pie propio: nadie se quita su propio rol ni se
+    // desactiva a sí mismo. Es la forma más común de quedarse fuera.
+    if (destino.id === quien.id) {
+      if (dto.rol && dto.rol !== destino.rol) {
+        throw new BadRequestException('No puedes cambiar tu propio rol');
+      }
+      if (dto.activo === false) {
+        throw new BadRequestException('No puedes desactivarte a ti mismo');
+      }
+    }
+
+    // Y barandilla contra dejar el tenant sin dueño.
+    const perderiaAdmin =
+      (dto.activo === false || (dto.rol && dto.rol !== 'ADMIN')) && destino.rol === 'ADMIN';
+    if (perderiaAdmin) {
+      const admins = await this.prisma.usuario.count({
+        where: { tenantId, rol: 'ADMIN', activo: true, id: { not: destino.id } },
+      });
+      if (admins === 0) {
+        throw new BadRequestException(
+          'Es el último ADMIN activo del tenant. Nombra a otro antes de quitarle el rol.',
+        );
+      }
+    }
+
+    return this.prisma.usuario.update({
+      where: { id },
+      data: {
+        ...(dto.nombre !== undefined ? { nombre: dto.nombre } : {}),
+        ...(dto.rol !== undefined ? { rol: dto.rol } : {}),
+        ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
+      },
+      select: CAMPOS,
+    });
+  }
+
+  /**
+   * Desactivar, no borrar. Un usuario borrado deja huecos en la bitácora, y la
+   * bitácora es justo lo que no puede tener huecos.
+   */
+  desactivar(quien: UsuarioActual, tenantId: string, id: string) {
+    return this.actualizar(quien, tenantId, id, { activo: false });
+  }
+
+  /** Reset por parte de un ADMIN. No requiere la contraseña anterior. */
+  async restablecerPassword(
+    quien: UsuarioActual,
+    tenantId: string,
+    id: string,
+    passwordNueva: string,
+  ) {
+    const destino = await this.prisma.usuario.findFirst({ where: { id, tenantId } });
+    if (!destino) throw new NotFoundException('Usuario no encontrado en este tenant');
+    if (destino.rol === 'SUPER_ADMIN' && quien.rol !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('No puedes cambiarle la contraseña a un SUPER_ADMIN');
+    }
+
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { passwordHash: await bcrypt.hash(passwordNueva, 10) },
+    });
+    return { ok: true };
+  }
+
+  /** Cambio propio: sí exige la contraseña actual. */
+  async cambiarPasswordPropia(quien: UsuarioActual, actual: string, nueva: string) {
+    const usuario = await this.prisma.usuario.findUniqueOrThrow({ where: { id: quien.id } });
+
+    if (!(await bcrypt.compare(actual, usuario.passwordHash))) {
+      throw new ForbiddenException('La contraseña actual no coincide');
+    }
+    if (actual === nueva) {
+      throw new BadRequestException('La contraseña nueva debe ser distinta de la actual');
+    }
+
+    await this.prisma.usuario.update({
+      where: { id: quien.id },
+      data: { passwordHash: await bcrypt.hash(nueva, 10) },
+    });
+    return { ok: true };
+  }
+}

@@ -1,0 +1,65 @@
+import { Body, Controller, Get, NotFoundException, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../../auth/decoradores/roles.decorator';
+import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
+import { HctService } from '../services/hct.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AbrirPuertaDto } from '../dto/abrir-puerta.dto';
+import { ConsultarRegistrosDto } from '../dto/consultar-registros.dto';
+
+@ApiTags('accesos')
+@ApiBearerAuth('jwt')
+@Controller('accesos')
+export class AccesosController {
+  constructor(
+    private readonly hct: HctService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Auditar('accesos.abrir')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR')
+  @Post('abrir')
+  @ApiOperation({ summary: 'Apertura remota de una o varias puertas' })
+  async abrir(@Body() dto: AbrirPuertaDto) {
+    const puertas = await this.prisma.puerta.findMany({
+      where: { id: { in: dto.puertaIds } },
+    });
+    if (puertas.length !== dto.puertaIds.length) {
+      throw new NotFoundException('Alguna puerta no existe en el inventario local');
+    }
+    return this.hct.api.abrirPuerta(
+      puertas.map((p: { hctResourceId: string }) => p.hctResourceId),
+    );
+  }
+
+  @Get('registros')
+  @ApiOperation({ summary: 'Marcajes directo de HCT (fuente de verdad)' })
+  registros(@Query() q: ConsultarRegistrosDto) {
+    return this.hct.api.registrosDePaso({
+      beginTime: q.desde,
+      endTime: q.hasta,
+      pageIndex: q.pagina ?? 1,
+      pageSize: q.porPagina ?? 200,
+    });
+  }
+
+  @Get('eventos')
+  @ApiOperation({ summary: 'Eventos ya ingeridos por el worker (rápido, sin gastar cuota)' })
+  eventos() {
+    return this.prisma.eventoAcceso.findMany({
+      orderBy: { ocurrioEn: 'desc' },
+      take: 200,
+      include: { persona: true, puerta: true },
+    });
+  }
+
+  // La clave BLE abre puertas sin pasar por la API: es material sensible.
+  // GET, pero se audita: leer esta clave es llevarse la llave del edificio.
+  @Auditar('accesos.leer-clave-bluetooth')
+  @Roles('ADMIN')
+  @Get('bluetooth')
+  @ApiOperation({ summary: 'Clave AES para abrir puertas por BLE desde la app móvil' })
+  bluetooth() {
+    return this.hct.api.claveBluetooth();
+  }
+}

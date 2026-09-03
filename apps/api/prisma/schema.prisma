@@ -1,0 +1,723 @@
+// Modelo de acceso-escuelas.
+//
+// Principio que manda: Hikvision es el actuador y el dueño del biométrico.
+// Aquí guardamos el ID que devuelve HCT y la capa de negocio — NUNCA la
+// plantilla de rostro ni de huella. Son datos personales sensibles bajo la
+// LFPDPPP (DOF 20-mar-2025) y las multas se duplican si los involucras.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Cliente final. La capa que HCT no te da: una cuenta HCT no es multi-tenant.
+enum PoliticaCobro {
+  /// La escuela absorbe los $300 MXN / alumno / año.
+  ESCUELA
+  /// Cada familia paga directo (Stripe / Mercado Pago).
+  FAMILIA
+  /// La escuela elige por alumno o por grupo.
+  HIBRIDO
+}
+
+enum RolUsuario {
+  /// Ve y opera todos los tenants. Para ti, no para el cliente.
+  SUPER_ADMIN
+  /// Manda dentro de su tenant.
+  ADMIN
+  /// Director o coordinación académica del plantel.
+  DIRECTOR
+  /// Docente: aula, tareas, pase de lista de respaldo.
+  DOCENTE
+  /// Padre/tutor: portal familia, no el panel de puertas.
+  TUTOR
+  /// Abre puertas y ve eventos. No configura nada.
+  OPERADOR
+  /// Solo da de alta visitas.
+  RECEPCION
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  nombre    String
+  activo    Boolean  @default(true)
+  creadoEn  DateTime @default(now())
+
+  /// Quién cobra la plataforma a las familias. La escuela lo decide.
+  politicaCobro      PoliticaCobro @default(HIBRIDO)
+  /// Precio de lista: $300.00 MXN por alumno por año.
+  montoAnualCentavos Int           @default(30000)
+  moneda             String        @default("MXN")
+
+  sitios           Sitio[]
+  personas         Persona[]
+  visitas          Visita[]
+  usuarios         Usuario[]
+  bitacora         Bitacora[]
+  ciclos           CicloEscolar[]
+  familias         Familia[]
+  tutores          Tutor[]
+  alumnos          Alumno[]
+  grupos           GrupoEscolar[]
+  avisos           AvisoPrivacidad[]
+  consentimientos  Consentimiento[]
+  cargos           CargoPlataforma[]
+  cursos           Curso[]
+  asistencias      AsistenciaMarcaje[]
+  notificaciones   Notificacion[]
+  nivelesAcceso    NivelAccesoLocal[]
+  pagos            PagoIntento[]
+  eventosCalendario EventoCalendario[]
+  boletas          Boleta[]
+  calificaciones   Calificacion[]
+  rubricas         Rubrica[]
+}
+
+/// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
+/// HCT: Hikvision no sabe quién de tu equipo apretó el botón, nosotros sí.
+model Usuario {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  nombre       String
+  /// bcrypt. Nunca, jamás, la contraseña en claro.
+  passwordHash String
+  rol          RolUsuario @default(OPERADOR)
+  activo       Boolean    @default(true)
+  ultimoAcceso DateTime?
+  creadoEn     DateTime   @default(now())
+
+  /// Null solo para SUPER_ADMIN: es el único que no pertenece a un tenant.
+  tenantId     String?
+  tenant       Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bitacora     Bitacora[]
+  cursos       Curso[]
+  /// Si el rol es TUTOR, apunta al expediente de familia.
+  tutorId      String?    @unique
+  tutor        Tutor?     @relation(fields: [tutorId], references: [id], onDelete: SetNull)
+  comentarios  ComentarioTarea[]
+  condonaciones CargoPlataforma[] @relation("CondonadoPor")
+
+  @@index([tenantId])
+}
+
+/// Quién hizo qué, desde dónde y con qué resultado.
+///
+/// Hikvision registra que una puerta se abrió; solo esto registra que la abrió
+/// Marisol desde el panel a las 3:04 AM. Es la pregunta que te van a hacer
+/// cuando algo salga mal, y no se puede responder despues del hecho.
+model Bitacora {
+  id           String   @id @default(cuid())
+  ocurrioEn    DateTime @default(now())
+
+  /// Desnormalizados a propósito: si el usuario se borra, la traza sobrevive.
+  usuarioId    String?
+  usuarioEmail String?
+  usuarioRol   String?
+
+  tenantId     String?
+  /// Nombre estable de la operación: "accesos.abrir", "usuarios.crear", ...
+  accion       String
+  metodo       String
+  ruta         String
+  exito        Boolean
+  codigo       Int
+  duracionMs   Int
+
+  /// Parámetros de la petición, SANEADOS. Nunca contraseñas, tokens ni QRs.
+  detalle      Json?
+  ip           String?
+  userAgent    String?
+
+  usuario      Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, ocurrioEn])
+  @@index([usuarioId, ocurrioEn])
+  @@index([accion, ocurrioEn])
+}
+
+/// Espejo local de un área de HCT. `hctAreaId` es la llave hacia la nube.
+model Sitio {
+  id           String   @id @default(cuid())
+  hctAreaId    String
+  nombre       String
+  tenantId     String
+  sincronizado DateTime @default(now())
+
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  puertas      Puerta[]
+
+  @@unique([tenantId, hctAreaId])
+  @@index([tenantId])
+}
+
+/// Espejo local de una puerta. `hctResourceId` es lo que se manda a abrir.
+model Puerta {
+  id            String   @id @default(cuid())
+  hctResourceId String
+  nombre        String
+  deviceSerial  String?
+  sitioId       String
+  sincronizado  DateTime @default(now())
+
+  sitio         Sitio    @relation(fields: [sitioId], references: [id], onDelete: Cascade)
+  eventos       EventoAcceso[]
+
+  @@unique([sitioId, hctResourceId])
+  @@index([sitioId])
+}
+
+enum TipoPersona {
+  ALUMNO
+  DOCENTE
+  STAFF
+}
+
+/// Persona. Sin biométricos: `hctPersonId` apunta a donde sí viven.
+model Persona {
+  id           String      @id @default(cuid())
+  hctPersonId  String
+  nombre       String
+  email        String?
+  telefono     String?
+  tenantId     String
+  tipo         TipoPersona @default(STAFF)
+  activo       Boolean     @default(true)
+  creadoEn     DateTime    @default(now())
+
+  /// Consentimiento expreso para el tratamiento de datos biométricos.
+  /// En alumnos, esto se deriva del Consentimiento del tutor (nunca solo).
+  consintioBiometricos   Boolean   @default(false)
+  consintioBiometricosEn DateTime?
+
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  eventos      EventoAcceso[]
+  alumno       Alumno?
+
+  @@unique([tenantId, hctPersonId])
+  @@index([tenantId])
+}
+
+enum EstadoVisita {
+  PROGRAMADA
+  ACTIVA
+  CONSUMIDA
+  CANCELADA
+  EXPIRADA
+}
+
+/// Pase de visitante. El QR lo genera HCT; aquí vive el negocio alrededor.
+model Visita {
+  id            String       @id @default(cuid())
+  nombre        String
+  telefono      String?
+  email         String?
+  desde         DateTime
+  hasta         DateTime
+  aperturas     Int          @default(4)
+  estado        EstadoVisita @default(PROGRAMADA)
+
+  /// ID del pase temporal en HCT. Null hasta que se empuja a la nube.
+  hctTempAuthId String?
+  /// Contraseña de respaldo que devuelve HCT por si falla el lector de QR.
+  respaldoPin   String?
+
+  tenantId      String
+  anfitrionId   String?
+  creadoEn      DateTime     @default(now())
+
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, estado])
+  @@index([hctTempAuthId])
+}
+
+/// Evento de acceso traído de HCT. `hctEventId` da idempotencia: el sondeo
+/// puede reentregar el mismo mensaje y no queremos duplicar la traza.
+model EventoAcceso {
+  id          String   @id @default(cuid())
+  hctEventId  String   @unique
+  ocurrioEn   DateTime
+  tipo        Int?
+  exitoso     Boolean  @default(true)
+
+  personaId   String?
+  puertaId    String?
+  personaNombre String?
+  puertaNombre  String?
+
+  /// Payload crudo tal como llegó. Sirve para depurar sin volver a pedirlo.
+  crudo       Json?
+  recibidoEn  DateTime @default(now())
+
+  persona     Persona? @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  puerta      Puerta?  @relation(fields: [puertaId], references: [id], onDelete: SetNull)
+  asistencia  AsistenciaMarcaje?
+
+  @@index([ocurrioEn])
+  @@index([personaId])
+  @@index([puertaId])
+}
+
+enum NivelEscolar {
+  PREESCOLAR
+  PRIMARIA
+  SECUNDARIA
+  PREPARATORIA
+}
+
+enum PropositoConsentimiento {
+  FACIAL_BIOMETRICO
+  IMAGEN_ALUMNO
+  COMUNICACIONES
+  LMS
+  ANALITICA
+}
+
+enum EstadoConsentimiento {
+  OTORGADO
+  REVOCADO
+}
+
+enum MedioConsentimiento {
+  FIRMA_ELECTRONICA
+  FIRMA_AUTOGRAFA
+  PORTAL_TUTOR
+}
+
+enum EstadoCargo {
+  PENDIENTE
+  PAGADO
+  CONDONADO
+  VENCIDO
+}
+
+enum QuienPaga {
+  ESCUELA
+  FAMILIA
+}
+
+enum SentidoPaso {
+  ENTRADA
+  SALIDA
+  DESCONOCIDO
+}
+
+model CicloEscolar {
+  id        String   @id @default(cuid())
+  tenantId  String
+  nombre    String
+  inicia    DateTime
+  termina   DateTime
+  vigente   Boolean  @default(true)
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grupos    GrupoEscolar[]
+  cargos    CargoPlataforma[]
+  boletas   Boleta[]
+
+  @@unique([tenantId, nombre])
+}
+
+model GrupoEscolar {
+  id       String       @id @default(cuid())
+  tenantId String
+  cicloId  String
+  nombre   String
+  nivel    NivelEscolar
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ciclo    CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  alumnos  Alumno[]
+  cursos   Curso[]
+
+  @@unique([cicloId, nombre])
+  @@index([tenantId])
+}
+
+model Familia {
+  id       String   @id @default(cuid())
+  tenantId String
+  nombre   String
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tutores  Tutor[]
+  alumnos  Alumno[]
+
+  @@index([tenantId])
+}
+
+model Tutor {
+  id        String   @id @default(cuid())
+  tenantId  String
+  familiaId String
+  nombre    String
+  email     String
+  telefono  String?
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  familia   Familia  @relation(fields: [familiaId], references: [id], onDelete: Cascade)
+  relaciones RelacionTutorAlumno[]
+  consentimientos Consentimiento[]
+  usuario     Usuario?
+  notificaciones Notificacion[]
+  comentarios ComentarioTarea[]
+
+  @@unique([tenantId, email])
+}
+
+model Alumno {
+  id                String       @id @default(cuid())
+  tenantId          String
+  personaId         String       @unique
+  familiaId         String
+  grupoId           String?
+  nivel             NivelEscolar
+  /// CURP del menor: dato personal. No se loguea ni se exporta sin ARCO.
+  curp              String?
+  activo            Boolean      @default(true)
+  /// QR / tarjeta para preescolar: la terminal facial no cubre ~1.15 m.
+  credencialAlterna Boolean      @default(false)
+  creadoEn          DateTime     @default(now())
+
+  tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  persona           Persona      @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  familia           Familia      @relation(fields: [familiaId], references: [id], onDelete: Cascade)
+  grupo             GrupoEscolar? @relation(fields: [grupoId], references: [id], onDelete: SetNull)
+  tutores           RelacionTutorAlumno[]
+  consentimientos   Consentimiento[]
+  cargos            CargoPlataforma[]
+  asistencias       AsistenciaMarcaje[]
+  entregas          Entrega[]
+  niveles           NivelAccesoAsignacion[]
+  calificaciones    Calificacion[]
+  boletas           Boleta[]
+
+  @@index([tenantId])
+  @@index([familiaId])
+}
+
+model RelacionTutorAlumno {
+  id             String  @id @default(cuid())
+  tutorId        String
+  alumnoId       String
+  parentesco     String
+  /// Solo quien puede consentir biométricos (madre/padre/tutor legal).
+  puedeConsentir Boolean @default(true)
+
+  tutor          Tutor   @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  alumno         Alumno  @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([tutorId, alumnoId])
+}
+
+model AvisoPrivacidad {
+  id          String   @id @default(cuid())
+  tenantId    String
+  version     String
+  hash        String
+  cuerpo      String
+  publicadoEn DateTime @default(now())
+  vigente     Boolean  @default(true)
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consentimientos Consentimiento[]
+
+  @@unique([tenantId, version])
+}
+
+/// Consentimiento del tutor para un propósito. Nunca verbal para biométricos.
+model Consentimiento {
+  id          String                  @id @default(cuid())
+  tenantId    String
+  alumnoId    String
+  tutorId     String
+  avisoId     String
+  avisoHash   String
+  proposito   PropositoConsentimiento
+  estado      EstadoConsentimiento    @default(OTORGADO)
+  medio       MedioConsentimiento
+  otorgadoEn  DateTime                @default(now())
+  revocadoEn  DateTime?
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno      Alumno           @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  tutor       Tutor            @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  aviso       AvisoPrivacidad  @relation(fields: [avisoId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, alumnoId, proposito])
+}
+
+model CargoPlataforma {
+  id             String      @id @default(cuid())
+  tenantId       String
+  alumnoId       String
+  cicloId        String
+  quienPaga      QuienPaga
+  montoCentavos  Int
+  moneda         String      @default("MXN")
+  estado         EstadoCargo @default(PENDIENTE)
+  creadoEn       DateTime    @default(now())
+  pagadoEn       DateTime?
+  motivoCondonacion String?
+  condonadoEn       DateTime?
+  condonadoPorId    String?
+  condonadoPor      Usuario?  @relation("CondonadoPor", fields: [condonadoPorId], references: [id], onDelete: SetNull)
+
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno         Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  ciclo          CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  intentos       PagoIntento[]
+
+  @@unique([alumnoId, cicloId])
+}
+
+model AsistenciaMarcaje {
+  id             String      @id @default(cuid())
+  tenantId       String
+  alumnoId       String
+  eventoAccesoId String?     @unique
+  ocurrioEn      DateTime
+  sentido        SentidoPaso @default(DESCONOCIDO)
+  exitoso        Boolean     @default(true)
+
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno         Alumno        @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  evento         EventoAcceso? @relation(fields: [eventoAccesoId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, ocurrioEn])
+  @@index([alumnoId, ocurrioEn])
+}
+
+model Curso {
+  id              String  @id @default(cuid())
+  tenantId        String
+  grupoId         String
+  nombre          String
+  docenteUsuarioId String?
+
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grupo           GrupoEscolar  @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  docente         Usuario?      @relation(fields: [docenteUsuarioId], references: [id], onDelete: SetNull)
+  tareas          Tarea[]
+  materiales      MaterialCurso[]
+  eventos         EventoCalendario[]
+  calificaciones  Calificacion[]
+  rubricas        Rubrica[]
+
+  @@index([tenantId])
+}
+
+model Tarea {
+  id          String    @id @default(cuid())
+  cursoId     String
+  titulo      String
+  descripcion String    @default("")
+  venceEn     DateTime?
+  rubricaId   String?
+
+  curso       Curso     @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  rubrica     Rubrica?  @relation(fields: [rubricaId], references: [id], onDelete: SetNull)
+  entregas    Entrega[]
+  comentarios ComentarioTarea[]
+  materiales  MaterialCurso[]
+}
+
+model Entrega {
+  id            String    @id @default(cuid())
+  tareaId       String
+  alumnoId      String
+  enviadaEn     DateTime  @default(now())
+  calificacion  Float?
+
+  tarea         Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno        Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([tareaId, alumnoId])
+}
+
+enum CanalNotificacion {
+  INAPP
+  WHATSAPP
+  SMS
+}
+
+enum TipoNotificacion {
+  ENTRADA
+  SALIDA
+  TAREA
+  COBRO
+  CONSENTIMIENTO
+}
+
+enum ProveedorPago {
+  STRIPE
+  MERCADOPAGO
+  DEMO
+}
+
+enum EstadoPagoIntento {
+  CREADO
+  PENDIENTE
+  PAGADO
+  FALLIDO
+  CANCELADO
+}
+
+model Notificacion {
+  id          String             @id @default(cuid())
+  tenantId    String
+  tutorId     String
+  canal       CanalNotificacion  @default(INAPP)
+  tipo        TipoNotificacion
+  titulo      String
+  cuerpo      String
+  leidaEn     DateTime?
+  enviadaEn   DateTime?
+  error       String?
+  creadoEn    DateTime           @default(now())
+
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tutor       Tutor  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, tutorId, creadoEn])
+}
+
+model NivelAccesoLocal {
+  id                String @id @default(cuid())
+  tenantId          String
+  hctAccessLevelId  String
+  nombre            String
+
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  asignaciones NivelAccesoAsignacion[]
+
+  @@unique([tenantId, hctAccessLevelId])
+}
+
+model NivelAccesoAsignacion {
+  id       String @id @default(cuid())
+  alumnoId String
+  nivelId  String
+
+  alumno   Alumno            @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  nivel    NivelAccesoLocal  @relation(fields: [nivelId], references: [id], onDelete: Cascade)
+
+  @@unique([alumnoId, nivelId])
+}
+
+model PagoIntento {
+  id              String            @id @default(cuid())
+  tenantId        String
+  cargoId         String
+  proveedor       ProveedorPago
+  estado          EstadoPagoIntento @default(CREADO)
+  idExterno       String?
+  idempotencyKey  String            @unique
+  creadoEn        DateTime          @default(now())
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cargo           CargoPlataforma  @relation(fields: [cargoId], references: [id], onDelete: Cascade)
+
+  @@index([cargoId])
+}
+
+model MaterialCurso {
+  id        String   @id @default(cuid())
+  cursoId   String
+  tareaId   String?
+  titulo    String
+  /// Solo URL. No subimos binarios de menores al API en F2.
+  url       String
+  creadoEn  DateTime @default(now())
+
+  curso     Curso  @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  tarea     Tarea? @relation(fields: [tareaId], references: [id], onDelete: SetNull)
+}
+
+model ComentarioTarea {
+  id            String   @id @default(cuid())
+  tareaId       String
+  cuerpo        String
+  autorUsuarioId String?
+  autorTutorId   String?
+  creadoEn      DateTime @default(now())
+
+  tarea         Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  autorUsuario  Usuario? @relation(fields: [autorUsuarioId], references: [id], onDelete: SetNull)
+  autorTutor    Tutor?   @relation(fields: [autorTutorId], references: [id], onDelete: SetNull)
+}
+
+model Rubrica {
+  id       String @id @default(cuid())
+  tenantId String
+  cursoId  String?
+  nombre   String
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  curso    Curso? @relation(fields: [cursoId], references: [id], onDelete: SetNull)
+  criterios CriterioRubrica[]
+  tareas   Tarea[]
+}
+
+model CriterioRubrica {
+  id        String @id @default(cuid())
+  rubricaId String
+  nombre    String
+  maxPuntos Int
+
+  rubrica   Rubrica @relation(fields: [rubricaId], references: [id], onDelete: Cascade)
+}
+
+model EventoCalendario {
+  id       String   @id @default(cuid())
+  tenantId String
+  cursoId  String?
+  titulo   String
+  inicia   DateTime
+  termina  DateTime
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  curso    Curso? @relation(fields: [cursoId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, inicia])
+}
+
+model Calificacion {
+  id        String @id @default(cuid())
+  tenantId  String
+  alumnoId  String
+  cursoId   String
+  periodo   String
+  valor     Float
+  comentario String @default("")
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno    Alumno @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  curso     Curso  @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+
+  @@unique([alumnoId, cursoId, periodo])
+}
+
+model Boleta {
+  id          String   @id @default(cuid())
+  tenantId    String
+  alumnoId    String
+  cicloId     String
+  periodo     String
+  publicada   Boolean  @default(false)
+  publicadaEn DateTime?
+  /// Snapshot de calificaciones. No afirma formato SEP.
+  snapshot    Json
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno      Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  ciclo       CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+
+  @@unique([alumnoId, cicloId, periodo])
+}

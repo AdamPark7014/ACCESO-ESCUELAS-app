@@ -1,0 +1,139 @@
+import { Injectable, Logger, UnauthorizedException, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcryptjs';
+import { PrismaService } from '../prisma/prisma.service';
+import { BitacoraService } from '../auditoria/bitacora.service';
+import type { JwtPayload, UsuarioActual } from './tipos';
+
+export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
+
+@Injectable()
+export class AuthService implements OnModuleInit {
+  private readonly logger = new Logger(AuthService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
+    private readonly bitacora: BitacoraService,
+  ) {}
+
+  /**
+   * El secreto de ejemplo firma tokens que cualquiera puede falsificar.
+   * En producción eso no es un aviso: es un arranque abortado.
+   */
+  onModuleInit() {
+    const secreto = this.config.get<string>('JWT_SECRET', '');
+    const enProduccion = this.config.get<string>('NODE_ENV') === 'production';
+
+    if (!secreto || secreto === SECRETO_INSEGURO) {
+      const mensaje =
+        'JWT_SECRET sigue en el valor de ejemplo. Cualquiera puede firmar tokens válidos.';
+      if (enProduccion) throw new Error(`${mensaje} Abortando.`);
+      this.logger.warn(`${mensaje} Cámbialo antes de desplegar.`);
+    }
+  }
+
+  /**
+   * El login se audita aquí y no en el interceptor porque en una ruta pública
+   * `request.usuario` todavía no existe: el interceptor grabaría el evento sin
+   * tenant y ningún ADMIN podría verlo. Los intentos FALLIDOS son el dato más
+   * valioso de toda la bitácora — ahí se ve la fuerza bruta.
+   */
+  async login(email: string, password: string, contexto?: { ip?: string; userAgent?: string }) {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { email: email.toLowerCase().trim() },
+    });
+
+    // Mismo error y mismo costo para usuario inexistente y contraseña mala:
+    // si no, el tiempo de respuesta delata qué correos están dados de alta.
+    const hash = usuario?.passwordHash ?? '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin';
+    const coincide = await bcrypt.compare(password, hash);
+
+    if (!usuario || !coincide || !usuario.activo) {
+      await this.bitacora.registrar({
+        tenantId: usuario?.tenantId ?? null,
+        accion: 'auth.login-fallido',
+        metodo: 'POST',
+        ruta: '/api/auth/login',
+        exito: false,
+        codigo: 401,
+        duracionMs: 0,
+        detalle: {
+          email: email.toLowerCase().trim(),
+          motivo: !usuario ? 'usuario-inexistente' : !coincide ? 'password-incorrecta' : 'cuenta-inactiva',
+        },
+        ...contexto,
+      });
+      throw new UnauthorizedException('Credenciales inválidas');
+    }
+
+    await this.prisma.usuario.update({
+      where: { id: usuario.id },
+      data: { ultimoAcceso: new Date() },
+    });
+
+    const payload: JwtPayload = {
+      sub: usuario.id,
+      email: usuario.email,
+      rol: usuario.rol,
+      tid: usuario.tenantId,
+    };
+
+    await this.bitacora.registrar({
+      usuario: { id: usuario.id, email: usuario.email, rol: usuario.rol, tenantId: usuario.tenantId },
+      tenantId: usuario.tenantId,
+      accion: 'auth.login',
+      metodo: 'POST',
+      ruta: '/api/auth/login',
+      exito: true,
+      codigo: 200,
+      duracionMs: 0,
+      ...contexto,
+    });
+
+    return {
+      accessToken: await this.jwt.signAsync(payload),
+      usuario: {
+        id: usuario.id,
+        email: usuario.email,
+        nombre: usuario.nombre,
+        rol: usuario.rol,
+        tenantId: usuario.tenantId,
+      },
+    };
+  }
+
+  /**
+   * Verifica el token y vuelve a leer al usuario de la base.
+   *
+   * Sí, es una consulta por request. Es a propósito: sin esto, desactivar a
+   * alguien no surte efecto hasta que su token expire, y un despido no puede
+   * esperar 8 horas.
+   */
+  async validarToken(token: string): Promise<UsuarioActual> {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(token);
+    } catch {
+      throw new UnauthorizedException('Token inválido o expirado');
+    }
+
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: payload.sub } });
+    if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException('La cuenta ya no está activa');
+    }
+
+    return {
+      id: usuario.id,
+      email: usuario.email,
+      rol: usuario.rol,
+      tenantId: usuario.tenantId,
+    };
+  }
+
+  static async hashear(password: string): Promise<string> {
+    return bcrypt.hash(password, 10);
+  }
+}
