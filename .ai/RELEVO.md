@@ -1,22 +1,22 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (CI workflow / cursor)
+> Última actualización: 2026-09-03 (WEB-COBRO / cursor)
 
 ## Hecho en este turno
-- Añadido `.github/workflows/ci.yml`: push/PR, Node 20, `npm ci`, build `@hik/client`, `prisma generate`, `npm test` (gate duro), `typecheck` con `continue-on-error`
-- Env dummy: `JWT_SECRET` ≥32 chars, `DATABASE_URL` postgres dummy, HCT keys vacías
-- Sin secrets de deploy
+- `GET tenants/:id/ciclos` al final de `escuela.controller` (comentario WEB-COBRO) + `CobranzaService.listarCiclos`
+- Cliente `api.escuela.ciclos`; panel `/cobranza` con loading/error/vacío, selector de ciclo, emitir (staff), checkout DEMO, condonar (staff); tutor solo paga FAMILIA/PENDIENTE
+- `/calendario` page (usa GET/POST ya en `AulaController`/`LmsService` — no hizo falta `calendario.controller`)
+- Nav: botón Calendario en staff + tutor (sin reescribir `navegacion.tsx`)
 
 ## A medias - CUIDADO
-- UI boletas del turno F2 aún sin verificar en browser (API/web no levantados)
-- `escuela.module.ts` / `lib/api.ts` / `navegacion.tsx` los tocan otros agentes en paralelo — no reescribir enteros
-- Typecheck en CI puede fallar por deuda preexistente; tests son el gate requerido
+- UI no verificada en browser (API/web no levantados)
+- Swarm paralelo dejó WIP sin commit (familias, doctor, health, docs, schema, aula) — **no reescribir** esos archivos; no se metieron en este commit
 
 ## Siguiente paso
-- Confirmar que el workflow pasa en GitHub Actions tras el primer push
-- Levantar API+web y probar captura → publicar → vista tutor (F2 boletas)
+- Levantar API+web y probar cobranza (emitir→DEMO→condonar) y calendario (crear/listar)
+- Otros agentes: salvar/cerrar su propio WIP (familias, F4, DOCS-LEGAL, etc.)
 
 ## No tocar
-- `schema.prisma`, pagos, hct-client, `lms.service.ts`
-- No afirmar certificación ni formato oficial SEP en copy
+- `schema.prisma`, `pagos.service.ts`, `lms.service.ts` (calendario ya cubierto)
+- No crear `calendario.controller` duplicado

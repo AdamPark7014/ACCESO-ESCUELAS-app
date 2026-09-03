@@ -48,5 +48,13 @@ export class CobranzaService {
       cicloVigente,
     };
   }
+
+  // WEB-COBRO
+  listarCiclos(tenantId: string) {
+    return this.prisma.cicloEscolar.findMany({
+      where: { tenantId },
+      orderBy: { inicia: 'desc' },
+    });
+  }
 }
 

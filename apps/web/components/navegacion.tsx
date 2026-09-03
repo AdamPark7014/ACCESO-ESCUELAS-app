@@ -10,9 +10,11 @@ type Enlace = { href: string; label: string };
 const ENLACES_STAFF: Enlace[] = [
   { href: '/', label: 'Panel' },
   { href: '/alumnos', label: 'Alumnos' },
+  { href: '/familias', label: 'Familias' },
   { href: '/acceso', label: 'Acceso' },
   { href: '/asistencia', label: 'Asistencia' },
   { href: '/aula', label: 'Aula' },
+  { href: '/calendario', label: 'Calendario' },
   { href: '/visitas', label: 'Visitas' },
   { href: '/boletas', label: 'Boletas' },
   { href: '/cobranza', label: 'Cobranza' },
@@ -22,6 +24,7 @@ const ENLACES_TUTOR: Enlace[] = [
   { href: '/familia', label: 'Familia' },
   { href: '/asistencia', label: 'Asistencia' },
   { href: '/aula', label: 'Aula' },
+  { href: '/calendario', label: 'Calendario' },
   { href: '/boletas', label: 'Boletas' },
   { href: '/cobranza', label: 'Cobranza' },
 ];
@@ -32,6 +35,15 @@ export function Navegacion() {
   const enlaces = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
   const veAdmin =
     !esTutor && (usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN');
+  const vePrivacidad =
+    esTutor ||
+    usuario?.rol === 'ADMIN' ||
+    usuario?.rol === 'DIRECTOR' ||
+    usuario?.rol === 'SUPER_ADMIN';
+  const veOnboarding =
+    usuario?.rol === 'ADMIN' ||
+    usuario?.rol === 'DIRECTOR' ||
+    usuario?.rol === 'SUPER_ADMIN';
 
   function salir() {
     sesion.cerrar();
@@ -53,6 +65,11 @@ export function Navegacion() {
           {esTutor && (
             <Button color="inherit" component={Link} href="/familia/avisos">
               Avisos
+            </Button>
+          )}
+          {veOnboarding && (
+            <Button color="inherit" component={Link} href="/onboarding">
+              Onboarding
             </Button>
           )}
           {veAdmin && (

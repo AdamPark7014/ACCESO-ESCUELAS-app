@@ -30,6 +30,7 @@ export class EscuelaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('alumnos')
+  /** Requiere familiaId del plantel (ABM en FamiliasController / UI Familias). */
   crearAlumno(
     @Param('tenantId') tenantId: string,
     @Body()
@@ -157,4 +158,10 @@ export class EscuelaController {
 
   // F3-PAGOS — checkout / condonar / listar cargos: PagosController
   // (webhooks públicos: PagosWebhookController)
+
+  // WEB-COBRO — listado de ciclos para emitir cargos / publicar boletas
+  @Get('ciclos')
+  listarCiclos(@Param('tenantId') tenantId: string) {
+    return this.cobranza.listarCiclos(tenantId);
+  }
 }

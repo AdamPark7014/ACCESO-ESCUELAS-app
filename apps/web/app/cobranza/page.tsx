@@ -7,10 +7,12 @@ import {
   Card,
   CardContent,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Snackbar,
   Stack,
   TextField,
@@ -24,13 +26,14 @@ export default function CobranzaPage() {
   const esTutor = yo?.rol === 'TUTOR';
   const puedeStaff =
     yo?.rol === 'ADMIN' || yo?.rol === 'DIRECTOR' || yo?.rol === 'SUPER_ADMIN';
-  const puedePagar =
-    esTutor ||
-    puedeStaff ||
-    yo?.rol === 'OPERADOR';
+  const puedePagar = esTutor || puedeStaff || yo?.rol === 'OPERADOR';
 
   const [resumen, setResumen] = React.useState<any>(null);
   const [cargos, setCargos] = React.useState<any[]>([]);
+  const [ciclos, setCiclos] = React.useState<any[]>([]);
+  const [cicloId, setCicloId] = React.useState('');
+  const [cargando, setCargando] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(
     null,
   );
@@ -40,16 +43,32 @@ export default function CobranzaPage() {
 
   const cargar = React.useCallback(async () => {
     if (!yo?.tenantId) return;
+    setCargando(true);
+    setError(null);
     try {
       const lista = await api.escuela.cargos(yo.tenantId);
       setCargos(lista);
       if (puedeStaff) {
-        setResumen(await api.escuela.cobranza(yo.tenantId));
+        const [r, c] = await Promise.all([
+          api.escuela.cobranza(yo.tenantId),
+          api.escuela.ciclos(yo.tenantId),
+        ]);
+        setResumen(r);
+        setCiclos(c);
+        setCicloId((prev) => {
+          if (prev && c.some((x: any) => x.id === prev)) return prev;
+          const vigente = c.find((x: any) => x.vigente) ?? r?.cicloVigente ?? c[0];
+          return vigente?.id ?? '';
+        });
       } else {
         setResumen(null);
+        setCiclos([]);
       }
-    } catch {
+    } catch (e) {
       setCargos([]);
+      setError((e as Error).message || 'No se pudo cargar la cobranza');
+    } finally {
+      setCargando(false);
     }
   }, [yo?.tenantId, puedeStaff]);
 
@@ -58,13 +77,13 @@ export default function CobranzaPage() {
   }, [cargar]);
 
   async function emitir() {
-    if (!yo?.tenantId || !resumen?.cicloVigente?.id) {
-      setAviso({ txt: 'No hay ciclo vigente para emitir', tipo: 'error' });
+    if (!yo?.tenantId || !cicloId) {
+      setAviso({ txt: 'Elige un ciclo escolar para emitir', tipo: 'error' });
       return;
     }
     setBusy(true);
     try {
-      const r = await api.escuela.emitirCargos(yo.tenantId, resumen.cicloVigente.id);
+      const r = await api.escuela.emitirCargos(yo.tenantId, cicloId);
       setAviso({
         txt: `Emitidos ${r.emitidos} cargos ($${(r.montoCentavos / 100).toFixed(2)} ${r.moneda})`,
         tipo: 'success',
@@ -115,111 +134,169 @@ export default function CobranzaPage() {
         (marca el cargo PAGADO sin cobrar). CFDI/IEDU fuera de alcance.
       </Typography>
 
-      {puedeStaff && resumen && (
-        <Card variant="outlined">
-          <CardContent>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
-              <Typography variant="h6">Resumen</Typography>
-              <Chip size="small" label={`${resumen.total} cargos`} />
-              <Chip
-                size="small"
-                color="warning"
-                label={`$${Number(resumen.pesosPendientes).toFixed(2)} pendientes`}
-              />
-              {resumen.cicloVigente && (
-                <Chip size="small" label={`Ciclo ${resumen.cicloVigente.nombre}`} />
-              )}
-              <Button variant="contained" disabled={busy} onClick={() => void emitir()}>
-                Emitir cargos del ciclo
-              </Button>
-            </Stack>
-            <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">
-              Por estado:{' '}
-              {Object.entries(resumen.porEstado ?? {})
-                .map(([k, v]) => `${k}=${v}`)
-                .join(' · ') || 'sin datos'}
-            </Typography>
-          </CardContent>
-        </Card>
+      {cargando && (
+        <Stack direction="row" spacing={1} alignItems="center">
+          <CircularProgress size={22} />
+          <Typography color="text.secondary">Cargando cobranza…</Typography>
+        </Stack>
       )}
 
-      {esTutor && (
-        <Alert severity="info">
-          Como tutor solo ves cargos de tus hijos (FAMILIA / PENDIENTE). Puedes pagar en DEMO;
-          la condonación es solo para dirección.
+      {error && (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={() => void cargar()}>
+              Reintentar
+            </Button>
+          }
+        >
+          {error}
         </Alert>
       )}
 
-      {cargos.length === 0 && (
+      {!cargando && !error && puedeStaff && resumen && (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                <Typography variant="h6">Resumen</Typography>
+                <Chip size="small" label={`${resumen.total} cargos`} />
+                <Chip
+                  size="small"
+                  color="warning"
+                  label={`$${Number(resumen.pesosPendientes).toFixed(2)} pendientes`}
+                />
+                {resumen.cicloVigente && (
+                  <Chip size="small" label={`Vigente: ${resumen.cicloVigente.nombre}`} />
+                )}
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Por estado:{' '}
+                {Object.entries(resumen.porEstado ?? {})
+                  .map(([k, v]) => `${k}=${v}`)
+                  .join(' · ') || 'sin datos'}
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Ciclo para emitir"
+                  value={cicloId}
+                  onChange={(e) => setCicloId(e.target.value)}
+                  sx={{ minWidth: 220 }}
+                >
+                  {ciclos.length === 0 && (
+                    <MenuItem value="" disabled>
+                      Sin ciclos
+                    </MenuItem>
+                  )}
+                  {ciclos.map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.nombre}
+                      {c.vigente ? ' (vigente)' : ''}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Button
+                  variant="contained"
+                  disabled={busy || !cicloId}
+                  onClick={() => void emitir()}
+                >
+                  Emitir cargos del ciclo
+                </Button>
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
+
+      {!cargando && esTutor && (
+        <Alert severity="info">
+          Como tutor solo ves cargos de tus hijos (FAMILIA / PENDIENTE). Puedes pagar en DEMO;
+          no puedes emitir ni condonar.
+        </Alert>
+      )}
+
+      {!cargando && !error && cargos.length === 0 && (
         <Card variant="outlined">
           <CardContent>
             <Typography color="text.secondary">
-              No hay cargos. El staff puede emitirlos desde el resumen del ciclo vigente.
+              No hay cargos. El staff puede emitirlos eligiendo un ciclo escolar.
             </Typography>
           </CardContent>
         </Card>
       )}
 
-      {cargos.map((c) => {
-        const nombre = c.alumno?.persona?.nombre ?? c.alumnoId;
-        const puedeDemo =
-          puedePagar &&
-          c.estado === 'PENDIENTE' &&
-          (!esTutor || c.quienPaga === 'FAMILIA');
-        return (
-          <Card key={c.id} variant="outlined">
-            <CardContent>
-              <Stack
-                direction="row"
-                spacing={1}
-                alignItems="center"
-                sx={{ flexWrap: 'wrap', gap: 1, mb: 1 }}
-              >
-                <Typography variant="h6">{nombre}</Typography>
-                <Chip size="small" label={c.estado} color={c.estado === 'PAGADO' ? 'success' : 'default'} />
-                <Chip size="small" variant="outlined" label={`paga ${c.quienPaga}`} />
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={`$${(c.montoCentavos / 100).toFixed(2)} ${c.moneda}`}
-                />
-                {c.ciclo?.nombre && <Chip size="small" label={c.ciclo.nombre} />}
-              </Stack>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-                {puedeDemo && (
-                  <Button
+      {!cargando &&
+        cargos.map((c) => {
+          const nombre = c.alumno?.persona?.nombre ?? c.alumnoId;
+          const puedeDemo =
+            puedePagar &&
+            c.estado === 'PENDIENTE' &&
+            (!esTutor || c.quienPaga === 'FAMILIA');
+          return (
+            <Card key={c.id} variant="outlined">
+              <CardContent>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  sx={{ flexWrap: 'wrap', gap: 1, mb: 1 }}
+                >
+                  <Typography variant="h6">{nombre}</Typography>
+                  <Chip
                     size="small"
-                    variant="contained"
-                    disabled={busy}
-                    onClick={() => void pagarDemo(c.id)}
-                  >
-                    Pagar DEMO
-                  </Button>
-                )}
-                {puedeStaff && c.estado === 'PENDIENTE' && (
-                  <Button
+                    label={c.estado}
+                    color={c.estado === 'PAGADO' ? 'success' : 'default'}
+                  />
+                  <Chip size="small" variant="outlined" label={`paga ${c.quienPaga}`} />
+                  <Chip
                     size="small"
                     variant="outlined"
-                    color="warning"
-                    disabled={busy}
-                    onClick={() => {
-                      setCondonarId(c.id);
-                      setMotivo('');
-                    }}
+                    label={`$${(c.montoCentavos / 100).toFixed(2)} ${c.moneda}`}
+                  />
+                  {c.ciclo?.nombre && <Chip size="small" label={c.ciclo.nombre} />}
+                </Stack>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                  {puedeDemo && (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      disabled={busy}
+                      onClick={() => void pagarDemo(c.id)}
+                    >
+                      Pagar DEMO
+                    </Button>
+                  )}
+                  {puedeStaff && c.estado === 'PENDIENTE' && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="warning"
+                      disabled={busy}
+                      onClick={() => {
+                        setCondonarId(c.id);
+                        setMotivo('');
+                      }}
+                    >
+                      Condonar
+                    </Button>
+                  )}
+                </Stack>
+                {c.motivoCondonacion && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                    sx={{ mt: 1 }}
                   >
-                    Condonar
-                  </Button>
+                    Motivo: {c.motivoCondonacion}
+                  </Typography>
                 )}
-              </Stack>
-              {c.motivoCondonacion && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                  Motivo: {c.motivoCondonacion}
-                </Typography>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
+              </CardContent>
+            </Card>
+          );
+        })}
 
       <Dialog open={Boolean(condonarId)} onClose={() => setCondonarId(null)} fullWidth maxWidth="sm">
         <DialogTitle>Condonar cargo</DialogTitle>

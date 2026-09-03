@@ -15,6 +15,20 @@ export class NoAutenticado extends Error {
   }
 }
 
+export class ErrorApi extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ErrorApi';
+  }
+}
+
+export function esProhibido(e: unknown): boolean {
+  return e instanceof ErrorApi && e.status === 403;
+}
+
 async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   const token = sesion.token();
   const res = await fetch(`${BASE}${ruta}`, {
@@ -33,7 +47,7 @@ async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const cuerpo = await res.json().catch(() => ({}) as any);
-    throw new Error(cuerpo.error ?? cuerpo.message ?? `HTTP ${res.status}`);
+    throw new ErrorApi(res.status, cuerpo.error ?? cuerpo.message ?? `HTTP ${res.status}`);
   }
   return res.json();
 }
@@ -135,6 +149,47 @@ export const api = {
     ),
   escuela: {
     alumnos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/alumnos`),
+    resumen: (tenantId: string) =>
+      pedir<{
+        alumnos: number;
+        tutores: number;
+        cargosPendientes: number;
+        marcajesHoy: number;
+      }>(`/tenants/${tenantId}/resumen`),
+    sembrarRecordatorios: (tenantId: string) =>
+      pedir<{ enviados: number }>(`/tenants/${tenantId}/onboarding/recordatorios`, {
+        method: 'POST',
+      }),
+    // FAMILIAS (staff; el portal del tutor es api.familia)
+    familias: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/familias`),
+    crearFamilia: (tenantId: string, datos: { nombre: string }) =>
+      pedir<any>(`/tenants/${tenantId}/familias`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    crearTutor: (
+      tenantId: string,
+      familiaId: string,
+      datos: { nombre: string; email: string; telefono?: string; password: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/familias/${familiaId}/tutores`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    vincularTutorAlumno: (
+      tenantId: string,
+      familiaId: string,
+      datos: {
+        tutorId: string;
+        alumnoId: string;
+        parentesco: string;
+        puedeConsentir?: boolean;
+      },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/familias/${familiaId}/relaciones`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
     asistencia: (tenantId: string, fecha: string) =>
       pedir<any[]>(`/tenants/${tenantId}/asistencia?fecha=${fecha}`),
     proyectarAsistencia: (tenantId: string) =>
@@ -210,6 +265,8 @@ export const api = {
         body: JSON.stringify(datos),
       }),
     cobranza: (tenantId: string) => pedir<any>(`/tenants/${tenantId}/cobranza/resumen`),
+    // WEB-COBRO
+    ciclos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/ciclos`),
     // F3-PAGOS
     cargos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cobranza/cargos`),
     emitirCargos: (tenantId: string, cicloId: string) =>
@@ -294,6 +351,65 @@ export const api = {
   },
   sincronizarSitios: (tenantId: string) =>
     pedir(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
+  /** Namespace LMS (misma API que escuela.*) por si hay colisión con otros agentes. */
+  lms: {
+    cursos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cursos`),
+    curso: (tenantId: string, cursoId: string) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}`),
+    grupos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/grupos`),
+    crearCurso: (
+      tenantId: string,
+      datos: { grupoId: string; nombre: string; docenteUsuarioId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    crearTarea: (
+      tenantId: string,
+      cursoId: string,
+      datos: { titulo: string; descripcion?: string; venceEn?: string; rubricaId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}/tareas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    agregarMaterial: (
+      tenantId: string,
+      cursoId: string,
+      datos: { titulo: string; url: string; tareaId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}/materiales`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    comentarios: (tenantId: string, tareaId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`),
+    comentar: (
+      tenantId: string,
+      tareaId: string,
+      datos: { cuerpo: string; autorUsuarioId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    calendario: (tenantId: string, desde?: string, hasta?: string) => {
+      const q = new URLSearchParams();
+      if (desde) q.set('desde', desde);
+      if (hasta) q.set('hasta', hasta);
+      const qs = q.toString();
+      return pedir<any[]>(`/tenants/${tenantId}/calendario${qs ? `?${qs}` : ''}`);
+    },
+    crearEvento: (
+      tenantId: string,
+      datos: { titulo: string; inicia: string; termina: string; cursoId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/calendario`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+  },
   familia: {
     hijos: (tenantId: string, tutorId?: string) =>
       pedir<any[]>(
