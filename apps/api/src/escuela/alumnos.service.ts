@@ -9,7 +9,12 @@ export class AlumnosService {
   listar(tenantId: string) {
     return this.prisma.alumno.findMany({
       where: { tenantId },
-      include: { persona: true, grupo: true, familia: true },
+      include: {
+        persona: true,
+        grupo: true,
+        familia: true,
+        tutores: { include: { tutor: true } },
+      },
       orderBy: { creadoEn: 'desc' },
     });
   }

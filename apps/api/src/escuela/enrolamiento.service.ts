@@ -25,14 +25,35 @@ export class EnrolamientoService {
     accessLevelList?: unknown[];
   }) {
     await this.consentimiento.exigirEnrolamiento(params.tenantId, params.alumnoId);
+
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: params.alumnoId, tenantId: params.tenantId },
+      select: { personaId: true },
+    });
+    if (!alumno) throw new NotFoundException('Alumno no encontrado');
+
     // person/v1/persons/quick/add — no inventar campos. photoData es Base64;
     // HCT comprime si pasa de ~200K. Nunca persistimos photoData aquí.
-    return this.hct.api.altaRapidaPersona({
+    const out = await this.hct.api.altaRapidaPersona({
       personInfo: params.personInfo,
       photoData: params.photoData,
       photoUrl: params.photoUrl,
       accessLevelList: params.accessLevelList,
     });
+
+    const personId =
+      out && typeof out === 'object' && 'personId' in out
+        ? (out as { personId?: unknown }).personId
+        : undefined;
+    if (typeof personId === 'string' && personId.length > 0) {
+      // Solo el ID remoto; nunca plantilla ni photoData.
+      await this.prisma.persona.update({
+        where: { id: alumno.personaId },
+        data: { hctPersonId: personId },
+      });
+    }
+
+    return out;
   }
 
   /**

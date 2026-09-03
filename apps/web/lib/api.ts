@@ -366,6 +366,23 @@ export const api = {
       pedir<{ permitido: boolean; motivo?: string }>(
         `/tenants/${tenantId}/alumnos/${alumnoId}/consentimiento-facial`,
       ),
+    otorgarConsentimiento: (
+      tenantId: string,
+      alumnoId: string,
+      datos: {
+        tutorId: string;
+        proposito: string;
+        medio?: 'FIRMA_ELECTRONICA' | 'FIRMA_AUTOGRAFA' | 'PORTAL_TUTOR';
+      },
+    ) =>
+      pedir(`/tenants/${tenantId}/alumnos/${alumnoId}/consentimientos`, {
+        method: 'POST',
+        body: JSON.stringify({
+          tutorId: datos.tutorId,
+          proposito: datos.proposito,
+          medio: datos.medio ?? 'FIRMA_ELECTRONICA',
+        }),
+      }),
     enrolarRostro: (
       tenantId: string,
       alumnoId: string,
@@ -401,6 +418,27 @@ export const api = {
   },
   sincronizarSitios: (tenantId: string) =>
     pedir(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
+  visitas: {
+    listar: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/visitas`),
+    crear: (
+      tenantId: string,
+      datos: {
+        nombre: string;
+        desde: string;
+        hasta: string;
+        accessLevelIds: string[];
+        telefono?: string;
+        email?: string;
+        aperturas?: number;
+      },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/visitas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    cancelar: (tenantId: string, id: string) =>
+      pedir(`/tenants/${tenantId}/visitas/${id}`, { method: 'DELETE' }),
+  },
   /** Alias LMS — misma implementación que escuela.* LMS. */
   lms: lmsApi,
   familia: {

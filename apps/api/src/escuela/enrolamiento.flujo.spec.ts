@@ -74,6 +74,7 @@ function armarPrisma(store: { consentimientos: ConsentRow[] }) {
     },
     alumno: {
       findUnique: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
+      findFirst: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
     },
     persona: {
       update: jest.fn().mockResolvedValue({ id: PERSONA }),
@@ -158,6 +159,10 @@ describe('flujo consentimiento → enrolamiento facial', () => {
       photoData: 'BASE64_FOTO_NO_PERSISTIR',
       photoUrl: 'https://ejemplo/foto.jpg',
       accessLevelList: undefined,
+    });
+    expect(prisma.persona.update).toHaveBeenCalledWith({
+      where: { id: PERSONA },
+      data: { hctPersonId: 'hct-p-1' },
     });
     // photoData solo viaja a HCT; Prisma no guarda plantilla ni foto
     expect(JSON.stringify(prisma.persona.update.mock.calls)).not.toContain(

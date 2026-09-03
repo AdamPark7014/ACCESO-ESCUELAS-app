@@ -40,6 +40,8 @@ export default function AulaPage() {
   const [nuevaTarea, setNuevaTarea] = React.useState({ titulo: '', descripcion: '', venceEn: '' });
   const [nuevoMaterial, setNuevoMaterial] = React.useState({ titulo: '', url: '' });
   const [nuevoComentario, setNuevoComentario] = React.useState('');
+  const [hijosTutor, setHijosTutor] = React.useState<any[]>([]);
+  const [alumnoEntregaId, setAlumnoEntregaId] = React.useState('');
 
   const recargarCursos = React.useCallback(async () => {
     if (!yo?.tenantId) return;
@@ -108,6 +110,27 @@ export default function AulaPage() {
       cancel = true;
     };
   }, [yo?.tenantId, tareaId]);
+
+  React.useEffect(() => {
+    if (!yo?.tenantId || yo.rol !== 'TUTOR') {
+      setHijosTutor([]);
+      return;
+    }
+    let cancel = false;
+    api.familia
+      .hijos(yo.tenantId)
+      .then((h) => {
+        if (cancel) return;
+        setHijosTutor(h);
+        setAlumnoEntregaId((prev) => prev || h[0]?.id || '');
+      })
+      .catch(() => {
+        if (!cancel) setHijosTutor([]);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [yo?.tenantId, yo?.rol]);
 
   async function crearCurso(e: React.FormEvent) {
     e.preventDefault();
@@ -185,6 +208,22 @@ export default function AulaPage() {
       await api.escuela.comentar(yo.tenantId, tareaId, { cuerpo: nuevoComentario.trim() });
       setNuevoComentario('');
       setComentarios(await api.escuela.comentarios(yo.tenantId, tareaId));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function marcarEntrega(e: React.FormEvent) {
+    e.preventDefault();
+    if (!yo?.tenantId || !tareaId || !alumnoEntregaId) return;
+    setEnviando(true);
+    setError(null);
+    setOk(null);
+    try {
+      await api.escuela.entregar(yo.tenantId, tareaId, alumnoEntregaId);
+      setOk('Entrega registrada');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -475,6 +514,42 @@ export default function AulaPage() {
                             disabled={enviando || !nuevoComentario.trim()}
                           >
                             Publicar
+                          </Button>
+                        </Stack>
+                      </Box>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {tareaId && yo.rol === 'TUTOR' && (
+                  <Card variant="outlined">
+                    <CardContent>
+                      <Typography variant="subtitle1">Entregar tarea</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Marca la entrega por uno de tus hijos vinculados (sin adjuntos en F2).
+                      </Typography>
+                      <Box component="form" onSubmit={marcarEntrega}>
+                        <Stack spacing={1} direction={{ xs: 'column', sm: 'row' }}>
+                          <TextField
+                            select
+                            size="small"
+                            label="Alumno"
+                            value={alumnoEntregaId}
+                            onChange={(e) => setAlumnoEntregaId(e.target.value)}
+                            sx={{ minWidth: 220 }}
+                          >
+                            {hijosTutor.map((h) => (
+                              <MenuItem key={h.id} value={h.id}>
+                                {h.persona?.nombre ?? h.id}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                          <Button
+                            type="submit"
+                            variant="contained"
+                            disabled={enviando || !alumnoEntregaId || hijosTutor.length === 0}
+                          >
+                            Marcar entregada
                           </Button>
                         </Stack>
                       </Box>

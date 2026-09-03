@@ -32,7 +32,15 @@ const ENLACES_TUTOR: Enlace[] = [
 export function Navegacion() {
   const usuario = useUsuario();
   const esTutor = usuario?.rol === 'TUTOR';
-  const enlaces = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
+  const veVisitas =
+    usuario?.rol === 'ADMIN' ||
+    usuario?.rol === 'OPERADOR' ||
+    usuario?.rol === 'RECEPCION' ||
+    usuario?.rol === 'SUPER_ADMIN';
+  const enlacesBase = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
+  const enlaces = esTutor
+    ? enlacesBase
+    : enlacesBase.filter((e) => (e.href === '/visitas' ? veVisitas : true));
   // API: Usuarios y bitácora son @Roles('ADMIN'); SUPER_ADMIN pasa; DIRECTOR no.
   const veUsuarios =
     usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';

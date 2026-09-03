@@ -143,5 +143,6 @@ Usuarios demo del seed: `admin@` / `docente@` / `tutor@acceso-escuelas.mx` (mism
 
 ### Estado integración (2026-09-03)
 
-- Dominio F1–F4 + sink asistencia + sentido de puerta + panel/nav endurecido: **en disco y verificado** (API typecheck, 122 tests, seed, health/login/resumen).
+- Dominio F1–F4 + sink asistencia + sentido de puerta + panel/nav endurecido: **en disco y verificado**.
+- Piloto offline: seed con consentimiento facial, sitio/puertas, EventoAcceso, aviso INAPP; enrol persiste `hctPersonId`; Visitas UI; ventanilla consent; entrega tutor en Aula; doctor con conteos sin AK/SK; CI typecheck bloqueante.
 - Huecos ops: HCT AK/SK reales, cotización SYSCOM, Expo/CFDI aplazados.

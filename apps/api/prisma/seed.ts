@@ -77,7 +77,7 @@ async function main() {
     where: { tenantId: tenant.id, vigente: true, version: { not: '1' } },
     data: { vigente: false },
   });
-  await prisma.avisoPrivacidad.upsert({
+  const aviso = await prisma.avisoPrivacidad.upsert({
     where: { tenantId_version: { tenantId: tenant.id, version: '1' } },
     update: { hash, cuerpo: avisoCuerpo, vigente: true },
     create: {
@@ -321,6 +321,126 @@ async function main() {
     },
   });
 
+  // --- Consentimiento facial OTORGADO (primaria) — walkthrough Acceso sin HCT ---
+  const consentimientoExistente = await prisma.consentimiento.findFirst({
+    where: {
+      tenantId: tenant.id,
+      alumnoId: alumno.id,
+      proposito: 'FACIAL_BIOMETRICO',
+      estado: 'OTORGADO',
+    },
+  });
+  if (!consentimientoExistente) {
+    await prisma.consentimiento.create({
+      data: {
+        tenantId: tenant.id,
+        alumnoId: alumno.id,
+        tutorId: tutor.id,
+        avisoId: aviso.id,
+        avisoHash: aviso.hash,
+        proposito: 'FACIAL_BIOMETRICO',
+        medio: 'PORTAL_TUTOR',
+        estado: 'OTORGADO',
+      },
+    });
+  }
+  await prisma.persona.update({
+    where: { id: personaAlumno.id },
+    data: { consintioBiometricos: true, consintioBiometricosEn: new Date() },
+  });
+
+  // --- Sitio/puertas locales (sin sync HCT) para sentido + proyección ---
+  const sitio = await prisma.sitio.upsert({
+    where: { tenantId_hctAreaId: { tenantId: tenant.id, hctAreaId: 'seed-area-demo' } },
+    update: { nombre: 'Plantel demo' },
+    create: {
+      tenantId: tenant.id,
+      hctAreaId: 'seed-area-demo',
+      nombre: 'Plantel demo',
+    },
+  });
+  const puertaEntrada = await prisma.puerta.upsert({
+    where: { sitioId_hctResourceId: { sitioId: sitio.id, hctResourceId: 'seed-door-in' } },
+    update: { nombre: 'Torniquete entrada', sentido: 'ENTRADA' },
+    create: {
+      sitioId: sitio.id,
+      hctResourceId: 'seed-door-in',
+      nombre: 'Torniquete entrada',
+      sentido: 'ENTRADA',
+    },
+  });
+  await prisma.puerta.upsert({
+    where: { sitioId_hctResourceId: { sitioId: sitio.id, hctResourceId: 'seed-door-out' } },
+    update: { nombre: 'Torniquete salida', sentido: 'SALIDA' },
+    create: {
+      sitioId: sitio.id,
+      hctResourceId: 'seed-door-out',
+      nombre: 'Torniquete salida',
+      sentido: 'SALIDA',
+    },
+  });
+
+  const hoyManana = new Date();
+  hoyManana.setHours(7, 45, 0, 0);
+  await prisma.eventoAcceso.upsert({
+    where: { hctEventId: 'seed-evento-entrada-primaria' },
+    update: {
+      ocurrioEn: hoyManana,
+      personaId: personaAlumno.id,
+      puertaId: puertaEntrada.id,
+      personaNombre: personaAlumno.nombre,
+      puertaNombre: puertaEntrada.nombre,
+      exitoso: true,
+    },
+    create: {
+      hctEventId: 'seed-evento-entrada-primaria',
+      ocurrioEn: hoyManana,
+      tipo: 1,
+      exitoso: true,
+      personaId: personaAlumno.id,
+      puertaId: puertaEntrada.id,
+      personaNombre: personaAlumno.nombre,
+      puertaNombre: puertaEntrada.nombre,
+    },
+  });
+
+  // Nivel local demo (espejo; sin pegar HCT) + asignación placeholder
+  await prisma.nivelAccesoLocal.upsert({
+    where: {
+      tenantId_hctAccessLevelId: {
+        tenantId: tenant.id,
+        hctAccessLevelId: 'seed-al-plantel',
+      },
+    },
+    update: { nombre: 'Plantel completo (demo)' },
+    create: {
+      tenantId: tenant.id,
+      hctAccessLevelId: 'seed-al-plantel',
+      nombre: 'Plantel completo (demo)',
+    },
+  });
+
+  await prisma.notificacion.upsert({
+    where: { id: 'seed-notif-aviso-tutor' },
+    update: {
+      titulo: 'Bienvenida al portal familia',
+      cuerpo:
+        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN. Este aviso es INAPP (sin WhatsApp).',
+      leidaEn: null,
+    },
+    create: {
+      id: 'seed-notif-aviso-tutor',
+      tenantId: tenant.id,
+      tutorId: tutor.id,
+      canal: 'INAPP',
+      tipo: 'CONSENTIMIENTO',
+      titulo: 'Bienvenida al portal familia',
+      cuerpo:
+        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN. Este aviso es INAPP (sin WhatsApp).',
+      enviadaEn: new Date(),
+    },
+  });
+
   const passwordDemo =
     password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>';
 
@@ -330,6 +450,9 @@ async function main() {
   );
   console.log(`Curso ${curso.nombre} · docente ${usuarioDocente.email}`);
   console.log(`Cargo PENDIENTE $300.00 MXN (FAMILIA) · alumno primaria`);
+  console.log(
+    `Consentimiento FACIAL OTORGADO (primaria) · sitio/puertas demo · evento entrada hoy · aviso INAPP tutor`,
+  );
   console.log('');
   console.log('=== Credenciales demo ===');
   console.log(`  ADMIN   ${EMAIL} / ${passwordDemo}`);

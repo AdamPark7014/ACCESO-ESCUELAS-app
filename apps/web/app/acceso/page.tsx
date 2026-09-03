@@ -191,6 +191,37 @@ export default function AccesoPage() {
     }
   }
 
+  async function registrarConsentimientoVentanilla(alumno: any) {
+    if (!tenantId || !puedeGestionar) return;
+    const tutorId =
+      alumno.tutores?.find((r: any) => r.puedeConsentir)?.tutorId ??
+      alumno.tutores?.[0]?.tutorId;
+    if (!tutorId) {
+      setAviso({
+        txt: 'Sin tutor vinculado con puedeConsentir. Crea la relación en Familias.',
+        tipo: 'error',
+      });
+      return;
+    }
+    setCargando(true);
+    try {
+      await api.escuela.otorgarConsentimiento(tenantId, alumno.id, {
+        tutorId,
+        proposito: 'FACIAL_BIOMETRICO',
+        medio: 'FIRMA_ELECTRONICA',
+      });
+      setAviso({
+        txt: `Consentimiento facial registrado en ventanilla para ${alumno.persona?.nombre ?? alumno.id}`,
+        tipo: 'success',
+      });
+      await recargar();
+    } catch (e) {
+      setAviso({ txt: (e as Error).message, tipo: 'error' });
+    } finally {
+      setCargando(false);
+    }
+  }
+
   async function quitar(alumnoId: string) {
     if (!tenantId) return;
     const hctAccessLevelId = nivelElegido[alumnoId];
@@ -341,6 +372,16 @@ export default function AccesoPage() {
                 />
 
                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  {!v?.permitido && puedeGestionar && (
+                    <Button
+                      variant="outlined"
+                      color="secondary"
+                      disabled={cargando}
+                      onClick={() => registrarConsentimientoVentanilla(a)}
+                    >
+                      Registrar consentimiento (ventanilla)
+                    </Button>
+                  )}
                   <Button
                     variant="contained"
                     disabled={!puedeGestionar || cargando || !v?.permitido}

@@ -27,6 +27,8 @@ async function main() {
     console.error('\nFaltan HCT_APP_KEY / HCT_SECRET_KEY en el .env.');
     console.error('Se generan en el portal HCT con usuario super admin:');
     console.error('  Team Management > Team Configuration > API Integration > Apply Now');
+    console.error('\nSigo con recuentos locales (sin pegarle a Hikvision).');
+    await informarEscuela();
     process.exit(1);
   }
 
