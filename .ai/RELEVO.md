@@ -1,22 +1,20 @@
 # RELEVO
 
-> Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (F2-BOLETAS / cursor)
+- **Último turno:** cursor
+- **Fecha:** 2026-09-03
+- **Rama:** master
 
 ## Hecho en este turno
-- `CalificacionesService` + `CalificacionesController` (upsert, listar, publicarBoleta con snapshot)
-- Registro en `escuela.module.ts`; cliente web `api.escuela.*` boletas/calificaciones
-- UI `apps/web/app/boletas/page.tsx` (editor staff / solo publicadas para TUTOR)
-- Tests: `dominio/boleta.spec.ts` + `calificaciones.service.spec.ts` (5 OK)
+- `PagosService` + `PagosController` + `PagosWebhookController` (DEMO/Stripe/MP, condonar, HMAC).
+- Panel `/cobranza` (emitir staff, pagar DEMO, dialog condonar). Nav Cobranza ya existía (PADRES).
+- Tests Jest: DEMO idempotente, motivo condonar, TUTOR no condona. Notas F3 en `docs/PLAN.md`.
 
 ## A medias - CUIDADO
-- UI boletas no verificada en browser (API/web no levantados)
-- `escuela.module.ts` / `lib/api.ts` / `navegacion.tsx` los tocan otros agentes en paralelo — no reescribir enteros
+- nada (F3 cerrado en código; CFDI fuera de alcance a propósito)
 
 ## Siguiente paso
-- Levantar API+web y probar captura → publicar → vista tutor
-- Confirmar que CalificacionesController sigue en el module tras merges paralelos
+- Probar UI con API arriba: emitir → pagar DEMO → condonar. Configurar Stripe/MP keys si se quiere pasarela real.
 
 ## No tocar
-- `schema.prisma`, pagos, hct-client, `lms.service.ts`
-- No afirmar certificación ni formato oficial SEP en copy
+- `schema.prisma` (F3 no lo editó)
+- Secretos: solo `.env` / `.env.example` placeholders

@@ -140,6 +140,75 @@ export const api = {
     proyectarAsistencia: (tenantId: string) =>
       pedir(`/tenants/${tenantId}/asistencia/proyectar`, { method: 'POST' }),
     cursos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cursos`),
+    curso: (tenantId: string, cursoId: string) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}`),
+    grupos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/grupos`),
+    crearCurso: (
+      tenantId: string,
+      datos: { grupoId: string; nombre: string; docenteUsuarioId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    crearTarea: (
+      tenantId: string,
+      cursoId: string,
+      datos: { titulo: string; descripcion?: string; venceEn?: string; rubricaId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}/tareas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    agregarMaterial: (
+      tenantId: string,
+      cursoId: string,
+      datos: { titulo: string; url: string; tareaId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/cursos/${cursoId}/materiales`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    comentarios: (tenantId: string, tareaId: string) =>
+      pedir<any[]>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`),
+    comentar: (
+      tenantId: string,
+      tareaId: string,
+      datos: { cuerpo: string; autorUsuarioId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    entregar: (tenantId: string, tareaId: string, alumnoId: string) =>
+      pedir<any>(`/tenants/${tenantId}/tareas/${tareaId}/entregas`, {
+        method: 'POST',
+        body: JSON.stringify({ alumnoId }),
+      }),
+    calendario: (tenantId: string, desde?: string, hasta?: string) => {
+      const q = new URLSearchParams();
+      if (desde) q.set('desde', desde);
+      if (hasta) q.set('hasta', hasta);
+      const qs = q.toString();
+      return pedir<any[]>(`/tenants/${tenantId}/calendario${qs ? `?${qs}` : ''}`);
+    },
+    crearEvento: (
+      tenantId: string,
+      datos: { titulo: string; inicia: string; termina: string; cursoId?: string },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/calendario`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    rubricas: (tenantId: string, cursoId?: string) =>
+      pedir<any[]>(
+        `/tenants/${tenantId}/rubricas${cursoId ? `?cursoId=${cursoId}` : ''}`,
+      ),
+    crearRubrica: (tenantId: string, datos: { nombre: string; cursoId?: string }) =>
+      pedir<any>(`/tenants/${tenantId}/rubricas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
     cobranza: (tenantId: string) => pedir<any>(`/tenants/${tenantId}/cobranza/resumen`),
     // F3-PAGOS
     cargos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cobranza/cargos`),
