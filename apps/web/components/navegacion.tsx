@@ -2,12 +2,13 @@
 
 import { AppBar, Toolbar, Typography, Button, Box, Chip } from '@mui/material';
 import Link from 'next/link';
-import { sesion } from '../lib/api';
+import { sesion, type Rol } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 
 type Enlace = { href: string; label: string };
 
-const ENLACES_STAFF: Enlace[] = [
+/** Admin / director / docente / super: panel operativo completo. */
+const ENLACES_STAFF_FULL: Enlace[] = [
   { href: '/', label: 'Panel' },
   { href: '/alumnos', label: 'Alumnos' },
   { href: '/familias', label: 'Familias' },
@@ -20,6 +21,25 @@ const ENLACES_STAFF: Enlace[] = [
   { href: '/cobranza', label: 'Cobranza' },
 ];
 
+/** OPERADOR: puertas/asistencia/visitas/cobro; sin Aula ni Calendario (API LMS). */
+const ENLACES_OPERADOR: Enlace[] = [
+  { href: '/', label: 'Panel' },
+  { href: '/alumnos', label: 'Alumnos' },
+  { href: '/familias', label: 'Familias' },
+  { href: '/acceso', label: 'Acceso' },
+  { href: '/asistencia', label: 'Asistencia' },
+  { href: '/visitas', label: 'Visitas' },
+  { href: '/boletas', label: 'Boletas' },
+  { href: '/cobranza', label: 'Cobranza' },
+];
+
+/** RECEPCION: visitas + lectura familias; el resto de Escuela/LMS es 403. */
+const ENLACES_RECEPCION: Enlace[] = [
+  { href: '/', label: 'Panel' },
+  { href: '/familias', label: 'Familias' },
+  { href: '/visitas', label: 'Visitas' },
+];
+
 const ENLACES_TUTOR: Enlace[] = [
   { href: '/familia', label: 'Familia' },
   { href: '/asistencia', label: 'Asistencia' },
@@ -29,18 +49,18 @@ const ENLACES_TUTOR: Enlace[] = [
   { href: '/cobranza', label: 'Cobranza' },
 ];
 
+function enlacesPara(rol: Rol | undefined): Enlace[] {
+  if (!rol) return [{ href: '/', label: 'Panel' }];
+  if (rol === 'TUTOR') return ENLACES_TUTOR;
+  if (rol === 'RECEPCION') return ENLACES_RECEPCION;
+  if (rol === 'OPERADOR') return ENLACES_OPERADOR;
+  return ENLACES_STAFF_FULL;
+}
+
 export function Navegacion() {
   const usuario = useUsuario();
   const esTutor = usuario?.rol === 'TUTOR';
-  const veVisitas =
-    usuario?.rol === 'ADMIN' ||
-    usuario?.rol === 'OPERADOR' ||
-    usuario?.rol === 'RECEPCION' ||
-    usuario?.rol === 'SUPER_ADMIN';
-  const enlacesBase = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
-  const enlaces = esTutor
-    ? enlacesBase
-    : enlacesBase.filter((e) => (e.href === '/visitas' ? veVisitas : true));
+  const enlaces = enlacesPara(usuario?.rol);
   // API: Usuarios y bitácora son @Roles('ADMIN'); SUPER_ADMIN pasa; DIRECTOR no.
   const veUsuarios =
     usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';

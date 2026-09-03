@@ -485,6 +485,23 @@ async function main() {
     },
   });
 
+  await prisma.usuario.upsert({
+    where: { email: 'director@acceso-escuelas.mx' },
+    update: {
+      nombre: 'Director Demo',
+      rol: 'DIRECTOR',
+      tenantId: tenant.id,
+      activo: true,
+    },
+    create: {
+      email: 'director@acceso-escuelas.mx',
+      nombre: 'Director Demo',
+      passwordHash,
+      rol: 'DIRECTOR',
+      tenantId: tenant.id,
+    },
+  });
+
   const desdeVisita = new Date();
   desdeVisita.setHours(desdeVisita.getHours() + 1);
   const hastaVisita = new Date(desdeVisita);
@@ -527,6 +544,7 @@ async function main() {
   console.log('');
   console.log('=== Credenciales demo ===');
   console.log(`  ADMIN     ${EMAIL} / ${passwordDemo}`);
+  console.log(`  DIRECTOR  director@acceso-escuelas.mx / ${passwordDemo}`);
   console.log(`  TUTOR     ${EMAIL_TUTOR} / ${passwordDemo}`);
   console.log(`  DOCENTE   ${EMAIL_DOCENTE} / ${passwordDemo}`);
   console.log(`  RECEPCION recepcion@acceso-escuelas.mx / ${passwordDemo}`);

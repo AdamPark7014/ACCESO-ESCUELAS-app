@@ -17,12 +17,18 @@ describe('PlataformaController (inventario local / espejo)', () => {
     const sync = { sincronizarTenant: jest.fn() };
 
     const ctrl = new PlataformaController(hct as never, sync as never, prisma as never);
-    const out = await ctrl.sitios();
+    const out = await ctrl.sitios({
+      id: 'u1',
+      email: 'a@b.c',
+      rol: 'ADMIN',
+      tenantId: 't1',
+    });
 
     expect(out).toHaveLength(1);
     expect(out[0].puertas).toHaveLength(1);
     expect(prisma.sitio.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { tenantId: 't1' },
         include: { puertas: true },
         orderBy: { nombre: 'asc' },
       }),
@@ -51,7 +57,11 @@ describe('PlataformaController (inventario local / espejo)', () => {
     const prisma = {
       sitio: { findMany: jest.fn() },
       puerta: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'p1', sentido: 'DESCONOCIDO' }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          sentido: 'DESCONOCIDO',
+          sitio: { tenantId: 't1' },
+        }),
         update: jest.fn().mockResolvedValue({ id: 'p1', sentido: 'ENTRADA' }),
       },
     };
@@ -59,7 +69,11 @@ describe('PlataformaController (inventario local / espejo)', () => {
     const sync = { sincronizarTenant: jest.fn() };
     const ctrl = new PlataformaController(hct as never, sync as never, prisma as never);
 
-    const out = await ctrl.actualizarSentido('p1', { sentido: 'ENTRADA' });
+    const out = await ctrl.actualizarSentido(
+      'p1',
+      { sentido: 'ENTRADA' },
+      { id: 'u1', email: 'a@b.c', rol: 'ADMIN', tenantId: 't1' },
+    );
 
     expect(out).toEqual({ id: 'p1', sentido: 'ENTRADA' });
     expect(prisma.puerta.update).toHaveBeenCalledWith({

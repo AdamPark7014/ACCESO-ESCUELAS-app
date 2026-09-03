@@ -1,6 +1,8 @@
-import { Body, Controller, Get, NotFoundException, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../auth/decoradores/roles.decorator';
+import { Usuario } from '../../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../../auth/tipos';
 import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
 import { HctService } from '../services/hct.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -32,6 +34,7 @@ export class AccesosController {
     );
   }
 
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Get('registros')
   @ApiOperation({ summary: 'Marcajes directo de HCT (fuente de verdad)' })
   registros(@Query() q: ConsultarRegistrosDto) {
@@ -43,10 +46,23 @@ export class AccesosController {
     });
   }
 
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('eventos')
-  @ApiOperation({ summary: 'Eventos ya ingeridos por el worker (rápido, sin gastar cuota)' })
-  eventos() {
+  @ApiOperation({
+    summary: 'Eventos ya ingeridos por el worker (rápido, sin gastar cuota)',
+  })
+  eventos(@Usuario() quien: UsuarioActual) {
+    if (!quien.tenantId) {
+      throw new ForbiddenException('Se requiere tenant para listar eventos');
+    }
+    const tenantId = quien.tenantId;
     return this.prisma.eventoAcceso.findMany({
+      where: {
+        OR: [
+          { persona: { tenantId } },
+          { puerta: { sitio: { tenantId } } },
+        ],
+      },
       orderBy: { ocurrioEn: 'desc' },
       take: 200,
       include: { persona: true, puerta: true },

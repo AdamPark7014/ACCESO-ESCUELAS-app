@@ -62,11 +62,26 @@ export default function FamiliaPage() {
     }
   }
 
-  function estadoDe(alumnoId: string, proposito: string) {
-    const fila = consentimientos.find(
+  async function revocar(consentimientoId: string, label: string) {
+    if (!yo?.tenantId) return;
+    setBusy(`rev:${consentimientoId}`);
+    setError(null);
+    setAviso(null);
+    try {
+      await api.familia.revocarConsentimiento(yo.tenantId, consentimientoId);
+      setAviso(`Revocado: ${label}. El enrolamiento facial queda bloqueado si era biométrico.`);
+      await cargar();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function otorgadoDe(alumnoId: string, proposito: string) {
+    return consentimientos.find(
       (c) => c.alumnoId === alumnoId && c.proposito === proposito && c.estado === 'OTORGADO',
     );
-    return fila ? 'OTORGADO' : 'PENDIENTE';
   }
 
   return (
@@ -79,7 +94,8 @@ export default function FamiliaPage() {
       </Stack>
       <Typography variant="body2" color="text.secondary">
         Aquí autorizas el tratamiento de datos de tus hijos. El rostro vive en Hik-Connect
-        for Teams; esta plataforma no almacena plantillas ni photoData.
+        for Teams; esta plataforma no almacena plantillas ni photoData. Puedes revocar en
+        cualquier momento.
       </Typography>
       {aviso && <Alert severity="success">{aviso}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
@@ -106,16 +122,31 @@ export default function FamiliaPage() {
               </Typography>
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
                 {PROPOSITOS.map((p) => {
-                  const estado = estadoDe(h.id, p.id);
+                  const ot = otorgadoDe(h.id, p.id);
+                  if (ot) {
+                    return (
+                      <Stack key={p.id} direction="row" spacing={0.5} alignItems="center">
+                        <Chip size="small" color="success" label={`✓ ${p.label}`} />
+                        <Button
+                          size="small"
+                          color="warning"
+                          disabled={busy === `rev:${ot.id}`}
+                          onClick={() => revocar(ot.id, p.label)}
+                        >
+                          Revocar
+                        </Button>
+                      </Stack>
+                    );
+                  }
                   return (
                     <Button
                       key={p.id}
                       size="small"
-                      variant={estado === 'OTORGADO' ? 'outlined' : 'contained'}
-                      disabled={estado === 'OTORGADO' || busy === `${h.id}:${p.id}`}
+                      variant="contained"
+                      disabled={busy === `${h.id}:${p.id}`}
                       onClick={() => consentir(h.id, p.id)}
                     >
-                      {estado === 'OTORGADO' ? `✓ ${p.label}` : `Autorizar ${p.label}`}
+                      Autorizar {p.label}
                     </Button>
                   );
                 })}

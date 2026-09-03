@@ -107,6 +107,23 @@ export class PortalFamiliaService {
     });
   }
 
+  async revocarConsentimiento(tenantId: string, usuario: UsuarioActual, consentimientoId: string) {
+    const c = await this.prisma.consentimiento.findFirst({
+      where: { id: consentimientoId, tenantId },
+    });
+    if (!c) throw new NotFoundException('Consentimiento no encontrado');
+    if (c.estado !== 'OTORGADO') {
+      throw new ForbiddenException('Solo se revoca un consentimiento OTORGADO');
+    }
+    if (usuario.rol === 'TUTOR') {
+      const tutorId = this.resolverTutorId(usuario);
+      if (c.tutorId !== tutorId) {
+        throw new ForbiddenException('No puedes revocar consentimientos de otra familia');
+      }
+    }
+    return this.consentimiento.revocar(consentimientoId);
+  }
+
   async notificaciones(tenantId: string, usuario: UsuarioActual, tutorIdQuery?: string) {
     const tutorId = this.resolverTutorId(usuario, tutorIdQuery);
     await this.asegurarTutorEnTenant(tenantId, tutorId);

@@ -56,6 +56,16 @@ export class PortalFamiliaController {
     return this.portal.otorgarConsentimiento(tenantId, usuario, body);
   }
 
+  @Post('consentimientos/:id/revocar')
+  @ApiOperation({ summary: 'Revocar un consentimiento OTORGADO del tutor (sin photoData)' })
+  revocar(
+    @Param('tenantId') tenantId: string,
+    @Param('id') id: string,
+    @Usuario() usuario: UsuarioActual,
+  ) {
+    return this.portal.revocarConsentimiento(tenantId, usuario, id);
+  }
+
   @Get('notificaciones')
   @ApiOperation({ summary: 'Avisos in-app del tutor' })
   notificaciones(

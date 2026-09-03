@@ -1,5 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { AccesosController } from '../../hikvision/controllers/accesos.controller';
+import { PlataformaController } from '../../hikvision/controllers/plataforma.controller';
 import { CLAVE_ROLES } from '../decoradores/roles.decorator';
 import { RolesGuard } from './roles.guard';
 import { BitacoraController } from '../../auditoria/bitacora.controller';
@@ -45,5 +47,23 @@ describe('RolesGuard', () => {
 
     const superCtx = contexto({ ...admin, rol: 'SUPER_ADMIN', tenantId: null }, ['ADMIN']);
     expect(superCtx.guard.canActivate(superCtx.ctx)).toBe(true);
+  });
+
+  it('GET accesos/eventos y plataforma/sitios exigen roles staff (no quedan abiertos)', () => {
+    expect(Reflect.getMetadata(CLAVE_ROLES, AccesosController.prototype.eventos)).toEqual(
+      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE']),
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, AccesosController.prototype.eventos)).not.toContain(
+      'TUTOR',
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.sitios)).toEqual(
+      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR']),
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.sitios)).not.toContain(
+      'TUTOR',
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.conexion)).not.toContain(
+      'TUTOR',
+    );
   });
 });

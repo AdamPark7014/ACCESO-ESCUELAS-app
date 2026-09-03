@@ -79,6 +79,7 @@ Credenciales demo del seed (misma password: `SEED_ADMIN_PASSWORD` o `CambiaEstaP
 | Rol | Email |
 | --- | --- |
 | ADMIN | `admin@acceso-escuelas.mx` |
+| DIRECTOR | `director@acceso-escuelas.mx` |
 | TUTOR | `tutor@acceso-escuelas.mx` |
 | DOCENTE | `docente@acceso-escuelas.mx` |
 | RECEPCION | `recepcion@acceso-escuelas.mx` |

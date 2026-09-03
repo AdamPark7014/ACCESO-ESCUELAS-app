@@ -19,10 +19,10 @@ describe('PortalFamiliaService — aislamiento de familia', () => {
     tutor: { findFirst: jest.fn() },
     alumno: { findMany: jest.fn() },
     relacionTutorAlumno: { findUnique: jest.fn() },
-    consentimiento: { findMany: jest.fn() },
+    consentimiento: { findMany: jest.fn(), findFirst: jest.fn() },
     notificacion: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
   };
-  const consentimiento = { otorgar: jest.fn() };
+  const consentimiento = { otorgar: jest.fn(), revocar: jest.fn() };
   const avisos = { listarDeTutor: jest.fn(), marcarLeida: jest.fn() };
   const svc = new PortalFamiliaService(prisma as never, consentimiento as never, avisos as never);
 
@@ -94,5 +94,33 @@ describe('PortalFamiliaService — aislamiento de familia', () => {
         where: { tenantId: 't1', tutores: { some: { tutorId: 'tutor-x' } } },
       }),
     );
+  });
+
+  it('TUTOR revoca solo su consentimiento OTORGADO', async () => {
+    prisma.consentimiento.findFirst.mockResolvedValue({
+      id: 'c1',
+      tenantId: 't1',
+      tutorId: 'tutor-propio',
+      estado: 'OTORGADO',
+    });
+    consentimiento.revocar.mockResolvedValue({ id: 'c1', estado: 'REVOCADO' });
+
+    await expect(svc.revocarConsentimiento('t1', tutor(), 'c1')).resolves.toEqual(
+      expect.objectContaining({ estado: 'REVOCADO' }),
+    );
+    expect(consentimiento.revocar).toHaveBeenCalledWith('c1');
+  });
+
+  it('TUTOR no revoca consentimiento de otra familia', async () => {
+    prisma.consentimiento.findFirst.mockResolvedValue({
+      id: 'c-ajeno',
+      tenantId: 't1',
+      tutorId: 'otro',
+      estado: 'OTORGADO',
+    });
+    await expect(svc.revocarConsentimiento('t1', tutor(), 'c-ajeno')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(consentimiento.revocar).not.toHaveBeenCalled();
   });
 });

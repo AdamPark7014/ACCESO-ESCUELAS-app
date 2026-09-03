@@ -46,14 +46,16 @@ Prisma siempre desde la **raíz** (`npm run prisma:*`): el `.env` vive ahí.
 
 ## Usuarios demo (seed)
 
-Misma contraseña para los tres: `SEED_ADMIN_PASSWORD` o, si no la defines,
+Misma contraseña para todos: `SEED_ADMIN_PASSWORD` o, si no la defines,
 `CambiaEstaPassword.2026` (el seed lo avisa).
 
 | Email | Rol | Para qué |
 | --- | --- | --- |
 | `admin@acceso-escuelas.mx` | `ADMIN` | Panel completo del plantel |
+| `director@acceso-escuelas.mx` | `DIRECTOR` | Acceso, cobranza, ARCO, onboarding (sin Usuarios/Bitácora) |
 | `docente@acceso-escuelas.mx` | `DOCENTE` | Aula, asistencia, calendario |
 | `tutor@acceso-escuelas.mx` | `TUTOR` | Portal familia, consentimientos, cobro de hijos |
+| `recepcion@acceso-escuelas.mx` | `RECEPCION` | Visitas + lectura de familias |
 
 ```bash
 curl -X POST http://localhost:3001/api/auth/login \

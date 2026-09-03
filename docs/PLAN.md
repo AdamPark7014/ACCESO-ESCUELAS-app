@@ -139,7 +139,7 @@ Panel http://localhost:3000 · Swagger http://localhost:3001/api/docs
 
 Smoke local: `npm run smoke` (build hct-client + tests; si la API ya escucha en 3001, también health/login/resumen). Con `nest --watch` abierto, `prisma generate` puede dar EPERM en Windows — el script lo tolera si el client ya existe.
 
-Usuarios demo del seed: `admin@` / `docente@` / `tutor@acceso-escuelas.mx` (misma contraseña: `SEED_ADMIN_PASSWORD` o `CambiaEstaPassword.2026`). Detalle en [README.md](../README.md).
+Usuarios demo del seed: `admin@` / `director@` / `docente@` / `tutor@` / `recepcion@acceso-escuelas.mx` (misma contraseña: `SEED_ADMIN_PASSWORD` o `CambiaEstaPassword.2026`). Detalle en [README.md](../README.md).
 
 ### Estado integración (2026-09-03)
 

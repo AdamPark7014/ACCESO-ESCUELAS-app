@@ -480,6 +480,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(datos),
       }),
+    revocarConsentimiento: (tenantId: string, consentimientoId: string) =>
+      pedir(`/tenants/${tenantId}/familia/consentimientos/${consentimientoId}/revocar`, {
+        method: 'POST',
+      }),
     notificaciones: (tenantId: string) =>
       pedir<any[]>(`/tenants/${tenantId}/familia/notificaciones`),
     marcarLeida: (tenantId: string, id: string) =>
