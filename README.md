@@ -32,8 +32,12 @@ cp .env.example .env          # llena HCT_APP_KEY y HCT_SECRET_KEY si vas a habl
 docker compose up -d          # Postgres en DB_PORT (55432)
 npm run local:setup           # hct-client + prisma generate/migrate + seed
 npm run hik:doctor            # ¿conecta con Hikvision? ¿cuánta licencia queda?
+npm test                      # Jest API (+ typecheck en CI)
+npm run smoke                 # hct-client + tests; si la API escucha en 3001, también health/login (pwsh)
 npm run dev                   # api :3001 · web :3000
 ```
+
+Smoke es local (`pwsh`); CI corre `npm test` + `npm run typecheck` (typecheck bloqueante).
 
 - Panel: http://localhost:3000
 - Swagger: http://localhost:3001/api/docs (botón **Authorize**)

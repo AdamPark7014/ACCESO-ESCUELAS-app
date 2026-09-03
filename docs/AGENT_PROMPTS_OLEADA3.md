@@ -1,10 +1,12 @@
-# Oleada 3 — huecos reales (2026-09-03)
+# Oleada 3 — HISTÓRICO (sellado 2026-09-03)
+
+> Entregada e integrada en `master` (ver `7ab7f87` y anteriores). **No reabrir** salvo bug.
 
 Repo: `C:\dev\apps\ACCESO-ESCUELAS-app`
 
-**Ya existe (NO rehacer):** portal familia, acceso/enrolar, WhatsApp, boletas, pagos, cobranza UI, calendario, familias CRUD, ARCO, retención, doctor, CI, onboarding, panel KPIs, docs legales. LMS está en relanzamiento (`d8107326`) — no pisar `aula.controller` / `lms.service` salvo bugs.
+**Ya existe (NO rehacer):** portal familia, acceso/enrolar, WhatsApp, boletas, pagos, cobranza UI, calendario, familias CRUD, ARCO, retención, doctor, CI, onboarding, panel KPIs, docs legales, piloto offline (seed rico, visitas, ventanilla, sink asistencia).
 
-**Reglas:** no inventar endpoints HCT; no photoData; no webhook HCT; no CFDI; no Expo; **NO `git commit`** (varios agentes ya commitearon sin permiso — tú no). Ediciones aditivas a `escuela.module.ts`.
+**Reglas:** no inventar endpoints HCT; no photoData; no webhook HCT; no CFDI; no Expo.
 
 | Agente | Dueño | Prohibido |
 | --- | --- | --- |

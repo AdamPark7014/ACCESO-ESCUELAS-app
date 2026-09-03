@@ -206,6 +206,22 @@ export const api = {
     return r.usuario;
   },
   yo: () => pedir<UsuarioSesion>('/auth/yo'),
+  cambiarPassword: (passwordActual: string, passwordNueva: string) =>
+    pedir('/auth/cambiar-password', {
+      method: 'POST',
+      body: JSON.stringify({ passwordActual, passwordNueva }),
+    }),
+  saludEscuela: () =>
+    pedir<{
+      tenants: number;
+      alumnosSinConsentimientoFacial: number;
+      avisosVigentes: number;
+      cargosPendiente: number;
+      sitios: number;
+      puertas: number;
+      eventosHoy: number;
+      marcajesHoy: number;
+    }>('/health/escuela'),
   conexion: () => pedir<Conexion>('/plataforma/conexion'),
   sitios: () => pedir<Sitio[]>('/plataforma/sitios'),
   setSentidoPuerta: (puertaId: string, sentido: 'ENTRADA' | 'SALIDA') =>

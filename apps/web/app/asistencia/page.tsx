@@ -15,6 +15,12 @@ import { useUsuario } from '../../components/sesion-guard';
 
 export default function AsistenciaPage() {
   const yo = useUsuario();
+  const puedeProyectar =
+    yo?.rol === 'ADMIN' ||
+    yo?.rol === 'DIRECTOR' ||
+    yo?.rol === 'DOCENTE' ||
+    yo?.rol === 'OPERADOR' ||
+    yo?.rol === 'SUPER_ADMIN';
   const [marcajes, setMarcajes] = React.useState<any[]>([]);
   const [fecha, setFecha] = React.useState(() => new Date().toISOString().slice(0, 10));
   const [error, setError] = React.useState<string | null>(null);
@@ -38,7 +44,7 @@ export default function AsistenciaPage() {
   }, [cargar]);
 
   async function proyectar() {
-    if (!yo?.tenantId) return;
+    if (!yo?.tenantId || !puedeProyectar) return;
     setBusy(true);
     setError(null);
     setOk(null);
@@ -56,6 +62,9 @@ export default function AsistenciaPage() {
   return (
     <Stack spacing={2}>
       <Typography variant="h4">Asistencia</Typography>
+      {yo?.rol === 'TUTOR' && (
+        <Alert severity="info">Solo ves los marcajes de tus hijos vinculados.</Alert>
+      )}
       {error && <Alert severity="error">{error}</Alert>}
       {ok && <Alert severity="success">{ok}</Alert>}
       <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -70,21 +79,24 @@ export default function AsistenciaPage() {
         <Button variant="outlined" disabled={!yo?.tenantId || busy} onClick={() => void cargar()}>
           Recargar
         </Button>
-        <Button
-          variant="contained"
-          disabled={!yo?.tenantId || busy}
-          onClick={() => void proyectar()}
-        >
-          Proyectar eventos HCT a asistencia
-        </Button>
+        {puedeProyectar && (
+          <Button
+            variant="contained"
+            disabled={!yo?.tenantId || busy}
+            onClick={() => void proyectar()}
+          >
+            Proyectar eventos HCT a asistencia
+          </Button>
+        )}
       </Stack>
       {marcajes.length === 0 && (
         <Card variant="outlined">
           <CardContent>
             <Typography color="text.secondary">
-              Sin marcajes para {fecha}. El seed deja un EventoAcceso de entrada hoy; usa
-              «Proyectar» para convertirlo en asistencia. El worker HCT (polling 500 ms) alimenta
-              más eventos cuando hay AK/SK.
+              Sin marcajes para {fecha}.
+              {puedeProyectar
+                ? ' El seed deja un EventoAcceso de entrada hoy; usa «Proyectar» para convertirlo en asistencia.'
+                : ' Cuando el personal proyecte eventos HCT, aparecerán aquí los de tus hijos.'}
             </Typography>
           </CardContent>
         </Card>

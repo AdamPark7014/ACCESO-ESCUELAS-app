@@ -441,6 +441,77 @@ async function main() {
     },
   });
 
+  // Consentimientos LMS + comunicaciones (primaria) para chips del portal
+  for (const proposito of ['LMS', 'COMUNICACIONES'] as const) {
+    const ya = await prisma.consentimiento.findFirst({
+      where: {
+        tenantId: tenant.id,
+        alumnoId: alumno.id,
+        proposito,
+        estado: 'OTORGADO',
+      },
+    });
+    if (!ya) {
+      await prisma.consentimiento.create({
+        data: {
+          tenantId: tenant.id,
+          alumnoId: alumno.id,
+          tutorId: tutor.id,
+          avisoId: aviso.id,
+          avisoHash: aviso.hash,
+          proposito,
+          medio: 'PORTAL_TUTOR',
+          estado: 'OTORGADO',
+        },
+      });
+    }
+  }
+
+  // RECEPCION demo + visita PROGRAMADA local (sin HCT)
+  await prisma.usuario.upsert({
+    where: { email: 'recepcion@acceso-escuelas.mx' },
+    update: {
+      nombre: 'Recepción Demo',
+      rol: 'RECEPCION',
+      tenantId: tenant.id,
+      activo: true,
+    },
+    create: {
+      email: 'recepcion@acceso-escuelas.mx',
+      nombre: 'Recepción Demo',
+      passwordHash,
+      rol: 'RECEPCION',
+      tenantId: tenant.id,
+    },
+  });
+
+  const desdeVisita = new Date();
+  desdeVisita.setHours(desdeVisita.getHours() + 1);
+  const hastaVisita = new Date(desdeVisita);
+  hastaVisita.setHours(hastaVisita.getHours() + 3);
+  await prisma.visita.upsert({
+    where: { id: 'seed-visita-programada' },
+    update: {
+      nombre: 'Visitante Demo',
+      estado: 'PROGRAMADA',
+      desde: desdeVisita,
+      hasta: hastaVisita,
+      aperturas: 4,
+      hctTempAuthId: null,
+      respaldoPin: null,
+    },
+    create: {
+      id: 'seed-visita-programada',
+      tenantId: tenant.id,
+      nombre: 'Visitante Demo',
+      telefono: '5551112233',
+      desde: desdeVisita,
+      hasta: hastaVisita,
+      aperturas: 4,
+      estado: 'PROGRAMADA',
+    },
+  });
+
   const passwordDemo =
     password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>';
 
@@ -451,13 +522,14 @@ async function main() {
   console.log(`Curso ${curso.nombre} · docente ${usuarioDocente.email}`);
   console.log(`Cargo PENDIENTE $300.00 MXN (FAMILIA) · alumno primaria`);
   console.log(
-    `Consentimiento FACIAL OTORGADO (primaria) · sitio/puertas demo · evento entrada hoy · aviso INAPP tutor`,
+    `Consentimiento FACIAL+LMS+COMUNICACIONES (primaria) · sitio/puertas · evento entrada · aviso INAPP · visita PROGRAMADA · recepcion@`,
   );
   console.log('');
   console.log('=== Credenciales demo ===');
-  console.log(`  ADMIN   ${EMAIL} / ${passwordDemo}`);
-  console.log(`  TUTOR   ${EMAIL_TUTOR} / ${passwordDemo}`);
-  console.log(`  DOCENTE ${EMAIL_DOCENTE} / ${passwordDemo}`);
+  console.log(`  ADMIN     ${EMAIL} / ${passwordDemo}`);
+  console.log(`  TUTOR     ${EMAIL_TUTOR} / ${passwordDemo}`);
+  console.log(`  DOCENTE   ${EMAIL_DOCENTE} / ${passwordDemo}`);
+  console.log(`  RECEPCION recepcion@acceso-escuelas.mx / ${passwordDemo}`);
   console.log('');
   console.log('Probar el login:');
   console.log(

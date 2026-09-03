@@ -1,29 +1,28 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (piloto offline a fondo / cursor)
+> Última actualización: 2026-09-03 (walkthrough roles + tests / cursor)
 
 ## Hecho en este turno
-- Enrol: tras `altaRapidaPersona` persiste `Persona.hctPersonId` (nunca photoData). Spec flujo actualizado.
-- Seed rico: consentimiento FACIAL OTORGADO (primaria), sitio+puertas ENTRADA/SALIDA, EventoAcceso hoy, nivel local demo, notificación INAPP tutor.
-- Visitas UI real (`api.visitas` + nav filtrado ADMIN/OPERADOR/RECEPCION/SUPER).
-- Acceso: botón ventanilla consentimiento (FIRMA_ELECTRONICA + tutor vinculado).
-- Aula: entrega de tarea para TUTOR (hijos del portal).
-- Asistencia: date picker + Alert + proyectar con feedback.
-- Doctor: sin AK/SK igual imprime conteos escolares luego exit 1.
-- CI: typecheck ya no es `continue-on-error`.
-- Verificado: 122 tests, typecheck api+web, seed, proyectar→1 marcaje ENTRADA hoy.
+- TUTOR: `GET asistencia` permitido; filtra por hijos; UI oculta «Proyectar».
+- Visitas: `GET niveles-acceso` abierto a OPERADOR/RECEPCION (lectura local).
+- Seed: `recepcion@`, visita PROGRAMADA, consentimientos LMS+COMUNICACIONES (primaria).
+- Tests: `PrivacidadService` (presentar/tramite/cancelación HCT fail-open), pagos (tutor forbidden + firmas webhook), doctor inventarios (sitios/puertas/eventos/marcajes hoy).
+- Panel: cambiar contraseña propia; `api.cambiarPassword` + `api.saludEscuela`.
+- Oleadas 2/3 selladas HISTÓRICO; README smoke local (pwsh); PLAN actualizado.
+- Verificado: **134/134** tests, typecheck api+web.
 
 ## A medias - CUIDADO
-- HCT en vivo sigue sin AK/SK; crear visita real fallará 503 hasta tener keys.
-- Preescolar del seed sigue sin consentimiento facial (a propósito: 1 alumno sin facial en doctor).
+- Docker Desktop apagado en este turno → no se re-ejecutó `prisma:seed` ni smoke HTTP. Al volver: `docker compose up -d` + `npm run prisma:seed` + `npm run smoke`.
+- HCT sin AK/SK; crear visita real → 503 hasta keys.
+- Preescolar sigue sin facial (doctor muestra 1 sin consentimiento).
 
 ## Siguiente paso
-- Cuenta HCT México + `hik:doctor` verde + mapa puertas reales.
-- Cotización SYSCOM. No Expo / no CFDI / no webhook HCT.
+- Arrancar Docker, re-seed, smoke.
+- Cuenta HCT México + cotización SYSCOM. No Expo / no CFDI / no webhook HCT.
 
 ## No tocar
 - No persistir `photoData` / plantillas.
 - No inventar endpoints HCT; no AK/SK en browser.
-- No reescribir enteros `navegacion.tsx` / `api.ts` / schema biométricos.
+- No reabrir oleadas selladas salvo bug.
 - No dar Bitácora/Usuarios a DIRECTOR salvo decisión explícita.

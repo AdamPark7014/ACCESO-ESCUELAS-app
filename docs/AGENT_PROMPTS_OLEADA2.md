@@ -1,8 +1,10 @@
-# Oleada 2 — lo que sigue faltando
+# Oleada 2 — HISTÓRICO (sellado 2026-09-03)
+
+> Entregada e integrada en `master`. **No reabrir** salvo bug. Estado vivo: `.ai/RELEVO.md` + `docs/PLAN.md`.
 
 Repo: `C:\dev\apps\ACCESO-ESCUELAS-app`
 
-`escuela.module.ts` ya registra aula, boletas, notificaciones y pagos. **No lo reescribas entero**; solo añade tu provider/controller.
+`escuela.module.ts` ya registra aula, boletas, notificaciones y pagos. **No lo reescribas entero**.
 
 No inventar endpoints HCT. No photoData en BD. Webhook HCT apagado.
 

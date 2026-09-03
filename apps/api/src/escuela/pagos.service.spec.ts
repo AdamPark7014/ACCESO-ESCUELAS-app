@@ -174,4 +174,63 @@ describe('PagosService', () => {
       }),
     );
   });
+
+  it('TUTOR no paga cargo quienPaga=ESCUELA', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue({
+      ...cargoBase,
+      quienPaga: 'ESCUELA',
+    });
+    await expect(
+      svc.checkout(
+        't1',
+        'cargo-1',
+        'DEMO',
+        actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('TUTOR no paga cargo de alumno ajeno', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
+    prisma.relacionTutorAlumno.findUnique.mockResolvedValue(null);
+    await expect(
+      svc.checkout(
+        't1',
+        'cargo-1',
+        'DEMO',
+        actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('verificarFirmaStripe rechaza sin secreto o firma mala', () => {
+    const prisma = prismaMock();
+    const sin = new PagosService(prisma as never, configMock() as never);
+    expect(() => sin.verificarFirmaStripe('{}', 't=1,v1=abc')).toThrow(
+      /STRIPE_WEBHOOK_SECRET/,
+    );
+
+    const con = new PagosService(
+      prisma as never,
+      configMock({ STRIPE_WEBHOOK_SECRET: 'whsec_test' }) as never,
+    );
+    expect(() => con.verificarFirmaStripe('{"a":1}', undefined)).toThrow(/Falta Stripe-Signature/);
+    expect(() => con.verificarFirmaStripe('{"a":1}', 't=1,v1=deadbeef')).toThrow(
+      /Firma Stripe inválida/,
+    );
+  });
+
+  it('verificarFirmaMercadoPago exige x-signature; sin secret solo avisa', () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    expect(() => svc.verificarFirmaMercadoPago({}, '1')).toThrow(/x-signature/);
+    expect(() =>
+      svc.verificarFirmaMercadoPago({ 'x-signature': 'ts=1,v1=abc' }, '1'),
+    ).not.toThrow();
+  });
 });

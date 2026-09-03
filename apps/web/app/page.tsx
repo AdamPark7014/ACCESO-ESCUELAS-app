@@ -56,6 +56,8 @@ export default function Panel() {
   const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(
     null,
   );
+  const [pwd, setPwd] = React.useState({ actual: '', nueva: '' });
+  const [pwdBusy, setPwdBusy] = React.useState(false);
 
   React.useEffect(() => {
     const hoy = new Date().toISOString().slice(0, 10);
@@ -128,6 +130,20 @@ export default function Panel() {
       });
     } catch (e) {
       setAviso({ txt: (e as Error).message, tipo: 'error' });
+    }
+  }
+
+  async function cambiarPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwdBusy(true);
+    try {
+      await api.cambiarPassword(pwd.actual, pwd.nueva);
+      setPwd({ actual: '', nueva: '' });
+      setAviso({ txt: 'Contraseña actualizada', tipo: 'success' });
+    } catch (err) {
+      setAviso({ txt: (err as Error).message, tipo: 'error' });
+    } finally {
+      setPwdBusy(false);
     }
   }
 
@@ -280,6 +296,36 @@ export default function Panel() {
             </CardContent>
           </Card>
         ))}
+
+      <Card variant="outlined" component="form" onSubmit={cambiarPassword}>
+        <CardContent>
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            Cambiar mi contraseña
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+            <TextField
+              size="small"
+              type="password"
+              label="Actual"
+              value={pwd.actual}
+              onChange={(e) => setPwd((p) => ({ ...p, actual: e.target.value }))}
+              required
+            />
+            <TextField
+              size="small"
+              type="password"
+              label="Nueva (≥10)"
+              value={pwd.nueva}
+              onChange={(e) => setPwd((p) => ({ ...p, nueva: e.target.value }))}
+              required
+              inputProps={{ minLength: 10 }}
+            />
+            <Button type="submit" variant="outlined" disabled={pwdBusy || pwd.nueva.length < 10}>
+              Guardar
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
 
       <Snackbar
         open={Boolean(aviso)}

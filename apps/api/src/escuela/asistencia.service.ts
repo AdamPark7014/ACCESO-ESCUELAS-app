@@ -30,12 +30,18 @@ export class AsistenciaService {
     return { creados };
   }
 
-  async delDia(tenantId: string, fechaIso: string) {
+  async delDia(tenantId: string, fechaIso: string, opts?: { tutorId?: string }) {
     const dia = new Date(fechaIso);
     const inicio = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate()));
     const fin = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
     return this.prisma.asistenciaMarcaje.findMany({
-      where: { tenantId, ocurrioEn: { gte: inicio, lt: fin } },
+      where: {
+        tenantId,
+        ocurrioEn: { gte: inicio, lt: fin },
+        ...(opts?.tutorId
+          ? { alumno: { tutores: { some: { tutorId: opts.tutorId } } } }
+          : {}),
+      },
       include: { alumno: { include: { persona: true, grupo: true } } },
       orderBy: { ocurrioEn: 'asc' },
     });

@@ -33,4 +33,21 @@ describe('AsistenciaService.proyectarDesdeEventos', () => {
     await expect(svc.proyectarDesdeEventos('t1')).resolves.toEqual({ creados: 1 });
     expect(proyeccion.proyectarEventoCreado).toHaveBeenCalledTimes(2);
   });
+
+  it('delDia filtra por tutorId cuando se pide', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = new AsistenciaService(
+      { asistenciaMarcaje: { findMany } } as never,
+      {} as never,
+    );
+    await svc.delDia('t1', '2026-09-03', { tutorId: 'tut-1' });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: 't1',
+          alumno: { tutores: { some: { tutorId: 'tut-1' } } },
+        }),
+      }),
+    );
+  });
 });

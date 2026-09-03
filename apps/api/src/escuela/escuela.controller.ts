@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
+import { Usuario } from '../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../auth/tipos';
 import { AlumnosService } from './alumnos.service';
 import { AsistenciaService } from './asistencia.service';
 import { CobranzaService } from './cobranza.service';
@@ -85,17 +87,27 @@ export class EscuelaController {
     return this.enrolamiento.enrolarRostro({ tenantId, alumnoId, ...body });
   }
 
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
   @Post('asistencia/proyectar')
   proyectar(@Param('tenantId') tenantId: string) {
     return this.asistencia.proyectarDesdeEventos(tenantId);
   }
 
+  /** TUTOR solo ve marcajes de sus hijos; staff ve el plantel. */
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
   @Get('asistencia')
   asistenciaDelDia(
     @Param('tenantId') tenantId: string,
     @Query('fecha') fecha: string,
+    @Usuario() quien: UsuarioActual,
   ) {
     const dia = fecha ?? new Date().toISOString().slice(0, 10);
+    if (quien.rol === 'TUTOR') {
+      if (!quien.tutorId) {
+        throw new ForbiddenException('Tu cuenta de tutor no está vinculada a una familia');
+      }
+      return this.asistencia.delDia(tenantId, dia, { tutorId: quien.tutorId });
+    }
     return this.asistencia.delDia(tenantId, dia);
   }
 
@@ -113,8 +125,8 @@ export class EscuelaController {
 
   // LMS / aula → AulaController (incluye TUTOR en lectura y comentarios)
 
-  // F1-ACCESO
-  @Roles('ADMIN', 'DIRECTOR')
+  // Lectura local (sin HCT): recepción/operador la necesitan para pases de visita.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('niveles-acceso')
   listarNivelesAcceso(@Param('tenantId') tenantId: string) {
     return this.niveles.listarLocales(tenantId);

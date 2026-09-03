@@ -7,6 +7,10 @@ export type PrismaConteosEscuela = {
   alumno: { count: (args?: object) => Promise<number> };
   avisoPrivacidad: { count: (args?: object) => Promise<number> };
   cargoPlataforma: { count: (args?: object) => Promise<number> };
+  sitio: { count: (args?: object) => Promise<number> };
+  puerta: { count: (args?: object) => Promise<number> };
+  eventoAcceso: { count: (args?: object) => Promise<number> };
+  asistenciaMarcaje: { count: (args?: object) => Promise<number> };
 };
 
 export type ConteosEscuela = {
@@ -14,13 +18,25 @@ export type ConteosEscuela = {
   alumnosSinConsentimientoFacial: number;
   avisosVigentes: number;
   cargosPendiente: number;
+  sitios: number;
+  puertas: number;
+  eventosHoy: number;
+  marcajesHoy: number;
 };
 
 export type FiltroTenant = { tenantId?: string };
 
+function rangoUtcHoy(): { gte: Date; lt: Date } {
+  const ahora = new Date();
+  const gte = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate()));
+  const lt = new Date(gte.getTime() + 24 * 60 * 60 * 1000);
+  return { gte, lt };
+}
+
 /**
  * Recuentos operativos: escuelas, menores sin consentimiento facial
- * OTORGADO, avisos vigentes y cargos PENDIENTE. Sin plantillas ni photoData.
+ * OTORGADO, avisos vigentes, cargos PENDIENTE e inventario local offline.
+ * Sin plantillas ni photoData.
  */
 export async function contarEscuela(
   prisma: PrismaConteosEscuela,
@@ -28,23 +44,54 @@ export async function contarEscuela(
 ): Promise<ConteosEscuela> {
   const tenantWhere = filtro.tenantId ? { tenantId: filtro.tenantId } : {};
   const tenantCountWhere = filtro.tenantId ? { id: filtro.tenantId } : {};
+  const hoy = rangoUtcHoy();
 
-  const [tenants, alumnosSinConsentimientoFacial, avisosVigentes, cargosPendiente] =
-    await Promise.all([
-      prisma.tenant.count({ where: tenantCountWhere }),
-      prisma.alumno.count({
-        where: {
-          ...tenantWhere,
-          consentimientos: {
-            none: { proposito: 'FACIAL_BIOMETRICO', estado: 'OTORGADO' },
-          },
+  const [
+    tenants,
+    alumnosSinConsentimientoFacial,
+    avisosVigentes,
+    cargosPendiente,
+    sitios,
+    puertas,
+    eventosHoy,
+    marcajesHoy,
+  ] = await Promise.all([
+    prisma.tenant.count({ where: tenantCountWhere }),
+    prisma.alumno.count({
+      where: {
+        ...tenantWhere,
+        consentimientos: {
+          none: { proposito: 'FACIAL_BIOMETRICO', estado: 'OTORGADO' },
         },
-      }),
-      prisma.avisoPrivacidad.count({ where: { ...tenantWhere, vigente: true } }),
-      prisma.cargoPlataforma.count({ where: { ...tenantWhere, estado: 'PENDIENTE' } }),
-    ]);
+      },
+    }),
+    prisma.avisoPrivacidad.count({ where: { ...tenantWhere, vigente: true } }),
+    prisma.cargoPlataforma.count({ where: { ...tenantWhere, estado: 'PENDIENTE' } }),
+    prisma.sitio.count({ where: tenantWhere }),
+    prisma.puerta.count({
+      where: filtro.tenantId ? { sitio: { tenantId: filtro.tenantId } } : {},
+    }),
+    prisma.eventoAcceso.count({
+      where: {
+        ocurrioEn: hoy,
+        ...(filtro.tenantId ? { persona: { tenantId: filtro.tenantId } } : {}),
+      },
+    }),
+    prisma.asistenciaMarcaje.count({
+      where: { ...tenantWhere, ocurrioEn: hoy },
+    }),
+  ]);
 
-  return { tenants, alumnosSinConsentimientoFacial, avisosVigentes, cargosPendiente };
+  return {
+    tenants,
+    alumnosSinConsentimientoFacial,
+    avisosVigentes,
+    cargosPendiente,
+    sitios,
+    puertas,
+    eventosHoy,
+    marcajesHoy,
+  };
 }
 
 /**
@@ -72,6 +119,8 @@ export function imprimirConteosEscuela(c: ConteosEscuela): void {
   console.log(`  alumnos sin consentimiento facial: ${c.alumnosSinConsentimientoFacial}`);
   console.log(`  avisos vigentes                 : ${c.avisosVigentes}`);
   console.log(`  cargos PENDIENTE                : ${c.cargosPendiente}`);
+  console.log(`  sitios / puertas                : ${c.sitios} / ${c.puertas}`);
+  console.log(`  eventos hoy / marcajes hoy      : ${c.eventosHoy} / ${c.marcajesHoy}`);
 }
 
 export function imprimirAdvertenciasDoctor(avisos: string[]): void {

@@ -9,6 +9,10 @@ const prismaMock = {
   alumno: { count: jest.fn().mockResolvedValue(4) },
   avisoPrivacidad: { count: jest.fn().mockResolvedValue(1) },
   cargoPlataforma: { count: jest.fn().mockResolvedValue(2) },
+  sitio: { count: jest.fn().mockResolvedValue(1) },
+  puerta: { count: jest.fn().mockResolvedValue(2) },
+  eventoAcceso: { count: jest.fn().mockResolvedValue(3) },
+  asistenciaMarcaje: { count: jest.fn().mockResolvedValue(1) },
 };
 
 describe('HealthController', () => {
@@ -54,6 +58,10 @@ describe('HealthController', () => {
     expect(r.alumnosSinConsentimientoFacial).toBe(4);
     expect(r.avisosVigentes).toBe(1);
     expect(r.cargosPendiente).toBe(2);
+    expect(r.sitios).toBe(1);
+    expect(r.puertas).toBe(2);
+    expect(r.eventosHoy).toBe(3);
+    expect(r.marcajesHoy).toBe(1);
     expect(Array.isArray(r.advertencias)).toBe(true);
     expect(JSON.stringify(r)).not.toMatch(/HCT_SECRET_KEY|photoData/);
   });
