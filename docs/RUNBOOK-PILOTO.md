@@ -66,10 +66,22 @@ Checklist operativo para el primer día en un colegio. Complementa [PLAN.md](./P
 
 ```bash
 cd C:\dev\apps\ACCESO-ESCUELAS-app
-npm run hik:doctor
+docker compose up -d
+npm run local:setup          # generate + migrate + seed
+npm run hik:doctor           # sin AK/SK igual imprime conteos locales
 npm test
+npm run smoke                # build + tests (+ health/login si API en :3001)
 npm run dev
 ```
+
+Credenciales demo del seed (misma password: `SEED_ADMIN_PASSWORD` o `CambiaEstaPassword.2026`):
+
+| Rol | Email |
+| --- | --- |
+| ADMIN | `admin@acceso-escuelas.mx` |
+| TUTOR | `tutor@acceso-escuelas.mx` |
+| DOCENTE | `docente@acceso-escuelas.mx` |
+| RECEPCION | `recepcion@acceso-escuelas.mx` |
 
 - Panel: http://localhost:3000  
 - Swagger: http://localhost:3001/api/docs  
