@@ -38,6 +38,9 @@ export default function AccesoPage() {
     null,
   );
   const [cargando, setCargando] = React.useState(false);
+  const [salud, setSalud] = React.useState<
+    Array<{ puertaId: string; nombre: string; estado: string; minutosSinEventos: number | null }>
+  >([]);
   const [reenrol, setReenrol] = React.useState<{
     ciclo: { id: string; nombre: string } | null;
     total: number;
@@ -46,16 +49,18 @@ export default function AccesoPage() {
 
   const recargar = React.useCallback(async () => {
     if (!tenantId) return;
-    const [s, a, n, re] = await Promise.all([
+    const [s, a, n, re, sp] = await Promise.all([
       api.sitios().catch(() => [] as Sitio[]),
       api.escuela.alumnos(tenantId).catch(() => []),
       api.escuela.nivelesAcceso(tenantId).catch(() => []),
       api.escuela.reenrolamientoPendiente(tenantId).catch(() => null),
+      api.saludPuertas().catch(() => []),
     ]);
     setSitios(s);
     setAlumnos(a);
     setNiveles(n);
     setReenrol(re);
+    setSalud(sp);
 
     const vs: Record<string, Veredicto> = {};
     await Promise.all(
@@ -279,6 +284,23 @@ export default function AccesoPage() {
           Espejar niveles HCT
         </Button>
       </Stack>
+
+      {salud.some((p) => p.estado !== 'ACTIVA') && (
+        <Alert severity="error">
+          <strong>Revisa estos lectores antes de dar la asistencia por buena.</strong> Un
+          lector muerto y un día sin faltas se ven igual en el reporte.
+          <Typography variant="body2" sx={{ mt: 1 }}>
+            {salud
+              .filter((p) => p.estado !== 'ACTIVA')
+              .map((p) =>
+                p.estado === 'SIN_DATOS'
+                  ? `${p.nombre}: nunca ha registrado un paso`
+                  : `${p.nombre}: sin pasos hace ${p.minutosSinEventos} min mientras el plantel sí registra`,
+              )
+              .join(' · ')}
+          </Typography>
+        </Alert>
+      )}
 
       {reenrol && reenrol.total > 0 && (
         <Alert severity="warning">

@@ -17,6 +17,7 @@ import { ActualizarSentidoPuertaDto } from '../dto/actualizar-sentido-puerta.dto
 import { HctService } from '../services/hct.service';
 import { SincronizacionService } from '../services/sincronizacion.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { evaluarSaludPuertas } from '../../escuela/dominio/salud-puertas';
 
 @ApiTags('plataforma')
 @ApiBearerAuth('jwt')
@@ -53,6 +54,43 @@ export class PlataformaController {
       where: { tenantId: quien.tenantId },
       include: { puertas: true },
       orderBy: { nombre: 'asc' },
+    });
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Get('salud-puertas')
+  @ApiOperation({
+    summary: 'Qué lectores llevan rato mudos mientras el plantel sí registra pasos',
+  })
+  async saludPuertas(@Usuario() quien: UsuarioActual) {
+    if (!quien.tenantId) {
+      throw new ForbiddenException('Se requiere tenant para revisar puertas');
+    }
+    // Un lector muerto y un día sin faltas se ven igual en la asistencia.
+    // El último evento por puerta es lo único que tenemos: la nube no nos da
+    // un latido por dispositivo.
+    const puertas = await this.prisma.puerta.findMany({
+      where: { sitio: { tenantId: quien.tenantId } },
+      select: {
+        id: true,
+        nombre: true,
+        sitioId: true,
+        eventos: {
+          select: { ocurrioEn: true },
+          orderBy: { ocurrioEn: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    return evaluarSaludPuertas({
+      ahora: new Date(),
+      puertas: puertas.map((p) => ({
+        puertaId: p.id,
+        nombre: p.nombre,
+        sitioId: p.sitioId,
+        ultimoEventoEn: p.eventos[0]?.ocurrioEn ?? null,
+      })),
     });
   }
 

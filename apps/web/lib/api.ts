@@ -444,6 +444,17 @@ export const api = {
         body: JSON.stringify({ hctAccessLevelId }),
       }),
   },
+  saludPuertas: () =>
+    pedir<
+      Array<{
+        puertaId: string;
+        nombre: string;
+        sitioId: string;
+        estado: 'ACTIVA' | 'SILENCIOSA' | 'SIN_DATOS';
+        minutosSinEventos: number | null;
+        motivo: string;
+      }>
+    >('/plataforma/salud-puertas'),
   sincronizarSitios: (tenantId: string) =>
     pedir(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
   visitas: {
