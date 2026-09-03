@@ -1,20 +1,22 @@
 # RELEVO
 
-- **Último turno:** cursor
-- **Fecha:** 2026-09-03
-- **Rama:** master
+> Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
+> Última actualización: 2026-09-03 (CI workflow / cursor)
 
 ## Hecho en este turno
-- `PagosService` + `PagosController` + `PagosWebhookController` (DEMO/Stripe/MP, condonar, HMAC).
-- Panel `/cobranza` (emitir staff, pagar DEMO, dialog condonar). Nav Cobranza ya existía (PADRES).
-- Tests Jest: DEMO idempotente, motivo condonar, TUTOR no condona. Notas F3 en `docs/PLAN.md`.
+- Añadido `.github/workflows/ci.yml`: push/PR, Node 20, `npm ci`, build `@hik/client`, `prisma generate`, `npm test` (gate duro), `typecheck` con `continue-on-error`
+- Env dummy: `JWT_SECRET` ≥32 chars, `DATABASE_URL` postgres dummy, HCT keys vacías
+- Sin secrets de deploy
 
 ## A medias - CUIDADO
-- nada (F3 cerrado en código; CFDI fuera de alcance a propósito)
+- UI boletas del turno F2 aún sin verificar en browser (API/web no levantados)
+- `escuela.module.ts` / `lib/api.ts` / `navegacion.tsx` los tocan otros agentes en paralelo — no reescribir enteros
+- Typecheck en CI puede fallar por deuda preexistente; tests son el gate requerido
 
 ## Siguiente paso
-- Probar UI con API arriba: emitir → pagar DEMO → condonar. Configurar Stripe/MP keys si se quiere pasarela real.
+- Confirmar que el workflow pasa en GitHub Actions tras el primer push
+- Levantar API+web y probar captura → publicar → vista tutor (F2 boletas)
 
 ## No tocar
-- `schema.prisma` (F3 no lo editó)
-- Secretos: solo `.env` / `.env.example` placeholders
+- `schema.prisma`, pagos, hct-client, `lms.service.ts`
+- No afirmar certificación ni formato oficial SEP en copy
