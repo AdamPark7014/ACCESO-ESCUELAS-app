@@ -264,6 +264,19 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(datos),
       }),
+    agregarCriterio: (
+      tenantId: string,
+      rubricaId: string,
+      datos: { nombre: string; maxPuntos: number },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/rubricas/${rubricaId}/criterios`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    puntosMaximos: (tenantId: string, rubricaId: string) =>
+      pedir<{ rubricaId: string; puntosMaximos: number }>(
+        `/tenants/${tenantId}/rubricas/${rubricaId}/puntos-maximos`,
+      ),
     cobranza: (tenantId: string) => pedir<any>(`/tenants/${tenantId}/cobranza/resumen`),
     // WEB-COBRO
     ciclos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/ciclos`),
@@ -351,7 +364,7 @@ export const api = {
   },
   sincronizarSitios: (tenantId: string) =>
     pedir(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
-  /** Namespace LMS (misma API que escuela.*) por si hay colisión con otros agentes. */
+  /** Namespace LMS (alias de escuela.* LMS) — no borra familia/cobranza/pagos. */
   lms: {
     cursos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cursos`),
     curso: (tenantId: string, cursoId: string) =>
@@ -394,6 +407,11 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(datos),
       }),
+    entregar: (tenantId: string, tareaId: string, alumnoId: string) =>
+      pedir<any>(`/tenants/${tenantId}/tareas/${tareaId}/entregas`, {
+        method: 'POST',
+        body: JSON.stringify({ alumnoId }),
+      }),
     calendario: (tenantId: string, desde?: string, hasta?: string) => {
       const q = new URLSearchParams();
       if (desde) q.set('desde', desde);
@@ -409,6 +427,28 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(datos),
       }),
+    rubricas: (tenantId: string, cursoId?: string) =>
+      pedir<any[]>(
+        `/tenants/${tenantId}/rubricas${cursoId ? `?cursoId=${cursoId}` : ''}`,
+      ),
+    crearRubrica: (tenantId: string, datos: { nombre: string; cursoId?: string }) =>
+      pedir<any>(`/tenants/${tenantId}/rubricas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    agregarCriterio: (
+      tenantId: string,
+      rubricaId: string,
+      datos: { nombre: string; maxPuntos: number },
+    ) =>
+      pedir<any>(`/tenants/${tenantId}/rubricas/${rubricaId}/criterios`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      }),
+    puntosMaximos: (tenantId: string, rubricaId: string) =>
+      pedir<{ rubricaId: string; puntosMaximos: number }>(
+        `/tenants/${tenantId}/rubricas/${rubricaId}/puntos-maximos`,
+      ),
   },
   familia: {
     hijos: (tenantId: string, tutorId?: string) =>
