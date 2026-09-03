@@ -303,7 +303,7 @@ export default function AccesoPage() {
       <Typography variant="h6">Alumnos — consentimiento, rostro y QR</Typography>
       {alumnos.map((a) => {
         const v = veredictos[a.id];
-        const qrActivo = qrVista?.alumnoId === a.id ? qrVista.code : null;
+        const qrActivo = qrVista && qrVista.alumnoId === a.id ? qrVista.code : null;
         return (
           <Card key={a.id} variant="outlined">
             <CardContent>

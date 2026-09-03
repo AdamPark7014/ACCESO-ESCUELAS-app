@@ -70,10 +70,14 @@ export interface Conexion {
   tokenRenuevaEn?: string;
 }
 
+export type SentidoPuerta = 'ENTRADA' | 'SALIDA' | 'DESCONOCIDO';
+
 export interface Puerta {
   id: string;
   nombre: string;
   hctResourceId: string;
+  /** Config local (HCT no lo reporta). */
+  sentido?: SentidoPuerta | null;
 }
 
 export interface Sitio {
@@ -204,6 +208,11 @@ export const api = {
   yo: () => pedir<UsuarioSesion>('/auth/yo'),
   conexion: () => pedir<Conexion>('/plataforma/conexion'),
   sitios: () => pedir<Sitio[]>('/plataforma/sitios'),
+  setSentidoPuerta: (puertaId: string, sentido: 'ENTRADA' | 'SALIDA') =>
+    pedir<Puerta>(`/plataforma/puertas/${puertaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ sentido }),
+    }),
   abrirPuerta: (puertaIds: string[]) =>
     pedir('/accesos/abrir', { method: 'POST', body: JSON.stringify({ puertaIds }) }),
   eventos: () => pedir<any[]>('/accesos/eventos'),
@@ -303,13 +312,21 @@ export const api = {
     // F3-PAGOS
     cargos: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/cobranza/cargos`),
     emitirCargos: (tenantId: string, cicloId: string) =>
-      pedir(`/tenants/${tenantId}/cobranza/ciclos/${cicloId}/emitir`, { method: 'POST' }),
+      pedir<{ emitidos: number; montoCentavos: number; moneda: string }>(
+        `/tenants/${tenantId}/cobranza/ciclos/${cicloId}/emitir`,
+        { method: 'POST' },
+      ),
     checkout: (
       tenantId: string,
       cargoId: string,
       proveedor: 'DEMO' | 'STRIPE' | 'MERCADOPAGO' = 'DEMO',
     ) =>
-      pedir(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
+      pedir<{
+        modo?: string;
+        proveedor?: string;
+        mensaje?: string;
+        checkoutUrl?: string;
+      }>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
         method: 'POST',
         body: JSON.stringify({ proveedor }),
       }),

@@ -25,9 +25,9 @@ export class AlumnosService {
   }) {
     return this.prisma.alumno.create({
       data: {
-        tenantId: params.tenantId,
-        familiaId: params.familiaId,
-        grupoId: params.grupoId,
+        tenant: { connect: { id: params.tenantId } },
+        familia: { connect: { id: params.familiaId } },
+        ...(params.grupoId ? { grupo: { connect: { id: params.grupoId } } } : {}),
         nivel: params.nivel,
         credencialAlterna: params.credencialAlterna ?? params.nivel === 'PREESCOLAR',
         persona: {

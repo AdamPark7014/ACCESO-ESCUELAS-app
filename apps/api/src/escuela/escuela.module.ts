@@ -15,7 +15,6 @@ import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
 import { LmsService } from './lms.service';
 import { NivelesService } from './niveles.service';
-import { NotificacionesService } from './notificaciones.service';
 import { PagosController } from './pagos.controller';
 import { PagosWebhookController } from './pagos-webhook.controller';
 import { PagosService } from './pagos.service';

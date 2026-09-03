@@ -134,13 +134,19 @@ try {
 # ── 3. Prisma generate ──────────────────────────────────────────────────────
 if (-not $failed) {
   Write-Step "npm run prisma:generate"
-  try {
-    npm run prisma:generate
-    if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+  $genOut = npm run prisma:generate 2>&1 | Out-String
+  Write-Host $genOut
+  if ($LASTEXITCODE -eq 0) {
     Write-Ok "prisma generate"
-  } catch {
-    Write-Fail "prisma generate: $_"
-    $failed = $true
+  } else {
+    $engine = Join-Path $Root 'node_modules\.prisma\client\query_engine-windows.dll.node'
+    # En Windows el nest --watch suele bloquear el rename del engine (EPERM).
+    if ((Test-Path -LiteralPath $engine) -and ($genOut -match 'EPERM|operation not permitted')) {
+      Write-Skip "prisma generate EPERM (API/watch tiene el engine abierto) — continuo con client existente"
+    } else {
+      Write-Fail "prisma generate: exit $LASTEXITCODE"
+      $failed = $true
+    }
   }
 }
 

@@ -1,26 +1,28 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-03 (NAV-HARDEN / cursor)
+> Última actualización: 2026-09-03 (integración a fondo / cursor)
 
 ## Hecho en este turno
-- Nav: `veUsuarios` y `veBitacora` separados; ambos ADMIN/SUPER_ADMIN. DIRECTOR no ve Bitácora: API `@Roles('ADMIN')` (SUPER_ADMIN pasa en el guard).
-- Login: `@Throttle({ default: { limit: 10, ttl: 60_000 } })` en `AuthController.login` (global sigue 120/min).
-- Swagger 7 no admite description en `@ApiTags()`: descripciones de `escuela` / `familia` / `privacidad` en `DocumentBuilder.addTag` (`main.ts`).
-- Tests: throttle 10/min + RolesGuard DIRECTOR 403 en ADMIN-only (4/4 OK).
-- Sin commit (misión lo pidió).
+- Rescate previo (`e000ee1`) + integración F1–F4 en disco.
+- `EscuelaModule`: quitado export roto de `NotificacionesService` (vive en `AsistenciaSinkModule` @Global).
+- `AlumnosService.crear`: create anidado Prisma con `connect` (typecheck API OK).
+- Web: `Puerta.sentido` + `api.setSentidoPuerta`; tipos de `emitirCargos`/`checkout`; null-safe QR en `/acceso`.
+- Seed OK (admin/tutor/docente + 2 alumnos + cargo $300).
+- API viva: `/api/health` ok, login admin, resumen `{alumnos:2,tutores:1,cargosPendientes:1,marcajesHoy:0}`.
+- Tests API **122/122**. Smoke **OK** (tolera EPERM de `prisma generate` con nest watch; health/login/resumen verdes).
+- `.env` local: `EVENTOS_RETENCION_DIAS`, Stripe/MP/WhatsApp vacíos, `SEED_ADMIN_PASSWORD` demo.
 
 ## A medias - CUIDADO
-- Cambios de este turno **sin commitear**: nav, auth throttle, swagger tags, specs, este RELEVO.
-- API typecheck sucio ajeno (privacidad/alumnos) según turno F2 — no toqué eso.
-- DIRECTOR sigue sin Bitácora a propósito; no ampliar `@Roles` de bitácora/usuarios.
+- HCT en vivo **no** (`hikvisionConfigurado: false`); sin AK/SK reales.
+- Trabajo de este turno aún sin `relevo cerrar` si Adam prefiere revisar el diff primero.
 
 ## Siguiente paso
-- Commit NAV-HARDEN cuando Adam lo pida
-- No dar Bitácora a DIRECTOR salvo que se abra `@Roles` en `bitacora.controller`
+- Cotización SYSCOM + cuenta HCT México + mapa de puertas reales.
+- No Expo / no CFDI / no webhook HCT.
 
 ## No tocar
-- portal-familia controller, pagos, hikvision, schema.prisma biométricos
-- No persistir photoData / plantillas
-- No inventar endpoints HCT
-- No reescribir `navegacion.tsx` entero
+- No persistir `photoData` / plantillas faciales.
+- No inventar endpoints HCT; no AK/SK en browser.
+- No reescribir enteros `navegacion.tsx` / `api.ts` / schema biométricos.
+- No dar Bitácora/Usuarios a DIRECTOR salvo decisión explícita.
