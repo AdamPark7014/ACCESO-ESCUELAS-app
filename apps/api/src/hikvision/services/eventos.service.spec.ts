@@ -1,8 +1,19 @@
 import { EventosService, type RelojEventos } from './eventos.service';
+import type { AsistenciaSink } from '../asistencia-sink';
 
 function prismaMock() {
   return {
-    eventoAcceso: { upsert: jest.fn() },
+    eventoAcceso: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({
+        id: 'local-1',
+        personaId: null,
+        puertaId: null,
+        ocurrioEn: new Date('2026-01-15T12:00:00.000Z'),
+        exitoso: true,
+      }),
+      upsert: jest.fn(),
+    },
     persona: { findFirst: jest.fn() },
     puerta: { findFirst: jest.fn() },
   };
@@ -94,10 +105,11 @@ describe('EventosService (polling + reloj inyectado)', () => {
     expect(reloj.pendientes).toHaveLength(1);
   });
 
-  it('sondearUnaVez confirma ids aunque el upsert falle', async () => {
+  it('sondearUnaVez confirma ids aunque el create falle', async () => {
     const prisma = prismaMock();
     const hct = hctMock();
-    prisma.eventoAcceso.upsert.mockRejectedValue(new Error('db down'));
+    prisma.eventoAcceso.findUnique.mockResolvedValue(null);
+    prisma.eventoAcceso.create.mockRejectedValue(new Error('db down'));
     prisma.persona.findFirst.mockResolvedValue(null);
     prisma.puerta.findFirst.mockResolvedValue(null);
     hct.api.obtenerMensajes.mockResolvedValue({
@@ -126,10 +138,17 @@ describe('EventosService (polling + reloj inyectado)', () => {
 
   it('guardarEvento usa reloj.ahora cuando no hay eventTime', async () => {
     const prisma = prismaMock();
-    prisma.eventoAcceso.upsert.mockResolvedValue({});
+    prisma.eventoAcceso.findUnique.mockResolvedValue(null);
     prisma.persona.findFirst.mockResolvedValue(null);
     prisma.puerta.findFirst.mockResolvedValue(null);
     const fijo = new Date('2026-01-15T12:00:00.000Z');
+    prisma.eventoAcceso.create.mockResolvedValue({
+      id: 'local-9',
+      personaId: null,
+      puertaId: null,
+      ocurrioEn: fijo,
+      exitoso: true,
+    });
     const svc = new EventosService(
       prisma as never,
       hctMock() as never,
@@ -140,9 +159,9 @@ describe('EventosService (polling + reloj inyectado)', () => {
     const id = await svc.guardarEvento({ msgId: 'e9', data: { doorName: 'Lobby' } });
 
     expect(id).toBe('e9');
-    expect(prisma.eventoAcceso.upsert).toHaveBeenCalledWith(
+    expect(prisma.eventoAcceso.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ ocurrioEn: fijo, puertaNombre: 'Lobby' }),
+        data: expect.objectContaining({ ocurrioEn: fijo, puertaNombre: 'Lobby' }),
       }),
     );
   });
@@ -155,6 +174,93 @@ describe('EventosService (polling + reloj inyectado)', () => {
       configMock() as never,
     );
     await expect(svc.guardarEvento({ data: {} })).resolves.toBeNull();
-    expect(prisma.eventoAcceso.upsert).not.toHaveBeenCalled();
+    expect(prisma.eventoAcceso.create).not.toHaveBeenCalled();
+  });
+
+  it('con sink: proyecta solo en create (no en reentrega)', async () => {
+    const prisma = prismaMock();
+    const sink: AsistenciaSink = {
+      proyectarEventoCreado: jest.fn().mockResolvedValue(true),
+    };
+    prisma.persona.findFirst.mockResolvedValue(null);
+    prisma.puerta.findFirst.mockResolvedValue(null);
+    prisma.eventoAcceso.findUnique.mockResolvedValue(null);
+    prisma.eventoAcceso.create.mockResolvedValue({
+      id: 'ev-local',
+      personaId: 'p1',
+      puertaId: 'pu1',
+      ocurrioEn: new Date('2026-09-03T13:00:00.000Z'),
+      exitoso: true,
+    });
+
+    const svc = new EventosService(
+      prisma as never,
+      hctMock() as never,
+      configMock() as never,
+      sink,
+    );
+
+    await svc.guardarEvento({ msgId: 'nuevo', data: { personName: 'Ana' } });
+    expect(sink.proyectarEventoCreado).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ev-local', personaId: 'p1', puertaId: 'pu1' }),
+    );
+
+    (sink.proyectarEventoCreado as jest.Mock).mockClear();
+    prisma.eventoAcceso.findUnique.mockResolvedValue({ id: 'ev-local' });
+    await svc.guardarEvento({ msgId: 'nuevo', data: { personName: 'Ana' } });
+    expect(prisma.eventoAcceso.create).toHaveBeenCalledTimes(1);
+    expect(sink.proyectarEventoCreado).not.toHaveBeenCalled();
+  });
+
+  it('sin sink: el evento igual se guarda', async () => {
+    const prisma = prismaMock();
+    prisma.eventoAcceso.findUnique.mockResolvedValue(null);
+    prisma.persona.findFirst.mockResolvedValue(null);
+    prisma.puerta.findFirst.mockResolvedValue(null);
+    prisma.eventoAcceso.create.mockResolvedValue({
+      id: 'ev-local',
+      personaId: null,
+      puertaId: null,
+      ocurrioEn: new Date(),
+      exitoso: true,
+    });
+
+    const svc = new EventosService(
+      prisma as never,
+      hctMock() as never,
+      configMock() as never,
+      // sin sink
+    );
+
+    await expect(
+      svc.guardarEvento({ msgId: 'solo-evento', data: {} }),
+    ).resolves.toBe('solo-evento');
+    expect(prisma.eventoAcceso.create).toHaveBeenCalled();
+  });
+
+  it('sink que falla no impide confirmar el msgId', async () => {
+    const prisma = prismaMock();
+    const sink: AsistenciaSink = {
+      proyectarEventoCreado: jest.fn().mockRejectedValue(new Error('proyección rota')),
+    };
+    prisma.eventoAcceso.findUnique.mockResolvedValue(null);
+    prisma.persona.findFirst.mockResolvedValue(null);
+    prisma.puerta.findFirst.mockResolvedValue(null);
+    prisma.eventoAcceso.create.mockResolvedValue({
+      id: 'ev-local',
+      personaId: 'p1',
+      puertaId: null,
+      ocurrioEn: new Date(),
+      exitoso: true,
+    });
+
+    const svc = new EventosService(
+      prisma as never,
+      hctMock() as never,
+      configMock() as never,
+      sink,
+    );
+
+    await expect(svc.guardarEvento({ msgId: 'm-fail', data: {} })).resolves.toBe('m-fail');
   });
 });

@@ -67,6 +67,8 @@ export class SincronizacionService {
     const lista = res.list ?? [];
 
     for (const p of lista) {
+      // `sentido` es config local de la escuela: create arranca en DESCONOCIDO;
+      // update no lo toca para no borrar ENTRADA/SALIDA tras una sync.
       await this.prisma.puerta.upsert({
         where: { sitioId_hctResourceId: { sitioId, hctResourceId: p.resourceId } },
         update: {
@@ -79,6 +81,7 @@ export class SincronizacionService {
           hctResourceId: p.resourceId,
           nombre: p.doorName,
           deviceSerial: p.deviceSerial ?? null,
+          sentido: 'DESCONOCIDO',
         },
       });
     }

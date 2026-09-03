@@ -158,13 +158,15 @@ model Sitio {
 }
 
 /// Espejo local de una puerta. `hctResourceId` es lo que se manda a abrir.
+/// `sentido` lo configura la escuela (no viene de HCT); la sync no lo pisa.
 model Puerta {
-  id            String   @id @default(cuid())
+  id            String      @id @default(cuid())
   hctResourceId String
   nombre        String
   deviceSerial  String?
   sitioId       String
-  sincronizado  DateTime @default(now())
+  sentido       SentidoPaso @default(DESCONOCIDO)
+  sincronizado  DateTime    @default(now())
 
   sitio         Sitio    @relation(fields: [sitioId], references: [id], onDelete: Cascade)
   eventos       EventoAcceso[]

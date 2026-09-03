@@ -12,6 +12,7 @@ import { BitacoraModule } from './auditoria/bitacora.module';
 import { BitacoraInterceptor } from './auditoria/bitacora.interceptor';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { HikvisionModule } from './hikvision/hikvision.module';
+import { AsistenciaSinkModule } from './escuela/asistencia-sink.module';
 import { EscuelaModule } from './escuela/escuela.module';
 import { HealthModule } from './health/health.module';
 
@@ -26,6 +27,8 @@ import { HealthModule } from './health/health.module';
     AuthModule,
     BitacoraModule,
     UsuariosModule,
+    // Global sink antes de Hikvision para que EventosService reciba ASISTENCIA_SINK.
+    AsistenciaSinkModule,
     HikvisionModule,
     EscuelaModule,
     HealthModule,

@@ -29,6 +29,15 @@ async function bootstrap() {
       .setTitle('acceso-escuelas')
       .setDescription('Accesos, visitantes y video sobre Hik-Connect for Teams')
       .setVersion('1.0')
+      .addTag(
+        'escuela',
+        'Plantel: alumnos, consentimiento, asistencia, enrolamiento y cobranza',
+      )
+      .addTag('familia', 'Portal del tutor: hijos, consentimientos y avisos')
+      .addTag(
+        'privacidad',
+        'Derechos ARCO. Recibir no es conceder. No afirma cumplimiento LFPDPPP',
+      )
       .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'jwt')
       .build(),
   );

@@ -21,8 +21,8 @@ Padres / docentes / dirección     Terminal MinMoe + torniquete
 - HCT **no es multi-tenant**: el aislamiento es nuestro (`TenantGuard`).
 - Enrolar rostro: `ConsentimientoService.exigirEnrolamiento` → `EnrolamientoService` → `persons/quick/add`.
 - Asistencia: worker HCT (`EventosService`, polling) → `AsistenciaService.proyectarDesdeEventos`.
-- Aula: `Curso` / `Tarea` / `Entrega` (esqueleto; no SCORM todavía).
-- Cobro: `politicaCobro` + `CargoPlataforma` a $300.00 (`30000` centavos).
+- Aula: `LmsService` + `AulaController` (materiales URL, rúbricas, calendario; no SCORM).
+- Cobro: `PagosService` + `CargoPlataforma` a $300.00 (`30000` centavos).
 
 ## Fases
 
@@ -34,21 +34,37 @@ Padres / docentes / dirección     Terminal MinMoe + torniquete
 - Panel: Alumnos, Asistencia, Aula.
 - Seed: ciclo 2026-2027, grupo, aviso de privacidad v1.
 
-### F1 — Piloto de un plantel (acceso + papás) — EN CURSO
+### F1 — Piloto de un plantel (acceso + papás) — HECHO en gran parte
 
-1. Cuenta HCT región México + `hik:doctor` en verde.
-2. Mapa de puertas reales → `Sitio`/`Puerta`.
-3. Niveles de acceso por turno/edificio (espejo local + API `accesslevel`).
-4. Enrolamiento con foto **solo** tras consentimiento del tutor (UI + QR preescolar).
-5. Portal familia (rol `TUTOR`) + consentimiento en el portal.
-6. Avisos INAPP / WhatsApp / SMS (puerto; WA opcional por env).
-7. App Expo nativa: **aplazada** (el portal web cubre el piloto).
+Inventario entregado:
 
-### F2 — Aula profesional — EN CURSO
+- Portal familia API + web (`/familia`, `/familia/avisos`) con rol `TUTOR`.
+- Consentimientos en portal (`FACIAL_BIOMETRICO`, comunicaciones, LMS).
+- Enrolamiento con foto **solo** tras consentimiento; UI `/acceso` + QR preescolar.
+- Niveles de acceso (espejo local) + sync sitios desde onboarding.
+- Onboarding plantel (`/onboarding`): diagnóstico HCT → sync → niveles → recordatorios.
+- Avisos INAPP + puerto WhatsApp Cloud (`WHATSAPP_*`; vacío = solo INAPP).
+- Seed: admin / docente / tutor demo + familia + alumno.
+- `hik:doctor` y runbook día 1: [RUNBOOK-PILOTO.md](./RUNBOOK-PILOTO.md).
 
-- Tareas, rúbricas, calendario, materiales (URL), comentarios.
-- Rol DOCENTE vs TUTOR (mismo JWT, nav distinta).
-- Calificaciones / boleta (snapshot JSON; **no** afirma SEP).
+Pendiente operativo (no código):
+
+- Cuenta HCT región México **en vivo** + `hik:doctor` en verde contra hardware real.
+- Mapa de puertas reales → `Sitio`/`Puerta` en el plantel piloto.
+- App Expo nativa: **aplazada** (el portal web cubre el piloto).
+
+### F2 — Aula profesional — HECHO en gran parte
+
+Inventario entregado:
+
+- `LmsService` + `AulaController`: cursos, tareas, materiales (URL), comentarios, entregas.
+- Rúbricas / criterios + `puntosMaximosRubrica` (tests dominio).
+- Calendario escolar (API + web `/calendario`).
+- Rol DOCENTE/staff muta; TUTOR lee / comenta / entrega solo hijos (`RelacionTutorAlumno`).
+- Panel `/aula` usable; helpers `api.escuela.*` / `api.lms.*`.
+- Boletas / calificaciones (snapshot JSON; **no** afirma SEP) — `/boletas`.
+
+Huecos menores: SCORM no; e2e browser del flujo tutor autenticado pendiente de entorno limpio.
 
 ### F3 — Dinero — HECHO (API + panel; sin CFDI)
 
@@ -56,20 +72,35 @@ Padres / docentes / dirección     Terminal MinMoe + torniquete
 - Webhooks `@Publico`: `POST /api/webhooks/pagos/stripe` (Stripe-Signature + rawBody) y `…/mercadopago` (HMAC si hay `MERCADOPAGO_WEBHOOK_SECRET`; si no, exige `x-signature` y loguea el gap).
 - Condonar: ADMIN/DIRECTOR, motivo ≥ 8. TUTOR solo checkout de cargos FAMILIA/PENDIENTE de sus hijos.
 - Panel `/cobranza`: resumen + emitir (staff), pagar DEMO, dialog condonar. Nav ya incluye Cobranza para staff y tutor.
-- CFDI/IEDU: **no** (dictamen SAT aparte).
+- CFDI/IEDU: **no** (dictamen SAT aparte) — gap explícito.
 
-### F4 — Privacidad de verdad — EN CURSO (docs + runtime ARCO)
+### F4 — Privacidad de verdad — HECHO en gran parte
 
-- Clonar patrón ClinicOS ARCO (reloj 20+15 días, aviso versionado, cancelación con huella) — runtime: agente F4-ARCO.
-- Contrato de encargo escuela ↔ nosotros ↔ Hikvision (subencargado/nube): plantilla [CONTRATO-ENCARGO.md](./CONTRATO-ENCARGO.md) (**no es asesoría legal**).
-- Runbook día 1 piloto: [RUNBOOK-PILOTO.md](./RUNBOOK-PILOTO.md).
-- Retención mínima de eventos de acceso; purga alineada a `BITACORA_RETENCION_DIAS` (F4-RETENCION).
+Inventario entregado:
+
+- Runtime ARCO: `SolicitudArco`, reloj 20+15 días, `PrivacidadService`, API + web `/privacidad`.
+- Aviso de privacidad versionado (seed v1) + hash.
+- Cancelación con huella en flujo ARCO (best-effort hacia HCT).
+- Contrato de encargo escuela ↔ nosotros ↔ Hikvision: [CONTRATO-ENCARGO.md](./CONTRATO-ENCARGO.md) (**no es asesoría legal**).
+- Retención de eventos: `EVENTOS_RETENCION_DIAS` + cron (alineado a bitácora).
+- Runbook piloto: [RUNBOOK-PILOTO.md](./RUNBOOK-PILOTO.md).
+
+Huecos: UI privacidad sin e2e formal; cancelación HCT sigue best-effort.
 
 ### F5 — Escala — decisión tenancy HCT documentada
 
 - **Una cuenta HCT por colegio** en producción hasta confirmación SYSCOM de aislamiento por área: [ADR-0009](./ADR-0009-cuenta-hct-por-colegio.md) (cierra el hueco abierto en ADR-0002). Costo extra típico: `HCT-ACCESO-1P-1A`. No compartir AK/SK entre tenants.
 - HikGateway **solo** si un colegio prohíbe biométricos en nube.
 - No activar webhook HCT sin ticket de soporte.
+
+## Gaps abiertos (producto / ops)
+
+| Gap | Nota |
+| --- | --- |
+| **CFDI / IEDU** | Fuera de F3; dictamen SAT aparte |
+| **App Expo** | Aplazada; portal web cubre piloto |
+| **Cuenta HCT en vivo** | Credenciales reales + plantel con `hik:doctor` verde |
+| **Cotización SYSCOM** | Hardware (MinMoe, torniquete) **antes** de firmar; precios web ≠ lista |
 
 ## Hardware de referencia (piloto)
 
@@ -105,3 +136,5 @@ npm run dev
 ```
 
 Panel http://localhost:3000 · Swagger http://localhost:3001/api/docs
+
+Usuarios demo del seed: `admin@` / `docente@` / `tutor@acceso-escuelas.mx` (misma contraseña: `SEED_ADMIN_PASSWORD` o `CambiaEstaPassword.2026`). Detalle en [README.md](../README.md).

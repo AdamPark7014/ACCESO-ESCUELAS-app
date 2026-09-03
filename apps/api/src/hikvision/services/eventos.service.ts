@@ -1,7 +1,11 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ASISTENCIA_SINK,
+  type AsistenciaSink,
+} from '../asistencia-sink';
 import { HctService } from './hct.service';
 
 /**
@@ -49,6 +53,7 @@ export class EventosService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly hct: HctService,
     private readonly config: ConfigService,
+    @Optional() @Inject(ASISTENCIA_SINK) private readonly asistenciaSink?: AsistenciaSink | null,
   ) {}
 
   get modo(): 'push' | 'polling' | 'apagado' {
@@ -131,31 +136,56 @@ export class EventosService implements OnModuleInit, OnModuleDestroy {
         : this.reloj.ahora();
 
     try {
-      await this.prisma.eventoAcceso.upsert({
-        // hctEventId es único: el sondeo puede reentregar y no queremos duplicar.
+      // Find-then-create: el upsert con update:{} no distingue create vs noop,
+      // y solo queremos proyectar asistencia en el alta real.
+      const existente = await this.prisma.eventoAcceso.findUnique({
         where: { hctEventId: msgId },
-        update: {},
-        create: {
+        select: { id: true },
+      });
+      if (existente) return msgId;
+
+      const personaId = await this.resolverPersona(
+        typeof datos?.personId === 'string' ? datos.personId : undefined,
+      );
+      const puertaId = await this.resolverPuerta(
+        typeof datos?.doorId === 'string'
+          ? datos.doorId
+          : typeof datos?.resourceId === 'string'
+            ? datos.resourceId
+            : undefined,
+      );
+
+      const creado = await this.prisma.eventoAcceso.create({
+        data: {
           hctEventId: msgId,
           ocurrioEn,
           tipo: typeof datos?.eventType === 'number' ? datos.eventType : null,
           exitoso: datos?.swipeAuthResult !== 2,
           personaNombre: (datos?.personName as string | undefined) ?? null,
           puertaNombre: (datos?.doorName as string | undefined) ?? null,
-          personaId: await this.resolverPersona(
-            typeof datos?.personId === 'string' ? datos.personId : undefined,
-          ),
-          puertaId: await this.resolverPuerta(
-            typeof datos?.doorId === 'string'
-              ? datos.doorId
-              : typeof datos?.resourceId === 'string'
-                ? datos.resourceId
-                : undefined,
-          ),
+          personaId,
+          puertaId,
           crudo: mensaje as Prisma.InputJsonValue,
         },
       });
+
+      if (this.asistenciaSink) {
+        try {
+          await this.asistenciaSink.proyectarEventoCreado({
+            id: creado.id,
+            personaId: creado.personaId,
+            puertaId: creado.puertaId,
+            ocurrioEn: creado.ocurrioEn,
+            exitoso: creado.exitoso,
+          });
+        } catch (e) {
+          this.logger.warn(
+            `Proyección de asistencia omitida para ${msgId}: ${(e as Error).message}`,
+          );
+        }
+      }
     } catch (e) {
+      // Carrera de reentrega (P2002) u otro fallo: el mensaje igual se confirma.
       this.logger.warn(`Evento ${msgId} no se pudo guardar: ${(e as Error).message}`);
     }
     return msgId;

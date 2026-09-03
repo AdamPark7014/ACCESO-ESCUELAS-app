@@ -47,9 +47,16 @@ describe('SincronizacionService', () => {
     expect(prisma.puerta.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { sitioId_hctResourceId: { sitioId: 'sitio-1', hctResourceId: 'p1' } },
-        create: expect.objectContaining({ nombre: 'Entrada', deviceSerial: 'SN1' }),
+        create: expect.objectContaining({
+          nombre: 'Entrada',
+          deviceSerial: 'SN1',
+          sentido: 'DESCONOCIDO',
+        }),
+        update: expect.not.objectContaining({ sentido: expect.anything() }),
       }),
     );
+    const upsertArg = prisma.puerta.upsert.mock.calls[0][0];
+    expect(upsertArg.update).not.toHaveProperty('sentido');
   });
 
   it('no llama a HCT en el cron si la cuenta no está configurada', async () => {

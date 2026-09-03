@@ -33,8 +33,11 @@ export function Navegacion() {
   const usuario = useUsuario();
   const esTutor = usuario?.rol === 'TUTOR';
   const enlaces = esTutor ? ENLACES_TUTOR : ENLACES_STAFF;
-  const veAdmin =
-    !esTutor && (usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN');
+  // API: Usuarios y bitácora son @Roles('ADMIN'); SUPER_ADMIN pasa; DIRECTOR no.
+  const veUsuarios =
+    usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';
+  const veBitacora =
+    usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';
   const vePrivacidad =
     esTutor ||
     usuario?.rol === 'ADMIN' ||
@@ -77,15 +80,15 @@ export function Navegacion() {
               Privacidad
             </Button>
           )}
-          {veAdmin && (
-            <>
-              <Button color="inherit" component={Link} href="/usuarios">
-                Usuarios
-              </Button>
-              <Button color="inherit" component={Link} href="/bitacora">
-                Bitácora
-              </Button>
-            </>
+          {veUsuarios && (
+            <Button color="inherit" component={Link} href="/usuarios">
+              Usuarios
+            </Button>
+          )}
+          {veBitacora && (
+            <Button color="inherit" component={Link} href="/bitacora">
+              Bitácora
+            </Button>
           )}
           {usuario && (
             <Chip

@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Param } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../auth/decoradores/roles.decorator';
 import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
+import { ActualizarSentidoPuertaDto } from '../dto/actualizar-sentido-puerta.dto';
 import { HctService } from '../services/hct.service';
 import { SincronizacionService } from '../services/sincronizacion.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -45,5 +46,22 @@ export class PlataformaController {
   @ApiOperation({ summary: 'Trae áreas y puertas de HCT y las espeja en la BD' })
   sincronizar(@Param('tenantId') tenantId: string) {
     return this.sync.sincronizarTenant(tenantId);
+  }
+
+  /** Config local: HCT no reporta si la puerta es entrada o salida. */
+  @Auditar('plataforma.puerta.sentido')
+  @Roles('ADMIN', 'DIRECTOR')
+  @Patch('puertas/:puertaId')
+  @ApiOperation({ summary: 'Marca una puerta local como ENTRADA o SALIDA (no pega a HCT)' })
+  async actualizarSentido(
+    @Param('puertaId') puertaId: string,
+    @Body() dto: ActualizarSentidoPuertaDto,
+  ) {
+    const existe = await this.prisma.puerta.findUnique({ where: { id: puertaId } });
+    if (!existe) throw new NotFoundException('Puerta no encontrada');
+    return this.prisma.puerta.update({
+      where: { id: puertaId },
+      data: { sentido: dto.sentido },
+    });
   }
 }

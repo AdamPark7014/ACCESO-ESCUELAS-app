@@ -1,8 +1,10 @@
 /**
- * Seed idempotente: un tenant, admin, tutor demo y docente.
+ * Seed idempotente: tenant, admin, familia (tutor + primaria + preescolar),
+ * docente, curso/tarea LMS, cargo PENDIENTE y evento de calendario.
  *
  * La contraseña sale de SEED_ADMIN_PASSWORD. Si no la defines usa una de
  * ejemplo y lo grita — no queremos un `admin/admin` silencioso en producción.
+ * No persiste photoData ni plantillas biométricas.
  */
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
@@ -150,7 +152,7 @@ async function main() {
     },
   });
 
-  const usuarioTutor = await prisma.usuario.upsert({
+  await prisma.usuario.upsert({
     where: { email: EMAIL_TUTOR },
     update: {
       nombre: 'Tutor Demo',
@@ -181,19 +183,167 @@ async function main() {
     },
   });
 
-  console.log(`Ciclo ${ciclo.nombre} · grupo ${grupo.nombre}`);
-  console.log(`Familia demo: ${familia.nombre} · alumno ${personaAlumno.nombre}`);
-  console.log(`Tutor listo: ${usuarioTutor.email} (rol ${usuarioTutor.rol})`);
-  console.log(`Docente listo: ${usuarioDocente.email} (rol ${usuarioDocente.rol})`);
+  // --- Preescolar (misma familia; credencial alterna / QR) ---
+  const grupoPreescolar = await prisma.grupoEscolar.upsert({
+    where: { cicloId_nombre: { cicloId: ciclo.id, nombre: 'Maternal A' } },
+    update: { nivel: 'PREESCOLAR' },
+    create: {
+      tenantId: tenant.id,
+      cicloId: ciclo.id,
+      nombre: 'Maternal A',
+      nivel: 'PREESCOLAR',
+    },
+  });
+
+  const personaPreescolar = await prisma.persona.upsert({
+    where: { tenantId_hctPersonId: { tenantId: tenant.id, hctPersonId: 'seed-preescolar-1' } },
+    update: { nombre: 'Alumno Demo Preescolar' },
+    create: {
+      tenantId: tenant.id,
+      hctPersonId: 'seed-preescolar-1',
+      nombre: 'Alumno Demo Preescolar',
+      tipo: 'ALUMNO',
+    },
+  });
+
+  let alumnoPreescolar = await prisma.alumno.findUnique({
+    where: { personaId: personaPreescolar.id },
+  });
+  if (!alumnoPreescolar) {
+    alumnoPreescolar = await prisma.alumno.create({
+      data: {
+        tenantId: tenant.id,
+        personaId: personaPreescolar.id,
+        familiaId: familia.id,
+        grupoId: grupoPreescolar.id,
+        nivel: 'PREESCOLAR',
+        credencialAlterna: true,
+      },
+    });
+  } else {
+    alumnoPreescolar = await prisma.alumno.update({
+      where: { id: alumnoPreescolar.id },
+      data: {
+        familiaId: familia.id,
+        grupoId: grupoPreescolar.id,
+        nivel: 'PREESCOLAR',
+        credencialAlterna: true,
+        activo: true,
+      },
+    });
+  }
+
+  await prisma.relacionTutorAlumno.upsert({
+    where: { tutorId_alumnoId: { tutorId: tutor.id, alumnoId: alumnoPreescolar.id } },
+    update: { parentesco: 'madre/padre', puedeConsentir: true },
+    create: {
+      tutorId: tutor.id,
+      alumnoId: alumnoPreescolar.id,
+      parentesco: 'madre/padre',
+      puedeConsentir: true,
+    },
+  });
+
+  // --- LMS demo: curso + tarea ---
+  const curso = await prisma.curso.upsert({
+    where: { id: 'seed-curso-matematicas-1o' },
+    update: {
+      nombre: 'Matemáticas 1o',
+      grupoId: grupo.id,
+      docenteUsuarioId: usuarioDocente.id,
+    },
+    create: {
+      id: 'seed-curso-matematicas-1o',
+      tenantId: tenant.id,
+      grupoId: grupo.id,
+      nombre: 'Matemáticas 1o',
+      docenteUsuarioId: usuarioDocente.id,
+    },
+  });
+
+  await prisma.tarea.upsert({
+    where: { id: 'seed-tarea-matematicas-1' },
+    update: {
+      cursoId: curso.id,
+      titulo: 'Suma hasta 20',
+      descripcion: 'Resuelve las sumas del cuadernillo (páginas 1–3).',
+      venceEn: new Date('2026-09-15T23:59:00'),
+    },
+    create: {
+      id: 'seed-tarea-matematicas-1',
+      cursoId: curso.id,
+      titulo: 'Suma hasta 20',
+      descripcion: 'Resuelve las sumas del cuadernillo (páginas 1–3).',
+      venceEn: new Date('2026-09-15T23:59:00'),
+    },
+  });
+
+  // --- Cobro: cargo pendiente del alumno de primaria (quienPaga FAMILIA) ---
+  await prisma.cargoPlataforma.upsert({
+    where: { alumnoId_cicloId: { alumnoId: alumno.id, cicloId: ciclo.id } },
+    update: {
+      quienPaga: 'FAMILIA',
+      montoCentavos: 30000,
+      moneda: 'MXN',
+      estado: 'PENDIENTE',
+      pagadoEn: null,
+      motivoCondonacion: null,
+      condonadoEn: null,
+      condonadoPorId: null,
+    },
+    create: {
+      tenantId: tenant.id,
+      alumnoId: alumno.id,
+      cicloId: ciclo.id,
+      quienPaga: 'FAMILIA',
+      montoCentavos: 30000,
+      moneda: 'MXN',
+      estado: 'PENDIENTE',
+    },
+  });
+
+  // --- Calendario ---
+  await prisma.eventoCalendario.upsert({
+    where: { id: 'seed-evento-calendario-1' },
+    update: {
+      titulo: 'Junta de padres 1o Primaria',
+      cursoId: curso.id,
+      inicia: new Date('2026-09-20T18:00:00'),
+      termina: new Date('2026-09-20T19:30:00'),
+    },
+    create: {
+      id: 'seed-evento-calendario-1',
+      tenantId: tenant.id,
+      cursoId: curso.id,
+      titulo: 'Junta de padres 1o Primaria',
+      inicia: new Date('2026-09-20T18:00:00'),
+      termina: new Date('2026-09-20T19:30:00'),
+    },
+  });
+
+  const passwordDemo =
+    password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>';
+
+  console.log(`Ciclo ${ciclo.nombre} · grupos: ${grupo.nombre}, ${grupoPreescolar.nombre}`);
+  console.log(
+    `Familia demo: ${familia.nombre} · ${personaAlumno.nombre} + ${personaPreescolar.nombre} (credencialAlterna)`,
+  );
+  console.log(`Curso ${curso.nombre} · docente ${usuarioDocente.email}`);
+  console.log(`Cargo PENDIENTE $300.00 MXN (FAMILIA) · alumno primaria`);
+  console.log('');
+  console.log('=== Credenciales demo ===');
+  console.log(`  ADMIN   ${EMAIL} / ${passwordDemo}`);
+  console.log(`  TUTOR   ${EMAIL_TUTOR} / ${passwordDemo}`);
+  console.log(`  DOCENTE ${EMAIL_DOCENTE} / ${passwordDemo}`);
   console.log('');
   console.log('Probar el login:');
   console.log(
     `  curl -X POST http://localhost:3001/api/auth/login -H "Content-Type: application/json" ` +
-      `-d '{"email":"${EMAIL}","password":"<la que definiste>"}'`,
+      `-d '{"email":"${EMAIL}","password":"${passwordDemo}"}'`,
   );
   console.log(
     `  curl -X POST http://localhost:3001/api/auth/login -H "Content-Type: application/json" ` +
-      `-d '{"email":"${EMAIL_TUTOR}","password":"${password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>'}"}'`,
+      `-d '{"email":"${EMAIL_TUTOR}","password":"${passwordDemo}"}'`,
   );
 }
 

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { Publico } from './decoradores/publico.decorator';
@@ -21,6 +22,7 @@ export class AuthController {
   // Lo audita AuthService, que sí sabe a qué tenant pertenece quien entra.
   @NoAuditar()
   @Publico()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   @ApiOperation({ summary: 'Devuelve un JWT. Mándalo como Authorization: Bearer <token>' })

@@ -7,9 +7,11 @@ import {
   CardContent,
   Chip,
   Box,
+  MenuItem,
   Snackbar,
   Alert,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material';
 import Link from 'next/link';
@@ -104,6 +106,26 @@ export default function Panel() {
     try {
       await api.abrirPuerta([puertaId]);
       setAviso({ txt: `Se envió la apertura de ${nombre}`, tipo: 'success' });
+    } catch (e) {
+      setAviso({ txt: (e as Error).message, tipo: 'error' });
+    }
+  }
+
+  async function setSentido(puertaId: string, sentido: 'ENTRADA' | 'SALIDA') {
+    try {
+      const actualizada = await api.setSentidoPuerta(puertaId, sentido);
+      setSitios((prev) =>
+        prev.map((s) => ({
+          ...s,
+          puertas: s.puertas.map((p) =>
+            p.id === puertaId ? { ...p, sentido: actualizada.sentido ?? sentido } : p,
+          ),
+        })),
+      );
+      setAviso({
+        txt: `Puerta marcada como ${sentido === 'ENTRADA' ? 'entrada' : 'salida'}`,
+        tipo: 'success',
+      });
     } catch (e) {
       setAviso({ txt: (e as Error).message, tipo: 'error' });
     }
@@ -223,15 +245,36 @@ export default function Panel() {
                 <Typography variant="h6">{s.nombre}</Typography>
                 <Chip size="small" label={`${s.puertas.length} puertas`} />
               </Stack>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+              <Stack spacing={1.5}>
                 {s.puertas.map((p) => (
-                  <Button
+                  <Stack
                     key={p.id}
-                    variant="outlined"
-                    onClick={() => abrir(p.id, p.nombre)}
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1}
+                    alignItems={{ sm: 'center' }}
+                    sx={{ flexWrap: 'wrap' }}
                   >
-                    Abrir {p.nombre}
-                  </Button>
+                    <Button variant="outlined" onClick={() => abrir(p.id, p.nombre)}>
+                      Abrir {p.nombre}
+                    </Button>
+                    <TextField
+                      select
+                      size="small"
+                      label="Sentido"
+                      sx={{ minWidth: 140 }}
+                      value={p.sentido === 'ENTRADA' || p.sentido === 'SALIDA' ? p.sentido : ''}
+                      onChange={(e) => {
+                        const v = e.target.value as 'ENTRADA' | 'SALIDA';
+                        if (v === 'ENTRADA' || v === 'SALIDA') void setSentido(p.id, v);
+                      }}
+                    >
+                      <MenuItem value="" disabled>
+                        Desconocido
+                      </MenuItem>
+                      <MenuItem value="ENTRADA">Entrada</MenuItem>
+                      <MenuItem value="SALIDA">Salida</MenuItem>
+                    </TextField>
+                  </Stack>
                 ))}
               </Stack>
             </CardContent>

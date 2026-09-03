@@ -168,6 +168,29 @@ export default function AccesoPage() {
     }
   }
 
+  async function setSentido(puertaId: string, sentido: 'ENTRADA' | 'SALIDA') {
+    setCargando(true);
+    try {
+      const actualizada = await api.setSentidoPuerta(puertaId, sentido);
+      setSitios((prev) =>
+        prev.map((s) => ({
+          ...s,
+          puertas: s.puertas.map((p) =>
+            p.id === puertaId ? { ...p, sentido: actualizada.sentido ?? sentido } : p,
+          ),
+        })),
+      );
+      setAviso({
+        txt: `Puerta marcada como ${sentido === 'ENTRADA' ? 'entrada' : 'salida'}`,
+        tipo: 'success',
+      });
+    } catch (e) {
+      setAviso({ txt: (e as Error).message, tipo: 'error' });
+    } finally {
+      setCargando(false);
+    }
+  }
+
   async function quitar(alumnoId: string) {
     if (!tenantId) return;
     const hctAccessLevelId = nivelElegido[alumnoId];
@@ -236,9 +259,43 @@ export default function AccesoPage() {
               <Typography variant="subtitle1">{s.nombre}</Typography>
               <Chip size="small" label={`${s.puertas.length} puertas`} />
             </Stack>
-            <Typography variant="body2" color="text.secondary">
-              {s.puertas.map((p) => p.nombre).join(' · ') || 'Sin puertas'}
-            </Typography>
+            <Stack spacing={1}>
+              {s.puertas.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  Sin puertas
+                </Typography>
+              )}
+              {s.puertas.map((p) => (
+                <Stack
+                  key={p.id}
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  alignItems={{ sm: 'center' }}
+                >
+                  <Typography variant="body2" sx={{ flex: 1 }}>
+                    {p.nombre}
+                  </Typography>
+                  <TextField
+                    select
+                    size="small"
+                    label="Sentido"
+                    sx={{ minWidth: 160 }}
+                    value={p.sentido === 'ENTRADA' || p.sentido === 'SALIDA' ? p.sentido : ''}
+                    disabled={!puedeGestionar || cargando}
+                    onChange={(e) => {
+                      const v = e.target.value as 'ENTRADA' | 'SALIDA';
+                      if (v === 'ENTRADA' || v === 'SALIDA') void setSentido(p.id, v);
+                    }}
+                  >
+                    <MenuItem value="" disabled>
+                      Desconocido
+                    </MenuItem>
+                    <MenuItem value="ENTRADA">Entrada</MenuItem>
+                    <MenuItem value="SALIDA">Salida</MenuItem>
+                  </TextField>
+                </Stack>
+              ))}
+            </Stack>
           </CardContent>
         </Card>
       ))}

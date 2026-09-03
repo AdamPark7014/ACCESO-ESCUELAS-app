@@ -1,47 +1,36 @@
 import { AsistenciaService } from './asistencia.service';
 
 describe('AsistenciaService.proyectarDesdeEventos', () => {
-  it('crea el marcaje aunque avisarAcceso falle (fail-open)', async () => {
+  it('cuenta marcajes creados vía proyeccion', async () => {
     const prisma = {
       eventoAcceso: {
         findMany: jest.fn().mockResolvedValue([
           {
             id: 'ev1',
+            personaId: 'p1',
+            puertaId: null,
             ocurrioEn: new Date('2026-09-03T13:00:00.000Z'),
             exitoso: true,
-            persona: {
-              nombre: 'Ana Pérez',
-              alumno: {
-                id: 'al1',
-                tutores: [
-                  { puedeConsentir: true, tutor: { id: 'tu1', telefono: null } },
-                ],
-              },
-            },
+          },
+          {
+            id: 'ev2',
+            personaId: 'p2',
+            puertaId: 'pu1',
+            ocurrioEn: new Date('2026-09-03T14:00:00.000Z'),
+            exitoso: true,
           },
         ]),
       },
-      asistenciaMarcaje: {
-        create: jest.fn().mockResolvedValue({
-          id: 'm1',
-          ocurrioEn: new Date('2026-09-03T13:00:00.000Z'),
-          sentido: 'DESCONOCIDO',
-        }),
-      },
     };
-    const notificaciones = {
-      avisarAcceso: jest.fn().mockRejectedValue(new Error('WhatsApp caído')),
+    const proyeccion = {
+      proyectarEventoCreado: jest
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false),
     };
-    const svc = new AsistenciaService(prisma as never, notificaciones as never);
+    const svc = new AsistenciaService(prisma as never, proyeccion as never);
 
     await expect(svc.proyectarDesdeEventos('t1')).resolves.toEqual({ creados: 1 });
-    expect(prisma.asistenciaMarcaje.create).toHaveBeenCalledTimes(1);
-    expect(notificaciones.avisarAcceso).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 't1',
-        nombreAlumno: 'Ana Pérez',
-        sentido: 'DESCONOCIDO',
-      }),
-    );
+    expect(proyeccion.proyectarEventoCreado).toHaveBeenCalledTimes(2);
   });
 });
