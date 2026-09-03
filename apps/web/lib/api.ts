@@ -417,6 +417,18 @@ export const api = {
       pedir<{ code?: string; personId: string; noPersistir: boolean }>(
         `/tenants/${tenantId}/alumnos/${alumnoId}/qr`,
       ),
+    reenrolamientoPendiente: (tenantId: string) =>
+      pedir<{
+        ciclo: { id: string; nombre: string } | null;
+        total: number;
+        alumnos: Array<{
+          id: string;
+          nombre: string;
+          nivel: string;
+          credencialAlterna: boolean;
+          rostroEnroladoEn: string | null;
+        }>;
+      }>(`/tenants/${tenantId}/reenrolamiento-pendiente`),
     nivelesAcceso: (tenantId: string) =>
       pedir<any[]>(`/tenants/${tenantId}/niveles-acceso`),
     espejarNiveles: (tenantId: string) =>

@@ -38,17 +38,24 @@ export default function AccesoPage() {
     null,
   );
   const [cargando, setCargando] = React.useState(false);
+  const [reenrol, setReenrol] = React.useState<{
+    ciclo: { id: string; nombre: string } | null;
+    total: number;
+    alumnos: Array<{ id: string; nombre: string; nivel: string; credencialAlterna: boolean }>;
+  } | null>(null);
 
   const recargar = React.useCallback(async () => {
     if (!tenantId) return;
-    const [s, a, n] = await Promise.all([
+    const [s, a, n, re] = await Promise.all([
       api.sitios().catch(() => [] as Sitio[]),
       api.escuela.alumnos(tenantId).catch(() => []),
       api.escuela.nivelesAcceso(tenantId).catch(() => []),
+      api.escuela.reenrolamientoPendiente(tenantId).catch(() => null),
     ]);
     setSitios(s);
     setAlumnos(a);
     setNiveles(n);
+    setReenrol(re);
 
     const vs: Record<string, Veredicto> = {};
     await Promise.all(
@@ -272,6 +279,25 @@ export default function AccesoPage() {
           Espejar niveles HCT
         </Button>
       </Stack>
+
+      {reenrol && reenrol.total > 0 && (
+        <Alert severity="warning">
+          <strong>
+            {reenrol.total} {reenrol.total === 1 ? 'alumno tiene' : 'alumnos tienen'} el rostro
+            enrolado en un ciclo anterior
+          </strong>
+          {reenrol.ciclo ? ` (ciclo vigente: ${reenrol.ciclo.nombre})` : ''}. Los rostros de
+          menores cambian y el reconocimiento se degrada solo. Vuelve a enrolarlos; mientras
+          tanto entran con su credencial alterna.
+          <Typography variant="body2" sx={{ mt: 1 }}>
+            {reenrol.alumnos
+              .slice(0, 12)
+              .map((a) => `${a.nombre}${a.credencialAlterna ? '' : ' (sin credencial alterna)'}`)
+              .join(' · ')}
+            {reenrol.total > 12 ? ` y ${reenrol.total - 12} más` : ''}
+          </Typography>
+        </Alert>
+      )}
 
       <Typography variant="h6">Sitios y puertas</Typography>
       {sitios.length === 0 && (

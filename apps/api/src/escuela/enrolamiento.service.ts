@@ -32,6 +32,13 @@ export class EnrolamientoService {
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
+    // El rostro caduca al cambiar de ciclo (ADR-0006): se sella con el ciclo
+    // vigente al momento de enrolar, no con el que esté activo al leerlo.
+    const ciclo = await this.prisma.cicloEscolar.findFirst({
+      where: { tenantId: params.tenantId, vigente: true },
+      select: { id: true },
+    });
+
     // person/v1/persons/quick/add — no inventar campos. photoData es Base64;
     // HCT comprime si pasa de ~200K. Nunca persistimos photoData aquí.
     const out = await this.hct.api.altaRapidaPersona({
@@ -46,14 +53,66 @@ export class EnrolamientoService {
         ? (out as { personId?: unknown }).personId
         : undefined;
     if (typeof personId === 'string' && personId.length > 0) {
-      // Solo el ID remoto; nunca plantilla ni photoData.
+      // Solo el ID remoto y la marca de ciclo; nunca plantilla ni photoData.
       await this.prisma.persona.update({
         where: { id: alumno.personaId },
-        data: { hctPersonId: personId },
+        data: {
+          hctPersonId: personId,
+          rostroEnroladoEn: new Date(),
+          rostroCicloId: ciclo?.id ?? null,
+        },
       });
     }
 
     return out;
+  }
+
+  /**
+   * Alumnos cuyo rostro quedó enrolado en un ciclo anterior (o sin marca de
+   * ciclo, porque se enrolaron antes de que existiera este campo).
+   *
+   * Sin esto la degradación es silenciosa: el rostro de un niño de primaria
+   * deja de reconocerse a media marcha del ciclo y la asistencia se llena de
+   * faltas que nadie sabe explicar. La credencial alterna sigue funcionando
+   * mientras tanto, así que esto es una lista de trabajo, no una alarma.
+   */
+  async pendientesDeReenrolamiento(tenantId: string) {
+    const ciclo = await this.prisma.cicloEscolar.findFirst({
+      where: { tenantId, vigente: true },
+      select: { id: true, nombre: true },
+    });
+    if (!ciclo) return { ciclo: null, total: 0, alumnos: [] };
+
+    const filas = await this.prisma.alumno.findMany({
+      where: {
+        tenantId,
+        activo: true,
+        persona: {
+          hctPersonId: { not: '' },
+          consintioBiometricos: true,
+          OR: [{ rostroCicloId: null }, { rostroCicloId: { not: ciclo.id } }],
+        },
+      },
+      select: {
+        id: true,
+        nivel: true,
+        credencialAlterna: true,
+        persona: { select: { nombre: true, rostroEnroladoEn: true } },
+      },
+      orderBy: { persona: { nombre: 'asc' } },
+    });
+
+    return {
+      ciclo,
+      total: filas.length,
+      alumnos: filas.map((a) => ({
+        id: a.id,
+        nombre: a.persona?.nombre ?? '',
+        nivel: a.nivel,
+        credencialAlterna: a.credencialAlterna,
+        rostroEnroladoEn: a.persona?.rostroEnroladoEn ?? null,
+      })),
+    };
   }
 
   /**

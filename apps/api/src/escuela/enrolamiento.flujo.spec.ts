@@ -11,6 +11,7 @@ const TENANT = 't1';
 const ALUMNO = 'alumno-1';
 const TUTOR = 'tutor-1';
 const PERSONA = 'persona-1';
+const CICLO = 'ciclo-2026';
 const AVISO = {
   id: 'aviso-1',
   tenantId: TENANT,
@@ -75,9 +76,13 @@ function armarPrisma(store: { consentimientos: ConsentRow[] }) {
     alumno: {
       findUnique: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
       findFirst: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     persona: {
       update: jest.fn().mockResolvedValue({ id: PERSONA }),
+    },
+    cicloEscolar: {
+      findFirst: jest.fn().mockResolvedValue({ id: CICLO, nombre: '2026-2027' }),
     },
   };
 }
@@ -160,9 +165,14 @@ describe('flujo consentimiento → enrolamiento facial', () => {
       photoUrl: 'https://ejemplo/foto.jpg',
       accessLevelList: undefined,
     });
+    // Se guarda el id remoto y el ciclo en que se enroló (ADR-0006), nada más.
     expect(prisma.persona.update).toHaveBeenCalledWith({
       where: { id: PERSONA },
-      data: { hctPersonId: 'hct-p-1' },
+      data: {
+        hctPersonId: 'hct-p-1',
+        rostroCicloId: CICLO,
+        rostroEnroladoEn: expect.any(Date),
+      },
     });
     // photoData solo viaja a HCT; Prisma no guarda plantilla ni foto
     expect(JSON.stringify(prisma.persona.update.mock.calls)).not.toContain(
@@ -198,5 +208,102 @@ describe('flujo consentimiento → enrolamiento facial', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(hct.api.altaRapidaPersona).not.toHaveBeenCalled();
+  });
+});
+
+describe('re-enrolamiento por ciclo', () => {
+  const store = { consentimientos: [] as never[] };
+
+  function armar(cicloVigente: { id: string; nombre: string } | null, alumnos: unknown[]) {
+    const prisma = armarPrisma(store as never);
+    prisma.cicloEscolar.findFirst = jest.fn().mockResolvedValue(cicloVigente);
+    prisma.alumno.findMany = jest.fn().mockResolvedValue(alumnos);
+    const hct = { api: { altaRapidaPersona: jest.fn() } };
+    return {
+      prisma,
+      servicio: new EnrolamientoService(
+        new ConsentimientoService(prisma as never),
+        hct as never,
+        prisma as never,
+      ),
+    };
+  }
+
+  it('sella el enrolamiento con el ciclo vigente, no con una fecha suelta', async () => {
+    const prisma = armarPrisma(store as never);
+    const hct = { api: { altaRapidaPersona: jest.fn().mockResolvedValue({ personId: 'hct-9' }) } };
+    prisma.consentimiento.findMany = jest.fn().mockResolvedValue([
+      {
+        proposito: 'FACIAL_BIOMETRICO',
+        estado: 'OTORGADO',
+        medio: 'FIRMA_ELECTRONICA',
+        avisoHash: AVISO.hash,
+        revocadoEn: null,
+        tutor: { relaciones: [{ alumnoId: ALUMNO, puedeConsentir: true }] },
+      },
+    ]);
+    const servicio = new EnrolamientoService(
+      new ConsentimientoService(prisma as never),
+      hct as never,
+      prisma as never,
+    );
+
+    await servicio.enrolarRostro({
+      tenantId: TENANT,
+      alumnoId: ALUMNO,
+      personInfo: personInfoAna(),
+      photoUrl: 'https://ejemplo/foto.jpg',
+    });
+
+    const llamada = prisma.persona.update.mock.calls.at(-1)?.[0] as {
+      data: { hctPersonId: string; rostroCicloId: string | null; rostroEnroladoEn: Date };
+    };
+    expect(llamada.data.hctPersonId).toBe('hct-9');
+    expect(llamada.data.rostroCicloId).toBe(CICLO);
+    expect(llamada.data.rostroEnroladoEn).toBeInstanceOf(Date);
+    // La foto nunca se guarda: solo el id remoto y la marca de ciclo.
+    expect(Object.keys(llamada.data).sort()).toEqual([
+      'hctPersonId',
+      'rostroCicloId',
+      'rostroEnroladoEn',
+    ]);
+  });
+
+  it('lista a quien tiene el rostro de un ciclo anterior', async () => {
+    const { servicio } = armar({ id: CICLO, nombre: '2026-2027' }, [
+      {
+        id: 'a-1',
+        nivel: 'PRIMARIA',
+        credencialAlterna: false,
+        persona: { nombre: 'Ana Pérez', rostroEnroladoEn: new Date('2025-08-01') },
+      },
+    ]);
+
+    const r = await servicio.pendientesDeReenrolamiento(TENANT);
+    expect(r.total).toBe(1);
+    expect(r.alumnos[0]).toEqual(
+      expect.objectContaining({ id: 'a-1', nombre: 'Ana Pérez', credencialAlterna: false }),
+    );
+  });
+
+  it('busca los que no tienen el ciclo vigente, no los que sí', async () => {
+    const { prisma, servicio } = armar({ id: CICLO, nombre: '2026-2027' }, []);
+    await servicio.pendientesDeReenrolamiento(TENANT);
+
+    const where = prisma.alumno.findMany.mock.calls[0][0].where;
+    expect(where.tenantId).toBe(TENANT);
+    expect(where.activo).toBe(true);
+    expect(where.persona.consintioBiometricos).toBe(true);
+    expect(where.persona.OR).toEqual([
+      { rostroCicloId: null },
+      { rostroCicloId: { not: CICLO } },
+    ]);
+  });
+
+  it('sin ciclo vigente no inventa una lista de pendientes', async () => {
+    const { prisma, servicio } = armar(null, []);
+    const r = await servicio.pendientesDeReenrolamiento(TENANT);
+    expect(r).toEqual({ ciclo: null, total: 0, alumnos: [] });
+    expect(prisma.alumno.findMany).not.toHaveBeenCalled();
   });
 });

@@ -198,12 +198,21 @@ model Persona {
   consintioBiometricos   Boolean   @default(false)
   consintioBiometricosEn DateTime?
 
-  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Ciclo escolar en que se enroló el rostro. Los rostros de menores cambian
+  /// y la tasa de acierto cae con los meses, así que el enrolamiento caduca al
+  /// cambiar de ciclo y hay que repetirlo (ADR-0006). Nulo = nunca se enroló.
+  /// Aquí no vive ninguna plantilla biométrica: solo la fecha y el ciclo.
+  rostroEnroladoEn       DateTime?
+  rostroCicloId          String?
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rostroCiclo  CicloEscolar? @relation(fields: [rostroCicloId], references: [id], onDelete: SetNull)
   eventos      EventoAcceso[]
   alumno       Alumno?
 
   @@unique([tenantId, hctPersonId])
   @@index([tenantId])
+  @@index([rostroCicloId])
 }
 
 enum EstadoVisita {
@@ -323,6 +332,7 @@ model CicloEscolar {
   grupos    GrupoEscolar[]
   cargos    CargoPlataforma[]
   boletas   Boleta[]
+  rostros   Persona[]
 
   @@unique([tenantId, nombre])
 }

@@ -87,6 +87,14 @@ export class EscuelaController {
     return this.enrolamiento.enrolarRostro({ tenantId, alumnoId, ...body });
   }
 
+  // Re-enrolamiento por ciclo (ADR-0006): rostros sellados en un ciclo
+  // anterior. Es una lista de trabajo para la escuela, no una alarma.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Get('reenrolamiento-pendiente')
+  reenrolamientoPendiente(@Param('tenantId') tenantId: string) {
+    return this.enrolamiento.pendientesDeReenrolamiento(tenantId);
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
   @Post('asistencia/proyectar')
   proyectar(@Param('tenantId') tenantId: string) {
