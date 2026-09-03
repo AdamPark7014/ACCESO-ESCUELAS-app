@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import type { NivelEscolar } from '@prisma/client';
+import { TipoPersona, type NivelEscolar } from '@prisma/client';
 
 @Injectable()
 export class AlumnosService {
@@ -35,7 +35,7 @@ export class AlumnosService {
             tenantId: params.tenantId,
             hctPersonId: params.hctPersonId,
             nombre: params.nombre,
-            tipo: 'ALUMNO',
+            tipo: TipoPersona.ALUMNO,
           },
         },
       },
