@@ -27,6 +27,24 @@ Checklist operativo para el primer día en un colegio. Complementa [PLAN.md](./P
 
 ---
 
+## Evacuación — antes de dar el carril por recibido
+
+No es opcional y no se hace al final del día: si esto falla, el carril no entra en
+operación. Ver [ADR-0010](./ADR-0010-evacuacion-y-fail-safe.md).
+
+1. [ ] Confirmar que **cada** torniquete tiene su entrada de alarma de incendio cableada a
+       la alarma del plantel. Sin esto, el carril no se instala.
+2. [ ] Disparar la alarma con el responsable de protección civil del colegio y comprobar
+       que **los brazos caen y el paso queda libre**.
+3. [ ] Repetir la prueba con la API apagada y con la red del plantel desconectada. La
+       liberación no puede depender de la nube, de nuestro servidor ni de los lectores.
+4. [ ] Comprobar que en sentido de salida nadie queda retenido, tenga o no credencial
+       vigente.
+5. [ ] Dejar constancia firmada por la dirección del plantel. Es lo que responde la
+       pregunta «¿y si se incendia?» en la junta de padres.
+
+---
+
 ## Mediodía — personas y consentimiento
 
 6. [ ] Alta de tutores y alumnos de la cohorte piloto (sin foto todavía).

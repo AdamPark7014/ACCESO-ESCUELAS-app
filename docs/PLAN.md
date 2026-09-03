@@ -2,7 +2,7 @@
 
 Producto: plataforma K-12 (México) = **acceso facial/torniquete (HCT)** + **asistencia** + **aula tipo Classroom/Blackboard (propia)** + **cobro $300 MXN/año/alumno en modo híbrido**.
 
-Investigación: [INVESTIGACION.md](./INVESTIGACION.md).
+Investigación: [INVESTIGACION.md](./INVESTIGACION.md). Objeciones de privacidad para la junta de padres: [OBJECIONES.md](./OBJECIONES.md). Evacuación: [ADR-0010](./ADR-0010-evacuacion-y-fail-safe.md).
 
 ## Arquitectura
 
@@ -104,12 +104,17 @@ Huecos: UI privacidad sin e2e formal; cancelación HCT sigue best-effort.
 
 ## Hardware de referencia (piloto)
 
-| Uso | Pieza | Nota |
-| --- | --- | --- |
-| Primaria+ | MinMoe DS-K1T673 / DS-K1T342 + pedestal | Altura efectiva 1.40–1.90 m |
-| Preescolar | Misma terminal más baja **o** QR tutor | `credencialAlterna=true` |
-| Carril | DS-K3B801SX (L+R+C) | Lectores aparte; anti-passback HW |
-| Nube | HCT Teams | Polling 500 ms |
+| Uso | Pieza | Precio de reventa (2026-09-03) | Nota |
+| --- | --- | ---: | --- |
+| Primaria+ | Terminal MinMoe DS-K1T343MWX | $2,018 – $3,158 | 1,500 rostros, QR, WiFi; altura de rostro 1.40–1.90 m |
+| Preescolar | Misma terminal en pedestal bajo **o** QR del tutor | — | `credencialAlterna=true` |
+| Carril | Torniquete trípode DS-K3G411LXR | $12,896 – $15,278 | >35 personas/min; **entrada de alarma de incendio que deja caer los brazos** |
+| Licencia | HCT-ACCESO-1P-1A | $507 – $815 / año | Por puerta; el plan gratuito solo cubre 100 personas y 10 puertas |
+| Nube | HCT Teams | — | Polling 500 ms |
+
+**Carril completo: $15,421 – $19,251 MXN**, sin instalación ni obra civil.
+
+Una versión previa cotizaba el speed gate DS-K3B801SX en ~$249,612 (fuente única, agotada). Ese equipo es de vestíbulo corporativo; con el trípode el carril baja un orden de magnitud. Detalle y fuentes en [INVESTIGACION.md](./INVESTIGACION.md) §3.
 
 Cotización SYSCOM **antes** de firmar. Precios de internet de torniquetes no son lista.
 

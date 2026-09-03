@@ -144,7 +144,15 @@ export function crearApi(c: HctClient) {
 
     /* --------------------------------------------------------------- accesos */
 
-    /** `elementlist` es un arreglo de IDs de puerta (strings). */
+    /**
+     * `elementlist` es un arreglo de IDs de puerta (strings).
+     *
+     * NO existe la contraparte: este cliente abre y no cierra, a propósito.
+     * Un torniquete escolar está en la ruta de evacuación de cientos de
+     * menores; la liberación de emergencia es del hardware (entrada de alarma
+     * de incendio) y ningún endpoint nuestro debe poder retener a nadie.
+     * Antes de agregar un `controlType` de cierre, lee docs/ADR-0010.
+     */
     abrirPuerta: (doorIds: string[]) =>
       c.post('/api/hccgw/acs/v1/remote/control', { elementlist: doorIds, controlType: 1 }),
 

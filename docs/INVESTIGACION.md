@@ -4,7 +4,7 @@ Fecha de esta síntesis: **2026-09-03**. Una fuente no es un hecho: cada cifra q
 
 ## Respuesta corta
 
-El producto correcto **no es un wrapper de Classroom**. Es un SIS + LMS propio, con HCT como actuador de puertas, **sin plantillas biométricas en nuestra base**, consentimiento escrito del tutor por cada menor, y cobro **$300 MXN / alumno / año** en modo híbrido. El facial **no cubre solo** preescolar (altura sugerida de terminal 1.40–1.90 m). El precio es ~19× un control escolar barato de México: se justifica por acceso físico + avisos a padres + aula, no por “asistencia en Excel”.
+El producto correcto **no es un wrapper de Classroom**. Es un SIS + LMS propio, con HCT como actuador de puertas, **sin plantillas biométricas en nuestra base**, consentimiento escrito del tutor por cada menor, y cobro **$300 MXN / alumno / año** en modo híbrido. El facial **no cubre solo** preescolar (altura sugerida de terminal 1.40–1.90 m). El precio queda en el extremo alto del mercado escolar mexicano (de $15.60 a $90 por alumno al año en software puro) y el competidor directo, Skolable, **ya vende facial más avisos a padres**. Se justifica por el paquete completo — puerta, aula y expediente de privacidad en un solo login — no por la asistencia.
 
 ## Decisiones de producto ya tomadas
 
@@ -45,7 +45,20 @@ Este repo **no inventa endpoints**. Enrolamiento pasa por `EnrolamientoService` 
 
 - **DS-K1T673**: “Suggested height for face recognition: **between 1.4 m and 1.9 m**”; distancia 0.3–3 m. Fuente: user manual serie DS-K1T673, p.ej. [megateh.eu PDF](https://www.megateh.eu/files/hikvision/ud24660b-c_baseline_ds-k1t673-series-face-recognition-terminal_user-manual_v1.0_20221128.pdf) (manual fechado 2022-11-28 en el nombre de archivo).
 - Estatura típica de un niño de ~6 años ~1.15 m (OMS/CDC; **no** es un dato del datasheet). Conclusión de ingeniería: **preescolar no se diseña “solo facial a 1.5 m de muro”**. Pedestal bajo + QR/tarjeta (`credencialAlterna`) es obligatorio en dominio.
-- **Torniquetes** DS-K3B801SX: pedestal con perforación para terminal facial; lectores **no incluidos**; anti-passback en el hardware. Precios de reventa vistos (sin IVA, un solo vendedor): central ~$249,612 MXN y derecho ~$167,563 MXN en jambo.mx — **una sola fuente, agotado, sin confirmar** frente a lista SYSCOM (login). No cotizar instalación con esos números.
+- **Terminal recomendada para colegio: DS-K1T343MWX** (serie Value MinMoe): 1,500 rostros, 3,000 tarjetas, lectura de QR, WiFi, reconocimiento en 0.3–1.5 m, altura de instalación sugerida 1.45 m. Precio de reventa **$2,018 – $3,158 MXN** (marketplace Hikvision México y Sanborns, consultados 2026-09-03). La DS-K1T673 del manual citado arriba es la referencia de altura, pero es de gama alta para un carril escolar.
+- **Torniquete: DS-K3G411LXR**, trípode, **$12,896 – $15,278 MXN** ([Grupo Reysa](https://gruporeysa.com); [Relematic](https://relematic.mx) con IVA incluido, ambos consultados 2026-09-03; dos fuentes independientes). Más de 35 personas por minuto, **una entrada de alarma de incendio que deja caer los brazos**, dos botones de salida, ciclo medio entre fallos > 3 millones.
+- **Corrección de una cifra que estaba fuera de rango**: una versión previa de esta investigación cotizó el **DS-K3B801SX** en ~$249,612 MXN (una sola fuente, agotada). Ese equipo es un *speed gate* de vestíbulo corporativo, no lo que lleva un colegio. Con el trípode, el carril completo baja **un orden de magnitud**.
+
+**Costo por carril (reventa, 2026-09-03; falta cotización SYSCOM):**
+
+| Concepto | Mínimo | Máximo |
+| --- | ---: | ---: |
+| Torniquete trípode DS-K3G411LXR | $12,896 | $15,278 |
+| Terminal facial DS-K1T343MWX | $2,018 | $3,158 |
+| Licencia HCT-ACCESO-1P-1A (1 año) | $507 | $815 |
+| **Total por carril** | **$15,421** | **$19,251** |
+
+No incluye instalación, obra civil, pedestal bajo de preescolar ni el segundo lector si se quiere sentido de entrada y salida por hardware.
 
 HCT OpenAPI **no lista** modelos DS-K3 en `llms.txt`. El torniquete se controla como recurso de acceso (`abrirPuerta` / evento de paso), no como SKU en la API.
 
@@ -64,7 +77,11 @@ Precios de reventa (IVA incl. donde se indica), **no lista SYSCOM** (SYSCOM exig
 
 Contradicción: ~$270 vs ~$342 en video; ~$578 vs ~$591 en acceso. **Cotizar SYSCOM con cuenta de distribuidor** antes de costear un plantel de >10 torniquetes/terminales.
 
-Un colegio de 400 alumnos y 4 torniquetes (8 lectores si IN+OUT) cabe en el free tier de **personas**, no necesariamente de **puertas** (tope 10).
+**Corrección al costeo del plan gratuito.** Una versión previa de este documento decía que un colegio de 400 alumnos «cabe en el free tier de personas». No cabe: el plan gratuito es de **100 usuarios** ([blog SYSCOM](https://www.syscom.pro/blog/hikconnect-teams-lo-que-es-gratis-en-cada-modulo-y-como-escalar-con-licencias), artículo fechado 7-ago-2026), y un colegio de 400 alumnos más tutores y personal ronda las **1,200 personas**, doce veces el tope. Se topan los dos límites, no solo el de puertas.
+
+El golpe económico parece menor, porque las fichas de los SKU de acceso describen la licencia como «1 puerta, 50,000 personas»: al licenciar la puerta, el límite de personas dejaría de morder. **Sin confirmar** — es exactamente lo que hay que preguntarle a SYSCOM antes de cotizar, porque de ahí depende si el costo de licencia escala por puerta (barato) o por alumno (caro).
+
+Con el supuesto de licencia por puerta, un plantel de 400 alumnos con 4 carriles paga del orden de **$2,000 – $3,300 MXN al año** en licencias, entre $5 y $8 por alumno. Sobre los $300 de ingreso anual por alumno es cerca del 2 %.
 
 ### 5. LFPDPPP 2025 (primario)
 
@@ -85,8 +102,20 @@ Multa ilustrativa (no es asesoría legal): 100 UMA ≈ $11,731; 320,000 UMA ≈ 
 - **Kárdex.mx** (consultado 2026-09-03): plan Básico **$1,300 / mes** hasta 1,000 alumnos ≈ **$1.30 / alumno / mes** ≈ **$15.60 / año**. Extra $1/alumno/mes. Control de acceso facial es **hardware cotizado aparte**.
 - Google Classroom / ClassDojo: **gratis** para escuelas en el núcleo (ClassDojo lo declara “free forever” para schools; Classroom via Workspace for Education).
 - RexoCampus: marketing de SIS + biométricos; **precio no publicado**.
+- **Skolable** (skolable.com, consultado 2026-09-03): plataforma mexicana de control de entradas y salidas escolares. **Ya hace reconocimiento facial**, no solo QR: su propio material describe el acceso de «alumnos, colaboradores, tutores y visitantes mediante un código QR o reconocimiento facial», con aviso a los padres, pases de salida y control de aforo. Se contrata por la escuela y el precio va por número de alumnos; **la tarifa no es pública** (hay que pedirla). Cubierta por Forbes México y El Universal.
+- **Classentia** (consultado 2026-09-03): $599 / $1,199 / $1,999 MXN al mes según tramo (≤80, ≤200, ≤500 alumnos) ≈ **$48 a $90 por alumno al año**.
 
-$300 MXN/año/niño = $25/mes. Frente a Kárdex software-only es un orden de magnitud más caro; frente a “Classroom gratis + torniquete SYSCOM” el software es el margen. La venta es **seguridad del menor + un solo login para papá** (entrada, tarea, cobro, aviso), no “somos más baratos que Classroom”.
+**Corrección al posicionamiento.** Una versión previa de esta investigación comparaba solo contra plataformas sin hardware y concluía que el precio era «~19× un control escolar barato». Eso mide contra el competidor equivocado. El rango real del mercado escolar mexicano va de **$15.60** (Kárdex) a **$90** (Classentia) por alumno al año en software puro, y arriba está Skolable, que **ya vende justo lo que aquí se propone** — facial más avisos a padres — sin publicar precio.
+
+Entonces la pregunta comercial no es «por qué cobras más que Kárdex», sino **«en qué eres mejor que Skolable»**. Las tres respuestas defendibles:
+
+1. **Un solo login para el papá**: entrada, tarea, boleta, cobro y aviso en el mismo lugar. Skolable resuelve la puerta; no es el aula.
+2. **El expediente de privacidad como producto**: aviso versionado, consentimiento sellado por menor, reloj ARCO y constancia de cancelación. Es lo que un colegio necesita para defender el proyecto ante los padres y ante la autoridad, y casi nadie lo vende hecho.
+3. **La escuela decide quién paga** (política de cobro por colegio), en vez de imponer el modelo.
+
+$300 MXN al año por niño son $25 al mes. Es el extremo alto del rango, y solo se sostiene si el paquete incluye el aula y el expediente de privacidad. Vendido como «control de acceso», es caro.
+
+**Nota fiscal para el material de venta:** la cuota de plataforma **no es deducible** para el papá. Solo la colegiatura con complemento educativo lo es, y con topes anuales por nivel. Si la escuela mete los $300 dentro del mismo comprobante de la colegiatura, contamina la deducción de la familia. Debe ir en un concepto aparte.
 
 ## Contradicciones y huecos
 
@@ -116,6 +145,10 @@ $300 MXN/año/niño = $25/mes. Frente a Kárdex software-only es un orden de mag
 - Taller local: `C:\dev\apps\HIKVISION-apps\docs\API-DOCS\HIKVISION\HikConnect-Team\`
 - [Ficha SYSCOM HCT-ACCESO-1P-1A](https://syscom.pro/products/226163) (alcance; no precio)
 - [Kárdex precios](https://kardex.mx/)
+- [SYSCOM blog: qué es gratis en cada módulo de HCT](https://www.syscom.pro/blog/hikconnect-teams-lo-que-es-gratis-en-cada-modulo-y-como-escalar-con-licencias) (7-ago-2026) — 100 usuarios y 10 puertas en el plan gratuito
+- Fichas y precios de reventa DS-K3G411LXR (Grupo Reysa, Relematic) y DS-K1T343MWX (Hikvision México, Sanborns), consultados 2026-09-03
+- [Skolable](https://skolable.com/) — competidor directo con QR y reconocimiento facial
+- [Classentia](https://classentia.com/) — precios por tramo de alumnos
 
 **Secundarias**
 
