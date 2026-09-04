@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { ventanaDeHoy } from './dominio/zona-escolar';
 
 export type ResumenTenant = {
   alumnos: number;
@@ -15,7 +16,9 @@ export class ResumenService {
 
   async obtener(tenantId: string, quien: UsuarioActual): Promise<ResumenTenant> {
     const alcance = await this.alcance(tenantId, quien);
-    const { inicio, fin } = ventanaHoyUtc();
+    // «Hoy» es el día del colegio, no el de Greenwich: a las 7 de la noche
+    // el UTC ya cambió de fecha y el panel enseñaba cero marcajes.
+    const { inicio, fin } = ventanaDeHoy();
 
     if (alcance.alumnoIds && alcance.alumnoIds.length === 0) {
       const tutores = await this.prisma.tutor.count({
@@ -73,12 +76,4 @@ export class ResumenService {
       familiaId: tutor.familiaId,
     };
   }
-}
-
-export function ventanaHoyUtc(ahora = new Date()) {
-  const inicio = new Date(
-    Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate()),
-  );
-  const fin = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
-  return { inicio, fin };
 }

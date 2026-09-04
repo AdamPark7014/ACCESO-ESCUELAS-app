@@ -1,3 +1,5 @@
+import { ventanaDeHoy } from '../escuela/dominio/zona-escolar';
+
 /** Mismo valor que `SECRETO_INSEGURO` en auth.service — no importar Nest aquí. */
 const JWT_SECRETO_EJEMPLO = 'cambia-esto-en-produccion';
 
@@ -26,11 +28,13 @@ export type ConteosEscuela = {
 
 export type FiltroTenant = { tenantId?: string };
 
-function rangoUtcHoy(): { gte: Date; lt: Date } {
-  const ahora = new Date();
-  const gte = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate()));
-  const lt = new Date(gte.getTime() + 24 * 60 * 60 * 1000);
-  return { gte, lt };
+/**
+ * «Hoy» en la zona del colegio (ZONA_ESCOLAR). Antes se calculaba en UTC y
+ * después de las 18:00 locales el doctor reportaba cero eventos del día.
+ */
+function rangoHoyEscolar(): { gte: Date; lt: Date } {
+  const { inicio, fin } = ventanaDeHoy();
+  return { gte: inicio, lt: fin };
 }
 
 /**
@@ -44,7 +48,7 @@ export async function contarEscuela(
 ): Promise<ConteosEscuela> {
   const tenantWhere = filtro.tenantId ? { tenantId: filtro.tenantId } : {};
   const tenantCountWhere = filtro.tenantId ? { id: filtro.tenantId } : {};
-  const hoy = rangoUtcHoy();
+  const hoy = rangoHoyEscolar();
 
   const [
     tenants,

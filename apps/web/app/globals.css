@@ -1,0 +1,109 @@
+/**
+ * Hoja global del panel. Lo único que hay aquí es lo que MUI no puede hacer:
+ * importar las capas de token y pintar las cuatro cosas que viven fuera del
+ * árbol de React (el fondo del documento, el enlace de salto, el anillo de
+ * foco, la barra de scroll).
+ *
+ * Todo lo demás —colores, tipografía, densidad, componentes— está en el tema
+ * de `components/tema.ts`. Si te encuentras añadiendo una regla de estilo de
+ * un componente aquí, casi seguro va en el tema.
+ *
+ * El orden de los @import da igual: las tres capas declaran nombres distintos
+ * y `contraste.spec.ts` lo comprueba con la prueba «ninguna capa pisa tokens
+ * de otra». Se listan de más concreta a más abstracta por costumbre de lectura.
+ */
+
+@import '@escuela/diseno/marca/base.css';
+@import '@escuela/diseno/dominio.css';
+@import '@escuela/diseno/tokens.base.css';
+
+html {
+  /* Nada de scroll horizontal en el documento: si algo desborda, que lo
+     resuelva su propio contenedor con overflow-x. En 375 px esto es la
+     diferencia entre una tabla que se desplaza y una página torcida. */
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--ae-fondo);
+  color: var(--ae-texto);
+  font-family: var(--ae-fuente-texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Foco visible ───────────────────────────────────────────────────────
+   El contorno de 1 px del navegador desaparece sobre el azul de marca. En
+   recepción se navega con Tab porque las dos manos están ocupadas con el
+   lector de credenciales: si el foco no se ve, no se puede trabajar.
+   `:focus-visible` y no `:focus` para no dibujar anillos con el ratón. */
+:focus-visible {
+  outline: var(--ae-foco-grosor) solid var(--ae-foco);
+  outline-offset: var(--ae-foco-separacion);
+  border-radius: var(--ae-radio-sm);
+}
+
+/* ── Enlace de salto ────────────────────────────────────────────────────
+   Primer elemento enfocable del documento. Con 14 destinos en el menú
+   lateral, sin esto un usuario de teclado tabula catorce veces en cada
+   página antes de llegar al contenido. */
+.ae-saltar {
+  position: fixed;
+  top: var(--ae-esp-2);
+  left: var(--ae-esp-2);
+  z-index: var(--ae-capa-saltar);
+  padding: var(--ae-esp-3) var(--ae-esp-4);
+  background: var(--ae-superficie);
+  color: var(--ae-primario-texto);
+  border: 2px solid var(--ae-primario-texto);
+  border-radius: var(--ae-radio-md);
+  font-weight: 600;
+  text-decoration: none;
+  /* Fuera de pantalla hasta que recibe el foco: invisible pero enfocable,
+     que es distinto de `display:none` (eso lo saca del orden de tabulación). */
+  transform: translateY(-200%);
+  transition: transform var(--ae-dur-normal) var(--ae-curva);
+}
+
+.ae-saltar:focus {
+  transform: translateY(0);
+}
+
+/* ── Números tabulares ──────────────────────────────────────────────────
+   Una columna de importes con cifras de ancho variable no se puede comparar
+   de un vistazo, y la caseta muestra la hora cambiando cada segundo: sin
+   `tnum` el reloj baila. Se aplica por clase para no forzarlo en el texto
+   corrido, donde las cifras proporcionales se leen mejor. */
+.ae-cifras {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* ── Barra de scroll ────────────────────────────────────────────────────
+   Solo la del menú lateral y las tablas; la del documento se deja nativa. */
+.ae-scroll-fino {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ae-borde-fuerte) transparent;
+}
+
+.ae-scroll-fino::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.ae-scroll-fino::-webkit-scrollbar-thumb {
+  background: var(--ae-borde-fuerte);
+  border-radius: var(--ae-radio-pill);
+}
+
+/* Quien pidió menos movimiento suele tenerlo pedido por algo. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

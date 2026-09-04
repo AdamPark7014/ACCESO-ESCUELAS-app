@@ -1,0 +1,176 @@
+/**
+ * BASE DEL SISTEMA — sin marca.
+ *
+ * Aquí viven los NOMBRES y los ROLES; los VALORES cromáticos viven en
+ * `marca/*.css`. Este archivo no contiene ni un solo literal de color, y
+ * `contraste.spec.ts` lo comprueba: en cuanto alguien pegue un `#0f5c9c` aquí,
+ * la prueba se pone roja. Es la única forma de que "vestir a otro colegio"
+ * siga siendo cambiar un archivo y no perseguir hexes por 16 pantallas.
+ *
+ * ── Tres capas, no dos ──
+ *
+ *   marca/*.css   → paleta del colegio. Cambia por cliente.
+ *   dominio.css   → semáforo de acceso. NO cambia nunca. (ver ese archivo)
+ *   tokens.base   → roles semánticos. Referencia a las dos anteriores.
+ *
+ * ── Por qué solo hay tema claro ──
+ *
+ * Un colegio se opera de día, en oficinas con luz, y el tema MUI del panel es
+ * `light`. Un tema oscuro a medias —definido en el CSS pero no en la paleta de
+ * MUI— produce exactamente el bug que este sistema existe para evitar: texto de
+ * un tema sobre fondo del otro. Cuando haga falta oscuro (la pantalla de caseta
+ * es la candidata), se añade en las dos capas a la vez y se amplían los pares
+ * de `PARES_CONTRASTE`. Mientras tanto, cada token se define una sola vez en
+ * `:root` y no hay nada que se pueda desincronizar.
+ */
+
+:root {
+  /* ── Superficies y texto ─────────────────────────────────────────────── */
+  --ae-fondo: var(--marca-neutro-50);
+  --ae-superficie: var(--marca-neutro-0);
+  --ae-superficie-elevada: var(--marca-neutro-0);
+  --ae-superficie-hundida: var(--marca-neutro-100);
+
+  --ae-texto: var(--marca-neutro-950);
+  --ae-texto-suave: var(--marca-neutro-700);
+  --ae-texto-tenue: var(--marca-neutro-500);
+  --ae-texto-invertido: var(--marca-neutro-0);
+
+  --ae-borde: var(--marca-neutro-200);
+  --ae-borde-fuerte: var(--marca-neutro-300);
+
+  /* ── Marca ────────────────────────────────────────────────────────────
+     Tres tokens distintos a propósito, porque son tres trabajos distintos:
+     `--ae-primario` RELLENA (fondo de botón), `--ae-primario-texto` ESCRIBE
+     sobre fondo claro, y `--ae-primario-contraste` es lo que se escribe
+     ENCIMA del relleno. Con el azul institucional los tres coinciden casi;
+     con el amarillo de `marca/prueba-hostil.css` no coinciden en absoluto, y
+     ahí es donde confundirlos deja la interfaz ilegible. */
+  --ae-primario: var(--marca-primario);
+  --ae-primario-texto: var(--marca-primario-sobre-claro);
+  --ae-primario-contraste: var(--marca-primario-contraste);
+  --ae-primario-oscuro: var(--marca-primario-oscuro);
+  --ae-primario-claro: var(--marca-primario-claro);
+
+  --ae-secundario: var(--marca-secundario);
+  --ae-secundario-texto: var(--marca-secundario-sobre-claro);
+  --ae-secundario-contraste: var(--marca-secundario-contraste);
+  --ae-enlace: var(--marca-primario-sobre-claro);
+
+  /* ── Estado ───────────────────────────────────────────────────────────── */
+  --ae-exito: var(--marca-exito);
+  --ae-aviso: var(--marca-aviso);
+  --ae-peligro: var(--marca-peligro);
+  --ae-info: var(--marca-info);
+
+  /* ── Dominio: el semáforo de acceso ───────────────────────────────────
+     Reexportado desde `dominio.css` para que las pantallas usen un solo
+     prefijo. Los valores NO son de la marca; lee el porqué allí. */
+  --ae-acceso-permitido: var(--dominio-acceso-permitido);
+  --ae-acceso-denegado: var(--dominio-acceso-denegado);
+  --ae-acceso-retardo: var(--dominio-acceso-retardo);
+  --ae-acceso-silencioso: var(--dominio-acceso-silencioso);
+
+  /* ── Fondos tenues ────────────────────────────────────────────────────
+     Una fila de tabla en rojo pleno es un grito; en rojo al 10 % es un dato.
+     `color-mix` los calcula contra la superficie real, así que el día que
+     haya tema oscuro estos tokens ya funcionan sin tocarlos. La intensidad
+     vive en un token propio para no tener que perseguir opacidades sueltas
+     por los componentes. */
+  --ae-mezcla-tenue: 10%;
+  --ae-mezcla-media: 18%;
+  --ae-primario-fondo: color-mix(in srgb, var(--ae-primario) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-exito-fondo: color-mix(in srgb, var(--ae-exito) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-aviso-fondo: color-mix(in srgb, var(--ae-aviso) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-peligro-fondo: color-mix(in srgb, var(--ae-peligro) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-info-fondo: color-mix(in srgb, var(--ae-info) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-acceso-permitido-fondo: color-mix(in srgb, var(--ae-acceso-permitido) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-acceso-denegado-fondo: color-mix(in srgb, var(--ae-acceso-denegado) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-acceso-retardo-fondo: color-mix(in srgb, var(--ae-acceso-retardo) var(--ae-mezcla-tenue), var(--ae-superficie));
+  --ae-acceso-silencioso-fondo: color-mix(in srgb, var(--ae-acceso-silencioso) var(--ae-mezcla-tenue), var(--ae-superficie));
+
+  /* ── Tipografía ───────────────────────────────────────────────────────── */
+  --ae-fuente-texto: var(--marca-fuente-texto);
+  --ae-fuente-mono: var(--marca-fuente-mono);
+
+  --ae-texto-2xs: 0.6875rem;
+  --ae-texto-xs: 0.75rem;
+  --ae-texto-sm: 0.875rem;
+  --ae-texto-base: 1rem;
+  --ae-texto-lg: 1.125rem;
+  --ae-texto-xl: 1.375rem;
+  --ae-texto-2xl: 1.75rem;
+  --ae-texto-3xl: 2.25rem;
+  --ae-texto-4xl: 3rem;
+  /* La caseta se lee de pie, a metro y medio del monitor. */
+  --ae-texto-caseta: 4.5rem;
+
+  --ae-interlinea-apretada: 1.15;
+  --ae-interlinea-normal: 1.5;
+  --ae-interlinea-suelta: 1.7;
+  --ae-tracking-ancho: 0.08em;
+
+  /* ── Espaciado ────────────────────────────────────────────────────────
+     Escala de 4 px. Si un valor no está aquí, no existe. */
+  --ae-esp-1: 0.25rem;
+  --ae-esp-2: 0.5rem;
+  --ae-esp-3: 0.75rem;
+  --ae-esp-4: 1rem;
+  --ae-esp-5: 1.25rem;
+  --ae-esp-6: 1.5rem;
+  --ae-esp-8: 2rem;
+  --ae-esp-10: 2.5rem;
+  --ae-esp-12: 3rem;
+  --ae-esp-16: 4rem;
+
+  /* ── Radios ───────────────────────────────────────────────────────────── */
+  --ae-radio-sm: 6px;
+  --ae-radio-md: 10px;
+  --ae-radio-lg: 14px;
+  --ae-radio-xl: 20px;
+  --ae-radio-pill: 999px;
+
+  /* ── Objetivo táctil ──────────────────────────────────────────────────
+     El papá abre la app en el coche, con una mano, en la fila de la salida.
+     44 px es el mínimo de la WCAG 2.5.5; 56 px es lo cómodo; 72 px es lo que
+     necesita el operador de caseta que teclea sin mirar. */
+  --ae-tactil-min: 44px;
+  --ae-tactil-comodo: 56px;
+  --ae-tactil-caseta: 72px;
+
+  /* ── Foco ─────────────────────────────────────────────────────────────
+     Un anillo de 3 px con separación, no el contorno de 1 px del navegador:
+     esto se opera con teclado en recepción y con el dedo en el móvil.
+     El color es el de marca ajustado, no el crudo — ver `contraste.ts`. */
+  --ae-foco: var(--ae-primario-texto);
+  --ae-foco-grosor: 3px;
+  --ae-foco-separacion: 2px;
+
+  /* ── Sombras ──────────────────────────────────────────────────────────
+     Discretas a propósito: el chasis usa bordes, no elevación. La sombra se
+     reserva para lo que de verdad flota (menús, diálogos, avisos). */
+  --ae-sombra-sm: 0 1px 2px rgb(15 25 35 / 0.06);
+  --ae-sombra-md: 0 1px 2px rgb(15 25 35 / 0.06), 0 8px 24px -12px rgb(15 25 35 / 0.18);
+  --ae-sombra-lg: 0 2px 4px rgb(15 25 35 / 0.08), 0 20px 48px -20px rgb(15 25 35 / 0.24);
+
+  /* ── Chasis ───────────────────────────────────────────────────────────── */
+  --ae-menu-ancho: 264px;
+  --ae-barra-alto: 56px;
+  --ae-barra-inferior-alto: 64px;
+
+  /* ── Movimiento ───────────────────────────────────────────────────────── */
+  --ae-dur-rapida: 90ms;
+  --ae-dur-normal: 160ms;
+  --ae-dur-lenta: 280ms;
+  --ae-curva: cubic-bezier(0.2, 0, 0.2, 1);
+
+  /* ── Capas ────────────────────────────────────────────────────────────
+     Declaradas de una vez para que nadie invente un z-index de 9999. */
+  --ae-capa-base: 0;
+  --ae-capa-pegajosa: 10;
+  --ae-capa-cabecera: 1100;
+  --ae-capa-menu: 1200;
+  --ae-capa-modal: 1300;
+  --ae-capa-aviso: 1400;
+  --ae-capa-saltar: 1500;
+}

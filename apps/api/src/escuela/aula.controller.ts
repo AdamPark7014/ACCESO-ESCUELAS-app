@@ -4,7 +4,8 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
-import { LmsService } from './lms.service';
+import { LmsService, type AlcanceAula } from './lms.service';
+import { PortalFamiliaService } from './portal-familia.service';
 
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
@@ -18,21 +19,49 @@ export class AulaController {
   constructor(
     private readonly lms: LmsService,
     private readonly prisma: PrismaService,
+    private readonly familia: PortalFamiliaService,
   ) {}
 
+  /**
+   * Un TUTOR ve el aula de sus hijos, no la del plantel. El resto de módulos
+   * (asistencia, boletas, cargos) ya filtraban así; grupos, cursos y
+   * calendario devolvían el colegio entero a cualquier padre con sesión.
+   *
+   * El tutorId se resuelve con el mismo camino que el portal familia, para no
+   * inventar una segunda forma de contestar la misma pregunta.
+   */
+  private async alcanceDeTutor(
+    tenantId: string,
+    quien: UsuarioActual,
+  ): Promise<AlcanceAula | undefined> {
+    if (quien.rol !== 'TUTOR') return undefined;
+    const tutorId = this.familia.resolverTutorId(quien);
+    return { grupoIds: await this.lms.gruposDelTutor(tenantId, tutorId) };
+  }
+
   @Get('grupos')
-  grupos(@Param('tenantId') tenantId: string) {
-    return this.lms.grupos(tenantId);
+  async grupos(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.lms.grupos(tenantId, await this.alcanceDeTutor(tenantId, quien));
   }
 
   @Get('cursos')
-  cursos(@Param('tenantId') tenantId: string) {
-    return this.lms.cursos(tenantId);
+  async cursos(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.lms.cursos(tenantId, await this.alcanceDeTutor(tenantId, quien));
   }
 
   @Get('cursos/:cursoId')
-  curso(@Param('tenantId') tenantId: string, @Param('cursoId') cursoId: string) {
-    return this.lms.curso(tenantId, cursoId);
+  async curso(
+    @Param('tenantId') tenantId: string,
+    @Param('cursoId') cursoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.lms.curso(tenantId, cursoId, await this.alcanceDeTutor(tenantId, quien));
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
@@ -129,8 +158,9 @@ export class AulaController {
   }
 
   @Get('calendario')
-  calendario(
+  async calendario(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
   ) {
@@ -138,6 +168,7 @@ export class AulaController {
       tenantId,
       desde ? new Date(desde) : undefined,
       hasta ? new Date(hasta) : undefined,
+      await this.alcanceDeTutor(tenantId, quien),
     );
   }
 

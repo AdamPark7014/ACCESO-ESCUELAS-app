@@ -1,0 +1,200 @@
+/**
+ * Enumeraciones del dominio escolar.
+ *
+ * Copia literal de los `enum` de `apps/api/prisma/schema.prisma`. Se copian y
+ * no se importan de `@prisma/client` por dos razones: el cliente generado no
+ * se versiona, y el navegador no debe arrastrar el runtime de Prisma para
+ * pintar un desplegable.
+ *
+ * Que no se desincronicen no es un acto de fe: `enums.spec.ts` lee el schema
+ * y compara miembro por miembro. Si alguien agrega un estado en Prisma y no
+ * aquí, la prueba falla.
+ *
+ * Cada enum va como objeto congelado + tipo del mismo nombre: el objeto sirve
+ * para poblar filtros y `<select>`, el tipo para anotar. Es el mismo patrón
+ * que genera Prisma, así que el código de la API y el de la web se leen igual.
+ */
+
+function enumerar<const T extends readonly string[]>(valores: T) {
+  return Object.freeze(
+    Object.fromEntries(valores.map((v) => [v, v])) as { [K in T[number]]: K },
+  );
+}
+
+export const ROLES_USUARIO = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DIRECTOR',
+  'DOCENTE',
+  'TUTOR',
+  'OPERADOR',
+  'RECEPCION',
+] as const;
+export type RolUsuario = (typeof ROLES_USUARIO)[number];
+export const RolUsuario = enumerar(ROLES_USUARIO);
+
+export const NIVELES_ESCOLARES = [
+  'PREESCOLAR',
+  'PRIMARIA',
+  'SECUNDARIA',
+  'PREPARATORIA',
+] as const;
+export type NivelEscolar = (typeof NIVELES_ESCOLARES)[number];
+export const NivelEscolar = enumerar(NIVELES_ESCOLARES);
+
+export const ESTADOS_CARGO = ['PENDIENTE', 'PAGADO', 'CONDONADO', 'VENCIDO'] as const;
+export type EstadoCargo = (typeof ESTADOS_CARGO)[number];
+export const EstadoCargo = enumerar(ESTADOS_CARGO);
+
+export const QUIENES_PAGAN = ['ESCUELA', 'FAMILIA'] as const;
+export type QuienPaga = (typeof QUIENES_PAGAN)[number];
+export const QuienPaga = enumerar(QUIENES_PAGAN);
+
+export const SENTIDOS_PASO = ['ENTRADA', 'SALIDA', 'DESCONOCIDO'] as const;
+export type SentidoPaso = (typeof SENTIDOS_PASO)[number];
+export const SentidoPaso = enumerar(SENTIDOS_PASO);
+
+export const TIPOS_ARCO = [
+  'ACCESO',
+  'RECTIFICACION',
+  'CANCELACION',
+  'OPOSICION',
+] as const;
+export type TipoArco = (typeof TIPOS_ARCO)[number];
+export const TipoArco = enumerar(TIPOS_ARCO);
+
+export const ESTADOS_ARCO = [
+  'RECIBIDA',
+  'EN_TRAMITE',
+  'CONCEDIDA',
+  'NEGADA',
+  'EJECUTADA',
+] as const;
+export type EstadoArco = (typeof ESTADOS_ARCO)[number];
+export const EstadoArco = enumerar(ESTADOS_ARCO);
+
+export const PROPOSITOS_CONSENTIMIENTO = [
+  'FACIAL_BIOMETRICO',
+  'IMAGEN_ALUMNO',
+  'COMUNICACIONES',
+  'LMS',
+  'ANALITICA',
+] as const;
+export type PropositoConsentimiento = (typeof PROPOSITOS_CONSENTIMIENTO)[number];
+export const PropositoConsentimiento = enumerar(PROPOSITOS_CONSENTIMIENTO);
+
+export const ESTADOS_CONSENTIMIENTO = ['OTORGADO', 'REVOCADO'] as const;
+export type EstadoConsentimiento = (typeof ESTADOS_CONSENTIMIENTO)[number];
+export const EstadoConsentimiento = enumerar(ESTADOS_CONSENTIMIENTO);
+
+export const MEDIOS_CONSENTIMIENTO = [
+  'FIRMA_ELECTRONICA',
+  'FIRMA_AUTOGRAFA',
+  'PORTAL_TUTOR',
+] as const;
+export type MedioConsentimiento = (typeof MEDIOS_CONSENTIMIENTO)[number];
+export const MedioConsentimiento = enumerar(MEDIOS_CONSENTIMIENTO);
+
+export const CANALES_NOTIFICACION = ['INAPP', 'WHATSAPP', 'SMS'] as const;
+export type CanalNotificacion = (typeof CANALES_NOTIFICACION)[number];
+export const CanalNotificacion = enumerar(CANALES_NOTIFICACION);
+
+export const TIPOS_NOTIFICACION = [
+  'ENTRADA',
+  'SALIDA',
+  'TAREA',
+  'COBRO',
+  'CONSENTIMIENTO',
+] as const;
+export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
+export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);
+
+export const PROVEEDORES_PAGO = ['STRIPE', 'MERCADOPAGO', 'DEMO'] as const;
+export type ProveedorPago = (typeof PROVEEDORES_PAGO)[number];
+export const ProveedorPago = enumerar(PROVEEDORES_PAGO);
+
+export const ESTADOS_PAGO_INTENTO = [
+  'CREADO',
+  'PENDIENTE',
+  'PAGADO',
+  'FALLIDO',
+  'CANCELADO',
+] as const;
+export type EstadoPagoIntento = (typeof ESTADOS_PAGO_INTENTO)[number];
+export const EstadoPagoIntento = enumerar(ESTADOS_PAGO_INTENTO);
+
+export const POLITICAS_COBRO = ['ESCUELA', 'FAMILIA', 'HIBRIDO'] as const;
+export type PoliticaCobro = (typeof POLITICAS_COBRO)[number];
+export const PoliticaCobro = enumerar(POLITICAS_COBRO);
+
+export const TIPOS_PERSONA = ['ALUMNO', 'DOCENTE', 'STAFF'] as const;
+export type TipoPersona = (typeof TIPOS_PERSONA)[number];
+export const TipoPersona = enumerar(TIPOS_PERSONA);
+
+export const ESTADOS_VISITA = [
+  'PROGRAMADA',
+  'ACTIVA',
+  'CONSUMIDA',
+  'CANCELADA',
+  'EXPIRADA',
+] as const;
+export type EstadoVisita = (typeof ESTADOS_VISITA)[number];
+export const EstadoVisita = enumerar(ESTADOS_VISITA);
+
+// ───────────────────────────────────────────────────────────────────────────
+// Uniones que NO existen en Prisma pero sí viajan en las respuestas. Se
+// calculan en el dominio del API y llegan al navegador tal cual.
+// ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Salud de un lector, deducida del tráfico (no hay latido por dispositivo).
+ * SILENCIOSA solo aparece si el resto del plantel sí está registrando pasos:
+ * de noche nadie está mudo, está cerrado.
+ * Origen: `apps/api/src/escuela/dominio/salud-puertas.ts`.
+ */
+export const ESTADOS_PUERTA = ['ACTIVA', 'SILENCIOSA', 'SIN_DATOS'] as const;
+export type EstadoPuerta = (typeof ESTADOS_PUERTA)[number];
+export const EstadoPuerta = enumerar(ESTADOS_PUERTA);
+
+/**
+ * Por qué NO se puede enrolar o usar el rostro de un menor.
+ * Origen: `apps/api/src/escuela/dominio/consentimiento.ts`.
+ */
+export const MOTIVOS_BLOQUEO = [
+  'SIN_AVISO_VIGENTE',
+  'SIN_CONSENTIMIENTO',
+  'REVOCADO',
+  'AVISO_DESACTUALIZADO',
+  'TUTOR_NO_PUEDE_CONSENTIR',
+  'BIOMETRICO_NO_ESCRITO',
+] as const;
+export type MotivoBloqueo = (typeof MOTIVOS_BLOQUEO)[number];
+export const MotivoBloqueo = enumerar(MOTIVOS_BLOQUEO);
+
+/**
+ * Decisiones del motor de acceso. Salir NUNCA se niega (ADR-0010).
+ * Origen: `apps/api/src/escuela/dominio/acceso.ts`.
+ */
+export const CODIGOS_ACCESO = [
+  'PERMITIDO',
+  'ALUMNO_INACTIVO',
+  'DISPOSITIVO_CAIDO',
+  'FACIAL_SIN_CONSENTIMIENTO',
+  'PREESCOLAR_REQUIERE_ALTERNA',
+  'REENROLAMIENTO_REQUERIDO',
+  'ANTIPASSBACK',
+] as const;
+export type CodigoAcceso = (typeof CODIGOS_ACCESO)[number];
+export const CodigoAcceso = enumerar(CODIGOS_ACCESO);
+
+export const CLASIFICACIONES_PASO = ['ENTRADA', 'RETARDO', 'SALIDA', 'NINGUNA'] as const;
+export type ClasificacionPaso = (typeof CLASIFICACIONES_PASO)[number];
+export const ClasificacionPaso = enumerar(CLASIFICACIONES_PASO);
+
+/**
+ * Por qué un tutor no puede entregar una tarea.
+ * Origen: `apps/api/src/escuela/dominio/lms.ts`.
+ */
+export type VeredictoEntregaTutor =
+  | { ok: true }
+  | { ok: false; codigo: 'TUTOR_SIN_EXPEDIENTE' | 'ALUMNO_NO_VINCULADO' };

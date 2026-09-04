@@ -11,6 +11,7 @@ import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { NivelesService } from './niveles.service';
 import type { Proposito } from './dominio/consentimiento';
+import { hoyEnZona } from './dominio/zona-escolar';
 
 @ApiTags('escuela')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
@@ -109,7 +110,9 @@ export class EscuelaController {
     @Query('fecha') fecha: string,
     @Usuario() quien: UsuarioActual,
   ) {
-    const dia = fecha ?? new Date().toISOString().slice(0, 10);
+    // Sin ?fecha, «hoy» es el del colegio. `toISOString()` daba el de UTC y
+    // después de las 18:00 locales el panel pedía el día siguiente.
+    const dia = fecha ?? hoyEnZona();
     if (quien.rol === 'TUTOR') {
       if (!quien.tutorId) {
         throw new ForbiddenException('Tu cuenta de tutor no está vinculada a una familia');

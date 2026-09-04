@@ -1,6 +1,15 @@
 /**
- * Seed idempotente: tenant, admin, familia (tutor + primaria + preescolar),
- * docente, curso/tarea LMS, cargo PENDIENTE y evento de calendario.
+ * Seed idempotente en dos capas.
+ *
+ * La primera es la de siempre: tenant, admin, la familia demo (tutor +
+ * primaria + preescolar), docente, curso, cargo y evento de calendario. Son
+ * las cuentas con las que se entra a la demo y NO se tocan — están escritas
+ * en el runbook y en más de un guion de prueba.
+ *
+ * La segunda la agrega `seed-escala.ts`: 200 alumnos, 90 días de accesos,
+ * cobranza en los cuatro estados, aula completa y ARCO en distintos puntos
+ * del reloj. Sin ella cualquier tabla se ve vacía y quien diseña pantallas
+ * diseña contra datos que mienten.
  *
  * La contraseña sale de SEED_ADMIN_PASSWORD. Si no la defines usa una de
  * ejemplo y lo grita — no queremos un `admin/admin` silencioso en producción.
@@ -8,6 +17,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { sembrarEscala } from './seed-escala';
 
 const prisma = new PrismaClient();
 
@@ -17,12 +27,52 @@ const EMAIL_TUTOR = 'tutor@acceso-escuelas.mx';
 const EMAIL_DOCENTE = 'docente@acceso-escuelas.mx';
 const PASSWORD_EJEMPLO = 'CambiaEstaPassword.2026';
 
+/**
+ * Marca de ejemplo. El logo va como data URI a propósito: es la prueba de que
+ * un colegio puede traer el suyo sin que montemos almacenamiento de archivos.
+ * Se pinta con <img>, nunca incrustando el SVG en el DOM.
+ */
+const MARCA_DEMO = {
+  color: '#1b4d3e',
+  nombreCorto: 'Xicoténcatl',
+  logo:
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Escudo del colegio">' +
+        '<rect width="64" height="64" rx="12" fill="#1b4d3e"/>' +
+        '<path d="M32 14 L46 22 V34 C46 43 39 49 32 51 C25 49 18 43 18 34 V22 Z" fill="#f4f1e8"/>' +
+        '<text x="32" y="40" font-family="Georgia,serif" font-size="20" font-weight="700" ' +
+        'text-anchor="middle" fill="#1b4d3e">X</text>' +
+        '</svg>',
+    ),
+} as const;
+
 async function main() {
+  // La marca se siembra como ejemplo de white-label: la interfaz debe poder
+  // pintarse con los colores del colegio desde el primer arranque. `update`
+  // solo rellena lo que esté vacío, para no pisar la marca de un cliente que
+  // ya la configuró y luego vuelve a correr el seed.
   const tenant = await prisma.tenant.upsert({
     where: { slug: SLUG },
     update: {},
-    create: { slug: SLUG, nombre: SLUG },
+    create: {
+      slug: SLUG,
+      nombre: SLUG,
+      marcaColorPrimario: MARCA_DEMO.color,
+      marcaLogoUrl: MARCA_DEMO.logo,
+      marcaNombreCorto: MARCA_DEMO.nombreCorto,
+    },
   });
+  if (!tenant.marcaColorPrimario && !tenant.marcaLogoUrl && !tenant.marcaNombreCorto) {
+    await prisma.tenant.update({
+      where: { id: tenant.id },
+      data: {
+        marcaColorPrimario: MARCA_DEMO.color,
+        marcaLogoUrl: MARCA_DEMO.logo,
+        marcaNombreCorto: MARCA_DEMO.nombreCorto,
+      },
+    });
+  }
   console.log(`Tenant listo: ${tenant.slug} (${tenant.id})`);
 
   const password = process.env.SEED_ADMIN_PASSWORD ?? PASSWORD_EJEMPLO;
@@ -369,7 +419,7 @@ async function main() {
       sentido: 'ENTRADA',
     },
   });
-  await prisma.puerta.upsert({
+  const puertaSalida = await prisma.puerta.upsert({
     where: { sitioId_hctResourceId: { sitioId: sitio.id, hctResourceId: 'seed-door-out' } },
     update: { nombre: 'Torniquete salida', sentido: 'SALIDA' },
     create: {
@@ -529,6 +579,99 @@ async function main() {
     },
   });
 
+  // --- Avisos sin leer para el tutor demo ---
+  // El badge del portal familia necesita algo que contar, y cada aviso es de
+  // un tipo distinto para que la lista no se vea como cinco copias.
+  const avisosTutor: Array<{
+    id: string;
+    tipo: 'ENTRADA' | 'SALIDA' | 'TAREA' | 'COBRO' | 'CONSENTIMIENTO';
+    titulo: string;
+    cuerpo: string;
+    haceHoras: number;
+  }> = [
+    {
+      id: 'seed-notif-entrada',
+      tipo: 'ENTRADA',
+      titulo: 'Entrada al plantel',
+      cuerpo: 'Tu hijo/a Alumno Demo Primaria registró un acceso a las 07:45.',
+      haceHoras: 6,
+    },
+    {
+      id: 'seed-notif-tarea',
+      tipo: 'TAREA',
+      titulo: 'Nueva tarea en Matemáticas 1o',
+      cuerpo: 'Se publicó «Suma hasta 20». Vence el 15 de septiembre.',
+      haceHoras: 26,
+    },
+    {
+      id: 'seed-notif-cobro',
+      tipo: 'COBRO',
+      titulo: 'Cargo anual pendiente',
+      cuerpo: 'Queda pendiente el cargo de $300.00 MXN del ciclo 2026-2027.',
+      haceHoras: 50,
+    },
+    {
+      id: 'seed-notif-salida',
+      tipo: 'SALIDA',
+      titulo: 'Salida del plantel',
+      cuerpo: 'Tu hijo/a Alumno Demo Primaria registró una salida a las 14:12.',
+      haceHoras: 30,
+    },
+  ];
+  let sinLeer = 0;
+  for (const a of avisosTutor) {
+    const creadoEn = new Date(Date.now() - a.haceHoras * 3_600_000);
+    await prisma.notificacion.upsert({
+      where: { id: a.id },
+      update: { titulo: a.titulo, cuerpo: a.cuerpo, leidaEn: null },
+      create: {
+        id: a.id,
+        tenantId: tenant.id,
+        tutorId: tutor.id,
+        canal: 'INAPP',
+        tipo: a.tipo,
+        titulo: a.titulo,
+        cuerpo: a.cuerpo,
+        enviadaEn: creadoEn,
+        creadoEn,
+      },
+    });
+    sinLeer++;
+  }
+  // El de bienvenida también queda sin leer (arriba se fuerza leidaEn: null).
+  sinLeer++;
+
+  // --- Sembrado a escala: el plantel completo ---
+  const escala = await sembrarEscala(prisma, {
+    tenantId: tenant.id,
+    cicloId: ciclo.id,
+    avisoId: aviso.id,
+    avisoHash: aviso.hash,
+    sitioId: sitio.id,
+    puertaEntradaId: puertaEntrada.id,
+    puertaSalidaId: puertaSalida.id,
+    passwordHash,
+    // Los dos hijos de la familia demo entran al sembrado para que el portal
+    // del tutor tenga asistencia y boletas propias, no un expediente vacío
+    // rodeado de 200 alumnos con datos.
+    alumnosDemo: [
+      {
+        id: alumno.id,
+        personaId: personaAlumno.id,
+        nombre: personaAlumno.nombre,
+        nivel: 'PRIMARIA',
+        grupoNombre: grupo.nombre,
+      },
+      {
+        id: alumnoPreescolar.id,
+        personaId: personaPreescolar.id,
+        nombre: personaPreescolar.nombre,
+        nivel: 'PREESCOLAR',
+        grupoNombre: grupoPreescolar.nombre,
+      },
+    ],
+  });
+
   const passwordDemo =
     password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>';
 
@@ -539,8 +682,28 @@ async function main() {
   console.log(`Curso ${curso.nombre} · docente ${usuarioDocente.email}`);
   console.log(`Cargo PENDIENTE $300.00 MXN (FAMILIA) · alumno primaria`);
   console.log(
-    `Consentimiento FACIAL+LMS+COMUNICACIONES (primaria) · sitio/puertas · evento entrada · aviso INAPP · visita PROGRAMADA · recepcion@`,
+    `Consentimiento FACIAL+LMS+COMUNICACIONES (primaria) · sitio/puertas · evento entrada · visita PROGRAMADA · recepcion@`,
   );
+
+  const fila = (etiqueta: string, valor: number | string) =>
+    console.log(`  ${etiqueta.padEnd(34, '.')} ${valor}`);
+
+  console.log('');
+  console.log('=== Sembrado a escala (prefijo sd-) ===');
+  fila('grupos', escala.grupos);
+  fila('alumnos', escala.alumnos);
+  fila('familias / tutores', `${escala.familias} / ${escala.tutores}`);
+  fila('consentimientos', escala.consentimientos);
+  fila('cargos / intentos de pago', `${escala.cargos} / ${escala.intentosPago}`);
+  fila('cursos / tareas / entregas', `${escala.cursos} / ${escala.tareas} / ${escala.entregas}`);
+  fila('calificaciones / boletas', `${escala.calificaciones} / ${escala.boletas}`);
+  fila('días hábiles sembrados', escala.diasHabiles);
+  fila('eventos de acceso', escala.eventos);
+  fila('marcajes de asistencia', escala.marcajes);
+  fila('solicitudes ARCO', escala.arco);
+  fila('puertas extra (salud mixta)', escala.puertasNuevas);
+  fila('avisos sin leer del tutor demo', sinLeer);
+  fila('marca del plantel', `${MARCA_DEMO.nombreCorto} ${MARCA_DEMO.color}`);
   console.log('');
   console.log('=== Credenciales demo ===');
   console.log(`  ADMIN     ${EMAIL} / ${passwordDemo}`);

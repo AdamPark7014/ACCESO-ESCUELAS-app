@@ -101,6 +101,32 @@ describe('ResumenService (alcance)', () => {
     expect(prisma.alumno.count).not.toHaveBeenCalled();
   });
 
+  it('la ventana de marcajes es el día del COLEGIO, no el de UTC', async () => {
+    // 4-sep-2026, 19:30 en México. En UTC ya es día 5: la ventana vieja
+    // arrancaba a las 00:00Z del 5 y el director veía cero marcajes.
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-05T01:30:00.000Z'));
+    try {
+      const prisma = prismaMock();
+      prisma.alumno.count.mockResolvedValue(200);
+      prisma.tutor.count.mockResolvedValue(150);
+      prisma.cargoPlataforma.count.mockResolvedValue(40);
+      prisma.asistenciaMarcaje.count.mockResolvedValue(380);
+      const svc = new ResumenService(prisma as never);
+
+      await svc.obtener('t1', actor({ id: 'u1', rol: 'DIRECTOR' }));
+
+      const ventana = prisma.asistenciaMarcaje.count.mock.calls[0][0].where.ocurrioEn;
+      expect(ventana.gte.toISOString()).toBe('2026-09-04T06:00:00.000Z');
+      expect(ventana.lt.toISOString()).toBe('2026-09-05T06:00:00.000Z');
+
+      // La entrada de las 7:45 de la mañana de hoy sí entra.
+      const entrada = new Date('2026-09-04T13:45:00.000Z');
+      expect(entrada >= ventana.gte && entrada < ventana.lt).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('TUTOR de otro tenant no ve conteos', async () => {
     const prisma = prismaMock();
     prisma.tutor.findFirst.mockResolvedValue(null);

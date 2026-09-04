@@ -54,6 +54,17 @@ model Tenant {
   montoAnualCentavos Int           @default(30000)
   moneda             String        @default("MXN")
 
+  // --- Marca del colegio (white-label) ---
+  // Todo nulable: un colegio sin marca configurada se pinta con la de la
+  // plataforma. Nada de esto es dato personal, así que no entra en ARCO.
+  /// Color de acento, «#RRGGBB». Lo valida el endpoint, no la base.
+  marcaColorPrimario String?
+  /// URL https o data URI del logo. NO montamos almacenamiento de archivos:
+  /// o la escuela hospeda su logo, o lo pega embebido y vive en esta columna.
+  marcaLogoUrl       String?
+  /// Nombre corto para barras y pestañas («Colegio Xicoténcatl» → «Xicoténcatl»).
+  marcaNombreCorto   String?
+
   sitios           Sitio[]
   personas         Persona[]
   visitas          Visita[]

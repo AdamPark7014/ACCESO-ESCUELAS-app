@@ -1,0 +1,23 @@
+{
+  "name": "@escuela/diseno",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.base.css": "./src/tokens.base.css",
+    "./dominio.css": "./src/dominio.css",
+    "./marca/base.css": "./src/marca/base.css",
+    "./marca/prueba-hostil.css": "./src/marca/prueba-hostil.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test src/contraste.spec.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.12",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

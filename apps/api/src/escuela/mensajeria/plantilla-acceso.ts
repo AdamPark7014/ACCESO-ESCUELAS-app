@@ -1,12 +1,14 @@
+import { zonaEscolar } from '../dominio/zona-escolar';
 import type { TipoAviso } from './puerto';
 
 export function tipoDesdeSentido(sentido?: string | null): 'ENTRADA' | 'SALIDA' {
   return sentido === 'SALIDA' ? 'SALIDA' : 'ENTRADA';
 }
 
+/** Hora que le llega al tutor por WhatsApp: la del colegio (ZONA_ESCOLAR). */
 export function horaAccesoEsMx(cuando: Date): string {
   return new Intl.DateTimeFormat('es-MX', {
-    timeZone: 'America/Mexico_City',
+    timeZone: zonaEscolar(),
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,

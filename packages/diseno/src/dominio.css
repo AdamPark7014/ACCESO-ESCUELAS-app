@@ -1,0 +1,33 @@
+/**
+ * DOMINIO — el semáforo de acceso. La única capa con color literal que NO es
+ * de la marca, y la única que un colegio no puede cambiar.
+ *
+ * ── Por qué está fuera de `marca/` ──
+ *
+ * Verde es que pasó. Rojo es que no. Ámbar es que llegó tarde. Gris es que el
+ * lector lleva horas mudo y nadie se enteró.
+ *
+ * Eso lo lee un operador de caseta en medio segundo, con un niño esperando
+ * detrás del torniquete y quince más en la fila. No es decoración: es la
+ * información. Si el colegio contrata su identidad en rojo y alguien deja que
+ * la marca pinte el semáforo, "permitido" se vuelve rojo y el operador aprende
+ * a desconfiar de la pantalla. Cuando eso pasa, deja de mirarla.
+ *
+ * Por eso estos cuatro valores viven aquí, y `marca/*.css` no los define.
+ * Si algún día una marca los redefine, `contraste.spec.ts` compara los cuatro
+ * archivos y falla: la prueba se llama «el semáforo no es de la marca».
+ *
+ * Los cuatro cumplen 4.5:1 sobre superficie clara, así que valen como TINTA
+ * (texto, icono, borde) y no solo como relleno.
+ */
+
+:root {
+  /* Verde 700. Pasó. 5.01:1 sobre blanco. */
+  --dominio-acceso-permitido: #15803d;
+  /* Rojo 700. No pasó. 6.47:1 sobre blanco. */
+  --dominio-acceso-denegado: #b91c1c;
+  /* Ámbar 700. Pasó, pero tarde: ni castigo ni indiferencia. 4.92:1. */
+  --dominio-acceso-retardo: #a16207;
+  /* Gris frío. El lector no dijo nada — ausencia de dato, no dato. 6.91:1. */
+  --dominio-acceso-silencioso: #525b64;
+}

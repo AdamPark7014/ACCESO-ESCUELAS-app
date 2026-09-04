@@ -1,0 +1,152 @@
+'use client';
+
+import * as React from 'react';
+import type { Rol } from '../../lib/api';
+import { useUsuario } from '../sesion-guard';
+
+/**
+ * La matriz de permisos del panel, en un solo sitio.
+ *
+ * ── Qué había antes ──
+ *
+ * Quince de las dieciséis pantallas comparaban strings de rol en el JSX:
+ * `usuario?.rol !== 'RECEPCION' && usuario?.rol !== 'TUTOR'`, repetido con
+ * variaciones. Nadie podía responder «¿qué ve un DOCENTE?» sin leer las
+ * dieciséis, y de hecho la respuesta era: ve Cobranza y Acceso en el menú, y
+ * la API le contesta 403 en las dos.
+ *
+ * ── Qué es esto ──
+ *
+ * Un espejo de los decoradores `@Roles(...)` de `apps/api`, leídos uno a uno.
+ * **No es la autoridad**: la autoridad es el guard del servidor y ahí se queda
+ * —esto vive en el navegador y cualquiera lo puede editar—. Lo que hace es que
+ * el panel no ofrezca botones que ya sabemos que van a rebotar.
+ *
+ * ── Cómo mantenerlo ──
+ *
+ * Si añades una pantalla, añade aquí su capacidad con el comentario de dónde
+ * sale. Si la API cambia un `@Roles`, se cambia aquí. Las capacidades se
+ * nombran por lo que la persona PUEDE HACER, no por la pantalla: `puedeCobrar`
+ * sobrevive a que Cobranza se llame otra cosa.
+ *
+ * ```tsx
+ * const p = usePermisos();
+ * {p.puedeAbrirPuertas && <Button onClick={abrir}>Abrir</Button>}
+ * ```
+ */
+
+export interface Permisos {
+  rol: Rol | undefined;
+  esTutor: boolean;
+  esStaff: boolean;
+  /** SUPER_ADMIN pasa todos los guards del servidor (roles.guard.ts, línea 21). */
+  esSuperAdmin: boolean;
+
+  // ── Acceso físico ────────────────────────────────────────────────────
+  /** POST /accesos/abrir → ADMIN, DIRECTOR, OPERADOR. */
+  puedeAbrirPuertas: boolean;
+  /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR. Es lo que hace 403 al DOCENTE. */
+  puedeVerAcceso: boolean;
+  /** GET /accesos/eventos → los anteriores + DOCENTE. */
+  puedeVerEventos: boolean;
+  /** PATCH /plataforma/puertas/:id y espejar niveles → ADMIN, DIRECTOR. */
+  puedeConfigurarPuertas: boolean;
+  /** La pantalla de caseta: quien está físicamente en la entrada. */
+  puedeOperarCaseta: boolean;
+
+  // ── Escuela ──────────────────────────────────────────────────────────
+  /** GET /tenants/:id/alumnos → ADMIN, DIRECTOR, DOCENTE, OPERADOR. */
+  puedeVerAlumnos: boolean;
+  /** POST alumnos/familias → ADMIN, DIRECTOR (+ OPERADOR en familias). */
+  puedeGestionarAlumnos: boolean;
+  /** FamiliasController → ADMIN, DIRECTOR, DOCENTE, OPERADOR, RECEPCION. */
+  puedeVerFamilias: boolean;
+  /** GET asistencia → todos menos RECEPCION. */
+  puedeVerAsistencia: boolean;
+  /** AulaController → ADMIN, DIRECTOR, DOCENTE, TUTOR. Ni OPERADOR ni RECEPCION. */
+  puedeVerAula: boolean;
+  /** POST cursos/tareas/materiales → ADMIN, DIRECTOR, DOCENTE. */
+  puedeDarClase: boolean;
+  /** GET boletas → todos menos RECEPCION. */
+  puedeVerBoletas: boolean;
+  /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
+  puedePublicarBoletas: boolean;
+
+  // ── Dinero ───────────────────────────────────────────────────────────
+  /** GET cobranza/resumen → ADMIN, DIRECTOR. El DOCENTE recibe 403 aquí. */
+  puedeCobrar: boolean;
+  /** GET cobranza/cargos → + OPERADOR, DOCENTE, TUTOR (el tutor solo los suyos). */
+  puedeVerCargos: boolean;
+  /** POST cargos/:id/condonar → ADMIN, DIRECTOR. Exige motivo escrito. */
+  puedeCondonar: boolean;
+  /** POST cargos/:id/checkout → ADMIN, DIRECTOR, OPERADOR, TUTOR. */
+  puedePagar: boolean;
+
+  // ── Visitas ──────────────────────────────────────────────────────────
+  /** VisitasController → ADMIN, OPERADOR, RECEPCION. OJO: DIRECTOR no está. */
+  puedeGestionarVisitas: boolean;
+
+  // ── Privacidad y gobierno ────────────────────────────────────────────
+  /** GET privacidad/arco → ADMIN, DIRECTOR, TUTOR. */
+  puedeVerPrivacidad: boolean;
+  /** Resolver / ejecutar ARCO → ADMIN, DIRECTOR. */
+  puedeResolverArco: boolean;
+  /** BitacoraController → @Roles('ADMIN'). */
+  puedeVerBitacora: boolean;
+  /** UsuariosController → @Roles('ADMIN'). */
+  puedeGestionarUsuarios: boolean;
+  /** Onboarding y sincronización inicial → ADMIN, DIRECTOR. */
+  puedeHacerOnboarding: boolean;
+  /** La guía de estilo. No toca la API; es herramienta de quien configura. */
+  puedeVerGuiaDeEstilo: boolean;
+}
+
+const es = (rol: Rol | undefined, ...roles: Rol[]) =>
+  rol === 'SUPER_ADMIN' || (rol !== undefined && roles.includes(rol));
+
+/**
+ * Versión pura, sin hook. La usan la navegación, la guía de estilo y
+ * cualquier cosa que necesite calcular permisos de un rol que no es el propio.
+ */
+export function permisosDe(rol: Rol | undefined): Permisos {
+  return {
+    rol,
+    esTutor: rol === 'TUTOR',
+    esStaff: rol !== undefined && rol !== 'TUTOR',
+    esSuperAdmin: rol === 'SUPER_ADMIN',
+
+    puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE'),
+    puedeConfigurarPuertas: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
+
+    puedeVerAlumnos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
+    puedeGestionarAlumnos: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'),
+    puedeVerAsistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
+    puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
+    puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
+    puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
+
+    puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE', 'TUTOR'),
+    puedeCondonar: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedePagar: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
+
+    puedeGestionarVisitas: es(rol, 'ADMIN', 'OPERADOR', 'RECEPCION'),
+
+    puedeVerPrivacidad: es(rol, 'ADMIN', 'DIRECTOR', 'TUTOR'),
+    puedeResolverArco: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeVerBitacora: es(rol, 'ADMIN'),
+    puedeGestionarUsuarios: es(rol, 'ADMIN'),
+    puedeHacerOnboarding: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeVerGuiaDeEstilo: es(rol, 'ADMIN'),
+  };
+}
+
+export function usePermisos(): Permisos {
+  const usuario = useUsuario();
+  return React.useMemo(() => permisosDe(usuario?.rol), [usuario?.rol]);
+}

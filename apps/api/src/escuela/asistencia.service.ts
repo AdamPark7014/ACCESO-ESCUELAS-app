@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AsistenciaProyeccionService } from './asistencia-proyeccion.service';
+import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 
 @Injectable()
 export class AsistenciaService {
@@ -30,10 +31,13 @@ export class AsistenciaService {
     return { creados };
   }
 
+  /**
+   * Marcajes de un día del calendario ESCOLAR. La ventana se calcula en la
+   * zona del colegio: en UTC, la salida de las 15:00 y la entrada del día
+   * siguiente podían caer en el mismo cajón.
+   */
   async delDia(tenantId: string, fechaIso: string, opts?: { tutorId?: string }) {
-    const dia = new Date(fechaIso);
-    const inicio = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate()));
-    const fin = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
+    const { inicio, fin } = ventanaDelDia(fechaIso, zonaEscolar());
     return this.prisma.asistenciaMarcaje.findMany({
       where: {
         tenantId,

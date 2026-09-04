@@ -14,6 +14,8 @@ import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
 import { LmsService } from './lms.service';
+import { MarcaController } from './marca.controller';
+import { MarcaService } from './marca.service';
 import { NivelesService } from './niveles.service';
 import { PagosController } from './pagos.controller';
 import { PagosWebhookController } from './pagos-webhook.controller';
@@ -35,6 +37,7 @@ import { ResumenService } from './resumen.service';
     PagosWebhookController,
     CalificacionesController,
     FamiliasController,
+    MarcaController,
     ResumenController,
     PrivacidadController,
   ],
@@ -48,6 +51,7 @@ import { ResumenService } from './resumen.service';
     FamiliasService,
     EventosRetencionService,
     LmsService,
+    MarcaService,
     NivelesService,
     PortalFamiliaService,
     PagosService,

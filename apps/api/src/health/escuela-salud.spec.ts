@@ -98,6 +98,25 @@ describe('contarEscuela', () => {
     expect(prisma.puerta.count).toHaveBeenCalledWith({ where: {} });
   });
 
+  it('cuenta el día del colegio: a las 7:30 pm no salta al día siguiente', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-05T01:30:00.000Z'));
+    try {
+      const prisma = prismaStub({ eventos: 412, marcajes: 380 });
+
+      await contarEscuela(prisma, { tenantId: 'esc-1' });
+
+      const ventanaEventos = prisma.eventoAcceso.count.mock.calls[0][0].where.ocurrioEn;
+      expect(ventanaEventos.gte.toISOString()).toBe('2026-09-04T06:00:00.000Z');
+      expect(ventanaEventos.lt.toISOString()).toBe('2026-09-05T06:00:00.000Z');
+
+      const ventanaMarcajes =
+        prisma.asistenciaMarcaje.count.mock.calls[0][0].where.ocurrioEn;
+      expect(ventanaMarcajes.gte.toISOString()).toBe('2026-09-04T06:00:00.000Z');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('filtra por tenant', async () => {
     const prisma = prismaStub({ tenants: 1 });
 

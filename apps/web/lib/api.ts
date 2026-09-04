@@ -548,3 +548,297 @@ export type EscuelaApi = typeof api.escuela;
 export type FamiliaApi = typeof api.familia;
 export type PrivacidadApi = typeof api.privacidad;
 export type LmsApi = typeof api.lms;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   NORMALIZADOR DE ERRORES
+   Añadido por F1-SISTEMA. Solo se agrega: nada de lo de arriba cambia.
+
+   La API responde errores en TRES formas distintas, y el panel las trataba a
+   todas como `(e as Error).message` metido en un `<Alert>`. El resultado más
+   visible: cuando salta el bloqueo de consentimiento, `pedir()` toma
+   `cuerpo.error` —que es el código, no el texto— y al tutor le aparece
+   literalmente «consentimiento_requerido» en pantalla.
+
+   Las tres formas, verificadas en apps/api:
+
+   1. Nest, lo normal:      { statusCode, message, error }
+      El 403 de `RolesGuard` ENUMERA los roles válidos en el mensaje:
+      «Tu rol (DOCENTE) no puede hacer esto. Se requiere: ADMIN, DIRECTOR».
+      Eso es información útil; se extrae en vez de tirarla.
+   2. Hikvision, `HctExceptionFilter`:
+      503 { error, causa: 'sin-credenciales' } → LO NUESTRO está sin
+          configurar. Lo arregla un administrador en el .env, no reintentando.
+      502 { error, errorCode, subsistema } → falló el PROVEEDOR. Aquí
+          reintentar sí tiene sentido.
+      La diferencia importa: son dos llamadas de teléfono distintas.
+   3. Bloqueo de consentimiento, `ConsentimientoService`:
+      403 { error: 'consentimiento_requerido', motivo, message }
+
+   `normalizarError` acepta lo que sea: un `ErrorApi`, un `NoAutenticado`, un
+   `TypeError` de red, o el cuerpo crudo de la respuesta si quien llama lo
+   tiene a mano (así se recuperan `errorCode` y `motivo`, que `pedir()` no
+   conserva porque se queda solo con el mensaje).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type CausaError =
+  | 'sesion'
+  | 'permiso'
+  | 'consentimiento'
+  | 'no-encontrado'
+  | 'validacion'
+  | 'conflicto'
+  | 'sin-configurar'
+  | 'proveedor'
+  | 'red'
+  | 'servidor'
+  | 'desconocido';
+
+export interface ErrorNormalizado {
+  causa: CausaError;
+  /** Titular corto. Va en el AlertTitle. */
+  titulo: string;
+  /** Qué pasó, en una frase que pueda leer un tutor. */
+  mensaje: string;
+  /** Qué hacer al respecto. Vacío solo si de verdad no hay nada que hacer. */
+  accion?: string;
+  /** Si reintentar puede funcionar. Un 403 no; un 502 sí. */
+  reintentable: boolean;
+  status?: number;
+  /** Roles que la API sí acepta, cuando el 403 los enumera. */
+  rolesPermitidos?: Rol[];
+  /** Código del bloqueo de consentimiento (SIN_CONSENTIMIENTO, REVOCADO…). */
+  motivo?: string;
+  /** Código y subsistema de Hikvision, para el parte de incidencia. */
+  codigoProveedor?: string;
+  subsistema?: string;
+  /** El texto crudo, por si la pantalla quiere enseñarlo en un detalle. */
+  original: string;
+}
+
+/** Los motivos del dominio de consentimiento, en cristiano. */
+const MOTIVOS_CONSENTIMIENTO: Record<string, { mensaje: string; accion: string }> = {
+  SIN_AVISO_VIGENTE: {
+    mensaje: 'El colegio no tiene un aviso de privacidad publicado.',
+    accion: 'Dirección tiene que publicarlo antes de poder enrolar a nadie.',
+  },
+  SIN_CONSENTIMIENTO: {
+    mensaje: 'Ningún tutor ha autorizado el uso del rostro de este alumno.',
+    accion: 'El tutor lo otorga desde el portal de familia, en Privacidad.',
+  },
+  REVOCADO: {
+    mensaje: 'El tutor revocó la autorización del rostro.',
+    accion: 'El alumno pasa con credencial alterna hasta que vuelva a otorgarse.',
+  },
+  AVISO_DESACTUALIZADO: {
+    mensaje: 'La autorización se firmó sobre una versión anterior del aviso de privacidad.',
+    accion: 'Hay que recabarla de nuevo con el aviso vigente.',
+  },
+  TUTOR_NO_PUEDE_CONSENTIR: {
+    mensaje: 'Ese tutor no tiene facultad para consentir por el alumno.',
+    accion: 'Debe hacerlo quien ejerza la patria potestad, marcado en la relación de familia.',
+  },
+  BIOMETRICO_NO_ESCRITO: {
+    mensaje: 'El dato biométrico exige consentimiento por escrito y este se dio de otra forma.',
+    accion: 'Recábalo por firma electrónica, autógrafa o portal del tutor.',
+  },
+};
+
+const ROLES_CONOCIDOS: Rol[] = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DIRECTOR',
+  'DOCENTE',
+  'TUTOR',
+  'OPERADOR',
+  'RECEPCION',
+];
+
+type CuerpoError = {
+  statusCode?: number;
+  status?: number;
+  message?: string | string[];
+  error?: string;
+  errorCode?: string;
+  subsistema?: string;
+  causa?: string;
+  motivo?: string;
+};
+
+function comoCuerpo(e: unknown): CuerpoError | null {
+  if (!e || typeof e !== 'object' || e instanceof Error) return null;
+  return e as CuerpoError;
+}
+
+export function normalizarError(e: unknown): ErrorNormalizado {
+  // La sesión se trata aparte porque no es un fallo: es el final normal de un
+  // token. El chasis lo usa para volver al login sin ruido.
+  if (e instanceof NoAutenticado) {
+    return {
+      causa: 'sesion',
+      titulo: 'Tu sesión expiró',
+      mensaje: 'Por seguridad la sesión se cierra sola tras un rato sin uso.',
+      accion: 'Vuelve a entrar con tu correo y contraseña.',
+      reintentable: false,
+      status: 401,
+      original: e.message,
+    };
+  }
+
+  // Fetch no llegó a hablar con nadie: API caída, wifi del colegio, o
+  // NEXT_PUBLIC_API_URL apuntando a un puerto que no escucha.
+  if (
+    e instanceof TypeError ||
+    (e instanceof Error && !(e instanceof ErrorApi) && /fetch|network/i.test(e.message))
+  ) {
+    return {
+      causa: 'red',
+      titulo: 'No se pudo contactar con el servidor',
+      mensaje: 'La petición no llegó a salir, o nadie respondió del otro lado.',
+      accion: 'Revisa la conexión y vuelve a intentarlo. Si sigue igual, avisa a soporte.',
+      reintentable: true,
+      original: e.message,
+    };
+  }
+
+  const cuerpo = comoCuerpo(e);
+  const status = e instanceof ErrorApi ? e.status : (cuerpo?.statusCode ?? cuerpo?.status);
+  const textoCrudo =
+    e instanceof Error
+      ? e.message
+      : Array.isArray(cuerpo?.message)
+        ? cuerpo.message.join('. ')
+        : (cuerpo?.message ?? cuerpo?.error ?? String(e ?? ''));
+
+  const base = { status, reintentable: false, original: textoCrudo };
+
+  // Consentimiento (LFPDPPP). Se detecta por el código —que es lo que
+  // `pedir()` deja en el mensaje— y también por el cuerpo si llegó entero.
+  if (cuerpo?.error === 'consentimiento_requerido' || /consentimiento_requerido/.test(textoCrudo)) {
+    const motivo = cuerpo?.motivo ?? textoCrudo.match(/\b([A-Z][A-Z_]{5,})\b/)?.[1];
+    const conocido = motivo ? MOTIVOS_CONSENTIMIENTO[motivo] : undefined;
+    return {
+      ...base,
+      causa: 'consentimiento',
+      titulo: 'Falta el consentimiento del tutor',
+      mensaje:
+        conocido?.mensaje ??
+        'No se puede tratar el dato biométrico de un menor sin autorización de su tutor.',
+      accion: conocido?.accion ?? 'Recaba el consentimiento antes de continuar.',
+      motivo,
+    };
+  }
+
+  switch (status) {
+    case 400:
+    case 422:
+      return {
+        ...base,
+        causa: 'validacion',
+        titulo: 'Los datos no son válidos',
+        mensaje: textoCrudo || 'El servidor rechazó lo que se envió.',
+        accion: 'Revisa los campos y vuelve a enviar.',
+      };
+
+    case 401:
+      return {
+        ...base,
+        causa: 'sesion',
+        titulo: 'Tu sesión expiró',
+        mensaje: 'Por seguridad la sesión se cierra sola tras un rato sin uso.',
+        accion: 'Vuelve a entrar con tu correo y contraseña.',
+      };
+
+    case 403: {
+      // El guard enumera los roles válidos. Decirle a alguien «no puedes» sin
+      // decirle quién sí, obliga a preguntarlo por WhatsApp.
+      const enumerados = textoCrudo.match(/Se requiere:\s*([A-Z_,\s]+)/i)?.[1];
+      const rolesPermitidos = enumerados
+        ? enumerados
+            .split(',')
+            .map((r) => r.trim().toUpperCase())
+            .filter((r): r is Rol => (ROLES_CONOCIDOS as string[]).includes(r))
+        : undefined;
+
+      return {
+        ...base,
+        causa: 'permiso',
+        titulo: 'No tienes permiso para esto',
+        mensaje: rolesPermitidos?.length
+          ? 'Esta acción está reservada a otros roles.'
+          : textoCrudo || 'Tu rol no alcanza para esta operación.',
+        accion: rolesPermitidos?.length
+          ? `Lo puede hacer: ${rolesPermitidos.join(', ')}. Pídeselo a quien tenga ese rol.`
+          : 'Si crees que deberías poder, pídeselo a administración.',
+        rolesPermitidos,
+      };
+    }
+
+    case 404:
+      return {
+        ...base,
+        causa: 'no-encontrado',
+        titulo: 'No se encontró',
+        mensaje: textoCrudo || 'El registro que buscas ya no existe o cambió de sitio.',
+        accion: 'Vuelve a la lista y recarga.',
+      };
+
+    case 409:
+      return {
+        ...base,
+        causa: 'conflicto',
+        titulo: 'Ya existe, o cambió mientras tanto',
+        mensaje: textoCrudo || 'Otro usuario tocó lo mismo antes que tú.',
+        accion: 'Recarga para ver el estado actual y repite el cambio si sigue haciendo falta.',
+      };
+
+    case 502:
+      // El proveedor. Reintentable, y el código de Hikvision va al parte.
+      return {
+        ...base,
+        causa: 'proveedor',
+        titulo: 'Hik-Connect no respondió bien',
+        mensaje: textoCrudo || 'El proveedor devolvió un error al procesar la petición.',
+        accion: 'Vuelve a intentarlo. Si se repite, apunta el código y avisa a soporte.',
+        reintentable: true,
+        codigoProveedor: cuerpo?.errorCode,
+        subsistema: cuerpo?.subsistema,
+      };
+
+    case 503:
+      // NO es lo mismo que el 502, y confundirlos cuesta una llamada al
+      // proveedor por algo que se arregla en el .env de nuestra propia API.
+      return {
+        ...base,
+        causa: 'sin-configurar',
+        titulo: 'Falta configurar Hik-Connect',
+        mensaje:
+          'El servidor no tiene las credenciales de Hikvision (HCT_APP_KEY / HCT_SECRET_KEY).',
+        accion:
+          'Lo resuelve un administrador en el .env de la API. Se generan en el portal HCT, ' +
+          'en Team Management → Team Configuration → API Integration. Reintentar no sirve de nada.',
+      };
+
+    case 500:
+      return {
+        ...base,
+        causa: 'servidor',
+        titulo: 'Error del servidor',
+        mensaje: textoCrudo || 'Algo falló del lado de la API.',
+        accion: 'Vuelve a intentarlo. Queda registrado en la bitácora.',
+        reintentable: true,
+      };
+
+    default:
+      return {
+        ...base,
+        causa: 'desconocido',
+        titulo: 'Algo salió mal',
+        mensaje: textoCrudo || 'No se pudo completar la operación.',
+        accion: 'Vuelve a intentarlo.',
+        reintentable: true,
+      };
+  }
+}
+
+/** Atajo para los sitios donde solo hace falta la frase. */
+export const mensajeDeError = (e: unknown): string => normalizarError(e).mensaje;

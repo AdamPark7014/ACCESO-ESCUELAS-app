@@ -2,21 +2,45 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../prisma/prisma.service';
 import { puntosMaximosRubrica, tutorPuedeEntregar } from './dominio/lms';
 
+/**
+ * Recorte del aula cuando quien mira es un TUTOR: solo los grupos de sus
+ * hijos. Ausente = staff, que sí ve el plantel entero.
+ */
+export interface AlcanceAula {
+  grupoIds: string[];
+}
+
 @Injectable()
 export class LmsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  grupos(tenantId: string) {
+  /**
+   * Grupos donde están los hijos del tutor. Mismo criterio que ya aplican
+   * asistencia, boletas y cargos vía RelacionTutorAlumno; el aula era la
+   * única puerta que seguía abierta al plantel completo.
+   */
+  async gruposDelTutor(tenantId: string, tutorId: string): Promise<string[]> {
+    const alumnos = await this.prisma.alumno.findMany({
+      where: { tenantId, tutores: { some: { tutorId } } },
+      select: { grupoId: true },
+    });
+    const ids = alumnos
+      .map((a) => a.grupoId)
+      .filter((g): g is string => typeof g === 'string' && g.length > 0);
+    return [...new Set(ids)];
+  }
+
+  grupos(tenantId: string, alcance?: AlcanceAula) {
     return this.prisma.grupoEscolar.findMany({
-      where: { tenantId },
+      where: { tenantId, ...(alcance ? { id: { in: alcance.grupoIds } } : {}) },
       include: { ciclo: true },
       orderBy: { nombre: 'asc' },
     });
   }
 
-  cursos(tenantId: string) {
+  cursos(tenantId: string, alcance?: AlcanceAula) {
     return this.prisma.curso.findMany({
-      where: { tenantId },
+      where: { tenantId, ...(alcance ? { grupoId: { in: alcance.grupoIds } } : {}) },
       include: {
         grupo: true,
         tareas: { include: { _count: { select: { entregas: true, comentarios: true } } } },
@@ -27,9 +51,13 @@ export class LmsService {
     });
   }
 
-  async curso(tenantId: string, cursoId: string) {
+  async curso(tenantId: string, cursoId: string, alcance?: AlcanceAula) {
     const curso = await this.prisma.curso.findFirst({
-      where: { id: cursoId, tenantId },
+      where: {
+        id: cursoId,
+        tenantId,
+        ...(alcance ? { grupoId: { in: alcance.grupoIds } } : {}),
+      },
       include: {
         grupo: true,
         materiales: { orderBy: { creadoEn: 'desc' } },
@@ -141,7 +169,12 @@ export class LmsService {
     return { rubricaId, puntosMaximos: puntosMaximosRubrica(rubrica.criterios) };
   }
 
-  eventosCalendario(tenantId: string, desde?: Date, hasta?: Date) {
+  eventosCalendario(
+    tenantId: string,
+    desde?: Date,
+    hasta?: Date,
+    alcance?: AlcanceAula,
+  ) {
     return this.prisma.eventoCalendario.findMany({
       where: {
         tenantId,
@@ -151,6 +184,16 @@ export class LmsService {
                 ...(desde ? { gte: desde } : {}),
                 ...(hasta ? { lte: hasta } : {}),
               },
+            }
+          : {}),
+        // Un evento sin curso es del plantel (junta general, suspensión) y
+        // el tutor sí debe verlo. Los de un curso, solo si es de su hijo.
+        ...(alcance
+          ? {
+              OR: [
+                { cursoId: null },
+                { curso: { grupoId: { in: alcance.grupoIds } } },
+              ],
             }
           : {}),
       },

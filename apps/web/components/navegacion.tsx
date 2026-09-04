@@ -1,136 +1,593 @@
 'use client';
 
-import { AppBar, Toolbar, Typography, Button, Box, Chip } from '@mui/material';
+import * as React from 'react';
+import {
+  AppBar,
+  Badge,
+  Box,
+  BottomNavigation,
+  BottomNavigationAction,
+  Divider,
+  Drawer,
+  IconButton,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  ListSubheader,
+  Menu,
+  MenuItem,
+  Stack,
+  Toolbar,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+} from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import Link from 'next/link';
-import { sesion, type Rol } from '../lib/api';
+import { usePathname } from 'next/navigation';
+
+import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
+import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
+import FamilyIcon from '@mui/icons-material/FamilyRestroomOutlined';
+import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
+import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
+import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
+import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
+import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
+import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import GradeIcon from '@mui/icons-material/GradingOutlined';
+import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
+import ShieldIcon from '@mui/icons-material/PolicyOutlined';
+import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
+import ManageAccountsIcon from '@mui/icons-material/ManageAccountsOutlined';
+import HistoryIcon from '@mui/icons-material/HistoryEduOutlined';
+import PaletteIcon from '@mui/icons-material/PaletteOutlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
+import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
+import MenuIcon from '@mui/icons-material/Menu';
+import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
+import LogoutIcon from '@mui/icons-material/LogoutOutlined';
+import TuneIcon from '@mui/icons-material/TuneOutlined';
+
+import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
+import { Marca } from './marca';
+import { Iniciales, usePermisos, useDensidad, type Permisos } from './ui';
+import type { Densidad } from './tema';
 
-type Enlace = { href: string; label: string };
+/* ══════════════════════════════════════════════════════════════════════════
+   EL MENÚ
 
-/** Admin / director / docente / super: panel operativo completo. */
-const ENLACES_STAFF_FULL: Enlace[] = [
-  { href: '/', label: 'Panel' },
-  { href: '/alumnos', label: 'Alumnos' },
-  { href: '/familias', label: 'Familias' },
-  { href: '/acceso', label: 'Acceso' },
-  { href: '/asistencia', label: 'Asistencia' },
-  { href: '/aula', label: 'Aula' },
-  { href: '/calendario', label: 'Calendario' },
-  { href: '/visitas', label: 'Visitas' },
-  { href: '/boletas', label: 'Boletas' },
-  { href: '/cobranza', label: 'Cobranza' },
-];
+   Antes: catorce `<Button color="inherit">` en una fila de una AppBar. En un
+   portátil se desbordaban a dos líneas; en 375 px la barra de 56 px escupía
+   los botones fuera de la pantalla. Y no había ninguna marca de dónde estabas:
+   un director con doce destinos idénticos no sabe en cuál está.
 
-/** OPERADOR: puertas/asistencia/visitas/cobro; sin Aula ni Calendario (API LMS). */
-const ENLACES_OPERADOR: Enlace[] = [
-  { href: '/', label: 'Panel' },
-  { href: '/alumnos', label: 'Alumnos' },
-  { href: '/familias', label: 'Familias' },
-  { href: '/acceso', label: 'Acceso' },
-  { href: '/asistencia', label: 'Asistencia' },
-  { href: '/visitas', label: 'Visitas' },
-  { href: '/boletas', label: 'Boletas' },
-  { href: '/cobranza', label: 'Cobranza' },
-];
+   Ahora: una sola lista de destinos, agrupada, filtrada por capacidades reales
+   (ver `ui/permisos.ts`), y pintada de tres formas según el ancho. Los enlaces
+   son los mismos que había, salvo `/caseta`, que la crea otro agente.
+   ══════════════════════════════════════════════════════════════════════════ */
 
-/** RECEPCION: visitas + lectura familias; el resto de Escuela/LMS es 403. */
-const ENLACES_RECEPCION: Enlace[] = [
-  { href: '/', label: 'Panel' },
-  { href: '/familias', label: 'Familias' },
-  { href: '/visitas', label: 'Visitas' },
-];
-
-const ENLACES_TUTOR: Enlace[] = [
-  { href: '/familia', label: 'Familia' },
-  { href: '/asistencia', label: 'Asistencia' },
-  { href: '/aula', label: 'Aula' },
-  { href: '/calendario', label: 'Calendario' },
-  { href: '/boletas', label: 'Boletas' },
-  { href: '/cobranza', label: 'Cobranza' },
-];
-
-function enlacesPara(rol: Rol | undefined): Enlace[] {
-  if (!rol) return [{ href: '/', label: 'Panel' }];
-  if (rol === 'TUTOR') return ENLACES_TUTOR;
-  if (rol === 'RECEPCION') return ENLACES_RECEPCION;
-  if (rol === 'OPERADOR') return ENLACES_OPERADOR;
-  return ENLACES_STAFF_FULL;
+interface Destino {
+  href: string;
+  etiqueta: string;
+  icono: React.ReactNode;
+  /** Qué capacidad hace falta. `undefined` = todos. */
+  ve: (p: Permisos) => boolean;
+  grupo: 'principal' | 'escuela' | 'gobierno';
+  /** Peso para elegir los 4 de la barra inferior del móvil. */
+  prioridad: number;
 }
 
-export function Navegacion() {
+const DESTINOS: Destino[] = [
+  // ── Principal ───────────────────────────────────────────────────────
+  { href: '/', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
+  { href: '/familia', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
+  {
+    href: '/caseta',
+    etiqueta: 'Caseta',
+    icono: <CasetaIcon />,
+    ve: (p) => p.puedeOperarCaseta,
+    grupo: 'principal',
+    prioridad: 95,
+  },
+  {
+    href: '/acceso',
+    etiqueta: 'Acceso',
+    icono: <DoorIcon />,
+    // El DOCENTE ya no lo ve: GET /plataforma/sitios le responde 403.
+    ve: (p) => p.puedeVerAcceso,
+    grupo: 'principal',
+    prioridad: 90,
+  },
+  {
+    href: '/asistencia',
+    etiqueta: 'Asistencia',
+    icono: <FactCheckIcon />,
+    ve: (p) => p.puedeVerAsistencia,
+    grupo: 'principal',
+    prioridad: 85,
+  },
+
+  // ── Escuela ─────────────────────────────────────────────────────────
+  { href: '/alumnos', etiqueta: 'Alumnos', icono: <PeopleIcon />, ve: (p) => p.puedeVerAlumnos, grupo: 'escuela', prioridad: 70 },
+  { href: '/familias', etiqueta: 'Familias', icono: <FamilyIcon />, ve: (p) => p.puedeVerFamilias, grupo: 'escuela', prioridad: 60 },
+  { href: '/aula', etiqueta: 'Aula', icono: <SchoolIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 75 },
+  { href: '/calendario', etiqueta: 'Calendario', icono: <CalendarIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 50 },
+  { href: '/boletas', etiqueta: 'Boletas', icono: <GradeIcon />, ve: (p) => p.puedeVerBoletas, grupo: 'escuela', prioridad: 55 },
+  {
+    href: '/cobranza',
+    etiqueta: 'Cobranza',
+    icono: <PaymentsIcon />,
+    // El tutor entra a pagar lo suyo; el DOCENTE no, la API le da 403.
+    ve: (p) => p.puedeCobrar || p.esTutor,
+    grupo: 'escuela',
+    prioridad: 65,
+  },
+  {
+    href: '/visitas',
+    etiqueta: 'Visitas',
+    icono: <BadgeIcon />,
+    // OJO: `VisitasController` es ADMIN/OPERADOR/RECEPCION. El DIRECTOR lo
+    // veía en el menú y recibía 403 al entrar.
+    ve: (p) => p.puedeGestionarVisitas,
+    grupo: 'escuela',
+    prioridad: 45,
+  },
+
+  // ── Gobierno ────────────────────────────────────────────────────────
+  { href: '/privacidad', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
+  { href: '/onboarding', etiqueta: 'Onboarding', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
+  { href: '/usuarios', etiqueta: 'Usuarios', icono: <ManageAccountsIcon />, ve: (p) => p.puedeGestionarUsuarios, grupo: 'gobierno', prioridad: 25 },
+  { href: '/bitacora', etiqueta: 'Bitácora', icono: <HistoryIcon />, ve: (p) => p.puedeVerBitacora, grupo: 'gobierno', prioridad: 20 },
+  { href: '/estilo', etiqueta: 'Guía de estilo', icono: <PaletteIcon />, ve: (p) => p.puedeVerGuiaDeEstilo, grupo: 'gobierno', prioridad: 10 },
+];
+
+const TITULO_GRUPO: Record<Destino['grupo'], string> = {
+  principal: 'Día a día',
+  escuela: 'Escuela',
+  gobierno: 'Administración',
+};
+
+/** Coincidencia de ruta activa. `/` solo con `/` exacto, o marcaría siempre. */
+function estaActivo(href: string, ruta: string): boolean {
+  if (href === '/') return ruta === '/';
+  return ruta === href || ruta.startsWith(`${href}/`);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Insignia de avisos del tutor
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function useAvisosSinLeer(activo: boolean, tenantId: string | null | undefined) {
+  const [sinLeer, setSinLeer] = React.useState(0);
+  const ruta = usePathname();
+
+  React.useEffect(() => {
+    if (!activo || !tenantId) return;
+    let vivo = true;
+    api.familia
+      .notificaciones(tenantId)
+      .then((lista) => {
+        if (vivo) setSinLeer(lista.filter((n: { leidaEn?: string | null }) => !n.leidaEn).length);
+      })
+      // Un fallo aquí no puede tumbar el chasis: la insignia es un adorno
+      // informativo y sin ella el panel sigue siendo usable.
+      .catch(() => setSinLeer(0));
+    return () => {
+      vivo = false;
+    };
+    // Se recuenta al navegar: el tutor entra a /familia/avisos, marca leído
+    // y vuelve; si no, la insignia se quedaría mintiendo.
+  }, [activo, tenantId, ruta]);
+
+  return sinLeer;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Piezas
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function EnlacesDelMenu({
+  destinos,
+  ruta,
+  onNavegar,
+  avisos,
+  esTutor,
+}: {
+  destinos: Destino[];
+  ruta: string;
+  onNavegar?: () => void;
+  avisos: number;
+  esTutor: boolean;
+}) {
+  const grupos: Destino['grupo'][] = ['principal', 'escuela', 'gobierno'];
+
+  return (
+    <List sx={{ px: 1, py: 0 }}>
+      {grupos.map((grupo) => {
+        const delGrupo = destinos.filter((d) => d.grupo === grupo);
+        if (delGrupo.length === 0) return null;
+        return (
+          <React.Fragment key={grupo}>
+            <ListSubheader
+              disableSticky
+              sx={{
+                bgcolor: 'transparent',
+                color: 'var(--ae-texto-tenue)',
+                fontSize: '0.6875rem',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                lineHeight: 2.4,
+              }}
+            >
+              {TITULO_GRUPO[grupo]}
+            </ListSubheader>
+            {delGrupo.map((d) => {
+              const activo = estaActivo(d.href, ruta);
+              return (
+                <ListItemButton
+                  key={d.href}
+                  component={Link}
+                  href={d.href}
+                  onClick={onNavegar}
+                  selected={activo}
+                  // Lo que faltaba: decir dónde estás. Sin esto, con doce
+                  // destinos idénticos, el director navega a ciegas.
+                  aria-current={activo ? 'page' : undefined}
+                  sx={{
+                    mb: 0.25,
+                    color: activo ? 'var(--ae-primario-texto)' : 'var(--ae-texto-suave)',
+                    '&.Mui-selected': {
+                      bgcolor: 'var(--ae-primario-fondo)',
+                      '&:hover': { bgcolor: 'var(--ae-primario-fondo)' },
+                    },
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>{d.icono}</ListItemIcon>
+                  <ListItemText
+                    primary={d.etiqueta}
+                    primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: '0.9375rem' }}
+                  />
+                </ListItemButton>
+              );
+            })}
+          </React.Fragment>
+        );
+      })}
+
+      {esTutor && (
+        <>
+          <ListSubheader
+            disableSticky
+            sx={{
+              bgcolor: 'transparent',
+              color: 'var(--ae-texto-tenue)',
+              fontSize: '0.6875rem',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              lineHeight: 2.4,
+            }}
+          >
+            Avisos
+          </ListSubheader>
+          <ListItemButton
+            component={Link}
+            href="/familia/avisos"
+            onClick={onNavegar}
+            selected={estaActivo('/familia/avisos', ruta)}
+            aria-current={estaActivo('/familia/avisos', ruta) ? 'page' : undefined}
+            sx={{ mb: 0.25 }}
+          >
+            <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
+              <Badge badgeContent={avisos} color="error" max={99}>
+                <NotificationsIcon />
+              </Badge>
+            </ListItemIcon>
+            <ListItemText
+              primary="Mis avisos"
+              secondary={avisos > 0 ? `${avisos} sin leer` : undefined}
+              primaryTypographyProps={{ fontSize: '0.9375rem' }}
+            />
+          </ListItemButton>
+        </>
+      )}
+    </List>
+  );
+}
+
+function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
   const usuario = useUsuario();
-  const esTutor = usuario?.rol === 'TUTOR';
-  const enlaces = enlacesPara(usuario?.rol);
-  // API: Usuarios y bitácora son @Roles('ADMIN'); SUPER_ADMIN pasa; DIRECTOR no.
-  const veUsuarios =
-    usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';
-  const veBitacora =
-    usuario?.rol === 'ADMIN' || usuario?.rol === 'SUPER_ADMIN';
-  const vePrivacidad =
-    esTutor ||
-    usuario?.rol === 'ADMIN' ||
-    usuario?.rol === 'DIRECTOR' ||
-    usuario?.rol === 'SUPER_ADMIN';
-  const veOnboarding =
-    usuario?.rol === 'ADMIN' ||
-    usuario?.rol === 'DIRECTOR' ||
-    usuario?.rol === 'SUPER_ADMIN';
+  const { densidad, cambiar } = useDensidad();
+  const [ancla, setAncla] = React.useState<HTMLElement | null>(null);
+  const nombre = usuario?.nombre?.trim() || usuario?.email || 'Usuario';
 
   function salir() {
     sesion.cerrar();
-    window.location.reload();
+    window.location.href = '/';
   }
 
+  const DENSIDADES: Array<{ v: Densidad; etiqueta: string; ayuda: string }> = [
+    { v: 'comoda', etiqueta: 'Cómoda', ayuda: 'Caseta: se lee de pie, de lejos' },
+    { v: 'media', etiqueta: 'Media', ayuda: 'Escritorio: más datos por pantalla' },
+    { v: 'tactil', etiqueta: 'Táctil', ayuda: 'Móvil: objetivos de 44 px' },
+  ];
+
   return (
-    <AppBar position="static" elevation={0}>
-      <Toolbar>
-        <Typography variant="h6" sx={{ flexGrow: 1 }}>
-          acceso-escuelas
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          {enlaces.map((e) => (
-            <Button key={e.href} color="inherit" component={Link} href={e.href}>
-              {e.label}
-            </Button>
-          ))}
-          {esTutor && (
-            <Button color="inherit" component={Link} href="/familia/avisos">
-              Avisos
-            </Button>
-          )}
-          {veOnboarding && (
-            <Button color="inherit" component={Link} href="/onboarding">
-              Onboarding
-            </Button>
-          )}
-          {vePrivacidad && (
-            <Button color="inherit" component={Link} href="/privacidad">
-              Privacidad
-            </Button>
-          )}
-          {veUsuarios && (
-            <Button color="inherit" component={Link} href="/usuarios">
-              Usuarios
-            </Button>
-          )}
-          {veBitacora && (
-            <Button color="inherit" component={Link} href="/bitacora">
-              Bitácora
-            </Button>
-          )}
-          {usuario && (
-            <Chip
-              size="small"
-              color="default"
-              label={`${usuario.email} · ${usuario.rol}`}
-              sx={{ bgcolor: 'rgba(255,255,255,.18)', color: 'inherit' }}
-            />
-          )}
-          <Button color="inherit" onClick={salir}>
-            Salir
-          </Button>
+    <>
+      <Tooltip title="Tu cuenta">
+        <IconButton
+          onClick={(e) => setAncla(e.currentTarget)}
+          aria-label={`Cuenta de ${nombre}`}
+          aria-haspopup="menu"
+          sx={{ p: 0.5 }}
+        >
+          <Iniciales nombre={nombre} tamano={compacto ? 32 : 36} />
+        </IconButton>
+      </Tooltip>
+
+      <Menu
+        anchorEl={ancla}
+        open={Boolean(ancla)}
+        onClose={() => setAncla(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { minWidth: 260 } } }}
+      >
+        <Box sx={{ px: 2, py: 1.5 }}>
+          <Typography sx={{ fontWeight: 700 }} noWrap>
+            {nombre}
+          </Typography>
+          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', display: 'block' }} noWrap>
+            {usuario?.email}
+          </Typography>
+          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+            {usuario?.rol}
+          </Typography>
         </Box>
-      </Toolbar>
-    </AppBar>
+        <Divider />
+
+        <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
+          <Stack direction="row" spacing={0.75} alignItems="center">
+            <TuneIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} />
+            <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Tamaño de la interfaz
+            </Typography>
+          </Stack>
+        </Box>
+        {DENSIDADES.map((d) => (
+          <MenuItem key={d.v} selected={densidad === d.v} onClick={() => cambiar(d.v)}>
+            <ListItemText primary={d.etiqueta} secondary={d.ayuda} />
+          </MenuItem>
+        ))}
+
+        <Divider />
+        <MenuItem onClick={salir}>
+          <ListItemIcon>
+            <LogoutIcon fontSize="small" />
+          </ListItemIcon>
+          Cerrar sesión
+        </MenuItem>
+      </Menu>
+    </>
   );
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Chasis
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export function Chasis({ children }: { children: React.ReactNode }) {
+  const tema = useTheme();
+  const usuario = useUsuario();
+  const permisos = usePermisos();
+  const ruta = usePathname() ?? '/';
+  const [cajon, setCajon] = React.useState(false);
+
+  // `noSsr` para que el primer render del cliente ya sepa el ancho. Sin él,
+  // el móvil pinta un instante el menú lateral de escritorio y salta.
+  const escritorio = useMediaQuery(tema.breakpoints.up('md'), { noSsr: true });
+  const movil = useMediaQuery(tema.breakpoints.down('sm'), { noSsr: true });
+
+  const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
+  const avisos = useAvisosSinLeer(permisos.esTutor, usuario?.tenantId);
+
+  // La barra inferior lleva CUATRO destinos y un «Más». Cuatro cabe en 375 px
+  // con etiqueta legible; cinco ya obliga a truncar palabras.
+  const enBarra = React.useMemo(
+    () => [...destinos].sort((a, b) => b.prioridad - a.prioridad).slice(0, 4),
+    [destinos],
+  );
+  const activoEnBarra = enBarra.findIndex((d) => estaActivo(d.href, ruta));
+
+  const contenidoMenu = (
+    <Stack sx={{ height: '100%' }}>
+      <Box sx={{ px: 2.5, py: 2 }}>
+        <Marca tamano={34} conNombre />
+      </Box>
+      <Divider />
+      <Box className="ae-scroll-fino" sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
+        <EnlacesDelMenu
+          destinos={destinos}
+          ruta={ruta}
+          onNavegar={() => setCajon(false)}
+          avisos={avisos}
+          esTutor={permisos.esTutor}
+        />
+      </Box>
+      <Divider />
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.5, minWidth: 0 }}>
+        <MenuDeCuenta />
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+            {usuario?.nombre?.trim() || usuario?.email}
+          </Typography>
+          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }} noWrap>
+            {usuario?.rol}
+          </Typography>
+        </Box>
+      </Stack>
+    </Stack>
+  );
+
+  return (
+    <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
+      {/* ── Menú lateral permanente (≥ 900 px) ────────────────────────── */}
+      {escritorio && (
+        <Box
+          component="nav"
+          aria-label="Menú principal"
+          sx={{ width: 'var(--ae-menu-ancho)', flexShrink: 0 }}
+        >
+          <Drawer
+            variant="permanent"
+            open
+            PaperProps={{
+              sx: {
+                width: 'var(--ae-menu-ancho)',
+                boxSizing: 'border-box',
+                borderRight: '1px solid var(--ae-borde)',
+              },
+            }}
+          >
+            {contenidoMenu}
+          </Drawer>
+        </Box>
+      )}
+
+      {/* ── Cajón temporal (< 900 px) ─────────────────────────────────── */}
+      {!escritorio && (
+        <Drawer
+          variant="temporary"
+          open={cajon}
+          onClose={() => setCajon(false)}
+          ModalProps={{ keepMounted: true }}
+          PaperProps={{ sx: { width: 'var(--ae-menu-ancho)' } }}
+          aria-label="Menú principal"
+        >
+          <Box component="nav" sx={{ height: '100%' }}>
+            {contenidoMenu}
+          </Box>
+        </Drawer>
+      )}
+
+      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {/* ── Barra superior, solo cuando no hay menú lateral ─────────── */}
+        {!escritorio && (
+          <AppBar position="sticky" sx={{ zIndex: 'var(--ae-capa-cabecera)' }}>
+            <Toolbar sx={{ gap: 1, minHeight: 'var(--ae-barra-alto)' }}>
+              <IconButton
+                edge="start"
+                onClick={() => setCajon(true)}
+                aria-label="Abrir el menú"
+                aria-expanded={cajon}
+              >
+                <MenuIcon />
+              </IconButton>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Marca tamano={28} conNombre />
+              </Box>
+              {permisos.esTutor && (
+                <IconButton
+                  component={Link}
+                  href="/familia/avisos"
+                  aria-label={avisos > 0 ? `Avisos, ${avisos} sin leer` : 'Avisos'}
+                >
+                  <Badge badgeContent={avisos} color="error" max={99}>
+                    <NotificationsIcon />
+                  </Badge>
+                </IconButton>
+              )}
+              <MenuDeCuenta compacto />
+            </Toolbar>
+          </AppBar>
+        )}
+
+        <Box
+          component="main"
+          id="contenido"
+          tabIndex={-1}
+          sx={{
+            flex: 1,
+            width: '100%',
+            maxWidth: 1280,
+            mx: 'auto',
+            px: { xs: 2, sm: 3 },
+            // `pt`/`pb` por separado y NO `py` + `pb`: en `sx`, la forma corta
+            // gana a la larga aunque se escriba después, así que el hueco de
+            // la barra inferior se perdía y la última fila de cualquier lista
+            // quedaba tapada, sin forma de llegar a ella.
+            pt: { xs: 2.5, sm: 4 },
+            pb: movil ? 'calc(var(--ae-barra-inferior-alto) + 24px)' : { xs: 2.5, sm: 4 },
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </Box>
+      </Box>
+
+      {/* ── Barra inferior (< 600 px) ─────────────────────────────────── */}
+      {movil && (
+        <Box
+          component="nav"
+          aria-label="Destinos principales"
+          sx={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            zIndex: 'var(--ae-capa-cabecera)',
+            borderTop: '1px solid var(--ae-borde)',
+            bgcolor: 'var(--ae-superficie)',
+            // El iPhone come la franja del gesto de inicio.
+            pb: 'env(safe-area-inset-bottom)',
+          }}
+        >
+          <BottomNavigation
+            value={activoEnBarra === -1 ? false : activoEnBarra}
+            showLabels
+            sx={{ height: 'var(--ae-barra-inferior-alto)', bgcolor: 'transparent' }}
+          >
+            {enBarra.map((d) => (
+              <BottomNavigationAction
+                key={d.href}
+                component={Link}
+                href={d.href}
+                label={d.etiqueta}
+                icon={d.icono}
+                aria-current={estaActivo(d.href, ruta) ? 'page' : undefined}
+                sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: '0.6875rem' } }}
+              />
+            ))}
+            <BottomNavigationAction
+              label="Más"
+              icon={
+                <Badge
+                  color="error"
+                  variant="dot"
+                  invisible={!permisos.esTutor || avisos === 0}
+                >
+                  <MoreIcon />
+                </Badge>
+              }
+              onClick={() => setCajon(true)}
+              aria-label="Ver el resto del menú"
+              aria-expanded={cajon}
+              sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: '0.6875rem' } }}
+            />
+          </BottomNavigation>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+/**
+ * Compatibilidad: el layout antiguo importaba `<Navegacion />` suelta. Ya no
+ * existe como pieza independiente —el menú y el `<main>` tienen que decidirse
+ * juntos para que el hueco del cajón cuadre—, así que esto es el chasis entero.
+ */
+export const Navegacion = Chasis;
