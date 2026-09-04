@@ -103,3 +103,18 @@ npm run typecheck && npm test
 
 Y después, mirar la pantalla de verdad en el navegador a 1280px y a 375px de ancho.
 Una pantalla que desborda en el teléfono no está terminada.
+
+### Cada agente, su propio directorio de compilación
+
+Varios `next dev` sobre el mismo árbol comparten `.next` y se pisan los
+manifiestos: salen 404 en rutas que existen y, peor, `NEXT_PUBLIC_API_URL` queda
+horneada por el último que compiló, así que tu pantalla acaba hablando con la API
+de otro agente. Los tres agentes de la primera tanda lo sufrieron.
+
+Ya está resuelto: exporta tu propio directorio antes de levantar nada.
+
+```bash
+export NEXT_DIST_DIR=.next/<tu-agente>     # p. ej. .next/p6
+```
+
+Sin la variable, todo sigue funcionando en `.next` como siempre.
