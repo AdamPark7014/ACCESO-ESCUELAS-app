@@ -55,8 +55,15 @@ export function colorDeNombre(nombre: string): string {
 
 export function inicialesDe(nombre: string): string {
   const partes = nombre
+    // Las anotaciones entre paréntesis no son parte del nombre. Un puesto
+    // como «Vigilancia (turno matutino)» daba «V(»: el paréntesis pasaba el
+    // filtro por tener más de un carácter y acababa dibujado en el círculo.
+    .replace(/\([^)]*\)/g, ' ')
     .trim()
     .split(/\s+/)
+    // Y por si el nombre trae guiones o comillas sueltas, se recorta lo que
+    // no sea letra antes de mirar la inicial.
+    .map((p) => p.replace(/^[^\p{L}]+/u, ''))
     .filter((p) => p.length > 1 || /^[A-ZÁÉÍÓÚÑ]/i.test(p));
   if (partes.length === 0) return '?';
   // Nombre + primer apellido. En México el segundo apellido es habitual y

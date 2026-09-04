@@ -1,0 +1,393 @@
+'use client';
+
+import * as React from 'react';
+import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
+import LoginIcon from '@mui/icons-material/LoginOutlined';
+import LogoutIcon from '@mui/icons-material/LogoutOutlined';
+import SwapIcon from '@mui/icons-material/SwapHorizOutlined';
+import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
+import type { SaludPuerta, SentidoPaso } from '@escuela/dominio';
+import { EtiquetaAcceso, Iniciales } from '../../components/ui';
+import type { PasoPorLaPuerta } from '../../lib/api';
+
+/**
+ * Las piezas de la caseta.
+ *
+ * Todas comparten la misma consigna: **se leen de pie, a metro y medio de un
+ * monitor, con quince niños en la fila**. Eso manda por encima de la
+ * elegancia. Nada baja de 1 rem, la hora va en cifras tabulares para que no
+ * baile, y el color siempre viene acompañado de una palabra y un icono
+ * —el 8 % de los hombres no distingue rojo de verde y el guardia no puede
+ * pararse a dudar—.
+ *
+ * Aquí no hay fotos. Nunca. Un círculo de iniciales sobre un color derivado
+ * del nombre es todo lo que hay para reconocer a alguien, porque esta
+ * plataforma no guarda el rostro de un menor (ADR-0005). El mismo nombre da
+ * siempre el mismo color, así que después de una semana el guardia reconoce
+ * el círculo antes de leer la letra.
+ */
+
+/* ── Traducciones de dominio a castellano de puerta ─────────────────────── */
+
+/** Cómo se dice, en la puerta, lo que pasó. */
+export function palabraDelPaso(paso: PasoPorLaPuerta): string {
+  if (!paso.exitoso) return 'No pasó';
+  switch (paso.puerta?.sentido) {
+    case 'ENTRADA':
+      return 'Entró';
+    case 'SALIDA':
+      return 'Salió';
+    default:
+      return 'Pasó';
+  }
+}
+
+function IconoSentido({ sentido }: { sentido: SentidoPaso | undefined }) {
+  if (sentido === 'ENTRADA') return <LoginIcon fontSize="inherit" />;
+  if (sentido === 'SALIDA') return <LogoutIcon fontSize="inherit" />;
+  return <SwapIcon fontSize="inherit" />;
+}
+
+/**
+ * La hora, en la zona del navegador.
+ *
+ * Es lo correcto aquí y no una simplificación: el monitor de la caseta está
+ * físicamente en el colegio, así que su reloj YA es el del colegio. Traducir a
+ * una zona fija sería introducir un desfase para los planteles de Tijuana o
+ * Cancún, que no van a UTC-6.
+ */
+// Reloj de 24 horas, no «01:47 p.m.». Dos razones, las dos de puerta: ocupa
+// ancho fijo —«9:05 a.m.» y «11:05 a.m.» no miden lo mismo y la columna de
+// horas baila— y no hay forma de confundir la entrada de las siete con una
+// salida de las siete de la tarde cuando se lee de lejos y con prisa.
+const HORA = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const HORA_CON_SEGUNDOS = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+export function horaDe(iso: string, conSegundos = false): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  return (conSegundos ? HORA_CON_SEGUNDOS : HORA).format(d);
+}
+
+/** «hace 3 minutos», «hace 2 días». Para que 4,619 minutos signifique algo. */
+export function haceCuanto(minutos: number | null): string {
+  if (minutos === null) return 'nunca';
+  if (minutos < 1) return 'hace menos de un minuto';
+  if (minutos === 1) return 'hace un minuto';
+  if (minutos < 60) return `hace ${minutos} minutos`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return horas === 1 ? 'hace una hora' : `hace ${horas} horas`;
+  const dias = Math.floor(horas / 24);
+  return dias === 1 ? 'hace un día' : `hace ${dias} días`;
+}
+
+/** Quita acentos y mayúsculas para que «jose» encuentre a «José». */
+export function normalizar(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/* ── El último que pasó ─────────────────────────────────────────────────── */
+
+/**
+ * La tarjeta grande de arriba: quien acaba de cruzar, en tamaño de cartel.
+ *
+ * Existe separada de la lista porque la pregunta del guardia casi nunca es
+ * «¿quiénes han pasado?» sino «¿quién acaba de pasar?». Si eso solo fuera la
+ * primera fila de una lista uniforme, habría que buscarlo con la vista cada
+ * vez.
+ */
+export function UltimoPaso({
+  paso,
+  grupo,
+  segundos,
+  buscando = false,
+}: {
+  paso: PasoPorLaPuerta;
+  grupo: string | null;
+  /** Segundos transcurridos desde el paso, o null si no se sabe. */
+  segundos: number | null;
+  /** Con una búsqueda activa esto ya no es «el último», es «el suyo». */
+  buscando?: boolean;
+}) {
+  const nombre = paso.persona?.nombre ?? paso.personaNombre ?? 'Sin identificar';
+  const puerta = paso.puerta?.nombre ?? paso.puertaNombre ?? 'Puerta sin nombre';
+  const reciente = segundos !== null && segundos < 120;
+
+  return (
+    <Card
+      aria-live="polite"
+      sx={{
+        // El borde verde solo cuando de verdad acaba de pasar. Un realce
+        // permanente deja de significar nada a los diez minutos.
+        borderWidth: 2,
+        borderColor: reciente ? 'var(--ae-acceso-permitido)' : 'var(--ae-borde-fuerte)',
+        bgcolor: 'var(--ae-superficie)',
+      }}
+    >
+      <CardContent>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={{ xs: 2, sm: 3 }}
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+        >
+          <Iniciales nombre={nombre} tamano={96} sx={{ flexShrink: 0 }} />
+
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography
+              variant="overline"
+              component="p"
+              sx={{ color: 'var(--ae-texto-suave)', lineHeight: 1.4 }}
+            >
+              {reciente ? 'Acaba de pasar' : buscando ? 'Su último paso' : 'El último que pasó'}
+            </Typography>
+            <Typography
+              variant="h2"
+              component="p"
+              sx={{ wordBreak: 'break-word', lineHeight: 1.1 }}
+            >
+              {nombre}
+            </Typography>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ mt: 1, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+            >
+              {grupo && <Chip label={grupo} size="small" variant="outlined" />}
+              <Stack
+                direction="row"
+                spacing={0.5}
+                alignItems="center"
+                sx={{ color: 'var(--ae-texto-suave)', fontSize: '1rem' }}
+              >
+                <IconoSentido sentido={paso.puerta?.sentido} />
+                <Typography component="span" sx={{ fontSize: 'inherit', color: 'inherit' }}>
+                  {puerta}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Box>
+
+          <Stack spacing={1} alignItems={{ xs: 'flex-start', sm: 'flex-end' }} sx={{ flexShrink: 0 }}>
+            <Typography
+              className="ae-cifras"
+              component="p"
+              sx={{ fontSize: 'var(--ae-texto-3xl)', fontWeight: 700, lineHeight: 1 }}
+            >
+              {horaDe(paso.ocurrioEn, true)}
+            </Typography>
+            <EtiquetaAcceso
+              estado={paso.exitoso ? 'permitido' : 'denegado'}
+              texto={palabraDelPaso(paso)}
+              tamano="grande"
+            />
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ── Una fila de la lista ───────────────────────────────────────────────── */
+
+export function FilaPaso({ paso, grupo }: { paso: PasoPorLaPuerta; grupo: string | null }) {
+  const nombre = paso.persona?.nombre ?? paso.personaNombre ?? 'Sin identificar';
+  const puerta = paso.puerta?.nombre ?? paso.puertaNombre ?? 'Puerta sin nombre';
+
+  return (
+    <Card component="li" sx={{ listStyle: 'none' }}>
+      <CardContent sx={{ py: 1.5 }}>
+        <Stack direction="row" spacing={2} alignItems="center">
+          <Iniciales nombre={nombre} tamano={56} sx={{ flexShrink: 0 }} />
+
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography
+              variant="h5"
+              component="p"
+              sx={{ wordBreak: 'break-word', lineHeight: 1.2 }}
+            >
+              {nombre}
+            </Typography>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ flexWrap: 'wrap', gap: 0.5, color: 'var(--ae-texto-suave)' }}
+            >
+              {grupo && (
+                <Typography component="span" variant="body2" sx={{ fontWeight: 700 }}>
+                  {grupo}
+                </Typography>
+              )}
+              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ fontSize: '0.9375rem' }}>
+                <IconoSentido sentido={paso.puerta?.sentido} />
+                <Typography component="span" variant="body2" sx={{ color: 'inherit' }}>
+                  {puerta}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Box>
+
+          <Stack spacing={0.75} alignItems="flex-end" sx={{ flexShrink: 0 }}>
+            <Typography
+              className="ae-cifras"
+              component="p"
+              sx={{ fontSize: 'var(--ae-texto-xl)', fontWeight: 700, lineHeight: 1 }}
+            >
+              {horaDe(paso.ocurrioEn)}
+            </Typography>
+            <EtiquetaAcceso
+              estado={paso.exitoso ? 'permitido' : 'denegado'}
+              texto={palabraDelPaso(paso)}
+            />
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ── Alumno del padrón que todavía no ha pasado ─────────────────────────── */
+
+/**
+ * La otra mitad de la búsqueda.
+ *
+ * Buscar a un alumno y no encontrar nada es ambiguo: ¿no ha llegado, o lo
+ * estoy escribiendo mal? Con el padrón cargado se puede responder la pregunta
+ * de verdad, que es lo único que el guardia quería saber.
+ */
+export function FilaSinPaso({ nombre, grupo }: { nombre: string; grupo: string | null }) {
+  return (
+    <Card component="li" sx={{ listStyle: 'none', bgcolor: 'var(--ae-superficie-hundida)' }}>
+      <CardContent sx={{ py: 1.5 }}>
+        <Stack direction="row" spacing={2} alignItems="center">
+          <Iniciales nombre={nombre} tamano={56} sx={{ flexShrink: 0, opacity: 0.55 }} />
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography variant="h5" component="p" sx={{ wordBreak: 'break-word' }}>
+              {nombre}
+            </Typography>
+            {grupo && (
+              <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--ae-texto-suave)' }}>
+                {grupo}
+              </Typography>
+            )}
+          </Box>
+          <Typography
+            variant="body2"
+            sx={{ color: 'var(--ae-texto-suave)', textAlign: 'right', flexShrink: 0 }}
+          >
+            Sin pasos
+            <br />
+            en la lista
+          </Typography>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ── Estado de un lector ────────────────────────────────────────────────── */
+
+/**
+ * Qué se enseña de cada torniquete.
+ *
+ * La trampa que resuelve: **un lector muerto y un día sin faltas se ven igual**
+ * en el reporte de asistencia, y el único que puede avisar a tiempo es quien
+ * está en la puerta.
+ *
+ * Y la trampa de la trampa: el torniquete de salida sale silencioso todas las
+ * mañanas, porque legítimamente nadie sale hasta la hora de salida. Pintarlo
+ * como avería enseñaría al guardia a ignorar el aviso justo el día que el
+ * aviso sea de verdad. Por eso el silencio de una puerta de salida se cuenta
+ * distinto, y el `motivo` que manda el servidor se enseña tal cual: está
+ * escrito para leerse y ya distingue el silencio sospechoso del normal.
+ */
+export interface LectorEnPantalla extends SaludPuerta {
+  sentido: SentidoPaso | null;
+  /** Silencio de una puerta de salida antes de la hora de salida: es normal. */
+  silencioEsperado: boolean;
+}
+
+export function TarjetaLector({
+  lector,
+  puedeAbrir,
+  abriendo,
+  onAbrir,
+}: {
+  lector: LectorEnPantalla;
+  puedeAbrir: boolean;
+  abriendo: boolean;
+  onAbrir: (puertaId: string, nombre: string) => void;
+}) {
+  const problema = lector.estado !== 'ACTIVA' && !lector.silencioEsperado;
+
+  return (
+    <Card
+      component="li"
+      sx={{
+        listStyle: 'none',
+        borderColor: problema ? 'var(--ae-aviso)' : 'var(--ae-borde)',
+        borderWidth: problema ? 2 : 1,
+      }}
+    >
+      <CardContent sx={{ py: 1.5 }}>
+        <Stack spacing={1.25}>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Typography variant="h6" component="p" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}>
+              {lector.nombre}
+            </Typography>
+            {lector.estado === 'ACTIVA' ? (
+              <EtiquetaAcceso estado="permitido" texto="Registrando pasos" />
+            ) : lector.estado === 'SIN_DATOS' ? (
+              <EtiquetaAcceso estado="silencioso" texto="Todavía sin pasos" />
+            ) : (
+              <EtiquetaAcceso
+                estado="silencioso"
+                texto={lector.silencioEsperado ? 'En calma' : 'Lleva rato callado'}
+              />
+            )}
+          </Stack>
+
+          <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+            {lector.silencioEsperado && (
+              <Box component="strong" sx={{ display: 'block', color: 'var(--ae-texto)' }}>
+                Es la puerta de salida: hasta la hora de salida no registra a nadie, así que este
+                silencio suele ser normal.
+              </Box>
+            )}
+            {lector.motivo}
+          </Typography>
+
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', flex: 1 }}>
+              Último paso {haceCuanto(lector.minutosSinEventos)}
+            </Typography>
+            {puedeAbrir && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<DoorIcon />}
+                disabled={abriendo}
+                onClick={() => onAbrir(lector.puertaId, lector.nombre)}
+              >
+                Abrir
+              </Button>
+            )}
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}

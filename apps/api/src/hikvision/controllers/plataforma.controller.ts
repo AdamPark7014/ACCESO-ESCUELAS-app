@@ -43,7 +43,7 @@ export class PlataformaController {
     return this.hct.api.paqueteDeServicio();
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE', 'SUPER_ADMIN')
   @Get('sitios')
   @ApiOperation({ summary: 'Inventario local de sitios y puertas (no pega a Hikvision)' })
   sitios(@Usuario() quien: UsuarioActual) {
@@ -57,7 +57,10 @@ export class PlataformaController {
     });
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  // RECEPCION está en la caseta, que es literalmente la entrada del
+  // colegio: ver quién pasa es su trabajo. Hasta ahora un maestro de
+  // aula veía más que quien está en la puerta.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('salud-puertas')
   @ApiOperation({
     summary: 'Qué lectores llevan rato mudos mientras el plantel sí registra pasos',

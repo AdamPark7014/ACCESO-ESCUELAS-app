@@ -45,9 +45,9 @@ export interface Permisos {
   // ── Acceso físico ────────────────────────────────────────────────────
   /** POST /accesos/abrir → ADMIN, DIRECTOR, OPERADOR. */
   puedeAbrirPuertas: boolean;
-  /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR. Es lo que hace 403 al DOCENTE. */
+  /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR, RECEPCION, DOCENTE. */
   puedeVerAcceso: boolean;
-  /** GET /accesos/eventos → los anteriores + DOCENTE. */
+  /** GET /accesos/eventos → los mismos que sitios. Recepción está en la puerta. */
   puedeVerEventos: boolean;
   /** PATCH /plataforma/puertas/:id y espejar niveles → ADMIN, DIRECTOR. */
   puedeConfigurarPuertas: boolean;
@@ -116,8 +116,8 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     esSuperAdmin: rol === 'SUPER_ADMIN',
 
     puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE'),
+    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE'),
+    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE'),
     puedeConfigurarPuertas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
 

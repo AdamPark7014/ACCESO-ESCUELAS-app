@@ -103,6 +103,12 @@ export type EntradaRelojArco = {
   prorrogaUsada?: boolean;
   /** Solo CONCEDIDA (o pendiente de ejecución) activa venceEjecucion. */
   concedida?: boolean;
+  /**
+   * Cuándo se ejecutó lo concedido. Una solicitud ya cumplida sale del reloj:
+   * sin esto seguía saliendo «en riesgo» para siempre y el tablero de la
+   * escuela se llenaba de urgencias que ya nadie tiene que atender.
+   */
+  ejecutadaEn?: string | Date | null;
 };
 
 export type RelojArco = {
@@ -128,8 +134,11 @@ export function relojArco(entrada: EntradaRelojArco): RelojArco {
     ? sumarDiasHabiles(entrada.respondidaEn!, DIAS_EJECUCION_ARCO)
     : null;
 
+  // Lo ya ejecutado no corre ningún plazo: el trámite terminó.
   let enRiesgo = false;
-  if (!entrada.respondidaEn) {
+  if (entrada.ejecutadaEn) {
+    enRiesgo = false;
+  } else if (!entrada.respondidaEn) {
     enRiesgo = diasHabilesEntre(hoy, venceRespuesta) <= UMBRAL_RIESGO_DIAS;
   } else if (venceEjecucion) {
     enRiesgo = diasHabilesEntre(hoy, venceEjecucion) <= UMBRAL_RIESGO_DIAS;

@@ -108,6 +108,22 @@ describe('relojArco', () => {
     expect(r.enRiesgo).toBe(false);
   });
 
+  it('una solicitud ya ejecutada sale del reloj y deja de estar en riesgo', () => {
+    // Regresión: el reloj solo miraba respondidaEn, así que un trámite
+    // cumplido seguía apareciendo «en riesgo» para siempre y el tablero de la
+    // escuela acumulaba urgencias que ya nadie tenía que atender.
+    const vencido = {
+      recibidaEn,
+      ahora: '2026-06-01T00:00:00.000Z',
+      respondidaEn: '2026-03-10T15:00:00.000Z',
+      concedida: true,
+    };
+    expect(relojArco(vencido).enRiesgo).toBe(true);
+    expect(relojArco({ ...vencido, ejecutadaEn: '2026-03-12T10:00:00.000Z' }).enRiesgo).toBe(
+      false,
+    );
+  });
+
   it('sin concesión no hay venceEjecucion aunque haya respondidaEn', () => {
     const r = relojArco({
       recibidaEn,

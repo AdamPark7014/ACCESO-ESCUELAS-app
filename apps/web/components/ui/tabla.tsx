@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Box, Card } from '@mui/material';
 import { DataGrid, type DataGridProps, type GridColDef, type GridValidRowModel } from '@mui/x-data-grid';
+import { esES } from '@mui/x-data-grid/locales';
 import { useTheme } from '@mui/material/styles';
 import { EstadoVacio } from './estado-vacio';
 
@@ -112,6 +113,10 @@ export function Tabla<T extends GridValidRowModel>({
           disableRowSelectionOnClick
           disableColumnMenu
           onRowClick={onClicFila ? (p) => onClicFila(p.row as T) : undefined}
+          // El paginador venía en inglés («Rows per page», «1–25 of 194»).
+          // Va aquí y no en cada pantalla: lo reportaron dos agentes por
+          // separado, que es la señal de que pertenece al primitivo.
+          localeText={esES.components.MuiDataGrid.defaultProps.localeText}
           slots={{ noRowsOverlay: Vacio, noResultsOverlay: Vacio }}
           aria-label={etiqueta}
           sx={{

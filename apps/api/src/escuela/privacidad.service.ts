@@ -57,6 +57,7 @@ export class PrivacidadService {
         respondidaEn: s.respondidaEn,
         prorrogaUsada: s.prorrogaUsada,
         concedida: s.estado === 'CONCEDIDA' || s.estado === 'EJECUTADA',
+        ejecutadaEn: s.ejecutadaEn,
       }),
       aviso: AVISO_NO_CUMPLIMIENTO_LFPDPPP,
     }));

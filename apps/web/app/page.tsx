@@ -2,339 +2,1033 @@
 
 import * as React from 'react';
 import {
+  Alert,
+  AlertTitle,
+  Box,
   Button,
   Card,
   CardContent,
   Chip,
-  Box,
-  MenuItem,
-  Snackbar,
-  Alert,
+  Divider,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import Link from 'next/link';
+
+import RefreshIcon from '@mui/icons-material/Refresh';
+import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
+import SensorsOffIcon from '@mui/icons-material/SensorsOffOutlined';
+import FaceRetouchingIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
+import GavelIcon from '@mui/icons-material/GavelOutlined';
+import CloudOffIcon from '@mui/icons-material/CloudOffOutlined';
+import SettingsWarnIcon from '@mui/icons-material/ReportGmailerrorredOutlined';
+import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
+import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
+import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
+import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
+import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
+import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
+import GroupsIcon from '@mui/icons-material/Diversity3Outlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
+import LockResetIcon from '@mui/icons-material/LockResetOutlined';
+import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
+
+import type {
+  CursoConTareas,
+  ReenrolamientoPendiente,
+  ResumenTenant,
+  SaludEscuela,
+  SaludPuerta,
+  SolicitudArcoConReloj,
+  Visita,
+} from '@escuela/dominio';
+
 import {
   api,
-  esProhibido,
+  arcoAbierta,
+  normalizarError,
+  panelPortada,
   type Conexion,
   type Sitio,
 } from '../lib/api';
 import { useUsuario } from '../components/sesion-guard';
+import {
+  Cargando,
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  Kpi,
+  KpisEsqueleto,
+  Pagina,
+  Seccion,
+  useAviso,
+  useConfirmar,
+  usePermisos,
+  type PropsKpi,
+} from '../components/ui';
 
-type Resumen = {
-  alumnos: number;
-  tutores: number;
-  cargosPendientes: number;
-  marcajesHoy: number;
+/* ══════════════════════════════════════════════════════════════════════════
+   LA PORTADA
+
+   ── Qué había antes ──
+
+   Una rejilla de cuatro números desnudos («Alumnos: 202»), una lista de
+   botones para abrir puertas como primer contenido de la pantalla, y —esto
+   era lo raro— el formulario de cambio de contraseña incrustado abajo. Se
+   mudó a `/cuenta`.
+
+   Tres cosas estaban mal de fondo:
+
+   1. **Los números no decían nada.** «202 alumnos» no informa a nadie. «227
+      marcajes hoy, de 202 alumnos» sí: son entradas y salidas, y la
+      proporción dice si el día va normal.
+
+   2. **Las tarjetas desaparecían en silencio.** Cada indicador se pedía a la
+      API y, si el rol recibía un 403, la tarjeta simplemente no se pintaba:
+      la rejilla cambiaba de forma y el usuario no sabía que faltaba nada.
+      Ahora el juego de tarjetas lo decide `usePermisos` ANTES de llamar, así
+      que cada rol ve siempre la misma portada y no hay 403 en la consola.
+
+   3. **Lo más valioso del producto estaba enterrado.** Un lector mudo, un
+      rostro caducado y un plazo legal a punto de vencer son las tres cosas
+      por las que alguien paga esto, y vivían en texto gris en otras
+      pantallas. Ahora son lo primero.
+
+   ── El aviso sobre la salud de lectores ──
+
+   Un torniquete de salida está legítimamente mudo toda la mañana: no
+   registra pasos hasta la hora de salida. Pintarlo como avería enseña a la
+   escuela a ignorar la alerta, que es la peor cosa que le puede pasar a una
+   alerta. Por eso aquí NUNCA se dice «averiado»: se enseña literalmente el
+   `motivo` que calcula el dominio (`escuela/dominio/salud-puertas.ts`), que
+   ya distingue «el plantel está en calma» de «el plantel registra pasos por
+   otras puertas y esta lleva rato muda».
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * El resultado de pedirle algo a la API desde una portada con roles.
+ *
+ * `vedado` es la clave: significa «este rol no puede pedirlo, así que ni se
+ * intentó». Es distinto de `falló`, y la distinción es lo que permite escribir
+ * «—, tu rol no ve esto» en vez de dejar un hueco o pintar un error rojo por
+ * algo que funciona como debe.
+ */
+type Traido<T> =
+  | { estado: 'cargando' }
+  | { estado: 'vedado' }
+  | { estado: 'listo'; dato: T }
+  | { estado: 'falló'; error: unknown };
+
+const CARGANDO: Traido<never> = { estado: 'cargando' };
+
+/** Atajo para leer el dato cuando existe, sin encadenar comprobaciones. */
+function dato<T>(t: Traido<T>): T | null {
+  return t.estado === 'listo' ? t.dato : null;
+}
+
+interface Datos {
+  resumen: Traido<ResumenTenant>;
+  salud: Traido<SaludEscuela>;
+  puertas: Traido<SaludPuerta[]>;
+  reenrolamiento: Traido<ReenrolamientoPendiente>;
+  arco: Traido<SolicitudArcoConReloj[]>;
+  visitas: Traido<Visita[]>;
+  cursos: Traido<CursoConTareas[]>;
+  sitios: Traido<Sitio[]>;
+  conexion: Traido<Conexion>;
+}
+
+const TODO_CARGANDO: Datos = {
+  resumen: CARGANDO,
+  salud: CARGANDO,
+  puertas: CARGANDO,
+  reenrolamiento: CARGANDO,
+  arco: CARGANDO,
+  visitas: CARGANDO,
+  cursos: CARGANDO,
+  sitios: CARGANDO,
+  conexion: CARGANDO,
 };
 
-async function oNulo<T>(p: Promise<T>): Promise<T | null> {
-  try {
-    return await p;
-  } catch (e) {
-    if (esProhibido(e)) return null;
-    throw e;
-  }
+/** Una fila de la bandeja de pendientes. */
+interface Alerta {
+  clave: string;
+  /** `peligro` solo para lo que tiene consecuencia legal o de seguridad. */
+  severidad: 'error' | 'warning' | 'info';
+  icono: React.ReactNode;
+  titulo: string;
+  cuerpo: React.ReactNode;
+  destino?: { href: string; etiqueta: string };
+}
+
+const numero = new Intl.NumberFormat('es-MX');
+
+/** «1 grupos en los que das clase» delata que nadie leyó la pantalla. */
+const plural = (n: number | null, uno: string, varios: string) => (n === 1 ? uno : varios);
+
+/** Une trozos en una frase de verdad: coma, «y» al final, mayúscula y punto. */
+function frase(trozos: string[]): string {
+  const t = trozos.join(', ').replace(/, ([^,]*)$/, ' y $1');
+  return t.charAt(0).toLocaleUpperCase('es-MX') + t.slice(1) + '.';
+}
+
+/** «2026-09-07» → «7 de septiembre». Los plazos se leen, no se descifran. */
+function fechaCorta(iso: string): string {
+  const [a, m, d] = iso.split('-').map(Number);
+  if (!a || !m || !d) return iso;
+  return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(
+    new Date(a, m - 1, d),
+  );
+}
+
+function hora(d: Date): string {
+  return new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' }).format(d);
+}
+
+/** Mismo día natural, en el reloj de quien mira la pantalla. */
+function esHoy(iso: string): boolean {
+  const f = new Date(iso);
+  const hoy = new Date();
+  return (
+    f.getFullYear() === hoy.getFullYear() &&
+    f.getMonth() === hoy.getMonth() &&
+    f.getDate() === hoy.getDate()
+  );
 }
 
 export default function Panel() {
   const usuario = useUsuario();
-  const puedeAbrir = usuario?.rol !== 'RECEPCION' && usuario?.rol !== 'TUTOR';
-  const esTutor = usuario?.rol === 'TUTOR';
-  const tenantId = usuario?.tenantId ?? '';
+  const permisos = usePermisos();
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
 
-  const [conexion, setConexion] = React.useState<Conexion | null | undefined>(undefined);
-  const [conexionError, setConexionError] = React.useState<string | null>(null);
-  const [verHct, setVerHct] = React.useState(true);
-  const [resumen, setResumen] = React.useState<Resumen | null>(null);
-  const [nAlumnos, setNAlumnos] = React.useState<number | null>(null);
-  const [nAsistencia, setNAsistencia] = React.useState<number | null>(null);
-  const [nCargos, setNCargos] = React.useState<number | null>(null);
-  const [sitios, setSitios] = React.useState<Sitio[]>([]);
-  const [aviso, setAviso] = React.useState<{ txt: string; tipo: 'success' | 'error' } | null>(
-    null,
-  );
-  const [pwd, setPwd] = React.useState({ actual: '', nueva: '' });
-  const [pwdBusy, setPwdBusy] = React.useState(false);
+  const tenantId = usuario?.tenantId ?? '';
+  const [datos, setDatos] = React.useState<Datos>(TODO_CARGANDO);
+  const [actualizadoEn, setActualizadoEn] = React.useState<Date | null>(null);
+  const [intento, setIntento] = React.useState(0);
+  const [abriendo, setAbriendo] = React.useState<string | null>(null);
+
+  const {
+    esTutor,
+    puedeVerAcceso,
+    puedeAbrirPuertas,
+    puedeGestionarAlumnos,
+    puedeVerPrivacidad,
+    puedeResolverArco,
+    puedeCobrar,
+    puedeGestionarVisitas,
+    puedeDarClase,
+    puedeHacerOnboarding,
+    puedeVerAsistencia,
+  } = permisos;
+
+  /**
+   * El reenrolamiento y la salud de puertas comparten roles con el acceso
+   * (`ADMIN`, `DIRECTOR`, `OPERADOR`), pero son controladores distintos y
+   * conviene que se lea en el sitio donde se decide, no de memoria.
+   */
+  const puedeVerReenrolamiento = puedeVerAcceso;
+
+  /**
+   * Quien da clase y NO lleva la cobranza: el docente. Dirección y
+   * administración también dan clase según la matriz, pero su portada es la
+   * del plantel entero, no la de sus grupos.
+   */
+  const esDocentePuro = puedeDarClase && !puedeCobrar;
+
+  /**
+   * ¿Este rol puede consultar alguna fuente de alerta?
+   *
+   * Se calcula de los permisos y no del resultado de las peticiones, para que
+   * la sección no parpadee: un docente veía «Requiere atención · Buscando
+   * pendientes…» medio segundo y luego el hueco desaparecía.
+   */
+  const hayFuentesDeAlerta =
+    puedeVerAcceso || puedeVerReenrolamiento || puedeVerPrivacidad || puedeGestionarAlumnos;
 
   React.useEffect(() => {
-    const hoy = new Date().toISOString().slice(0, 10);
-    api
-      .conexion()
-      .then((c) => {
-        setConexion(c);
-        setVerHct(true);
-      })
-      .catch((e) => {
-        if (esProhibido(e)) {
-          setVerHct(false);
-          setConexion(null);
-          return;
-        }
-        setConexion(null);
-        setConexionError((e as Error).message);
-      });
-
     if (!tenantId) return;
+    let vivo = true;
+    setDatos(TODO_CARGANDO);
 
-    oNulo(api.escuela.resumen(tenantId)).then(setResumen).catch(() => setResumen(null));
-
-    oNulo(api.escuela.alumnos(tenantId))
-      .then((lista) => setNAlumnos(lista ? lista.length : null))
-      .catch(() => setNAlumnos(null));
-
-    oNulo(api.escuela.asistencia(tenantId, hoy))
-      .then((lista) => setNAsistencia(lista ? lista.length : null))
-      .catch(() => setNAsistencia(null));
-
-    oNulo(api.escuela.cobranza(tenantId))
-      .then((r) => {
-        if (!r) {
-          setNCargos(null);
-          return;
-        }
-        setNCargos(Number(r.porEstado?.PENDIENTE ?? 0));
-      })
-      .catch(() => setNCargos(null));
-
-    if (!esTutor) {
-      api.sitios().then(setSitios).catch(() => setSitios([]));
-    }
-  }, [tenantId, esTutor]);
-
-  async function abrir(puertaId: string, nombre: string) {
-    try {
-      await api.abrirPuerta([puertaId]);
-      setAviso({ txt: `Se envió la apertura de ${nombre}`, tipo: 'success' });
-    } catch (e) {
-      setAviso({ txt: (e as Error).message, tipo: 'error' });
-    }
-  }
-
-  async function setSentido(puertaId: string, sentido: 'ENTRADA' | 'SALIDA') {
-    try {
-      const actualizada = await api.setSentidoPuerta(puertaId, sentido);
-      setSitios((prev) =>
-        prev.map((s) => ({
-          ...s,
-          puertas: s.puertas.map((p) =>
-            p.id === puertaId ? { ...p, sentido: actualizada.sentido ?? sentido } : p,
-          ),
-        })),
+    /**
+     * Pide solo si el rol puede. No basta con envolver la llamada en un
+     * `catch` que se traga el 403: el 403 igual queda en la consola del
+     * navegador, en la bitácora del servidor y en la pestaña de red que el
+     * cliente abre justo en la demo.
+     */
+    function pedir<T>(permitido: boolean, f: () => Promise<T>): Promise<Traido<T>> {
+      if (!permitido) return Promise.resolve<Traido<T>>({ estado: 'vedado' });
+      return f().then(
+        (d): Traido<T> => ({ estado: 'listo', dato: d }),
+        (error: unknown): Traido<T> => ({ estado: 'falló', error }),
       );
-      setAviso({
-        txt: `Puerta marcada como ${sentido === 'ENTRADA' ? 'entrada' : 'salida'}`,
-        tipo: 'success',
-      });
-    } catch (e) {
-      setAviso({ txt: (e as Error).message, tipo: 'error' });
     }
-  }
 
-  async function cambiarPassword(e: React.FormEvent) {
-    e.preventDefault();
-    setPwdBusy(true);
-    try {
-      await api.cambiarPassword(pwd.actual, pwd.nueva);
-      setPwd({ actual: '', nueva: '' });
-      setAviso({ txt: 'Contraseña actualizada', tipo: 'success' });
-    } catch (err) {
-      setAviso({ txt: (err as Error).message, tipo: 'error' });
-    } finally {
-      setPwdBusy(false);
-    }
-  }
+    Promise.all([
+      // El resumen lo pueden pedir los siete roles (ResumenController). Al
+      // tutor le llega contado sobre su familia, no sobre el plantel.
+      pedir(true, () => panelPortada.resumen(tenantId)),
+      // /health/escuela solo exige tener tenant, pero los recuentos son de
+      // trabajo interno: no se le enseñan a un tutor ni a recepción.
+      pedir(puedeGestionarAlumnos, () => panelPortada.salud()),
+      pedir(puedeVerAcceso, () => api.saludPuertas()),
+      pedir(puedeVerReenrolamiento, () => panelPortada.reenrolamiento(tenantId)),
+      pedir(puedeVerPrivacidad, () => panelPortada.arco(tenantId)),
+      pedir(puedeGestionarVisitas, () => panelPortada.visitas(tenantId)),
+      // Solo el docente ve sus cursos en la portada. Dirección también puede
+      // pedirlos, pero traerse los treinta y nueve del plantel para no
+      // enseñarlos es medio segundo regalado en la pantalla que más se abre.
+      pedir(esDocentePuro, () => panelPortada.cursos(tenantId)),
+      pedir(puedeAbrirPuertas, () => api.sitios()),
+      pedir(puedeVerAcceso, () => api.conexion()),
+    ]).then(
+      ([resumen, salud, puertas, reenrolamiento, arco, visitas, cursos, sitios, conexion]) => {
+        if (!vivo) return;
+        setDatos({
+          resumen,
+          salud,
+          puertas,
+          reenrolamiento,
+          arco,
+          visitas,
+          cursos,
+          sitios,
+          conexion,
+        });
+        setActualizadoEn(new Date());
+      },
+    );
 
-  const alumnos = nAlumnos ?? resumen?.alumnos ?? null;
-  const asistenciaHoy = nAsistencia ?? resumen?.marcajesHoy ?? null;
-  const cargosPendientes = nCargos ?? resumen?.cargosPendientes ?? null;
+    return () => {
+      vivo = false;
+    };
+  }, [
+    tenantId,
+    intento,
+    puedeVerAcceso,
+    puedeAbrirPuertas,
+    puedeGestionarAlumnos,
+    puedeVerPrivacidad,
+    puedeGestionarVisitas,
+    esDocentePuro,
+    puedeVerReenrolamiento,
+  ]);
 
-  return (
-    <Stack spacing={3}>
-      <Typography variant="h4">Panel</Typography>
-      {esTutor && (
-        <Typography variant="body1">
-          Hola{usuario?.nombre ? `, ${usuario.nombre}` : ''}. Los números de abajo son de tu
-          familia.
-        </Typography>
-      )}
+  const cargando = datos.resumen.estado === 'cargando';
 
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 2,
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' },
-        }}
-      >
-        {verHct && (
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Conexión HCT
+  /* ── Datos derivados ────────────────────────────────────────────────── */
+
+  const resumen = dato(datos.resumen);
+  const salud = dato(datos.salud);
+
+  /** Los cursos que imparte QUIEN mira, no los 39 del plantel. */
+  const misCursos = React.useMemo(() => {
+    const todos = dato(datos.cursos);
+    if (!todos || !usuario) return null;
+    // `GET /cursos` devuelve el plantel entero salvo al TUTOR: el recorte por
+    // docente hay que hacerlo aquí o la etiqueta «mis cursos» miente.
+    return todos.filter((c) => c.docenteUsuarioId === usuario.id);
+  }, [datos.cursos, usuario]);
+
+  const misGrupos = React.useMemo(
+    () => (misCursos ? new Set(misCursos.map((c) => c.grupoId)).size : null),
+    [misCursos],
+  );
+
+  const tareasPorVencer = React.useMemo(() => {
+    if (!misCursos) return null;
+    const ahora = Date.now();
+    return misCursos.reduce(
+      (n, c) => n + c.tareas.filter((t) => !t.venceEn || Date.parse(t.venceEn) >= ahora).length,
+      0,
+    );
+  }, [misCursos]);
+
+  const visitasHoy = React.useMemo(() => {
+    const lista = dato(datos.visitas);
+    if (!lista) return null;
+    return lista.filter((v) => esHoy(v.desde) && v.estado !== 'CANCELADA');
+  }, [datos.visitas]);
+
+  const visitasAhora = React.useMemo(() => {
+    if (!visitasHoy) return null;
+    const ahora = Date.now();
+    return visitasHoy.filter(
+      (v) => Date.parse(v.desde) <= ahora && ahora <= Date.parse(v.hasta),
+    ).length;
+  }, [visitasHoy]);
+
+  /* ── Bandeja de pendientes ──────────────────────────────────────────── */
+
+  const alertas = React.useMemo<Alerta[]>(() => {
+    const lista: Alerta[] = [];
+
+    // 1. Lectores mudos. NUNCA se dice «averiado»: se dice lo que el dominio
+    //    sabe, que es cuánto lleva callado y si el plantel sí registra pasos.
+    const puertas = dato(datos.puertas);
+    if (puertas) {
+      const dudosas = puertas.filter((p) => p.estado === 'SILENCIOSA' || p.estado === 'SIN_DATOS');
+      if (dudosas.length > 0) {
+        lista.push({
+          clave: 'lectores',
+          severidad: 'warning',
+          icono: <SensorsOffIcon />,
+          titulo:
+            dudosas.length === 1
+              ? 'Un lector lleva rato sin registrar pasos'
+              : `${dudosas.length} lectores llevan rato sin registrar pasos`,
+          cuerpo: (
+            <Stack spacing={1} sx={{ mt: 0.5 }}>
+              <Typography variant="body2">
+                Puede ser una avería y puede ser normal — un torniquete de salida no marca
+                nada hasta la hora de salida. Esto es lo que se sabe de cada uno:
               </Typography>
-              {conexionError && (
-                <Alert severity="error" sx={{ mt: 1 }}>
-                  {conexionError}
-                </Alert>
-              )}
-              {!conexionError && conexion === undefined && (
-                <Typography variant="body2">Probando…</Typography>
-              )}
-              {conexion && !conexion.configurado && (
-                <Typography variant="body2">
-                  El servidor no tiene sesión con Hik-Connect for Teams.
-                </Typography>
-              )}
-              {conexion?.configurado && (
-                <Stack spacing={1} sx={{ mt: 1 }}>
-                  <Chip size="small" color="success" label="Conectado" />
-                  {conexion.areaDomain && (
-                    <Chip size="small" label={conexion.areaDomain} />
-                  )}
-                </Stack>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {alumnos !== null && (
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Alumnos
-              </Typography>
-              <Typography variant="h4">{alumnos}</Typography>
-            </CardContent>
-          </Card>
-        )}
-
-        {asistenciaHoy !== null && (
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Asistencia hoy
-              </Typography>
-              <Typography variant="h4">{asistenciaHoy}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                Marcajes del día
-              </Typography>
-            </CardContent>
-          </Card>
-        )}
-
-        {cargosPendientes !== null && (
-          <Card variant="outlined">
-            <CardContent>
-              <Typography variant="overline" color="text.secondary">
-                Cargos pendientes
-              </Typography>
-              <Typography variant="h4">{cargosPendientes}</Typography>
-            </CardContent>
-          </Card>
-        )}
-      </Box>
-
-      {esTutor && (
-        <Button variant="contained" component={Link} href="/familia" sx={{ alignSelf: 'flex-start' }}>
-          Ir a mi familia
-        </Button>
-      )}
-
-      {puedeAbrir && sitios.length === 0 && (
-        <Card variant="outlined">
-          <CardContent>
-            <Typography variant="body2" color="text.secondary">
-              Todavía no hay sitios sincronizados. Usa Onboarding o Acceso para espejar el
-              inventario.
-            </Typography>
-          </CardContent>
-        </Card>
-      )}
-
-      {puedeAbrir &&
-        sitios.map((s) => (
-          <Card key={s.id} variant="outlined">
-            <CardContent>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
-                <Typography variant="h6">{s.nombre}</Typography>
-                <Chip size="small" label={`${s.puertas.length} puertas`} />
-              </Stack>
-              <Stack spacing={1.5}>
-                {s.puertas.map((p) => (
-                  <Stack
-                    key={p.id}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    alignItems={{ sm: 'center' }}
-                    sx={{ flexWrap: 'wrap' }}
-                  >
-                    <Button variant="outlined" onClick={() => abrir(p.id, p.nombre)}>
-                      Abrir {p.nombre}
-                    </Button>
-                    <TextField
-                      select
-                      size="small"
-                      label="Sentido"
-                      sx={{ minWidth: 140 }}
-                      value={p.sentido === 'ENTRADA' || p.sentido === 'SALIDA' ? p.sentido : ''}
-                      onChange={(e) => {
-                        const v = e.target.value as 'ENTRADA' | 'SALIDA';
-                        if (v === 'ENTRADA' || v === 'SALIDA') void setSentido(p.id, v);
-                      }}
+              <Stack component="ul" spacing={0.75} sx={{ m: 0, pl: 2.5 }}>
+                {dudosas.map((p) => (
+                  <Box component="li" key={p.puertaId}>
+                    <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>
+                      {p.nombre}
+                    </Typography>
+                    {p.minutosSinEventos !== null && (
+                      <Typography variant="body2" component="span">
+                        {' '}
+                        · {formatearSilencio(p.minutosSinEventos)} sin pasos
+                      </Typography>
+                    )}
+                    <Typography
+                      variant="body2"
+                      sx={{ color: 'var(--ae-texto-suave)' }}
                     >
-                      <MenuItem value="" disabled>
-                        Desconocido
-                      </MenuItem>
-                      <MenuItem value="ENTRADA">Entrada</MenuItem>
-                      <MenuItem value="SALIDA">Salida</MenuItem>
-                    </TextField>
-                  </Stack>
+                      {p.motivo}
+                    </Typography>
+                  </Box>
                 ))}
               </Stack>
-            </CardContent>
-          </Card>
-        ))}
+            </Stack>
+          ),
+          destino: { href: '/acceso', etiqueta: 'Revisar el acceso' },
+        });
+      }
+    }
 
-      <Card variant="outlined" component="form" onSubmit={cambiarPassword}>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            Cambiar mi contraseña
+    // 2. Rostros que caducaron con el ciclo (ADR-0006). Lista de trabajo, no
+    //    incidencia: el alumno sigue entrando con credencial alterna.
+    const reenrol = dato(datos.reenrolamiento);
+    if (reenrol && reenrol.total > 0) {
+      const conAlterna = reenrol.alumnos.filter((a) => a.credencialAlterna).length;
+      lista.push({
+        clave: 'reenrolamiento',
+        severidad: 'warning',
+        icono: <FaceRetouchingIcon />,
+        titulo: `${numero.format(reenrol.total)} alumnos con el rostro por volver a enrolar`,
+        cuerpo: (
+          <Typography variant="body2">
+            Su enrolamiento es de un ciclo anterior y caducó al empezar
+            {reenrol.ciclo ? ` ${reenrol.ciclo.nombre}` : ' el ciclo nuevo'}. Mientras tanto
+            entran con credencial alterna
+            {conAlterna > 0
+              ? ` — ${numero.format(conAlterna)} ya la tienen asignada.`
+              : ', que hay que darles de alta.'}
           </Typography>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-            <TextField
-              size="small"
-              type="password"
-              label="Actual"
-              value={pwd.actual}
-              onChange={(e) => setPwd((p) => ({ ...p, actual: e.target.value }))}
-              required
-            />
-            <TextField
-              size="small"
-              type="password"
-              label="Nueva (≥10)"
-              value={pwd.nueva}
-              onChange={(e) => setPwd((p) => ({ ...p, nueva: e.target.value }))}
-              required
-              inputProps={{ minLength: 10 }}
-            />
-            <Button type="submit" variant="outlined" disabled={pwdBusy || pwd.nueva.length < 10}>
-              Guardar
-            </Button>
-          </Stack>
-        </CardContent>
-      </Card>
+        ),
+        destino: { href: '/alumnos', etiqueta: 'Ver la lista' },
+      });
+    }
 
-      <Snackbar
-        open={Boolean(aviso)}
-        autoHideDuration={4000}
-        onClose={() => setAviso(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity={aviso?.tipo ?? 'success'}>{aviso?.txt}</Alert>
-      </Snackbar>
-    </Stack>
+    // 3. Plazos ARCO. Días HÁBILES, y solo de expedientes vivos: `relojArco()`
+    //    no mira `ejecutadaEn`, así que una solicitud ya cerrada seguiría
+    //    llegando «en riesgo» para siempre (ver `arcoAbierta` en lib/api).
+    const arco = dato(datos.arco);
+    if (arco) {
+      const enRiesgo = arco.filter((s) => arcoAbierta(s.estado) && s.reloj.enRiesgo);
+      if (enRiesgo.length > 0) {
+        const proxima = enRiesgo
+          .map((s) => s.reloj.venceRespuesta)
+          .sort()
+          .at(0);
+        lista.push({
+          clave: 'arco',
+          severidad: 'error',
+          icono: <GavelIcon />,
+          titulo:
+            enRiesgo.length === 1
+              ? 'Una solicitud de privacidad con el plazo encima'
+              : `${enRiesgo.length} solicitudes de privacidad con el plazo encima`,
+          cuerpo: (
+            <Typography variant="body2">
+              La ley cuenta días hábiles y quedan cinco o menos
+              {proxima ? `; la más próxima vence el ${fechaCorta(proxima)}` : ''}.{' '}
+              {puedeResolverArco
+                ? 'Responder no es lo mismo que conceder: contestar a tiempo ya cumple el plazo.'
+                : 'Dirección es quien la resuelve.'}
+            </Typography>
+          ),
+          destino: { href: '/privacidad', etiqueta: 'Abrir privacidad' },
+        });
+      }
+    }
+
+    // 4. Hik-Connect sin credenciales. NO es una caída: es configuración
+    //    nuestra que falta, y confundirlo cuesta una llamada al proveedor.
+    const conexion = dato(datos.conexion);
+    const falloConexion =
+      datos.conexion.estado === 'falló' ? normalizarError(datos.conexion.error) : null;
+    const sinConfigurar =
+      (conexion !== null && !conexion.configurado) || falloConexion?.causa === 'sin-configurar';
+
+    if (sinConfigurar) {
+      lista.push({
+        clave: 'hct',
+        severidad: 'info',
+        icono: <CloudOffIcon />,
+        titulo: 'Hik-Connect for Teams todavía no está conectado',
+        cuerpo: (
+          <Typography variant="body2">
+            El servidor no tiene credenciales del fabricante, así que no se sincronizan
+            dispositivos ni llegan eventos nuevos. No está caído: le falta configuración, y la
+            pone un administrador. Todo lo que ya está en la base se sigue viendo.
+          </Typography>
+        ),
+        destino: puedeHacerOnboarding
+          ? { href: '/onboarding', etiqueta: 'Ir a onboarding' }
+          : undefined,
+      });
+    } else if (falloConexion && falloConexion.causa !== 'permiso') {
+      lista.push({
+        clave: 'hct-error',
+        severidad: 'warning',
+        icono: <CloudOffIcon />,
+        titulo: falloConexion.titulo,
+        cuerpo: <Typography variant="body2">{falloConexion.mensaje}</Typography>,
+      });
+    }
+
+    // 5. Advertencias del despliegue (JWT en el valor de ejemplo, etc.). Solo
+    //    para quien puede arreglarlas; a nadie más le sirve la angustia.
+    if (salud && salud.advertencias.length > 0 && puedeHacerOnboarding) {
+      lista.push({
+        clave: 'despliegue',
+        severidad: 'warning',
+        icono: <SettingsWarnIcon />,
+        titulo: 'Hay que revisar la configuración del servidor',
+        cuerpo: (
+          <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
+            {salud.advertencias.map((a) => (
+              <Typography component="li" variant="body2" key={a}>
+                {a}
+              </Typography>
+            ))}
+          </Stack>
+        ),
+      });
+    }
+
+    return lista;
+  }, [datos, salud, puedeResolverArco, puedeHacerOnboarding]);
+
+  /**
+   * Qué se llegó a revisar de verdad, en palabras.
+   *
+   * Sin esto, el «nada pendiente» mentía: a un docente, que no puede pedir ni
+   * la salud de puertas ni el reenrolamiento ni los expedientes ARCO, le
+   * aparecía «los lectores reportan y no hay plazos encima» sin que nadie
+   * hubiera mirado ni una cosa ni la otra. Una tranquilidad que no se ha
+   * comprobado es peor que no decir nada.
+   */
+  const revisado = React.useMemo<string[]>(() => {
+    const l: string[] = [];
+    if (datos.puertas.estado === 'listo') l.push('los lectores reportan');
+    if (datos.reenrolamiento.estado === 'listo') l.push('no falta ningún rostro por enrolar');
+    if (datos.arco.estado === 'listo') l.push('no hay plazos legales encima');
+    return l;
+  }, [datos.puertas.estado, datos.reenrolamiento.estado, datos.arco.estado]);
+
+  /** Solo los fallos de verdad. Un `vedado` no es un error. */
+  const fallos = React.useMemo(
+    () =>
+      Object.entries(datos)
+        .filter(([, t]) => (t as Traido<unknown>).estado === 'falló')
+        .map(([clave, t]) => ({ clave, error: (t as { error: unknown }).error })),
+    [datos],
   );
+
+  /* ── Indicadores según quién mira ───────────────────────────────────── */
+
+  const tarjetas = React.useMemo<PropsKpi[]>(() => {
+    const marcajes = resumen?.marcajesHoy ?? null;
+    const alumnos = resumen?.alumnos ?? null;
+
+    if (esTutor) {
+      return [
+        {
+          etiqueta: 'Mis hijos',
+          valor: alumnos !== null ? numero.format(alumnos) : '—',
+          ayuda: plural(
+            resumen?.alumnos ?? null,
+            'inscrito en el colegio',
+            'inscritos en el colegio',
+          ),
+          icono: <PeopleIcon />,
+        },
+        {
+          etiqueta: 'Sus pasos de hoy',
+          valor: marcajes !== null ? numero.format(marcajes) : '—',
+          ayuda: 'entradas y salidas registradas hoy',
+          tono: 'permitido',
+          icono: <DoorIcon />,
+          detalle:
+            'Cada paso por un torniquete cuenta uno. Un día normal son dos por hijo: entrada y salida.',
+        },
+        {
+          etiqueta: 'Por pagar',
+          valor:
+            resumen?.cargosPendientes !== undefined ? numero.format(resumen.cargosPendientes) : '—',
+          ayuda: plural(
+            resumen?.cargosPendientes ?? null,
+            'cargo pendiente de tu familia',
+            'cargos pendientes de tu familia',
+          ),
+          tono: resumen && resumen.cargosPendientes > 0 ? 'aviso' : 'neutro',
+          icono: <PaymentsIcon />,
+        },
+      ];
+    }
+
+    const comunes: PropsKpi[] = [
+      {
+        etiqueta: 'Pasos de hoy',
+        valor: marcajes !== null ? numero.format(marcajes) : '—',
+        ayuda:
+          alumnos !== null
+            ? `entradas y salidas de ${numero.format(alumnos)} alumnos`
+            : 'entradas y salidas registradas hoy',
+        tono: 'permitido',
+        icono: <DoorIcon />,
+        detalle:
+          'Un marcaje es un paso por un torniquete, no un alumno: un día completo son dos por alumno. El día se corta en la zona horaria del colegio, no en UTC.',
+      },
+    ];
+
+    // DOCENTE: lo suyo son sus grupos, no el tablero de dirección.
+    if (puedeDarClase && !puedeCobrar) {
+      const totalCursos = dato(datos.cursos)?.length ?? null;
+      return [
+        ...comunes,
+        {
+          etiqueta: 'Mis grupos',
+          valor: misGrupos !== null ? numero.format(misGrupos) : '—',
+          ayuda: plural(misGrupos, 'grupo en el que das clase', 'grupos en los que das clase'),
+          icono: <GroupsIcon />,
+        },
+        {
+          etiqueta: 'Mis cursos',
+          valor: misCursos !== null ? numero.format(misCursos.length) : '—',
+          ayuda:
+            totalCursos !== null ? `de ${numero.format(totalCursos)} en el plantel` : 'a tu cargo',
+          icono: <SchoolIcon />,
+        },
+        {
+          etiqueta: 'Tareas abiertas',
+          valor: tareasPorVencer !== null ? numero.format(tareasPorVencer) : '—',
+          ayuda: 'aún sin vencer, en tus cursos',
+          tono: tareasPorVencer ? 'aviso' : 'neutro',
+          icono: <AssignmentIcon />,
+        },
+      ];
+    }
+
+    // RECEPCIÓN: la ventanilla. Ni cobranza ni consentimientos; visitas.
+    if (puedeGestionarVisitas && !puedeCobrar) {
+      return [
+        {
+          etiqueta: 'Visitas de hoy',
+          valor: visitasHoy !== null ? numero.format(visitasHoy.length) : '—',
+          ayuda: plural(
+            visitasHoy?.length ?? null,
+            'pase programado para hoy',
+            'pases programados para hoy',
+          ),
+          icono: <BadgeIcon />,
+        },
+        {
+          etiqueta: 'Dentro ahora',
+          valor: visitasAhora !== null ? numero.format(visitasAhora) : '—',
+          ayuda: 'con el pase vigente en este momento',
+          tono: visitasAhora ? 'permitido' : 'neutro',
+          icono: <BadgeIcon />,
+        },
+        ...comunes,
+        {
+          etiqueta: 'Alumnos',
+          valor: alumnos !== null ? numero.format(alumnos) : '—',
+          ayuda: 'inscritos en el plantel',
+          icono: <PeopleIcon />,
+        },
+      ];
+    }
+
+    // DIRECCIÓN / ADMINISTRACIÓN / OPERACIÓN: el conjunto.
+    const tablero: PropsKpi[] = [
+      ...comunes,
+      {
+        etiqueta: 'Alumnos',
+        valor: alumnos !== null ? numero.format(alumnos) : '—',
+        ayuda:
+          resumen !== null
+            ? `y ${numero.format(resumen.tutores)} tutores dados de alta`
+            : 'inscritos en el plantel',
+        icono: <PeopleIcon />,
+      },
+    ];
+
+    if (puedeCobrar) {
+      tablero.push({
+        etiqueta: 'Cargos pendientes',
+        valor:
+          resumen?.cargosPendientes !== undefined ? numero.format(resumen.cargosPendientes) : '—',
+        ayuda:
+          alumnos !== null ? `sobre ${numero.format(alumnos)} alumnos` : 'sin pagar todavía',
+        tono: resumen && resumen.cargosPendientes > 0 ? 'aviso' : 'exito',
+        icono: <PaymentsIcon />,
+      });
+    }
+
+    if (puedeGestionarAlumnos) {
+      const sinRostro = salud?.alumnosSinConsentimientoFacial ?? null;
+      tablero.push({
+        etiqueta: 'Sin rostro autorizado',
+        valor: sinRostro !== null ? numero.format(sinRostro) : '—',
+        ayuda:
+          alumnos !== null
+            ? `de ${numero.format(alumnos)} alumnos; pasan con credencial`
+            : 'sin consentimiento del tutor',
+        tono: sinRostro ? 'aviso' : 'exito',
+        icono: <FaceRetouchingIcon />,
+        detalle:
+          'No se puede tratar el rostro de un menor sin consentimiento escrito de su tutor (LFPDPPP). Estos alumnos no están bloqueados: entran con credencial alterna.',
+      });
+    } else if (puedeVerAcceso) {
+      // OPERACIÓN no gestiona consentimientos, pero sí le toca el hardware.
+      const puertas = dato(datos.puertas);
+      const activas = puertas?.filter((p) => p.estado === 'ACTIVA').length ?? null;
+      tablero.push({
+        etiqueta: 'Lectores reportando',
+        valor:
+          activas !== null && puertas ? `${activas}/${puertas.length}` : '—',
+        ayuda: 'puertas que registraron pasos hace poco',
+        tono: puertas && activas === puertas.length ? 'exito' : 'aviso',
+        icono: <FactCheckIcon />,
+      });
+    }
+
+    return tablero;
+  }, [
+    esTutor,
+    resumen,
+    salud,
+    misCursos,
+    misGrupos,
+    tareasPorVencer,
+    visitasHoy,
+    visitasAhora,
+    datos.cursos,
+    datos.puertas,
+    puedeCobrar,
+    puedeDarClase,
+    puedeGestionarAlumnos,
+    puedeGestionarVisitas,
+    puedeVerAcceso,
+  ]);
+
+  /* ── Atajos: a dónde va cada rol después de mirar la portada ────────── */
+
+  const atajos = React.useMemo<Array<{ href: string; etiqueta: string; icono: React.ReactNode }>>(
+    () => {
+      if (esTutor) {
+        return [{ href: '/familia', etiqueta: 'Ir a mi familia', icono: <HomeIcon /> }];
+      }
+      const l: Array<{ href: string; etiqueta: string; icono: React.ReactNode }> = [];
+      if (permisos.puedeOperarCaseta) {
+        l.push({ href: '/caseta', etiqueta: 'Abrir la caseta', icono: <DoorIcon /> });
+      }
+      if (puedeVerAsistencia) {
+        l.push({ href: '/asistencia', etiqueta: 'Asistencia de hoy', icono: <FactCheckIcon /> });
+      }
+      if (puedeGestionarVisitas) {
+        l.push({ href: '/visitas', etiqueta: 'Registrar una visita', icono: <BadgeIcon /> });
+      }
+      if (puedeDarClase) {
+        l.push({ href: '/aula', etiqueta: 'Mi aula', icono: <SchoolIcon /> });
+      }
+      if (puedeCobrar) {
+        l.push({ href: '/cobranza', etiqueta: 'Revisar cobranza', icono: <PaymentsIcon /> });
+      }
+      // Cuatro es el tope: una fila de atajos más larga deja de ser un atajo
+      // y se convierte en un segundo menú peor que el de la izquierda.
+      return l.slice(0, 4);
+    },
+    [
+      esTutor,
+      permisos.puedeOperarCaseta,
+      puedeVerAsistencia,
+      puedeGestionarVisitas,
+      puedeDarClase,
+      puedeCobrar,
+    ],
+  );
+
+  /* ── Puertas: acción secundaria, y con confirmación ─────────────────── */
+
+  const sitios = dato(datos.sitios);
+
+  async function abrir(puertaId: string, nombre: string, sitio: string) {
+    const r = await confirmar({
+      titulo: `¿Abrir ${nombre}?`,
+      descripcion: (
+        <>
+          Se manda la orden de apertura a <strong>{nombre}</strong>, en {sitio}. La puerta se
+          abre físicamente y cualquiera que esté delante puede pasar.
+        </>
+      ),
+      advertencia: 'Queda registrado en la bitácora con tu usuario y la hora.',
+      textoConfirmar: 'Abrir la puerta',
+    });
+    if (!r.confirmado) return;
+
+    setAbriendo(puertaId);
+    try {
+      await api.abrirPuerta([puertaId]);
+      aviso.exito(`Se envió la apertura de ${nombre}.`);
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setAbriendo(null);
+    }
+  }
+
+  /* ── Pintura ────────────────────────────────────────────────────────── */
+
+  const saludo = usuario?.nombre?.trim().split(' ')[0];
+  const descripcion = esTutor
+    ? `${saludo ? `Hola, ${saludo}. ` : ''}Todo lo de abajo es de tu familia, no del colegio entero.`
+    : `${saludo ? `Hola, ${saludo}. ` : ''}Lo que hay que atender hoy, y cómo va el plantel.`;
+
+  return (
+    <Pagina
+      titulo="Panel"
+      descripcion={descripcion}
+      acciones={
+        <Stack direction="row" spacing={1} alignItems="center">
+          {actualizadoEn && (
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+              Datos de las {hora(actualizadoEn)}
+            </Typography>
+          )}
+          <Button
+            variant="outlined"
+            startIcon={<RefreshIcon />}
+            onClick={() => setIntento((n) => n + 1)}
+            disabled={cargando}
+          >
+            Actualizar
+          </Button>
+        </Stack>
+      }
+    >
+      {/* ══ 1. LO QUE HAY QUE ATENDER ═══════════════════════════════════
+          Si el rol no puede consultar NINGUNA de las fuentes de alerta —el
+          caso del docente y el de recepción— la sección entera desaparece.
+          Una cabecera «Requiere atención» permanentemente vacía enseña a no
+          mirarla, y el día que traiga algo tampoco se mirará. */}
+      {(hayFuentesDeAlerta || fallos.length > 0) && (
+        <Seccion
+          titulo="Requiere atención"
+          descripcion="Lo que no se ve solo: lectores callados, rostros caducados y plazos legales."
+        >
+          {cargando && <Cargando etiqueta="Buscando pendientes…" alto={80} />}
+
+          {!cargando && alertas.length === 0 && revisado.length > 0 && (
+            <Alert severity="success" icon={<CheckCircleIcon />}>
+              <AlertTitle>Nada pendiente ahora mismo</AlertTitle>
+              {/* Solo se afirma lo que se comprobó. */}
+              {frase(revisado)}
+            </Alert>
+          )}
+
+          {!cargando &&
+            alertas.map((a) => (
+              <Alert key={a.clave} severity={a.severidad} icon={a.icono}>
+                <AlertTitle>{a.titulo}</AlertTitle>
+                {a.cuerpo}
+                {/* El enlace va DEBAJO, no en la ranura `action` de MUI: esa
+                    ranura es una columna a la derecha y en 375 px parte
+                    «Revisar el acceso» en tres líneas al lado del título. */}
+                {a.destino && (
+                  <Button
+                    size="small"
+                    component={Link}
+                    href={a.destino.href}
+                    endIcon={<ArrowIcon />}
+                    sx={{ mt: 1, ml: -1 }}
+                  >
+                    {a.destino.etiqueta}
+                  </Button>
+                )}
+              </Alert>
+            ))}
+
+          {/* Un fallo de red en una tarjeta no debe tumbar la portada, pero
+              tampoco puede desaparecer: quien mira tiene que saber que ese
+              número está viejo. */}
+          {fallos.map((f) => (
+            <EstadoError
+              key={f.clave}
+              error={f.error}
+              onReintentar={() => setIntento((n) => n + 1)}
+            />
+          ))}
+        </Seccion>
+      )}
+
+      {/* ══ 2. CÓMO VA EL DÍA ═══════════════════════════════════════════ */}
+      <Seccion
+        titulo={esTutor ? 'Tu familia hoy' : 'El plantel hoy'}
+        descripcion={
+          esTutor
+            ? 'Contado solo sobre tus hijos.'
+            : 'El día se corta en la zona horaria del colegio, no en la del servidor.'
+        }
+      >
+        <FilaKpis>
+          {cargando ? (
+            <KpisEsqueleto n={4} />
+          ) : (
+            tarjetas.map((t) => <Kpi key={t.etiqueta} {...t} />)
+          )}
+        </FilaKpis>
+      </Seccion>
+
+      {/* ══ 3. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
+      {atajos.length > 0 && (
+        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+          {atajos.map((a, i) => (
+            <Button
+              key={a.href}
+              component={Link}
+              href={a.href}
+              variant={i === 0 ? 'contained' : 'outlined'}
+              startIcon={a.icono}
+            >
+              {a.etiqueta}
+            </Button>
+          ))}
+        </Stack>
+      )}
+
+      {/* ══ 4. PUERTAS: SECUNDARIO, A PROPÓSITO ═════════════════════════ */}
+      {puedeAbrirPuertas && (
+        <Seccion
+          titulo="Abrir una puerta a distancia"
+          descripcion="Para cuando alguien se queda fuera. El sentido de cada puerta y el inventario se configuran en Acceso."
+          acciones={
+            <Button component={Link} href="/acceso" size="small">
+              Ir a Acceso
+            </Button>
+          }
+        >
+          {datos.sitios.estado === 'cargando' && <Cargando etiqueta="Buscando puertas…" alto={60} />}
+
+          {sitios !== null && sitios.length === 0 && (
+            <EstadoVacio
+              titulo="Todavía no hay puertas en el inventario"
+              descripcion="El inventario de sitios y puertas se copia desde Hik-Connect. Hasta que se espeje no hay nada que abrir desde aquí."
+              icono={<DoorIcon />}
+              accion={
+                puedeHacerOnboarding ? (
+                  <Button variant="contained" component={Link} href="/onboarding">
+                    Espejar el inventario
+                  </Button>
+                ) : (
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Lo hace dirección desde Onboarding.
+                  </Typography>
+                )
+              }
+            />
+          )}
+
+          {sitios !== null && sitios.length > 0 && (
+            <Card>
+              <CardContent>
+                <Stack spacing={2} divider={<Divider flexItem />}>
+                  {sitios.map((s) => (
+                    <Box key={s.id}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        sx={{ mb: 1.5, flexWrap: 'wrap', gap: 1 }}
+                      >
+                        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
+                          {s.nombre}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          label={
+                            s.puertas.length === 1 ? '1 puerta' : `${s.puertas.length} puertas`
+                          }
+                        />
+                      </Stack>
+                      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                        {s.puertas.map((p) => (
+                          <Button
+                            key={p.id}
+                            variant="outlined"
+                            startIcon={<DoorIcon />}
+                            disabled={abriendo === p.id}
+                            onClick={() => void abrir(p.id, p.nombre, s.nombre)}
+                          >
+                            {abriendo === p.id ? 'Abriendo…' : p.nombre}
+                          </Button>
+                        ))}
+                      </Stack>
+                    </Box>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Seccion>
+      )}
+
+      {/* ══ 5. PIE ══════════════════════════════════════════════════════
+          El cambio de contraseña VIVÍA aquí, incrustado en la portada. Se
+          mudó a `/cuenta`. Lo suyo sería colgarlo del menú del avatar, pero
+          ese menú es de `components/navegacion.tsx` y no es de esta oleada:
+          mientras tanto, este enlace. */}
+      <Box>
+        <Button
+          component={Link}
+          href="/cuenta"
+          size="small"
+          startIcon={<LockResetIcon />}
+          sx={{ color: 'var(--ae-texto-suave)' }}
+        >
+          Cambiar mi contraseña
+        </Button>
+      </Box>
+    </Pagina>
+  );
+}
+
+/** «4622 minutos» no se lee. «3 días» sí. */
+function formatearSilencio(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 48) return horas === 1 ? '1 hora' : `${horas} horas`;
+  const dias = Math.floor(horas / 24);
+  return `${dias} días`;
 }
