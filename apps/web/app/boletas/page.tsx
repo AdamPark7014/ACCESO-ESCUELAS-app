@@ -3,266 +3,1203 @@
 import * as React from 'react';
 import {
   Alert,
+  AlertTitle,
+  Box,
   Button,
   Card,
   CardContent,
+  Chip,
+  LinearProgress,
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import { api } from '../../lib/api';
-import { useUsuario } from '../../components/sesion-guard';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import GradingIcon from '@mui/icons-material/Grading';
+import PrintIcon from '@mui/icons-material/Print';
+import PublishIcon from '@mui/icons-material/Publish';
+import SearchIcon from '@mui/icons-material/Search';
+import type {
+  AlumnoListado,
+  BoletaConSnapshot,
+  CalificacionConCurso,
+  CicloEscolar,
+  CursoConTareas,
+  HijoPortalFamilia,
+  MarcaColegio,
+} from '@escuela/dominio';
 
-type EntradaSnapshot = {
-  cursoId: string;
-  cursoNombre: string;
-  valor: number;
-  comentario?: string;
-};
+import {
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  Iniciales,
+  Kpi,
+  KpisEsqueleto,
+  Pagina,
+  Seccion,
+  Tabla,
+  useAviso,
+  useConfirmar,
+  usePermisos,
+  type GridColDef,
+} from '../../components/ui';
+import { useUsuario } from '../../components/sesion-guard';
+import {
+  CALIFICACION_APROBATORIA,
+  CALIFICACION_MAXIMA,
+  CALIFICACION_MINIMA,
+  aulaEscolar,
+  boletasEscolares,
+  guardarCalificaciones,
+  misCursos,
+  portalFamilia,
+} from '../../lib/api';
+
+import {
+  comoCalificacion,
+  entradasDe,
+  esAprobatoria,
+  leerCalificacion,
+  periodoLegible,
+  periodosDe,
+  promedioDe,
+} from './_piezas/escala';
+import { EstilosDeImpresion, HojaDeBoleta, nivelLegible } from './_piezas/impresion';
+
+/**
+ * Boletas y captura de calificaciones.
+ *
+ * ── Los tres agujeros de la pantalla anterior ──
+ *
+ * 1. **Se capturaba una calificación por envío.** Un alumno, un curso, un
+ *    periodo, un botón «Guardar». Un grupo de treinta eran treinta envíos con
+ *    tres desplegables que había que volver a acertar cada vez. Ahora la
+ *    unidad de trabajo es la real: el grupo entero de un curso en una tabla
+ *    editable, y un solo «Guardar» que manda lo que cambió.
+ *
+ * 2. **Pedía el «ID ciclo escolar» a mano.** Un campo de texto libre donde
+ *    había que teclear `cmtndnbgh000436gb84g3a3wl` para publicar. Si te
+ *    equivocabas en un carácter, 404. Ahora es un desplegable de los ciclos
+ *    del plantel.
+ *
+ * 3. **No se podía imprimir.** Ver `_piezas/impresion.tsx`: una boleta que no
+ *    sale en papel no es una boleta.
+ *
+ * ── Y un cuarto que no se veía ──
+ *
+ * La escala. El formulario pedía la calificación con `min: 0, max: 10` y
+ * proponía `8`; las mil quinientas calificaciones del colegio van de 55 a 100.
+ * El rango vive ahora en `lib/api.ts` y se valida antes de mandar nada.
+ */
 
 const AVISO_SEP = 'No afirma certificación ni formato oficial SEP.';
 
-export default function BoletasPage() {
+/** Una fila de la tabla de captura, ya resuelta contra lo que hay guardado. */
+interface FilaCaptura {
+  id: string;
+  nombre: string;
+  /** Lo que hay en el servidor ahora mismo, como texto. `''` si no hay nada. */
+  base: { valor: string; comentario: string };
+  actual: { valor: string; comentario: string };
+  cambiada: boolean;
+  /** Motivo por el que esta fila no se puede mandar. */
+  error: string | null;
+  valor: number | null;
+}
+
+/** Una fila de la lista de boletas. */
+interface FilaBoleta {
+  id: string;
+  alumno: string;
+  grupo: string;
+  periodo: string;
+  materias: number;
+  promedio: number | null;
+  publicada: boolean;
+  boleta: BoletaConSnapshot;
+}
+
+const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
+
+export default function PantallaBoletas() {
   const yo = useUsuario();
-  const esTutor = yo?.rol === 'TUTOR';
-  const puedeEditar =
-    yo?.rol === 'DOCENTE' ||
-    yo?.rol === 'ADMIN' ||
-    yo?.rol === 'DIRECTOR' ||
-    yo?.rol === 'SUPER_ADMIN';
-  const puedePublicar =
-    yo?.rol === 'ADMIN' || yo?.rol === 'DIRECTOR' || yo?.rol === 'SUPER_ADMIN';
+  const permisos = usePermisos();
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
+  const tenantId = yo?.tenantId ?? null;
 
-  const [alumnos, setAlumnos] = React.useState<any[]>([]);
-  const [cursos, setCursos] = React.useState<any[]>([]);
-  const [boletas, setBoletas] = React.useState<any[]>([]);
-  const [califs, setCalifs] = React.useState<any[]>([]);
-  const [error, setError] = React.useState<string | null>(null);
-  const [ok, setOk] = React.useState<string | null>(null);
+  // ── Datos ────────────────────────────────────────────────────────────────
+  const [marca, setMarca] = React.useState<MarcaColegio | null>(null);
+  const [boletas, setBoletas] = React.useState<BoletaConSnapshot[] | null>(null);
+  const [errorBoletas, setErrorBoletas] = React.useState<unknown>(null);
+  const [alumnos, setAlumnos] = React.useState<AlumnoListado[] | null>(null);
+  const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
+  const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
+  const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
 
-  const [alumnoId, setAlumnoId] = React.useState('');
+  /**
+   * Calificaciones ya guardadas, indexadas por alumno.
+   *
+   * `GET /alumnos/:id/calificaciones` es por alumno y no hay ruta por grupo, así
+   * que abrir un grupo de veinte son veinte peticiones. Se piden una sola vez y
+   * se quedan aquí: la respuesta trae TODOS los periodos y TODOS los cursos del
+   * alumno, así que cambiar de materia o de trimestre ya no vuelve a pedir nada.
+   */
+  const [califs, setCalifs] = React.useState<Record<string, CalificacionConCurso[]>>({});
+  const [cargandoCalifs, setCargandoCalifs] = React.useState(false);
+
+  // ── Captura ──────────────────────────────────────────────────────────────
+  const [grupoId, setGrupoId] = React.useState('');
   const [cursoId, setCursoId] = React.useState('');
-  const [periodo, setPeriodo] = React.useState('P1');
-  const [valor, setValor] = React.useState('8');
-  const [comentario, setComentario] = React.useState('');
-  const [cicloId, setCicloId] = React.useState('');
-  const [periodoPub, setPeriodoPub] = React.useState('P1');
+  const [periodo, setPeriodo] = React.useState('');
+  const [periodoNuevo, setPeriodoNuevo] = React.useState(false);
+  const [edicion, setEdicion] = React.useState<Record<string, { valor: string; comentario: string }>>({});
+  const [guardando, setGuardando] = React.useState(false);
+  const [avance, setAvance] = React.useState(0);
+  const [fallos, setFallos] = React.useState<Record<string, string>>({});
+  const campos = React.useRef<Record<string, HTMLInputElement | null>>({});
 
-  React.useEffect(() => {
-    if (!yo?.tenantId) return;
-    const tid = yo.tenantId;
-    api.escuela
-      .boletas(tid)
-      .then(setBoletas)
-      .catch(() => setBoletas([]));
-    if (!esTutor) {
-      api.escuela
-        .alumnos(tid)
-        .then((lista) => {
-          setAlumnos(lista);
-          const ciclo = lista.find((a: any) => a.grupo?.cicloId)?.grupo?.cicloId;
-          if (ciclo) setCicloId(ciclo);
-        })
-        .catch(() => setAlumnos([]));
-      api.escuela.cursos(tid).then(setCursos).catch(() => setCursos([]));
-    }
-  }, [yo?.tenantId, esTutor]);
+  // ── Publicación ──────────────────────────────────────────────────────────
+  const [cicloPub, setCicloPub] = React.useState('');
+  const [periodoPub, setPeriodoPub] = React.useState('');
+  const [publicando, setPublicando] = React.useState(false);
 
-  React.useEffect(() => {
-    if (!yo?.tenantId || !alumnoId || esTutor) return;
-    api.escuela
-      .calificaciones(yo.tenantId, alumnoId)
-      .then(setCalifs)
-      .catch(() => setCalifs([]));
-  }, [yo?.tenantId, alumnoId, esTutor]);
+  // ── Lista y hoja ─────────────────────────────────────────────────────────
+  const [filtroPeriodo, setFiltroPeriodo] = React.useState('');
+  const [filtroEstado, setFiltroEstado] = React.useState<'todas' | 'publicadas' | 'borradores'>('todas');
+  const [busqueda, setBusqueda] = React.useState('');
+  const [abierta, setAbierta] = React.useState<BoletaConSnapshot | null>(null);
 
-  async function guardarCalificacion(e: React.FormEvent) {
-    e.preventDefault();
-    if (!yo?.tenantId) return;
-    setError(null);
-    setOk(null);
+  const puedeCapturar = permisos.puedeDarClase;
+  const puedePublicar = permisos.puedePublicarBoletas;
+
+  // ── Carga inicial ────────────────────────────────────────────────────────
+  const cargarBoletas = React.useCallback(async () => {
+    if (!tenantId) return;
+    setErrorBoletas(null);
     try {
-      await api.escuela.upsertCalificacion(yo.tenantId, {
-        alumnoId,
-        cursoId,
-        periodo,
-        valor: Number(valor),
-        comentario: comentario || undefined,
+      setBoletas(await boletasEscolares.boletas(tenantId));
+    } catch (e) {
+      setBoletas([]);
+      setErrorBoletas(e);
+    }
+  }, [tenantId]);
+
+  React.useEffect(() => {
+    void cargarBoletas();
+  }, [cargarBoletas]);
+
+  React.useEffect(() => {
+    if (!tenantId) return;
+    // La marca es para el membrete de la hoja impresa. Que falle no puede
+    // impedir ver las boletas: la hoja saldría sin escudo y ya.
+    boletasEscolares
+      .marca(tenantId)
+      .then(setMarca)
+      .catch(() => setMarca(null));
+  }, [tenantId]);
+
+  React.useEffect(() => {
+    if (!tenantId) return;
+    if (permisos.esTutor) {
+      // Al TUTOR `/alumnos` le contesta 403; sus hijos salen del portal de
+      // familia. Solo se usan para poner el grupo en la boleta.
+      portalFamilia
+        .hijos(tenantId)
+        .then(setHijos)
+        .catch(() => setHijos([]));
+      return;
+    }
+    boletasEscolares
+      .alumnos(tenantId)
+      .then(setAlumnos)
+      .catch(() => setAlumnos([]));
+  }, [tenantId, permisos.esTutor]);
+
+  React.useEffect(() => {
+    // `/cursos` vive en AulaController, donde **no está OPERADOR**: pedirlo con
+    // ese rol es un 403 seguro. Y sin captura tampoco hace falta.
+    if (!tenantId || !puedeCapturar) return;
+    aulaEscolar
+      .cursos(tenantId)
+      .then(setCursos)
+      .catch(() => setCursos([]));
+  }, [tenantId, puedeCapturar]);
+
+  React.useEffect(() => {
+    if (!tenantId || !puedePublicar) return;
+    boletasEscolares
+      .ciclos(tenantId)
+      .then((c) => {
+        setCiclos(c);
+        setCicloPub((prev) => prev || c.find((x) => x.vigente)?.id || c[0]?.id || '');
+      })
+      .catch(() => setCiclos([]));
+  }, [tenantId, puedePublicar]);
+
+  // ── Derivados ────────────────────────────────────────────────────────────
+
+  /**
+   * Los grupos salen de la matrícula y no de `GET /grupos` a propósito: ese
+   * endpoint también vive en AulaController y le rebota a OPERADOR, y para
+   * capturar solo sirven los grupos que tienen alumnos, que es justo lo que
+   * la matrícula sabe.
+   */
+  const grupos = React.useMemo(() => {
+    const mapa = new Map<string, { id: string; nombre: string; nivel: string }>();
+    for (const a of alumnos ?? []) {
+      if (a.grupo && !mapa.has(a.grupo.id)) {
+        mapa.set(a.grupo.id, { id: a.grupo.id, nombre: a.grupo.nombre, nivel: a.grupo.nivel });
+      }
+    }
+    return [...mapa.values()].sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+  }, [alumnos]);
+
+  /** Grupo de cada alumno, para la lista y para el membrete de la hoja. */
+  const grupoDe = React.useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const a of alumnos ?? []) if (a.grupo) m[a.id] = a.grupo.nombre;
+    for (const h of hijos ?? []) if (h.grupo) m[h.id] = h.grupo.nombre;
+    return m;
+  }, [alumnos, hijos]);
+
+  /**
+   * Los cursos que este usuario puede calificar en el grupo elegido.
+   *
+   * Dos recortes distintos y los dos hacen falta: el del grupo, porque un curso
+   * de otro grupo no tiene a estos alumnos; y el del docente, porque
+   * `calificaciones.service.ts` compara `curso.docenteUsuarioId` con quien
+   * pregunta y devuelve 403 si no coincide. Ofrecer un curso ajeno sería
+   * ofrecer treinta rechazos.
+   */
+  const cursosDelGrupo = React.useMemo(() => {
+    const delGrupo = (cursos ?? []).filter((c) => c.grupoId === grupoId);
+    if (permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin) return misCursos(delGrupo, yo?.id);
+    return delGrupo;
+  }, [cursos, grupoId, permisos.rol, permisos.esSuperAdmin, yo?.id]);
+
+  const alumnosDelGrupo = React.useMemo(
+    () => (alumnos ?? []).filter((a) => a.grupoId === grupoId && a.activo),
+    [alumnos, grupoId],
+  );
+
+  /** Los periodos que existen de verdad, sacados de las boletas y de lo capturado. */
+  const periodos = React.useMemo(() => {
+    const todos = [
+      ...(boletas ?? []).map((b) => b.periodo),
+      ...Object.values(califs).flatMap((cs) => cs.map((c) => c.periodo)),
+    ];
+    return periodosDe(todos.map((p) => ({ periodo: p })));
+  }, [boletas, califs]);
+
+  // Primer periodo disponible en cuanto se sabe cuáles hay.
+  React.useEffect(() => {
+    if (periodos.length === 0) return;
+    setPeriodo((p) => p || periodos[0]!);
+    setPeriodoPub((p) => p || periodos[0]!);
+  }, [periodos]);
+
+  // El primer grupo, para que la captura no arranque en blanco.
+  React.useEffect(() => {
+    if (grupos.length > 0) setGrupoId((g) => g || grupos[0]!.id);
+  }, [grupos]);
+
+  // Al cambiar de grupo, el curso de antes ya no vale.
+  React.useEffect(() => {
+    setCursoId((c) => (cursosDelGrupo.some((x) => x.id === c) ? c : (cursosDelGrupo[0]?.id ?? '')));
+  }, [cursosDelGrupo]);
+
+  // Cambiar de curso o de periodo descarta lo tecleado: son otras celdas.
+  React.useEffect(() => {
+    setEdicion({});
+    setFallos({});
+  }, [cursoId, periodo]);
+
+  /**
+   * Alumnos por los que ya se preguntó.
+   *
+   * Sin esto el efecto se muerde la cola: cada tanda hace `setCalifs`, `califs`
+   * cambia, el efecto vuelve a correr y arranca otra vez con lo que quedaba.
+   * Veinte alumnos acababan siendo bastante más de veinte peticiones. La marca
+   * va en una `ref` y no en el estado porque no se pinta y no debe re-renderizar.
+   */
+  const pedidos = React.useRef<Set<string>>(new Set());
+
+  /** Trae las calificaciones de los alumnos del grupo que todavía no estén. */
+  React.useEffect(() => {
+    if (!tenantId || !puedeCapturar) return;
+    const faltan = alumnosDelGrupo.map((a) => a.id).filter((id) => !pedidos.current.has(id));
+    if (faltan.length === 0) return;
+    for (const id of faltan) pedidos.current.add(id);
+
+    let cancelado = false;
+    setCargandoCalifs(true);
+    void (async () => {
+      // En tandas de seis por el mismo techo de peticiones que respeta la
+      // caseta: un grupo entero lanzado de golpe se come el presupuesto.
+      for (let i = 0; i < faltan.length && !cancelado; i += 6) {
+        const tanda = faltan.slice(i, i + 6);
+        const hechas = await Promise.all(
+          tanda.map(async (id) => {
+            try {
+              return [id, await boletasEscolares.calificaciones(tenantId, id)] as const;
+            } catch {
+              // Un alumno que rebota no debe dejar en blanco a los otros
+              // diecinueve: se guarda vacío y su fila se captura desde cero.
+              return [id, [] as CalificacionConCurso[]] as const;
+            }
+          }),
+        );
+        if (cancelado) return;
+        setCalifs((prev) => {
+          const s = { ...prev };
+          for (const [id, lista] of hechas) s[id] = lista;
+          return s;
+        });
+      }
+      if (!cancelado) setCargandoCalifs(false);
+    })();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [tenantId, puedeCapturar, alumnosDelGrupo]);
+
+  const filasCaptura = React.useMemo<FilaCaptura[]>(() => {
+    if (!cursoId || !periodo) return [];
+    return alumnosDelGrupo.map((a) => {
+      const guardada = (califs[a.id] ?? []).find(
+        (c) => c.cursoId === cursoId && c.periodo === periodo,
+      );
+      const base = {
+        valor: guardada ? comoCalificacion(guardada.valor) : '',
+        comentario: guardada?.comentario ?? '',
+      };
+      const actual = edicion[a.id] ?? base;
+      const cambiada = actual.valor !== base.valor || actual.comentario !== base.comentario;
+
+      let error: string | null = null;
+      let valor: number | null = null;
+      if (actual.valor.trim() === '') {
+        // Borrar no es una operación que exista: `POST /calificaciones` es un
+        // upsert y no hay DELETE. Dejar el campo vacío no quita nada, así que
+        // hay que decirlo en vez de fingir que se guardó.
+        if (base.valor !== '') error = 'No hay forma de borrar una calificación ya guardada.';
+      } else {
+        const leido = leerCalificacion(actual.valor);
+        if ('error' in leido) error = leido.error;
+        else valor = leido.valor;
+      }
+
+      return {
+        id: a.id,
+        nombre: a.persona.nombre,
+        base,
+        actual,
+        cambiada,
+        error: cambiada ? error : null,
+        valor,
+      };
+    });
+  }, [alumnosDelGrupo, califs, cursoId, periodo, edicion]);
+
+  const pendientes = filasCaptura.filter((f) => f.cambiada);
+  const listas = pendientes.filter((f) => f.error === null && f.valor !== null);
+  const conError = pendientes.filter((f) => f.error !== null);
+
+  // ── Lista de boletas ─────────────────────────────────────────────────────
+  const filasBoletas = React.useMemo<FilaBoleta[]>(() => {
+    const texto = busqueda.trim().toLowerCase();
+    return (boletas ?? [])
+      .filter((b) => (filtroPeriodo ? b.periodo === filtroPeriodo : true))
+      .filter((b) =>
+        filtroEstado === 'todas'
+          ? true
+          : filtroEstado === 'publicadas'
+            ? b.publicada
+            : !b.publicada,
+      )
+      .filter((b) => (texto ? b.alumno.persona.nombre.toLowerCase().includes(texto) : true))
+      .map((b) => {
+        const entradas = entradasDe(b);
+        return {
+          id: b.id,
+          alumno: b.alumno.persona.nombre,
+          grupo: grupoDe[b.alumnoId] ?? '—',
+          periodo: b.periodo,
+          materias: entradas.length,
+          promedio: promedioDe(entradas),
+          publicada: b.publicada,
+          boleta: b,
+        };
       });
-      setOk('Calificación guardada');
-      setCalifs(await api.escuela.calificaciones(yo.tenantId, alumnoId));
-    } catch (err) {
-      setError((err as Error).message);
+  }, [boletas, filtroPeriodo, filtroEstado, busqueda, grupoDe]);
+
+  const publicadas = (boletas ?? []).filter((b) => b.publicada).length;
+  const borradores = (boletas ?? []).length - publicadas;
+
+  const columnas = React.useMemo(
+    () => columnasBoleta(permisos.esTutor, setAbierta),
+    [permisos.esTutor],
+  );
+
+  // ── Acciones ─────────────────────────────────────────────────────────────
+  async function guardarGrupo() {
+    if (!tenantId || !cursoId || !periodo || listas.length === 0) return;
+    setGuardando(true);
+    setAvance(0);
+    setFallos({});
+    try {
+      const resultados = await guardarCalificaciones(
+        tenantId,
+        periodo,
+        cursoId,
+        listas.map((f) => ({
+          alumnoId: f.id,
+          valor: f.valor!,
+          comentario: f.actual.comentario.trim() || undefined,
+        })),
+        (hechas, total) => setAvance(Math.round((hechas / total) * 100)),
+      );
+
+      const malas = resultados.filter((r) => !r.ok);
+      const buenas = resultados.length - malas.length;
+
+      // Se recargan solo los alumnos que se guardaron bien: así la tabla queda
+      // reflejando el servidor y no lo que creemos que pasó.
+      const ids = resultados.filter((r) => r.ok).map((r) => r.alumnoId);
+      for (let i = 0; i < ids.length; i += 6) {
+        const tanda = ids.slice(i, i + 6);
+        const frescas = await Promise.all(
+          tanda.map(async (id) => {
+            try {
+              return [id, await boletasEscolares.calificaciones(tenantId, id)] as const;
+            } catch {
+              return [id, califs[id] ?? []] as const;
+            }
+          }),
+        );
+        setCalifs((prev) => {
+          const s = { ...prev };
+          for (const [id, lista] of frescas) s[id] = lista;
+          return s;
+        });
+      }
+
+      // Lo que se guardó deja de estar en edición; lo que falló se queda
+      // escrito para poder reintentarlo sin volver a teclearlo.
+      setEdicion((prev) => {
+        const s = { ...prev };
+        for (const r of resultados) if (r.ok) delete s[r.alumnoId];
+        return s;
+      });
+      setFallos(Object.fromEntries(malas.map((m) => [m.alumnoId, m.error ?? 'Rechazada'])));
+
+      if (malas.length === 0) {
+        aviso.exito(
+          `${buenas} ${buenas === 1 ? 'calificación guardada' : 'calificaciones guardadas'} en ${periodoLegible(periodo)}`,
+        );
+      } else {
+        aviso.aviso(
+          `Se guardaron ${buenas} de ${resultados.length}. Las ${malas.length} que faltan siguen escritas en la tabla con el motivo.`,
+          'Guardado parcial',
+        );
+      }
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setGuardando(false);
+      setAvance(0);
     }
   }
 
   async function publicar() {
-    if (!yo?.tenantId || !cicloId) return;
-    setError(null);
-    setOk(null);
+    if (!tenantId || !cicloPub || !periodoPub.trim()) return;
+    const ciclo = (ciclos ?? []).find((c) => c.id === cicloPub);
+    const yaHay = (boletas ?? []).filter((b) => b.periodo === periodoPub && b.cicloId === cicloPub);
+    const yaPublicadas = yaHay.filter((b) => b.publicada).length;
+
+    const r = await confirmar({
+      titulo: `¿Publicar las boletas de ${periodoLegible(periodoPub)}?`,
+      descripcion: (
+        <>
+          Se congela una boleta por cada alumno con grupo en el ciclo{' '}
+          <strong>{ciclo?.nombre ?? cicloPub}</strong> con las calificaciones que hay capturadas
+          ahora mismo.{' '}
+          {yaHay.length > 0
+            ? `Ya existen ${yaHay.length} boletas de ese periodo (${yaPublicadas} publicadas): se vuelven a congelar con los valores de hoy.`
+            : 'Todavía no hay ninguna boleta de ese periodo.'}
+        </>
+      ),
+      advertencia:
+        'En cuanto se publica, cada familia ve la boleta de su hijo en el portal. Lo que no esté capturado saldrá como una materia que falta.',
+      textoConfirmar: 'Publicar',
+    });
+    if (!r.confirmado) return;
+
+    setPublicando(true);
     try {
-      const r = await api.escuela.publicarBoletas(yo.tenantId, cicloId, periodoPub);
-      setOk(`Se publicaron ${r.total} boletas`);
-      setBoletas(await api.escuela.boletas(yo.tenantId));
-    } catch (err) {
-      setError((err as Error).message);
+      const res = await boletasEscolares.publicar(tenantId, cicloPub, periodoPub.trim());
+      aviso.exito(`Se publicaron ${numero(res.total)} boletas de ${periodoLegible(res.periodo)}`);
+      await cargarBoletas();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setPublicando(false);
     }
   }
 
+  /** Enter baja a la siguiente fila: capturar treinta notas es teclear y bajar. */
+  function alTeclear(e: React.KeyboardEvent, indice: number) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const siguiente = filasCaptura[indice + 1];
+    if (siguiente) campos.current[siguiente.id]?.focus();
+  }
+
+  // ── Sin colegio ──────────────────────────────────────────────────────────
+  if (!tenantId) {
+    return (
+      <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
+        <EstadoVacio
+          titulo="Tu usuario no tiene colegio asignado"
+          descripcion="Las boletas pertenecen a un plantel. Pide a administración que te asocie a uno."
+        />
+      </Pagina>
+    );
+  }
+
+  // ── Modo hoja: la boleta como va a salir de la impresora ─────────────────
+  if (abierta) {
+    return (
+      <>
+        <EstilosDeImpresion />
+        <Stack spacing={3}>
+          <Box className="ae-solo-pantalla">
+            <Pagina
+              titulo={`Boleta de ${abierta.alumno.persona.nombre}`}
+              descripcion={
+                <>
+                  {periodoLegible(abierta.periodo)} · ciclo {abierta.ciclo.nombre}. Así queda en
+                  papel: sin menú, sin botones y con el membrete del colegio.{' '}
+                  {!abierta.publicada &&
+                    'Esta boleta todavía no está publicada, así que la familia no la ve.'}
+                </>
+              }
+              acciones={
+                <>
+                  <Button startIcon={<ArrowBackIcon />} onClick={() => setAbierta(null)}>
+                    Volver a la lista
+                  </Button>
+                  <Button
+                    variant="contained"
+                    startIcon={<PrintIcon />}
+                    onClick={() => window.print()}
+                  >
+                    Imprimir
+                  </Button>
+                </>
+              }
+            />
+          </Box>
+          <HojaDeBoleta
+            boleta={abierta}
+            marca={marca}
+            grupo={grupoDe[abierta.alumnoId] ?? null}
+          />
+        </Stack>
+      </>
+    );
+  }
+
+  // ── Pantalla ─────────────────────────────────────────────────────────────
+  const cargandoBoletas = boletas === null;
+
   return (
-    <Stack spacing={2}>
-      <Typography variant="h4">Boletas y calificaciones</Typography>
-      <Typography variant="body2" color="text.secondary">
-        {AVISO_SEP}
-      </Typography>
+    <Pagina
+      titulo="Boletas"
+      descripcion={
+        permisos.esTutor
+          ? `Las boletas publicadas de tus hijos. Se pueden abrir e imprimir. ${AVISO_SEP}`
+          : `Captura por grupo, publicación por periodo e impresión. ${AVISO_SEP}`
+      }
+    >
+      {errorBoletas != null && <EstadoError error={errorBoletas} onReintentar={() => void cargarBoletas()} />}
 
-      {error && <Alert severity="error">{error}</Alert>}
-      {ok && <Alert severity="success">{ok}</Alert>}
+      <FilaKpis>
+        {cargandoBoletas ? (
+          <KpisEsqueleto n={permisos.esTutor ? 2 : 3} />
+        ) : (
+          <>
+            <Kpi
+              etiqueta="Boletas publicadas"
+              valor={numero(publicadas)}
+              ayuda={
+                permisos.esTutor
+                  ? 'las que puedes abrir e imprimir'
+                  : `de ${numero(boletas!.length)} generadas en el plantel`
+              }
+              tono="exito"
+              icono={<DescriptionOutlinedIcon />}
+            />
+            {!permisos.esTutor && (
+              <Kpi
+                etiqueta="Sin publicar"
+                valor={numero(borradores)}
+                ayuda="capturadas pero invisibles para la familia"
+                tono={borradores > 0 ? 'aviso' : 'neutro'}
+                detalle="Una boleta sin publicar existe en el sistema y nadie de la familia la ve. Publicar es lo que la entrega."
+                icono={<PublishIcon />}
+              />
+            )}
+            <Kpi
+              etiqueta="Alumnos con boleta"
+              valor={numero(new Set((boletas ?? []).map((b) => b.alumnoId)).size)}
+              ayuda={
+                periodos.length === 0
+                  ? 'todavía no hay ningún periodo'
+                  : `en ${periodos.length === 1 ? 'el periodo' : 'los periodos'} ${periodos.map(periodoLegible).join(' y ')}`
+              }
+              icono={<GradingIcon />}
+            />
+          </>
+        )}
+      </FilaKpis>
 
-      {puedeEditar && (
-        <Card variant="outlined">
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 2 }}>
-              Captura de calificaciones
-            </Typography>
-            <form onSubmit={guardarCalificacion}>
-              <Stack spacing={2}>
+      {/* ── Captura por grupo ───────────────────────────────────────────── */}
+      {puedeCapturar && (
+        <Seccion
+          titulo="Capturar calificaciones"
+          descripcion={`Un grupo y una materia por pantalla. La escala del colegio va de ${CALIFICACION_MINIMA} a ${CALIFICACION_MAXIMA}; por debajo de ${CALIFICACION_APROBATORIA} la boleta la marca como materia a recuperar.`}
+        >
+          <Card>
+            <CardContent>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+                }}
+              >
                 <TextField
                   select
-                  label="Alumno"
-                  value={alumnoId}
-                  onChange={(e) => setAlumnoId(e.target.value)}
-                  required
+                  size="small"
+                  label="Grupo"
                   fullWidth
+                  value={grupos.some((g) => g.id === grupoId) ? grupoId : ''}
+                  onChange={(e) => setGrupoId(e.target.value)}
+                  disabled={grupos.length === 0}
+                  helperText={
+                    grupos.length === 0 ? 'Todavía no hay grupos con alumnos inscritos.' : ' '
+                  }
                 >
-                  {alumnos.map((a) => (
-                    <MenuItem key={a.id} value={a.id}>
-                      {a.persona?.nombre ?? a.id}
+                  {grupos.map((g) => (
+                    <MenuItem key={g.id} value={g.id}>
+                      {g.nombre} · {nivelLegible(g.nivel)}
                     </MenuItem>
                   ))}
                 </TextField>
+
                 <TextField
                   select
-                  label="Curso"
-                  value={cursoId}
-                  onChange={(e) => setCursoId(e.target.value)}
-                  required
+                  size="small"
+                  label="Materia"
                   fullWidth
+                  value={cursosDelGrupo.some((c) => c.id === cursoId) ? cursoId : ''}
+                  onChange={(e) => setCursoId(e.target.value)}
+                  disabled={cursosDelGrupo.length === 0}
+                  helperText={
+                    cursosDelGrupo.length === 0
+                      ? permisos.rol === 'DOCENTE'
+                        ? 'No tienes ninguna materia asignada en este grupo.'
+                        : 'Este grupo no tiene materias dadas de alta.'
+                      : ' '
+                  }
                 >
-                  {cursos.map((c) => (
+                  {cursosDelGrupo.map((c) => (
                     <MenuItem key={c.id} value={c.id}>
                       {c.nombre}
                     </MenuItem>
                   ))}
                 </TextField>
-                <TextField
-                  label="Periodo"
-                  value={periodo}
-                  onChange={(e) => setPeriodo(e.target.value)}
-                  required
-                  fullWidth
-                />
-                <TextField
-                  label="Calificación"
-                  type="number"
-                  inputProps={{ step: 0.1, min: 0, max: 10 }}
-                  value={valor}
-                  onChange={(e) => setValor(e.target.value)}
-                  required
-                  fullWidth
-                />
-                <TextField
-                  label="Comentario"
-                  value={comentario}
-                  onChange={(e) => setComentario(e.target.value)}
-                  fullWidth
-                />
-                <Button type="submit" variant="contained" disabled={!alumnoId || !cursoId}>
-                  Guardar
+
+                {periodoNuevo || periodos.length === 0 ? (
+                  <TextField
+                    size="small"
+                    label="Periodo nuevo"
+                    fullWidth
+                    value={periodo}
+                    onChange={(e) => setPeriodo(e.target.value)}
+                    helperText={`El colegio usa ${periodos[0] ?? '2026-T1'}. Se escribe una vez y luego ya sale en la lista.`}
+                  />
+                ) : (
+                  <TextField
+                    select
+                    size="small"
+                    label="Periodo"
+                    fullWidth
+                    value={periodos.includes(periodo) ? periodo : ''}
+                    onChange={(e) => setPeriodo(e.target.value)}
+                    helperText=" "
+                  >
+                    {periodos.map((p) => (
+                      <MenuItem key={p} value={p}>
+                        {periodoLegible(p)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              </Box>
+
+              {periodos.length > 0 && (
+                <Button size="small" onClick={() => setPeriodoNuevo((v) => !v)}>
+                  {periodoNuevo ? 'Elegir un periodo que ya existe' : 'Capturar en un periodo nuevo'}
                 </Button>
-              </Stack>
-            </form>
-
-            {califs.length > 0 && (
-              <Stack spacing={1} sx={{ mt: 3 }}>
-                <Typography variant="subtitle1">Calificaciones del alumno</Typography>
-                {califs.map((c) => (
-                  <Typography key={c.id} variant="body2">
-                    {c.periodo} · {c.curso?.nombre ?? c.cursoId}: {c.valor}
-                  </Typography>
-                ))}
-              </Stack>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {puedePublicar && (
-        <Card variant="outlined">
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 2 }}>
-              Publicar boletas del periodo
-            </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField
-                label="ID ciclo escolar"
-                value={cicloId}
-                onChange={(e) => setCicloId(e.target.value)}
-                fullWidth
-              />
-              <TextField
-                label="Periodo"
-                value={periodoPub}
-                onChange={(e) => setPeriodoPub(e.target.value)}
-                fullWidth
-              />
-              <Button variant="contained" onClick={publicar} disabled={!cicloId}>
-                Publicar
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-
-      <Typography variant="h6">{esTutor ? 'Boletas publicadas' : 'Boletas'}</Typography>
-      {boletas.length === 0 && (
-        <Card variant="outlined">
-          <CardContent>
-            <Typography color="text.secondary">
-              {esTutor
-                ? 'Aún no hay boletas publicadas para tus hijos.'
-                : 'Sin boletas todavía. Captura calificaciones y publícalas por periodo.'}
-            </Typography>
-          </CardContent>
-        </Card>
-      )}
-      {boletas.map((b) => {
-        const entradas = (Array.isArray(b.snapshot) ? b.snapshot : []) as EntradaSnapshot[];
-        return (
-          <Card key={b.id} variant="outlined">
-            <CardContent>
-              <Typography variant="h6">
-                {b.alumno?.persona?.nombre ?? b.alumnoId} · {b.periodo}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {b.ciclo?.nombre ?? b.cicloId}
-                {!esTutor && ` · ${b.publicada ? 'publicada' : 'borrador'}`}
-              </Typography>
-              {entradas.map((e) => (
-                <Typography key={`${b.id}-${e.cursoId}`} variant="body2">
-                  {e.cursoNombre}: {e.valor}
-                </Typography>
-              ))}
-              {entradas.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  Sin calificaciones en el snapshot.
-                </Typography>
               )}
             </CardContent>
           </Card>
-        );
-      })}
-    </Stack>
+
+          {alumnos === null || (cargandoCalifs && filasCaptura.length === 0) ? (
+            <Card>
+              <CardContent>
+                <LinearProgress />
+                <Typography variant="body2" sx={{ mt: 1.5, color: 'var(--ae-texto-suave)' }}>
+                  Leyendo lo que ya está capturado en este grupo…
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : filasCaptura.length === 0 ? (
+            <EstadoVacio
+              icono={<GradingIcon />}
+              titulo={
+                cursosDelGrupo.length === 0
+                  ? 'Elige un grupo con materias'
+                  : 'Este grupo no tiene alumnos activos'
+              }
+              descripcion={
+                cursosDelGrupo.length === 0
+                  ? 'La captura necesita una materia: es lo que decide qué columna de la boleta se está llenando.'
+                  : 'Los alumnos dados de baja no se califican. Si esperabas ver a alguien, revisa su alta en Alumnos.'
+              }
+            />
+          ) : (
+            <Card>
+              <Box className="ae-scroll-fino" sx={{ width: '100%', overflowX: 'auto' }}>
+                <Box
+                  component="table"
+                  sx={{
+                    width: '100%',
+                    minWidth: 620,
+                    borderCollapse: 'collapse',
+                    '& th, & td': {
+                      padding: '8px 12px',
+                      textAlign: 'left',
+                      borderBottom: '1px solid var(--ae-borde)',
+                      verticalAlign: 'middle',
+                    },
+                    '& th': {
+                      backgroundColor: 'var(--ae-superficie-hundida)',
+                      fontWeight: 700,
+                      fontSize: '0.8125rem',
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 'var(--ae-capa-pegajosa)',
+                    },
+                  }}
+                >
+                  <caption
+                    style={{
+                      captionSide: 'bottom',
+                      padding: '12px',
+                      textAlign: 'left',
+                      color: 'var(--ae-texto-suave)',
+                      fontSize: '0.8125rem',
+                    }}
+                  >
+                    {numero(filasCaptura.length)} alumnos activos. Enter baja a la siguiente fila.
+                    El API guarda una calificación por petición, así que «Guardar» manda una por
+                    cada fila cambiada.
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Alumno</th>
+                      <th scope="col" style={{ width: 130 }}>
+                        Calificación
+                      </th>
+                      <th scope="col">Observaciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filasCaptura.map((f, i) => {
+                      const fallo = fallos[f.id];
+                      return (
+                        <tr key={f.id}>
+                          <td>
+                            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                              <Iniciales nombre={f.nombre} tamano={28} />
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="body2" noWrap title={f.nombre}>
+                                  {f.nombre}
+                                </Typography>
+                                {f.base.valor !== '' && (
+                                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                                    guardada: {f.base.valor}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </Stack>
+                          </td>
+                          <td>
+                            <TextField
+                              size="small"
+                              inputRef={(el: HTMLInputElement | null) => {
+                                campos.current[f.id] = el;
+                              }}
+                              value={f.actual.valor}
+                              onChange={(e) =>
+                                setEdicion((s) => ({
+                                  ...s,
+                                  [f.id]: { ...f.actual, valor: e.target.value },
+                                }))
+                              }
+                              onKeyDown={(e) => alTeclear(e, i)}
+                              error={Boolean(f.error) || Boolean(fallo)}
+                              disabled={guardando}
+                              inputProps={{
+                                inputMode: 'decimal',
+                                'aria-label': `Calificación de ${f.nombre}`,
+                                style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
+                              }}
+                              sx={{ width: 100 }}
+                            />
+                          </td>
+                          <td>
+                            <TextField
+                              size="small"
+                              fullWidth
+                              placeholder="Opcional"
+                              value={f.actual.comentario}
+                              onChange={(e) =>
+                                setEdicion((s) => ({
+                                  ...s,
+                                  [f.id]: { ...f.actual, comentario: e.target.value },
+                                }))
+                              }
+                              disabled={guardando}
+                              inputProps={{ 'aria-label': `Observaciones de ${f.nombre}` }}
+                            />
+                            {(f.error || fallo) && (
+                              <Typography
+                                variant="caption"
+                                sx={{ color: 'var(--ae-peligro)', display: 'block', mt: 0.5 }}
+                              >
+                                {f.error ?? fallo}
+                              </Typography>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </Box>
+              </Box>
+
+              <Box sx={{ p: 2, borderTop: '1px solid var(--ae-borde)' }}>
+                {guardando && <LinearProgress variant="determinate" value={avance} sx={{ mb: 2 }} />}
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  alignItems={{ sm: 'center' }}
+                  justifyContent="space-between"
+                >
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    {pendientes.length === 0
+                      ? 'Nada por guardar: la tabla coincide con lo que hay en el sistema.'
+                      : `${pendientes.length} ${pendientes.length === 1 ? 'fila cambiada' : 'filas cambiadas'}` +
+                        (conError.length > 0 ? `, ${conError.length} con un problema` : '')}
+                  </Typography>
+                  <Stack direction="row" spacing={1}>
+                    {pendientes.length > 0 && !guardando && (
+                      <Button onClick={() => setEdicion({})}>Descartar cambios</Button>
+                    )}
+                    <Button
+                      variant="contained"
+                      disabled={listas.length === 0 || guardando}
+                      onClick={() => void guardarGrupo()}
+                    >
+                      {guardando
+                        ? `Guardando… ${avance}%`
+                        : listas.length === 0
+                          ? 'Guardar'
+                          : `Guardar ${listas.length} ${listas.length === 1 ? 'calificación' : 'calificaciones'}`}
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Box>
+            </Card>
+          )}
+        </Seccion>
+      )}
+
+      {/* ── Publicación ─────────────────────────────────────────────────── */}
+      {puedePublicar && (
+        <Seccion
+          titulo="Publicar el periodo"
+          descripcion="Congela lo capturado en una boleta por alumno y se la enseña a la familia."
+        >
+          <Card>
+            <CardContent>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                }}
+              >
+                <TextField
+                  select
+                  size="small"
+                  label="Ciclo escolar"
+                  fullWidth
+                  value={(ciclos ?? []).some((c) => c.id === cicloPub) ? cicloPub : ''}
+                  onChange={(e) => setCicloPub(e.target.value)}
+                  disabled={(ciclos ?? []).length === 0}
+                  // Antes esto era un campo de texto libre titulado «ID ciclo
+                  // escolar» donde había que teclear un cuid de 25 caracteres.
+                  helperText={(ciclos ?? []).length === 0 ? 'Sin ciclos dados de alta.' : ' '}
+                >
+                  {(ciclos ?? []).map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.nombre}
+                      {c.vigente ? ' · vigente' : ''}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  select={periodos.length > 0}
+                  size="small"
+                  label="Periodo"
+                  fullWidth
+                  value={periodoPub}
+                  onChange={(e) => setPeriodoPub(e.target.value)}
+                  helperText=" "
+                >
+                  {periodos.map((p) => (
+                    <MenuItem key={p} value={p}>
+                      {periodoLegible(p)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Box>
+
+              <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
+                <Button
+                  variant="contained"
+                  startIcon={<PublishIcon />}
+                  disabled={!cicloPub || !periodoPub.trim() || publicando}
+                  onClick={() => void publicar()}
+                >
+                  {publicando ? 'Publicando…' : 'Publicar boletas'}
+                </Button>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  Alcanza a todos los alumnos con grupo en ese ciclo, no solo al que estés viendo.
+                </Typography>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Seccion>
+      )}
+
+      {/* ── Lista ───────────────────────────────────────────────────────── */}
+      <Seccion
+        titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
+        descripcion={
+          permisos.esTutor
+            ? 'Solo las publicadas: el filtro lo hace el servidor, no esta pantalla.'
+            : 'Abre una para verla como sale en papel.'
+        }
+      >
+        {!cargandoBoletas && (boletas ?? []).length > 0 && (
+          <Card component="search" aria-label="Filtros de boletas">
+            <CardContent>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+                }}
+              >
+                <TextField
+                  select
+                  size="small"
+                  label="Periodo"
+                  fullWidth
+                  SelectProps={{ displayEmpty: true }}
+                  InputLabelProps={{ shrink: true }}
+                  value={filtroPeriodo}
+                  onChange={(e) => setFiltroPeriodo(e.target.value)}
+                >
+                  <MenuItem value="">Todos los periodos</MenuItem>
+                  {periodos.map((p) => (
+                    <MenuItem key={p} value={p}>
+                      {periodoLegible(p)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                {!permisos.esTutor && (
+                  <TextField
+                    select
+                    size="small"
+                    label="Estado"
+                    fullWidth
+                    value={filtroEstado}
+                    onChange={(e) => setFiltroEstado(e.target.value as typeof filtroEstado)}
+                  >
+                    <MenuItem value="todas">Publicadas y borradores</MenuItem>
+                    <MenuItem value="publicadas">Solo publicadas</MenuItem>
+                    <MenuItem value="borradores">Solo sin publicar</MenuItem>
+                  </TextField>
+                )}
+
+                <TextField
+                  size="small"
+                  label="Buscar alumno"
+                  fullWidth
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                />
+              </Box>
+            </CardContent>
+          </Card>
+        )}
+
+        <Tabla<FilaBoleta>
+          filas={filasBoletas}
+          columnas={columnas}
+          cargando={cargandoBoletas}
+          etiqueta="Boletas"
+          onClicFila={(f) => setAbierta(f.boleta)}
+          vacio={{
+            titulo: permisos.esTutor
+              ? 'Todavía no hay boletas publicadas'
+              : (boletas ?? []).length === 0
+                ? 'Sin boletas en el plantel'
+                : 'Ninguna boleta coincide con el filtro',
+            descripcion: permisos.esTutor
+              ? 'El colegio publica la boleta al cerrar cada periodo. Hasta entonces no hay nada que enseñar, aunque las calificaciones ya estén capturadas.'
+              : (boletas ?? []).length === 0
+                ? 'Captura las calificaciones de un periodo y después publícalo: la boleta se genera en ese momento.'
+                : 'Prueba con otro periodo o quita la búsqueda.',
+          }}
+        />
+
+        {!permisos.esTutor && borradores > 0 && (
+          <Alert severity="info">
+            <AlertTitle>Hay {numero(borradores)} boletas sin publicar</AlertTitle>
+            Existen y se pueden imprimir desde aquí, pero ninguna familia las ve. Se entregan
+            publicando el periodo.
+          </Alert>
+        )}
+      </Seccion>
+    </Pagina>
   );
+}
+
+/** Columnas de la lista. Fuera del componente: no dependen de su estado. */
+function columnasBoleta(
+  esTutor: boolean,
+  abrir: (b: BoletaConSnapshot) => void,
+): GridColDef<FilaBoleta>[] {
+  const columnas: GridColDef<FilaBoleta>[] = [
+    {
+      field: 'alumno',
+      headerName: 'Alumno',
+      flex: 1,
+      minWidth: 210,
+      renderCell: (p) => (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+          <Iniciales nombre={p.row.alumno} tamano={28} />
+          <Typography variant="body2" noWrap title={p.row.alumno}>
+            {p.row.alumno}
+          </Typography>
+        </Stack>
+      ),
+    },
+    { field: 'grupo', headerName: 'Grupo', width: 150 },
+    {
+      field: 'periodo',
+      headerName: 'Periodo',
+      width: 170,
+      renderCell: (p) => periodoLegible(p.row.periodo),
+    },
+    { field: 'materias', headerName: 'Materias', width: 100, type: 'number' },
+    {
+      field: 'promedio',
+      headerName: 'Promedio',
+      width: 110,
+      type: 'number',
+      renderCell: (p) =>
+        p.row.promedio === null ? (
+          <span style={{ color: 'var(--ae-texto-tenue)' }}>—</span>
+        ) : (
+          <span
+            className="ae-cifras"
+            style={{
+              fontWeight: 700,
+              color: esAprobatoria(p.row.promedio) ? undefined : 'var(--ae-peligro)',
+            }}
+          >
+            {comoCalificacion(p.row.promedio)}
+          </span>
+        ),
+    },
+  ];
+
+  // Al tutor solo le llegan publicadas: una columna con el mismo valor en
+  // todas las filas es ruido.
+  if (!esTutor) {
+    columnas.push({
+      field: 'publicada',
+      headerName: 'Estado',
+      width: 130,
+      renderCell: (p) =>
+        p.row.publicada ? (
+          <Chip size="small" color="success" variant="outlined" label="Publicada" />
+        ) : (
+          <Tooltip title="La familia no la ve todavía">
+            <Chip size="small" variant="outlined" label="Sin publicar" />
+          </Tooltip>
+        ),
+    });
+  }
+
+  columnas.push({
+    field: 'id',
+    headerName: 'Documento',
+    width: 130,
+    sortable: false,
+    // Una fila que solo se abre con el ratón no se abre con el teclado: el
+    // clic de fila es el atajo, este botón es el camino.
+    renderCell: (p) => (
+      <Button
+        size="small"
+        startIcon={<PrintIcon fontSize="small" />}
+        onClick={(e) => {
+          e.stopPropagation();
+          abrir(p.row.boleta);
+        }}
+      >
+        Abrir
+      </Button>
+    ),
+  });
+
+  return columnas;
 }

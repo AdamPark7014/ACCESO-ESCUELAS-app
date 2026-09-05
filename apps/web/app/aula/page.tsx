@@ -3,564 +3,963 @@
 import * as React from 'react';
 import {
   Alert,
+  AlertTitle,
   Box,
   Button,
   Card,
   CardContent,
-  CircularProgress,
+  Chip,
   Divider,
   Link as MuiLink,
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import { api } from '../../lib/api';
+import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
+import AttachmentIcon from '@mui/icons-material/AttachmentOutlined';
+import ClassIcon from '@mui/icons-material/ClassOutlined';
+import ForumIcon from '@mui/icons-material/ForumOutlined';
+import LaunchIcon from '@mui/icons-material/Launch';
+import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
+import SearchIcon from '@mui/icons-material/Search';
+import SendIcon from '@mui/icons-material/Send';
+import type {
+  ComentarioConAutor,
+  CursoConTareas,
+  CursoDetalle,
+  GrupoConCiclo,
+  HijoPortalFamilia,
+} from '@escuela/dominio';
+
+import {
+  Cargando,
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  Kpi,
+  KpisEsqueleto,
+  Pagina,
+  Seccion,
+  useAviso,
+  usePermisos,
+} from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
+import { aulaEscolar, misCursos, portalFamilia } from '../../lib/api';
+import { Hilo } from './_piezas/hilo';
 
-const STAFF = new Set(['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN']);
+/**
+ * Aula — cursos, materiales, tareas y comentarios.
+ *
+ * De lo que había, esto es lo más cercano a un producto: ya tenía
+ * maestro-detalle y ya tenía las cuatro cosas que un aula necesita. Lo que se
+ * arregla son cuatro cosas concretas:
+ *
+ * 1. **Cuatro formularios compartían un solo `enviando`.** Publicar un
+ *    comentario dejaba muertos a la vez el alta de curso, el alta de tarea y
+ *    el alta de material, y ninguno de los cuatro botones decía cuál estaba
+ *    esperando. Ahora `enviando` dice QUÉ se está mandando: el que espera se
+ *    marca y los otros tres siguen funcionando.
+ *
+ * 2. **Los comentarios eran un hilo plano sin cara.** Ahora llevan `Iniciales`
+ *    y una etiqueta de quién habla — ver `_piezas/hilo.tsx`.
+ *
+ * 3. **`GET /cursos` devuelve el plantel entero al docente.** El `alcance` de
+ *    `lms.service.ts` solo recorta al TUTOR. Un docente pedía «sus» cursos y
+ *    recibía los treinta y nueve del colegio, con la etiqueta «Cursos» encima
+ *    y sin forma de saberlo. El recorte se hace aquí, con `misCursos`, y es
+ *    visible: hay un selector que dice si estás viendo lo tuyo o todo.
+ *
+ * 4. **Los materiales son solo URL, y es a propósito.** No es una carencia
+ *    pendiente de resolver: no se suben binarios de menores a este API
+ *    (ADR-0005, y el comentario de `agregarMaterial` en `lms.service.ts`). La
+ *    pantalla lo dice donde toca en vez de dejar un hueco que parece un bug.
+ *
+ * ── Lo que esta pantalla NO puede hacer ──
+ *
+ * Calificar una entrega. El campo `Entrega.calificacion` existe en el modelo y
+ * viene lleno en cuatro de cada cinco entregas sembradas, pero no hay ninguna
+ * ruta que lo escriba. Se enseña en modo lectura y se dice; inventarse un
+ * `PATCH` aquí sería inventarse un endpoint.
+ */
 
-export default function AulaPage() {
+type Formulario = 'curso' | 'tarea' | 'material' | 'comentario' | 'entrega';
+type Ambito = 'mias' | 'todas';
+
+const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
+
+const FECHA = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+const FECHA_HORA = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+export default function PantallaAula() {
   const yo = useUsuario();
-  const puedeCrear = yo?.rol ? STAFF.has(yo.rol) : false;
+  const permisos = usePermisos();
+  const aviso = useAviso();
+  const tenantId = yo?.tenantId ?? null;
+  const puedeDarClase = permisos.puedeDarClase;
 
-  const [cursos, setCursos] = React.useState<any[]>([]);
-  const [grupos, setGrupos] = React.useState<any[]>([]);
+  // ── Datos ────────────────────────────────────────────────────────────────
+  const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
+  const [errorCursos, setErrorCursos] = React.useState<unknown>(null);
+  const [grupos, setGrupos] = React.useState<GrupoConCiclo[]>([]);
+  const [hijos, setHijos] = React.useState<HijoPortalFamilia[]>([]);
+
   const [cursoId, setCursoId] = React.useState<string | null>(null);
-  const [detalle, setDetalle] = React.useState<any | null>(null);
-  const [tareaId, setTareaId] = React.useState<string | null>(null);
-  const [comentarios, setComentarios] = React.useState<any[]>([]);
+  const [detalle, setDetalle] = React.useState<CursoDetalle | null>(null);
+  const [errorDetalle, setErrorDetalle] = React.useState<unknown>(null);
 
-  const [cargando, setCargando] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [ok, setOk] = React.useState<string | null>(null);
-  const [enviando, setEnviando] = React.useState(false);
+  const [tareaId, setTareaId] = React.useState<string | null>(null);
+  const [comentarios, setComentarios] = React.useState<ComentarioConAutor[] | null>(null);
+
+  // ── Interfaz ─────────────────────────────────────────────────────────────
+  const [ambito, setAmbito] = React.useState<Ambito>('mias');
+  const [busqueda, setBusqueda] = React.useState('');
+
+  /**
+   * Qué formulario está esperando al servidor.
+   *
+   * Antes era un `enviando: boolean` compartido por los cuatro. Cada uno tiene
+   * su propio destino y su propio fallo, así que cada uno espera por su cuenta.
+   */
+  const [enviando, setEnviando] = React.useState<Formulario | null>(null);
 
   const [nuevoCurso, setNuevoCurso] = React.useState({ nombre: '', grupoId: '' });
   const [nuevaTarea, setNuevaTarea] = React.useState({ titulo: '', descripcion: '', venceEn: '' });
   const [nuevoMaterial, setNuevoMaterial] = React.useState({ titulo: '', url: '' });
   const [nuevoComentario, setNuevoComentario] = React.useState('');
-  const [hijosTutor, setHijosTutor] = React.useState<any[]>([]);
-  const [alumnoEntregaId, setAlumnoEntregaId] = React.useState('');
+  const [alumnoEntrega, setAlumnoEntrega] = React.useState('');
 
-  const recargarCursos = React.useCallback(async () => {
-    if (!yo?.tenantId) return;
-    setCargando(true);
-    setError(null);
+  // ── Carga ────────────────────────────────────────────────────────────────
+  const cargarCursos = React.useCallback(async () => {
+    if (!tenantId) return;
+    setErrorCursos(null);
     try {
-      const [lista, gs] = await Promise.all([
-        api.escuela.cursos(yo.tenantId),
-        puedeCrear ? api.escuela.grupos(yo.tenantId) : Promise.resolve([]),
-      ]);
-      setCursos(lista);
-      setGrupos(gs);
-      if (!cursoId && lista[0]) setCursoId(lista[0].id);
+      setCursos(await aulaEscolar.cursos(tenantId));
     } catch (e) {
-      setError((e as Error).message);
       setCursos([]);
-    } finally {
-      setCargando(false);
+      setErrorCursos(e);
     }
-  }, [yo?.tenantId, puedeCrear, cursoId]);
+  }, [tenantId]);
 
   React.useEffect(() => {
-    void recargarCursos();
-  }, [yo?.tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
+    void cargarCursos();
+  }, [cargarCursos]);
 
   React.useEffect(() => {
-    if (!yo?.tenantId || !cursoId) {
+    if (!tenantId || !puedeDarClase) return;
+    aulaEscolar
+      .grupos(tenantId)
+      .then(setGrupos)
+      .catch(() => setGrupos([]));
+  }, [tenantId, puedeDarClase]);
+
+  React.useEffect(() => {
+    if (!tenantId || !permisos.esTutor) return;
+    portalFamilia
+      .hijos(tenantId)
+      .then((h) => {
+        setHijos(h);
+        setAlumnoEntrega((a) => a || h[0]?.id || '');
+      })
+      .catch(() => setHijos([]));
+  }, [tenantId, permisos.esTutor]);
+
+  const cargarDetalle = React.useCallback(
+    async (id: string) => {
+      if (!tenantId) return;
+      setErrorDetalle(null);
+      try {
+        const d = await aulaEscolar.curso(tenantId, id);
+        setDetalle(d);
+        setTareaId((prev) => (prev && d.tareas.some((t) => t.id === prev) ? prev : (d.tareas[0]?.id ?? null)));
+      } catch (e) {
+        setDetalle(null);
+        setErrorDetalle(e);
+      }
+    },
+    [tenantId],
+  );
+
+  React.useEffect(() => {
+    if (!cursoId) {
       setDetalle(null);
       return;
     }
-    let cancel = false;
-    api.escuela
-      .curso(yo.tenantId, cursoId)
-      .then((d) => {
-        if (!cancel) {
-          setDetalle(d);
-          setTareaId((prev) => {
-            if (prev && d.tareas?.some((t: any) => t.id === prev)) return prev;
-            return d.tareas?.[0]?.id ?? null;
-          });
-        }
-      })
-      .catch((e) => {
-        if (!cancel) setError((e as Error).message);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [yo?.tenantId, cursoId]);
+    setDetalle(null);
+    void cargarDetalle(cursoId);
+  }, [cursoId, cargarDetalle]);
 
   React.useEffect(() => {
-    if (!yo?.tenantId || !tareaId) {
-      setComentarios([]);
+    if (!tenantId || !tareaId) {
+      setComentarios(null);
       return;
     }
-    let cancel = false;
-    api.escuela
-      .comentarios(yo.tenantId, tareaId)
+    let cancelado = false;
+    setComentarios(null);
+    // El detalle del curso ya trae `tareas[].comentarios`, pero SIN el autor
+    // resuelto: son `ComentarioTarea` pelados con un `autorUsuarioId`. El hilo
+    // necesita nombres, así que se pide la ruta que los trae.
+    aulaEscolar
+      .comentarios(tenantId, tareaId)
       .then((c) => {
-        if (!cancel) setComentarios(c);
+        if (!cancelado) setComentarios(c);
       })
       .catch(() => {
-        if (!cancel) setComentarios([]);
+        if (!cancelado) setComentarios([]);
       });
     return () => {
-      cancel = true;
+      cancelado = true;
     };
-  }, [yo?.tenantId, tareaId]);
+  }, [tenantId, tareaId]);
 
+  // ── Derivados ────────────────────────────────────────────────────────────
+
+  /**
+   * El recorte que el servidor no hace.
+   *
+   * A un TUTOR el API ya le manda solo los cursos de los grupos de sus hijos,
+   * así que para él «mías» y «todas» son lo mismo y el selector no aparece.
+   * A ADMIN y DIRECTOR el plantel entero SÍ es la respuesta correcta. El único
+   * que necesita esto es el docente.
+   */
+  const propios = React.useMemo(() => misCursos(cursos ?? [], yo?.id), [cursos, yo?.id]);
+  const esDocentePuro = permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin;
+  const ofreceAmbito = esDocentePuro && (cursos ?? []).length > propios.length;
+
+  const listados = React.useMemo(() => {
+    const base = ofreceAmbito && ambito === 'mias' ? propios : (cursos ?? []);
+    const texto = busqueda.trim().toLowerCase();
+    if (!texto) return base;
+    return base.filter(
+      (c) =>
+        c.nombre.toLowerCase().includes(texto) || c.grupo.nombre.toLowerCase().includes(texto),
+    );
+  }, [ofreceAmbito, ambito, propios, cursos, busqueda]);
+
+  // El primer curso de la lista, para no aterrizar en un detalle vacío.
   React.useEffect(() => {
-    if (!yo?.tenantId || yo.rol !== 'TUTOR') {
-      setHijosTutor([]);
-      return;
-    }
-    let cancel = false;
-    api.familia
-      .hijos(yo.tenantId)
-      .then((h) => {
-        if (cancel) return;
-        setHijosTutor(h);
-        setAlumnoEntregaId((prev) => prev || h[0]?.id || '');
-      })
-      .catch(() => {
-        if (!cancel) setHijosTutor([]);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [yo?.tenantId, yo?.rol]);
+    if (listados.length === 0) return;
+    setCursoId((c) => (listados.some((x) => x.id === c) ? c : listados[0]!.id));
+  }, [listados]);
 
+  const tarea = detalle?.tareas.find((t) => t.id === tareaId) ?? null;
+  const esMiCurso = detalle != null && detalle.docenteUsuarioId === yo?.id;
+  /** Solo el docente del curso o dirección pueden dar de alta dentro de él. */
+  const puedeEditarCurso = puedeDarClase && (!esDocentePuro || esMiCurso);
+
+  const totales = React.useMemo(() => {
+    const base = ofreceAmbito && ambito === 'mias' ? propios : (cursos ?? []);
+    return {
+      cursos: base.length,
+      tareas: base.reduce((n, c) => n + c._count.tareas, 0),
+      materiales: base.reduce((n, c) => n + c._count.materiales, 0),
+    };
+  }, [ofreceAmbito, ambito, propios, cursos]);
+
+  // ── Altas ────────────────────────────────────────────────────────────────
   async function crearCurso(e: React.FormEvent) {
     e.preventDefault();
-    if (!yo?.tenantId) return;
-    setEnviando(true);
-    setError(null);
-    setOk(null);
+    if (!tenantId || !nuevoCurso.nombre.trim() || !nuevoCurso.grupoId) return;
+    setEnviando('curso');
     try {
-      const c = await api.escuela.crearCurso(yo.tenantId, {
+      const c = await aulaEscolar.crearCurso(tenantId, {
         nombre: nuevoCurso.nombre.trim(),
         grupoId: nuevoCurso.grupoId,
+        // Sin esto el curso nace sin dueño y su propio creador recibe 403 al
+        // intentar capturar calificaciones en él (`calificaciones.service.ts`).
+        docenteUsuarioId: esDocentePuro ? yo?.id : undefined,
       });
       setNuevoCurso({ nombre: '', grupoId: '' });
-      setOk('Curso creado');
-      await recargarCursos();
+      aviso.exito(`Se creó «${c.nombre}»`);
+      await cargarCursos();
       setCursoId(c.id);
     } catch (err) {
-      setError((err as Error).message);
+      aviso.desdeError(err);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
   async function crearTarea(e: React.FormEvent) {
     e.preventDefault();
-    if (!yo?.tenantId || !cursoId) return;
-    setEnviando(true);
-    setError(null);
-    setOk(null);
+    if (!tenantId || !cursoId || !nuevaTarea.titulo.trim()) return;
+    setEnviando('tarea');
     try {
-      const t = await api.escuela.crearTarea(yo.tenantId, cursoId, {
+      const t = await aulaEscolar.crearTarea(tenantId, cursoId, {
         titulo: nuevaTarea.titulo.trim(),
-        descripcion: nuevaTarea.descripcion,
-        venceEn: nuevaTarea.venceEn || undefined,
+        descripcion: nuevaTarea.descripcion.trim(),
+        venceEn: nuevaTarea.venceEn ? new Date(nuevaTarea.venceEn).toISOString() : undefined,
       });
       setNuevaTarea({ titulo: '', descripcion: '', venceEn: '' });
-      setOk('Tarea creada');
-      const d = await api.escuela.curso(yo.tenantId, cursoId);
-      setDetalle(d);
+      aviso.exito(`Se creó la tarea «${t.titulo}»`);
+      await cargarDetalle(cursoId);
       setTareaId(t.id);
+      await cargarCursos();
     } catch (err) {
-      setError((err as Error).message);
+      aviso.desdeError(err);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
   async function agregarMaterial(e: React.FormEvent) {
     e.preventDefault();
-    if (!yo?.tenantId || !cursoId) return;
-    setEnviando(true);
-    setError(null);
-    setOk(null);
+    if (!tenantId || !cursoId || !nuevoMaterial.url.trim()) return;
+    setEnviando('material');
     try {
-      await api.escuela.agregarMaterial(yo.tenantId, cursoId, {
-        titulo: nuevoMaterial.titulo.trim(),
+      await aulaEscolar.agregarMaterial(tenantId, cursoId, {
+        titulo: nuevoMaterial.titulo.trim() || nuevoMaterial.url.trim(),
         url: nuevoMaterial.url.trim(),
       });
       setNuevoMaterial({ titulo: '', url: '' });
-      setOk('Material agregado (solo URL)');
-      setDetalle(await api.escuela.curso(yo.tenantId, cursoId));
+      aviso.exito('Se agregó el enlace al material');
+      await cargarDetalle(cursoId);
     } catch (err) {
-      setError((err as Error).message);
+      aviso.desdeError(err);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
-  async function publicarComentario(e: React.FormEvent) {
+  async function comentar(e: React.FormEvent) {
     e.preventDefault();
-    if (!yo?.tenantId || !tareaId || !nuevoComentario.trim()) return;
-    setEnviando(true);
-    setError(null);
+    if (!tenantId || !tareaId || !nuevoComentario.trim()) return;
+    setEnviando('comentario');
     try {
-      await api.escuela.comentar(yo.tenantId, tareaId, { cuerpo: nuevoComentario.trim() });
+      await aulaEscolar.comentar(tenantId, tareaId, nuevoComentario.trim());
       setNuevoComentario('');
-      setComentarios(await api.escuela.comentarios(yo.tenantId, tareaId));
+      setComentarios(await aulaEscolar.comentarios(tenantId, tareaId));
     } catch (err) {
-      setError((err as Error).message);
+      aviso.desdeError(err);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
-  async function marcarEntrega(e: React.FormEvent) {
+  async function entregar(e: React.FormEvent) {
     e.preventDefault();
-    if (!yo?.tenantId || !tareaId || !alumnoEntregaId) return;
-    setEnviando(true);
-    setError(null);
-    setOk(null);
+    if (!tenantId || !tareaId || !alumnoEntrega) return;
+    setEnviando('entrega');
     try {
-      await api.escuela.entregar(yo.tenantId, tareaId, alumnoEntregaId);
-      setOk('Entrega registrada');
+      await aulaEscolar.entregar(tenantId, tareaId, alumnoEntrega);
+      const hijo = hijos.find((h) => h.id === alumnoEntrega);
+      aviso.exito(`Quedó registrada la entrega de ${hijo?.persona.nombre ?? 'tu hijo'}`);
+      if (cursoId) await cargarDetalle(cursoId);
     } catch (err) {
-      setError((err as Error).message);
+      aviso.desdeError(err);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
-  function nombreAutor(c: any) {
-    return c.autorTutor?.nombre ?? c.autorUsuario?.nombre ?? 'Sin autor';
-  }
-
-  if (!yo?.tenantId) {
+  // ── Sin colegio ──────────────────────────────────────────────────────────
+  if (!tenantId) {
     return (
-      <Alert severity="warning">Necesitas un usuario con colegio asignado para ver el aula.</Alert>
+      <Pagina titulo="Aula">
+        <EstadoVacio
+          titulo="Tu usuario no tiene colegio asignado"
+          descripcion="El aula pertenece a un plantel. Pide a administración que te asocie a uno."
+        />
+      </Pagina>
     );
   }
 
+  const cargando = cursos === null;
+
   return (
-    <Stack spacing={2}>
-      <Box>
-        <Typography variant="h4">Aula</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Cursos, materiales (URL), tareas y comentarios. No es SCORM ni Google Classroom.
-        </Typography>
-      </Box>
+    <Pagina
+      titulo="Aula"
+      descripcion={
+        permisos.esTutor
+          ? 'Las materias de tus hijos: material de consulta, tareas y el hilo con el docente.'
+          : 'Materias, material de consulta, tareas y comentarios. No es Google Classroom ni SCORM: aquí se coordina, no se entrega contenido.'
+      }
+    >
+      {errorCursos != null && <EstadoError error={errorCursos} onReintentar={() => void cargarCursos()} />}
 
-      {error && (
-        <Alert severity="error" onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
-      {ok && (
-        <Alert severity="success" onClose={() => setOk(null)}>
-          {ok}
-        </Alert>
-      )}
+      <FilaKpis>
+        {cargando ? (
+          <KpisEsqueleto n={3} />
+        ) : (
+          <>
+            <Kpi
+              etiqueta="Materias"
+              valor={numero(totales.cursos)}
+              ayuda={
+                ofreceAmbito && ambito === 'mias'
+                  ? `tuyas, de ${numero((cursos ?? []).length)} del plantel`
+                  : permisos.esTutor
+                    ? 'de los grupos de tus hijos'
+                    : 'en todo el plantel'
+              }
+              icono={<ClassIcon />}
+            />
+            <Kpi
+              etiqueta="Tareas"
+              valor={numero(totales.tareas)}
+              ayuda="publicadas en esas materias"
+              icono={<AssignmentIcon />}
+            />
+            <Kpi
+              etiqueta="Material"
+              valor={numero(totales.materiales)}
+              ayuda="enlaces de consulta"
+              detalle="Solo enlaces: este API no recibe archivos, y es una decisión de privacidad, no una limitación pendiente."
+              icono={<MenuBookIcon />}
+            />
+          </>
+        )}
+      </FilaKpis>
 
-      {cargando && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-          <CircularProgress />
-        </Box>
-      )}
-
-      {!cargando && cursos.length === 0 && (
-        <Card variant="outlined">
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: { xs: '1fr', md: '300px minmax(0, 1fr)' },
+          alignItems: 'start',
+        }}
+      >
+        {/* ── Lista de materias ───────────────────────────────────────────── */}
+        <Card component="nav" aria-label="Materias">
           <CardContent>
-            <Typography color="text.secondary">
-              {puedeCrear
-                ? 'Aún no hay cursos. Crea el primero con un grupo del ciclo escolar.'
-                : 'Todavía no hay cursos publicados en este colegio.'}
-            </Typography>
-          </CardContent>
-        </Card>
-      )}
-
-      {puedeCrear && (
-        <Card variant="outlined">
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 1 }}>
-              Nuevo curso
-            </Typography>
-            <Box component="form" onSubmit={crearCurso}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Nombre"
-                  required
-                  fullWidth
-                  value={nuevoCurso.nombre}
-                  onChange={(e) => setNuevoCurso((s) => ({ ...s, nombre: e.target.value }))}
-                />
+            <Stack spacing={1.5}>
+              {ofreceAmbito && (
                 <TextField
                   select
-                  label="Grupo"
-                  required
+                  size="small"
+                  label="Mostrar"
                   fullWidth
-                  value={nuevoCurso.grupoId}
-                  onChange={(e) => setNuevoCurso((s) => ({ ...s, grupoId: e.target.value }))}
+                  value={ambito}
+                  onChange={(e) => setAmbito(e.target.value as Ambito)}
+                  // El servidor manda el plantel entero (ver la cabecera): sin
+                  // este selector, «Cursos» significaba treinta y nueve cosas
+                  // que en su mayoría no son de quien mira.
+                  helperText={
+                    ambito === 'mias'
+                      ? 'Las materias donde figuras como docente.'
+                      : 'Todo el plantel. Solo puedes editar las tuyas.'
+                  }
                 >
-                  {grupos.length === 0 && (
-                    <MenuItem value="" disabled>
-                      Sin grupos — corre el seed
-                    </MenuItem>
-                  )}
-                  {grupos.map((g) => (
-                    <MenuItem key={g.id} value={g.id}>
-                      {g.nombre} ({g.ciclo?.nombre ?? g.nivel})
-                    </MenuItem>
-                  ))}
+                  <MenuItem value="mias">Mis materias ({propios.length})</MenuItem>
+                  <MenuItem value="todas">Todo el plantel ({(cursos ?? []).length})</MenuItem>
                 </TextField>
-                <Button type="submit" variant="contained" disabled={enviando || !nuevoCurso.grupoId}>
-                  Crear
-                </Button>
-              </Stack>
-            </Box>
+              )}
+
+              {(cursos ?? []).length > 8 && (
+                <TextField
+                  size="small"
+                  label="Buscar materia o grupo"
+                  fullWidth
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                />
+              )}
+
+              {cargando ? (
+                <Cargando etiqueta="Cargando materias…" alto={200} />
+              ) : listados.length === 0 ? (
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', py: 2 }}>
+                  {busqueda
+                    ? 'Ninguna materia coincide con la búsqueda.'
+                    : ambito === 'mias'
+                      ? 'No figuras como docente en ninguna materia. Cambia a «Todo el plantel» para verlas.'
+                      : 'Todavía no hay materias dadas de alta.'}
+                </Typography>
+              ) : (
+                <Stack
+                  component="ul"
+                  spacing={0.5}
+                  className="ae-scroll-fino"
+                  sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 460, overflowY: 'auto' }}
+                >
+                  {listados.map((c) => {
+                    const activo = c.id === cursoId;
+                    return (
+                      <Box component="li" key={c.id}>
+                        <Box
+                          component="button"
+                          type="button"
+                          onClick={() => setCursoId(c.id)}
+                          aria-current={activo ? 'true' : undefined}
+                          sx={{
+                            all: 'unset',
+                            boxSizing: 'border-box',
+                            display: 'block',
+                            width: '100%',
+                            px: 1.5,
+                            py: 1,
+                            cursor: 'pointer',
+                            borderRadius: 'var(--ae-radio-md)',
+                            // El activo se marca con fondo Y con una barra a la
+                            // izquierda: en la lista de treinta y nueve, el
+                            // fondo solo no se distingue al pasar el ratón.
+                            borderLeft: `3px solid ${activo ? 'var(--ae-primario)' : 'transparent'}`,
+                            bgcolor: activo ? 'var(--ae-primario-fondo)' : 'transparent',
+                            '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                            '&:focus-visible': {
+                              outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+                            },
+                          }}
+                        >
+                          <Typography variant="body2" sx={{ fontWeight: activo ? 700 : 500 }}>
+                            {c.nombre}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                            {c.grupo.nombre} · {c._count.tareas}{' '}
+                            {c._count.tareas === 1 ? 'tarea' : 'tareas'}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              )}
+            </Stack>
           </CardContent>
         </Card>
-      )}
 
-      {cursos.length > 0 && (
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="stretch">
-          <Card variant="outlined" sx={{ minWidth: { md: 260 }, flexShrink: 0 }}>
-            <CardContent>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-                Cursos
-              </Typography>
-              <Stack spacing={1}>
-                {cursos.map((c) => (
-                  <Button
-                    key={c.id}
-                    variant={c.id === cursoId ? 'contained' : 'outlined'}
-                    onClick={() => setCursoId(c.id)}
-                    sx={{ justifyContent: 'flex-start', textTransform: 'none' }}
+        {/* ── Detalle ─────────────────────────────────────────────────────── */}
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
+          {errorDetalle != null && (
+            <EstadoError
+              error={errorDetalle}
+              onReintentar={() => cursoId && void cargarDetalle(cursoId)}
+            />
+          )}
+
+          {!cargando && listados.length === 0 && puedeDarClase && (
+            <EstadoVacio
+              icono={<ClassIcon />}
+              titulo="Todavía no hay materias"
+              descripcion="Una materia vive en un grupo del ciclo escolar. Dala de alta aquí abajo y ya podrás colgar tareas y material."
+            />
+          )}
+
+          {cursoId && detalle === null && errorDetalle == null && (
+            <Cargando etiqueta="Abriendo la materia…" alto={180} />
+          )}
+
+          {detalle && (
+            <>
+              <Card>
+                <CardContent>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1}
+                    justifyContent="space-between"
+                    alignItems={{ sm: 'flex-start' }}
                   >
-                    <Box sx={{ textAlign: 'left' }}>
-                      <Typography variant="body2">{c.nombre}</Typography>
-                      <Typography variant="caption" color="inherit" sx={{ opacity: 0.8 }}>
-                        {c.grupo?.nombre ?? 'Sin grupo'} · {c._count?.tareas ?? c.tareas?.length ?? 0}{' '}
-                        tareas
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="h4" component="h2">
+                        {detalle.nombre}
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        Grupo {detalle.grupo.nombre}
                       </Typography>
                     </Box>
-                  </Button>
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
-
-          <Stack spacing={2} sx={{ flex: 1 }}>
-            {detalle && (
-              <>
-                <Card variant="outlined">
-                  <CardContent>
-                    <Typography variant="h6">{detalle.nombre}</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      Grupo {detalle.grupo?.nombre ?? '—'}
-                    </Typography>
-
-                    <Typography variant="subtitle1">Materiales</Typography>
-                    {(detalle.materiales?.length ?? 0) === 0 && (
-                      <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
-                        Sin materiales todavía.
-                      </Typography>
+                    {esDocentePuro && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={esMiCurso ? 'primary' : 'default'}
+                        label={esMiCurso ? 'Tu materia' : 'De otro docente'}
+                      />
                     )}
-                    <Stack spacing={0.5} sx={{ mb: 2 }}>
-                      {(detalle.materiales ?? []).map((m: any) => (
-                        <MuiLink key={m.id} href={m.url} target="_blank" rel="noopener noreferrer">
-                          {m.titulo}
-                        </MuiLink>
-                      ))}
-                    </Stack>
+                  </Stack>
 
-                    {puedeCrear && (
-                      <Box component="form" onSubmit={agregarMaterial}>
-                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                          <TextField
-                            size="small"
-                            label="Título"
-                            required
-                            value={nuevoMaterial.titulo}
-                            onChange={(e) =>
-                              setNuevoMaterial((s) => ({ ...s, titulo: e.target.value }))
-                            }
-                          />
-                          <TextField
-                            size="small"
-                            label="URL"
-                            type="url"
-                            required
-                            fullWidth
-                            value={nuevoMaterial.url}
-                            onChange={(e) =>
-                              setNuevoMaterial((s) => ({ ...s, url: e.target.value }))
-                            }
-                          />
-                          <Button type="submit" size="small" variant="outlined" disabled={enviando}>
-                            Agregar
-                          </Button>
-                        </Stack>
-                      </Box>
+                  {esDocentePuro && !esMiCurso && (
+                    <Alert severity="info" sx={{ mt: 2 }}>
+                      Puedes leerla, pero no dar de alta nada aquí: el API acepta tareas y material
+                      de cualquier docente, y calificaciones solo del titular. Para no dejarte a
+                      medias, la pantalla no ofrece ninguna de las dos cosas.
+                    </Alert>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* ── Material ────────────────────────────────────────────── */}
+              <Seccion
+                titulo="Material de consulta"
+                descripcion="Enlaces a lo que hay que leer o ver. Se abren en otra pestaña."
+              >
+                <Card>
+                  <CardContent>
+                    {detalle.materiales.length === 0 ? (
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        Sin material todavía.
+                      </Typography>
+                    ) : (
+                      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                        {detalle.materiales.map((m) => (
+                          <Stack
+                            component="li"
+                            key={m.id}
+                            direction="row"
+                            spacing={1}
+                            alignItems="center"
+                            sx={{ minWidth: 0 }}
+                          >
+                            <AttachmentIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                            <MuiLink
+                              href={m.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              sx={{ minWidth: 0, wordBreak: 'break-word' }}
+                            >
+                              {m.titulo}
+                              <LaunchIcon fontSize="inherit" sx={{ ml: 0.5, verticalAlign: 'middle' }} />
+                            </MuiLink>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    )}
+
+                    {puedeEditarCurso && (
+                      <>
+                        <Divider sx={{ my: 2 }} />
+                        <Box component="form" onSubmit={(e) => void agregarMaterial(e)}>
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                            <TextField
+                              size="small"
+                              label="Cómo se llama"
+                              value={nuevoMaterial.titulo}
+                              onChange={(e) =>
+                                setNuevoMaterial((s) => ({ ...s, titulo: e.target.value }))
+                              }
+                              sx={{ minWidth: 200 }}
+                            />
+                            <TextField
+                              size="small"
+                              label="Dirección del enlace"
+                              type="url"
+                              required
+                              fullWidth
+                              placeholder="https://…"
+                              value={nuevoMaterial.url}
+                              onChange={(e) => setNuevoMaterial((s) => ({ ...s, url: e.target.value }))}
+                              // Esto no es una limitación pendiente: es la
+                              // decisión. Decirlo aquí evita que cada docente
+                              // que llega busque el botón de subir archivo.
+                              helperText="No se suben archivos: este sistema no guarda documentos de menores, así que el material vive donde ya está (Drive, YouTube, la editorial) y aquí queda el enlace."
+                            />
+                            <Button
+                              type="submit"
+                              variant="outlined"
+                              disabled={enviando === 'material' || !nuevoMaterial.url.trim()}
+                              sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
+                            >
+                              {enviando === 'material' ? 'Agregando…' : 'Agregar'}
+                            </Button>
+                          </Stack>
+                        </Box>
+                      </>
                     )}
                   </CardContent>
                 </Card>
+              </Seccion>
 
-                <Card variant="outlined">
+              {/* ── Tareas ──────────────────────────────────────────────── */}
+              <Seccion titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
+                <Card>
                   <CardContent>
-                    <Typography variant="subtitle1" sx={{ mb: 1 }}>
-                      Tareas
-                    </Typography>
-                    {(detalle.tareas?.length ?? 0) === 0 && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        Sin tareas en este curso.
+                    {detalle.tareas.length === 0 ? (
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        Esta materia todavía no tiene tareas.
                       </Typography>
-                    )}
-                    <Stack spacing={1} sx={{ mb: 2 }}>
-                      {(detalle.tareas ?? []).map((t: any) => (
-                        <Button
-                          key={t.id}
-                          variant={t.id === tareaId ? 'contained' : 'text'}
-                          onClick={() => setTareaId(t.id)}
-                          sx={{ justifyContent: 'flex-start', textTransform: 'none' }}
-                        >
-                          {t.titulo}
-                          {t.venceEn
-                            ? ` · vence ${new Date(t.venceEn).toLocaleDateString('es-MX')}`
-                            : ''}
-                        </Button>
-                      ))}
-                    </Stack>
-
-                    {puedeCrear && (
-                      <Box component="form" onSubmit={crearTarea}>
-                        <Stack spacing={1}>
-                          <TextField
-                            size="small"
-                            label="Título de la tarea"
-                            required
-                            value={nuevaTarea.titulo}
-                            onChange={(e) =>
-                              setNuevaTarea((s) => ({ ...s, titulo: e.target.value }))
-                            }
-                          />
-                          <TextField
-                            size="small"
-                            label="Descripción"
-                            multiline
-                            minRows={2}
-                            value={nuevaTarea.descripcion}
-                            onChange={(e) =>
-                              setNuevaTarea((s) => ({ ...s, descripcion: e.target.value }))
-                            }
-                          />
-                          <TextField
-                            size="small"
-                            label="Vence"
-                            type="datetime-local"
-                            InputLabelProps={{ shrink: true }}
-                            value={nuevaTarea.venceEn}
-                            onChange={(e) =>
-                              setNuevaTarea((s) => ({ ...s, venceEn: e.target.value }))
-                            }
-                          />
-                          <Button type="submit" variant="contained" disabled={enviando}>
-                            Crear tarea
-                          </Button>
-                        </Stack>
-                      </Box>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {tareaId && (
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="subtitle1">Comentarios</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                        Hilo de la tarea seleccionada (docente o tutor).
-                      </Typography>
-                      <Divider sx={{ mb: 2 }} />
-                      {comentarios.length === 0 && (
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                          Nadie ha comentado aún.
-                        </Typography>
-                      )}
-                      <Stack spacing={1.5} sx={{ mb: 2 }}>
-                        {comentarios.map((c) => (
-                          <Box key={c.id}>
-                            <Typography variant="subtitle2">{nombreAutor(c)}</Typography>
-                            <Typography variant="body2">{c.cuerpo}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {new Date(c.creadoEn).toLocaleString('es-MX')}
-                            </Typography>
+                    ) : (
+                      <Stack
+                        component="ul"
+                        direction="row"
+                        spacing={1}
+                        sx={{ listStyle: 'none', m: 0, p: 0, flexWrap: 'wrap', gap: 1 }}
+                      >
+                        {detalle.tareas.map((t) => (
+                          <Box component="li" key={t.id}>
+                            <Button
+                              variant={t.id === tareaId ? 'contained' : 'outlined'}
+                              size="small"
+                              onClick={() => setTareaId(t.id)}
+                              aria-current={t.id === tareaId ? 'true' : undefined}
+                              sx={{ textTransform: 'none' }}
+                            >
+                              {t.titulo}
+                            </Button>
                           </Box>
                         ))}
                       </Stack>
-                      <Box component="form" onSubmit={publicarComentario}>
-                        <Stack spacing={1}>
+                    )}
+
+                    {puedeEditarCurso && (
+                      <>
+                        <Divider sx={{ my: 2 }} />
+                        <Box component="form" onSubmit={(e) => void crearTarea(e)}>
+                          <Stack spacing={1.5}>
+                            <Typography variant="subtitle2" component="h3">
+                              Nueva tarea
+                            </Typography>
+                            <TextField
+                              size="small"
+                              label="Título"
+                              required
+                              fullWidth
+                              value={nuevaTarea.titulo}
+                              onChange={(e) => setNuevaTarea((s) => ({ ...s, titulo: e.target.value }))}
+                            />
+                            <TextField
+                              size="small"
+                              label="Qué hay que hacer"
+                              multiline
+                              minRows={2}
+                              fullWidth
+                              value={nuevaTarea.descripcion}
+                              onChange={(e) =>
+                                setNuevaTarea((s) => ({ ...s, descripcion: e.target.value }))
+                              }
+                            />
+                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                              <TextField
+                                size="small"
+                                label="Se entrega antes de"
+                                type="datetime-local"
+                                InputLabelProps={{ shrink: true }}
+                                value={nuevaTarea.venceEn}
+                                onChange={(e) =>
+                                  setNuevaTarea((s) => ({ ...s, venceEn: e.target.value }))
+                                }
+                                helperText="Opcional. Sin fecha, la tarea no vence."
+                              />
+                              <Button
+                                type="submit"
+                                variant="contained"
+                                disabled={enviando === 'tarea' || !nuevaTarea.titulo.trim()}
+                                sx={{ mt: { sm: 0.25 } }}
+                              >
+                                {enviando === 'tarea' ? 'Creando…' : 'Crear tarea'}
+                              </Button>
+                            </Stack>
+                          </Stack>
+                        </Box>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              </Seccion>
+
+              {/* ── La tarea elegida ────────────────────────────────────── */}
+              {tarea && (
+                <Seccion titulo={tarea.titulo} descripcion={vencimiento(tarea.venceEn)}>
+                  <Card>
+                    <CardContent>
+                      {tarea.descripcion && (
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 2 }}>
+                          {tarea.descripcion}
+                        </Typography>
+                      )}
+
+                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
+                        />
+                        <Tooltip title="El campo existe en el modelo, pero no hay ninguna ruta del API que lo escriba. Aquí solo se puede leer.">
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={`${tarea.entregas.filter((e) => e.calificacion !== null).length} con calificación`}
+                          />
+                        </Tooltip>
+                        {tarea.rubrica && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={`Rúbrica: ${tarea.rubrica.nombre} (${tarea.rubrica.criterios.length} criterios)`}
+                          />
+                        )}
+                      </Stack>
+
+                      {puedeEditarCurso && tarea.entregas.length > 0 && (
+                        <Alert severity="info" sx={{ mt: 2 }}>
+                          <AlertTitle>Las entregas todavía no se califican desde aquí</AlertTitle>
+                          El sistema guarda una nota por entrega y la mayoría ya la tiene, pero no
+                          hay todavía forma de escribirla desde el panel: se puede leer y no
+                          cambiar. La calificación que va a la boleta sí se captura, y va en
+                          Boletas.
+                        </Alert>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* ── Hilo ──────────────────────────────────────────── */}
+                  <Card>
+                    <CardContent>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+                        <ForumIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                        <Typography variant="subtitle1" component="h3">
+                          Conversación
+                        </Typography>
+                      </Stack>
+
+                      {comentarios === null ? (
+                        <Cargando etiqueta="Cargando la conversación…" alto={80} />
+                      ) : comentarios.length === 0 ? (
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                          Nadie ha escrito todavía. El hilo lo ven el docente y las familias del
+                          grupo.
+                        </Typography>
+                      ) : (
+                        <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
+                      )}
+
+                      <Divider sx={{ my: 2 }} />
+                      <Box component="form" onSubmit={(e) => void comentar(e)}>
+                        <Stack spacing={1} alignItems="flex-end">
                           <TextField
                             size="small"
-                            label="Escribe un comentario"
+                            label="Escribe un mensaje"
                             multiline
                             minRows={2}
                             fullWidth
                             value={nuevoComentario}
                             onChange={(e) => setNuevoComentario(e.target.value)}
+                            helperText="Lo leen el docente y las familias del grupo. No es un mensaje privado."
                           />
                           <Button
                             type="submit"
-                            variant="outlined"
-                            disabled={enviando || !nuevoComentario.trim()}
-                          >
-                            Publicar
-                          </Button>
-                        </Stack>
-                      </Box>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {tareaId && yo.rol === 'TUTOR' && (
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="subtitle1">Entregar tarea</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                        Marca la entrega por uno de tus hijos vinculados (sin adjuntos en F2).
-                      </Typography>
-                      <Box component="form" onSubmit={marcarEntrega}>
-                        <Stack spacing={1} direction={{ xs: 'column', sm: 'row' }}>
-                          <TextField
-                            select
-                            size="small"
-                            label="Alumno"
-                            value={alumnoEntregaId}
-                            onChange={(e) => setAlumnoEntregaId(e.target.value)}
-                            sx={{ minWidth: 220 }}
-                          >
-                            {hijosTutor.map((h) => (
-                              <MenuItem key={h.id} value={h.id}>
-                                {h.persona?.nombre ?? h.id}
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                          <Button
-                            type="submit"
                             variant="contained"
-                            disabled={enviando || !alumnoEntregaId || hijosTutor.length === 0}
+                            startIcon={<SendIcon />}
+                            disabled={enviando === 'comentario' || !nuevoComentario.trim()}
                           >
-                            Marcar entregada
+                            {enviando === 'comentario' ? 'Publicando…' : 'Publicar'}
                           </Button>
                         </Stack>
                       </Box>
                     </CardContent>
                   </Card>
-                )}
-              </>
-            )}
-          </Stack>
+
+                  {/* ── Entrega del tutor ─────────────────────────────── */}
+                  {permisos.esTutor && (
+                    <Card>
+                      <CardContent>
+                        <Typography variant="subtitle1" component="h3">
+                          Marcar como entregada
+                        </Typography>
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
+                          Queda registrado que tu hijo entregó, con la fecha. No se adjunta nada:
+                          el trabajo se entrega en clase o por donde diga el docente.
+                        </Typography>
+
+                        {hijos.length === 0 ? (
+                          <Alert severity="warning">
+                            Tu usuario no tiene hijos vinculados, así que no hay por quién
+                            entregar. Es cosa de administración del colegio.
+                          </Alert>
+                        ) : (
+                          <Box component="form" onSubmit={(e) => void entregar(e)}>
+                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                              <TextField
+                                select
+                                size="small"
+                                label="Alumno"
+                                value={alumnoEntrega}
+                                onChange={(e) => setAlumnoEntrega(e.target.value)}
+                                sx={{ minWidth: 220 }}
+                              >
+                                {hijos.map((h) => (
+                                  <MenuItem key={h.id} value={h.id}>
+                                    {h.persona.nombre}
+                                  </MenuItem>
+                                ))}
+                              </TextField>
+                              <Button
+                                type="submit"
+                                variant="contained"
+                                disabled={enviando === 'entrega' || !alumnoEntrega}
+                              >
+                                {enviando === 'entrega' ? 'Registrando…' : 'Marcar entregada'}
+                              </Button>
+                            </Stack>
+                          </Box>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+                </Seccion>
+              )}
+            </>
+          )}
+
+          {/* ── Alta de materia ─────────────────────────────────────────── */}
+          {puedeDarClase && (
+            <Seccion
+              titulo="Nueva materia"
+              descripcion="Una materia vive en un grupo de un ciclo escolar."
+            >
+              <Card>
+                <CardContent>
+                  <Box component="form" onSubmit={(e) => void crearCurso(e)}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+                      <TextField
+                        size="small"
+                        label="Nombre"
+                        required
+                        fullWidth
+                        value={nuevoCurso.nombre}
+                        onChange={(e) => setNuevoCurso((s) => ({ ...s, nombre: e.target.value }))}
+                      />
+                      <TextField
+                        select
+                        size="small"
+                        label="Grupo"
+                        required
+                        fullWidth
+                        value={grupos.some((g) => g.id === nuevoCurso.grupoId) ? nuevoCurso.grupoId : ''}
+                        onChange={(e) => setNuevoCurso((s) => ({ ...s, grupoId: e.target.value }))}
+                        disabled={grupos.length === 0}
+                        helperText={grupos.length === 0 ? 'No hay grupos dados de alta.' : ' '}
+                      >
+                        {grupos.map((g) => (
+                          <MenuItem key={g.id} value={g.id}>
+                            {g.nombre} · {g.ciclo.nombre}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        disabled={
+                          enviando === 'curso' || !nuevoCurso.nombre.trim() || !nuevoCurso.grupoId
+                        }
+                        sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
+                      >
+                        {enviando === 'curso' ? 'Creando…' : 'Crear'}
+                      </Button>
+                    </Stack>
+                  </Box>
+                </CardContent>
+              </Card>
+            </Seccion>
+          )}
         </Stack>
-      )}
-    </Stack>
+      </Box>
+    </Pagina>
   );
+}
+
+/** «Vence el 12 de septiembre de 2026», o que no vence. */
+function vencimiento(venceEn: string | null): string {
+  if (!venceEn) return 'Sin fecha de entrega.';
+  const cuando = new Date(venceEn);
+  const dias = Math.ceil((cuando.getTime() - Date.now()) / 86_400_000);
+  const fecha = FECHA.format(cuando);
+  if (dias < 0) return `Venció el ${fecha} (${FECHA_HORA.format(cuando)}).`;
+  if (dias === 0) return `Vence hoy, ${FECHA_HORA.format(cuando)}.`;
+  return `Vence el ${fecha} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}.`;
 }

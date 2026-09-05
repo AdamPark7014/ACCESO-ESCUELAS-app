@@ -1,0 +1,298 @@
+import type { EstadoArco, TipoArco } from '@escuela/dominio';
+
+/**
+ * El vocabulario de ARCO, traducido.
+ *
+ * La pantalla anterior enseñaba `CANCELACION`, `EN_TRAMITE` y
+ * `{"alumno":1,"persona":1,"consentimientos":3}` tal cual salían de la base.
+ * Son los nombres de las columnas de Prisma, no palabras que una coordinadora
+ * de plantel tenga que aprenderse para atender a un padre en la ventanilla.
+ *
+ * Aquí no se calcula ni un solo plazo: el reloj legal lo trae el servidor ya
+ * resuelto en días hábiles (`escuela/dominio/arco.ts`) y esta capa solo lo
+ * pinta. Lo único que se compara con el calendario es «¿esta fecha ya pasó?»,
+ * que no es aritmética de plazos sino leer si hoy es mayor que un día dado.
+ */
+
+/* ── Tipos de solicitud ──────────────────────────────────────────────────── */
+
+export interface DescripcionTipo {
+  etiqueta: string;
+  /** Qué pide el tutor, en una frase. Va debajo del nombre en el selector. */
+  resumen: string;
+  /** Qué pasa al ejecutarla. Es lo que hay que confirmar. */
+  alEjecutar: string;
+  /** Solo la cancelación borra. Decide el color del botón y del diálogo. */
+  destructiva: boolean;
+}
+
+export const TIPO_ARCO: Record<TipoArco, DescripcionTipo> = {
+  ACCESO: {
+    etiqueta: 'Acceso',
+    resumen: 'El tutor pide copia de los datos que el colegio tiene de su hijo.',
+    alEjecutar: 'Se marca como entregada la copia de los datos. No se borra nada.',
+    destructiva: false,
+  },
+  RECTIFICACION: {
+    etiqueta: 'Rectificación',
+    resumen: 'El tutor pide corregir un dato inexacto o incompleto.',
+    alEjecutar: 'Se marca la corrección como aplicada. No se borra nada.',
+    destructiva: false,
+  },
+  CANCELACION: {
+    etiqueta: 'Cancelación',
+    resumen: 'El tutor pide que se borre el expediente del alumno.',
+    alEjecutar:
+      'Se borra el expediente del alumno de esta plataforma y se intenta borrar también su ficha en Hik-Connect. No hay vuelta atrás.',
+    destructiva: true,
+  },
+  OPOSICION: {
+    etiqueta: 'Oposición',
+    resumen: 'El tutor pide dejar de usar los datos para una finalidad concreta.',
+    alEjecutar: 'Se marca la oposición como atendida. No se borra nada.',
+    destructiva: false,
+  },
+};
+
+/* ── Estados ─────────────────────────────────────────────────────────────── */
+
+export type TonoEstado = 'espera' | 'trabajo' | 'concedida' | 'negada' | 'cerrada';
+
+export interface DescripcionEstado {
+  etiqueta: string;
+  /** Qué falta por hacer. Vacío si el expediente ya está cerrado. */
+  siguiente: string;
+  tono: TonoEstado;
+  /** Un expediente abierto corre plazo; uno cerrado ya no. */
+  abierta: boolean;
+}
+
+export const ESTADO_ARCO: Record<EstadoArco, DescripcionEstado> = {
+  RECIBIDA: {
+    etiqueta: 'Recibida',
+    siguiente: 'Falta ponerla en trámite y responder dentro del plazo.',
+    tono: 'espera',
+    abierta: true,
+  },
+  EN_TRAMITE: {
+    etiqueta: 'En trámite',
+    siguiente: 'Falta conceder o negar antes de que venza el plazo de respuesta.',
+    tono: 'trabajo',
+    abierta: true,
+  },
+  CONCEDIDA: {
+    etiqueta: 'Concedida',
+    siguiente: 'Falta ejecutarla dentro del plazo de ejecución.',
+    tono: 'concedida',
+    abierta: true,
+  },
+  NEGADA: {
+    etiqueta: 'Negada',
+    siguiente: '',
+    tono: 'negada',
+    abierta: false,
+  },
+  EJECUTADA: {
+    etiqueta: 'Ejecutada',
+    siguiente: '',
+    tono: 'cerrada',
+    abierta: false,
+  },
+};
+
+/** El semáforo del estado. Del dominio, no de la marca del colegio. */
+export const COLOR_ESTADO: Record<TonoEstado, string> = {
+  espera: 'var(--ae-info)',
+  trabajo: 'var(--ae-aviso)',
+  concedida: 'var(--ae-acceso-permitido)',
+  negada: 'var(--ae-acceso-denegado)',
+  cerrada: 'var(--ae-texto-tenue)',
+};
+
+/* ── Fechas ──────────────────────────────────────────────────────────────── */
+
+const LARGA = new Intl.DateTimeFormat('es-MX', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+const CORTA = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * «2026-09-30» → «miércoles 30 de septiembre de 2026».
+ *
+ * Se ancla al mediodía a propósito: `new Date('2026-09-30')` se interpreta
+ * como medianoche UTC y en México (UTC-6) eso retrocede al día 29. Un plazo
+ * legal mal impreso por un día no es un detalle.
+ */
+export function fechaLarga(fecha: string): string {
+  return LARGA.format(new Date(`${fecha.slice(0, 10)}T12:00:00`));
+}
+
+export function fechaCorta(fecha: string): string {
+  return CORTA.format(new Date(`${fecha.slice(0, 10)}T12:00:00`));
+}
+
+/** Fecha y hora de un instante ISO completo, para «recibida el…». */
+export function fechaYHora(iso: string): string {
+  return new Date(iso).toLocaleString('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * Hoy en el calendario de quien mira, como «YYYY-MM-DD».
+ *
+ * El servidor calcula sus vencimientos en UTC. Para lo único que se usa esto
+ * —saber si un plazo ya pasó y si todavía cabe pedir prórroga— la diferencia
+ * de seis horas puede adelantar el aviso un día, nunca atrasarlo. Es el mismo
+ * criterio conservador que ya aplica el módulo de plazos con los festivos.
+ */
+export function hoyIso(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/* ── El plazo, contado ───────────────────────────────────────────────────── */
+
+export type GravedadPlazo = 'sin-plazo' | 'holgado' | 'en-riesgo' | 'vencido';
+
+export interface SituacionDelPlazo {
+  gravedad: GravedadPlazo;
+  /** Qué plazo corre ahora mismo: responder o ejecutar. */
+  titulo: string;
+  /** La fecha, escrita larga. */
+  cuando: string | null;
+  /** El apunte legal que justifica el plazo. */
+  fundamento: string;
+}
+
+/**
+ * Qué plazo corre y cómo va.
+ *
+ * Dos plazos distintos, nunca a la vez: hasta que se responde corre el de
+ * respuesta (20 días hábiles, ampliables una vez por un periodo igual); desde
+ * que se concede corre el de ejecución (15 días hábiles). Un expediente
+ * negado o ya ejecutado no corre ninguno, y por eso `enRiesgo` del servidor no
+ * basta por sí solo para pintar en rojo.
+ */
+export function situacionDelPlazo(s: {
+  estado: EstadoArco;
+  respondidaEn: string | null;
+  ejecutadaEn: string | null;
+  prorrogaUsada: boolean;
+  reloj: { venceRespuesta: string; venceEjecucion: string | null; enRiesgo: boolean };
+  hoy: string;
+}): SituacionDelPlazo {
+  const cerrada = !ESTADO_ARCO[s.estado].abierta;
+  if (cerrada) {
+    return {
+      gravedad: 'sin-plazo',
+      titulo: 'Sin plazo en curso',
+      cuando: null,
+      fundamento: 'El expediente está cerrado: ya no corre ningún término.',
+    };
+  }
+
+  const enEjecucion = s.estado === 'CONCEDIDA' && s.reloj.venceEjecucion !== null;
+  const fecha = enEjecucion ? s.reloj.venceEjecucion! : s.reloj.venceRespuesta;
+  const vencido = fecha < s.hoy;
+
+  return {
+    gravedad: vencido ? 'vencido' : s.reloj.enRiesgo ? 'en-riesgo' : 'holgado',
+    titulo: enEjecucion ? 'Plazo para ejecutar lo concedido' : 'Plazo para responder al tutor',
+    cuando: fecha,
+    fundamento: enEjecucion
+      ? 'Quince días hábiles desde la resolución (art. 32 LFPDPPP).'
+      : s.prorrogaUsada
+        ? 'Veinte días hábiles ampliados una vez por un periodo igual (art. 31 LFPDPPP).'
+        : 'Veinte días hábiles desde que se recibió (art. 31 LFPDPPP).',
+  };
+}
+
+export const COLOR_PLAZO: Record<GravedadPlazo, string> = {
+  'sin-plazo': 'var(--ae-texto-tenue)',
+  holgado: 'var(--ae-texto-suave)',
+  'en-riesgo': 'var(--ae-aviso)',
+  vencido: 'var(--ae-peligro)',
+};
+
+/* ── La constancia de borrado ────────────────────────────────────────────── */
+
+interface LineaInventario {
+  etiqueta: string;
+  cantidad: number;
+  /** Por qué ese número es el que es. Solo donde hace falta explicarlo. */
+  nota?: string;
+}
+
+const NOMBRE_INVENTARIO: Record<string, { etiqueta: string; nota?: string }> = {
+  alumno: { etiqueta: 'Expediente del alumno' },
+  persona: { etiqueta: 'Ficha de la persona' },
+  consentimientos: { etiqueta: 'Consentimientos firmados' },
+  asistencias: { etiqueta: 'Registros de asistencia' },
+  cargos: { etiqueta: 'Cargos de cobranza' },
+  nivelesAcceso: { etiqueta: 'Permisos de puerta asignados' },
+  hctPersona: {
+    etiqueta: 'Ficha en Hik-Connect',
+    nota: 'Si sale 0, el borrado en la nube del proveedor falló y hay que hacerlo a mano.',
+  },
+  photoData: {
+    etiqueta: 'Fotografías',
+    nota: 'Siempre 0: esta plataforma no guarda fotografías de menores.',
+  },
+  plantillasFaciales: {
+    etiqueta: 'Plantillas faciales',
+    nota: 'Siempre 0: la plantilla vive en Hik-Connect, nunca aquí.',
+  },
+};
+
+/**
+ * El inventario de la constancia, como lista que se lee.
+ *
+ * En la pantalla anterior esto era literalmente `JSON.stringify(inventario)`
+ * en un `<Typography variant="caption">`. Es el acta de un borrado: el
+ * documento que la escuela enseñaría si el INAI preguntara qué se eliminó.
+ *
+ * Las claves desconocidas no se tiran —si mañana el servidor añade un conteo,
+ * ocultarlo sería peor que enseñarlo feo— sino que se muestran con la clave
+ * tal cual y se ordenan al final.
+ */
+export function describirInventario(inventario: Record<string, number>): LineaInventario[] {
+  const conocidas: LineaInventario[] = [];
+  const nuevas: LineaInventario[] = [];
+
+  for (const [clave, cantidad] of Object.entries(inventario)) {
+    const conocida = NOMBRE_INVENTARIO[clave];
+    if (conocida) {
+      conocidas.push({ etiqueta: conocida.etiqueta, cantidad, nota: conocida.nota });
+    } else {
+      nuevas.push({ etiqueta: clave, cantidad });
+    }
+  }
+
+  const orden = Object.keys(NOMBRE_INVENTARIO);
+  conocidas.sort(
+    (a, b) =>
+      orden.indexOf(clavePorEtiqueta(a.etiqueta)) - orden.indexOf(clavePorEtiqueta(b.etiqueta)),
+  );
+  return [...conocidas, ...nuevas];
+}
+
+function clavePorEtiqueta(etiqueta: string): string {
+  return (
+    Object.entries(NOMBRE_INVENTARIO).find(([, v]) => v.etiqueta === etiqueta)?.[0] ?? etiqueta
+  );
+}
+
+/** Un total humano de lo borrado, para el encabezado del acta. */
+export function totalBorrado(inventario: Record<string, number>): number {
+  return Object.values(inventario).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+}

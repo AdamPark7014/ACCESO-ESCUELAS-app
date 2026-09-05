@@ -1,0 +1,202 @@
+/**
+ * La bitácora, traducida del idioma del servidor.
+ *
+ * Cada renglón guarda una `accion` con la forma `controlador.metodo`
+ * (`portalfamilia.marcarLeida`) o un nombre puesto a mano con `@Auditar`
+ * (`accesos.abrir`). Son nombres de código: útiles para quien lee el
+ * repositorio, ilegibles para quien audita el plantel.
+ *
+ * Aquí se traducen las que existen y se humaniza el resto, porque la lista
+ * crece sola: cualquier método POST/PATCH/DELETE nuevo aparece en la bitácora
+ * sin que nadie lo dé de alta en ningún sitio. Una acción sin traducir tiene
+ * que verse razonable, no rota.
+ */
+
+const NOMBRE: Record<string, string> = {
+  'auth.login': 'Entrada al panel',
+  'auth.cambiar-password': 'Cambio de la propia contraseña',
+  'seguridad.acceso-denegado': 'Intento rechazado por falta de permiso',
+  'seguridad.no-autenticado': 'Intento sin sesión válida',
+
+  'accesos.abrir': 'Apertura de puerta a distancia',
+  'accesos.leer-clave-bluetooth': 'Lectura de la clave Bluetooth de una puerta',
+
+  'usuarios.crear': 'Alta de una cuenta del panel',
+  'usuarios.actualizar': 'Cambio de nombre, rol o acceso de una cuenta',
+  'usuarios.desactivar': 'Cuenta desactivada',
+  'usuarios.restablecer-password': 'Contraseña restablecida por administración',
+
+  'visitas.crear': 'Pase de visita emitido',
+  'visitas.cancelar': 'Pase de visita cancelado',
+
+  'plataforma.sincronizar': 'Inventario de puertas espejado desde Hik-Connect',
+  'plataforma.puerta.sentido': 'Cambio de sentido de una puerta',
+
+  'marca.actualizar': 'Cambio de la imagen del colegio',
+
+  'escuela.qr-alumno': 'Credencial QR emitida a un alumno',
+  'escuela.proyectar': 'Pasos del torniquete registrados como asistencia',
+  'escuela.crearAlumno': 'Alta de alumno',
+  'escuela.otorgar': 'Consentimiento registrado en ventanilla',
+  'escuela.enrolar': 'Rostro enrolado en Hik-Connect',
+
+  'familias.crear': 'Alta de familia',
+  'familias.crearTutor': 'Alta de tutor y de su cuenta de familia',
+  'familias.vincular': 'Tutor vinculado a un alumno',
+
+  'privacidad.presentar': 'Solicitud de privacidad registrada',
+  'privacidad.tramite': 'Solicitud de privacidad puesta en trámite',
+  'privacidad.prorroga': 'Plazo de una solicitud ampliado',
+  'privacidad.resolver': 'Solicitud de privacidad concedida o negada',
+  'privacidad.ejecutar': 'Solicitud de privacidad ejecutada',
+
+  'portalfamilia.marcarLeida': 'Un tutor marcó un aviso como leído',
+  'portalfamilia.otorgar': 'Un tutor otorgó un consentimiento',
+  'portalfamilia.revocar': 'Un tutor revocó un consentimiento',
+
+  'bitacora.purga': 'Purga programada de la bitácora',
+};
+
+/** «portalfamilia.marcarLeida» → «Portal de familia · marcar leída». */
+function humanizar(accion: string): string {
+  const [familia, ...resto] = accion.split('.');
+  const cola = resto
+    .join(' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_]/g, ' ')
+    .toLowerCase();
+  const nombreFamilia = FAMILIAS.find((f) => f.prefijo === familia)?.etiqueta ?? familia;
+  return cola ? `${nombreFamilia} · ${cola}` : nombreFamilia;
+}
+
+export function accionLegible(accion: string): string {
+  return NOMBRE[accion] ?? humanizar(accion);
+}
+
+/**
+ * Las familias de acciones, para el filtro.
+ *
+ * El servidor compara `accion` por PREFIJO (`startsWith`), así que elegir
+ * «Puertas» manda `accesos` y trae `accesos.abrir` y todo lo que cuelgue de
+ * ahí. Los prefijos salen del nombre de cada controlador; si aparece uno nuevo
+ * y no está aquí, se sigue viendo en la tabla, solo que no se puede filtrar
+ * por él desde el desplegable.
+ */
+export const FAMILIAS: Array<{ prefijo: string; etiqueta: string }> = [
+  { prefijo: 'auth', etiqueta: 'Entradas y contraseñas' },
+  { prefijo: 'seguridad', etiqueta: 'Intentos rechazados' },
+  { prefijo: 'accesos', etiqueta: 'Puertas' },
+  { prefijo: 'usuarios', etiqueta: 'Cuentas del panel' },
+  { prefijo: 'visitas', etiqueta: 'Pases de visita' },
+  { prefijo: 'privacidad', etiqueta: 'Solicitudes de privacidad' },
+  { prefijo: 'plataforma', etiqueta: 'Inventario y Hik-Connect' },
+  { prefijo: 'escuela', etiqueta: 'Padrón, asistencia y credenciales' },
+  { prefijo: 'familias', etiqueta: 'Familias y tutores' },
+  { prefijo: 'portalfamilia', etiqueta: 'Portal de familia' },
+  { prefijo: 'aula', etiqueta: 'Aula y tareas' },
+  { prefijo: 'calificaciones', etiqueta: 'Calificaciones y boletas' },
+  { prefijo: 'pagos', etiqueta: 'Cobranza y pagos' },
+  { prefijo: 'marca', etiqueta: 'Imagen del colegio' },
+  { prefijo: 'bitacora', etiqueta: 'La propia bitácora' },
+];
+
+/* ── Gravedad ────────────────────────────────────────────────────────────── */
+
+export type Gravedad = 'fallo' | 'sensible' | 'normal';
+
+/**
+ * Qué merece la vista.
+ *
+ * Rojo lo que no salió. Ámbar lo que sí salió pero cambia quién entra o qué
+ * puerta se abre — es lo que se revisa cuando algo pasa. Gris el resto.
+ */
+export function gravedadDe(e: { exito: boolean; accion: string }): Gravedad {
+  if (!e.exito) return 'fallo';
+  const sensible =
+    e.accion.startsWith('accesos.') ||
+    e.accion.startsWith('usuarios.') ||
+    e.accion.startsWith('privacidad.') ||
+    e.accion.startsWith('visitas.') ||
+    e.accion === 'auth.cambiar-password';
+  return sensible ? 'sensible' : 'normal';
+}
+
+export const COLOR_GRAVEDAD: Record<Gravedad, string> = {
+  fallo: 'var(--ae-acceso-denegado)',
+  sensible: 'var(--ae-acceso-retardo)',
+  normal: 'var(--ae-texto-tenue)',
+};
+
+/* ── Resultado ───────────────────────────────────────────────────────────── */
+
+/**
+ * El código HTTP, dicho en castellano.
+ *
+ * En una bitácora de seguridad el código importa —403 y 404 son dos historias
+ * distintas— pero «403» no se lo dice a nadie. Se enseña la frase y el número
+ * queda en el detalle técnico.
+ */
+export function resultadoLegible(codigo: number, exito: boolean): string {
+  if (exito) return 'Se hizo';
+  switch (codigo) {
+    case 400:
+      return 'Datos rechazados';
+    case 401:
+      return 'Sin sesión válida';
+    case 403:
+      return 'Sin permiso';
+    case 404:
+      return 'No existe';
+    case 409:
+      return 'Chocaba con algo ya guardado';
+    case 429:
+      return 'Demasiadas peticiones seguidas';
+    case 502:
+    case 503:
+      return 'Falló Hik-Connect';
+    default:
+      return codigo >= 500 ? 'Error del servidor' : 'No se hizo';
+  }
+}
+
+/* ── Fechas ──────────────────────────────────────────────────────────────── */
+
+/**
+ * «2026-09-04» + fin de día → ISO 8601 con el desfase local.
+ *
+ * El DTO exige ISO 8601 y el servidor compara contra `ocurrioEn`, que es un
+ * instante. Mandar la fecha pelada la interpretaría como medianoche UTC y en
+ * México eso recorta seis horas del día que el usuario acaba de elegir.
+ */
+export function aIsoConOffset(fecha: string, extremo: 'inicio' | 'fin'): string {
+  const d = new Date(`${fecha}T${extremo === 'inicio' ? '00:00:00' : '23:59:59'}`);
+  const min = -d.getTimezoneOffset();
+  const signo = min >= 0 ? '+' : '-';
+  const p = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, '0');
+  return (
+    `${fecha}T${extremo === 'inicio' ? '00:00:00' : '23:59:59'}` +
+    `${signo}${p(min / 60)}:${p(min % 60)}`
+  );
+}
+
+export function cuandoLegible(iso: string): string {
+  return new Date(iso).toLocaleString('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+export function cuandoCompleto(iso: string): string {
+  return new Date(iso).toLocaleString('es-MX', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}

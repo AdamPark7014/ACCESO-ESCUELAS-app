@@ -1249,3 +1249,1162 @@ export const panelPortada = {
 export function arcoAbierta(estado: ArcoConReloj['estado']): boolean {
   return estado === 'RECIBIDA' || estado === 'EN_TRAMITE' || estado === 'CONCEDIDA';
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   P6-AULA — aula, boletas y calendario, tipados
+   Solo se AÑADE: nada de lo de arriba cambia.
+
+   Las tres pantallas de este bloque comparten los controladores
+   `AulaController` y `CalificacionesController`, así que comparten también
+   las cinco trampas que hay que conocer antes de tocarlas:
+
+   1. **`GET /cursos` devuelve el PLANTEL entero al docente.** El `alcance` de
+      `lms.service.ts` solo recorta cuando quien pregunta es TUTOR. Un docente
+      recibe los treinta y nueve cursos del colegio, no los suyos. Quien quiera
+      escribir «mis cursos» filtra por `docenteUsuarioId` en el cliente
+      (`misCursos`, más abajo) o estará mintiendo en la etiqueta.
+
+   2. **`POST /calificaciones` guarda UNA calificación.** Un alumno, un curso,
+      un periodo. No hay ruta para capturar un grupo entero, así que capturar
+      treinta alumnos son treinta peticiones. `guardarCalificaciones` las manda
+      en tandas cortas y devuelve el resultado fila por fila, porque el
+      servidor puede aceptar veintiocho y rechazar dos.
+
+   3. **La escala es 0–100, no 0–10.** Las 1 534 calificaciones sembradas van
+      de 55 a 100 (`prisma/seed-escala.ts`). El esquema declara `valor Float`
+      sin validar rango, así que nada impide guardar un 8 donde el resto del
+      grupo tiene 85: la única defensa es la de la pantalla.
+
+   4. **El docente solo captura en SUS cursos.** `calificaciones.service.ts`
+      compara `curso.docenteUsuarioId` con el id del usuario y devuelve 403 si
+      no coincide; ADMIN y DIRECTOR pasan libres. Se sabe antes de llamar, así
+      que la pantalla no debe ofrecer la captura de un curso ajeno.
+
+   5. **Publicar es del CICLO, no de un alumno.** `POST /ciclos/:id/boletas/
+      publicar` recorre a todos los alumnos con grupo en ese ciclo y congela un
+      `snapshot` por cada uno. Doscientos dos alumnos son doscientas dos
+      boletas de golpe, y una publicada ya la ve el tutor.
+
+   Hueco conocido, anotado y NO inventado aquí: `Entrega.calificacion` existe
+   en el modelo y el 80 % de las 1 629 entregas sembradas la traen puesta, pero
+   **no hay endpoint para calificar una entrega**. Nada en este bloque puede
+   escribirla; hace falta algo tipo `PATCH /tareas/:id/entregas/:id` en otro
+   turno, y hasta entonces la nota de una entrega solo se lee.
+
+   Los tipos se importan en línea, como hicieron P5-FAMILIA y P2-CASETA, para
+   no tocar la cabecera del archivo, que es de todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type CursoDelAula = import('@escuela/dominio').CursoConTareas;
+type CursoAbierto = import('@escuela/dominio').CursoDetalle;
+type GrupoDelAula = import('@escuela/dominio').GrupoConCiclo;
+type ComentarioDelHilo = import('@escuela/dominio').ComentarioConAutor;
+type TareaDelCurso = import('@escuela/dominio').Tarea;
+type MaterialDelCurso = import('@escuela/dominio').MaterialCurso;
+type EntregaDeTarea = import('@escuela/dominio').Entrega;
+type RubricaDelCurso = import('@escuela/dominio').RubricaConCriterios;
+type EventoDelCalendario = import('@escuela/dominio').EventoCalendarioConCurso;
+type AlumnoDeLaLista = import('@escuela/dominio').AlumnoListado;
+type CicloDelPlantel = import('@escuela/dominio').CicloEscolar;
+type CalificacionDelAlumno = import('@escuela/dominio').CalificacionConCurso;
+type CalificacionGuardada = import('@escuela/dominio').Calificacion;
+type BoletaDelAlumno = import('@escuela/dominio').BoletaConSnapshot;
+type MarcaDelColegio = import('@escuela/dominio').MarcaColegio;
+
+/** La escala real del plantel. Vive aquí para que las tres pantallas coincidan. */
+export const CALIFICACION_MINIMA = 0;
+export const CALIFICACION_MAXIMA = 100;
+/** Debajo de esto la boleta lo marca como materia a recuperar. */
+export const CALIFICACION_APROBATORIA = 60;
+
+export const aulaEscolar = {
+  /**
+   * GET /tenants/:id/cursos — ADMIN, DIRECTOR, DOCENTE, TUTOR.
+   * Plantel entero salvo para el TUTOR. Ver trampa 1 de la cabecera.
+   */
+  cursos: (tenantId: string) => pedir<CursoDelAula[]>(`/tenants/${tenantId}/cursos`),
+
+  /** GET /tenants/:id/cursos/:cursoId — trae tareas con entregas, comentarios y rúbrica. */
+  curso: (tenantId: string, cursoId: string) =>
+    pedir<CursoAbierto>(`/tenants/${tenantId}/cursos/${cursoId}`),
+
+  /** GET /tenants/:id/grupos — al TUTOR solo los grupos de sus hijos. */
+  grupos: (tenantId: string) => pedir<GrupoDelAula[]>(`/tenants/${tenantId}/grupos`),
+
+  crearCurso: (
+    tenantId: string,
+    datos: { grupoId: string; nombre: string; docenteUsuarioId?: string },
+  ) =>
+    pedir<CursoDelAula>(`/tenants/${tenantId}/cursos`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  crearTarea: (
+    tenantId: string,
+    cursoId: string,
+    datos: { titulo: string; descripcion?: string; venceEn?: string; rubricaId?: string },
+  ) =>
+    pedir<TareaDelCurso>(`/tenants/${tenantId}/cursos/${cursoId}/tareas`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /**
+   * POST /cursos/:id/materiales — **solo URL, y es a propósito** (ADR-0005 y
+   * el comentario de `lms.service.ts`): no se suben binarios de menores al
+   * API. El campo se llama `url` porque no hay ningún otro.
+   */
+  agregarMaterial: (
+    tenantId: string,
+    cursoId: string,
+    datos: { titulo: string; url: string; tareaId?: string },
+  ) =>
+    pedir<MaterialDelCurso>(`/tenants/${tenantId}/cursos/${cursoId}/materiales`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** GET /tareas/:id/comentarios — orden ascendente, con el autor resuelto. */
+  comentarios: (tenantId: string, tareaId: string) =>
+    pedir<ComentarioDelHilo[]>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`),
+
+  /**
+   * POST /tareas/:id/comentarios — el servidor pone el autor a partir del
+   * token: si es TUTOR resuelve su `tutorId`. No hace falta mandar autor.
+   */
+  comentar: (tenantId: string, tareaId: string, cuerpo: string) =>
+    pedir<ComentarioDelHilo>(`/tenants/${tenantId}/tareas/${tareaId}/comentarios`, {
+      method: 'POST',
+      body: JSON.stringify({ cuerpo }),
+    }),
+
+  /** POST /tareas/:id/entregas — sin adjuntos: marca que la tarea se entregó. */
+  entregar: (tenantId: string, tareaId: string, alumnoId: string) =>
+    pedir<EntregaDeTarea>(`/tenants/${tenantId}/tareas/${tareaId}/entregas`, {
+      method: 'POST',
+      body: JSON.stringify({ alumnoId }),
+    }),
+
+  /** GET /rubricas?cursoId= — **el TUTOR recibe 403 aquí**, al revés que el resto del aula. */
+  rubricas: (tenantId: string, cursoId?: string) =>
+    pedir<RubricaDelCurso[]>(
+      `/tenants/${tenantId}/rubricas${cursoId ? `?cursoId=${encodeURIComponent(cursoId)}` : ''}`,
+    ),
+};
+
+/**
+ * Los cursos de quien pregunta, de verdad.
+ *
+ * El servidor no lo hace (trampa 1), así que se hace aquí y en un solo sitio
+ * para que aula, boletas y calendario recorten igual.
+ */
+export function misCursos<T extends { docenteUsuarioId: string | null }>(
+  cursos: readonly T[],
+  usuarioId: string | undefined,
+): T[] {
+  if (!usuarioId) return [];
+  return cursos.filter((c) => c.docenteUsuarioId === usuarioId);
+}
+
+export const boletasEscolares = {
+  /** GET /tenants/:id/alumnos — ADMIN, DIRECTOR, DOCENTE, OPERADOR. El TUTOR recibe 403. */
+  alumnos: (tenantId: string) => pedir<AlumnoDeLaLista[]>(`/tenants/${tenantId}/alumnos`),
+
+  /**
+   * GET /tenants/:id/ciclos — sin `@Roles` propio, hereda el del controlador.
+   * Es lo que sustituye al campo «ID ciclo escolar» que se tecleaba a mano.
+   */
+  ciclos: (tenantId: string) => pedir<CicloDelPlantel[]>(`/tenants/${tenantId}/ciclos`),
+
+  /** GET /alumnos/:id/calificaciones — el TUTOR solo las de sus hijos. */
+  calificaciones: (tenantId: string, alumnoId: string) =>
+    pedir<CalificacionDelAlumno[]>(`/tenants/${tenantId}/alumnos/${alumnoId}/calificaciones`),
+
+  /**
+   * POST /calificaciones — UNA calificación (trampa 2). Es un upsert por la
+   * clave `(alumnoId, cursoId, periodo)`: volver a mandarla corrige la
+   * anterior en vez de duplicarla.
+   */
+  guardarCalificacion: (
+    tenantId: string,
+    datos: {
+      alumnoId: string;
+      cursoId: string;
+      periodo: string;
+      valor: number;
+      comentario?: string;
+    },
+  ) =>
+    pedir<CalificacionGuardada>(`/tenants/${tenantId}/calificaciones`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** GET /boletas — al TUTOR solo las `publicada: true` de sus hijos. */
+  boletas: (tenantId: string, alumnoId?: string) =>
+    pedir<BoletaDelAlumno[]>(
+      `/tenants/${tenantId}/boletas${alumnoId ? `?alumnoId=${encodeURIComponent(alumnoId)}` : ''}`,
+    ),
+
+  /** POST /ciclos/:id/boletas/publicar — ADMIN y DIRECTOR. Publica el ciclo entero (trampa 5). */
+  publicar: (tenantId: string, cicloId: string, periodo: string) =>
+    pedir<{ periodo: string; cicloId: string; total: number }>(
+      `/tenants/${tenantId}/ciclos/${cicloId}/boletas/publicar`,
+      { method: 'POST', body: JSON.stringify({ periodo }) },
+    ),
+
+  /**
+   * GET /tenants/:id/marca — cualquier rol del plantel.
+   * La boleta impresa necesita el nombre y el escudo del colegio: una hoja que
+   * sale de la impresora sin membrete no es el documento de nadie.
+   */
+  marca: (tenantId: string) => pedir<MarcaDelColegio>(`/tenants/${tenantId}/marca`),
+};
+
+/** Cómo le fue a una fila de la captura por grupo. */
+export interface ResultadoCalificacion {
+  alumnoId: string;
+  ok: boolean;
+  /** Solo si `ok` es falso. Ya normalizado: se puede enseñar tal cual. */
+  error?: string;
+}
+
+/**
+ * Captura de un grupo entero contra un API que solo sabe de una calificación.
+ *
+ * Va en tandas de seis y no de golpe por el techo de 120 peticiones por minuto
+ * y por IP: un grupo de treinta lanzado en paralelo se come una cuarta parte
+ * del presupuesto de la caseta, que comparte IP con dirección.
+ *
+ * Nunca lanza. Devuelve una fila por alumno con lo que pasó, porque el fallo
+ * normal aquí es parcial —veintiocho guardadas y dos rechazadas— y un `throw`
+ * haría perder el saldo de las veintiocho.
+ */
+export async function guardarCalificaciones(
+  tenantId: string,
+  periodo: string,
+  cursoId: string,
+  filas: ReadonlyArray<{ alumnoId: string; valor: number; comentario?: string }>,
+  alAvanzar?: (hechas: number, total: number) => void,
+): Promise<ResultadoCalificacion[]> {
+  const TANDA = 6;
+  const resultados: ResultadoCalificacion[] = [];
+
+  for (let i = 0; i < filas.length; i += TANDA) {
+    const tanda = filas.slice(i, i + TANDA);
+    const hechas = await Promise.all(
+      tanda.map(async (f): Promise<ResultadoCalificacion> => {
+        try {
+          await boletasEscolares.guardarCalificacion(tenantId, {
+            alumnoId: f.alumnoId,
+            cursoId,
+            periodo,
+            valor: f.valor,
+            comentario: f.comentario,
+          });
+          return { alumnoId: f.alumnoId, ok: true };
+        } catch (e) {
+          return { alumnoId: f.alumnoId, ok: false, error: normalizarError(e).mensaje };
+        }
+      }),
+    );
+    resultados.push(...hechas);
+    alAvanzar?.(resultados.length, filas.length);
+  }
+
+  return resultados;
+}
+
+export const calendarioEscolar = {
+  /**
+   * GET /tenants/:id/calendario?desde&hasta — **el filtro mira solo `inicia`**
+   * (`lms.service.ts`). Un evento que empieza antes de `desde` y termina
+   * dentro NO llega, así que la rejilla pide con holgura: desde el primer día
+   * de la cuadrícula del mes hasta el último, no del 1 al 30.
+   *
+   * Las fechas son ISO con hora. El día en que cae un evento es su día LOCAL:
+   * un examen guardado como `2026-09-21T00:00:00Z` es del 20 de septiembre en
+   * el horario del centro de México, y en la rejilla tiene que salir el 20.
+   */
+  eventos: (tenantId: string, desde?: string, hasta?: string) => {
+    const q = new URLSearchParams();
+    if (desde) q.set('desde', desde);
+    if (hasta) q.set('hasta', hasta);
+    const qs = q.toString();
+    return pedir<EventoDelCalendario[]>(`/tenants/${tenantId}/calendario${qs ? `?${qs}` : ''}`);
+  },
+
+  /** POST /calendario — ADMIN, DIRECTOR, DOCENTE. Sin `cursoId` es evento del plantel. */
+  crearEvento: (
+    tenantId: string,
+    datos: { titulo: string; inicia: string; termina: string; cursoId?: string },
+  ) =>
+    pedir<EventoDelCalendario>(`/tenants/${tenantId}/calendario`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   P3-ACCESO — enrolamiento del rostro y credenciales, tipado
+   Solo se AÑADE: nada de lo de arriba cambia.
+
+   Esta pantalla tenía el peor problema de presupuesto de peticiones de todo
+   el panel, y merece la pena dejarlo escrito porque es fácil reintroducirlo:
+
+   1. **No existe un veredicto de consentimiento en lote.** Solo hay
+      `GET /alumnos/:id/consentimiento-facial`, uno por alumno. La pantalla
+      anterior lo pedía para TODOS al entrar —un `Promise.all` sobre la lista
+      entera—, y con 202 alumnos sembrados eso son 202 peticiones de golpe
+      contra un techo de 120 por minuto (`ThrottlerModule.forRoot([{ ttl:
+      60_000, limit: 120 }])`, `app.module.ts`). La pantalla se autolimitaba:
+      pedía, la API cortaba en la 120, y el resto de los alumnos aparecían
+      como «bloqueados» sin estarlo.
+
+      Aquí el veredicto se pide **de uno en uno y solo del alumno con el que
+      se está trabajando**, al abrir el flujo de enrolamiento. Si alguien
+      vuelve a escribir un `Promise.all` sobre el padrón, está reintroduciendo
+      exactamente este fallo.
+
+   2. **El estado de la lista sale de datos que ya vinieron.** `GET /alumnos`
+      incluye `persona.consintioBiometricos`, `persona.rostroEnroladoEn` y
+      `persona.rostroCicloId`, que el servidor mantiene al día al otorgar y al
+      revocar (`consentimiento.service.ts`). Con eso la tabla pinta el estado
+      de los 202 sin una sola petición extra. Es un **espejo**, no el
+      veredicto: no sabe de avisos desactualizados ni de medios no escritos.
+      Por eso la pantalla lo llama «según el registro del colegio» y la
+      decisión de verdad sigue siendo el 403 del servidor.
+
+   3. **`GET /niveles-acceso` ya trae las asignaciones.** `listarLocales` hace
+      `include: { asignaciones: true }`, así que saber qué alumno tiene nivel
+      asignado tampoco cuesta una petición por alumno. El tipo del dominio no
+      lo declara —solo la fila—, y se extiende aquí.
+
+   Presupuesto de la pantalla al entrar: **cinco peticiones fijas**, no una
+   por alumno. Padrón, pendientes de re-enrolar, niveles, inventario y salud
+   de lectores. Más una, y solo una, al elegir a alguien para enrolar.
+
+   Los tipos se importan en línea, como hicieron P5 y P2, para no tocar la
+   cabecera del archivo, que es de todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type AlumnoParaEnrolar = import('@escuela/dominio').AlumnoListado;
+type VeredictoFacial = import('@escuela/dominio').VeredictoConsentimiento;
+type MotivoDelBloqueo = import('@escuela/dominio').MotivoBloqueo;
+type NivelLocal = import('@escuela/dominio').NivelAccesoLocal;
+type MedioDelConsentimiento = import('@escuela/dominio').MedioConsentimiento;
+
+export type { AlumnoParaEnrolar, VeredictoFacial, MotivoDelBloqueo, MedioDelConsentimiento };
+
+/**
+ * Un nivel de acceso con la lista de a quién se le asignó.
+ *
+ * `NivelAccesoLocal` del dominio describe la fila de la base y para ahí. Lo
+ * que devuelve `GET /niveles-acceso` es la fila MÁS `asignaciones`, porque
+ * `NivelesService.listarLocales` las incluye. Sin declararlo, la única forma
+ * de saber si un alumno ya tiene nivel es preguntarlo alumno por alumno, que
+ * es justo lo que esta pantalla vino a quitar.
+ */
+export interface NivelDeAccesoConAsignados extends NivelLocal {
+  asignaciones: Array<{ id: string; alumnoId: string; nivelId: string }>;
+}
+
+/** Lo que devuelve espejar niveles desde Hik-Connect. */
+export interface EspejadoDeNiveles {
+  upserts: number;
+  locales: NivelDeAccesoConAsignados[];
+}
+
+/**
+ * La foto del enrolamiento: en tránsito y nada más (ADR-0005).
+ *
+ * Dos formas de darla, y el servidor pasa la que llegue tal cual a
+ * `person/v1/persons/quick/add`:
+ *
+ * - `direccion`: una URL donde el colegio ya tiene la foto. Es la preferida,
+ *   porque así la imagen ni siquiera pasa por el navegador de quien enrola.
+ * - `imagen`: el contenido en Base64, para cuando la foto se acaba de tomar y
+ *   no está publicada en ningún sitio.
+ *
+ * Ninguna de las dos se guarda: ni en Postgres, ni en el estado de la pantalla
+ * más allá del envío. Lo que queda en el colegio es la fecha del enrolamiento
+ * y el ciclo en que se hizo; nunca la imagen ni la plantilla.
+ */
+export interface FotoDeEnrolamiento {
+  direccion?: string;
+  imagen?: string;
+}
+
+export const enrolamientoFacial = {
+  /**
+   * GET /tenants/:id/alumnos — ADMIN, DIRECTOR, DOCENTE, OPERADOR.
+   * RECEPCION recibe 403 y la pantalla tiene que sobrevivir a eso.
+   *
+   * Es el mismo GET que usa la caseta; se reutiliza en vez de declarar otro
+   * envoltorio idéntico.
+   */
+  padron: caseta.padron,
+
+  /** GET /plataforma/sitios — inventario local de sitios y puertas. */
+  inventario: caseta.sitios,
+
+  /** GET /plataforma/salud-puertas — qué lector lleva rato mudo. */
+  saludDeLectores: caseta.saludDeLectores,
+
+  /**
+   * GET /tenants/:id/reenrolamiento-pendiente — ADMIN, DIRECTOR, OPERADOR.
+   *
+   * El rostro caduca al cambiar de ciclo (ADR-0006). Es una lista de trabajo,
+   * no una alarma: mientras tanto el alumno pasa con credencial alterna. Un
+   * DOCENTE recibe 403 aquí aunque sí pueda ver el padrón.
+   */
+  pendientesDelCiclo: (tenantId: string) =>
+    pedir<ReenrolamientoDelCiclo>(`/tenants/${tenantId}/reenrolamiento-pendiente`),
+
+  /**
+   * GET /tenants/:id/alumnos/:alumnoId/consentimiento-facial —
+   * ADMIN, DIRECTOR, DOCENTE, OPERADOR.
+   *
+   * **De uno en uno, del alumno con el que se está trabajando.** Lee el punto
+   * 1 de la cabecera de este bloque antes de llamarlo dentro de un bucle.
+   *
+   * `permitido: false` es una respuesta normal, no un fallo: sin autorización
+   * escrita del tutor no se enrola el rostro de un menor.
+   */
+  veredicto: (tenantId: string, alumnoId: string) =>
+    pedir<VeredictoFacial>(`/tenants/${tenantId}/alumnos/${alumnoId}/consentimiento-facial`),
+
+  /**
+   * POST /tenants/:id/alumnos/:alumnoId/consentimientos — ADMIN, DIRECTOR.
+   *
+   * La autorización que el tutor firma en ventanilla. Exige un tutor con
+   * facultad para consentir (`puedeConsentir` en la relación de familia); con
+   * cualquier otro la API responde 403, y hace bien.
+   */
+  autorizarEnVentanilla: (
+    tenantId: string,
+    alumnoId: string,
+    datos: { tutorId: string; medio?: MedioDelConsentimiento },
+  ) =>
+    pedir<unknown>(`/tenants/${tenantId}/alumnos/${alumnoId}/consentimientos`, {
+      method: 'POST',
+      body: JSON.stringify({
+        tutorId: datos.tutorId,
+        proposito: 'FACIAL_BIOMETRICO',
+        medio: datos.medio ?? 'FIRMA_ELECTRONICA',
+      }),
+    }),
+
+  /**
+   * POST /tenants/:id/alumnos/:alumnoId/enrolar-rostro — ADMIN, DIRECTOR.
+   *
+   * El servidor vuelve a comprobar la autorización antes de tocar a Hikvision
+   * (`ConsentimientoService.exigirEnrolamiento`) y responde 403 con
+   * `{ error: 'consentimiento_requerido', motivo }` si falta. Ese motivo lo
+   * traduce `normalizarError`; no lo enseñes a pelo.
+   *
+   * La foto va en el cuerpo y se descarta: no vuelve, no se guarda y no hay
+   * forma de recuperarla después.
+   */
+  enrolar: (tenantId: string, alumnoId: string, nombre: string, foto: FotoDeEnrolamiento) =>
+    pedir<unknown>(`/tenants/${tenantId}/alumnos/${alumnoId}/enrolar-rostro`, {
+      method: 'POST',
+      body: JSON.stringify({
+        personInfo: { firstName: nombre },
+        photoUrl: foto.direccion,
+        photoData: foto.imagen,
+      }),
+    }),
+
+  /**
+   * GET /tenants/:id/alumnos/:alumnoId/qr — ADMIN, DIRECTOR.
+   *
+   * Se emite una vez y viaja una vez. No se escribe en Postgres, porque
+   * guardarlo sería guardar una credencial de acceso al colegio. Si el
+   * colegio lo tiene configurado como dinámico, caduca en torno a un minuto.
+   */
+  credencialQr: (tenantId: string, alumnoId: string) =>
+    pedir<{ code?: string; personId: string; noPersistir: boolean }>(
+      `/tenants/${tenantId}/alumnos/${alumnoId}/qr`,
+    ),
+
+  /**
+   * GET /tenants/:id/niveles-acceso — ADMIN, DIRECTOR, OPERADOR, RECEPCION.
+   * Lectura local, no pega a Hikvision. Trae las asignaciones incluidas.
+   */
+  niveles: (tenantId: string) =>
+    pedir<NivelDeAccesoConAsignados[]>(`/tenants/${tenantId}/niveles-acceso`),
+
+  /** POST /tenants/:id/niveles-acceso/espejar — ADMIN, DIRECTOR. Sí pega a HCT. */
+  espejarNiveles: (tenantId: string) =>
+    pedir<EspejadoDeNiveles>(`/tenants/${tenantId}/niveles-acceso/espejar`, { method: 'POST' }),
+
+  /** POST /tenants/:id/alumnos/:alumnoId/niveles-acceso — ADMIN, DIRECTOR. */
+  asignarNivel: (tenantId: string, alumnoId: string, hctAccessLevelId: string) =>
+    pedir<unknown>(`/tenants/${tenantId}/alumnos/${alumnoId}/niveles-acceso`, {
+      method: 'POST',
+      body: JSON.stringify({ hctAccessLevelId }),
+    }),
+
+  /** POST /tenants/:id/alumnos/:alumnoId/niveles-acceso/quitar — ADMIN, DIRECTOR. */
+  quitarNivel: (tenantId: string, alumnoId: string, hctAccessLevelId: string) =>
+    pedir<unknown>(`/tenants/${tenantId}/alumnos/${alumnoId}/niveles-acceso/quitar`, {
+      method: 'POST',
+      body: JSON.stringify({ hctAccessLevelId }),
+    }),
+
+  /** POST /plataforma/sitios/:tenantId/sincronizar — ADMIN, DIRECTOR. Pega a HCT. */
+  sincronizarInventario: (tenantId: string) =>
+    pedir<unknown>(`/plataforma/sitios/${tenantId}/sincronizar`, { method: 'POST' }),
+
+  /** PATCH /plataforma/puertas/:id — ADMIN, DIRECTOR. Config local; HCT no la reporta. */
+  fijarSentido: (puertaId: string, sentido: 'ENTRADA' | 'SALIDA') =>
+    pedir<PuertaDelPlantel>(`/plataforma/puertas/${puertaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ sentido }),
+    }),
+};
+
+/**
+ * El motivo del bloqueo, en una frase que pueda leer quien atiende ventanilla.
+ *
+ * `normalizarError` ya traduce estos códigos cuando llegan dentro de un 403,
+ * pero el veredicto de `GET /consentimiento-facial` **no es un error**: llega
+ * con 200 y un `motivo` desnudo. Sin esto, la pantalla enseña
+ * «SIN_CONSENTIMIENTO» en la cara de una persona, que es exactamente el
+ * vocabulario de programador que la oleada prohíbe.
+ */
+export function motivoDelBloqueoEnCristiano(motivo: MotivoDelBloqueo | undefined): {
+  titulo: string;
+  queHacer: string;
+} {
+  switch (motivo) {
+    case 'SIN_AVISO_VIGENTE':
+      return {
+        titulo: 'El colegio no tiene aviso de privacidad publicado',
+        queHacer: 'Dirección debe publicarlo antes de poder enrolar a nadie.',
+      };
+    case 'SIN_CONSENTIMIENTO':
+      return {
+        titulo: 'Ningún tutor ha autorizado el uso del rostro',
+        queHacer:
+          'El tutor puede otorgarlo desde el portal de familia, o firmarlo aquí en ventanilla.',
+      };
+    case 'REVOCADO':
+      return {
+        titulo: 'El tutor retiró la autorización',
+        queHacer: 'El alumno pasa con credencial alterna hasta que vuelva a otorgarla.',
+      };
+    case 'AVISO_DESACTUALIZADO':
+      return {
+        titulo: 'La autorización se firmó sobre un aviso anterior',
+        queHacer: 'Hay que recabarla de nuevo con el aviso de privacidad vigente.',
+      };
+    case 'TUTOR_NO_PUEDE_CONSENTIR':
+      return {
+        titulo: 'Quien autorizó no tiene facultad para hacerlo',
+        queHacer: 'Debe firmarlo quien ejerza la patria potestad o la tutela legal.',
+      };
+    case 'BIOMETRICO_NO_ESCRITO':
+      return {
+        titulo: 'La autorización no consta por escrito',
+        queHacer: 'El rostro exige firma electrónica, autógrafa o el portal del tutor.',
+      };
+    default:
+      return {
+        titulo: 'No se puede usar el rostro de este alumno',
+        queHacer: 'Revisa la autorización del tutor antes de continuar.',
+      };
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   P8-GOBIERNO — privacidad, usuarios, bitácora, padrón, familias y alta
+   Solo se AÑADE: nada de lo de arriba cambia.
+
+   Las seis pantallas administrativas comparten un problema: son las únicas
+   que BORRAN, que dan de alta credenciales y que dejan constancia legal. Un
+   `any` aquí no es deuda estética; es un `estado` mal escrito que habilita el
+   botón de ejecutar una cancelación.
+
+   Seis cosas que hay que saber antes de tocar esto:
+
+   1. **`/bitacora` es el único endpoint paginado de verdad de todo el
+      sistema** (`pagina`, `porPagina`, `total`; tope 500). Todos los demás
+      devuelven la lista entera y el corte se hace en el navegador. Aquí no:
+      pedir 200 filas «por si acaso» tira medio megabyte para pintar 25.
+   2. **`arco/:id/ejecutar` devuelve dos formas distintas.** Una CANCELACION
+      responde el acta de borrado (`inventario`, `huellaSha256`, `hctBorrado`);
+      los otros tres tipos responden la solicitud actualizada, sin acta. Se
+      distinguen por `'inventario' in respuesta`, que es lo que hace
+      `esActaDeBorrado`.
+   3. **Las transiciones ARCO las valida el servidor y se rechazan con 400.**
+      Están replicadas en `puedeArco()` para no ofrecer el botón: prórroga solo
+      si no se respondió, no se usó ya y no venció el plazo original; ejecutar
+      solo desde CONCEDIDA. El servidor sigue mandando.
+   4. **Tres reglas de usuarios viven en `usuarios.service.ts` y devuelven
+      400**: nadie cambia su propio rol, nadie se desactiva a sí mismo, y no se
+      puede dejar el plantel sin ADMIN activo. `puedeUsuario()` calcula las
+      tres con la lista que ya está en pantalla.
+   5. **El alta de alumno exige `hctPersonId`** y es obligatorio en el
+      controlador. No es un dato que una secretaria conozca: es el
+      identificador de la persona en Hik-Connect. `sugerirHctPersonId()` genera
+      uno con la convención de la semilla para que nadie tenga que teclearlo,
+      y la pantalla deja escribirlo a mano solo si la persona ya existe allá.
+   6. **`niveles-acceso/espejar` y `sitios/:t/sincronizar` pegan contra HCT.**
+      Con el servidor sin credenciales devuelven 503 con `causa:
+      'sin-credenciales'`, que `normalizarError` ya distingue de una caída del
+      proveedor. El asistente de alta tiene que sobrevivir a las dos.
+
+   Los tipos se importan en línea, como hicieron P5 y P2, para no tocar la
+   cabecera del archivo, que es de todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type SolicitudDeGobierno = import('@escuela/dominio').SolicitudArcoConReloj;
+type TipoDeArco = import('@escuela/dominio').TipoArco;
+type EstadoDeArco = import('@escuela/dominio').EstadoArco;
+type FilaDeBitacora = import('@escuela/dominio').EntradaBitacora;
+type AlumnoDelPadronGob = import('@escuela/dominio').AlumnoListado;
+type FamiliaDelPlantel = import('@escuela/dominio').FamiliaListada;
+type GrupoDelPlantel = import('@escuela/dominio').GrupoConCiclo;
+type NivelDelPlantel = import('@escuela/dominio').NivelEscolar;
+type NivelDeAccesoLocal = import('@escuela/dominio').NivelAccesoLocal;
+type SitioConSusPuertas = import('@escuela/dominio').SitioConPuertas;
+// `VeredictoFacial` ya lo declaró P3-ACCESO más arriba; este alias es el mío
+// para no depender de un nombre que no me pertenece.
+type VeredictoFacialGob = import('@escuela/dominio').VeredictoConsentimiento;
+type TutorDelPlantel = import('@escuela/dominio').Tutor;
+type RelacionDeTutor = import('@escuela/dominio').RelacionTutorAlumno;
+type FamiliaSimple = import('@escuela/dominio').Familia;
+type AlumnoSimple = import('@escuela/dominio').Alumno;
+type SaludDelPlantelGob = import('@escuela/dominio').SaludEscuela;
+
+/* ── Privacidad (ARCO) ───────────────────────────────────────────────────── */
+
+/**
+ * Lo que devuelve ejecutar una CANCELACION: el acta de lo que se borró.
+ *
+ * `inventario` son CONTEOS, nunca el contenido — y `photoData` sale siempre en
+ * 0 porque esta plataforma no lo guarda jamás (ADR-0005). `huellaSha256` es la
+ * prueba de integridad del acta. Junto con la bitácora es lo único que
+ * sobrevive al borrado, y es a propósito: sin constancia no hay forma de
+ * demostrar que se cumplió.
+ */
+export interface ActaDeBorradoArco {
+  solicitudId: string;
+  estado: 'EJECUTADA';
+  inventario: Record<string, number>;
+  huellaSha256: string;
+  /** Si además se borró la persona en Hik-Connect. `false` no invalida el acta. */
+  hctBorrado: boolean;
+  hctError: string | null;
+  conservado: { bitacora: string; constanciaCancelacion: string };
+  aviso: string;
+}
+
+/** Ejecutar responde el acta solo cuando el tipo era CANCELACION. */
+export type ResultadoEjecutarArco = ActaDeBorradoArco | SolicitudDeGobierno;
+
+export function esActaDeBorrado(r: ResultadoEjecutarArco): r is ActaDeBorradoArco {
+  return typeof r === 'object' && r !== null && 'inventario' in r;
+}
+
+export const gobiernoPrivacidad = {
+  /** GET /privacidad/aviso — el descargo fijo. No afirma cumplimiento. */
+  aviso: (tenantId: string) => pedir<{ aviso: string }>(`/tenants/${tenantId}/privacidad/aviso`),
+
+  /**
+   * GET /privacidad/arco — ADMIN, DIRECTOR, TUTOR (el tutor solo las suyas).
+   * Sin paginar: son unidades, no miles. Trae el reloj ya calculado en días
+   * hábiles por el servidor; **la vista nunca recalcula un plazo legal**.
+   */
+  listar: (tenantId: string) =>
+    pedir<SolicitudDeGobierno[]>(`/tenants/${tenantId}/privacidad/arco`),
+
+  /** POST /privacidad/arco — recibir no es conceder. */
+  presentar: (tenantId: string, datos: { alumnoId: string; tipo: TipoDeArco; tutorId?: string }) =>
+    pedir<SolicitudDeGobierno>(`/tenants/${tenantId}/privacidad/arco`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** PATCH .../tramite — solo desde RECIBIDA. */
+  tramite: (tenantId: string, id: string) =>
+    pedir<SolicitudDeGobierno>(`/tenants/${tenantId}/privacidad/arco/${id}/tramite`, {
+      method: 'PATCH',
+    }),
+
+  /** POST .../prorroga — una sola vez y dentro del plazo original (art. 31). */
+  prorroga: (tenantId: string, id: string) =>
+    pedir<SolicitudDeGobierno>(`/tenants/${tenantId}/privacidad/arco/${id}/prorroga`, {
+      method: 'POST',
+    }),
+
+  /** POST .../resolver — conceder o negar. El motivo queda en el expediente. */
+  resolver: (tenantId: string, id: string, datos: { concedida: boolean; motivo?: string }) =>
+    pedir<SolicitudDeGobierno>(`/tenants/${tenantId}/privacidad/arco/${id}/resolver`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** POST .../ejecutar — irreversible si el tipo es CANCELACION. */
+  ejecutar: (tenantId: string, id: string) =>
+    pedir<ResultadoEjecutarArco>(`/tenants/${tenantId}/privacidad/arco/${id}/ejecutar`, {
+      method: 'POST',
+    }),
+};
+
+/**
+ * Qué transiciones admite una solicitud AHORA MISMO.
+ *
+ * Espejo de `privacidad.service.ts`. No es la autoridad —el servidor rechaza
+ * con 400 igual— pero evita ofrecer cinco botones de los que tres van a
+ * rebotar, que es lo que hacía la pantalla anterior.
+ *
+ * `venceRespuestaOriginal` hace falta porque la prórroga debe AVISARSE dentro
+ * del plazo original: pasado ese día ya no se puede prorrogar aunque nadie
+ * haya respondido. `reloj.venceRespuesta` no sirve para comprobarlo porque ya
+ * viene sumado cuando la prórroga se usó.
+ */
+export function puedeArco(s: {
+  estado: EstadoDeArco;
+  respondidaEn: string | null;
+  ejecutadaEn: string | null;
+  prorrogaUsada: boolean;
+  /** «YYYY-MM-DD» del vencimiento SIN prórroga. */
+  venceRespuestaOriginal: string;
+  /** «YYYY-MM-DD» de hoy, para no leer el reloj del sistema aquí dentro. */
+  hoy: string;
+}): { tramitar: boolean; prorrogar: boolean; resolver: boolean; ejecutar: boolean } {
+  const respondida =
+    Boolean(s.respondidaEn) ||
+    s.estado === 'CONCEDIDA' ||
+    s.estado === 'NEGADA' ||
+    s.estado === 'EJECUTADA';
+  return {
+    tramitar: s.estado === 'RECIBIDA',
+    prorrogar: !respondida && !s.prorrogaUsada && s.hoy <= s.venceRespuestaOriginal,
+    resolver: !respondida,
+    ejecutar: s.estado === 'CONCEDIDA' && !s.ejecutadaEn,
+  };
+}
+
+/* ── Usuarios del panel ──────────────────────────────────────────────────── */
+
+/**
+ * Un usuario del panel. Igual que `UsuarioPanel` de arriba pero con
+ * `tenantId` y `creadoEn`, que el servicio sí devuelve (`CAMPOS` en
+ * `usuarios.service.ts`) y la pantalla de gobierno necesita.
+ *
+ * Aquí nunca viaja el hash de la contraseña. Ni siquiera a un SUPER_ADMIN.
+ */
+export interface UsuarioDelPanel {
+  id: string;
+  email: string;
+  nombre: string;
+  rol: Rol;
+  activo: boolean;
+  tenantId: string | null;
+  ultimoAcceso: string | null;
+  creadoEn: string;
+}
+
+export const gobiernoUsuarios = {
+  /** GET /tenants/:t/usuarios — @Roles('ADMIN'). Activos primero, luego alfabético. */
+  listar: (tenantId: string) => pedir<UsuarioDelPanel[]>(`/tenants/${tenantId}/usuarios`),
+
+  /** POST — la contraseña exige 10 caracteres mínimo (`CrearUsuarioDto`). */
+  crear: (tenantId: string, datos: { email: string; nombre: string; password: string; rol: Rol }) =>
+    pedir<UsuarioDelPanel>(`/tenants/${tenantId}/usuarios`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** PATCH — nombre, rol o estado. Ver las tres barandillas de `puedeUsuario`. */
+  actualizar: (
+    tenantId: string,
+    id: string,
+    cambios: { nombre?: string; rol?: Rol; activo?: boolean },
+  ) =>
+    pedir<UsuarioDelPanel>(`/tenants/${tenantId}/usuarios/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /**
+   * POST .../password — reset por un ADMIN, sin pedir la anterior.
+   * El cambio de la PROPIA contraseña es `api.cambiarPassword`, que sí la pide.
+   */
+  restablecerPassword: (tenantId: string, id: string, passwordNueva: string) =>
+    pedir<{ ok: true }>(`/tenants/${tenantId}/usuarios/${id}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ passwordNueva }),
+    }),
+};
+
+/** Mínimo que exige `CrearUsuarioDto`. Se valida antes de enviar, no después. */
+export const MINIMO_PASSWORD = 10;
+
+/**
+ * Qué se le puede hacer a un usuario, según quién mira y cómo está el plantel.
+ *
+ * Las tres reglas salen de `usuarios.service.ts` y todas responden 400. Se
+ * anticipan aquí porque un interruptor que se apaga y vuelve solo con un
+ * mensaje rojo es peor que un interruptor deshabilitado que dice por qué.
+ */
+export function puedeUsuario(
+  destino: Pick<UsuarioDelPanel, 'id' | 'rol' | 'activo'>,
+  quien: { id: string; rol: Rol },
+  todos: ReadonlyArray<Pick<UsuarioDelPanel, 'id' | 'rol' | 'activo'>>,
+): { cambiarRol: boolean; desactivar: boolean; restablecer: boolean; porQueNo: string | null } {
+  const esUnoMismo = destino.id === quien.id;
+  const esSuperAjeno = destino.rol === 'SUPER_ADMIN' && quien.rol !== 'SUPER_ADMIN';
+  // «Último ADMIN activo» se cuenta sobre la lista que ya está en pantalla,
+  // que es la misma que consulta el servidor: usuarios del tenant, no globales.
+  const otrosAdmins = todos.filter(
+    (u) => u.id !== destino.id && u.rol === 'ADMIN' && u.activo,
+  ).length;
+  const esUltimoAdmin = destino.rol === 'ADMIN' && destino.activo && otrosAdmins === 0;
+
+  const porQueNo = esSuperAjeno
+    ? 'Solo otro superadministrador puede modificar esta cuenta.'
+    : esUnoMismo
+      ? 'Es tu propia cuenta: nadie puede cambiarse el rol ni desactivarse a sí mismo.'
+      : esUltimoAdmin
+        ? 'Es el último administrador activo del plantel. Nombra a otro antes de tocarlo.'
+        : null;
+
+  return {
+    cambiarRol: !esUnoMismo && !esSuperAjeno && !esUltimoAdmin,
+    desactivar: !esUnoMismo && !esSuperAjeno && !esUltimoAdmin,
+    restablecer: !esSuperAjeno,
+    porQueNo,
+  };
+}
+
+/* ── Bitácora ────────────────────────────────────────────────────────────── */
+
+/** Una página de la bitácora. `total` es el conteo del filtro, no de la tabla. */
+export interface PaginaDeBitacora {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  lista: FilaDeBitacora[];
+}
+
+export interface FiltrosDeBitacora {
+  /** Se compara por PREFIJO: «accesos» trae `accesos.abrir` y los demás. */
+  accion?: string;
+  usuarioId?: string;
+  /** ISO 8601 con offset local. El servidor compara contra `ocurrioEn`. */
+  desde?: string;
+  hasta?: string;
+  soloFallos?: boolean;
+  /** Base 1. */
+  pagina?: number;
+  /** Tope del servidor: 500. */
+  porPagina?: number;
+}
+
+/** Tope duro de `ConsultarBitacoraDto`. Pedir más no falla: el servidor recorta. */
+export const MAX_POR_PAGINA_BITACORA = 500;
+
+export const gobiernoBitacora = {
+  /**
+   * GET /bitacora — @Roles('ADMIN'), y un ADMIN queda encerrado en su tenant
+   * lo pida o no. El ÚNICO endpoint del sistema con paginación de servidor.
+   */
+  consultar: (f: FiltrosDeBitacora = {}) => {
+    const q = new URLSearchParams();
+    if (f.accion?.trim()) q.set('accion', f.accion.trim());
+    if (f.usuarioId) q.set('usuarioId', f.usuarioId);
+    if (f.desde) q.set('desde', f.desde);
+    if (f.hasta) q.set('hasta', f.hasta);
+    if (f.soloFallos) q.set('soloFallos', 'true');
+    q.set('pagina', String(Math.max(f.pagina ?? 1, 1)));
+    q.set('porPagina', String(Math.min(f.porPagina ?? 25, MAX_POR_PAGINA_BITACORA)));
+    return pedir<PaginaDeBitacora>(`/bitacora?${q.toString()}`);
+  },
+};
+
+/* ── Padrón de alumnos ───────────────────────────────────────────────────── */
+
+export const gobiernoPadron = {
+  /**
+   * GET /tenants/:t/alumnos — ADMIN, DIRECTOR, DOCENTE, OPERADOR. Sin paginar:
+   * llegan los 202 con persona, grupo, familia y tutores. El corte es local.
+   *
+   * `persona.consintioBiometricos` ya viene aquí: **no hace falta una petición
+   * de veredicto por alumno**. La pantalla anterior disparaba 202 peticiones
+   * al cargar y se comía el techo de 120/min en dos recargas.
+   */
+  alumnos: (tenantId: string) => pedir<AlumnoDelPadronGob[]>(`/tenants/${tenantId}/alumnos`),
+
+  /** GET /grupos — cuelga de AulaController: **403 para OPERADOR**. Plan B obligatorio. */
+  grupos: (tenantId: string) => pedir<GrupoDelPlantel[]>(`/tenants/${tenantId}/grupos`),
+
+  /** GET /familias — para el desplegable del alta. RECEPCION incluida. */
+  familias: (tenantId: string) => pedir<FamiliaDelPlantel[]>(`/tenants/${tenantId}/familias`),
+
+  /**
+   * GET .../consentimiento-facial — el veredicto razonado de UN alumno, con
+   * el motivo del bloqueo. Se pide bajo demanda, al abrir la ficha; nunca en
+   * bucle sobre la lista.
+   */
+  veredictoFacial: (tenantId: string, alumnoId: string) =>
+    pedir<VeredictoFacialGob>(`/tenants/${tenantId}/alumnos/${alumnoId}/consentimiento-facial`),
+
+  /** POST /alumnos — ADMIN, DIRECTOR. `hctPersonId` es obligatorio en el servidor. */
+  crearAlumno: (
+    tenantId: string,
+    datos: {
+      nombre: string;
+      hctPersonId: string;
+      familiaId: string;
+      grupoId?: string;
+      nivel: NivelDelPlantel;
+      credencialAlterna?: boolean;
+    },
+  ) =>
+    pedir<AlumnoSimple & { persona: { id: string; nombre: string; hctPersonId: string } }>(
+      `/tenants/${tenantId}/alumnos`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
+};
+
+/**
+ * Un identificador de persona para Hik-Connect, generado.
+ *
+ * El controlador lo exige y no lo genera, así que hasta hoy la pantalla se lo
+ * pedía tecleado a la secretaria: «HCT personId». Nadie que dé de alta a un
+ * niño de primero sabe qué es eso, y equivocarse enrola el rostro contra la
+ * ficha de otra persona.
+ *
+ * La convención es la de la semilla (`sd-hct-0042`): un prefijo estable y un
+ * consecutivo. Aquí se usa la marca de tiempo en base 36 más azar, porque el
+ * navegador no puede consultar el último consecutivo sin traerse el padrón
+ * entero — y aunque lo trajera, dos altas simultáneas chocarían igual. La
+ * unicidad la garantiza el índice `tenantId_hctPersonId` de la base.
+ */
+export function sugerirHctPersonId(): string {
+  const marca = Date.now().toString(36);
+  const azar = Math.floor(Math.random() * 1296)
+    .toString(36)
+    .padStart(2, '0');
+  return `ae-${marca}${azar}`;
+}
+
+/* ── Familias ────────────────────────────────────────────────────────────── */
+
+export const gobiernoFamilias = {
+  /** GET /familias — con tutores (y su usuario) y alumnos ya incluidos. */
+  listar: (tenantId: string) => pedir<FamiliaDelPlantel[]>(`/tenants/${tenantId}/familias`),
+
+  /** POST /familias — ADMIN, DIRECTOR, OPERADOR. */
+  crear: (tenantId: string, nombre: string) =>
+    pedir<FamiliaSimple>(`/tenants/${tenantId}/familias`, {
+      method: 'POST',
+      body: JSON.stringify({ nombre }),
+    }),
+
+  /**
+   * POST /familias/:id/tutores — crea el tutor Y su usuario de rol TUTOR en la
+   * misma transacción. La contraseña es temporal y no se devuelve nunca.
+   */
+  crearTutor: (
+    tenantId: string,
+    familiaId: string,
+    datos: { nombre: string; email: string; telefono?: string; password: string },
+  ) =>
+    pedir<TutorDelPlantel & { usuario: { id: string; email: string; rol: Rol } | null }>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
+
+  /**
+   * POST /familias/:id/relaciones — vincula tutor y alumno.
+   * `puedeConsentir` por omisión es `true` en el servidor, y es lo que decide
+   * quién puede autorizar el uso del rostro de un menor: no es una casilla
+   * cosmética.
+   */
+  vincular: (
+    tenantId: string,
+    familiaId: string,
+    datos: { tutorId: string; alumnoId: string; parentesco: string; puedeConsentir?: boolean },
+  ) =>
+    pedir<RelacionDeTutor>(`/tenants/${tenantId}/familias/${familiaId}/relaciones`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+};
+
+/* ── Alta del plantel (onboarding) ───────────────────────────────────────── */
+
+export const gobiernoAlta = {
+  /** GET /plataforma/conexion — si el SERVIDOR tiene sesión con HCT. */
+  conexion: () => pedir<Conexion>('/plataforma/conexion'),
+
+  /** GET /plataforma/sitios — el inventario local ya espejado. Prueba del paso 2. */
+  sitios: () => pedir<SitioConSusPuertas[]>('/plataforma/sitios'),
+
+  /** GET /tenants/:t/niveles-acceso — los niveles ya espejados. Prueba del paso 3. */
+  niveles: (tenantId: string) => pedir<NivelDeAccesoLocal[]>(`/tenants/${tenantId}/niveles-acceso`),
+
+  /** GET /health/escuela — de aquí sale cuántos alumnos siguen sin consentimiento. */
+  salud: () => pedir<SaludDelPlantelGob>('/health/escuela'),
+
+  /** POST /plataforma/sitios/:t/sincronizar — ADMIN, DIRECTOR. Pega contra HCT. */
+  sincronizarSitios: (tenantId: string) =>
+    pedir<{ sitios: number; puertas: number; ms: number }>(
+      `/plataforma/sitios/${tenantId}/sincronizar`,
+      { method: 'POST' },
+    ),
+
+  /** POST /niveles-acceso/espejar — copia los niveles de HCT a la base local. */
+  espejarNiveles: (tenantId: string) =>
+    pedir<{ upserts: number; locales: NivelDeAccesoLocal[] }>(
+      `/tenants/${tenantId}/niveles-acceso/espejar`,
+      { method: 'POST' },
+    ),
+
+  /** POST /onboarding/recordatorios — un aviso in-app por tutor. Repetible. */
+  sembrarRecordatorios: (tenantId: string) =>
+    pedir<{ enviados: number }>(`/tenants/${tenantId}/onboarding/recordatorios`, {
+      method: 'POST',
+    }),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   P7-DINERO — la cobranza del colegio, tipada
+   Solo se AÑADE: nada de lo de arriba cambia.
+
+   `api.escuela.cargos` y `api.escuela.cobranza` ya existían y devuelven `any`.
+   En una pantalla de dinero eso no se puede sostener: un `montoCentavos` que
+   el compilador cree que puede ser cualquier cosa acaba concatenado en vez de
+   sumado, y el total que ve la administradora del colegio es una cadena.
+
+   Cinco cosas que hay que saber antes de tocar esto:
+
+   1. **Los importes son ENTEROS DE CENTAVOS.** `montoCentavos: 30000` son
+      trescientos pesos. La única excepción del sistema es
+      `ResumenCobranza.pesosPendientes`, que el servidor ya divide entre 100 —y
+      por eso esta pantalla no lo usa para pintar: ver el punto 5.
+   2. **`/cobranza/cargos` no pagina y filtra por rol en el servidor.** Al
+      TUTOR le llegan solo los cargos de sus hijos (`listarCargos` resuelve su
+      `tutorId` y recorta por `RelacionTutorAlumno`); a todo lo demás le llega
+      el plantel entero, doscientos y pico hoy. El corte por estado, ciclo o
+      nombre se hace en el navegador.
+   3. **El checkout cae a DEMO en silencio.** `resolverProveedorEfectivo` en
+      `pagos.service.ts` sustituye STRIPE o MERCADOPAGO por DEMO cuando falta
+      la credencial, y DEMO **marca el cargo PAGADO sin cobrar nada**. La
+      respuesta lo confesa en `modo`, y quien llame tiene la obligación de
+      comparar lo que pidió con lo que le contestaron; callarlo deja cargos
+      saldados sin dinero detrás.
+   4. **Solo se cobra lo PENDIENTE.** `assertPuedeCheckout` responde 400 para
+      cualquier otro estado, VENCIDO incluido — y en la base sembrada hay
+      veinticuatro cargos vencidos. Condonar sí acepta VENCIDO; lo que rechaza
+      es condonar algo ya PAGADO.
+   5. **`/cobranza/resumen` no se envuelve aquí, a propósito.** Devuelve
+      conteos por estado y un `pesosPendientes` en flotante, y todo eso se
+      deriva de la lista de cargos que la pantalla ya tiene entera y en
+      centavos. Sumar enteros localmente da un total que cuadra con los
+      filtros y con la caja; mezclar las dos fuentes daría dos cifras
+      distintas en la misma pantalla. Si algún día `/cargos` se pagina, el
+      resumen vuelve a hacer falta y este comentario deja de valer.
+
+   Los tipos se importan en línea, como hicieron P5, P2 y P8, para no tocar la
+   cabecera del archivo, que es de todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type CargoDelCobro = import('@escuela/dominio').CargoConAlumno;
+type CargoTrasCondonar = import('@escuela/dominio').CargoPlataforma;
+type CicloDelCobro = import('@escuela/dominio').CicloEscolar;
+type FamiliaDelCobro = import('@escuela/dominio').FamiliaListada;
+type RespuestaDelCobro = import('@escuela/dominio').RespuestaCheckout;
+
+/** Los tres que acepta el cuerpo del checkout. DEMO no cobra: simula. */
+export type ProveedorDePago = import('@escuela/dominio').ProveedorPago;
+
+/**
+ * Lo que devuelve emitir los cargos de un ciclo.
+ *
+ * OJO con `emitidos`: `emitirCargosDelCiclo` hace un `upsert` por cada alumno
+ * activo e incrementa el contador SIEMPRE, cree o no cree la fila. Así que no
+ * son «cargos nuevos», son «alumnos revisados» —emitir dos veces seguidas
+ * devuelve el mismo número las dos—. La pantalla que lo use tiene que contar
+ * los cargos antes y después si quiere decir cuántos son nuevos, o no decirlo.
+ * `montoCentavos` es el importe unitario del tenant, no el total emitido.
+ */
+export interface ResultadoEmision {
+  emitidos: number;
+  montoCentavos: number;
+  moneda: string;
+}
+
+export const cobranzaEscolar = {
+  /**
+   * GET /cobranza/cargos — ADMIN, DIRECTOR, OPERADOR, DOCENTE, TUTOR.
+   * Trae `alumno.persona`, `ciclo` y los 3 intentos de pago más recientes.
+   * Sin paginar: es la lista completa, de la más reciente a la más vieja.
+   */
+  cargos: (tenantId: string) => pedir<CargoDelCobro[]>(`/tenants/${tenantId}/cobranza/cargos`),
+
+  /**
+   * GET /ciclos — ADMIN, DIRECTOR, DOCENTE, OPERADOR (403 al TUTOR).
+   * Hace falta para emitir: un ciclo recién creado todavía no aparece en
+   * ningún cargo, así que no se puede deducir de la lista de cargos.
+   */
+  ciclos: (tenantId: string) => pedir<CicloDelCobro[]>(`/tenants/${tenantId}/ciclos`),
+
+  /**
+   * GET /familias — todo el staff, 403 al TUTOR.
+   *
+   * Se pide solo por el NOMBRE de la familia: el cargo trae `alumno.familiaId`
+   * pero no cómo se llama, y «a quién hay que llamar» es la pregunta de una
+   * pantalla de cobranza. Son ~190 KB para 138 familias porque el endpoint
+   * incluye tutores y alumnos completos.
+   *
+   * PENDIENTE (F2-DATOS): con que `listarCargos` incluyera
+   * `alumno.familia.nombre` esta petición desaparecería entera. No se toca el
+   * API en esta oleada.
+   */
+  familias: (tenantId: string) => pedir<FamiliaDelCobro[]>(`/tenants/${tenantId}/familias`),
+
+  /**
+   * POST /cobranza/ciclos/:cicloId/emitir — ADMIN, DIRECTOR.
+   * Es idempotente por `(alumnoId, cicloId)`: no duplica ni reabre cargos.
+   */
+  emitir: (tenantId: string, cicloId: string) =>
+    pedir<ResultadoEmision>(`/tenants/${tenantId}/cobranza/ciclos/${cicloId}/emitir`, {
+      method: 'POST',
+    }),
+
+  /**
+   * POST /cobranza/cargos/:cargoId/checkout — ADMIN, DIRECTOR, OPERADOR, TUTOR.
+   *
+   * Compara SIEMPRE `respuesta.modo` con el proveedor que pediste: si no
+   * coinciden, el cargo se dio por pagado sin cobrar (ver punto 3 de arriba).
+   * Con pasarela real viene `checkoutUrl` y hay que mandar allí al navegador;
+   * el cargo NO queda pagado hasta que el webhook confirme.
+   */
+  checkout: (tenantId: string, cargoId: string, proveedor: ProveedorDePago) =>
+    pedir<RespuestaDelCobro>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ proveedor }),
+    }),
+
+  /**
+   * POST /cobranza/cargos/:cargoId/condonar — ADMIN, DIRECTOR.
+   * El motivo es obligatorio y el servidor exige 8 caracteres ya recortados.
+   * Queda en la fila (`motivoCondonacion`, `condonadoPorId`) y en la bitácora.
+   */
+  condonar: (tenantId: string, cargoId: string, motivo: string) =>
+    pedir<CargoTrasCondonar>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/condonar`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    }),
+};
+
+/** Lo que el servidor exige en `pagos.service.ts`. No inventamos un mínimo mayor. */
+export const MINIMO_MOTIVO_CONDONACION = 8;
