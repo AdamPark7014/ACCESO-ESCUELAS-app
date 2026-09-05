@@ -1,5 +1,11 @@
 import type { EstadoArco, TipoArco } from '@escuela/dominio';
 
+import {
+  fechaEscolarDeHoy,
+  fechaLarga as fechaLargaEscolar,
+  fechaYHora as fechaYHoraEscolar,
+} from '../../../lib/reloj';
+
 /**
  * El vocabulario de ARCO, traducido.
  *
@@ -111,56 +117,47 @@ export const COLOR_ESTADO: Record<TonoEstado, string> = {
 
 /* ── Fechas ──────────────────────────────────────────────────────────────── */
 
-const LARGA = new Intl.DateTimeFormat('es-MX', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-
-const CORTA = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
-
 /**
- * «2026-09-30» → «miércoles 30 de septiembre de 2026».
+ * «2026-09-30» → «miércoles, 30 de septiembre de 2026».
  *
- * Se ancla al mediodía a propósito: `new Date('2026-09-30')` se interpreta
- * como medianoche UTC y en México (UTC-6) eso retrocede al día 29. Un plazo
- * legal mal impreso por un día no es un detalle.
+ * El ancla a mediodía sigue siendo imprescindible —`new Date('2026-09-30')` es
+ * medianoche UTC y en México eso retrocede al día 29, y un plazo legal mal
+ * impreso por un día no es un detalle— pero ahora la pone `lib/reloj.ts`, que
+ * además ancla y lee las dos veces en UTC: así el resultado no depende del
+ * valor del ancla ni de la zona del navegador. Antes esto formateaba con la
+ * zona de quien miraba.
+ *
+ * El `slice(0, 10)` se queda aquí porque el servidor manda estos vencimientos
+ * unas veces como «YYYY-MM-DD» y otras como ISO completo, y `fechaLarga` trata
+ * cada forma distinto: recortar los deja todos en la primera, que es la
+ * definición correcta de un plazo (un día del calendario, no un instante).
  */
 export function fechaLarga(fecha: string): string {
-  return LARGA.format(new Date(`${fecha.slice(0, 10)}T12:00:00`));
-}
-
-export function fechaCorta(fecha: string): string {
-  return CORTA.format(new Date(`${fecha.slice(0, 10)}T12:00:00`));
-}
-
-/** Fecha y hora de un instante ISO completo, para «recibida el…». */
-export function fechaYHora(iso: string): string {
-  return new Date(iso).toLocaleString('es-MX', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    // 24 h en las nueve pantallas, como la caseta y los pases de visita.
-    hour12: false,
-  });
+  return fechaLargaEscolar(fecha.slice(0, 10));
 }
 
 /**
- * Hoy en el calendario de quien mira, como «YYYY-MM-DD».
+ * Fecha y hora de un instante ISO completo, para «recibida el…».
  *
- * El servidor calcula sus vencimientos en UTC. Para lo único que se usa esto
- * —saber si un plazo ya pasó y si todavía cabe pedir prórroga— la diferencia
- * de seis horas puede adelantar el aviso un día, nunca atrasarlo. Es el mismo
- * criterio conservador que ya aplica el módulo de plazos con los festivos.
+ * En 12 h con a.m./p.m., como todo lo que en este panel lee una persona sobre
+ * un momento. La bitácora es la única que va en 24 h, y va en 24 h porque es
+ * un registro de auditoría; un expediente ARCO no lo es: lo que importa aquí
+ * es el DÍA, que es lo que cuenta el plazo legal, y la hora solo sitúa.
  */
-export function hoyIso(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+export const fechaYHora = fechaYHoraEscolar;
+
+/**
+ * Hoy en el calendario **del plantel**, como «YYYY-MM-DD».
+ *
+ * Antes se componía con `getFullYear/getMonth/getDate`, o sea el calendario de
+ * quien mira, y el comentario lo defendía diciendo que el desfase «adelanta el
+ * aviso un día, nunca lo atrasa». Eso solo es cierto si quien mira está en
+ * México o al oeste. Desde España son ocho horas por delante: a las 00:30 de
+ * Madrid el navegador ya dice «mañana» y un expediente que vence hoy se pintaba
+ * vencido. Con la zona del plantel no hace falta ningún criterio conservador,
+ * porque la respuesta es la correcta.
+ */
+export const hoyIso = fechaEscolarDeHoy;
 
 /* ── El plazo, contado ───────────────────────────────────────────────────── */
 

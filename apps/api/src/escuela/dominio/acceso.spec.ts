@@ -123,6 +123,18 @@ describe('jornada y retardo', () => {
     expect(evaluarAccesoEscolar({ ...base, hora: '23:59' }).clasificacion).toBe('ENTRADA');
   });
 
+  it('una puerta sin sentido configurado no produce retardos', () => {
+    // No sabemos si venía llegando o se estaba yendo: cuenta como presente,
+    // sin juicio de puntualidad.
+    const r = evaluarAccesoEscolar({
+      ...base,
+      sentido: 'DESCONOCIDO',
+      hora: '08:10',
+      jornada,
+    });
+    expect(r.clasificacion).toBe('ENTRADA');
+  });
+
   it('con hora ilegible no inventa retardos', () => {
     expect(evaluarAccesoEscolar({ ...base, hora: '25:99', jornada }).clasificacion).toBe(
       'ENTRADA',
@@ -161,5 +173,44 @@ describe('anti-passback lógico', () => {
       minutosDesdeUltimoPasoMismoSentido: null,
     });
     expect(r.permitido).toBe(true);
+  });
+});
+
+/**
+ * El método que la nube no dice. Al proyectar un evento ya ocurrido no
+ * sabemos con qué credencial se presentó la persona, y suponer «facial»
+ * activaría reglas que a esas alturas no cierran ninguna puerta: solo
+ * borrarían del expediente la asistencia de un niño que sí llegó.
+ */
+describe('método desconocido', () => {
+  it('no corre las reglas del facial: sin consentimiento igual cuenta', () => {
+    const r = evaluarAccesoEscolar({
+      ...base,
+      metodo: 'desconocido',
+      facialPermitido: false,
+      enroladoEnCicloVigente: false,
+    });
+    expect(r.permitido).toBe(true);
+    expect(r.clasificacion).toBe('ENTRADA');
+  });
+
+  it('preescolar sin credencial alterna tampoco se penaliza al proyectar', () => {
+    const r = evaluarAccesoEscolar({
+      ...base,
+      metodo: 'desconocido',
+      nivel: 'PREESCOLAR',
+      credencialAlterna: false,
+    });
+    expect(r.codigo).toBe('PERMITIDO');
+  });
+
+  it('lo que sí sigue mandando: el alumno dado de baja no cuenta al entrar', () => {
+    const r = evaluarAccesoEscolar({
+      ...base,
+      metodo: 'desconocido',
+      alumnoActivo: false,
+    });
+    expect(r.codigo).toBe('ALUMNO_INACTIVO');
+    expect(r.clasificacion).toBe('NINGUNA');
   });
 });

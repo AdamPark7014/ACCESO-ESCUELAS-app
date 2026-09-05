@@ -1,5 +1,15 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
@@ -12,6 +22,8 @@ import { EnrolamientoService } from './enrolamiento.service';
 import { NivelesService } from './niveles.service';
 import type { Proposito } from './dominio/consentimiento';
 import { hoyEnZona } from './dominio/zona-escolar';
+import { ActualizarAlumnoDto, CrearAlumnoDto } from './dto/alumnos.dto';
+import { ListarAlumnosDto } from './dto/padron.dto';
 
 @ApiTags('escuela')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
@@ -27,26 +39,50 @@ export class EscuelaController {
   ) {}
 
   @Get('alumnos')
-  listarAlumnos(@Param('tenantId') tenantId: string) {
-    return this.alumnos.listar(tenantId);
+  @ApiOperation({
+    summary:
+      'Padrón. Sin ?pagina ni ?porPagina devuelve la matrícula entera, como siempre; con ellos, { total, pagina, porPagina, lista }.',
+  })
+  listarAlumnos(
+    @Param('tenantId') tenantId: string,
+    @Query() consulta: ListarAlumnosDto,
+  ) {
+    return this.alumnos.listar(tenantId, consulta);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('alumnos')
   /** Requiere familiaId del plantel (ABM en FamiliasController / UI Familias). */
-  crearAlumno(
-    @Param('tenantId') tenantId: string,
-    @Body()
-    body: {
-      nombre: string;
-      hctPersonId: string;
-      familiaId: string;
-      grupoId?: string;
-      nivel: 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
-      credencialAlterna?: boolean;
-    },
-  ) {
+  crearAlumno(@Param('tenantId') tenantId: string, @Body() body: CrearAlumnoDto) {
     return this.alumnos.crear({ tenantId, ...body });
+  }
+
+  // Corregir un alta ya no obliga a levantar una solicitud ARCO, que es el
+  // procedimiento legal para que un padre EXIJA la rectificación y no el
+  // deshacer de una secretaria.
+  @Auditar('escuela.actualizar-alumno')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Patch('alumnos/:alumnoId')
+  @ApiOperation({ summary: 'Corrige nombre, grupo, nivel, CURP, credencial o familia del alumno' })
+  actualizarAlumno(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Body() body: ActualizarAlumnoDto,
+  ) {
+    return this.alumnos.actualizar(tenantId, alumnoId, body);
+  }
+
+  @Auditar('escuela.baja-alumno')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Delete('alumnos/:alumnoId')
+  @ApiOperation({
+    summary: 'Baja lógica (activo=false). No borra asistencia, calificaciones ni cargos.',
+  })
+  darDeBajaAlumno(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+  ) {
+    return this.alumnos.darDeBaja(tenantId, alumnoId);
   }
 
   @Get('alumnos/:alumnoId/consentimiento-facial')

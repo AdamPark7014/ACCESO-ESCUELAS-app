@@ -1,22 +1,98 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TipoPersona, type NivelEscolar } from '@prisma/client';
+import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
+import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
+import type { ListarAlumnosDto } from './dto/padron.dto';
+import { type Pagina, pidioPaginar, tramo } from './dto/paginacion.dto';
+
+const INCLUDE_ALUMNO = {
+  persona: true,
+  grupo: true,
+  familia: true,
+  tutores: { include: { tutor: true } },
+} as const;
+
+type AlumnoDelPadron = Prisma.AlumnoGetPayload<{ include: typeof INCLUDE_ALUMNO }>;
+
+/**
+ * Orden estable para poder paginar.
+ *
+ * `creadoEn` empata muchísimo —en el plantel sembrado 202 alumnos comparten 3
+ * marcas de tiempo, porque los sembró el mismo script— y con empates Postgres
+ * no garantiza el mismo orden entre dos consultas. Sin desempate, `skip`/`take`
+ * repetiría filas en una página y se saltaría otras. El `id` desempata.
+ */
+const ORDEN_ALUMNO: Prisma.AlumnoOrderByWithRelationInput[] = [
+  { creadoEn: 'desc' },
+  { id: 'desc' },
+];
+
+/** `?grupoId=sin-grupo` trae a los que todavía no tienen grupo asignado. */
+const SIN_GRUPO = 'sin-grupo';
 
 @Injectable()
 export class AlumnosService {
   constructor(private readonly prisma: PrismaService) {}
 
-  listar(tenantId: string) {
-    return this.prisma.alumno.findMany({
-      where: { tenantId },
-      include: {
-        persona: true,
-        grupo: true,
-        familia: true,
-        tutores: { include: { tutor: true } },
-      },
-      orderBy: { creadoEn: 'desc' },
-    });
+  /**
+   * Padrón de alumnos.
+   *
+   * Sin parámetros devuelve el arreglo completo, igual que siempre. Con
+   * `pagina` o `porPagina` devuelve `{ total, pagina, porPagina, lista }`.
+   * Los filtros solos (`q`, `grupoId`, `nivel`, `activo`) NO cambian la forma.
+   * Ver `dto/paginacion.dto.ts`.
+   */
+  async listar(
+    tenantId: string,
+    consulta: ListarAlumnosDto = {},
+  ): Promise<AlumnoDelPadron[] | Pagina<AlumnoDelPadron>> {
+    const where = this.filtro(tenantId, consulta);
+
+    if (!pidioPaginar(consulta)) {
+      return this.prisma.alumno.findMany({
+        where,
+        include: INCLUDE_ALUMNO,
+        orderBy: ORDEN_ALUMNO,
+      });
+    }
+
+    const { pagina, porPagina, skip, take } = tramo(consulta);
+    const [total, lista] = await Promise.all([
+      this.prisma.alumno.count({ where }),
+      this.prisma.alumno.findMany({
+        where,
+        include: INCLUDE_ALUMNO,
+        orderBy: ORDEN_ALUMNO,
+        skip,
+        take,
+      }),
+    ]);
+    return { total, pagina, porPagina, lista };
+  }
+
+  private filtro(tenantId: string, consulta: ListarAlumnosDto): Prisma.AlumnoWhereInput {
+    const q = consulta.q?.trim();
+    return {
+      tenantId,
+      ...(consulta.activo !== undefined ? { activo: consulta.activo } : {}),
+      ...(consulta.nivel ? { nivel: consulta.nivel as NivelEscolar } : {}),
+      ...(consulta.grupoId
+        ? consulta.grupoId === SIN_GRUPO
+          ? { grupoId: null }
+          : { grupoId: consulta.grupoId }
+        : {}),
+      // La CURP queda fuera del buscador a propósito: es dato personal del
+      // menor y cada tecleo acabaría escrito en la bitácora.
+      ...(q
+        ? {
+            OR: [
+              { persona: { nombre: { contains: q, mode: 'insensitive' } } },
+              { familia: { nombre: { contains: q, mode: 'insensitive' } } },
+              { grupo: { nombre: { contains: q, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
   }
 
   async crear(params: {
@@ -46,5 +122,100 @@ export class AlumnosService {
       },
       include: { persona: true },
     });
+  }
+
+  /**
+   * Corrección de un alta. Hasta hoy la única forma de rectificar era una
+   * solicitud ARCO, que es el procedimiento legal para que un padre EXIJA la
+   * rectificación — no el botón de deshacer de una secretaria.
+   *
+   * El nombre vive en `Persona`, no en `Alumno`; aquí se escribe donde va, en
+   * la misma transacción.
+   */
+  async actualizar(tenantId: string, alumnoId: string, dto: ActualizarAlumnoDto) {
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId },
+      include: { tutores: { include: { tutor: { select: { id: true, familiaId: true } } } } },
+    });
+    if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
+
+    if (Object.keys(dto).length === 0) {
+      throw new BadRequestException('No hay nada que cambiar');
+    }
+
+    if (dto.familiaId !== undefined && dto.familiaId !== alumno.familiaId) {
+      await this.exigirMudanzaLimpia(tenantId, alumno, dto.familiaId);
+    }
+
+    if (dto.grupoId) {
+      const grupo = await this.prisma.grupoEscolar.findFirst({
+        where: { id: dto.grupoId, tenantId },
+      });
+      if (!grupo) throw new NotFoundException('Grupo no encontrado en este plantel');
+    }
+
+    const datos: Prisma.AlumnoUpdateInput = {
+      ...(dto.nivel !== undefined ? { nivel: dto.nivel as NivelEscolar } : {}),
+      ...(dto.curp !== undefined ? { curp: dto.curp || null } : {}),
+      ...(dto.credencialAlterna !== undefined
+        ? { credencialAlterna: dto.credencialAlterna }
+        : {}),
+      ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
+      ...(dto.grupoId !== undefined
+        ? dto.grupoId
+          ? { grupo: { connect: { id: dto.grupoId } } }
+          : { grupo: { disconnect: true } }
+        : {}),
+      ...(dto.familiaId !== undefined ? { familia: { connect: { id: dto.familiaId } } } : {}),
+      ...(dto.nombre !== undefined ? { persona: { update: { nombre: dto.nombre } } } : {}),
+    };
+
+    return this.prisma.alumno.update({
+      where: { id: alumnoId },
+      data: datos,
+      include: INCLUDE_ALUMNO,
+    });
+  }
+
+  /**
+   * Baja lógica. Es lo que hace el resto del sistema (`Usuario.activo`,
+   * `Alumno.activo`) y por la misma razón: un alumno borrado se lleva por
+   * delante su asistencia, sus calificaciones y sus cargos, que son
+   * exactamente los papeles que el colegio tiene que poder enseñar después.
+   *
+   * Se reactiva con `PATCH /alumnos/:id { "activo": true }`.
+   */
+  async darDeBaja(tenantId: string, alumnoId: string) {
+    const alumno = await this.prisma.alumno.findFirst({ where: { id: alumnoId, tenantId } });
+    if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
+    if (!alumno.activo) return { estado: 'YA_DE_BAJA' as const, alumnoId };
+
+    await this.prisma.alumno.update({ where: { id: alumnoId }, data: { activo: false } });
+    return { estado: 'DE_BAJA' as const, alumnoId };
+  }
+
+  /**
+   * Mover a un menor de familia sin cortar sus vínculos deja a los adultos de
+   * la familia vieja viendo sus entradas y salidas: `RelacionTutorAlumno`
+   * apunta al alumno, no a la familia, y `PortalFamiliaService` la consulta
+   * tal cual. Así que primero se desvincula y después se mueve.
+   */
+  private async exigirMudanzaLimpia(
+    tenantId: string,
+    alumno: { id: string; tutores: Array<{ tutor: { id: string; familiaId: string } }> },
+    familiaDestinoId: string,
+  ) {
+    const destino = await this.prisma.familia.findFirst({
+      where: { id: familiaDestinoId, tenantId },
+    });
+    if (!destino) throw new NotFoundException('Familia destino no encontrada en este plantel');
+
+    const ajenos = alumno.tutores.filter((r) => r.tutor.familiaId !== familiaDestinoId);
+    if (ajenos.length > 0) {
+      throw new ConflictException(
+        `El alumno sigue vinculado a ${ajenos.length} adulto(s) de su familia actual. ` +
+          'Desvincúlalos antes de moverlo, o seguirán viendo sus entradas y salidas.',
+      );
+    }
   }
 }

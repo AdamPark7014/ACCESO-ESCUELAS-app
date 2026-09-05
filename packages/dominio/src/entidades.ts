@@ -15,6 +15,7 @@
 
 import type {
   CanalNotificacion,
+  ClasificacionPaso,
   EstadoArco,
   EstadoCargo,
   EstadoConsentimiento,
@@ -250,6 +251,33 @@ export interface AsistenciaMarcaje {
   ocurrioEn: FechaIso;
   sentido: SentidoPaso;
   exitoso: boolean;
+  /**
+   * Veredicto del motor de acceso, congelado en el momento del paso.
+   *
+   * `null` NO es «puntual»: es «este marcaje nunca pasó por el motor», el
+   * estado de todo lo anterior a que la jornada existiera como dato. Quien
+   * pinte puntualidad tiene que distinguirlos, o inventará un plantel sin un
+   * solo retardo. Se rellena con el endpoint de reclasificación.
+   */
+  clasificacion: ClasificacionPaso | null;
+}
+
+/**
+ * La jornada de un nivel. Las horas son «HH:MM» en la zona del plantel, que
+ * viaja aparte en `JornadaDelPlantel.zona` — no las interpretes con la zona
+ * del navegador.
+ */
+export interface JornadaEscolar {
+  nivel: NivelEscolar;
+  /** Primera hora en que el plantel espera alumnos. Informativa. */
+  entradaDesde: string;
+  /** A partir de aquí la entrada es RETARDO. Nunca se niega el paso. */
+  entradaHasta: string;
+  /** Anti-passback lógico en minutos; 0 lo apaga. */
+  antiPassbackMin: number;
+  /** `false` = son las horas de fábrica, nadie del colegio las ha revisado. */
+  configurada: boolean;
+  actualizadoEn: FechaIso | null;
 }
 
 export interface Visita {

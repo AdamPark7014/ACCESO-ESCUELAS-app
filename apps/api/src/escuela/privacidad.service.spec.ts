@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,7 +29,13 @@ function prismaBase() {
     },
     relacionTutorAlumno: { findFirst: jest.fn() },
     alumno: { findFirst: jest.fn() },
-    consentimiento: { count: jest.fn() },
+    consentimiento: { count: jest.fn(), findMany: jest.fn() },
+    avisoPrivacidad: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      updateMany: jest.fn(),
+    },
     asistenciaMarcaje: { count: jest.fn() },
     cargoPlataforma: { count: jest.fn() },
     nivelAccesoAsignacion: { count: jest.fn() },
@@ -217,5 +224,123 @@ describe('PrivacidadService', () => {
     await expect(
       svc.prorrogar('t1', actor({ id: 'a', rol: 'ADMIN' }), 's1'),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+  /* ── El aviso de privacidad del colegio ────────────────────────────────
+     No es el descargo de la plataforma. Es el documento que el papá lee
+     antes de autorizar el rostro de su hijo, y hasta ahora no había forma
+     de leerlo pese a que cada firma le sella el hash. */
+
+  const AVISO_LARGO = 'Aviso de privacidad del Colegio. '.repeat(12);
+
+  function conAviso(prisma: ReturnType<typeof prismaBase>, hash = 'hash-v1') {
+    prisma.avisoPrivacidad.findFirst.mockResolvedValue({
+      version: '1',
+      hash,
+      cuerpo: AVISO_LARGO,
+      publicadoEn: new Date('2026-08-01T00:00:00Z'),
+    });
+    return prisma;
+  }
+
+  it('sin aviso publicado no se finge que lo hay: 404 con motivo', async () => {
+    const prisma = prismaBase();
+    prisma.avisoPrivacidad.findFirst.mockResolvedValue(null);
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+    await expect(svc.avisoVigente('t1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('el impacto separa las firmas al día de las que quedaron viejas', async () => {
+    const prisma = conAviso(prismaBase());
+    prisma.consentimiento.findMany.mockResolvedValue([
+      { avisoHash: 'hash-v1', alumnoId: 'al-1' },
+      { avisoHash: 'hash-v1', alumnoId: 'al-2' },
+      { avisoHash: 'viejo', alumnoId: 'al-3' },
+      { avisoHash: 'viejo', alumnoId: 'al-3' },
+    ]);
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+
+    const out = await svc.impactoDeReconsentimiento('t1');
+
+    expect(out.autorizaciones).toEqual({ total: 4, alDia: 2, desactualizadas: 2 });
+    // Dos firmas viejas del MISMO menor son un solo niño al que llamar.
+    expect(out.alumnosPorReconsentir).toBe(1);
+    expect(out.alumnosSiSePublicaHoy).toBe(3);
+  });
+
+  it('publicar sin confirmar no escribe nada y devuelve a cuántos afecta', async () => {
+    const prisma = conAviso(prismaBase());
+    prisma.avisoPrivacidad.findUnique.mockResolvedValue(null);
+    prisma.consentimiento.findMany.mockResolvedValue([
+      { avisoHash: 'hash-v1', alumnoId: 'al-1' },
+      { avisoHash: 'hash-v1', alumnoId: 'al-2' },
+    ]);
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+
+    await expect(
+      svc.publicarAviso('t1', actor({ id: 'a', rol: 'DIRECTOR' }), {
+        version: '2',
+        cuerpo: AVISO_LARGO,
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.avisoPrivacidad.create).not.toHaveBeenCalled();
+    expect(prisma.avisoPrivacidad.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('un texto de relleno no se publica: parecería cumplimiento sin serlo', async () => {
+    const prisma = conAviso(prismaBase());
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+    await expect(
+      svc.publicarAviso('t1', actor({ id: 'a', rol: 'ADMIN' }), {
+        version: '2',
+        cuerpo: 'aviso',
+        confirmoReconsentimiento: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('una versión no se reescribe: se publica otra', async () => {
+    const prisma = conAviso(prismaBase());
+    prisma.avisoPrivacidad.findUnique.mockResolvedValue({ id: 'av-1', version: '1' });
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+    await expect(
+      svc.publicarAviso('t1', actor({ id: 'a', rol: 'ADMIN' }), {
+        version: '1',
+        cuerpo: AVISO_LARGO,
+        confirmoReconsentimiento: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('confirmado: apaga el anterior, sella el hash del cuerpo y dice el trabajo que deja', async () => {
+    const prisma = conAviso(prismaBase());
+    prisma.avisoPrivacidad.findUnique.mockResolvedValue(null);
+    prisma.consentimiento.findMany.mockResolvedValue([
+      { avisoHash: 'hash-v1', alumnoId: 'al-1' },
+      { avisoHash: 'hash-v1', alumnoId: 'al-2' },
+    ]);
+    prisma.$transaction = jest.fn(async (ops: Promise<unknown>[]) => [
+      undefined,
+      { version: '2', hash: 'x', publicadoEn: new Date('2026-09-05T00:00:00Z') },
+    ]) as never;
+    const cuerpoNuevo = AVISO_LARGO + ' Segunda versión.';
+    const svc = new PrivacidadService(prisma as never, { api: {} } as never);
+
+    const out = await svc.publicarAviso('t1', actor({ id: 'a', rol: 'DIRECTOR' }), {
+      version: '2',
+      cuerpo: cuerpoNuevo,
+      confirmoReconsentimiento: true,
+    });
+
+    // El hash sale del cuerpo, no de un campo que mande el cliente.
+    const { createHash } = require('crypto');
+    const esperado = createHash('sha256').update(cuerpoNuevo.trim()).digest('hex');
+    expect(prisma.avisoPrivacidad.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ hash: esperado, vigente: true }) }),
+    );
+    expect(prisma.avisoPrivacidad.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { vigente: false } }),
+    );
+    expect(out.autorizacionesQueQuedaronDesactualizadas).toBe(2);
+    expect(out.alumnosPorReconsentir).toBe(2);
   });
 });

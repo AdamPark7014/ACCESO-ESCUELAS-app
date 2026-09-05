@@ -51,6 +51,7 @@ import {
   type NivelDeAccesoConAsignados,
   type VeredictoFacial,
 } from '../../lib/api';
+import { numero } from '../../lib/formato';
 
 import { VentanaPuertas, VentanaQr } from './_piezas/credenciales';
 import { NIVELES_FILTRO, VISTAS, filtrar, useFiltros } from './_piezas/filtros';
@@ -108,8 +109,6 @@ const PINTA: Record<EstadoRostro, EstadoAcceso> = {
   SIN_AUTORIZACION: 'denegado',
   BAJA: 'silencioso',
 };
-
-const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
 
 export function PantallaAcceso() {
   const yo = useUsuario();

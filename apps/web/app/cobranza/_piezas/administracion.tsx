@@ -735,7 +735,7 @@ export function Administracion() {
         cargo={pago.cargo}
         ocupado={pago.ocupado}
         onCerrar={pago.cerrar}
-        onPagar={(p) => void pago.pagar(p)}
+        onPagar={(p, motivo) => void pago.pagar(p, motivo)}
       />
     </Pagina>
   );

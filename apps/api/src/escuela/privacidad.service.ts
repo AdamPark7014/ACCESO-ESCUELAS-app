@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -30,6 +31,144 @@ export class PrivacidadService {
 
   avisosLegales() {
     return { aviso: AVISO_NO_CUMPLIMIENTO_LFPDPPP };
+  }
+
+  /* ══════════════════════════════════════════════════════════════════════════
+     EL AVISO DE PRIVACIDAD DEL COLEGIO
+
+     No confundir con `avisosLegales()`, que devuelve nuestro descargo interno
+     («esta plataforma no afirma cumplimiento»). Eso es un texto para el
+     colegio. Esto es el documento que el papá lee ANTES de autorizar que se
+     trate el rostro de su hijo.
+
+     El agujero que esto cierra: `AvisoPrivacidad` existía en el esquema, la
+     semilla lo creaba, `ConsentimientoService` le sellaba el hash a cada firma
+     — y **no había forma de leerlo**. Un tutor firmaba un documento que no
+     podía abrir. El art. 15 de la LFPDPPP pide justo lo contrario, y el
+     ADR-0005 apoya toda su historia de consentimiento en un aviso versionado.
+     ══════════════════════════════════════════════════════════════════════════ */
+
+  /** El aviso que está en vigor, con su cuerpo. Lo puede leer cualquier rol. */
+  async avisoVigente(tenantId: string) {
+    const aviso = await this.prisma.avisoPrivacidad.findFirst({
+      where: { tenantId, vigente: true },
+      orderBy: { publicadoEn: 'desc' },
+      select: { version: true, hash: true, cuerpo: true, publicadoEn: true },
+    });
+    if (!aviso) {
+      throw new NotFoundException(
+        'Este plantel no tiene aviso de privacidad publicado. Sin él no se puede recabar ninguna autorización.',
+      );
+    }
+    return aviso;
+  }
+
+  /**
+   * Qué pasaría si se publicara una versión nueva, y qué pasa ya.
+   *
+   * Publicar no es gratis: `puedeEnrolarRostro` compara el hash del aviso
+   * vigente contra el que quedó sellado en cada firma, y devuelve
+   * `AVISO_DESACTUALIZADO` cuando no coinciden. Es decir, **publicar deja sin
+   * efecto todas las autorizaciones para enrolar**.
+   *
+   * Lo que NO hace, y conviene decirlo porque asusta: **no deja a ningún niño
+   * fuera del torniquete**. El acceso se decide con
+   * `Persona.consintioBiometricos`, que esto no toca. Lo que se bloquea es
+   * enrolar rostros nuevos hasta que la familia vuelva a firmar.
+   */
+  async impactoDeReconsentimiento(tenantId: string) {
+    const vigente = await this.prisma.avisoPrivacidad.findFirst({
+      where: { tenantId, vigente: true },
+      orderBy: { publicadoEn: 'desc' },
+      select: { version: true, hash: true, publicadoEn: true },
+    });
+
+    const otorgados = await this.prisma.consentimiento.findMany({
+      where: { tenantId, estado: 'OTORGADO' },
+      select: { avisoHash: true, alumnoId: true },
+    });
+
+    const alDia = otorgados.filter((c) => c.avisoHash === vigente?.hash);
+    const desactualizados = otorgados.filter((c) => c.avisoHash !== vigente?.hash);
+
+    return {
+      vigente,
+      autorizaciones: {
+        total: otorgados.length,
+        alDia: alDia.length,
+        desactualizadas: desactualizados.length,
+      },
+      /** A cuántos menores afecta, que es la cifra que entiende una dirección. */
+      alumnosPorReconsentir: new Set(desactualizados.map((c) => c.alumnoId)).size,
+      /** Cuántos menores tendrían que volver a firmar si se publica hoy. */
+      alumnosSiSePublicaHoy: new Set(otorgados.map((c) => c.alumnoId)).size,
+      nota: 'Publicar una versión nueva no bloquea el paso por el torniquete: solo impide enrolar rostros nuevos hasta que la familia vuelva a autorizar.',
+    };
+  }
+
+  /**
+   * Publica una versión nueva del aviso.
+   *
+   * Pide `confirmoReconsentimiento` a propósito. Sin esa confirmación devuelve
+   * 409 **con las cifras**, para que quien publica vea antes a cuántas familias
+   * obliga a volver a firmar. Un botón que dispara eso en silencio es una mina.
+   */
+  async publicarAviso(
+    tenantId: string,
+    usuario: UsuarioActual,
+    body: { version?: string; cuerpo?: string; confirmoReconsentimiento?: boolean },
+  ) {
+    const version = (body?.version ?? '').trim();
+    const cuerpo = (body?.cuerpo ?? '').trim();
+    if (!version) throw new BadRequestException('Falta la versión del aviso');
+    if (cuerpo.length < 200) {
+      // No es un número mágico: un aviso de privacidad real no cabe en dos
+      // líneas, y publicar un texto de relleno con hash válido es peor que no
+      // tener aviso — parece cumplimiento y no lo es.
+      throw new BadRequestException(
+        'El cuerpo del aviso es demasiado corto para ser un aviso de privacidad',
+      );
+    }
+
+    const yaExiste = await this.prisma.avisoPrivacidad.findUnique({
+      where: { tenantId_version: { tenantId, version } },
+    });
+    if (yaExiste) {
+      throw new BadRequestException(
+        `Ya existe la versión «${version}» de este plantel. Las versiones no se reescriben: publica una nueva.`,
+      );
+    }
+
+    const impacto = await this.impactoDeReconsentimiento(tenantId);
+    if (body?.confirmoReconsentimiento !== true) {
+      throw new ConflictException({
+        error: 'reconsentimiento_requerido',
+        message: `Publicar esta versión obliga a volver a autorizar a ${impacto.alumnosSiSePublicaHoy} menores (${impacto.autorizaciones.total} firmas). Confirma para continuar.`,
+        impacto,
+      });
+    }
+
+    const hash = createHash('sha256').update(cuerpo).digest('hex');
+
+    const [, publicado] = await this.prisma.$transaction([
+      this.prisma.avisoPrivacidad.updateMany({
+        where: { tenantId, vigente: true },
+        data: { vigente: false },
+      }),
+      this.prisma.avisoPrivacidad.create({
+        data: { tenantId, version, hash, cuerpo, vigente: true },
+        select: { version: true, hash: true, publicadoEn: true },
+      }),
+    ]);
+
+    return {
+      ...publicado,
+      // Lo que acaba de dejar de valer, para que la respuesta ya diga el trabajo
+      // que viene: no hay que ir a otra pantalla a averiguarlo.
+      autorizacionesQueQuedaronDesactualizadas: impacto.autorizaciones.total,
+      alumnosPorReconsentir: impacto.alumnosSiSePublicaHoy,
+      publicadoPor: usuario.email,
+    };
   }
 
   async listar(tenantId: string, usuario: UsuarioActual) {

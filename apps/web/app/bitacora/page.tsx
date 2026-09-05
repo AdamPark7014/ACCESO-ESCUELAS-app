@@ -35,6 +35,7 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { gobiernoBitacora, gobiernoUsuarios, type Rol, type UsuarioDelPanel } from '../../lib/api';
+import { numero } from '../../lib/formato';
 
 import {
   COLOR_GRAVEDAD,
@@ -345,7 +346,7 @@ export default function BitacoraPage() {
               <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 {cargando
                   ? 'Contando…'
-                  : `${new Intl.NumberFormat('es-MX').format(total)} ${total === 1 ? 'registro' : 'registros'}${hayFiltros ? ' con estos filtros' : ''}`}
+                  : `${numero(total)} ${total === 1 ? 'registro' : 'registros'}${hayFiltros ? ' con estos filtros' : ''}`}
               </Typography>
               {hayFiltros && (
                 <Button

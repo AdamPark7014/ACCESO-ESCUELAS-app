@@ -2290,17 +2290,24 @@ export const gobiernoAlta = {
       trescientos pesos. La única excepción del sistema es
       `ResumenCobranza.pesosPendientes`, que el servidor ya divide entre 100 —y
       por eso esta pantalla no lo usa para pintar: ver el punto 5.
-   2. **`/cobranza/cargos` no pagina y filtra por rol en el servidor.** Al
+   2. **`/cobranza/cargos` pagina solo si se lo pides** (5-sep-2026: antes no
+      paginaba nunca). Sin `pagina` ni `porPagina` responde el arreglo entero,
+      como siempre; con ellos devuelve `{ total, pagina, porPagina, paginas,
+      lista, totales }`. **Filtra por rol en el servidor.** Al
       TUTOR le llegan solo los cargos de sus hijos (`listarCargos` resuelve su
       `tutorId` y recorta por `RelacionTutorAlumno`); a todo lo demás le llega
       el plantel entero, doscientos y pico hoy. El corte por estado, ciclo o
       nombre se hace en el navegador.
-   3. **El checkout cae a DEMO en silencio.** `resolverProveedorEfectivo` en
-      `pagos.service.ts` sustituye STRIPE o MERCADOPAGO por DEMO cuando falta
-      la credencial, y DEMO **marca el cargo PAGADO sin cobrar nada**. La
-      respuesta lo confesa en `modo`, y quien llame tiene la obligación de
-      comparar lo que pidió con lo que le contestaron; callarlo deja cargos
-      saldados sin dinero detrás.
+   3. **El checkout ya NO cae a DEMO en silencio** (5-sep-2026). Esto decía lo
+      contrario y era verdad: sin credenciales, pedir tarjeta se sustituía por
+      DEMO y el cargo quedaba **PAGADO sin cobrar nada**, indistinguible de un
+      cobro real, en el estado en que está todo colegio recién instalado.
+      Ahora pedir pasarela sin llaves es **503** para todos; la simulación hay
+      que pedirla por su nombre, la enciende `PAGOS_SIMULACION`, no existe en
+      producción, exige motivo y deja rastro propio en bitácora. Para un TUTOR
+      no existe en ningún caso. Aun así, sigue valiendo la obligación de mirar
+      `modo` en la respuesta: es la señal de que un cargo se dio por pagado sin
+      dinero detrás.
    4. **Solo se cobra lo PENDIENTE.** `assertPuedeCheckout` responde 400 para
       cualquier otro estado, VENCIDO incluido — y en la base sembrada hay
       veinticuatro cargos vencidos. Condonar sí acepta VENCIDO; lo que rechaza
@@ -2310,8 +2317,11 @@ export const gobiernoAlta = {
       deriva de la lista de cargos que la pantalla ya tiene entera y en
       centavos. Sumar enteros localmente da un total que cuadra con los
       filtros y con la caja; mezclar las dos fuentes daría dos cifras
-      distintas en la misma pantalla. Si algún día `/cargos` se pagina, el
-      resumen vuelve a hacer falta y este comentario deja de valer.
+      distintas en la misma pantalla. **Ese día llegó**: en cuanto la pantalla
+      pida una página, sumar lo que tiene deja de dar el total del plantel. Ya
+      no hace falta volver a `/resumen`, porque la respuesta paginada trae
+      `totales` —y sus agregados ignoran a propósito el filtro de estado, para
+      que el indicador «cobrado / por cobrar» no se mueva al filtrar la tabla.
 
    Los tipos se importan en línea, como hicieron P5, P2 y P8, para no tocar la
    cabecera del archivo, que es de todos.
@@ -2408,3 +2418,99 @@ export const cobranzaEscolar = {
 
 /** Lo que el servidor exige en `pagos.service.ts`. No inventamos un mínimo mayor. */
 export const MINIMO_MOTIVO_CONDONACION = 8;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   COORDINACION — el aviso de privacidad del colegio
+
+   Ojo con los dos «avisos», porque el nombre engaña y ya confundió a alguien:
+
+     `gobiernoPrivacidad.aviso()`   → el DESCARGO de la plataforma. «Esta
+                                       plataforma no afirma cumplimiento de la
+                                       LFPDPPP.» Es un texto para el colegio.
+     `avisoDePrivacidad.vigente()`  → el AVISO DE PRIVACIDAD del plantel: el
+                                       documento que el papá lee antes de
+                                       autorizar el rostro de su hijo.
+
+   El segundo no existía como endpoint hasta ahora, aunque el documento sí
+   estaba en la base y a cada firma se le sella su hash. Un tutor firmaba algo
+   que no podía abrir.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export interface AvisoDePrivacidadVigente {
+  version: string;
+  /** sha256 del cuerpo. Es lo que se sella en cada consentimiento. */
+  hash: string;
+  cuerpo: string;
+  publicadoEn: string;
+}
+
+export const avisoDePrivacidad = {
+  /** GET /privacidad/aviso-vigente — cualquier rol del plantel, tutor incluido. */
+  vigente: (tenantId: string) =>
+    pedir<AvisoDePrivacidadVigente>(`/tenants/${tenantId}/privacidad/aviso-vigente`),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   B3-RELOJ
+
+   ── Marcar un cargo como pagado sin cobrar, con su motivo ──
+
+   `cobranzaEscolar.checkout()` manda `{ proveedor }` y nada más. Con
+   `proveedor: 'DEMO'` eso ya no vale: el 5-sep-2026 el endurecimiento del
+   cobro convirtió el motivo en obligatorio, y un checkout DEMO sin él es
+   **400** («Dar un cargo por pagado sin cobrarlo exige un motivo de al menos 8
+   caracteres»). Comprobado contra la API viva, no leído del código.
+
+   Lo que hoy exige `pagos.service.ts` para simular, en este orden:
+
+     · TUTOR                         → 403 siempre. Una familia no simula nunca.
+     · ni ADMIN ni DIRECTOR          → 403. Es el mismo conjunto que condona,
+                                       y por el mismo motivo: cancela deuda.
+     · en producción                 → 403. Ahí la simulación no existe.
+     · sin `PAGOS_SIMULACION=1`      → 403. Se enciende a propósito.
+     · motivo de menos de 8          → 400.
+
+   El motivo NO se tira: el servicio lo recoge (`assertSimulacionPermitida` lo
+   devuelve ya recortado) y lo registra con `registrarSimulacion`. Además, como
+   todo cuerpo de una petición que muta, viaja entero a la bitácora
+   (`bitacora.interceptor.ts` guarda `detalle.body`), que es donde se contesta
+   «quién dio por pagado este cargo y con qué justificación».
+
+   ── Por qué esto es una función aparte y no un parámetro de `checkout` ──
+
+   Por reparto de trabajo, no por diseño: `lib/api.ts` lo comparten varios
+   agentes y este turno solo podía añadir al final del archivo, nunca cambiar
+   una línea existente. Lo correcto, cuando quien manda en el bloque de
+   cobranza vuelva a tocarlo, es un cuarto argumento opcional en
+   `cobranzaEscolar.checkout` y borrar esto de aquí. Mientras tanto: para
+   cobrar de verdad, `checkout`; para simular, esta.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * `POST /cobranza/cargos/:cargoId/checkout` con el motivo de la simulación.
+ *
+ * Misma ruta y misma respuesta que `cobranzaEscolar.checkout`; el cuerpo lleva
+ * además `motivo`, que el servidor exige cuando el proveedor es DEMO.
+ */
+export const cobranzaAuditada = {
+  checkoutConMotivo: (
+    tenantId: string,
+    cargoId: string,
+    proveedor: ProveedorDePago,
+    motivo: string,
+  ) =>
+    pedir<RespuestaDelCobro>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ proveedor, motivo: motivo.trim() }),
+    }),
+};
+
+/**
+ * Lo que el servidor exige para dar un cargo por pagado sin cobrarlo.
+ *
+ * El mismo número que `MINIMO_MOTIVO` en `pagos.service.ts` y que la
+ * condonación, y por el mismo motivo: «ok» y «prueba» no explican nada dentro
+ * de un año. Aquí está duplicado para poder validar antes de mandar y no
+ * gastar un 400 en decirle al usuario lo que ya se sabía.
+ */
+export const MINIMO_MOTIVO_PAGO_SIMULADO = 8;

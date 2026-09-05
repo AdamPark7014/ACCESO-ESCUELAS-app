@@ -47,6 +47,8 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { aulaEscolar, misCursos, portalFamilia } from '../../lib/api';
+import { numero } from '../../lib/formato';
+import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
 import { Hilo } from './_piezas/hilo';
 
 /**
@@ -87,27 +89,14 @@ import { Hilo } from './_piezas/hilo';
 type Formulario = 'curso' | 'tarea' | 'material' | 'comentario' | 'entrega';
 type Ambito = 'mias' | 'todas';
 
-const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
-
-const FECHA = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-// 24 h y con año, como el resto del panel: «12 sep 2026, 15:00», nunca
-// «12 sep, 3:00 p.m.». Una fecha de entrega sin año se lee mal en cuanto el
-// curso cruza el cambio de ciclo.
-const FECHA_HORA = new Intl.DateTimeFormat('es-MX', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
-/** Solo la hora, para cuando el día ya se dijo en la misma frase. */
-const HORA_SOLA = new Intl.DateTimeFormat('es-MX', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
+/*
+ * Las fechas del aula salen de `lib/reloj.ts`: van en la zona del plantel y en
+ * 12 h con a.m./p.m., como el resto del panel. Aquí había tres
+ * `Intl.DateTimeFormat` propios sin `timeZone` —uno de ellos, `FECHA_HORA`, ni
+ * siquiera se usaba— y en 24 h. Una tarea que vence «a las 15:00» vista desde
+ * un portátil con la hora mal puesta decía otra cosa, y ese es el dato con el
+ * que una familia organiza la tarde.
+ */
 
 export default function PantallaAula() {
   const yo = useUsuario();
@@ -985,15 +974,28 @@ export default function PantallaAula() {
   );
 }
 
-/** «Vence el 12 de septiembre de 2026», o que no vence. */
+/**
+ * «Vence el 12 de septiembre de 2026», o que no vence.
+ *
+ * Los días se cuentan **de calendario y en la zona del plantel**, no dividiendo
+ * milisegundos entre 86 400 000. Con la resta a secas, una tarea que vence esta
+ * noche a las once, mirada a las diez de la mañana, daba `Math.ceil(13 h)` = 1 y
+ * decía «faltan 1 día»: falso, y de los que hacen que un niño entregue tarde.
+ * Ahora dice «Vence hoy a las 11:00 p.m.», que es la verdad.
+ *
+ * Y si el día es hoy pero la hora ya pasó, se dice: antes eso también salía
+ * como «Vence hoy», y no vence, ya venció.
+ */
 function vencimiento(venceEn: string | null): string {
   if (!venceEn) return 'Sin fecha de entrega.';
   const cuando = new Date(venceEn);
-  const dias = Math.ceil((cuando.getTime() - Date.now()) / 86_400_000);
-  const fecha = FECHA.format(cuando);
-  // `FECHA_HORA` ya trae el día: repetirlo daba «Venció el 12 de septiembre de
-  // 2026 (12 sep 2026, 15:00)», la misma fecha dos veces y en dos formatos.
-  if (dias < 0) return `Venció el ${fecha}, a las ${HORA_SOLA.format(cuando)}.`;
-  if (dias === 0) return `Vence hoy a las ${HORA_SOLA.format(cuando)}.`;
+  const dias = diasDesdeHoy(fechaEscolarDeHoy(cuando));
+  const fecha = fechaMedia(cuando);
+  if (dias < 0) return `Venció el ${fecha}, a las ${hora(venceEn)}.`;
+  if (dias === 0) {
+    return cuando.getTime() < Date.now()
+      ? `Venció hoy a las ${hora(venceEn)}.`
+      : `Vence hoy a las ${hora(venceEn)}.`;
+  }
   return `Vence el ${fecha} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}.`;
 }

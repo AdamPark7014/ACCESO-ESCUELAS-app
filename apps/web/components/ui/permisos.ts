@@ -59,8 +59,28 @@ export interface Permisos {
   puedeVerAlumnos: boolean;
   /** POST alumnos/familias → ADMIN, DIRECTOR (+ OPERADOR en familias). */
   puedeGestionarAlumnos: boolean;
-  /** FamiliasController → ADMIN, DIRECTOR, DOCENTE, OPERADOR, RECEPCION. */
+  /** FamiliasController GET → ADMIN, DIRECTOR, DOCENTE, OPERADOR, RECEPCION. */
   puedeVerFamilias: boolean;
+  /**
+   * Crear y corregir familias, tutores y vínculos → ADMIN, DIRECTOR, OPERADOR.
+   *
+   * **Ver no es gestionar**, y hasta ahora la pantalla no los distinguía: un
+   * DOCENTE y una RECEPCION entraban a Familias y veían los botones de alta,
+   * que el servidor les contestaba con 403. Enseñar un botón que rebota es
+   * peor que no enseñarlo.
+   */
+  puedeGestionarFamilias: boolean;
+  /**
+   * Abrir, reponer y revocar el acceso al portal de un tutor → los mismos que
+   * pueden crear tutores, porque `POST familias/:id/tutores` ya abre cuenta.
+   */
+  puedeDarAccesoAlPortal: boolean;
+  /**
+   * Borrar el expediente de un tutor → solo ADMIN y DIRECTOR. Es la única
+   * mutación de Familias que OPERADOR no tiene, y no es un descuido: borrar
+   * un expediente no se deshace, corregirlo sí.
+   */
+  puedeBorrarTutor: boolean;
   /** GET asistencia → todos menos RECEPCION. */
   puedeVerAsistencia: boolean;
   /** AulaController → ADMIN, DIRECTOR, DOCENTE, TUTOR. Ni OPERADOR ni RECEPCION. */
@@ -158,6 +178,9 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeVerAlumnos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
     puedeGestionarAlumnos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'),
+    puedeGestionarFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeDarAccesoAlPortal: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeBorrarTutor: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerAsistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),

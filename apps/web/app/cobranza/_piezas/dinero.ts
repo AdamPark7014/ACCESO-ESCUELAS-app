@@ -26,22 +26,18 @@ import type { CargoConAlumno, EstadoCargo, ProveedorPago, QuienPaga } from '@esc
       de programador) y coloreaba solo el verde.
    ══════════════════════════════════════════════════════════════════════════ */
 
-const FORMATO_PESOS = new Intl.NumberFormat('es-MX', {
-  style: 'currency',
-  currency: 'MXN',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-/** Centavos → «$30,000.00». La única división entre 100 de la pantalla. */
-export function pesos(centavos: number): string {
-  return FORMATO_PESOS.format(centavos / 100);
-}
-
-const FORMATO_NUMERO = new Intl.NumberFormat('es-MX');
-
-/** Conteos con separador de miles: «1,204 cargos». */
-export const numero = (n: number): string => FORMATO_NUMERO.format(n);
+/*
+ * Los tres formatos salen ya de `lib/formato.ts`, que es donde el resto del
+ * panel los busca. Estaban duplicados aquí y en otras cinco pantallas, con la
+ * consecuencia previsible: el mismo dato escrito de dos maneras según la
+ * pantalla. Las reglas de arriba no cambian —`pesos` sigue siendo la única
+ * división entre 100— solo cambia dónde vive la línea.
+ *
+ * `pesos` de `lib/formato.ts` no fija `maximumFractionDigits`, pero con
+ * `minimumFractionDigits: 2` y una moneda de dos decimales el resultado es el
+ * mismo: «$30,000.00».
+ */
+export { numero, pesos, porcentaje } from '../../../lib/formato';
 
 /**
  * Texto comparable para el buscador: sin acentos y en minúsculas.
@@ -171,9 +167,6 @@ export function totalizar(cargos: readonly CargoConAlumno[]): Totales {
   t.avance = cobrable > 0 ? t.cobradoCentavos / cobrable : null;
   return t;
 }
-
-/** «73 %». Sin decimales: el medio punto porcentual no cambia ninguna decisión. */
-export const porcentaje = (fraccion: number): string => `${Math.round(fraccion * 100)} %`;
 
 /**
  * El importe unitario que se está usando en un ciclo.

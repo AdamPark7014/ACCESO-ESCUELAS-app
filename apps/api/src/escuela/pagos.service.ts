@@ -9,10 +9,30 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { EstadoCargo } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { BitacoraService } from '../auditoria/bitacora.service';
 import type { UsuarioActual } from '../auth/tipos';
 
 export type ProveedorCheckout = 'STRIPE' | 'MERCADOPAGO' | 'DEMO';
+
+/**
+ * El mismo mínimo que exige condonar. No es una coincidencia: condonar y dar
+ * un cargo por pagado sin cobrarlo son el mismo acto contable —hacer
+ * desaparecer una deuda de $300 sin que entre dinero— y el rastro que dejan
+ * tiene que pesar lo mismo.
+ */
+export const MINIMO_MOTIVO = 8;
+
+/** Quién puede hacer desaparecer una deuda: condonar y simular, la misma lista. */
+const ROLES_QUE_CANCELAN_DEUDA = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'];
+
+/**
+ * Ventana de la firma de Stripe. Sin esto, una firma válida capturada una vez
+ * sirve para siempre: el mismo aviso reenviado dentro de un año vuelve a pasar
+ * la verificación. Stripe lo documenta como paso obligatorio, no opcional.
+ */
+const TOLERANCIA_FIRMA_SEGUNDOS = 300;
 
 @Injectable()
 export class PagosService {
@@ -21,6 +41,7 @@ export class PagosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly bitacora: BitacoraService,
   ) {}
 
   private stripeKey(): string {
@@ -47,12 +68,84 @@ export class PagosService {
     );
   }
 
-  /** DEMO si el cliente lo pide o faltan keys del proveedor elegido. */
-  resolverProveedorEfectivo(solicitado: ProveedorCheckout): ProveedorCheckout {
-    if (solicitado === 'DEMO') return 'DEMO';
-    if (solicitado === 'STRIPE' && !this.stripeKey()) return 'DEMO';
-    if (solicitado === 'MERCADOPAGO' && !this.mpToken()) return 'DEMO';
-    return solicitado;
+  private enProduccion(): boolean {
+    return (this.config.get<string>('NODE_ENV') ?? '').trim().toLowerCase() === 'production';
+  }
+
+  /** Interruptor explícito. Vacío = apagado: la omisión nunca enciende nada. */
+  private simulacionHabilitada(): boolean {
+    const v = (this.config.get<string>('PAGOS_SIMULACION') ?? '').trim().toLowerCase();
+    return v === '1' || v === 'true' || v === 'si' || v === 'sí';
+  }
+
+  /** ¿El colegio tiene con qué cobrar de verdad por esta pasarela? */
+  private hayPasarela(proveedor: ProveedorCheckout): boolean {
+    if (proveedor === 'STRIPE') return this.stripeKey().length > 0;
+    if (proveedor === 'MERCADOPAGO') return this.mpToken().length > 0;
+    return true;
+  }
+
+  /**
+   * LA SIMULACIÓN ES UNA DECISIÓN, NO UN ACCIDENTE DE CONFIGURACIÓN.
+   *
+   * Aquí vivía `resolverProveedorEfectivo`, que sustituía STRIPE por DEMO
+   * cuando faltaba la llave. Esa línea convertía la CARENCIA de configuración
+   * en la orden «da el cargo por pagado»: un colegio recién instalado —el
+   * estado de todos al principio— saldaba cargos de verdad sin cobrarlos, y en
+   * la base el resultado era indistinguible de un pago real. Para la familia
+   * ya estaba cortado; para el personal seguía vivo, y comprobado en vivo: un
+   * ADMIN pidiendo STRIPE recibía 201 y el cargo de $300 pasaba a PAGADO.
+   *
+   * Se sustituye por tres candados, en este orden, porque cada uno tapa un
+   * fallo distinto del anterior:
+   *
+   *  1. **No hay degradación silenciosa.** Pedir una pasarela sin credenciales
+   *     es 503 para todo el mundo. Si pides cobrar, o se cobra o falla; nunca
+   *     se convierte solo en «pagado». Simular hay que pedirlo por su nombre.
+   *  2. **`PAGOS_SIMULACION` la enciende.** Apagado por omisión, que es lo
+   *     contrario de hoy: hoy la simulación aparece cuando falta configuración
+   *     y mañana solo aparece cuando alguien la escribió a propósito. Sí,
+   *     rompe el atajo de piloto hasta que alguien ponga la variable — ese es
+   *     justo el punto: el piloto sigue existiendo, pero como decisión firmada.
+   *  3. **En producción no existe, ni con la variable puesta.** Un despliegue
+   *     a medias no puede activarla por descuido, y el precedente ya está en
+   *     `auth.service.ts`, que aborta el arranque si el JWT_SECRET es el de
+   *     ejemplo. La variable protege del olvido; esto protege del error.
+   *
+   * Y para que quede rastro, no solo permiso: motivo obligatorio como en
+   * condonar (el rol también es el mismo — un OPERADOR de caseta no puede
+   * borrar una deuda de $300), entrada propia en la bitácora con quién y por
+   * qué, y `PagoIntento.proveedor = 'DEMO'` en la fila, que es lo que permite
+   * distinguir después un cobro simulado de uno real.
+   *
+   * @returns el motivo ya recortado, para no volver a limpiarlo.
+   */
+  private assertSimulacionPermitida(actor: UsuarioActual, motivo: string): string {
+    if (actor.rol === 'TUTOR') {
+      throw new ForbiddenException('Esa forma de pago no está disponible para familias');
+    }
+    if (!ROLES_QUE_CANCELAN_DEUDA.includes(actor.rol)) {
+      throw new ForbiddenException(
+        'Solo ADMIN o DIRECTOR pueden dar un cargo por pagado sin cobrarlo',
+      );
+    }
+    if (this.enProduccion()) {
+      throw new ForbiddenException(
+        'La simulación de pagos no existe en producción. Cobra por la pasarela, o condona el cargo con su motivo.',
+      );
+    }
+    if (!this.simulacionHabilitada()) {
+      throw new ForbiddenException(
+        'La simulación de pagos está apagada en este servidor. Se enciende a propósito con PAGOS_SIMULACION=1, nunca por descuido.',
+      );
+    }
+    const limpio = (motivo ?? '').trim();
+    if (limpio.length < MINIMO_MOTIVO) {
+      throw new BadRequestException(
+        `Dar un cargo por pagado sin cobrarlo exige un motivo de al menos ${MINIMO_MOTIVO} caracteres`,
+      );
+    }
+    return limpio;
   }
 
   private async tutorIdEfectivo(actor: UsuarioActual): Promise<string | null> {
@@ -96,26 +189,177 @@ export class PagosService {
     }
   }
 
-  async listarCargos(tenantId: string, actor: UsuarioActual) {
+  /**
+   * El alcance del que pregunta. Un TUTOR solo ve los cargos de sus hijos;
+   * todo lo demás, el plantel entero. `null` = no ve nada.
+   */
+  private async alcanceDeCargos(
+    tenantId: string,
+    actor: UsuarioActual,
+  ): Promise<{ tenantId: string; alumnoId?: { in: string[] } } | null> {
     const where: { tenantId: string; alumnoId?: { in: string[] } } = { tenantId };
     if (actor.rol === 'TUTOR') {
       const tutorId = await this.tutorIdEfectivo(actor);
-      if (!tutorId) return [];
+      if (!tutorId) return null;
       const relaciones = await this.prisma.relacionTutorAlumno.findMany({
         where: { tutorId },
         select: { alumnoId: true },
       });
       where.alumnoId = { in: relaciones.map((r) => r.alumnoId) };
     }
-    return this.prisma.cargoPlataforma.findMany({
+    return where;
+  }
+
+  /**
+   * Un cargo PAGADO por simulación es, en la fila, idéntico a uno cobrado de
+   * verdad: mismo estado, misma fecha. Lo único que los distingue es el
+   * intento que lo saldó, y por eso el intento se lee y se expone aquí en vez
+   * de dejar que cada pantalla lo deduzca por su cuenta —o no lo deduzca—.
+   *
+   * PENDIENTE (fuera de mi ámbito): esto debería ser una columna de
+   * `CargoPlataforma`, no una deducción. Ver el reporte.
+   */
+  private esSimulado(cargo: {
+    estado: string;
+    intentos: Array<{ proveedor: string; estado: string }>;
+  }): boolean {
+    return (
+      cargo.estado === 'PAGADO' &&
+      cargo.intentos.some((i) => i.proveedor === 'DEMO' && i.estado === 'PAGADO')
+    );
+  }
+
+  /**
+   * Totales del alcance COMPLETO, a propósito ignorando el filtro por estado.
+   *
+   * Es lo que necesita la pantalla: «cobrado / por cobrar / condonado» no debe
+   * moverse cuando el usuario filtra la tabla por «vencidos». Hoy la web los
+   * suma en el navegador sobre los 201 cargos enteros; en cuanto se pagine,
+   * esa suma pasa a ser la de una página y miente sin avisar.
+   */
+  private async totalesDeCargos(where: { tenantId: string; alumnoId?: { in: string[] } }) {
+    const [grupos, simulados] = await Promise.all([
+      this.prisma.cargoPlataforma.groupBy({
+        by: ['estado'],
+        where,
+        _count: { _all: true },
+        _sum: { montoCentavos: true },
+      }),
+      // Cuánto de lo «cobrado» no cobró nada. Sin esto, un colegio que pilotó
+      // con simulación no tiene forma de saber cuánto dinero no existe.
+      this.prisma.cargoPlataforma.aggregate({
+        where: { ...where, estado: 'PAGADO', intentos: { some: { proveedor: 'DEMO', estado: 'PAGADO' } } },
+        _count: { _all: true },
+        _sum: { montoCentavos: true },
+      }),
+    ]);
+
+    const porEstado: Record<string, { cargos: number; centavos: number }> = {};
+    for (const g of grupos) {
+      porEstado[g.estado] = { cargos: g._count._all, centavos: g._sum.montoCentavos ?? 0 };
+    }
+    const de = (e: string) => porEstado[e] ?? { cargos: 0, centavos: 0 };
+
+    return {
+      cargos: grupos.reduce((s, g) => s + g._count._all, 0),
+      emitidoCentavos: grupos.reduce((s, g) => s + (g._sum.montoCentavos ?? 0), 0),
+      cobradoCentavos: de('PAGADO').centavos,
+      // Vencido sigue siendo dinero por cobrar: la deuda no se borra al vencer.
+      porCobrarCentavos: de('PENDIENTE').centavos + de('VENCIDO').centavos,
+      condonadoCentavos: de('CONDONADO').centavos,
+      /** De lo «cobrado», lo que en realidad nadie pagó. */
+      simuladoCentavos: simulados._sum.montoCentavos ?? 0,
+      simuladoCargos: simulados._count._all,
+      porEstado,
+    };
+  }
+
+  /**
+   * GET /cobranza/cargos — compatible hacia atrás por contrato.
+   *
+   * Sin `pagina` ni `porPagina` devuelve el arreglo completo, exactamente como
+   * hasta hoy (201 cargos en la base sembrada), porque la web los consume
+   * enteros y los suma en el navegador. Con cualquiera de los dos devuelve el
+   * sobre `{ total, pagina, porPagina, lista }`: quien pagina PIERDE la
+   * colección y necesita que el servidor le diga los agregados, o pinta cifras
+   * falsas.
+   *
+   * El sobre es DELIBERADAMENTE el mismo dialecto que `dto/paginacion.dto.ts`
+   * y `BitacoraService.consultar` —mismos nombres, mismo tope de 500, misma
+   * regla de cuándo aparece—: dos formas de paginar en la misma API le cuestan
+   * un día a quien escribe el cliente. Cobranza añade dos campos y no cambia
+   * ninguno: `paginas` y `totales`, que es dinero y solo aquí hace falta.
+   *
+   * `estado` filtra en las dos formas; los totales no lo aplican (ver arriba).
+   */
+  async listarCargos(
+    tenantId: string,
+    actor: UsuarioActual,
+    opciones: { pagina?: number; porPagina?: number; estado?: string } = {},
+  ) {
+    const alcance = await this.alcanceDeCargos(tenantId, actor);
+    const pagina = Math.max(Math.trunc(opciones.pagina ?? 1) || 1, 1);
+    const porPagina = Math.min(Math.max(Math.trunc(opciones.porPagina ?? 50) || 50, 1), 500);
+    const pide = opciones.pagina !== undefined || opciones.porPagina !== undefined;
+
+    if (!alcance) {
+      return pide
+        ? {
+            total: 0,
+            pagina,
+            porPagina,
+            lista: [],
+            paginas: 0,
+            totales: {
+              cargos: 0,
+              emitidoCentavos: 0,
+              cobradoCentavos: 0,
+              porCobrarCentavos: 0,
+              condonadoCentavos: 0,
+              simuladoCentavos: 0,
+              simuladoCargos: 0,
+              porEstado: {},
+            },
+          }
+        : [];
+    }
+
+    const where = opciones.estado
+      ? { ...alcance, estado: opciones.estado as EstadoCargo }
+      : alcance;
+    const consulta = {
       where,
       include: {
         alumno: { include: { persona: true } },
         ciclo: true,
-        intentos: { orderBy: { creadoEn: 'desc' }, take: 3 },
+        intentos: { orderBy: { creadoEn: 'desc' as const }, take: 3 },
       },
-      orderBy: { creadoEn: 'desc' },
-    });
+      orderBy: { creadoEn: 'desc' as const },
+    };
+
+    if (!pide) {
+      const cargos = await this.prisma.cargoPlataforma.findMany(consulta);
+      return cargos.map((c) => ({ ...c, simulado: this.esSimulado(c) }));
+    }
+
+    const [cargos, total, totales] = await Promise.all([
+      this.prisma.cargoPlataforma.findMany({
+        ...consulta,
+        skip: (pagina - 1) * porPagina,
+        take: porPagina,
+      }),
+      this.prisma.cargoPlataforma.count({ where }),
+      this.totalesDeCargos(alcance),
+    ]);
+
+    return {
+      total,
+      pagina,
+      porPagina,
+      lista: cargos.map((c) => ({ ...c, simulado: this.esSimulado(c) })),
+      paginas: Math.ceil(total / porPagina),
+      totales,
+    };
   }
 
   async checkout(
@@ -123,6 +367,7 @@ export class PagosService {
     cargoId: string,
     proveedorSolicitado: ProveedorCheckout,
     actor: UsuarioActual,
+    motivo = '',
   ) {
     const cargo = await this.prisma.cargoPlataforma.findFirst({
       where: { id: cargoId, tenantId },
@@ -131,46 +376,51 @@ export class PagosService {
     if (!cargo) throw new NotFoundException('Cargo no encontrado');
     await this.assertPuedeCheckout(actor, cargo);
 
-    const efectivo = this.resolverProveedorEfectivo(proveedorSolicitado);
+    /**
+     * Simular hay que pedirlo por su nombre, y entonces se juzga con
+     * `assertSimulacionPermitida`: rol, entorno, interruptor y motivo.
+     * Para un TUTOR eso es siempre 403, que es la mitad del agujero que se
+     * cerró probando la API en vivo (la otra mitad, la caída silenciosa a
+     * DEMO, ya no existe para nadie).
+     */
+    if (proveedorSolicitado === 'DEMO') {
+      const razon = this.assertSimulacionPermitida(actor, motivo);
+      return this.checkoutDemo(tenantId, cargo, actor, razon);
+    }
 
     /**
-     * Una familia NUNCA puede acabar en DEMO. Comprobado en vivo antes de
-     * poner esto: un tutor mandaba `{"proveedor":"DEMO"}` sobre su propio
-     * cargo y el de $300 pasaba de PENDIENTE a PAGADO sin que entrara un peso.
-     *
-     * Y no hacía falta ni pedirlo. `resolverProveedorEfectivo` cae a DEMO
-     * cuando faltan las llaves de la pasarela —decisión deliberada y con
-     * prueba propia, para poder pilotar sin Stripe—, así que en un colegio
-     * recién instalado, que es el estado de TODOS al principio, el botón
-     * «Pagar con tarjeta» del portal saldaba el cargo solo.
-     *
-     * El atajo de piloto se conserva para el personal, que sabe lo que hace y
-     * queda en bitácora. Para la familia se corta aquí, con dos mensajes
-     * distintos porque son dos situaciones distintas: pedir la simulación es
-     * usar una herramienta que no le toca; que no haya pasarela es un hueco
-     * del colegio, y decírselo así le dice además qué hacer.
+     * Pedir cobrar sin credenciales ya no se convierte en «pagado»: falla.
+     * Dos mensajes porque son dos lectores: la familia necesita saber qué
+     * hacer (ir a administración); el personal, qué falta (la pasarela).
      */
-    if (efectivo === 'DEMO' && actor.rol === 'TUTOR') {
-      if (proveedorSolicitado === 'DEMO') {
-        throw new ForbiddenException('Esa forma de pago no está disponible para familias');
-      }
+    if (!this.hayPasarela(proveedorSolicitado)) {
       throw new ServiceUnavailableException(
-        'El colegio todavía no tiene activado el cobro en línea. Paga en administración del plantel y ellos lo registran.',
+        actor.rol === 'TUTOR'
+          ? 'El colegio todavía no tiene activado el cobro en línea. Paga en administración del plantel y ellos lo registran.'
+          : `El colegio no tiene configurada la pasarela ${proveedorSolicitado}. Conéctala antes de cobrar: el cargo se queda pendiente a propósito.`,
       );
     }
 
-    if (efectivo === 'DEMO') {
-      return this.checkoutDemo(tenantId, cargo);
-    }
-    if (efectivo === 'STRIPE') {
+    if (proveedorSolicitado === 'STRIPE') {
       return this.checkoutStripe(tenantId, cargo);
     }
     return this.checkoutMercadoPago(tenantId, cargo);
   }
 
+  /**
+   * Marcar PAGADO sin cobrar. Deja tres rastros, no uno:
+   *  · la fila `PagoIntento` con `proveedor = 'DEMO'`, que es lo que después
+   *    permite separar lo simulado de lo cobrado (`esSimulado`);
+   *  · una entrada propia en la bitácora con quién, qué cargo, cuánto y por
+   *    qué — el equivalente de `condonadoPorId`/`motivoCondonacion`, que aquí
+   *    no existen como columnas;
+   *  · el aviso en la respuesta, para que ninguna pantalla lo confunda.
+   */
   private async checkoutDemo(
     tenantId: string,
     cargo: { id: string; montoCentavos: number; moneda: string },
+    actor: UsuarioActual,
+    motivo: string,
   ) {
     const idempotencyKey = `demo:${cargo.id}`;
     const existente = await this.prisma.pagoIntento.findUnique({
@@ -190,12 +440,15 @@ export class PagosService {
           data: { estado: 'PAGADO' },
         });
       }
+      await this.registrarSimulacion(tenantId, cargo, actor, motivo, true);
       return {
         modo: 'DEMO' as const,
         proveedor: 'DEMO' as const,
+        simulado: true as const,
         intento: { ...existente, estado: 'PAGADO' },
         cargo: actualizado,
         mensaje: 'Pago DEMO idempotente: cargo ya marcado PAGADO',
+        advertencia: 'No entró dinero. El cargo figura pagado por simulación.',
       };
     }
 
@@ -216,13 +469,47 @@ export class PagosService {
       }),
     ]);
 
+    await this.registrarSimulacion(tenantId, cargo, actor, motivo, false);
+
     return {
       modo: 'DEMO' as const,
       proveedor: 'DEMO' as const,
+      simulado: true as const,
       intento,
       cargo: cargoPagado,
       mensaje: 'Pago DEMO: cargo marcado PAGADO sin pasarela',
+      advertencia: 'No entró dinero. El cargo figura pagado por simulación.',
     };
+  }
+
+  private async registrarSimulacion(
+    tenantId: string,
+    cargo: { id: string; montoCentavos: number; moneda: string },
+    actor: UsuarioActual,
+    motivo: string,
+    repetido: boolean,
+  ) {
+    this.logger.warn(
+      `SIMULACIÓN: ${actor.email} dio por pagado el cargo ${cargo.id} (${cargo.montoCentavos / 100} ${cargo.moneda}) sin cobrar. Motivo: ${motivo}`,
+    );
+    await this.bitacora.registrar({
+      usuario: actor,
+      tenantId: actor.tenantId ?? tenantId,
+      accion: 'cobranza.pago-simulado',
+      metodo: 'POST',
+      ruta: `/api/tenants/${tenantId}/cobranza/cargos/${cargo.id}/checkout`,
+      exito: true,
+      codigo: 201,
+      duracionMs: 0,
+      detalle: {
+        cargoId: cargo.id,
+        montoCentavos: cargo.montoCentavos,
+        moneda: cargo.moneda,
+        motivo,
+        repetido,
+        advertencia: 'Cargo dado por pagado sin que entrara dinero.',
+      },
+    });
   }
 
   private async checkoutStripe(
@@ -235,8 +522,12 @@ export class PagosService {
     },
   ) {
     const key = this.stripeKey();
-    // Nunca llamar a Stripe sin key (defensa en profundidad).
-    if (!key) return this.checkoutDemo(tenantId, cargo);
+    // Defensa en profundidad: `checkout` ya lo comprobó. Lo que cambió es el
+    // desenlace — antes esto caía a DEMO y saldaba el cargo; ahora falla, que
+    // es lo único honesto cuando no hay con qué cobrar.
+    if (!key) {
+      throw new ServiceUnavailableException('El colegio no tiene configurada la pasarela STRIPE');
+    }
 
     const idempotencyKey = `stripe:${cargo.id}:${randomUUID()}`;
     const intento = await this.prisma.pagoIntento.create({
@@ -313,7 +604,11 @@ export class PagosService {
     },
   ) {
     const token = this.mpToken();
-    if (!token) return this.checkoutDemo(tenantId, cargo);
+    if (!token) {
+      throw new ServiceUnavailableException(
+        'El colegio no tiene configurada la pasarela MERCADOPAGO',
+      );
+    }
 
     const idempotencyKey = `mp:${cargo.id}:${randomUUID()}`;
     const intento = await this.prisma.pagoIntento.create({
@@ -420,12 +715,136 @@ export class PagosService {
     });
   }
 
-  async marcarIntentoPagado(intentoId: string) {
-    const intento = await this.prisma.pagoIntento.findUnique({ where: { id: intentoId } });
-    if (!intento) return null;
-    if (intento.estado === 'PAGADO') return intento;
+  /**
+   * Aplica una confirmación de cobro que llegó de fuera. Es el único punto por
+   * donde el dinero de verdad cambia el estado de un cargo, así que aquí no
+   * vale «actualizar y ya»: hay cuatro desenlaces que NO son un pago normal y
+   * los cuatro se veían igual antes de esto —un `update` a PAGADO y silencio—.
+   *
+   *  · **El mismo aviso dos veces.** Stripe reintenta por diseño, y un aviso
+   *    puede llegar tarde. Se corta por el estado del intento: el segundo pase
+   *    no escribe nada. (Ya era así; se conserva y se prueba.)
+   *  · **El cargo ya estaba PAGADO por OTRO intento.** Eso no es un duplicado
+   *    del aviso: es dinero cobrado dos veces a la misma familia. Antes se
+   *    pisaba `pagadoEn` y el segundo cobro desaparecía del sistema. Ahora el
+   *    intento se cierra —para no reprocesarlo— pero el cargo no se toca y
+   *    queda un renglón de fallo en la bitácora: alguien tiene que devolver
+   *    $300.
+   *  · **El cargo estaba CONDONADO.** El colegio perdonó la deuda y aun así
+   *    entró el dinero. Flipar a PAGADO borraría de la vista una condonación
+   *    que sí ocurrió; dejarlo callado esconde un cobro indebido. Se conserva
+   *    CONDONADO y se marca el conflicto.
+   *  · **El importe no cuadra.** Si el aviso dice que se pagaron $1 de un
+   *    cargo de $300, no se salda nada. Es la comprobación que separa un
+   *    cobro de una manipulación.
+   */
+  async aplicarPagoConfirmado(
+    intentoId: string,
+    aviso: {
+      canal: 'pagoswebhook.stripe' | 'pagoswebhook.mercadopago';
+      montoCentavos?: number;
+      moneda?: string;
+      referencia?: string;
+    },
+  ): Promise<{
+    aplicado: boolean;
+    resultado:
+      | 'aplicado'
+      | 'sin-intento'
+      | 'aviso-repetido'
+      | 'cobro-duplicado'
+      | 'cargo-condonado'
+      | 'monto-no-cuadra';
+    intentoId?: string;
+    cargoId?: string;
+  }> {
+    const intento = await this.prisma.pagoIntento.findUnique({
+      where: { id: intentoId },
+      include: { cargo: true },
+    });
+    if (!intento) {
+      this.logger.warn(`Aviso de cobro para un intento inexistente: ${intentoId}`);
+      return { aplicado: false, resultado: 'sin-intento' };
+    }
 
-    const [, actualizado] = await this.prisma.$transaction([
+    const cargo = intento.cargo;
+    const conflicto = async (
+      resultado: 'cobro-duplicado' | 'cargo-condonado' | 'monto-no-cuadra',
+      mensaje: string,
+      detalle: Record<string, unknown>,
+    ) => {
+      this.logger.error(`REVISAR COBRO (${resultado}) intento ${intento.id}: ${mensaje}`);
+      await this.bitacora.registrar({
+        tenantId: intento.tenantId,
+        accion: aviso.canal,
+        metodo: 'POST',
+        ruta: `/api/webhooks/pagos/${aviso.canal === 'pagoswebhook.stripe' ? 'stripe' : 'mercadopago'}`,
+        exito: false,
+        codigo: 409,
+        duracionMs: 0,
+        detalle: {
+          resultado,
+          mensaje,
+          intentoId: intento.id,
+          cargoId: intento.cargoId,
+          referencia: aviso.referencia,
+          ...detalle,
+        },
+      });
+      return { aplicado: false, resultado, intentoId: intento.id, cargoId: intento.cargoId };
+    };
+
+    // El importe se comprueba ANTES que nada: un aviso que no cuadra no debe
+    // ni cerrar el intento.
+    if (
+      aviso.montoCentavos !== undefined &&
+      (aviso.montoCentavos !== cargo.montoCentavos ||
+        (aviso.moneda !== undefined &&
+          aviso.moneda.toUpperCase() !== cargo.moneda.toUpperCase()))
+    ) {
+      return conflicto('monto-no-cuadra', 'El importe confirmado no coincide con el cargo', {
+        esperadoCentavos: cargo.montoCentavos,
+        esperadoMoneda: cargo.moneda,
+        recibidoCentavos: aviso.montoCentavos,
+        recibidoMoneda: aviso.moneda,
+      });
+    }
+
+    if (intento.estado === 'PAGADO') {
+      this.logger.log(`Aviso repetido para el intento ${intento.id}: no se escribe nada`);
+      return {
+        aplicado: false,
+        resultado: 'aviso-repetido',
+        intentoId: intento.id,
+        cargoId: intento.cargoId,
+      };
+    }
+
+    if (cargo.estado === 'CONDONADO') {
+      await this.prisma.pagoIntento.update({
+        where: { id: intento.id },
+        data: { estado: 'PAGADO' },
+      });
+      return conflicto('cargo-condonado', 'Entró un pago de un cargo ya condonado', {
+        condonadoEn: cargo.condonadoEn,
+        motivoCondonacion: cargo.motivoCondonacion,
+        montoCentavos: cargo.montoCentavos,
+      });
+    }
+
+    if (cargo.estado === 'PAGADO') {
+      await this.prisma.pagoIntento.update({
+        where: { id: intento.id },
+        data: { estado: 'PAGADO' },
+      });
+      return conflicto('cobro-duplicado', 'El cargo ya estaba pagado por otro intento', {
+        pagadoEn: cargo.pagadoEn,
+        montoCentavos: cargo.montoCentavos,
+      });
+    }
+
+    // PENDIENTE o VENCIDO: vencer no borra la deuda, y el dinero llegó.
+    await this.prisma.$transaction([
       this.prisma.cargoPlataforma.update({
         where: { id: intento.cargoId },
         data: { estado: 'PAGADO', pagadoEn: new Date() },
@@ -435,7 +854,32 @@ export class PagosService {
         data: { estado: 'PAGADO' },
       }),
     ]);
-    return actualizado;
+
+    await this.bitacora.registrar({
+      tenantId: intento.tenantId,
+      accion: aviso.canal,
+      metodo: 'POST',
+      ruta: `/api/webhooks/pagos/${aviso.canal === 'pagoswebhook.stripe' ? 'stripe' : 'mercadopago'}`,
+      exito: true,
+      codigo: 200,
+      duracionMs: 0,
+      detalle: {
+        resultado: 'aplicado',
+        intentoId: intento.id,
+        cargoId: intento.cargoId,
+        montoCentavos: cargo.montoCentavos,
+        moneda: cargo.moneda,
+        estadoAnterior: cargo.estado,
+        referencia: aviso.referencia,
+      },
+    });
+
+    return {
+      aplicado: true,
+      resultado: 'aplicado',
+      intentoId: intento.id,
+      cargoId: intento.cargoId,
+    };
   }
 
   /**
@@ -458,6 +902,27 @@ export class PagosService {
     const ts = partes.t;
     const v1 = partes.v1;
     if (!ts || !v1) throw new UnauthorizedException('Stripe-Signature malformada');
+
+    /**
+     * Sin ventana, una firma válida vale para siempre: quien capture UN aviso
+     * legítimo puede reenviarlo cuando quiera y volverá a pasar. La firma
+     * demuestra quién lo escribió, no cuándo — el reloj lo pone esta línea.
+     */
+    const segundos = Number(ts);
+    if (!Number.isFinite(segundos)) {
+      throw new UnauthorizedException('Stripe-Signature con marca de tiempo inválida');
+    }
+    // Vacío o basura = el valor por omisión. Solo un `0` explícito la apaga,
+    // y eso hay que escribirlo a mano sabiendo lo que se apaga.
+    const crudo = String(this.config.get<string>('STRIPE_TOLERANCIA_SEGUNDOS') ?? '').trim();
+    const pedida = crudo === '' ? NaN : Number(crudo);
+    const tolerancia = Number.isFinite(pedida) ? pedida : TOLERANCIA_FIRMA_SEGUNDOS;
+    const desfase = Math.abs(Date.now() / 1000 - segundos);
+    if (tolerancia > 0 && desfase > tolerancia) {
+      throw new UnauthorizedException(
+        `Stripe-Signature caducada: ${Math.round(desfase)} s de desfase`,
+      );
+    }
 
     const payload = typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8');
     const firmado = `${ts}.${payload}`;
@@ -516,17 +981,32 @@ export class PagosService {
     }
   }
 
+  /**
+   * Qué eventos de Stripe significan «entró el dinero».
+   *
+   * `checkout.session.completed` NO significa cobrado. Con OXXO —que en México
+   * es la mitad del negocio— la sesión se completa cuando se imprime el vale, y
+   * el pago llega días después o no llega nunca: `payment_status` viene
+   * `unpaid`. Dar eso por pagado saldaba cargos contra un vale que nadie fue a
+   * pagar. Lo que confirma el efectivo es `async_payment_succeeded`.
+   */
   async procesarWebhookStripe(evento: {
     type?: string;
     data?: { object?: Record<string, unknown> };
   }) {
     const tipo = evento.type ?? '';
     const obj = evento.data?.object ?? {};
-    if (
-      tipo !== 'checkout.session.completed' &&
-      tipo !== 'payment_intent.succeeded'
-    ) {
+    const esSesion =
+      tipo === 'checkout.session.completed' || tipo === 'checkout.session.async_payment_succeeded';
+    if (!esSesion && tipo !== 'payment_intent.succeeded') {
       return { ignorado: true, tipo };
+    }
+
+    if (esSesion && obj.payment_status !== undefined && obj.payment_status !== 'paid') {
+      this.logger.log(
+        `Stripe ${tipo} con payment_status=${String(obj.payment_status)}: el cargo sigue pendiente`,
+      );
+      return { ignorado: true, tipo, motivo: 'pago-no-confirmado' };
     }
 
     const meta = (obj.metadata ?? {}) as Record<string, string>;
@@ -537,8 +1017,15 @@ export class PagosService {
       this.logger.warn(`Webhook Stripe ${tipo} sin intentoId`);
       return { ignorado: true, motivo: 'sin-intento' };
     }
-    const intento = await this.marcarIntentoPagado(intentoId);
-    return { ok: true, intentoId: intento?.id, tipo };
+
+    const bruto = esSesion ? obj.amount_total : obj.amount_received;
+    const salida = await this.aplicarPagoConfirmado(intentoId, {
+      canal: 'pagoswebhook.stripe',
+      montoCentavos: typeof bruto === 'number' ? bruto : undefined,
+      moneda: typeof obj.currency === 'string' ? obj.currency : undefined,
+      referencia: typeof obj.id === 'string' ? obj.id : undefined,
+    });
+    return { ok: salida.aplicado, tipo, ...salida };
   }
 
   async procesarWebhookMercadoPago(body: {
@@ -564,11 +1051,23 @@ export class PagosService {
     const pago = (await res.json()) as {
       status?: string;
       external_reference?: string;
+      transaction_amount?: number;
+      currency_id?: string;
     };
     if (pago.status !== 'approved' || !pago.external_reference) {
       return { ok: false, status: pago.status };
     }
-    const intento = await this.marcarIntentoPagado(pago.external_reference);
-    return { ok: true, intentoId: intento?.id };
+
+    // MP habla en pesos con decimales; aquí todo son centavos enteros.
+    const salida = await this.aplicarPagoConfirmado(pago.external_reference, {
+      canal: 'pagoswebhook.mercadopago',
+      montoCentavos:
+        typeof pago.transaction_amount === 'number'
+          ? Math.round(pago.transaction_amount * 100)
+          : undefined,
+      moneda: pago.currency_id,
+      referencia: String(paymentId),
+    });
+    return { ok: salida.aplicado, ...salida };
   }
 }

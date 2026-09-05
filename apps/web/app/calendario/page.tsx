@@ -35,7 +35,6 @@ import { useUsuario } from '../../components/sesion-guard';
 import { aulaEscolar, calendarioEscolar, misCursos } from '../../lib/api';
 
 import {
-  CLAVE,
   DIAS_SEMANA,
   DIAS_SEMANA_CORTOS,
   fechaLarga,
@@ -45,6 +44,7 @@ import {
   rangoDeLaRejilla,
   rejillaDeMes,
 } from './_piezas/mes';
+import { fechaEscolarDeHoy, instanteEscolar } from '../../lib/reloj';
 
 /**
  * Calendario escolar.
@@ -87,7 +87,10 @@ export default function PantallaCalendario() {
   const puedeCrear = permisos.puedeDarClase;
 
   const [ancla, setAncla] = React.useState<Dayjs>(() => dayjs().startOf('month'));
-  const [diaElegido, setDiaElegido] = React.useState<string>(() => dayjs().format(CLAVE));
+  // «Hoy» es hoy en el plantel, no en el reloj del navegador: a las 19:00 de
+  // México ya es el día siguiente en buena parte del mundo, y el calendario
+  // abría en el día equivocado para quien mira desde fuera.
+  const [diaElegido, setDiaElegido] = React.useState<string>(() => fechaEscolarDeHoy());
 
   const [eventos, setEventos] = React.useState<EventoCalendarioConCurso[] | null>(null);
   const [error, setError] = React.useState<unknown>(null);
@@ -157,18 +160,21 @@ export default function PantallaCalendario() {
   }
 
   function volverAHoy() {
-    const hoy = dayjs();
-    setAncla(hoy.startOf('month'));
-    setDiaElegido(hoy.format(CLAVE));
+    const hoy = fechaEscolarDeHoy();
+    setAncla(dayjs(hoy).startOf('month'));
+    setDiaElegido(hoy);
   }
 
   async function crear(e: React.FormEvent) {
     e.preventDefault();
     if (!tenantId || !titulo.trim()) return;
 
-    const inicia = dayjs(`${diaElegido}T${desdeHora}`);
-    const termina = dayjs(`${diaElegido}T${hastaHora}`);
-    if (!termina.isAfter(inicia)) {
+    // Las nueve que teclea quien da de alta la junta son las nueve DEL
+    // COLEGIO. `dayjs('2026-09-04T09:00')` las interpreta en la zona del
+    // navegador y desde fuera de México eso crea el evento a otra hora.
+    const inicia = instanteEscolar(diaElegido, desdeHora);
+    const termina = instanteEscolar(diaElegido, hastaHora);
+    if (!(new Date(termina) > new Date(inicia))) {
       aviso.aviso('La hora de fin tiene que ser posterior a la de inicio.');
       return;
     }
@@ -177,8 +183,8 @@ export default function PantallaCalendario() {
     try {
       await calendarioEscolar.crearEvento(tenantId, {
         titulo: titulo.trim(),
-        inicia: inicia.toISOString(),
-        termina: termina.toISOString(),
+        inicia,
+        termina,
         cursoId: cursoNuevo || undefined,
       });
       aviso.exito(`«${titulo.trim()}» quedó el ${fechaLarga(diaElegido)}`);

@@ -12,6 +12,8 @@
  * que verse razonable, no rota.
  */
 
+import { limiteDelDiaEscolar, selloDeTiempo, selloDeTiempoLargo } from '../../../lib/reloj';
+
 const NOMBRE: Record<string, string> = {
   'auth.login': 'Entrada al panel',
   /* El guion NO es un error, aunque lo parezca al lado de `crearCurso`.
@@ -72,6 +74,36 @@ const NOMBRE: Record<string, string> = {
 
   'resumen.sembrarRecordatorios': 'Recordatorios del plantel generados',
   'webhook.recibir': 'Aviso recibido de Hik-Connect',
+
+  /* ── Lo que llegó con la segunda oleada (5-sep-2026) ──────────────────
+     Cuidado con la mezcla de guiones y camellos: no es descuido. Las que
+     llevan `@Auditar('...')` en el controlador van con el nombre puesto a
+     mano; el resto las compone el interceptor como `controlador.metodo`.
+     Antes de "corregir" una, mira si tiene decorador. */
+
+  // La jornada decide qué paso es retardo: cambiarla reescribe la puntualidad
+  // de todo un plantel, y reclasificar toca el histórico entero.
+  'jornada.actualizar': 'Cambio del horario de entrada de un nivel',
+  'jornada.reclasificar': 'Asistencia reclasificada con el horario nuevo',
+  'jornada.reclasificar-deshacer': 'Reclasificación de asistencia deshecha',
+
+  // Abrir el portal a un tutor es crear una credencial de acceso a datos de
+  // menores. Por eso las tres van en ámbar, abajo.
+  'familias.acceso-portal-abrir': 'Acceso al portal concedido a un tutor',
+  'familias.acceso-portal-password': 'Contraseña del portal repuesta a un tutor',
+  'familias.acceso-portal-revocar': 'Acceso al portal retirado a un tutor',
+  'familias.eliminar-tutor': 'Expediente de tutor eliminado',
+  'familias.desvincular': 'Tutor desvinculado de un alumno',
+  'familias.actualizar': 'Cambio de datos de una familia',
+  'familias.actualizarTutor': 'Cambio de datos de un tutor',
+  'familias.actualizarRelacion': 'Cambio de la facultad de un tutor sobre un alumno',
+  'escuela.actualizar-alumno': 'Cambio de datos de un alumno',
+  'escuela.baja-alumno': 'Baja de alumno',
+
+  // Un cargo dado por pagado sin que entrara dinero. Mismo peso que condonar.
+  'cobranza.pago-simulado': 'Cargo dado por pagado SIN cobrar',
+
+  'privacidad.publicar-aviso': 'Aviso de privacidad publicado en versión nueva',
 
   'familias.crear': 'Alta de familia',
   'familias.crearTutor': 'Alta de tutor y de su cuenta de familia',
@@ -158,7 +190,16 @@ export function gravedadDe(e: { exito: boolean; accion: string }): Gravedad {
        Condonar cancela dinero que alguien debía. */
     e.accion === 'escuela.otorgar' ||
     e.accion === 'escuela.enrolar' ||
-    e.accion === 'pagos.condonar';
+    e.accion === 'pagos.condonar' ||
+    /* Dar por pagado sin cobrar es el mismo acto contable que condonar: una
+       deuda de $300 que desaparece sin que entre dinero. */
+    e.accion === 'cobranza.pago-simulado' ||
+    /* Publicar un aviso nuevo deja sin efecto todas las autorizaciones
+       biométricas del plantel. No es un cambio de texto. */
+    e.accion === 'privacidad.publicar-aviso' ||
+    /* Crear, reponer o quitar una credencial de portal: es acceso al
+       expediente de un menor. `usuarios.*` ya está en ámbar por lo mismo. */
+    e.accion.startsWith('familias.acceso-portal');
   return sensible ? 'sensible' : 'normal';
 }
 
@@ -203,56 +244,32 @@ export function resultadoLegible(codigo: number, exito: boolean): string {
 /* ── Fechas ──────────────────────────────────────────────────────────────── */
 
 /**
- * «2026-09-04» + fin de día → ISO 8601 con el desfase local.
+ * «2026-09-04» + fin de día → ISO 8601 con el desfase **del plantel**.
  *
- * El DTO exige ISO 8601 y el servidor compara contra `ocurrioEn`, que es un
- * instante. Mandar la fecha pelada la interpretaría como medianoche UTC y en
- * México eso recorta seis horas del día que el usuario acaba de elegir.
+ * Era `-d.getTimezoneOffset()`, o sea el desfase de quien mira. Un director
+ * que abre la bitácora desde un portátil en hora de Madrid pedía el día de
+ * Madrid: siete horas corridas, media jornada del colegio fuera del filtro sin
+ * que nada avisara. `limiteDelDiaEscolar` usa la zona del plantel y resuelve el
+ * horario de verano por ICU; el resto del razonamiento sigue igual y está en
+ * `lib/reloj.ts`.
  */
 export function aIsoConOffset(fecha: string, extremo: 'inicio' | 'fin'): string {
-  const d = new Date(`${fecha}T${extremo === 'inicio' ? '00:00:00' : '23:59:59'}`);
-  const min = -d.getTimezoneOffset();
-  const signo = min >= 0 ? '+' : '-';
-  const p = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, '0');
-  return (
-    `${fecha}T${extremo === 'inicio' ? '00:00:00' : '23:59:59'}` +
-    `${signo}${p(min / 60)}:${p(min % 60)}`
-  );
+  return limiteDelDiaEscolar(fecha, extremo);
 }
 
 /**
- * El reloj del panel es de 24 horas, en las nueve pantallas.
+ * El reloj de la bitácora es de 24 horas. **Es la única pantalla que lo es.**
  *
- * No es gusto: la caseta y los pases de visita ya lo eran, y una bitácora que
- * dice «3:40 p.m.» del mismo paso que el tablero de caseta llama «15:40» es
- * una bitácora que no se puede cruzar con nada. Además «12:05 a.m.» es la
- * hora que todo el mundo lee mal, y aquí se audita a qué hora se abrió una
- * puerta.
+ * El panel entero habla en 12 h con a.m./p.m., que es como se habla en México
+ * («llegó a las 7:45 de la mañana»). La bitácora no: es un registro de
+ * auditoría y ahí la marca de tiempo tiene que ordenar a ojo, no admitir el
+ * «12:05 a.m.» que medio mundo lee como mediodía, y llevar segundos, porque
+ * dos pasos por la misma puerta caen en el mismo minuto.
  *
- * El año va incluso en el formato corto: esta pantalla filtra por rangos de
- * fecha arbitrarios, y «4 sep, 15:40:12» no dice de qué ciclo escolar es.
+ * Las dos salen ya de `lib/reloj.ts`, que además las fija en la zona del
+ * plantel: antes formateaban con la del navegador, y una bitácora cuya hora
+ * depende de la máquina desde la que se consulta no sirve para auditar nada.
  */
-export function cuandoLegible(iso: string): string {
-  return new Date(iso).toLocaleString('es-MX', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-}
+export const cuandoLegible = selloDeTiempo;
 
-export function cuandoCompleto(iso: string): string {
-  return new Date(iso).toLocaleString('es-MX', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-}
+export const cuandoCompleto = selloDeTiempoLargo;

@@ -1,5 +1,6 @@
 import type { Rol } from '../../../lib/api';
 import { ETIQUETA_ROL } from '../../../components/ui/permisos';
+import { diasDesdeHoy, fechaCorta, fechaEscolarDeHoy } from '../../../lib/reloj';
 
 /**
  * Los roles del panel, explicados.
@@ -62,23 +63,32 @@ export const ROL: Record<Rol, DescripcionRol> = {
 export const ROLES_DEL_PANEL: Rol[] = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'];
 
 /**
- * «hace 3 días» / «nunca». Para la columna de último acceso.
+ * «Hace 3 días» / «Nunca». Para la columna de último acceso.
  *
- * `Math.floor` sobre una diferencia hacia atrás: 23 horas es «Hoy», no «Ayer».
- * El aula cuenta al revés —hacia el vencimiento de una tarea— y por eso allí
- * es `Math.ceil`: quedan 23 horas es «falta 1 día», no «faltan 0». Los dos
- * redondeos son distintos a propósito y así el usuario nunca ve «faltan 0
- * días» ni un «Ayer» que fue esta madrugada.
+ * ── Días de calendario, no bloques de 24 horas ──
+ *
+ * Esto era `Math.floor((Date.now() - iso) / 86_400_000)`, y el comentario lo
+ * defendía diciendo que así «23 horas es Hoy, no Ayer». Pero «Hoy» y «Ayer» no
+ * son cantidades de horas: son días del calendario. Con la resta, alguien que
+ * entró ayer a las ocho de la tarde y a quien se mira a las nueve de la mañana
+ * salía como «Hoy» —13 horas—, y en una pantalla cuyo trabajo es detectar
+ * cuentas dormidas eso es decir que una cuenta está más viva de lo que está.
+ *
+ * `diasDesdeHoy` cuenta días del calendario **del plantel**, que es la misma
+ * cuenta que hace quien lee. El aula sigue redondeando distinto porque cuenta
+ * al revés, hacia el vencimiento de una tarea, y ahí «faltan 0 días» tampoco
+ * se puede escribir.
+ *
+ * El respaldo de más de un mes va en `fechaCorta`, el mismo formato de fecha
+ * compacta que el resto del panel.
  */
 export function ultimoAccesoLegible(iso: string | null): string {
   if (!iso) return 'Nunca ha entrado';
-  const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  const cuando = new Date(iso);
+  if (Number.isNaN(cuando.getTime())) return '—';
+  const dias = -diasDesdeHoy(fechaEscolarDeHoy(cuando));
   if (dias <= 0) return 'Hoy';
   if (dias === 1) return 'Ayer';
   if (dias < 30) return `Hace ${dias} días`;
-  return new Date(iso).toLocaleDateString('es-MX', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return fechaCorta(cuando);
 }

@@ -29,6 +29,11 @@ import {
   inicioDelDiaEnZona,
   zonaEscolar,
 } from '../src/escuela/dominio/zona-escolar';
+import {
+  clasificarPasoObservado,
+  JORNADA_POR_OMISION,
+  minutosDeHhMm,
+} from '../src/escuela/jornada.dominio';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Azar con semilla: mulberry32. No es criptografía, es reproducibilidad.
@@ -834,7 +839,7 @@ export async function sembrarEscala(
           ? puertaSilenciosa.id
           : ctx.puertaEntradaId;
 
-      const minEntrada = minutoEntrada();
+      const minEntrada = minutoEntrada(a.nivel);
       const idEntrada = `sd-ev-${dia}-${a.idx}-e`;
       eventos.push({
         id: idEntrada,
@@ -855,6 +860,19 @@ export async function sembrarEscala(
         ocurrioEn: new Date(medianoche + minEntrada * 60_000),
         sentido: 'ENTRADA',
         exitoso: true,
+        // El veredicto se siembra con la MISMA función que usa la proyección
+        // en vivo. Sembrarlo a mano sería inventar un segundo criterio, y el
+        // día que la jornada cambie los dos dirían cosas distintas.
+        clasificacion: clasificarPasoObservado({
+          alumnoActivo: true,
+          nivel: a.nivel,
+          credencialAlterna: false,
+          sentido: 'ENTRADA',
+          exitoso: true,
+          ocurrioEn: new Date(medianoche + minEntrada * 60_000),
+          zona,
+          jornada: JORNADA_POR_OMISION[a.nivel],
+        }),
       });
 
       // Hoy antes de la hora de salida todavía no hay salidas: si sembráramos
@@ -884,6 +902,7 @@ export async function sembrarEscala(
           ocurrioEn: new Date(medianoche + minSalida * 60_000),
           sentido: 'SALIDA',
           exitoso: true,
+          clasificacion: 'SALIDA',
         });
       }
     }
@@ -942,15 +961,25 @@ function minutosDesde(medianoche: number, ahora: Date): number {
 }
 
 /**
- * Entrada: el grueso entre 7:00 y 8:00, un escalón hasta 8:30 y una cola de
- * retardos que llega a las 9:15. La cola es lo que hace que un informe de
- * puntualidad tenga de qué hablar.
+ * Entrada, medida contra la hora límite del NIVEL, no contra un 8:00 fijo.
+ *
+ * Antes esta función devolvía la misma distribución para todo el mundo, que
+ * era razonable mientras la jornada no existía como dato. Ya existe, y con
+ * ella secundaria entra a las 07:15 y preescolar a las 08:45: un sembrado
+ * plano dejaba a secundaria con un 80% de retardos y a preescolar con casi
+ * ninguno, y eso no es un plantel, es un artefacto del generador.
+ *
+ * El grueso llega en los 45 minutos antes del límite, un escalón dentro de la
+ * media hora siguiente y una cola que llega a los 75 minutos tarde. Sale
+ * alrededor de un 22% de retardos por nivel, que es de lo que un informe de
+ * puntualidad tiene algo que decir.
  */
-function minutoEntrada(): number {
+function minutoEntrada(nivel: Nivel): number {
+  const limite = minutosDeHhMm(JORNADA_POR_OMISION[nivel].entradaHasta) ?? 8 * 60;
   const r = azar();
-  if (r < 0.78) return 7 * 60 + entero(0, 59);
-  if (r < 0.94) return 8 * 60 + entero(0, 29);
-  return 8 * 60 + 30 + entero(0, 45);
+  if (r < 0.78) return limite - entero(0, 45);
+  if (r < 0.94) return limite + 1 + entero(0, 29);
+  return limite + 31 + entero(0, 45);
 }
 
 /** Salida: preescolar sale antes que el resto. */

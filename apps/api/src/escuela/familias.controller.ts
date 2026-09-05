@@ -1,13 +1,31 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { FamiliasService } from './familias.service';
+import {
+  AbrirAccesoPortalDto,
+  ActualizarFamiliaDto,
+  ActualizarRelacionDto,
+  ActualizarTutorDto,
+  CrearFamiliaDto,
+  CrearTutorDto,
+  VincularAlumnoDto,
+} from './dto/familias.dto';
+import { ListarFamiliasDto } from './dto/padron.dto';
 
 /**
  * ABM de familias para staff. El portal del tutor vive en PortalFamiliaController
  * (`/familia/*`) y no se toca aquí.
  *
  * Alta de alumno: POST /tenants/:tenantId/alumnos con familiaId (EscuelaController).
+ *
+ * **Sobre los nombres en la bitácora.** Las acciones que ya existían las
+ * compone el interceptor como `controlador.metodo` (`familias.crearTutor`) y
+ * así se quedan. Las que tocan una credencial o destruyen una fila llevan
+ * nombre puesto a mano con `@Auditar`: el nombre compuesto depende del nombre
+ * del método en TypeScript, y un renombrado de refactor cambiaría la clave sin
+ * que nadie se entere — justo en los renglones que alguien va a ir a buscar.
  */
 @ApiTags('familias')
 @ApiBearerAuth('jwt')
@@ -17,17 +35,33 @@ export class FamiliasController {
   constructor(private readonly familias: FamiliasService) {}
 
   @Get('familias')
-  @ApiOperation({ summary: 'Lista familias del plantel con tutores y alumnos' })
-  listar(@Param('tenantId') tenantId: string) {
-    return this.familias.listar(tenantId);
+  @ApiOperation({
+    summary:
+      'Lista familias con tutores y alumnos. Sin ?pagina ni ?porPagina devuelve la colección entera, como siempre.',
+  })
+  listar(@Param('tenantId') tenantId: string, @Query() consulta: ListarFamiliasDto) {
+    return this.familias.listar(tenantId, consulta);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('familias')
   @ApiOperation({ summary: 'Crea una familia en el tenant del token' })
-  crear(@Param('tenantId') tenantId: string, @Body() body: { nombre: string }) {
+  crear(@Param('tenantId') tenantId: string, @Body() body: CrearFamiliaDto) {
     return this.familias.crear(tenantId, body.nombre);
   }
+
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Patch('familias/:familiaId')
+  @ApiOperation({ summary: 'Corrige el nombre de la familia. No hay baja de familia (ver el servicio).' })
+  actualizar(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Body() body: ActualizarFamiliaDto,
+  ) {
+    return this.familias.actualizar(tenantId, familiaId, body);
+  }
+
+  /* ── Adultos de la familia ─────────────────────────────────────────────── */
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/tutores')
@@ -38,10 +72,87 @@ export class FamiliasController {
   crearTutor(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
-    @Body() body: { nombre: string; email: string; telefono?: string; password: string },
+    @Body() body: CrearTutorDto,
   ) {
     return this.familias.crearTutor(tenantId, familiaId, body);
   }
+
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Patch('familias/:familiaId/tutores/:tutorId')
+  @ApiOperation({
+    summary:
+      'Corrige nombre, correo o teléfono. Si ya tiene cuenta, el correo nuevo es también su nuevo inicio de sesión.',
+  })
+  actualizarTutor(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+    @Body() body: ActualizarTutorDto,
+  ) {
+    return this.familias.actualizarTutor(tenantId, familiaId, tutorId, body);
+  }
+
+  // Destruye una fila: no lo hace un OPERADOR. Solo se permite sobre un
+  // expediente virgen; con historia el servicio devuelve 409.
+  @Auditar('familias.eliminar-tutor')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Delete('familias/:familiaId/tutores/:tutorId')
+  @ApiOperation({ summary: 'Deshace un alta equivocada. Solo si el adulto no tiene historia.' })
+  eliminarTutor(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+  ) {
+    return this.familias.eliminarTutor(tenantId, familiaId, tutorId);
+  }
+
+  /* ── Acceso al portal de un adulto que YA existe ───────────────────────── */
+
+  // Mismos roles que el alta de tutor: hoy `crearTutor` ya abre una cuenta de
+  // portal, así que negarlo aquí sería incoherente. Sube 231 de 232 adultos
+  // del plantel de «sin acceso» a «con acceso» sin pasar por Usuarios.
+  @Auditar('familias.acceso-portal-abrir')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Post('familias/:familiaId/tutores/:tutorId/acceso-portal')
+  @ApiOperation({
+    summary:
+      'Abre el portal a un tutor que ya está en el padrón. La contraseña llega en el cuerpo y nunca se devuelve.',
+  })
+  abrirAccesoPortal(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+    @Body() body: AbrirAccesoPortalDto,
+  ) {
+    return this.familias.abrirAccesoPortal(tenantId, familiaId, tutorId, body);
+  }
+
+  @Auditar('familias.acceso-portal-password')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Post('familias/:familiaId/tutores/:tutorId/acceso-portal/password')
+  @ApiOperation({ summary: 'Repone la contraseña del portal a un tutor que ya tiene cuenta' })
+  reponerPasswordPortal(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+    @Body() body: AbrirAccesoPortalDto,
+  ) {
+    return this.familias.reponerPasswordPortal(tenantId, familiaId, tutorId, body);
+  }
+
+  @Auditar('familias.acceso-portal-revocar')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Delete('familias/:familiaId/tutores/:tutorId/acceso-portal')
+  @ApiOperation({ summary: 'Apaga la cuenta de portal del tutor. No borra al tutor ni su historia.' })
+  revocarAccesoPortal(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+  ) {
+    return this.familias.revocarAccesoPortal(tenantId, familiaId, tutorId);
+  }
+
+  /* ── Vínculo adulto ↔ menor ────────────────────────────────────────────── */
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/relaciones')
@@ -49,14 +160,37 @@ export class FamiliasController {
   vincular(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
-    @Body()
-    body: {
-      tutorId: string;
-      alumnoId: string;
-      parentesco: string;
-      puedeConsentir?: boolean;
-    },
+    @Body() body: VincularAlumnoDto,
   ) {
     return this.familias.vincularAlumno(tenantId, familiaId, body);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Patch('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
+  @ApiOperation({ summary: 'Corrige el parentesco o quién puede consentir por el menor' })
+  actualizarRelacion(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Body() body: ActualizarRelacionDto,
+  ) {
+    return this.familias.actualizarRelacion(tenantId, familiaId, tutorId, alumnoId, body);
+  }
+
+  // La ruta lleva tutorId y alumnoId —no un id de relación— para que el
+  // detalle que guarda la bitácora diga a quién se desvinculó de quién. Un
+  // `relacionId` no se puede resolver contra una fila que ya se borró.
+  @Auditar('familias.desvincular')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Delete('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
+  @ApiOperation({ summary: 'Desvincula al adulto del menor. No borra al adulto.' })
+  desvincular(
+    @Param('tenantId') tenantId: string,
+    @Param('familiaId') familiaId: string,
+    @Param('tutorId') tutorId: string,
+    @Param('alumnoId') alumnoId: string,
+  ) {
+    return this.familias.desvincularAlumno(tenantId, familiaId, tutorId, alumnoId);
   }
 }

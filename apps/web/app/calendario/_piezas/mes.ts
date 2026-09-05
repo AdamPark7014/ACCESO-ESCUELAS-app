@@ -1,6 +1,16 @@
 import dayjs, { type Dayjs } from 'dayjs';
 import type { EventoCalendarioConCurso } from '@escuela/dominio';
 
+import {
+  correrDias,
+  diaYMes,
+  fechaEscolarDeHoy,
+  fechaLarga as fechaLargaEscolar,
+  hora as horaEscolar,
+  mesYAnio as mesYAnioEscolar,
+  rangoDeHoras,
+} from '../../../lib/reloj';
+
 /**
  * La aritmética de un mes de calendario.
  *
@@ -14,11 +24,19 @@ import type { EventoCalendarioConCurso } from '@escuela/dominio';
  *    de lunes a viernes con el fin de semana al final; `dayjs().day()` cuenta
  *    desde el domingo, así que en todo este archivo se usa `indiceLunes()`.
  *
- * 2. **El día de un evento es su día LOCAL.** Las fechas llegan como ISO con
- *    zona (`2026-09-21T00:00:00.000Z`), y ese instante es el 20 de septiembre a
- *    las 18:00 en el centro de México. Si se recortaran los diez primeros
- *    caracteres de la cadena —que es lo que apetece hacer— la junta de padres
- *    saldría un día tarde.
+ * 2. **El día de un evento es su día EN EL PLANTEL.** Las fechas llegan como
+ *    ISO con zona (`2026-09-21T00:00:00.000Z`), y ese instante es el 20 de
+ *    septiembre a las 18:00 en el centro de México. Si se recortaran los diez
+ *    primeros caracteres de la cadena —que es lo que apetece hacer— la junta de
+ *    padres saldría un día tarde.
+ *
+ *    Este archivo lo hacía con `dayjs(iso).format('YYYY-MM-DD')`, que resuelve
+ *    ese caso pero contra la zona **del navegador**, no la del colegio. Es el
+ *    mismo error por el otro lado: desde un portátil en hora de Madrid, ese
+ *    mismo instante cae el 21 y la junta vuelve a salir un día tarde. El día de
+ *    un evento sale ahora de `fechaEscolarDeHoy()`, que mira desde el plantel;
+ *    la aritmética del mes —qué casillas tiene la cuadrícula— se queda en
+ *    dayjs, porque una vez fijada el ancla eso ya no depende de ninguna zona.
  */
 
 /** 0 = lunes … 6 = domingo. */
@@ -47,14 +65,13 @@ export interface Casilla {
  * se fuerzan seis, porque una fila vacía al final es una fila que el ojo tiene
  * que descartar cada vez.
  */
-export function rejillaDeMes(ancla: Dayjs, hoy: Dayjs = dayjs()): Casilla[] {
+export function rejillaDeMes(ancla: Dayjs, claveHoy: string = fechaEscolarDeHoy()): Casilla[] {
   const primero = ancla.startOf('month');
   const ultimo = ancla.endOf('month');
   const inicio = primero.subtract(indiceLunes(primero), 'day');
   const fin = ultimo.add(6 - indiceLunes(ultimo), 'day');
 
   const casillas: Casilla[] = [];
-  const claveHoy = hoy.format(CLAVE);
   for (let d = inicio; !d.isAfter(fin, 'day'); d = d.add(1, 'day')) {
     const i = indiceLunes(d);
     casillas.push({
@@ -72,11 +89,16 @@ export function rejillaDeMes(ancla: Dayjs, hoy: Dayjs = dayjs()): Casilla[] {
 const MAX_DIAS_EVENTO = 60;
 
 /**
- * Eventos indexados por día local.
+ * Eventos indexados por día del plantel.
  *
  * Un evento de varios días aparece en cada uno de los días que ocupa, no solo
  * en el de arranque: una semana de exámenes marcada del lunes al viernes tiene
  * que verse el miércoles, que es cuando alguien la va a buscar.
+ *
+ * Se recorre por claves «YYYY-MM-DD» y no por instantes: sumar un día a un
+ * instante son 86 400 000 ms, y el día en que el horario de verano de la
+ * frontera norte entra o sale tiene 23 o 25 horas. `correrDias` cuenta en el
+ * calendario, que es lo que aquí significa «el día siguiente».
  */
 export function porDia(
   eventos: readonly EventoCalendarioConCurso[],
@@ -84,15 +106,14 @@ export function porDia(
   const mapa = new Map<string, EventoCalendarioConCurso[]>();
 
   for (const ev of eventos) {
-    const inicia = dayjs(ev.inicia);
-    const termina = dayjs(ev.termina);
+    const inicia = fechaEscolarDeHoy(new Date(ev.inicia));
+    const termina = fechaEscolarDeHoy(new Date(ev.termina));
     // Un `termina` anterior a `inicia` es dato corrupto, no un evento de cero
     // días: se pinta al menos en el día en que empieza.
-    const ultimo = termina.isBefore(inicia) ? inicia : termina;
+    const ultimo = termina < inicia ? inicia : termina;
 
-    let d = inicia.startOf('day');
-    for (let n = 0; !d.isAfter(ultimo, 'day') && n < MAX_DIAS_EVENTO; n++, d = d.add(1, 'day')) {
-      const clave = d.format(CLAVE);
+    let clave = inicia;
+    for (let n = 0; clave <= ultimo && n < MAX_DIAS_EVENTO; n++, clave = correrDias(clave, 1)) {
       const lista = mapa.get(clave);
       if (lista) lista.push(ev);
       else mapa.set(clave, [ev]);
@@ -123,32 +144,36 @@ export function rangoDeLaRejilla(ancla: Dayjs): { desde: string; hasta: string }
   };
 }
 
-// 24 h: una junta «a las 6:00» sin más se lee por la mañana y es por la
-// tarde. El resto del panel también va en 24 h.
-const HORA = new Intl.DateTimeFormat('es-MX', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-const FECHA_LARGA = new Intl.DateTimeFormat('es-MX', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const MES_Y_ANIO = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' });
-const DIA_Y_MES = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' });
+/*
+ * Los cuatro formatos que la pantalla escribe. Salen de `lib/reloj.ts`, que
+ * los fija en la zona del plantel; aquí estaban en `Intl.DateTimeFormat` sin
+ * `timeZone`, o sea con la del navegador, que en un calendario significa una
+ * junta pintada en la casilla equivocada.
+ *
+ * Y van en 12 h, como todo el panel menos la bitácora. El argumento que había
+ * escrito a favor de las 24 —«una junta a las 6:00 se lee por la mañana y es
+ * por la tarde»— es correcto y por eso NO se resuelve quitando el meridiano,
+ * sino escribiéndolo: «6:00 p.m.» no se puede leer mal, y «18:00» es lo que un
+ * papá tiene que traducir.
+ */
+export const hora = horaEscolar;
+export const fechaLarga = fechaLargaEscolar;
+export const mesYAnio = (d: Dayjs) => mesYAnioEscolar(d.toDate());
 
-export const hora = (iso: string) => HORA.format(new Date(iso));
-export const fechaLarga = (clave: string) => FECHA_LARGA.format(dayjs(clave).toDate());
-export const mesYAnio = (d: Dayjs) => MES_Y_ANIO.format(d.toDate());
-
-/** `9:00 – 10:30`, o `Todo el día` cuando cubre la jornada entera. */
+/**
+ * `9:00–10:30 a.m.`, o el día en que termina si el evento cruza la medianoche.
+ *
+ * El rango va por `Intl.formatRange` y no pegando dos horas con un guion: ICU
+ * quita el meridiano repetido cuando de verdad es el mismo, así que la franja
+ * de una junta cabe en una casilla de calendario en un teléfono. Con dos
+ * `hora()` concatenadas saldría «9:00 a.m. – 10:30 a.m.», que es justo lo que
+ * hacía pensar que las 24 h eran la única salida.
+ */
 export function franja(ev: EventoCalendarioConCurso): string {
-  const i = dayjs(ev.inicia);
-  const f = dayjs(ev.termina);
+  const diaInicio = fechaEscolarDeHoy(new Date(ev.inicia));
+  const diaFin = fechaEscolarDeHoy(new Date(ev.termina));
   // `dayjs.format` escribe los meses en inglés mientras no se cargue su
   // locale, y cargarlo es global: afectaría a las pantallas de los demás.
-  if (!i.isSame(f, 'day')) return `${hora(ev.inicia)} · hasta el ${DIA_Y_MES.format(f.toDate())}`;
-  return `${hora(ev.inicia)} – ${hora(ev.termina)}`;
+  if (diaInicio !== diaFin) return `${hora(ev.inicia)} · hasta el ${diaYMes(diaFin)}`;
+  return rangoDeHoras(ev.inicia, ev.termina);
 }

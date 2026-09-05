@@ -13,6 +13,8 @@ import { EscuelaController } from './escuela.controller';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
+// B1-JORNADA — JornadaService lo provee AsistenciaSinkModule (@Global).
+import { JornadaController } from './jornada.controller';
 import { LmsService } from './lms.service';
 import { MarcaController } from './marca.controller';
 import { MarcaService } from './marca.service';
@@ -40,6 +42,7 @@ import { ResumenService } from './resumen.service';
     MarcaController,
     ResumenController,
     PrivacidadController,
+    JornadaController, // B1-JORNADA
   ],
   providers: [
     AlumnosService,

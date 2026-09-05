@@ -81,9 +81,23 @@ export function puedeEnrolarRostro(
   return evaluarConsentimiento('FACIAL_BIOMETRICO', aviso, consentimientos);
 }
 
-export function puedeUsarAccesoFacial(
-  aviso: AvisoVigente | null,
-  consentimientos: ConsentimientoVista[],
-): Veredicto {
-  return puedeEnrolarRostro(aviso, consentimientos);
-}
+/* ══════════════════════════════════════════════════════════════════════════
+   NO existe `puedeUsarAccesoFacial`, y es a propósito.
+
+   Aquí había una función con ese nombre que devolvía, tal cual, el veredicto
+   de ENROLAR. Nunca la llamó nadie, y menos mal: enrolar y pasar por el
+   torniquete son preguntas distintas, y la de enrolar es más estricta.
+
+   `puedeEnrolarRostro` niega con `AVISO_DESACTUALIZADO` en cuanto el hash del
+   aviso vigente deja de coincidir con el que se selló al firmar. Eso es
+   correcto para tomar un rostro nuevo: el aviso cambió, que la familia vuelva
+   a leerlo. Pero si esa misma regla decidiera el paso por la puerta, el día
+   que la escuela publique una versión nueva de su aviso **se quedan fuera
+   todos los niños a la vez**, en la banqueta, a las siete de la mañana.
+
+   El paso se decide con `Persona.consintioBiometricos`, que es lo que apaga
+   una revocación, y con `evaluarAccesoEscolar` (ver `dominio/acceso.ts`).
+   Si algún día hace falta una comprobación de consentimiento en la puerta,
+   se escribe con sus propias reglas y se razona qué pasa con un aviso nuevo.
+   No reintroduzcas el alias.
+   ══════════════════════════════════════════════════════════════════════════ */

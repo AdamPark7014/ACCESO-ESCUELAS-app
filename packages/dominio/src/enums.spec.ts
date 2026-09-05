@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   CANALES_NOTIFICACION,
+  CLASIFICACIONES_PASO,
   ESTADOS_ARCO,
   ESTADOS_CARGO,
   ESTADOS_CONSENTIMIENTO,
@@ -58,6 +59,10 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['EstadoCargo', ESTADOS_CARGO],
   ['QuienPaga', QUIENES_PAGAN],
   ['SentidoPaso', SENTIDOS_PASO],
+  // Nació como unión del dominio (`acceso.ts`) y ahora también es un enum de
+  // Prisma: `AsistenciaMarcaje.clasificacion` la guarda. Los dos lados tienen
+  // que decir lo mismo, que es de lo que se encarga esta prueba.
+  ['ClasificacionPaso', CLASIFICACIONES_PASO],
   ['TipoArco', TIPOS_ARCO],
   ['EstadoArco', ESTADOS_ARCO],
   ['PropositoConsentimiento', PROPOSITOS_CONSENTIMIENTO],

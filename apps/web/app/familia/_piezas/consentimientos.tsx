@@ -21,6 +21,8 @@ import type {
 import { api, portalFamilia } from '../../../lib/api';
 import { useAviso, useConfirmar } from '../../../components/ui';
 import { nivelLegible } from '../../../lib/formato';
+import { fechaMedia } from '../../../lib/reloj';
+import { EnlaceAlAviso } from './aviso-privacidad';
 
 /**
  * Los permisos que la familia le da al colegio.
@@ -134,11 +136,11 @@ function FilaProposito({
               icon={<CheckCircleIcon />}
               color="success"
               variant="outlined"
-              label={`Autorizado el ${new Date(otorgado.otorgadoEn).toLocaleDateString('es-MX', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}`}
+              /* La fecha de una firma se lee en la hora del plantel, no en la
+                 del teléfono. Un papá que autoriza a las 7 de la tarde desde
+                 México veía «5 de septiembre» si el aparato estaba en horario
+                 de otro país. `fechaMedia` la ancla. */
+              label={`Autorizado el ${fechaMedia(new Date(otorgado.otorgadoEn))}`}
             />
           )}
         </Stack>
@@ -181,11 +183,11 @@ function FilaProposito({
  * aviso de privacidad completo» y un papá se habría llevado el texto
  * equivocado creyendo que era el bueno.
  *
- * El cuerpo del aviso del colegio (`AvisoPrivacidad.cuerpo`) hoy no lo publica
- * ninguna ruta que el tutor pueda pedir: de él solo llegan la versión y el
- * hash, dentro de cada consentimiento. Así que aquí se dice qué versión
- * firmó y dónde conseguir el texto, que es todo lo que se puede afirmar sin
- * inventar. PENDIENTE: una ruta que devuelva el aviso vigente al tutor.
+ * Ese pendiente ya está cerrado (5-sep-2026): `GET /privacidad/aviso-vigente`
+ * devuelve el cuerpo del aviso del colegio a cualquier rol del plantel, tutor
+ * incluido, y `EnlaceAlAviso` lo abre desde aquí mismo. Antes solo llegaban la
+ * versión y el hash dentro de cada consentimiento, así que un papá firmaba un
+ * documento que la plataforma guardaba y no le enseñaba.
  */
 function PieDePrivacidad({
   tenantId,
@@ -213,10 +215,15 @@ function PieDePrivacidad({
   return (
     <Box>
       <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+        {/* Decía «el texto completo lo entrega la escuela; si no lo tienes,
+            pídelo en dirección». Era verdad y era vergonzoso: la plataforma
+            guardaba el aviso, le sellaba la huella a cada firma, y mandaba al
+            papá a pedir en persona el documento que acababa de firmar. Ya se
+            puede leer aquí, así que la frase sobra. */}
         {version
           ? `Firmaste la versión ${version} del aviso de privacidad del colegio. `
           : 'Antes de autorizar cualquier cosa, el colegio tiene que entregarte su aviso de privacidad. '}
-        El texto completo lo entrega la escuela; si no lo tienes, pídelo en dirección.
+        Puedes leerlo completo aquí abajo, cuando quieras.
       </Typography>
       {descargo && (
         <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', display: 'block', mt: 1 }}>
@@ -263,6 +270,10 @@ export function Consentimientos({
               Puedes retirar este permiso cuando quieras, desde aquí mismo, y entonces
               volverá a entrar con credencial.
             </span>
+            {/* Aquí y no solo arriba: este es el instante en que la firma se
+                amarra a la huella del aviso. Que se pueda leer sin cerrar el
+                diálogo y perder el hilo. */}
+            <EnlaceAlAviso tenantId={tenantId} />
           </Stack>
         ),
         textoConfirmar: 'Sí, autorizo',
@@ -321,6 +332,13 @@ export function Consentimientos({
           fabricante, y aquí solo queda la fecha en que se dio de alta.
         </Typography>
       </Alert>
+
+      {/* El documento que se firma, legible desde donde se firma.
+          Cada autorización guarda la huella del aviso vigente en ese momento
+          (ADR-0005), así que esto no es un enlace de cortesía: es el texto al
+          que queda amarrada la firma. Antes no se podía abrir desde ninguna
+          parte de la plataforma. */}
+      <EnlaceAlAviso tenantId={tenantId} />
 
       {hijos.map((hijo) => {
         const puedeConsentir = hijo.tutores[0]?.puedeConsentir ?? false;

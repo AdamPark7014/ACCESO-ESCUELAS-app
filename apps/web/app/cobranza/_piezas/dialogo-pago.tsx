@@ -20,6 +20,8 @@ import CreditCardIcon from '@mui/icons-material/CreditCardOutlined';
 import ScienceIcon from '@mui/icons-material/ScienceOutlined';
 import type { ProveedorPago } from '@escuela/dominio';
 
+import { useConfirmar, usePermisos } from '../../../components/ui';
+import { MINIMO_MOTIVO_PAGO_SIMULADO } from '../../../lib/api';
 import { pesos } from './dinero';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -42,6 +44,13 @@ import { pesos } from './dinero';
       Nadie va a leer «Marcar como pagado sin cobrar» creyendo que cobra.
    2. Se avisa ANTES de que el sistema puede caer a simulación por su cuenta.
    3. Si cae, se dice DESPUÉS y en un aviso que no se va solo: `AvisoSimulado`.
+   4. Y si se pide a sabiendas, se exige un motivo escrito. Avisar no basta:
+      dar un cargo por pagado sin cobrarlo es un cambio de estado financiero
+      que no tiene vuelta atrás —no hay ruta que devuelva un cargo a PENDIENTE—
+      y hasta ahora la única huella era «alguien pidió DEMO». Es el mismo trato
+      que ya recibe la condonación, que también perdona dinero y también exige
+      motivo. Dónde acaba ese texto y qué le falta a la API para que acabe en
+      un sitio mejor está escrito en el bloque `B3-RELOJ` de `lib/api.ts`.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** Lo mínimo que el diálogo necesita saber del cargo que se va a pagar. */
@@ -83,15 +92,35 @@ export interface PropsDialogoPago {
   cargo: CargoAPagar | null;
   ocupado: boolean;
   onCerrar: () => void;
-  onPagar: (proveedor: ProveedorPago) => void;
+  /** `motivo` solo viene con la simulación, que es la única que lo exige. */
+  onPagar: (proveedor: ProveedorPago, motivo?: string) => void;
 }
 
 export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoPago) {
+  const confirmar = useConfirmar();
+  const permisos = usePermisos();
+
+  /**
+   * Quién puede simular. Desde el endurecimiento del cobro, el servidor solo
+   * se lo consiente a ADMIN y DIRECTOR (`ROLES_QUE_CANCELAN_DEUDA`), así que a
+   * un OPERADOR la opción le salía en la lista y le contestaba 403.
+   *
+   * `usePermisos` no tiene una capacidad para «simular» y `components/ui` no
+   * es de este turno, así que se deriva de la que ya existe y significa lo
+   * mismo: quien puede condonar. No es un parecido casual —condonar y dar por
+   * pagado sin cobrar cancelan deuda de la misma forma— y es exactamente el
+   * mismo conjunto de roles.
+   */
+  const puedeSimular = permisos.puedeCondonar;
+  const opciones = React.useMemo(
+    () => OPCIONES.filter((o) => o.valor !== 'DEMO' || puedeSimular),
+    [puedeSimular],
+  );
   // Por omisión, la intención normal: cobrar de verdad. Si el colegio no tiene
   // pasarela, el sistema caerá a simulación y `AvisoSimulado` lo dirá; lo que
   // no puede pasar es que la opción cómoda por omisión sea la que no cobra.
   const [proveedor, setProveedor] = React.useState<ProveedorPago>('STRIPE');
-  const elegida = OPCIONES.find((o) => o.valor === proveedor) ?? OPCIONES[0]!;
+  const elegida = opciones.find((o) => o.valor === proveedor) ?? opciones[0]!;
   const esSimulacion = proveedor === 'DEMO';
 
   // Cada apertura vuelve a empezar: heredar la elección anterior es como
@@ -99,6 +128,36 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
   React.useEffect(() => {
     if (cargo) setProveedor('STRIPE');
   }, [cargo]);
+
+  /**
+   * Cobrar de verdad sale directo; simular pasa por el diálogo del motivo.
+   *
+   * La confirmación va aquí y no en el botón de la tabla porque hasta este
+   * punto no se sabe qué eligió el usuario: quien abre el diálogo abre «pagar
+   * la colegiatura», y solo al elegir la última opción se convierte en «dar
+   * esto por pagado sin cobrarlo».
+   */
+  async function confirmarYPagar() {
+    if (!cargo) return;
+    if (!esSimulacion) {
+      onPagar(proveedor);
+      return;
+    }
+
+    const r = await confirmar({
+      titulo: '¿Dar este cargo por pagado sin cobrar nada?',
+      descripcion: `${cargo.alumno} · ciclo ${cargo.ciclo} · ${pesos(cargo.montoCentavos)}. El cargo pasará a PAGADO y desaparecerá del adeudo de la familia, pero no entrará ni un peso en caja.`,
+      advertencia:
+        'No hay forma de deshacerlo desde el panel: ninguna ruta devuelve un cargo a pendiente. El motivo que escribas queda en la bitácora junto a tu usuario y la hora, y es lo que se enseña si dentro de un año alguien pregunta por qué este cargo figura pagado.',
+      destructivo: true,
+      exigeMotivo: true,
+      minimoMotivo: MINIMO_MOTIVO_PAGO_SIMULADO,
+      etiquetaMotivo: 'Por qué se marca como pagado sin cobrar',
+      textoConfirmar: 'Marcar como pagado sin cobrar',
+    });
+    if (!r.confirmado) return;
+    onPagar(proveedor, r.motivo);
+  }
 
   return (
     <Dialog
@@ -125,7 +184,7 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
             value={proveedor}
             onChange={(e) => setProveedor(e.target.value as ProveedorPago)}
           >
-            {OPCIONES.map((o) => (
+            {opciones.map((o) => (
               <FormControlLabel
                 key={o.valor}
                 value={o.valor}
@@ -146,18 +205,24 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
             ))}
           </RadioGroup>
 
+          {/* El aviso de la rama «no simulación» decía: «si el colegio todavía no
+              ha conectado esta pasarela, el sistema no falla: hace una simulación
+              y da el cargo por pagado sin cobrar». Era verdad y era el agujero.
+              Desde el endurecimiento del cobro (5-sep-2026) pedir una pasarela sin
+              credenciales responde 503 y el cargo se queda pendiente A PROPÓSITO,
+              así que la advertencia que toca dar ya no es esa. */}
           {esSimulacion ? (
             <Alert severity="warning" icon={<ScienceIcon />}>
               <AlertTitle>Esto no es un cobro</AlertTitle>
               El cargo quedará como pagado en el sistema y desaparecerá del adeudo de la familia,
               pero no se le cobra nada a nadie. Solo tiene sentido mientras se prueba la
-              plataforma.
+              plataforma. Hay que explicar por qué, y queda registrado a tu nombre.
             </Alert>
           ) : (
             <Alert severity="info">
-              Si el colegio todavía no ha conectado esta pasarela, el sistema no falla: hace una
-              simulación y da el cargo por pagado sin cobrar. Si ocurre, esta pantalla te lo dirá
-              en cuanto vuelvas.
+              Si el colegio todavía no ha conectado esta pasarela, el cobro no se hace y el cargo
+              se queda pendiente. No se marca nada como pagado: para eso hay que pedirlo aparte y
+              explicando por qué.
             </Alert>
           )}
         </Stack>
@@ -171,7 +236,7 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
           color={esSimulacion ? 'warning' : 'primary'}
           startIcon={esSimulacion ? <ScienceIcon /> : <CreditCardIcon />}
           disabled={ocupado || !cargo}
-          onClick={() => onPagar(proveedor)}
+          onClick={() => void confirmarYPagar()}
         >
           {ocupado ? 'Un momento…' : elegida.accion}
         </Button>

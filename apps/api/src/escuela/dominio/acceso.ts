@@ -10,7 +10,24 @@
  */
 
 export type NivelEscolar = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
-export type MetodoAcceso = 'facial' | 'qr' | 'tarjeta' | 'pin' | 'manual';
+/**
+ * Credencial con la que se presentó la persona.
+ *
+ * `desconocido` no es un descuido: el evento que devuelve la nube no dice con
+ * qué credencial se abrió, y el catálogo de tipos del fabricante no se
+ * adivina. Cuando se proyecta la asistencia a partir de un evento ya ocurrido
+ * ese es el valor honesto, y hace que el motor no corra las reglas del
+ * facial —consentimiento, re-enrolamiento, alterna de preescolar— contra un
+ * método que nadie afirmó. Negarlas ahí no cerraría ninguna puerta: la
+ * persona ya pasó. Solo borraría su asistencia del expediente.
+ */
+export type MetodoAcceso =
+  | 'facial'
+  | 'qr'
+  | 'tarjeta'
+  | 'pin'
+  | 'manual'
+  | 'desconocido';
 export type SentidoAcceso = 'ENTRADA' | 'SALIDA' | 'DESCONOCIDO';
 
 /** Ventana de entrada del nivel, en hora local del plantel («07:00»). */
@@ -79,6 +96,11 @@ function aMinutos(hhmm: string): number | null {
  * no marcarlo, porque el retardo tiene consecuencias para la familia.
  */
 function clasificarEntrada(ctx: ContextoAcceso): ClasificacionPaso {
+  // Un paso por una puerta cuyo sentido la escuela no configuró no se puede
+  // llamar retardo: no sabemos si venía llegando o se estaba yendo. Cuenta
+  // como presente, sin juicio de puntualidad. `undefined` sí se decide: es el
+  // caso normal de una entrada (ver `sentido` en ContextoAcceso).
+  if (ctx.sentido === 'DESCONOCIDO') return 'ENTRADA';
   if (!ctx.hora || !ctx.jornada) return 'ENTRADA';
   const hora = aMinutos(ctx.hora);
   const limite = aMinutos(ctx.jornada.entradaHasta);

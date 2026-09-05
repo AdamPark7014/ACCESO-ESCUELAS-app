@@ -223,3 +223,215 @@ export const MINUTO_LIMITE_ENTRADA = minutosDeHhMm(LIMITE_ENTRADA_POR_OMISION) ?
 
 /** «8:00 a.m.». Para escribirlo en una frase dirigida a una familia. */
 export const HORA_LIMITE_ENTRADA = hhmmLegible(LIMITE_ENTRADA_POR_OMISION);
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LO QUE FALTABA PARA LAS OTRAS NUEVE PANTALLAS
+
+   Aula, bitácora, boletas, calendario, privacidad, usuarios y visitas se
+   escribieron con un `Intl.DateTimeFormat` propio cada una —nueve copias, siete
+   con fecha— y **ninguna fijaba `timeZone`**. Es decir: formateaban con la zona
+   del navegador. En un plantel de Puebla con un portátil en hora de Madrid,
+   «entró a las 7:45» se leía «entró a las 15:45». El dato central del producto
+   es a qué hora entró un niño; eso no puede depender de la máquina que mira.
+
+   Aquí abajo están los formatos que usaban, ya con la zona del plantel. Nada
+   de lo de arriba se tocó: `hora`, `fechaLarga`, `esFinDeSemana` y compañía
+   siguen exactamente igual porque asistencia y familia las consumen.
+
+   ── La regla de las 12 y las 24 horas ──
+
+   **12 h con a.m./p.m. en todo lo que lee una persona sobre un momento.** Es
+   como se habla en México: «llegó a las 7:45 de la mañana».
+
+   **24 h solo en la bitácora** (`selloDeTiempo`), que es un registro de
+   auditoría: la marca de tiempo tiene que ser exacta, compacta, ordenable a
+   ojo y sin ambigüedad, y va con segundos porque dos accesos pueden caer en el
+   mismo minuto.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Las dos formas de nombrar un día, resueltas de una vez.
+ *
+ * `fechaLarga()` (arriba) decide con `typeof cuando === 'string'`: cualquier
+ * string es fecha suelta. Eso vale para sus dos llamadores, que siempre le
+ * pasan «YYYY-MM-DD», pero revienta con un ISO completo — `'…T21:40Z'` más
+ * `'T12:00:00Z'` es `Invalid Date`. Las pantallas de aquí mezclan las dos
+ * cosas: privacidad tiene fechas sueltas de vencimiento y usuarios tiene
+ * instantes de último acceso.
+ *
+ * Así que aquí el criterio es la forma del dato y no su tipo: exactamente diez
+ * caracteres «YYYY-MM-DD» es una fecha suelta y se ancla a mediodía UTC; todo
+ * lo demás es un instante y se mira desde la zona del plantel. Para un
+ * «YYYY-MM-DD» el resultado es idéntico al de `fechaLarga()`, así que las dos
+ * reglas no se contradicen: esta cubre además el caso que la otra no admite.
+ */
+function esFechaSuelta(cuando: string | Date): cuando is string {
+  return typeof cuando === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cuando);
+}
+
+/** El motor de las cuatro funciones de fecha de abajo. Aplica la regla y cachea. */
+function escribirDia(
+  clave: string,
+  opciones: Intl.DateTimeFormatOptions,
+  cuando: string | Date,
+): string {
+  if (esFechaSuelta(cuando)) {
+    // Anclada en UTC y leída en UTC, por el mismo motivo que `fechaLarga`: no
+    // depender del valor del ancla.
+    return formato(`${clave}-utc`, { ...opciones, timeZone: 'UTC' }).format(medioDiaDe(cuando));
+  }
+  return formato(clave, opciones).format(typeof cuando === 'string' ? new Date(cuando) : cuando);
+}
+
+/* ── Fechas sin hora ──────────────────────────────────────────────────────── */
+
+/**
+ * «4 sep 2026». La fecha compacta, para tablas y etiquetas.
+ *
+ * Siempre con año, y no es relleno: privacidad imprime plazos legales y
+ * usuarios accesos de hace meses. «4 sep» no dice de qué ciclo escolar es.
+ */
+export function fechaCorta(cuando: string | Date): string {
+  return escribirDia('corta', { day: 'numeric', month: 'short', year: 'numeric' }, cuando);
+}
+
+/** «4 de septiembre de 2026». Para un documento que se imprime, como la boleta. */
+export function fechaMedia(cuando: string | Date): string {
+  return escribirDia('media', { day: 'numeric', month: 'long', year: 'numeric' }, cuando);
+}
+
+/** «septiembre de 2026». La cabecera del calendario. */
+export function mesYAnio(cuando: string | Date): string {
+  return escribirDia('mes-y-anio', { month: 'long', year: 'numeric' }, cuando);
+}
+
+/** «4 de septiembre». Cuando el año ya se dijo o no aporta nada. */
+export function diaYMes(cuando: string | Date): string {
+  return escribirDia('dia-y-mes', { day: 'numeric', month: 'long' }, cuando);
+}
+
+/* ── Momentos, en 12 h ────────────────────────────────────────────────────── */
+
+/**
+ * «4 sep 2026, 3:40 p.m.» — un instante completo, tal como lo lee una persona.
+ *
+ * Un momento sin hora no es un momento, así que esto solo acepta instantes: no
+ * hay rama de fecha suelta.
+ */
+export function fechaYHora(iso: string | Date): string {
+  return formato('fecha-y-hora', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(typeof iso === 'string' ? new Date(iso) : iso);
+}
+
+/**
+ * «9:00–10:30 a.m.», «10:30 a.m. – 3:40 p.m.» — una franja del calendario.
+ *
+ * Va por `formatRange` y no concatenando dos `hora()`, que es lo que evita el
+ * «9:00 a.m. – 10:30 a.m.» del que se quejaba el argumento a favor de las 24 h:
+ * ICU quita el meridiano repetido solo cuando de verdad es el mismo, y así la
+ * franja de una junta cabe en una casilla de calendario a 375 px. Cuando el
+ * principio y el fin coinciden devuelve una sola hora, que es lo correcto.
+ */
+export function rangoDeHoras(desde: string | Date, hasta: string | Date): string {
+  const f = formato('hora-12', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return f.formatRange(
+    typeof desde === 'string' ? new Date(desde) : desde,
+    typeof hasta === 'string' ? new Date(hasta) : hasta,
+  );
+}
+
+/* ── La bitácora: 24 h, con segundos ──────────────────────────────────────── */
+
+/**
+ * «4 sep 2026, 15:40:12» — la marca de tiempo de un registro de auditoría.
+ *
+ * La única excepción a las 12 h de todo el panel, y por tres motivos concretos:
+ * ordena a ojo, no hay «12:05 a.m.» que alguien lea como mediodía, y dos pasos
+ * por la misma puerta pueden caer en el mismo minuto —de ahí los segundos—.
+ * Con año, porque esta pantalla filtra por rangos de fecha arbitrarios.
+ */
+export function selloDeTiempo(iso: string | Date): string {
+  return formato('sello', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(typeof iso === 'string' ? new Date(iso) : iso);
+}
+
+/** «viernes, 4 de septiembre de 2026, 15:40:12». El mismo sello, en la ficha. */
+export function selloDeTiempoLargo(iso: string | Date): string {
+  return formato('sello-largo', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(typeof iso === 'string' ? new Date(iso) : iso);
+}
+
+/* ── Mandarle un día entero al servidor ───────────────────────────────────── */
+
+/**
+ * El desfase del plantel en una fecha dada: «-06:00», o «-05:00» en el horario
+ * de verano de la frontera norte.
+ *
+ * No es `getTimezoneOffset()`. Ese devuelve el desfase de **quien mira**, y con
+ * él un director conectado desde fuera de México filtra la bitácora por un día
+ * que no es el suyo. `timeZoneName: 'longOffset'` da «GMT-06:00» para la zona
+ * que se le pida, con el horario de verano ya resuelto por ICU.
+ */
+export function desfaseEscolar(fechaIso: string): string {
+  const texto = formato('desfase', { timeZoneName: 'longOffset' }, 'en-US').format(
+    medioDiaDe(fechaIso),
+  );
+  return /GMT([+-]\d{2}:\d{2})/.exec(texto)?.[1] ?? '+00:00';
+}
+
+/**
+ * «2026-09-04» + extremo → «2026-09-04T00:00:00-06:00» / «…T23:59:59-06:00».
+ *
+ * Para los filtros por rango de fecha: el DTO exige ISO 8601 y el servidor
+ * compara contra un instante. Mandar la fecha pelada la interpretaría como
+ * medianoche UTC y en México eso recorta seis horas del día que el usuario
+ * acaba de elegir.
+ */
+export function limiteDelDiaEscolar(fechaIso: string, extremo: 'inicio' | 'fin'): string {
+  const reloj = extremo === 'inicio' ? '00:00:00' : '23:59:59';
+  return `${fechaIso}T${reloj}${desfaseEscolar(fechaIso)}`;
+}
+
+/**
+ * «2026-09-04» + «09:00» → «2026-09-04T09:00:00-06:00».
+ *
+ * Para dar de alta algo a una hora concreta. Quien escribe «09:00» en el panel
+ * del colegio quiere decir las nueve **del colegio**, no las nueve de su
+ * portátil: `new Date('2026-09-04T09:00')` y `dayjs('2026-09-04T09:00')` las
+ * interpretan en la zona del navegador, y desde Madrid eso crea la junta a la
+ * una de la madrugada del plantel.
+ *
+ * Se devuelve con desfase explícito y no en «Z» a propósito: el servidor lo
+ * guarda como el mismo instante de las dos formas, pero así el valor que viaja
+ * se puede leer en un log y decir a qué hora del colegio corresponde.
+ */
+export function instanteEscolar(fechaIso: string, hhmm: string): string {
+  const minutos = minutosDeHhMm(hhmm);
+  const h = minutos === null ? hhmm : `${dosCifras(Math.floor(minutos / 60))}:${dosCifras(minutos % 60)}`;
+  return `${fechaIso}T${h}:00${desfaseEscolar(fechaIso)}`;
+}
+
+function dosCifras(n: number): string {
+  return String(n).padStart(2, '0');
+}

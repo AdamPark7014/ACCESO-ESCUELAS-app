@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Box, Chip, Stack, Typography } from '@mui/material';
 import type { ComentarioConAutor } from '@escuela/dominio';
 import { Iniciales } from '../../../components/ui';
+import { fechaYHora } from '../../../lib/reloj';
 
 /**
  * El hilo de comentarios de una tarea.
@@ -33,16 +34,6 @@ export interface PropsHilo {
   usuarioId?: string;
   tutorId?: string | null;
 }
-
-// El mismo formato que la fecha y hora del resto del aula: 24 h y con año.
-const RELOJ = new Intl.DateTimeFormat('es-MX', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
 
 function nombreDe(c: ComentarioConAutor): string {
   return c.autorUsuario?.nombre ?? c.autorTutor?.nombre ?? 'Autor desconocido';
@@ -92,7 +83,7 @@ export function Hilo({ comentarios, usuarioId, tutorId }: PropsHilo) {
                 <Chip size="small" variant="outlined" label={papelDe(c)} />
                 {mio && <Chip size="small" color="primary" variant="outlined" label="Tú" />}
                 <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                  {RELOJ.format(new Date(c.creadoEn))}
+                  {fechaYHora(c.creadoEn)}
                 </Typography>
               </Stack>
               <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>

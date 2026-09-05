@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { cobranzaEscolar, type ProveedorDePago } from '../../../lib/api';
+import { cobranzaAuditada, cobranzaEscolar, type ProveedorDePago } from '../../../lib/api';
 import { useAviso } from '../../../components/ui';
 import type { CargoAPagar } from './dialogo-pago';
 
@@ -43,18 +43,27 @@ export function usePagar(tenantId: string | null, recargar: () => Promise<void>)
 
   const cerrar = React.useCallback(() => setCargo(null), []);
 
+  /**
+   * `motivo` llega solo cuando se pidió la simulación a sabiendas: el diálogo
+   * lo exige ahí y en ningún otro caso. Cuando viene, la petición va por
+   * `checkoutConMotivo`, que manda lo mismo más el motivo para que quede en la
+   * bitácora; el porqué de que sea otra función y no un parámetro más de
+   * `checkout` está en el bloque `B3-RELOJ` de `lib/api.ts`.
+   */
   const pagar = React.useCallback(
-    async (proveedor: ProveedorDePago) => {
+    async (proveedor: ProveedorDePago, motivo?: string) => {
       if (!tenantId || !cargo) return;
       setOcupado(true);
       try {
-        const r = await cobranzaEscolar.checkout(tenantId, cargo.id, proveedor);
+        const r = motivo
+          ? await cobranzaAuditada.checkoutConMotivo(tenantId, cargo.id, proveedor, motivo)
+          : await cobranzaEscolar.checkout(tenantId, cargo.id, proveedor);
 
         if (r.modo === 'DEMO') {
           setCargo(null);
           if (proveedor === 'DEMO') {
             aviso.aviso(
-              `Simulación hecha: el cargo de ${cargo.alumno} figura pagado y no se cobró nada.`,
+              `Simulación hecha: el cargo de ${cargo.alumno} figura pagado y no se cobró nada. El motivo quedó en la bitácora.`,
             );
           } else {
             // El aviso efímero no basta para esto: se queda fijo en la

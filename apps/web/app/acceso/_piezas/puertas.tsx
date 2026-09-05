@@ -16,7 +16,7 @@ import {
 import DoorFrontOutlinedIcon from '@mui/icons-material/DoorFrontOutlined';
 import type { SaludPuerta, SentidoPaso, SitioConPuertas } from '@escuela/dominio';
 
-import { EstadoVacio, EtiquetaAcceso, useAviso } from '../../../components/ui';
+import { EstadoVacio, EtiquetaAcceso, useAviso, useConfirmar } from '../../../components/ui';
 import { enrolamientoFacial } from '../../../lib/api';
 
 /**
@@ -91,6 +91,7 @@ export function InventarioDePuertas({
   accionSincronizar?: React.ReactNode;
 }) {
   const aviso = useAviso();
+  const confirmar = useConfirmar();
   /**
    * Qué puerta se está guardando ahora mismo. Un `string | null`, no un
    * booleano: con el booleano de antes, tocar el sentido de una puerta
@@ -105,8 +106,38 @@ export function InventarioDePuertas({
     return m;
   }, [salud]);
 
-  async function fijar(puertaId: string, sentido: SentidoPaso) {
+  /**
+   * Cambiar el sentido de una puerta **que ya lo tenía** se confirma. Ponérselo
+   * por primera vez, no.
+   *
+   * De este campo depende que la asistencia distinga una entrada de una salida.
+   * Girar el sentido de un torniquete no rompe nada visible: los pases siguen
+   * llegando, la pantalla sigue verde, y lo que se corrompe es la asistencia
+   * —el niño que llegó figura saliendo— hasta que alguien lo note. Un fallo
+   * silencioso es exactamente el caso que merece una confirmación.
+   *
+   * Pero solo al CAMBIAR. Rellenar las seis puertas de un plantel recién
+   * instalado es configuración, y ahí seis diálogos seguidos son fricción sin
+   * nada que proteger: donde no había dato no hay dato que corromper. Por eso
+   * la condición es `yaTenia`, no «esta pantalla escribe».
+   */
+  async function fijar(puertaId: string, sentido: SentidoPaso, anterior: SentidoPaso | null) {
     if (sentido !== 'ENTRADA' && sentido !== 'SALIDA') return;
+    if (sentido === anterior) return;
+
+    if (anterior === 'ENTRADA' || anterior === 'SALIDA') {
+      const nombreDe = (s: SentidoPaso) => (s === 'ENTRADA' ? 'entrada' : 'salida');
+      const r = await confirmar({
+        titulo: `¿Cambiar esta puerta de ${nombreDe(anterior)} a ${nombreDe(sentido)}?`,
+        descripcion: `A partir de ahora la asistencia contará cada paso por esta puerta como una ${nombreDe(sentido)}. Los marcajes que ya están registrados no se tocan.`,
+        advertencia:
+          'Si el sentido queda al revés, la pantalla no da ningún error: los alumnos siguen pasando y la asistencia se llena de datos equivocados sin que nada avise. Cámbialo solo si estás seguro de por dónde entra la gente en esta puerta.',
+        destructivo: true,
+        textoConfirmar: `Sí, es una puerta de ${nombreDe(sentido)}`,
+      });
+      if (!r.confirmado) return;
+    }
+
     setGuardando(puertaId);
     try {
       const actualizada = await enrolamientoFacial.fijarSentido(puertaId, sentido);
@@ -213,7 +244,13 @@ export function InventarioDePuertas({
                         InputLabelProps={{ shrink: true }}
                         value={desconocido ? '' : p.sentido}
                         disabled={!puedeConfigurar || guardando === p.id}
-                        onChange={(e) => void fijar(p.id, e.target.value as SentidoPaso)}
+                        onChange={(e) =>
+                          void fijar(
+                            p.id,
+                            e.target.value as SentidoPaso,
+                            desconocido ? null : p.sentido,
+                          )
+                        }
                       >
                         <MenuItem value="" disabled>
                           Sin definir

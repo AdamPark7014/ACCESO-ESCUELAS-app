@@ -20,8 +20,10 @@ import type {
   Entrega,
   EventoCalendario,
   Familia,
+  FechaCalendario,
   FechaIso,
   GrupoEscolar,
+  JornadaEscolar,
   MaterialCurso,
   PagoIntento,
   Persona,
@@ -156,6 +158,38 @@ export interface MarcajeAsistencia extends AsistenciaMarcaje {
     persona: Persona;
     grupo: GrupoEscolar | null;
   };
+}
+
+/**
+ * GET /tenants/:id/jornada — `escuela/jornada.service.ts`.
+ *
+ * La hora límite de entrada, por nivel, decidida en el servidor. Existe para
+ * que la pantalla de asistencia deje de calcular el retardo en el navegador
+ * contra una hora que el usuario podía mover. Siempre trae los cuatro
+ * niveles: los que la escuela no ha configurado salen con las horas de
+ * fábrica y `configurada: false`.
+ */
+export interface JornadaDelPlantel {
+  /** Zona IANA en la que se leen las horas, «America/Mexico_City». */
+  zona: string;
+  niveles: JornadaEscolar[];
+}
+
+/**
+ * GET /tenants/:id/jornada/resumen?fecha=YYYY-MM-DD.
+ *
+ * Cuentas del día según el veredicto guardado. `sinClasificar` son los
+ * marcajes que nunca pasaron por el motor: sin ese número, un día viejo se
+ * ve como un día sin un solo retardo.
+ */
+export interface ResumenDeJornada {
+  fecha: FechaCalendario;
+  zona: string;
+  entradas: number;
+  retardos: number;
+  salidas: number;
+  ninguna: number;
+  sinClasificar: number;
 }
 
 // ─── Alumnos y familias ─────────────────────────────────────────────────────

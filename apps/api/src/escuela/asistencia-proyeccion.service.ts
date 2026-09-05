@@ -6,11 +6,25 @@ import {
   type EventoParaProyectar,
 } from '../hikvision/asistencia-sink';
 import { PrismaService } from '../prisma/prisma.service';
+import { zonaEscolar } from './dominio/zona-escolar';
+import { clasificarPasoObservado } from './jornada.dominio';
+import { JornadaService } from './jornada.service';
 import { NotificacionesService } from './notificaciones.service';
 
 /**
  * Proyecta un EventoAcceso recién creado a AsistenciaMarcaje + aviso a tutores.
  * Idempotente por eventoAccesoId (único). Fail-open en notificaciones.
+ *
+ * Aquí es donde el motor de acceso entra en producción. Esta clase ya NO
+ * decide por su cuenta cómo cuenta un paso: arma el contexto con lo que la
+ * base sabe del alumno y de la jornada de su nivel, y el veredicto lo emite
+ * `evaluarAccesoEscolar` a través de `clasificarPasoObservado`. La misma
+ * función clasifica el pasado en `JornadaService.reclasificar`, así que las
+ * dos rutas no pueden divergir.
+ *
+ * Lo que NO cambia: el marcaje se crea siempre que el evento sea de un
+ * alumno. Un veredicto NINGUNA no borra la fila — el paso ocurrió y la
+ * bitácora no debe mentir; solo dice que no cuenta como asistencia.
  */
 @Injectable()
 export class AsistenciaProyeccionService implements AsistenciaSink {
@@ -19,6 +33,7 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificaciones: NotificacionesService,
+    private readonly jornada: JornadaService,
   ) {}
 
   async proyectarEventoCreado(evento: EventoParaProyectar): Promise<boolean> {
@@ -38,6 +53,25 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
     if (ya) return false;
 
     const sentido = await this.resolverSentido(evento.puertaId);
+    const jornada = await this.jornada.paraNivel(persona.tenantId, persona.alumno.nivel);
+
+    const clasificacion = clasificarPasoObservado({
+      alumnoActivo: persona.alumno.activo,
+      nivel: persona.alumno.nivel,
+      credencialAlterna: persona.alumno.credencialAlterna,
+      sentido,
+      exitoso: evento.exitoso,
+      ocurrioEn: evento.ocurrioEn,
+      zona: zonaEscolar(),
+      jornada,
+      antiPassbackMin: jornada.antiPassbackMin,
+      minutosDesdeUltimoPasoMismoSentido: await this.minutosDesdeUltimoPaso(
+        persona.alumno.id,
+        sentido,
+        evento.ocurrioEn,
+        jornada.antiPassbackMin,
+      ),
+    });
 
     const marcaje = await this.prisma.asistenciaMarcaje.create({
       data: {
@@ -47,6 +81,7 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
         ocurrioEn: evento.ocurrioEn,
         exitoso: evento.exitoso,
         sentido,
+        clasificacion,
       },
     });
 
@@ -62,6 +97,31 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
       this.logger.warn(`Aviso de acceso omitido (marcaje ya quedó): ${String(err)}`);
     }
     return true;
+  }
+
+  /**
+   * Minutos desde el paso anterior del mismo alumno en el mismo sentido.
+   *
+   * Solo se consulta si la escuela encendió el anti-passback lógico: con la
+   * ventana en 0 —el valor de fábrica— esta consulta no se hace, y proyectar
+   * una tanda de 500 eventos sigue costando lo mismo que antes. El del
+   * torniquete no depende de esto: es el que manda, y este es el respaldo
+   * para no contar dos veces el mismo paso.
+   */
+  private async minutosDesdeUltimoPaso(
+    alumnoId: string,
+    sentido: SentidoPaso,
+    ocurrioEn: Date,
+    antiPassbackMin: number,
+  ): Promise<number | null> {
+    if (antiPassbackMin <= 0) return null;
+    const previo = await this.prisma.asistenciaMarcaje.findFirst({
+      where: { alumnoId, sentido, ocurrioEn: { lt: ocurrioEn } },
+      orderBy: { ocurrioEn: 'desc' },
+      select: { ocurrioEn: true },
+    });
+    if (!previo) return null;
+    return Math.floor((ocurrioEn.getTime() - previo.ocurrioEn.getTime()) / 60_000);
   }
 
   private async resolverSentido(puertaId: string | null): Promise<SentidoPaso> {

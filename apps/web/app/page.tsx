@@ -16,6 +16,8 @@ import {
 import Link from 'next/link';
 
 import RefreshIcon from '@mui/icons-material/Refresh';
+import { fechaCorta, fechaEscolarDeHoy, hora } from '../lib/reloj';
+import { numero } from '../lib/formato';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
 import SensorsOffIcon from '@mui/icons-material/SensorsOffOutlined';
 import FaceRetouchingIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
@@ -162,7 +164,23 @@ interface Alerta {
   destino?: { href: string; etiqueta: string };
 }
 
-const numero = new Intl.NumberFormat('es-MX');
+/* ══════════════════════════════════════════════════════════════════════════
+   EL PANEL LEÍA LA HORA DEL PORTÁTIL, NO LA DEL COLEGIO
+
+   Aquí vivían tres formateadores propios y ninguno fijaba zona. Es la misma
+   pantalla del fallo que ya costó caro una vez —«hoy» calculado en UTC dejaba
+   el panel en cero marcajes a las siete de la tarde con la escuela abierta—,
+   y el fallo había vuelto por la puerta de al lado:
+
+     · `esHoy()` comparaba día, mes y año «en el reloj de quien mira la
+       pantalla». Un director revisando desde Madrid veía como visitas de hoy
+       las de mañana, y perdía las de la tarde de su propio plantel.
+     · `hora()` y `fechaCorta()` escribían en la zona del navegador.
+
+   Ahora todo pasa por `lib/reloj`, que ancla en `America/Mexico_City`. El
+   plantel tiene una hora y es la suya, la mire quien la mire y desde donde la
+   mire.
+   ══════════════════════════════════════════════════════════════════════════ */
 
 /** «1 grupos en los que das clase» delata que nadie leyó la pantalla. */
 const plural = (n: number | null, uno: string, varios: string) => (n === 1 ? uno : varios);
@@ -173,28 +191,14 @@ function frase(trozos: string[]): string {
   return t.charAt(0).toLocaleUpperCase('es-MX') + t.slice(1) + '.';
 }
 
-/** «2026-09-07» → «7 de septiembre». Los plazos se leen, no se descifran. */
-function fechaCorta(iso: string): string {
-  const [a, m, d] = iso.split('-').map(Number);
-  if (!a || !m || !d) return iso;
-  return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(
-    new Date(a, m - 1, d),
-  );
-}
-
-function hora(d: Date): string {
-  return new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' }).format(d);
-}
-
-/** Mismo día natural, en el reloj de quien mira la pantalla. */
+/**
+ * Mismo día del calendario ESCOLAR, no el de quien mira la pantalla.
+ *
+ * `fechaEscolarDeHoy` acepta cualquier instante y devuelve el día que era ese
+ * instante en el plantel; comparar dos de esos es comparar días del colegio.
+ */
 function esHoy(iso: string): boolean {
-  const f = new Date(iso);
-  const hoy = new Date();
-  return (
-    f.getFullYear() === hoy.getFullYear() &&
-    f.getMonth() === hoy.getMonth() &&
-    f.getDate() === hoy.getDate()
-  );
+  return fechaEscolarDeHoy(new Date(iso)) === fechaEscolarDeHoy();
 }
 
 export default function Panel() {
@@ -422,14 +426,14 @@ export default function Panel() {
         clave: 'reenrolamiento',
         severidad: 'warning',
         icono: <FaceRetouchingIcon />,
-        titulo: `${numero.format(reenrol.total)} alumnos con el rostro por volver a enrolar`,
+        titulo: `${numero(reenrol.total)} alumnos con el rostro por volver a enrolar`,
         cuerpo: (
           <Typography variant="body2">
             Su enrolamiento es de un ciclo anterior y caducó al empezar
             {reenrol.ciclo ? ` ${reenrol.ciclo.nombre}` : ' el ciclo nuevo'}. Mientras tanto
             entran con credencial alterna
             {conAlterna > 0
-              ? ` — ${numero.format(conAlterna)} ya la tienen asignada.`
+              ? ` — ${numero(conAlterna)} ya la tienen asignada.`
               : ', que hay que darles de alta.'}
           </Typography>
         ),
@@ -564,7 +568,7 @@ export default function Panel() {
       return [
         {
           etiqueta: 'Mis hijos',
-          valor: alumnos !== null ? numero.format(alumnos) : '—',
+          valor: alumnos !== null ? numero(alumnos) : '—',
           ayuda: plural(
             resumen?.alumnos ?? null,
             'inscrito en el colegio',
@@ -574,7 +578,7 @@ export default function Panel() {
         },
         {
           etiqueta: 'Sus pasos de hoy',
-          valor: marcajes !== null ? numero.format(marcajes) : '—',
+          valor: marcajes !== null ? numero(marcajes) : '—',
           ayuda: 'entradas y salidas registradas hoy',
           tono: 'permitido',
           icono: <DoorIcon />,
@@ -584,7 +588,7 @@ export default function Panel() {
         {
           etiqueta: 'Por pagar',
           valor:
-            resumen?.cargosPendientes !== undefined ? numero.format(resumen.cargosPendientes) : '—',
+            resumen?.cargosPendientes !== undefined ? numero(resumen.cargosPendientes) : '—',
           ayuda: plural(
             resumen?.cargosPendientes ?? null,
             'cargo pendiente de tu familia',
@@ -599,10 +603,10 @@ export default function Panel() {
     const comunes: PropsKpi[] = [
       {
         etiqueta: 'Pasos de hoy',
-        valor: marcajes !== null ? numero.format(marcajes) : '—',
+        valor: marcajes !== null ? numero(marcajes) : '—',
         ayuda:
           alumnos !== null
-            ? `entradas y salidas de ${numero.format(alumnos)} alumnos`
+            ? `entradas y salidas de ${numero(alumnos)} alumnos`
             : 'entradas y salidas registradas hoy',
         tono: 'permitido',
         icono: <DoorIcon />,
@@ -618,20 +622,20 @@ export default function Panel() {
         ...comunes,
         {
           etiqueta: 'Mis grupos',
-          valor: misGrupos !== null ? numero.format(misGrupos) : '—',
+          valor: misGrupos !== null ? numero(misGrupos) : '—',
           ayuda: plural(misGrupos, 'grupo en el que das clase', 'grupos en los que das clase'),
           icono: <GroupsIcon />,
         },
         {
           etiqueta: 'Mis cursos',
-          valor: misCursos !== null ? numero.format(misCursos.length) : '—',
+          valor: misCursos !== null ? numero(misCursos.length) : '—',
           ayuda:
-            totalCursos !== null ? `de ${numero.format(totalCursos)} en el plantel` : 'a tu cargo',
+            totalCursos !== null ? `de ${numero(totalCursos)} en el plantel` : 'a tu cargo',
           icono: <SchoolIcon />,
         },
         {
           etiqueta: 'Tareas abiertas',
-          valor: tareasPorVencer !== null ? numero.format(tareasPorVencer) : '—',
+          valor: tareasPorVencer !== null ? numero(tareasPorVencer) : '—',
           ayuda: 'aún sin vencer, en tus cursos',
           tono: tareasPorVencer ? 'aviso' : 'neutro',
           icono: <AssignmentIcon />,
@@ -644,7 +648,7 @@ export default function Panel() {
       return [
         {
           etiqueta: 'Visitas de hoy',
-          valor: visitasHoy !== null ? numero.format(visitasHoy.length) : '—',
+          valor: visitasHoy !== null ? numero(visitasHoy.length) : '—',
           ayuda: plural(
             visitasHoy?.length ?? null,
             'pase programado para hoy',
@@ -654,7 +658,7 @@ export default function Panel() {
         },
         {
           etiqueta: 'Dentro ahora',
-          valor: visitasAhora !== null ? numero.format(visitasAhora) : '—',
+          valor: visitasAhora !== null ? numero(visitasAhora) : '—',
           ayuda: 'con el pase vigente en este momento',
           tono: visitasAhora ? 'permitido' : 'neutro',
           icono: <BadgeIcon />,
@@ -662,7 +666,7 @@ export default function Panel() {
         ...comunes,
         {
           etiqueta: 'Alumnos',
-          valor: alumnos !== null ? numero.format(alumnos) : '—',
+          valor: alumnos !== null ? numero(alumnos) : '—',
           ayuda: 'inscritos en el plantel',
           icono: <PeopleIcon />,
         },
@@ -674,10 +678,10 @@ export default function Panel() {
       ...comunes,
       {
         etiqueta: 'Alumnos',
-        valor: alumnos !== null ? numero.format(alumnos) : '—',
+        valor: alumnos !== null ? numero(alumnos) : '—',
         ayuda:
           resumen !== null
-            ? `y ${numero.format(resumen.tutores)} tutores dados de alta`
+            ? `y ${numero(resumen.tutores)} tutores dados de alta`
             : 'inscritos en el plantel',
         icono: <PeopleIcon />,
       },
@@ -687,9 +691,9 @@ export default function Panel() {
       tablero.push({
         etiqueta: 'Cargos pendientes',
         valor:
-          resumen?.cargosPendientes !== undefined ? numero.format(resumen.cargosPendientes) : '—',
+          resumen?.cargosPendientes !== undefined ? numero(resumen.cargosPendientes) : '—',
         ayuda:
-          alumnos !== null ? `sobre ${numero.format(alumnos)} alumnos` : 'sin pagar todavía',
+          alumnos !== null ? `sobre ${numero(alumnos)} alumnos` : 'sin pagar todavía',
         tono: resumen && resumen.cargosPendientes > 0 ? 'aviso' : 'exito',
         icono: <PaymentsIcon />,
       });
@@ -699,10 +703,10 @@ export default function Panel() {
       const sinRostro = salud?.alumnosSinConsentimientoFacial ?? null;
       tablero.push({
         etiqueta: 'Sin rostro autorizado',
-        valor: sinRostro !== null ? numero.format(sinRostro) : '—',
+        valor: sinRostro !== null ? numero(sinRostro) : '—',
         ayuda:
           alumnos !== null
-            ? `de ${numero.format(alumnos)} alumnos; pasan con credencial`
+            ? `de ${numero(alumnos)} alumnos; pasan con credencial`
             : 'sin consentimiento del tutor',
         tono: sinRostro ? 'aviso' : 'exito',
         icono: <FaceRetouchingIcon />,
@@ -823,7 +827,7 @@ export default function Panel() {
         <Stack direction="row" spacing={1} alignItems="center">
           {actualizadoEn && (
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Datos de las {hora(actualizadoEn)}
+              Datos de las {hora(actualizadoEn.toISOString())}
             </Typography>
           )}
           <Button

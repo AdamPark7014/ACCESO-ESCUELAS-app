@@ -14,3 +14,10 @@ logs/
 *.log
 uploads/
 pgdata/
+
+# Compilación aislada del coordinador: una API estable para verificar mientras
+# varios agentes editan el mismo árbol. Artefacto local, nunca se commitea.
+dist-coord/
+dist-b4/
+dist-b1/
+dist-b2/

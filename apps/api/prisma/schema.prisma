@@ -88,6 +88,7 @@ model Tenant {
   calificaciones   Calificacion[]
   rubricas         Rubrica[]
   solicitudesArco  SolicitudArco[]
+  jornadas         JornadaEscolar[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -331,6 +332,18 @@ enum SentidoPaso {
   DESCONOCIDO
 }
 
+/// Cómo cuenta un paso para la asistencia. Es el veredicto de
+/// `escuela/dominio/acceso.ts`, congelado en el momento del paso.
+/// NINGUNA no es «no clasificado»: es «clasificado, y no cuenta» (intento
+/// fallido, alumno dado de baja, segundo paso dentro del anti-passback).
+/// La ausencia de clasificación se representa con NULL en la columna.
+enum ClasificacionPaso {
+  ENTRADA
+  RETARDO
+  SALIDA
+  NINGUNA
+}
+
 model CicloEscolar {
   id        String   @id @default(cuid())
   tenantId  String
@@ -554,6 +567,50 @@ model CargoPlataforma {
   @@unique([alumnoId, cicloId])
 }
 
+/// La jornada del plantel, por nivel. Es la política de puntualidad del
+/// colegio: hasta qué hora una entrada es puntual y a partir de cuándo es
+/// retardo. Antes vivía en el navegador, en un campo que el usuario movía.
+///
+/// Las horas son «HH:MM» en hora LOCAL del plantel (`ZONA_ESCOLAR`), no
+/// instantes UTC: una jornada no ocurre, rige. Guardarlas como DateTime
+/// obligaría a inventarles una fecha y a arrastrar el desfase de zona a cada
+/// comparación, que es justo el fallo que ya costó caro aquí.
+///
+/// **Por qué NO cuelga del ciclo escolar.** Se consideró `cicloId` y se
+/// descartó por tres razones:
+///   1. El veredicto de cada paso se congela en `AsistenciaMarcaje.clasificacion`
+///      en el momento en que ocurre. La jornada nunca se lee hacia atrás para
+///      saber si aquel niño llegó tarde, así que no necesita historia.
+///   2. El ciclo tampoco es el eje real de variación: un colegio mueve la
+///      hora de entrada por horario de invierno o por obra en la avenida, a
+///      media anualidad. Si algún día hace falta historia, la forma correcta
+///      es `vigenteDesde`, no `cicloId`; modelarla hoy sería adivinar.
+///   3. Una fila por nivel y por ciclo obliga a resolver «qué ciclo regía en
+///      este instante» en cada paso del torniquete, para un valor que cambia
+///      cada varios años.
+/// La consecuencia asumida: reclasificar el pasado aplica la jornada de HOY.
+/// Por eso reclasificar es una operación explícita y acotada por fechas
+/// (`JornadaService.reclasificar`), nunca un efecto de arrancar el servidor.
+model JornadaEscolar {
+  id           String       @id @default(cuid())
+  tenantId     String
+  nivel        NivelEscolar
+  /// Primera hora en que el torniquete espera alumnos, «HH:MM» local.
+  /// Informativa: el motor no niega por llegar temprano.
+  entradaDesde String
+  /// Después de esta hora la entrada cuenta como RETARDO. Nunca se niega.
+  entradaHasta String
+  /// Anti-passback lógico, en minutos. 0 lo apaga, y 0 es el valor de fábrica:
+  /// el torniquete ya trae el suyo y este es respaldo para no contar dos veces
+  /// el mismo paso, no su sustituto (ADR-0010: aquí nadie retiene a nadie).
+  antiPassbackMin Int       @default(0)
+  actualizadoEn   DateTime  @updatedAt
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, nivel])
+}
+
 model AsistenciaMarcaje {
   id             String      @id @default(cuid())
   tenantId       String
@@ -562,6 +619,11 @@ model AsistenciaMarcaje {
   ocurrioEn      DateTime
   sentido        SentidoPaso @default(DESCONOCIDO)
   exitoso        Boolean     @default(true)
+  /// Veredicto de `evaluarAccesoEscolar` congelado al momento del paso.
+  /// NULL = nunca se clasificó (los marcajes anteriores a esta columna).
+  /// Se distingue a propósito de ENTRADA: «no sabemos» y «llegó puntual» no
+  /// son lo mismo, y un informe de puntualidad que los confunda miente.
+  clasificacion  ClasificacionPaso?
 
   tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   alumno         Alumno        @relation(fields: [alumnoId], references: [id], onDelete: Cascade)

@@ -14,6 +14,9 @@ function prismaMock() {
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
+      count: jest.fn(),
+      groupBy: jest.fn(),
+      aggregate: jest.fn(),
     },
     pagoIntento: {
       findUnique: jest.fn(),
@@ -28,6 +31,25 @@ function configMock(env: Record<string, string> = {}) {
   return {
     get: jest.fn((k: string, def?: string) => env[k] ?? def ?? ''),
   };
+}
+
+function bitacoraMock() {
+  return { registrar: jest.fn(async () => undefined) };
+}
+
+/**
+ * La simulación está apagada por omisión, así que la mayoría de las pruebas de
+ * DEMO tienen que encenderla a propósito — que es exactamente lo que se quería
+ * conseguir: si una prueba no la enciende, no hay simulación.
+ */
+const CON_SIMULACION = { PAGOS_SIMULACION: '1' };
+const MOTIVO_OK = 'piloto del colegio, sin pasarela todavía';
+
+function servicio(env: Record<string, string> = {}) {
+  const prisma = prismaMock();
+  const bitacora = bitacoraMock();
+  const svc = new PagosService(prisma as never, configMock(env) as never, bitacora as never);
+  return { svc, prisma, bitacora };
 }
 
 function actor(
@@ -55,8 +77,7 @@ const cargoBase = {
 
 describe('PagosService', () => {
   it('DEMO checkout es idempotente por idempotencyKey demo:cargoId', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio(CON_SIMULACION);
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     const intento = {
       id: 'pi-1',
@@ -69,8 +90,8 @@ describe('PagosService', () => {
     prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
     const quien = actor({ id: 'u1', rol: 'ADMIN' });
-    const a = await svc.checkout('t1', 'cargo-1', 'DEMO', quien);
-    const b = await svc.checkout('t1', 'cargo-1', 'DEMO', quien);
+    const a = await svc.checkout('t1', 'cargo-1', 'DEMO', quien, MOTIVO_OK);
+    const b = await svc.checkout('t1', 'cargo-1', 'DEMO', quien, MOTIVO_OK);
 
     expect(a.intento.idempotencyKey).toBe('demo:cargo-1');
     expect(b.intento.idempotencyKey).toBe('demo:cargo-1');
@@ -79,8 +100,7 @@ describe('PagosService', () => {
   });
 
   it('DEMO crea intento y marca PAGADO cuando no existe key', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma, bitacora } = servicio(CON_SIMULACION);
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     prisma.pagoIntento.findUnique.mockResolvedValue(null);
     prisma.pagoIntento.create.mockResolvedValue({
@@ -91,9 +111,16 @@ describe('PagosService', () => {
     });
     prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
-    const out = await svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }));
+    const out = await svc.checkout(
+      't1',
+      'cargo-1',
+      'DEMO',
+      actor({ id: 'u1', rol: 'ADMIN' }),
+      MOTIVO_OK,
+    );
 
     expect(out.modo).toBe('DEMO');
+    expect((out as { simulado?: boolean }).simulado).toBe(true);
     expect(prisma.pagoIntento.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -103,33 +130,51 @@ describe('PagosService', () => {
         }),
       }),
     );
+    // El rastro que condonar tiene en columnas, esto lo tiene en bitácora.
+    expect(bitacora.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accion: 'cobranza.pago-simulado',
+        detalle: expect.objectContaining({ cargoId: 'cargo-1', motivo: MOTIVO_OK }),
+      }),
+    );
   });
 
-  it('STRIPE sin key cae a DEMO y nunca llama fetch a Stripe', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock({ STRIPE_SECRET_KEY: '' }) as never);
+  /**
+   * ESTA PRUEBA CAMBIÓ DE DESENLACE, A PROPÓSITO.
+   *
+   * Se llamaba «STRIPE sin key cae a DEMO y nunca llama fetch a Stripe» y
+   * documentaba el atajo de piloto. Tenía dos mitades y solo una era buena:
+   *
+   *  · «nunca llama fetch a Stripe» es defensa en profundidad y se conserva
+   *    intacta — es la aserción que impide mandar una petición sin credencial.
+   *  · «cae a DEMO» era el agujero: convertía la falta de configuración en la
+   *    orden de saldar un cargo de $300. Con el tutor ya estaba cortado; con
+   *    el personal seguía vivo y se reprodujo en vivo (HTTP 201, cargo a
+   *    PAGADO). Ahora es 503 y el cargo no se toca.
+   *
+   * El piloto sin pasarela no desaparece: se pide por su nombre
+   * (`proveedor: 'DEMO'`) con `PAGOS_SIMULACION=1` y motivo. Ver
+   * `assertSimulacionPermitida`.
+   */
+  it('STRIPE sin key NO cae a DEMO: 503, sin tocar el cargo y sin llamar a Stripe', async () => {
+    const { svc, prisma } = servicio({ STRIPE_SECRET_KEY: '' });
     const fetchSpy = jest.spyOn(global, 'fetch' as never).mockImplementation(() => {
       throw new Error('no debe llamar Stripe');
     });
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
-    prisma.pagoIntento.findUnique.mockResolvedValue(null);
-    prisma.pagoIntento.create.mockResolvedValue({
-      id: 'pi',
-      idempotencyKey: 'demo:cargo-1',
-      estado: 'PAGADO',
-    });
-    prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
 
-    const out = await svc.checkout('t1', 'cargo-1', 'STRIPE', actor({ id: 'u1', rol: 'ADMIN' }));
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'STRIPE', actor({ id: 'u1', rol: 'ADMIN' })),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
-    expect(out.modo).toBe('DEMO');
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+    expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
 
   it('condonar exige motivo >= 8 caracteres', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio();
     await expect(
       svc.condonar('t1', 'cargo-1', 'corto', actor({ id: 'u1', rol: 'ADMIN' })),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -137,8 +182,7 @@ describe('PagosService', () => {
   });
 
   it('TUTOR no puede condonar', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio();
     await expect(
       svc.condonar(
         't1',
@@ -151,8 +195,7 @@ describe('PagosService', () => {
   });
 
   it('condonar con motivo válido marca CONDONADO', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio();
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     prisma.cargoPlataforma.update.mockResolvedValue({
       ...cargoBase,
@@ -180,8 +223,7 @@ describe('PagosService', () => {
   });
 
   it('TUTOR no paga cargo quienPaga=ESCUELA', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio(CON_SIMULACION);
     prisma.cargoPlataforma.findFirst.mockResolvedValue({
       ...cargoBase,
       quienPaga: 'ESCUELA',
@@ -197,8 +239,7 @@ describe('PagosService', () => {
   });
 
   it('TUTOR no paga cargo de alumno ajeno', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio(CON_SIMULACION);
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
     prisma.relacionTutorAlumno.findUnique.mockResolvedValue(null);
@@ -217,8 +258,9 @@ describe('PagosService', () => {
    * tutor marcaba su propio cargo de $300 como PAGADO sin que entrara un peso.
    */
   it('TUTOR no puede pedir DEMO sobre su propio cargo', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    // Con la simulación ENCENDIDA, que es el caso peligroso: aunque el
+    // servidor la permita, para una familia sigue siendo 403.
+    const { svc, prisma } = servicio(CON_SIMULACION);
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
     prisma.relacionTutorAlumno.findUnique.mockResolvedValue({
@@ -226,14 +268,19 @@ describe('PagosService', () => {
       alumnoId: cargoBase.alumnoId,
     });
     await expect(
-      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' })),
+      svc.checkout(
+        't1',
+        'cargo-1',
+        'DEMO',
+        actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }),
+        MOTIVO_OK,
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
   });
 
   it('TUTOR con STRIPE y sin key NO cae a DEMO: 503, y el cargo sigue pendiente', async () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc, prisma } = servicio();
     prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
     prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
     prisma.relacionTutorAlumno.findUnique.mockResolvedValue({
@@ -249,28 +296,254 @@ describe('PagosService', () => {
   });
 
   it('verificarFirmaStripe rechaza sin secreto o firma mala', () => {
-    const prisma = prismaMock();
-    const sin = new PagosService(prisma as never, configMock() as never);
+    const { svc: sin } = servicio();
     expect(() => sin.verificarFirmaStripe('{}', 't=1,v1=abc')).toThrow(
       /STRIPE_WEBHOOK_SECRET/,
     );
 
-    const con = new PagosService(
-      prisma as never,
-      configMock({ STRIPE_WEBHOOK_SECRET: 'whsec_test' }) as never,
-    );
+    const { svc: con } = servicio({ STRIPE_WEBHOOK_SECRET: 'whsec_test' });
     expect(() => con.verificarFirmaStripe('{"a":1}', undefined)).toThrow(/Falta Stripe-Signature/);
-    expect(() => con.verificarFirmaStripe('{"a":1}', 't=1,v1=deadbeef')).toThrow(
-      /Firma Stripe inválida/,
-    );
+    // `t=1` es 1970: antes esto pasaba la ventana porque no había ventana.
+    expect(() => con.verificarFirmaStripe('{"a":1}', 't=1,v1=deadbeef')).toThrow(/caducada/);
+    expect(() =>
+      con.verificarFirmaStripe('{"a":1}', `t=${Math.floor(Date.now() / 1000)},v1=deadbeef`),
+    ).toThrow(/Firma Stripe inválida/);
   });
 
   it('verificarFirmaMercadoPago exige x-signature; sin secret solo avisa', () => {
-    const prisma = prismaMock();
-    const svc = new PagosService(prisma as never, configMock() as never);
+    const { svc } = servicio();
     expect(() => svc.verificarFirmaMercadoPago({}, '1')).toThrow(/x-signature/);
     expect(() =>
       svc.verificarFirmaMercadoPago({ 'x-signature': 'ts=1,v1=abc' }, '1'),
     ).not.toThrow();
+  });
+
+  /* ── Que la simulación no se cuele por descuido ──────────────────────── */
+
+  it('sin PAGOS_SIMULACION, un ADMIN que pide DEMO recibe 403 y nada se escribe', async () => {
+    const { svc, prisma } = servicio();
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }), MOTIVO_OK),
+    ).rejects.toThrow(/PAGOS_SIMULACION/);
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+    expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
+  });
+
+  it('en producción la simulación no existe ni con PAGOS_SIMULACION=1', async () => {
+    const { svc, prisma } = servicio({ ...CON_SIMULACION, NODE_ENV: 'production' });
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }), MOTIVO_OK),
+    ).rejects.toThrow(/producción/);
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+  });
+
+  it('dar por pagado sin cobrar exige motivo, igual que condonar', async () => {
+    const { svc, prisma } = servicio(CON_SIMULACION);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }), 'corto'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+  });
+
+  it('un OPERADOR puede cobrar pero no dar por pagado sin cobrar', async () => {
+    const { svc, prisma } = servicio(CON_SIMULACION);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u-op', rol: 'OPERADOR' }), MOTIVO_OK),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+  });
+
+  /* ── Webhooks: por aquí entra el dinero de verdad ────────────────────── */
+
+  const intentoPendiente = {
+    id: 'pi-1',
+    tenantId: 't1',
+    cargoId: 'cargo-1',
+    estado: 'PENDIENTE',
+    proveedor: 'STRIPE',
+    cargo: { ...cargoBase, estado: 'PENDIENTE', condonadoEn: null, motivoCondonacion: null },
+  };
+
+  it('el mismo aviso dos veces solo aplica una: la segunda no escribe nada', async () => {
+    const { svc, prisma } = servicio();
+    prisma.pagoIntento.findUnique
+      .mockResolvedValueOnce(intentoPendiente)
+      .mockResolvedValueOnce({ ...intentoPendiente, estado: 'PAGADO' });
+
+    const uno = await svc.aplicarPagoConfirmado('pi-1', { canal: 'pagoswebhook.stripe' });
+    const dos = await svc.aplicarPagoConfirmado('pi-1', { canal: 'pagoswebhook.stripe' });
+
+    expect(uno.resultado).toBe('aplicado');
+    expect(dos.resultado).toBe('aviso-repetido');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('un pago sobre un cargo ya PAGADO por otro intento no lo pisa: queda marcado como duplicado', async () => {
+    const { svc, prisma, bitacora } = servicio();
+    const pagadoEn = new Date('2026-09-01T10:00:00Z');
+    prisma.pagoIntento.findUnique.mockResolvedValue({
+      ...intentoPendiente,
+      id: 'pi-2',
+      cargo: { ...intentoPendiente.cargo, estado: 'PAGADO', pagadoEn },
+    });
+
+    const out = await svc.aplicarPagoConfirmado('pi-2', { canal: 'pagoswebhook.stripe' });
+
+    expect(out.resultado).toBe('cobro-duplicado');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(bitacora.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ exito: false, codigo: 409 }),
+    );
+  });
+
+  it('un pago sobre un cargo CONDONADO no borra la condonación', async () => {
+    const { svc, prisma, bitacora } = servicio();
+    prisma.pagoIntento.findUnique.mockResolvedValue({
+      ...intentoPendiente,
+      cargo: {
+        ...intentoPendiente.cargo,
+        estado: 'CONDONADO',
+        motivoCondonacion: 'beca completa por mérito',
+        condonadoEn: new Date('2026-08-01T00:00:00Z'),
+      },
+    });
+
+    const out = await svc.aplicarPagoConfirmado('pi-1', { canal: 'pagoswebhook.mercadopago' });
+
+    expect(out.resultado).toBe('cargo-condonado');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(bitacora.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ accion: 'pagoswebhook.mercadopago', exito: false }),
+    );
+  });
+
+  it('si el importe confirmado no cuadra con el cargo, no se salda nada', async () => {
+    const { svc, prisma } = servicio();
+    prisma.pagoIntento.findUnique.mockResolvedValue(intentoPendiente);
+
+    const out = await svc.aplicarPagoConfirmado('pi-1', {
+      canal: 'pagoswebhook.stripe',
+      montoCentavos: 100,
+      moneda: 'mxn',
+    });
+
+    expect(out.resultado).toBe('monto-no-cuadra');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.pagoIntento.update).not.toHaveBeenCalled();
+  });
+
+  it('un cargo VENCIDO sí se salda: vencer no borra la deuda', async () => {
+    const { svc, prisma } = servicio();
+    prisma.pagoIntento.findUnique.mockResolvedValue({
+      ...intentoPendiente,
+      cargo: { ...intentoPendiente.cargo, estado: 'VENCIDO' },
+    });
+
+    const out = await svc.aplicarPagoConfirmado('pi-1', {
+      canal: 'pagoswebhook.stripe',
+      montoCentavos: 30_000,
+      moneda: 'MXN',
+    });
+
+    expect(out.resultado).toBe('aplicado');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * OXXO: la sesión se «completa» cuando se imprime el vale, no cuando se
+   * paga. En México eso no es un caso raro.
+   */
+  it('checkout.session.completed con payment_status unpaid NO salda el cargo', async () => {
+    const { svc, prisma } = servicio();
+
+    const out = await svc.procesarWebhookStripe({
+      type: 'checkout.session.completed',
+      data: { object: { payment_status: 'unpaid', metadata: { intentoId: 'pi-1' } } },
+    });
+
+    expect(out).toMatchObject({ ignorado: true, motivo: 'pago-no-confirmado' });
+    expect(prisma.pagoIntento.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('async_payment_succeeded sí salda el cargo del vale', async () => {
+    const { svc, prisma } = servicio();
+    prisma.pagoIntento.findUnique.mockResolvedValue(intentoPendiente);
+
+    const out = await svc.procesarWebhookStripe({
+      type: 'checkout.session.async_payment_succeeded',
+      data: {
+        object: {
+          payment_status: 'paid',
+          amount_total: 30_000,
+          currency: 'mxn',
+          metadata: { intentoId: 'pi-1' },
+        },
+      },
+    });
+
+    expect(out).toMatchObject({ ok: true, resultado: 'aplicado' });
+  });
+
+  /* ── Paginación ──────────────────────────────────────────────────────── */
+
+  it('sin parámetros devuelve el arreglo completo, como hasta hoy', async () => {
+    const { svc, prisma } = servicio();
+    prisma.cargoPlataforma.findMany.mockResolvedValue([
+      { ...cargoBase, estado: 'PAGADO', intentos: [{ proveedor: 'DEMO', estado: 'PAGADO' }] },
+    ]);
+
+    const out = await svc.listarCargos('t1', actor({ id: 'u1', rol: 'ADMIN' }));
+
+    expect(Array.isArray(out)).toBe(true);
+    expect(prisma.cargoPlataforma.count).not.toHaveBeenCalled();
+    // Lo simulado se marca, aunque en la fila del cargo no se distinga.
+    expect((out as Array<{ simulado: boolean }>)[0]!.simulado).toBe(true);
+  });
+
+  it('con porPagina devuelve el sobre de PaginacionDto con total y agregados en centavos', async () => {
+    const { svc, prisma } = servicio();
+    prisma.cargoPlataforma.findMany.mockResolvedValue([{ ...cargoBase, intentos: [] }]);
+    prisma.cargoPlataforma.count.mockResolvedValue(201);
+    prisma.cargoPlataforma.groupBy.mockResolvedValue([
+      { estado: 'PAGADO', _count: { _all: 76 }, _sum: { montoCentavos: 2_280_000 } },
+      { estado: 'PENDIENTE', _count: { _all: 77 }, _sum: { montoCentavos: 2_310_000 } },
+      { estado: 'VENCIDO', _count: { _all: 24 }, _sum: { montoCentavos: 720_000 } },
+      { estado: 'CONDONADO', _count: { _all: 24 }, _sum: { montoCentavos: 720_000 } },
+    ]);
+    prisma.cargoPlataforma.aggregate.mockResolvedValue({
+      _count: { _all: 1 },
+      _sum: { montoCentavos: 30_000 },
+    });
+
+    const out = (await svc.listarCargos('t1', actor({ id: 'u1', rol: 'ADMIN' }), {
+      porPagina: 50,
+    })) as unknown as {
+      total: number;
+      pagina: number;
+      porPagina: number;
+      lista: unknown[];
+      paginas: number;
+      totales: Record<string, number>;
+    };
+
+    // Mismos nombres que `dto/paginacion.dto.ts`: un solo dialecto en la API.
+    expect(out.total).toBe(201);
+    expect(out.pagina).toBe(1);
+    expect(out.porPagina).toBe(50);
+    expect(out.lista).toHaveLength(1);
+    expect(out.paginas).toBe(5);
+    expect(out.totales.emitidoCentavos).toBe(6_030_000);
+    expect(out.totales.cobradoCentavos).toBe(2_280_000);
+    expect(out.totales.porCobrarCentavos).toBe(3_030_000);
+    expect(out.totales.condonadoCentavos).toBe(720_000);
+    expect(out.totales.simuladoCentavos).toBe(30_000);
   });
 });

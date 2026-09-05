@@ -82,3 +82,27 @@ export function pesos(centavos: number): string {
 export function nivelLegible(nivel: string): string {
   return nivel.charAt(0) + nivel.slice(1).toLowerCase();
 }
+
+/* ── Cifras que no son dinero ─────────────────────────────────────────────── */
+
+/**
+ * «1,204». Conteos con separador de miles.
+ *
+ * Había una copia de esta línea en seis pantallas —acceso, asistencia, aula,
+ * boletas, cobranza y la de inicio—, y dos de ellas construían el
+ * `Intl.NumberFormat` **dentro del render**, o sea uno nuevo por repintado.
+ * Es la misma razón por la que `reloj.ts` memoriza sus formateadores.
+ */
+const NUMERO = new Intl.NumberFormat('es-MX');
+
+export const numero = (n: number): string => NUMERO.format(n);
+
+/**
+ * «73 %». Sin decimales y con espacio antes del signo, que es lo que manda la
+ * ortografía del español y lo que ya hacía cobranza.
+ *
+ * Recibe la fracción de 0 a 1, no el porcentaje ya multiplicado: así el
+ * llamador no puede equivocarse de escala. El medio punto porcentual no cambia
+ * ninguna decisión de cobranza ni de asistencia.
+ */
+export const porcentaje = (fraccion: number): string => `${Math.round(fraccion * 100)} %`;

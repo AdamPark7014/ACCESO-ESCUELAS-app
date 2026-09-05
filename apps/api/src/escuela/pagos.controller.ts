@@ -1,9 +1,31 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService, type ProveedorCheckout } from './pagos.service';
+
+/** Los cuatro de `EstadoCargo`. Se valida a mano: la ruta no usa DTO. */
+const ESTADOS_CARGO = ['PENDIENTE', 'PAGADO', 'VENCIDO', 'CONDONADO'];
+
+/**
+ * Un `?pagina=abc` silencioso acaba en la página 1 sin que nadie lo sepa.
+ *
+ * Los mismos límites que `dto/paginacion.dto.ts` (1..500), a propósito: esta
+ * ruta no usa DTO —el resto de sus parámetros no lo necesitan— pero el
+ * contrato que ve el cliente tiene que ser el mismo en toda la API.
+ */
+function numero(valor: string | undefined, campo: string, maximo?: number): number | undefined {
+  if (valor === undefined || valor === '') return undefined;
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new BadRequestException(`${campo} debe ser un entero mayor o igual a 1`);
+  }
+  if (maximo !== undefined && n > maximo) {
+    throw new BadRequestException(`${campo} no puede pasar de ${maximo}`);
+  }
+  return n;
+}
 
 // F3-PAGOS — checkout / condonar / listado (TUTOR puede pagar, no condonar)
 @ApiTags('pagos')
@@ -11,10 +33,34 @@ import { PagosService, type ProveedorCheckout } from './pagos.service';
 export class PagosController {
   constructor(private readonly pagos: PagosService) {}
 
+  /**
+   * Paginación OPCIONAL y compatible hacia atrás: sin `pagina` ni `porPagina`
+   * la respuesta es el arreglo completo de siempre. Con cualquiera de los dos
+   * es el sobre `{ total, pagina, porPagina, lista }` de `PaginacionDto`, más
+   * `paginas` y `totales`, porque quien pagina deja de poder sumar la
+   * colección en el navegador —que es lo que hace hoy la pantalla de
+   * cobranza— y necesita los agregados del servidor.
+   */
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'DOCENTE', 'TUTOR')
   @Get('cargos')
-  listar(@Param('tenantId') tenantId: string, @Usuario() actor: UsuarioActual) {
-    return this.pagos.listarCargos(tenantId, actor);
+  @ApiQuery({ name: 'pagina', required: false, type: Number })
+  @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })
+  @ApiQuery({ name: 'estado', required: false, enum: ESTADOS_CARGO })
+  listar(
+    @Param('tenantId') tenantId: string,
+    @Usuario() actor: UsuarioActual,
+    @Query('pagina') pagina?: string,
+    @Query('porPagina') porPagina?: string,
+    @Query('estado') estado?: string,
+  ) {
+    if (estado !== undefined && !ESTADOS_CARGO.includes(estado)) {
+      throw new BadRequestException(`estado debe ser uno de: ${ESTADOS_CARGO.join(', ')}`);
+    }
+    return this.pagos.listarCargos(tenantId, actor, {
+      pagina: numero(pagina, 'pagina'),
+      porPagina: numero(porPagina, 'porPagina', 500),
+      estado,
+    });
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
@@ -22,15 +68,15 @@ export class PagosController {
   checkout(
     @Param('tenantId') tenantId: string,
     @Param('cargoId') cargoId: string,
-    @Body() body: { proveedor?: ProveedorCheckout },
+    @Body() body: { proveedor?: ProveedorCheckout; motivo?: string },
     @Usuario() actor: UsuarioActual,
   ) {
     // Por omisión, la intención normal: cobrar. Era `?? 'DEMO'`, es decir que
     // un cuerpo vacío —o un cliente viejo— daba el cargo por pagado sin cobrar.
-    // Con STRIPE, si el colegio no tiene pasarela el servicio lo dice; para el
-    // personal sigue existiendo el atajo de piloto, pero hay que pedirlo.
+    // Si el colegio no tiene pasarela, el servicio responde 503: ya no cae a
+    // simulación. `motivo` solo lo mira DEMO, y ahí es obligatorio.
     const proveedor = body?.proveedor ?? 'STRIPE';
-    return this.pagos.checkout(tenantId, cargoId, proveedor, actor);
+    return this.pagos.checkout(tenantId, cargoId, proveedor, actor, body?.motivo ?? '');
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

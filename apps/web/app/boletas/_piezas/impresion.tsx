@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Box, GlobalStyles, Stack, Typography } from '@mui/material';
 import type { BoletaConSnapshot, MarcaColegio } from '@escuela/dominio';
+import { fechaMedia } from '../../../lib/reloj';
 import { comoCalificacion, entradasDe, esAprobatoria, periodoLegible, promedioDe } from './escala';
 
 /**
@@ -101,8 +102,13 @@ export interface PropsHoja {
   grupo?: string | null;
 }
 
-const fechaLarga = (iso: string) =>
-  new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+/*
+ * «4 de septiembre de 2026», desde `lib/reloj.ts`. Aquí se formateaba con la
+ * zona del navegador: una boleta impresa desde fuera de México podía llevar la
+ * fecha de publicación del día siguiente, y la boleta es un documento que se
+ * archiva y se firma.
+ */
+const fechaLarga = fechaMedia;
 
 export function HojaDeBoleta({ boleta, marca, grupo }: PropsHoja) {
   const entradas = entradasDe(boleta);

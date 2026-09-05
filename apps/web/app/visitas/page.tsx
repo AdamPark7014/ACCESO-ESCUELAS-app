@@ -35,6 +35,7 @@ import {
   type GridColDef,
 } from '../../components/ui';
 import { pasesDeVisita, type VisitaCreada } from '../../lib/api';
+import { fechaYHora } from '../../lib/reloj';
 import { useUsuario } from '../../components/sesion-guard';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -75,17 +76,21 @@ const ESTADO: Record<EstadoVisita, { texto: string; color: 'default' | 'success'
 /** Un pase que ya no sirve para nada: no tiene sentido ofrecer cancelarlo. */
 const CERRADAS: EstadoVisita[] = ['CANCELADA', 'CONSUMIDA', 'EXPIRADA'];
 
-const FECHA_LARGA = new Intl.DateTimeFormat('es-MX', {
-  day: '2-digit',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
+/**
+ * La vigencia de un pase, escrita como se dice en el mostrador.
+ *
+ * Sale de `lib/reloj.ts` por las dos razones del turno: aquí había un
+ * `Intl.DateTimeFormat` sin `timeZone` —o sea la del navegador, y un pase que
+ * vale «hasta las 14:00» leído desde otra zona dice otra hora— y estaba en
+ * 24 h. Ahora va en 12 h con a.m./p.m., que es lo que la recepcionista le dice
+ * al visitante: «puede pasar hasta las dos de la tarde».
+ *
+ * El `NaN` sigue vigilado: `desde`/`hasta` vienen de HCT y un pase con la
+ * fecha corrupta tiene que enseñarse como «—», no como «Invalid Date».
+ */
 function cuando(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : FECHA_LARGA.format(d);
+  return Number.isNaN(d.getTime()) ? '—' : fechaYHora(d);
 }
 
 interface Formulario {
@@ -277,13 +282,15 @@ export default function VisitasPage() {
     {
       field: 'desde',
       headerName: 'Puede pasar desde',
-      width: 160,
+      // 180 y no 160: con el meridiano y el año, «4 sep 2026, 3:40 p.m.» se
+      // cortaba con puntos suspensivos justo en la hora, que es el dato.
+      width: 180,
       valueFormatter: (v: string) => cuando(v),
     },
     {
       field: 'hasta',
       headerName: 'Hasta',
-      width: 160,
+      width: 180,
       valueFormatter: (v: string) => cuando(v),
     },
     {

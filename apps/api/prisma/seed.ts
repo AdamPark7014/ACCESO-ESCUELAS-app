@@ -15,9 +15,17 @@
  * ejemplo y lo grita — no queremos un `admin/admin` silencioso en producción.
  * No persiste photoData ni plantillas biométricas.
  */
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type NivelEscolar } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { JORNADA_POR_OMISION } from '../src/escuela/jornada.dominio';
 import { sembrarEscala } from './seed-escala';
+
+/**
+ * La jornada del colegio demo. Sale de `JORNADA_POR_OMISION` para que el dato
+ * sembrado y el valor de fábrica del servidor no se puedan desincronizar: si
+ * mañana se cambia el horario de fábrica, el seed lo sigue solo.
+ */
+const JORNADA_DEMO = JORNADA_POR_OMISION;
 
 const prisma = new PrismaClient();
 
@@ -74,6 +82,26 @@ async function main() {
     });
   }
   console.log(`Tenant listo: ${tenant.slug} (${tenant.id})`);
+
+  // La jornada por nivel: la política de puntualidad del plantel. Se siembra
+  // con `create` y sin `update` a propósito — si un colegio ya movió su hora
+  // de entrada, volver a correr el seed no se la puede pisar. El anti-passback
+  // lógico nace apagado: el torniquete ya trae el suyo.
+  for (const [nivel, horas] of Object.entries(JORNADA_DEMO)) {
+    await prisma.jornadaEscolar.upsert({
+      where: {
+        tenantId_nivel: { tenantId: tenant.id, nivel: nivel as NivelEscolar },
+      },
+      update: {},
+      create: { tenantId: tenant.id, nivel: nivel as NivelEscolar, ...horas },
+    });
+  }
+  console.log(
+    'Jornada sembrada: ' +
+      Object.entries(JORNADA_DEMO)
+        .map(([n, h]) => `${n} ${h.entradaDesde}-${h.entradaHasta}`)
+        .join(' · '),
+  );
 
   const password = process.env.SEED_ADMIN_PASSWORD ?? PASSWORD_EJEMPLO;
   if (password === PASSWORD_EJEMPLO) {

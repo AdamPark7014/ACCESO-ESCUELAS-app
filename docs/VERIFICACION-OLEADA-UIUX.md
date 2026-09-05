@@ -137,6 +137,11 @@ Un tutor ve un cargo, dos grupos y ocho cursos: el mundo de sus dos hijos.
 
 ## Lo que NO está verificado y no hay que dar por bueno
 
+> **Leído el 5 de septiembre: tres de estos ya no son ciertos.** El motor de
+> acceso sí tiene llamador, el retardo sí se guarda y las listas grandes sí
+> paginan. Se resolvieron en la segunda ronda, más abajo. La lista se deja tal
+> como estaba porque es el estado que se verificó ese día, no una lista viva.
+
 - **Nada de esto se ha probado contra hardware Hikvision real.** No hay AK/SK de
   producción. Todo el camino a HCT sigue siendo teórico.
 - **El motor de acceso no lo llama nadie en producción.**
@@ -152,3 +157,113 @@ Un tutor ve un cargo, dos grupos y ocho cursos: el mundo de sus dos hijos.
   respuesta. Con mil alumnos esto se cae.
 - **La prueba con niños reales sigue pendiente** (ADR-0006). Nadie ha medido la
   tasa de acierto en preescolar.
+
+---
+
+# Segunda ronda — backend (2026-09-05)
+
+Cuatro agentes en paralelo: jornada y motor de acceso, cuentas de familia y
+padrón, cobranza, y la hora del plantel en la web. Mismo criterio: lo de abajo
+lo reprodujo el coordinador, no es el reporte del agente.
+
+## 7. El motor de acceso ya clasifica, y la clasificación cuadra
+
+`evaluarAccesoEscolar` pasó de **cero llamadores en producción** a decidir cada
+marcaje. Antes, el retardo lo calculaba el navegador con una hora que el
+usuario podía mover.
+
+Comprobación cruzada del 2026-09-04 en la base del agente, comparando fila por
+fila lo que escribió el motor contra mi propia consulta SQL (hora local del
+plantel frente al `entradaHasta` del nivel):
+
+| | Mi cálculo | El motor |
+|---|---|---|
+| ENTRADA | 116 | 116 |
+| RETARDO | 72 | 72 |
+| SALIDA | 40 | 40 |
+
+**Cero desacuerdos.**
+
+### Una trampa de SQL que me tragué primero
+
+Mi consulta inicial daba 188 retardos en vez de 72, y el error era mío.
+`AsistenciaMarcaje.ocurrioEn` es `timestamp without time zone` con UTC dentro
+—así lo mapea Prisma—, así que `ocurrioEn AT TIME ZONE 'America/Mexico_City'`
+**no convierte nada**: interpreta el valor como si ya fuera hora de México. Las
+entradas salían a las 13:00 en vez de a las 07:00 y todo el mundo llegaba tarde.
+
+La forma correcta es doble: `(ocurrioEn AT TIME ZONE 'UTC') AT TIME ZONE
+'America/Mexico_City'`. Queda escrito aquí porque el siguiente que audite estas
+cifras va a escribir la consulta mal exactamente igual.
+
+## 8. Un tutor que ya existía puede entrar por fin al portal
+
+231 de 232 adultos no tenían forma de acceder: crear tutor y crear cuenta eran
+la misma operación, y no había camino para el que ya estaba dado de alta.
+
+Verificado con una cuenta real (**Adriana Sánchez Hernández**, tres hijos):
+
+| | Lo que ve |
+|---|---|
+| `resumen` | `alumnos: 3` (no 202) |
+| Sus hijos | Mateo 1ºSecA, Citlali 3ºSecB, Maximiliano 5ºPrimA |
+| `alumnos` · `familias` · `usuarios` | **403** en los tres |
+
+Y lo que no se escapa: la contraseña llega en el cuerpo, se guarda con bcrypt
+—hash de 60 caracteres, prefijo `$2a$`— y **ninguna respuesta la devuelve**. La
+selección de usuario es una lista blanca explícita sin `passwordHash`, y el
+saneador de bitácora tapa el campo por nombre.
+
+## 9. El cobro ya no se salda solo
+
+Lo que había, reproducido en vivo antes de tocarlo: **ADMIN pidiendo pagar con
+tarjeta en un colegio sin llaves de Stripe → HTTP 201 y el cargo de $300 a
+PAGADO**, indistinguible de un cobro real. Y eso es el estado de todo colegio
+recién instalado.
+
+Los cinco intentos, contra el código nuevo:
+
+| Quién y qué pide | Antes | Ahora |
+|---|---|---|
+| ADMIN, tarjeta sin llaves | 201 y PAGADO | **503** |
+| ADMIN, simulación sin motivo | 201 | **400** |
+| ADMIN, simulación con motivo corto | 201 | **400** |
+| TUTOR, simulación | 201 y PAGADO | **403** |
+| TUTOR, cuerpo vacío | 201 y PAGADO | **503** |
+
+El cargo siguió **PENDIENTE** después de los cinco.
+
+### El hallazgo más fino: OXXO
+
+`checkout.session.completed` se daba por cobrado. Con OXXO —que es como paga
+media plaza en México— esa sesión se completa **cuando se imprime el vale**,
+con `payment_status: unpaid`. Se estaban saldando cargos contra vales que nadie
+había pagado todavía.
+
+También quedaron cerrados: firma de Stripe sin ventana temporal (una firma
+capturada servía para siempre), cobro duplicado que pisaba el pago anterior y
+hacía desaparecer $300, pago aplicado sobre un cargo ya condonado, y avisos que
+no comprobaban el importe (uno de $1 saldaba un cargo de $300).
+
+## 10. El aviso de privacidad, legible por fin
+
+Ver la sección de la primera ronda: el documento existía, se le sellaba la
+huella a cada firma y **no había endpoint que lo devolviera**. Ahora:
+
+- Un TUTOR lo lee desde el portal, con versión, fecha y huella.
+- Publicar una versión nueva exige confirmación explícita, y sin ella el
+  servidor responde con las cifras: **201 menores, 630 firmas**.
+- Publicar **no** deja a nadie fuera del torniquete. Comprobado que el paso se
+  decide con otro dato.
+
+## Lo que sigue sin verificar
+
+- **Nada contra hardware Hikvision real, ni contra Stripe o Mercado Pago
+  reales.** No hay credenciales de ninguno de los tres. El camino de pasarela
+  —crear la sesión, devolver el enlace de cobro— no se ha ejecutado nunca.
+- **No hay reconciliación de pagos.** Si un aviso de cobro se pierde del todo,
+  el cargo se queda pendiente con el dinero ya cobrado y nadie lo nota.
+- **El aviso de privacidad sembrado tiene 173 caracteres.** Es un marcador de
+  posición, no un aviso.
+- El anti-passback lógico queda apagado de fábrica: cableado y probado, pero
+  encenderlo cambia las cuentas de presentes y esa decisión es del colegio.

@@ -58,6 +58,7 @@ import {
   misCursos,
   portalFamilia,
 } from '../../lib/api';
+import { numero } from '../../lib/formato';
 
 import {
   comoCalificacion,
@@ -122,8 +123,6 @@ interface FilaBoleta {
   publicada: boolean;
   boleta: BoletaConSnapshot;
 }
-
-const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
 
 export default function PantallaBoletas() {
   const yo = useUsuario();
