@@ -49,6 +49,9 @@ coherencia y deduplicación.
   con `renderCell` (MUI X v7 exige `display: 'flex'`, fallaba en cobranza,
   usuarios y acceso a la vez); el rol se pintaba en mayúsculas de enum en el
   chasis (`ETIQUETA_ROL` / `rolLegible` en `permisos.ts`, una sola fuente).
+  Las tres superficies que nombran un rol —barra lateral, Usuarios y
+  Bitácora— salen ya del mismo diccionario; antes eran tres nombres para la
+  misma persona.
 
 ### Verificado contra datos reales, no contra reportes de agente
 

@@ -437,10 +437,17 @@ function Detalle({
             {/* `entrada.usuarioRol` viene como la constante de la base
                 (`SUPER_ADMIN`, `RECEPCION`). En minúsculas seguía siendo
                 vocabulario de programador: «super_admin» no se lo dice a
-                nadie. Se traduce con el mismo diccionario que rotula los
-                roles en Usuarios, para que auditar y administrar no usen dos
-                nombres distintos para la misma persona. */}
-            {entrada.usuarioRol ? ` · ${rolLegible(entrada.usuarioRol)}` : ''}
+                nadie. Se traduce con el `rolLegible` de `components/ui`, el
+                mismo que rotula al usuario de la barra lateral y el que hay
+                detrás de las etiquetas de Usuarios, para que el chasis, la
+                administración de cuentas y la auditoría no usen tres nombres
+                distintos para la misma persona.
+
+                Llega como `string` y no como `Rol` (así lo declara la
+                entidad); si el servidor añadiera un rol que aquí no está,
+                `rolLegible` lo devuelve tal cual en vez de inventarle una
+                etiqueta. */}
+            {entrada.usuarioRol ? ` · ${rolLegible(entrada.usuarioRol as Rol)}` : ''}
           </Dato>
           <Dato etiqueta="Resultado">
             {resultadoLegible(entrada.codigo, entrada.exito)} · tardó {entrada.duracionMs} ms
