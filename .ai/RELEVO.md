@@ -137,3 +137,12 @@ Todo en `docs/VERIFICACION-OLEADA-UIUX.md`. Lo esencial:
   una imagen que sube un cliente y puede traer `<script>`.
 - **Ninguna ruta de cobro puede acabar en DEMO para un TUTOR.** Hay dos pruebas
   que lo sujetan; si alguna estorba, se lee antes el porqué en `pagos.service`.
+- **La bitácora nombra las acciones de dos maneras y las dos son correctas.**
+  Trece llevan nombre puesto a mano con `@Auditar('...')` —con guiones, como
+  `auth.cambiar-password`— y el resto las compone el interceptor como
+  `controlador.metodo`, en camello. Un agente creyó que los guiones eran un
+  error y los "corrigió" a camello: eso renombra la clave a algo que no casa
+  con nada, y la acción pierde la etiqueta **y la gravedad**. Antes de tocar
+  una clave: `grep -rn "@Auditar('" apps/api`. Hoy las 52 claves de la
+  pantalla casan con una acción real; se comprueba cruzando el mapa contra los
+  controladores.

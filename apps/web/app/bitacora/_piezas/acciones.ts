@@ -14,6 +14,15 @@
 
 const NOMBRE: Record<string, string> = {
   'auth.login': 'Entrada al panel',
+  /* El guion NO es un error, aunque lo parezca al lado de `crearCurso`.
+     Hay dos formas de nombrar una acción y aquí conviven las dos:
+       · `@Auditar('auth.cambiar-password')` — nombre puesto a mano, gana.
+       · sin decorador — el interceptor compone `controlador.metodo` con el
+         método tal cual se llama en TypeScript, y de ahí salen los camellos.
+     Las trece con nombre a mano están en `grep -rn "@Auditar('" apps/api`.
+     Antes de "corregir" una clave a camello, mira si tiene decorador: si lo
+     tiene, la renombras a algo que no casa con nada y la acción pierde su
+     etiqueta Y su gravedad. */
   'auth.cambiar-password': 'Cambio de la propia contraseña',
   'seguridad.acceso-denegado': 'Intento rechazado por falta de permiso',
   'seguridad.no-autenticado': 'Intento sin sesión válida',
@@ -39,6 +48,30 @@ const NOMBRE: Record<string, string> = {
   'escuela.crearAlumno': 'Alta de alumno',
   'escuela.otorgar': 'Autorización del tutor registrada en ventanilla',
   'escuela.enrolar': 'Rostro enrolado en Hik-Connect',
+  'escuela.emitir': 'Cargos del ciclo emitidos a las familias',
+  'escuela.asignarNivelAcceso': 'Puertas asignadas a un alumno',
+  'escuela.quitarNivelAcceso': 'Puertas retiradas a un alumno',
+  'escuela.espejarNivelesAcceso': 'Grupos de puertas copiados desde Hik-Connect',
+
+  'pagos.checkout': 'Cobro iniciado en la pasarela',
+  'pagos.condonar': 'Cargo condonado por el colegio',
+  'pagoswebhook.stripe': 'Aviso de cobro recibido de la pasarela de tarjeta',
+  'pagoswebhook.mercadopago': 'Aviso de cobro recibido de Mercado Pago',
+
+  'calificaciones.upsert': 'Calificación capturada o corregida',
+  'calificaciones.publicar': 'Boletas del periodo publicadas a las familias',
+
+  'aula.crearCurso': 'Alta de materia',
+  'aula.crearTarea': 'Alta de tarea',
+  'aula.agregarMaterial': 'Material de consulta agregado a una materia',
+  'aula.comentar': 'Comentario publicado en el hilo de una tarea',
+  'aula.entregar': 'Entrega registrada por una familia',
+  'aula.crearEvento': 'Alta de evento en el calendario',
+  'aula.crearRubrica': 'Alta de rúbrica de evaluación',
+  'aula.agregarCriterio': 'Criterio agregado a una rúbrica',
+
+  'resumen.sembrarRecordatorios': 'Recordatorios del plantel generados',
+  'webhook.recibir': 'Aviso recibido de Hik-Connect',
 
   'familias.crear': 'Alta de familia',
   'familias.crearTutor': 'Alta de tutor y de su cuenta de familia',
@@ -117,7 +150,15 @@ export function gravedadDe(e: { exito: boolean; accion: string }): Gravedad {
     e.accion.startsWith('usuarios.') ||
     e.accion.startsWith('privacidad.') ||
     e.accion.startsWith('visitas.') ||
-    e.accion === 'auth.cambiar-password';
+    e.accion === 'auth.cambiar-password' ||
+    /* Estas tres se añadieron con criterio, no por completar la lista.
+       Otorgar y enrolar escriben la autorización del tutor y la plantilla
+       biométrica de un menor: son la columna vertebral del expediente que el
+       colegio enseña si pregunta el INAI, y en gris no se encuentran.
+       Condonar cancela dinero que alguien debía. */
+    e.accion === 'escuela.otorgar' ||
+    e.accion === 'escuela.enrolar' ||
+    e.accion === 'pagos.condonar';
   return sensible ? 'sensible' : 'normal';
 }
 
