@@ -20,7 +20,7 @@ import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
 import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
-import { cumple, paletaDeMarca, ratioContraste } from '@escuela/diseno';
+import { cumple, FONDO_PAGINA_REFERENCIA, paletaDeMarca, ratioContraste } from '@escuela/diseno';
 import {
   Cargando,
   EstadoError,
@@ -280,7 +280,7 @@ export default function GuiaDeEstilo() {
           <CardContent>
             <Stack spacing={3}>
               <Box>
-                <Typography variant="h6" gutterBottom>
+                <Typography variant="h6" component="h3" gutterBottom>
                   Marca
                 </Typography>
                 <Rejilla>
@@ -292,7 +292,7 @@ export default function GuiaDeEstilo() {
               </Box>
 
               <Box>
-                <Typography variant="h6" gutterBottom>
+                <Typography variant="h6" component="h3" gutterBottom>
                   Semáforo de acceso
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 1.5, maxWidth: '62ch' }}>
@@ -324,7 +324,7 @@ export default function GuiaDeEstilo() {
               </Box>
 
               <Box>
-                <Typography variant="h6" gutterBottom>
+                <Typography variant="h6" component="h3" gutterBottom>
                   Superficies y texto
                 </Typography>
                 <Rejilla>
@@ -336,7 +336,7 @@ export default function GuiaDeEstilo() {
               </Box>
 
               <Box>
-                <Typography variant="h6" gutterBottom>
+                <Typography variant="h6" component="h3" gutterBottom>
                   Estado
                 </Typography>
                 <Rejilla>
@@ -394,13 +394,13 @@ export default function GuiaDeEstilo() {
                 <>
                   <Alert severity={paleta.ajustado ? 'info' : 'success'}>
                     {paleta.ajustado
-                      ? `El color se conserva como relleno, pero como texto no se leía (${ratioContraste(paleta.relleno, '#f5f7f9').toFixed(2)}:1) y se ha oscurecido hasta ${paleta.tinta}. El colegio sigue reconociendo su color; la interfaz se lee.`
+                      ? `El color se conserva como relleno, pero como texto no se leía (${ratioContraste(paleta.relleno, FONDO_PAGINA_REFERENCIA).toFixed(2)}:1) y se ha oscurecido hasta ${paleta.tinta}. El colegio sigue reconociendo su color; la interfaz se lee.`
                       : 'Este color se lee tal cual: relleno y tinta pueden ser el mismo.'}
                   </Alert>
 
                   <Stack spacing={1.5}>
-                    <ParContraste texto={paleta.relleno} fondo="#f5f7f9" etiqueta="Marca cruda como texto" />
-                    <ParContraste texto={paleta.tinta} fondo="#f5f7f9" etiqueta="Marca corregida como texto" />
+                    <ParContraste texto={paleta.relleno} fondo={FONDO_PAGINA_REFERENCIA} etiqueta="Marca cruda como texto" />
+                    <ParContraste texto={paleta.tinta} fondo={FONDO_PAGINA_REFERENCIA} etiqueta="Marca corregida como texto" />
                     <ParContraste texto={paleta.contraste} fondo={paleta.relleno} etiqueta="Texto sobre el relleno" />
                   </Stack>
 
@@ -462,9 +462,9 @@ export default function GuiaDeEstilo() {
                   importes no se puede comparar en diagonal y el reloj de la caseta baila:
                 </Typography>
                 <Stack sx={{ mt: 1 }}>
-                  <Typography className="ae-cifras" variant="h5">$ 1,118.00</Typography>
-                  <Typography className="ae-cifras" variant="h5">$ 4,850.50</Typography>
-                  <Typography className="ae-cifras" variant="h5">$ 11,900.00</Typography>
+                  <Typography className="ae-cifras" variant="h5" component="p">$ 1,118.00</Typography>
+                  <Typography className="ae-cifras" variant="h5" component="p">$ 4,850.50</Typography>
+                  <Typography className="ae-cifras" variant="h5" component="p">$ 11,900.00</Typography>
                 </Stack>
               </Box>
             </Stack>

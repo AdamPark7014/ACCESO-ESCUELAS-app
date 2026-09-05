@@ -821,8 +821,8 @@ export default function PantallaBoletas() {
                     }}
                   >
                     {numero(filasCaptura.length)} alumnos activos. Enter baja a la siguiente fila.
-                    El API guarda una calificación por petición, así que «Guardar» manda una por
-                    cada fila cambiada.
+                    «Guardar» manda de una vez todas las que hayas cambiado, y si alguna se rechaza
+                    te dice cuál y por qué sin perder lo tecleado en las demás.
                   </caption>
                   <thead>
                     <tr>
@@ -1020,7 +1020,7 @@ export default function PantallaBoletas() {
         titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
         descripcion={
           permisos.esTutor
-            ? 'Solo las publicadas: el filtro lo hace el servidor, no esta pantalla.'
+            ? 'Solo salen las publicadas. Las que el colegio no ha entregado todavía no se ven desde aquí.'
             : 'Abre una para verla como sale en papel.'
         }
       >

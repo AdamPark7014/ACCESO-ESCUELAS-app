@@ -26,7 +26,7 @@
  */
 
 import type { MarcajeAsistencia } from '@escuela/dominio';
-import { MINUTO_LIMITE_ENTRADA, esFinDeSemana, hora, minutosDelDia } from './formato';
+import { MINUTO_LIMITE_ENTRADA, esFinDeSemana, hora, minutosDelDia } from '../../../lib/reloj';
 
 export type EstadoDelDia =
   /** No hay ningún marcaje suyo hoy. */

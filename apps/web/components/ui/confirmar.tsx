@@ -114,15 +114,46 @@ export function ProveedorConfirmar({ children }: { children: React.ReactNode }) 
         open={Boolean(opciones)}
         onClose={() => cerrar(false)}
         aria-labelledby="confirmar-titulo"
+        /**
+         * `aria-describedby`, que faltaba y aquí importa más de lo normal.
+         *
+         * Varios lectores de pantalla no leen solos el cuerpo de un diálogo al
+         * abrirlo: anuncian el nombre y las acciones. Sin esto, «¿Abrir Puerta
+         * principal?» llegaba como un título y dos botones, y la parte que dice
+         * QUÉ va a pasar —«se abre ahora mismo, a distancia», «queda registrado
+         * con tu usuario»— se quedaba fuera. Este diálogo es el que confirma
+         * abrir una puerta y el que condona un cargo: la consecuencia es
+         * justamente lo que hay que oír antes de decir que sí.
+         */
+        aria-describedby={
+          [
+            opciones?.descripcion ? 'confirmar-descripcion' : null,
+            // La advertencia entra en la descripción del diálogo también: es
+            // la frase que dice que la puerta no se puede volver a cerrar.
+            opciones?.advertencia ? 'confirmar-advertencia' : null,
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         PaperProps={{ component: 'form', onSubmit: enviar }}
       >
         <DialogTitle id="confirmar-titulo">{opciones?.titulo}</DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
             {opciones?.descripcion && (
-              <DialogContentText component="div">{opciones.descripcion}</DialogContentText>
+              <DialogContentText id="confirmar-descripcion" component="div">
+                {opciones.descripcion}
+              </DialogContentText>
             )}
-            {opciones?.advertencia && <Alert severity="warning">{opciones.advertencia}</Alert>}
+            {/* `role="presentation"`: el texto ya lo lee el diálogo por
+                `aria-describedby`, y una región viva dentro de un diálogo
+                recién abierto se pisa con el anuncio de apertura. Aquí el
+                amarillo es un realce visual, no una notificación. */}
+            {opciones?.advertencia && (
+              <Alert id="confirmar-advertencia" severity="warning" role="presentation">
+                {opciones.advertencia}
+              </Alert>
+            )}
             {opciones?.exigeMotivo && (
               <TextField
                 autoFocus

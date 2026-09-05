@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { LIMITE_ENTRADA_POR_OMISION, fechaEscolarDeHoy } from './reloj';
+import { LIMITE_ENTRADA_POR_OMISION, fechaEscolarDeHoy } from '../../../lib/reloj';
 
 /**
  * Los filtros viven en la URL, no en `useState`.

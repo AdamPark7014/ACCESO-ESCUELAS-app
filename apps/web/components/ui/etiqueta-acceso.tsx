@@ -79,16 +79,19 @@ export function EtiquetaAcceso({
         bgcolor: e.fondo,
         color: e.color,
         border: `1px solid ${e.color}`,
-        fontSize: grande ? '1.75rem' : '0.8125rem',
+        fontSize: grande ? 'var(--ae-texto-2xl)' : 'var(--ae-texto-xs)',
         maxWidth: '100%',
       }}
     >
-      <Box sx={{ display: 'flex', fontSize: grande ? '2rem' : '1rem' }} aria-hidden>
+      {/* El icono se mide en `em`, contra el texto de al lado, y no en un
+          `2rem`/`1rem` sueltos: así la proporción se conserva sola en los dos
+          tamaños y no hay dos valores que se puedan desincronizar. */}
+      <Box sx={{ display: 'flex', fontSize: '1.15em' }} aria-hidden>
         {e.icono}
       </Box>
       <Typography
         component="span"
-        sx={{ fontWeight: 700, fontSize: 'inherit', lineHeight: 1.2, color: 'inherit' }}
+        sx={{ fontWeight: 700, fontSize: 'inherit', lineHeight: 'var(--ae-interlinea-apretada)', color: 'inherit' }}
       >
         {texto ?? e.etiqueta}
       </Typography>

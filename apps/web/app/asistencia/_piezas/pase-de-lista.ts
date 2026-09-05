@@ -34,7 +34,7 @@
  */
 
 import type { MarcajeAsistencia, NivelEscolar } from '@escuela/dominio';
-import { minutosDelDia } from './reloj';
+import { minutosDelDia } from '../../../lib/reloj';
 
 /** Lo mínimo que necesita el pase de lista de un alumno. */
 export interface AlumnoEnLista {

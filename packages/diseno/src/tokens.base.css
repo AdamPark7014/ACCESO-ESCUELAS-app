@@ -99,6 +99,14 @@
   --ae-texto-base: 1rem;
   --ae-texto-lg: 1.125rem;
   --ae-texto-xl: 1.375rem;
+  /* Peldaño estrecho, y a sabiendas: 1.5 va a 1.09 de `xl` y a 1.17 de `2xl`,
+     cuando el resto de la escala salta de 1.22 a 1.33. Existe porque `h3` mide
+     esto y lo usan tres pantallas —incluida una que no es de este agente—, así
+     que igualarlo a `xl` sería un cambio visual ajeno para no tener un token.
+     Antes el valor vivía suelto dentro de `components/tema.ts`, que es peor: la
+     escala decía una cosa y el tema pintaba otra. Si algún día se reordena la
+     jerarquía de encabezados, este es el peldaño que sobra. */
+  --ae-texto-xl-alto: 1.5rem;
   --ae-texto-2xl: 1.75rem;
   --ae-texto-3xl: 2.25rem;
   --ae-texto-4xl: 3rem;

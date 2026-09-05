@@ -34,11 +34,14 @@ export interface PropsHilo {
   tutorId?: string | null;
 }
 
+// El mismo formato que la fecha y hora del resto del aula: 24 h y con año.
 const RELOJ = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
   month: 'short',
-  hour: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
   minute: '2-digit',
+  hour12: false,
 });
 
 function nombreDe(c: ComentarioConAutor): string {

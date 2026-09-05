@@ -71,6 +71,15 @@ export interface Permisos {
   puedeVerBoletas: boolean;
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
+  /**
+   * POST /tenants/:id/asistencia/proyectar → ADMIN, DIRECTOR, DOCENTE,
+   * OPERADOR (`escuela.controller.ts`). Convierte pasos del torniquete en
+   * marcajes de asistencia; el TUTOR y RECEPCION no la tienen.
+   *
+   * Ojo: NO coincide con `puedeVerAsistencia`, que sí incluye al TUTOR. Ver
+   * es de la familia, proyectar es del plantel.
+   */
+  puedeProyectarPasos: boolean;
 
   // ── Dinero ───────────────────────────────────────────────────────────
   /** GET cobranza/resumen → ADMIN, DIRECTOR. El DOCENTE recibe 403 aquí. */
@@ -101,6 +110,31 @@ export interface Permisos {
   puedeVerGuiaDeEstilo: boolean;
 }
 
+/**
+ * Cómo se llama cada rol en pantalla.
+ *
+ * Vive aquí, y no en la pantalla de usuarios, porque el chasis lo necesita
+ * antes que nadie: la ficha del menú lateral pintaba `ADMIN` y `TUTOR` en
+ * mayúsculas de enum, que es el mismo defecto que se quitó de la bitácora.
+ * Un rol es una palabra, no una constante.
+ *
+ * `app/usuarios/_piezas/roles.ts` añade encima el resumen de cada uno —eso sí
+ * es de esa pantalla— pero la etiqueta sale de aquí para que no haya dos.
+ */
+export const ETIQUETA_ROL: Record<Rol, string> = {
+  SUPER_ADMIN: 'Superadministrador',
+  ADMIN: 'Administración',
+  DIRECTOR: 'Dirección',
+  DOCENTE: 'Docente',
+  OPERADOR: 'Operación',
+  RECEPCION: 'Recepción',
+  TUTOR: 'Familia',
+};
+
+/** La etiqueta, tolerando un rol que aún no se conoce. */
+export const rolLegible = (rol: Rol | undefined): string =>
+  rol ? (ETIQUETA_ROL[rol] ?? rol) : '';
+
 const es = (rol: Rol | undefined, ...roles: Rol[]) =>
   rol === 'SUPER_ADMIN' || (rol !== undefined && roles.includes(rol));
 
@@ -129,6 +163,7 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
 
     puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE', 'TUTOR'),

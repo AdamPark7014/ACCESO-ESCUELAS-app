@@ -29,15 +29,15 @@ const NOMBRE: Record<string, string> = {
   'visitas.crear': 'Pase de visita emitido',
   'visitas.cancelar': 'Pase de visita cancelado',
 
-  'plataforma.sincronizar': 'Inventario de puertas espejado desde Hik-Connect',
+  'plataforma.sincronizar': 'Inventario de puertas copiado desde Hik-Connect',
   'plataforma.puerta.sentido': 'Cambio de sentido de una puerta',
 
   'marca.actualizar': 'Cambio de la imagen del colegio',
 
   'escuela.qr-alumno': 'Credencial QR emitida a un alumno',
-  'escuela.proyectar': 'Pasos del torniquete registrados como asistencia',
+  'escuela.proyectar': 'Marcajes del torniquete registrados como asistencia',
   'escuela.crearAlumno': 'Alta de alumno',
-  'escuela.otorgar': 'Consentimiento registrado en ventanilla',
+  'escuela.otorgar': 'Autorización del tutor registrada en ventanilla',
   'escuela.enrolar': 'Rostro enrolado en Hik-Connect',
 
   'familias.crear': 'Alta de familia',
@@ -51,8 +51,8 @@ const NOMBRE: Record<string, string> = {
   'privacidad.ejecutar': 'Solicitud de privacidad ejecutada',
 
   'portalfamilia.marcarLeida': 'Un tutor marcó un aviso como leído',
-  'portalfamilia.otorgar': 'Un tutor otorgó un consentimiento',
-  'portalfamilia.revocar': 'Un tutor revocó un consentimiento',
+  'portalfamilia.otorgar': 'Un tutor dio su autorización desde el portal',
+  'portalfamilia.revocar': 'Un tutor retiró su autorización desde el portal',
 
   'bitacora.purga': 'Purga programada de la bitácora',
 };
@@ -155,7 +155,7 @@ export function resultadoLegible(codigo: number, exito: boolean): string {
     case 503:
       return 'Falló Hik-Connect';
     default:
-      return codigo >= 500 ? 'Error del servidor' : 'No se hizo';
+      return codigo >= 500 ? 'Falló el sistema del colegio' : 'No se hizo';
   }
 }
 
@@ -179,13 +179,27 @@ export function aIsoConOffset(fecha: string, extremo: 'inicio' | 'fin'): string 
   );
 }
 
+/**
+ * El reloj del panel es de 24 horas, en las nueve pantallas.
+ *
+ * No es gusto: la caseta y los pases de visita ya lo eran, y una bitácora que
+ * dice «3:40 p.m.» del mismo paso que el tablero de caseta llama «15:40» es
+ * una bitácora que no se puede cruzar con nada. Además «12:05 a.m.» es la
+ * hora que todo el mundo lee mal, y aquí se audita a qué hora se abrió una
+ * puerta.
+ *
+ * El año va incluso en el formato corto: esta pantalla filtra por rangos de
+ * fecha arbitrarios, y «4 sep, 15:40:12» no dice de qué ciclo escolar es.
+ */
 export function cuandoLegible(iso: string): string {
   return new Date(iso).toLocaleString('es-MX', {
-    day: '2-digit',
+    day: 'numeric',
     month: 'short',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    hour12: false,
   });
 }
 
@@ -198,5 +212,6 @@ export function cuandoCompleto(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    hour12: false,
   });
 }

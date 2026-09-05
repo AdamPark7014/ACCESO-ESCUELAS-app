@@ -29,11 +29,12 @@ import {
   Iniciales,
   Pagina,
   Tabla,
+  rolLegible,
   usePermisos,
   type GridColDef,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { gobiernoBitacora, gobiernoUsuarios, type UsuarioDelPanel } from '../../lib/api';
+import { gobiernoBitacora, gobiernoUsuarios, type Rol, type UsuarioDelPanel } from '../../lib/api';
 
 import {
   COLOR_GRAVEDAD,
@@ -158,7 +159,9 @@ export default function BitacoraPage() {
     {
       field: 'ocurrioEn',
       headerName: 'Cuándo',
-      width: 155,
+      // 190 y no 155: con el año dentro («4 sep 2026, 20:31:45») la marca de
+      // tiempo se cortaba a mitad de la hora, que en una bitácora es el dato.
+      width: 190,
       renderCell: (p) => (
         <Typography variant="body2" className="ae-cifras" noWrap>
           {cuandoLegible(p.row.ocurrioEn)}
@@ -431,7 +434,13 @@ function Detalle({
           <Dato etiqueta="Cuándo">{cuandoCompleto(entrada.ocurrioEn)}</Dato>
           <Dato etiqueta="Quién">
             {entrada.usuarioEmail ?? 'Nadie con sesión iniciada'}
-            {entrada.usuarioRol ? ` · ${entrada.usuarioRol.toLowerCase()}` : ''}
+            {/* `entrada.usuarioRol` viene como la constante de la base
+                (`SUPER_ADMIN`, `RECEPCION`). En minúsculas seguía siendo
+                vocabulario de programador: «super_admin» no se lo dice a
+                nadie. Se traduce con el mismo diccionario que rotula los
+                roles en Usuarios, para que auditar y administrar no usen dos
+                nombres distintos para la misma persona. */}
+            {entrada.usuarioRol ? ` · ${rolLegible(entrada.usuarioRol)}` : ''}
           </Dato>
           <Dato etiqueta="Resultado">
             {resultadoLegible(entrada.codigo, entrada.exito)} · tardó {entrada.duracionMs} ms
@@ -447,7 +456,7 @@ function Detalle({
                 Qué se envió
               </Typography>
               <Typography variant="caption" display="block" sx={{ color: 'var(--ae-texto-suave)', mb: 0.5 }}>
-                Ya viene saneado por el servidor: aquí nunca hay contraseñas, credenciales ni
+                Se guarda ya depurado: aquí nunca hay contraseñas, credenciales ni
                 códigos QR.
               </Typography>
               <Box

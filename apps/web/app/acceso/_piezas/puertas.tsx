@@ -148,9 +148,12 @@ export function InventarioDePuertas({
             </Stack>
 
             {s.puertas.length === 0 ? (
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                Este sitio no tiene ninguna puerta sincronizada.
-              </Typography>
+              <EstadoVacio
+                enTarjeta={false}
+                icono={<DoorFrontOutlinedIcon />}
+                titulo="Este sitio no tiene puertas"
+                descripcion="Las puertas se copian desde Hik-Connect. Si el sitio existe pero llega sin ninguna, es que allí todavía no hay ningún lector dado de alta."
+              />
             ) : (
               <Stack spacing={1.5}>
                 {s.puertas.map((p) => {
@@ -177,7 +180,7 @@ export function InventarioDePuertas({
                               texto={
                                 estado.estado === 'SIN_DATOS'
                                   ? 'Nunca ha visto pasar a nadie'
-                                  : `Sin pasos hace ${estado.minutosSinEventos} min`
+                                  : `Sin marcajes hace ${estado.minutosSinEventos} min`
                               }
                             />
                           )}
@@ -198,7 +201,15 @@ export function InventarioDePuertas({
                         size="small"
                         label="Sentido"
                         sx={{ minWidth: { xs: '100%', sm: 170 } }}
-                        SelectProps={{ displayEmpty: true }}
+                        SelectProps={{
+                          displayEmpty: true,
+                          // Con seis puertas en el sitio hay seis desplegables
+                          // rotulados «Sentido» y nada más: un lector de
+                          // pantalla los lee todos iguales y no dice de cuál
+                          // es cada uno. El nombre de la puerta está al lado,
+                          // pero solo para quien lo ve.
+                          'aria-label': `Sentido de ${p.nombre}`,
+                        }}
                         InputLabelProps={{ shrink: true }}
                         value={desconocido ? '' : p.sentido}
                         disabled={!puedeConfigurar || guardando === p.id}

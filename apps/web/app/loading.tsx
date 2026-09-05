@@ -1,5 +1,5 @@
 import { Skeleton, Stack } from '@mui/material';
-import { FilaKpis, KpisEsqueleto, FilasEsqueleto } from '../components/ui';
+import { FilaKpis, KpisEsqueleto, FilasEsqueleto, SoloLector } from '../components/ui';
 
 /**
  * Carga a nivel de ruta. Next lo muestra mientras el segmento se resuelve.
@@ -14,9 +14,15 @@ import { FilaKpis, KpisEsqueleto, FilasEsqueleto } from '../components/ui';
  */
 export default function Cargando() {
   return (
-    <Stack spacing={3} aria-busy aria-live="polite">
+    // `role="status"` y no solo `aria-live`: la región no tenía dentro más que
+    // barras grises, así que anunciaba el vacío. Un lector de pantalla que
+    // cambia de ruta se quedaba sin saber que la pantalla estaba cargando.
+    <Stack spacing={3} role="status" aria-busy aria-live="polite">
+      <SoloLector>Cargando la pantalla…</SoloLector>
       <Stack spacing={1}>
-        <Skeleton variant="text" width={220} sx={{ fontSize: '1.75rem' }} />
+        {/* Mide lo que mide el `<h1>` de `<Pagina>` (`variant="h2"`), para que
+            el título no empuje la página al aparecer. */}
+        <Skeleton variant="text" width={220} sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
         <Skeleton variant="text" width={340} />
       </Stack>
       <FilaKpis>

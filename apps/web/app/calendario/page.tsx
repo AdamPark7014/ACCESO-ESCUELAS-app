@@ -259,7 +259,7 @@ export default function PantallaCalendario() {
               </TextField>
               <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 {ambito === 'mias'
-                  ? `Tienes ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia asignada' : 'materias asignadas'}. El servidor manda el calendario del plantel entero; este recorte lo hace la pantalla.`
+                  ? `Tienes ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia asignada' : 'materias asignadas'}. Se está ocultando el resto del calendario del plantel; para verlo entero, elige «Todo el calendario».`
                   : `${enElMes} ${enElMes === 1 ? 'evento' : 'eventos'} en ${mesYAnio(ancla)}.`}
               </Typography>
             </Stack>
@@ -372,7 +372,15 @@ export default function PantallaCalendario() {
                                 fontSize: '0.8125rem',
                                 fontWeight: c.esHoy ? 700 : 500,
                                 bgcolor: c.esHoy ? 'var(--ae-primario)' : 'transparent',
-                                color: c.esHoy ? 'var(--ae-texto-invertido)' : 'inherit',
+                                // `--ae-primario-contraste`, no
+                                // `--ae-texto-invertido`. El segundo es blanco
+                                // pase lo que pase; el primero es lo que el
+                                // sistema calcula que SE LEE sobre el relleno
+                                // de esta marca. Con la marca amarilla de
+                                // `prueba-hostil.css` el blanco daba 1.31:1 y
+                                // el número de hoy desaparecía justo en la
+                                // casilla que más se mira.
+                                color: c.esHoy ? 'var(--ae-primario-contraste)' : 'inherit',
                               }}
                             >
                               {c.dia}

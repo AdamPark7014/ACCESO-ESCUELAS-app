@@ -49,11 +49,12 @@ import MenuIcon from '@mui/icons-material/Menu';
 import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import TuneIcon from '@mui/icons-material/TuneOutlined';
+import AccountIcon from '@mui/icons-material/AccountCircleOutlined';
 
 import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 import { Marca } from './marca';
-import { Iniciales, usePermisos, useDensidad, type Permisos } from './ui';
+import { Iniciales, usePermisos, useDensidad, rolLegible, type Permisos } from './ui';
 import type { Densidad } from './tema';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -216,9 +217,9 @@ function EnlacesDelMenu({
               sx={{
                 bgcolor: 'transparent',
                 color: 'var(--ae-texto-tenue)',
-                fontSize: '0.6875rem',
+                fontSize: 'var(--ae-texto-2xs)',
                 fontWeight: 700,
-                letterSpacing: '0.08em',
+                letterSpacing: 'var(--ae-tracking-ancho)',
                 textTransform: 'uppercase',
                 lineHeight: 2.4,
               }}
@@ -249,7 +250,7 @@ function EnlacesDelMenu({
                   <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>{d.icono}</ListItemIcon>
                   <ListItemText
                     primary={d.etiqueta}
-                    primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: '0.9375rem' }}
+                    primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: 'var(--ae-texto-sm)' }}
                   />
                 </ListItemButton>
               );
@@ -265,9 +266,9 @@ function EnlacesDelMenu({
             sx={{
               bgcolor: 'transparent',
               color: 'var(--ae-texto-tenue)',
-              fontSize: '0.6875rem',
+              fontSize: 'var(--ae-texto-2xs)',
               fontWeight: 700,
-              letterSpacing: '0.08em',
+              letterSpacing: 'var(--ae-tracking-ancho)',
               textTransform: 'uppercase',
               lineHeight: 2.4,
             }}
@@ -290,7 +291,7 @@ function EnlacesDelMenu({
             <ListItemText
               primary="Mis avisos"
               secondary={avisos > 0 ? `${avisos} sin leer` : undefined}
-              primaryTypographyProps={{ fontSize: '0.9375rem' }}
+              primaryTypographyProps={{ fontSize: 'var(--ae-texto-sm)' }}
             />
           </ListItemButton>
         </>
@@ -302,8 +303,16 @@ function EnlacesDelMenu({
 function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
   const usuario = useUsuario();
   const { densidad, cambiar } = useDensidad();
+  const ruta = usePathname() ?? '/';
   const [ancla, setAncla] = React.useState<HTMLElement | null>(null);
   const nombre = usuario?.nombre?.trim() || usuario?.email || 'Usuario';
+  const abierto = Boolean(ancla);
+  // El chasis monta este menú dos veces —una en el pie del menú lateral y otra
+  // en la barra del móvil—, y aunque nunca se ven a la vez, dos `id` iguales en
+  // el documento romperían `aria-controls`. `useId` da uno distinto a cada uno.
+  const idBase = React.useId();
+  const idBoton = `${idBase}-boton`;
+  const idMenu = `${idBase}-menu`;
 
   function salir() {
     sesion.cerrar();
@@ -320,9 +329,15 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
     <>
       <Tooltip title="Tu cuenta">
         <IconButton
+          id={idBoton}
           onClick={(e) => setAncla(e.currentTarget)}
           aria-label={`Cuenta de ${nombre}`}
           aria-haspopup="menu"
+          // Faltaban las dos: sin `aria-expanded` el lector no dice nunca si el
+          // menú está abierto o cerrado —el botón del cajón de al lado sí lo
+          // decía—, y sin `aria-controls` no hay forma de relacionarlos.
+          aria-expanded={abierto}
+          aria-controls={abierto ? idMenu : undefined}
           sx={{ p: 0.5 }}
         >
           <Iniciales nombre={nombre} tamano={compacto ? 32 : 36} />
@@ -330,14 +345,21 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
       </Tooltip>
 
       <Menu
+        id={idMenu}
         anchorEl={ancla}
-        open={Boolean(ancla)}
+        open={abierto}
         onClose={() => setAncla(null)}
+        // El `role="menu"` salía sin nombre accesible: al abrirlo se anunciaba
+        // «menú» a secas. Se apunta al botón, que ya dice de quién es la cuenta.
+        MenuListProps={{ 'aria-labelledby': idBoton }}
         anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         slotProps={{ paper: { sx: { minWidth: 260 } } }}
       >
-        <Box sx={{ px: 2, py: 1.5 }}>
+        {/* `role="presentation"`: `role="menu"` solo admite hijos `menuitem*`,
+            y esto es una ficha de identidad, no una opción. El nombre y el
+            correo ya se anuncian en el `aria-label` del botón del avatar. */}
+        <Box role="presentation" sx={{ px: 2, py: 1.5 }}>
           <Typography sx={{ fontWeight: 700 }} noWrap>
             {nombre}
           </Typography>
@@ -345,12 +367,32 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
             {usuario?.email}
           </Typography>
           <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-            {usuario?.rol}
+            {rolLegible(usuario?.rol)}
           </Typography>
         </Box>
         <Divider />
 
-        <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
+        {/* «Mi cuenta» estaba escrita y no se podía encontrar: la pantalla
+            existía en `/cuenta` y no colgaba de ningún menú, así que solo se
+            llegaba tecleando la URL. Va aquí y no en el menú lateral porque
+            cambiar la contraseña es una tarea de cuenta, y las tareas de
+            cuenta se buscan bajo el avatar. */}
+        <MenuItem
+          component={Link}
+          href="/cuenta"
+          onClick={() => setAncla(null)}
+          selected={estaActivo('/cuenta', ruta)}
+          aria-current={estaActivo('/cuenta', ruta) ? 'page' : undefined}
+        >
+          <ListItemIcon>
+            <AccountIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Mi cuenta" secondary="Tus datos y tu contraseña" />
+        </MenuItem>
+
+        <Divider />
+
+        <Box role="presentation" sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
           <Stack direction="row" spacing={0.75} alignItems="center">
             <TuneIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} />
             <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -358,8 +400,19 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
             </Typography>
           </Stack>
         </Box>
+        {/* Un grupo de opciones excluyentes, no tres botones sueltos. Con el
+            `role="menuitem"` de fábrica, `selected` es solo una clase CSS: MUI
+            únicamente emite `aria-selected` cuando el papel es `option`, así
+            que cuál está activa se comunicaba **solo por color**. Con
+            `menuitemradio` + `aria-checked` el lector dice «Media, marcado». */}
         {DENSIDADES.map((d) => (
-          <MenuItem key={d.v} selected={densidad === d.v} onClick={() => cambiar(d.v)}>
+          <MenuItem
+            key={d.v}
+            role="menuitemradio"
+            aria-checked={densidad === d.v}
+            selected={densidad === d.v}
+            onClick={() => cambiar(d.v)}
+          >
             <ListItemText primary={d.etiqueta} secondary={d.ayuda} />
           </MenuItem>
         ))}
@@ -426,7 +479,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
             {usuario?.nombre?.trim() || usuario?.email}
           </Typography>
           <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }} noWrap>
-            {usuario?.rol}
+            {rolLegible(usuario?.rol)}
           </Typography>
         </Box>
       </Stack>
@@ -466,9 +519,14 @@ export function Chasis({ children }: { children: React.ReactNode }) {
           onClose={() => setCajon(false)}
           ModalProps={{ keepMounted: true }}
           PaperProps={{ sx: { width: 'var(--ae-menu-ancho)' } }}
-          aria-label="Menú principal"
         >
-          <Box component="nav" sx={{ height: '100%' }}>
+          {/* El `aria-label` estaba en el `<Drawer>`, y en la variante
+              temporal MUI lo derrama sobre la raíz del Modal —un `div` sin
+              papel—, así que el `<nav>` de dentro se quedaba sin nombre: por
+              debajo de 900 px la aplicación tenía un punto de referencia de
+              navegación anónimo. Va donde tiene que ir, igual que en la rama
+              de escritorio. */}
+          <Box component="nav" aria-label="Menú principal" sx={{ height: '100%' }}>
             {contenidoMenu}
           </Box>
         </Drawer>
@@ -559,7 +617,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
                 label={d.etiqueta}
                 icon={d.icono}
                 aria-current={estaActivo(d.href, ruta) ? 'page' : undefined}
-                sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: '0.6875rem' } }}
+                sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: 'var(--ae-texto-2xs)' } }}
               />
             ))}
             <BottomNavigationAction
@@ -576,7 +634,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
               onClick={() => setCajon(true)}
               aria-label="Ver el resto del menú"
               aria-expanded={cajon}
-              sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: '0.6875rem' } }}
+              sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: 'var(--ae-texto-2xs)' } }}
             />
           </BottomNavigation>
         </Box>

@@ -74,7 +74,7 @@ import {
   hhmmLegible,
   hora,
   minutosDeHhMm,
-} from './_piezas/reloj';
+} from '../../lib/reloj';
 
 /**
  * Asistencia — el pase de lista del plantel.
@@ -134,19 +134,10 @@ export function PantallaAsistencia() {
   const { filtros, fijar, limpiar, hayFiltros } = useFiltros();
   const tenantId = yo?.tenantId ?? null;
 
-  /**
-   * `POST /asistencia/proyectar` acepta ADMIN, DIRECTOR, DOCENTE y OPERADOR
-   * (`escuela.controller.ts`). No hay capacidad para esto en `usePermisos` y
-   * `components/ui/permisos.ts` es de F1-SISTEMA, así que se deriva aquí en
-   * vez de tocar un archivo ajeno. Si alguien añade `puedeProyectarPasos`,
-   * esta línea se borra.
-   */
-  const puedeProyectar =
-    permisos.esSuperAdmin ||
-    permisos.rol === 'ADMIN' ||
-    permisos.rol === 'DIRECTOR' ||
-    permisos.rol === 'DOCENTE' ||
-    permisos.rol === 'OPERADOR';
+  // `POST /asistencia/proyectar` acepta ADMIN, DIRECTOR, DOCENTE y OPERADOR.
+  // La capacidad ya vive en `components/ui/permisos.ts` con su nota de dónde
+  // sale; aquí solo se lee.
+  const puedeProyectar = permisos.puedeProyectarPasos;
 
   // ── Datos ────────────────────────────────────────────────────────────────
   // La matrícula y los grupos no cambian al mover la fecha: se piden una vez.

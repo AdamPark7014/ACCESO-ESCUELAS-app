@@ -110,12 +110,14 @@ export function VentanaQr({
                   maxWidth: 220,
                   width: '100%',
                   padding: 12,
-                  // El único hex de la pantalla, y con motivo: un lector de QR
-                  // necesita blanco puro detrás del código. Si aquí se pone un
-                  // token de superficie, el día que un colegio traiga su marca
-                  // el fondo deja de ser blanco y el QR deja de leerse.
+                  // Blanco literal, y es la excepción deliberada a «cero hexes»
+                  // que comparte con la credencial de `/visitas`: un lector de
+                  // QR necesita blanco puro detrás del código. Con un token de
+                  // superficie, el día que un colegio traiga su marca el fondo
+                  // deja de ser blanco y el código deja de leerse — y entonces
+                  // el visitante se queda en la puerta. El radio sí es token.
                   background: '#ffffff',
-                  borderRadius: 8,
+                  borderRadius: 'var(--ae-radio-md)',
                 }}
               />
               <Alert severity="info" sx={{ width: '100%' }}>

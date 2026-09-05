@@ -6,7 +6,8 @@ import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import type { HijoPortalFamilia } from '@escuela/dominio';
 import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
-import { HORA_LIMITE_ENTRADA, nivelLegible } from './formato';
+import { HORA_LIMITE_ENTRADA } from '../../../lib/reloj';
+import { nivelLegible } from '../../../lib/formato';
 import type { EstadoDelDia } from './dia-escolar';
 
 /**
@@ -46,11 +47,11 @@ function Neutro({
         bgcolor: 'var(--ae-superficie-hundida)',
         color: 'var(--ae-texto-suave)',
         border: '1px solid var(--ae-borde)',
-        fontSize: '0.8125rem',
+        fontSize: 'var(--ae-texto-xs)',
         maxWidth: '100%',
       }}
     >
-      <Box sx={{ display: 'flex', fontSize: '1rem' }} aria-hidden>
+      <Box sx={{ display: 'flex', fontSize: 'var(--ae-texto-base)' }} aria-hidden>
         {icono}
       </Box>
       <Typography component="span" sx={{ fontWeight: 700, fontSize: 'inherit', lineHeight: 1.2 }}>
@@ -72,7 +73,7 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
             className="ae-cifras"
             sx={{
               color: estado.retardo ? 'var(--ae-acceso-retardo)' : 'var(--ae-acceso-permitido)',
-              lineHeight: 1.15,
+              lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
             Entró a las {estado.entrada}
@@ -101,7 +102,7 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
             variant="h4"
             component="p"
             className="ae-cifras"
-            sx={{ color: 'var(--ae-acceso-permitido)', lineHeight: 1.15 }}
+            sx={{ color: 'var(--ae-acceso-permitido)', lineHeight: 'var(--ae-interlinea-apretada)' }}
           >
             Salió a las {estado.salida}
           </Typography>
@@ -120,7 +121,7 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
     case 'paso-sin-sentido':
       return (
         <Stack spacing={1}>
-          <Typography variant="h4" component="p" sx={{ lineHeight: 1.15 }}>
+          <Typography variant="h4" component="p" sx={{ lineHeight: 'var(--ae-interlinea-apretada)' }}>
             Pasó a las {estado.cuando}
           </Typography>
           <Neutro icono={<HelpOutlineIcon fontSize="inherit" />} texto="Sin dirección registrada" />
@@ -142,7 +143,7 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
               color: estado.esperado && !estado.finDeSemana
                 ? 'var(--ae-aviso)'
                 : 'var(--ae-texto-suave)',
-              lineHeight: 1.15,
+              lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
             {estado.esperado && !estado.finDeSemana
@@ -212,11 +213,11 @@ export function TarjetaHijoEsqueleto() {
           <Stack direction="row" spacing={1.5} alignItems="center">
             <Skeleton variant="circular" width={48} height={48} />
             <Box sx={{ flex: 1 }}>
-              <Skeleton variant="text" width="70%" sx={{ fontSize: '1.25rem' }} />
+              <Skeleton variant="text" width="70%" sx={{ fontSize: 'var(--ae-texto-lg)' }} />
               <Skeleton variant="text" width="45%" />
             </Box>
           </Stack>
-          <Skeleton variant="text" width="65%" sx={{ fontSize: '2rem' }} />
+          <Skeleton variant="text" width="65%" sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
           <Skeleton variant="rounded" width={160} height={28} />
         </Stack>
       </CardContent>

@@ -143,6 +143,8 @@ export function fechaYHora(iso: string): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    // 24 h en las nueve pantallas, como la caseta y los pases de visita.
+    hour12: false,
   });
 }
 

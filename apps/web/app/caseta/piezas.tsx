@@ -7,7 +7,7 @@ import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import SwapIcon from '@mui/icons-material/SwapHorizOutlined';
 import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
 import type { SaludPuerta, SentidoPaso } from '@escuela/dominio';
-import { EtiquetaAcceso, Iniciales } from '../../components/ui';
+import { EtiquetaAcceso, Iniciales, SoloLector } from '../../components/ui';
 import type { PasoPorLaPuerta } from '../../lib/api';
 
 /**
@@ -99,6 +99,70 @@ export function normalizar(texto: string): string {
     .trim();
 }
 
+/* ── La región viva ─────────────────────────────────────────────────────── */
+
+/**
+ * Lo que oye quien no ve la pantalla.
+ *
+ * ── Por qué existe una región aparte y no basta la tarjeta ──
+ *
+ * La caseta se repinta sola cada cinco segundos (`sondeo.ts`). Para quien mira,
+ * eso es evidente: el nombre cambia. Para un lector de pantalla, una pantalla
+ * que se actualiza sin decirlo no existe — el operador ciego se queda oyendo el
+ * primer alumno del día durante seis horas.
+ *
+ * La tarjeta grande llevaba `aria-live="polite"` puesto encima, y eso hacía más
+ * daño que bien por dos razones concretas:
+ *
+ *  1. **Sin `aria-atomic`, se anuncian los TROZOS que cambian, no la tarjeta.**
+ *     A los dos minutos exactos `reciente` se vuelve falso y reescribe solo el
+ *     rótulo de arriba: el lector decía «El último que pasó» a secas, sin
+ *     nombre, sin nada. Un anuncio que no significa nada enseña a ignorarlos.
+ *  2. **Dentro va el reloj con segundos.** Cada anuncio arrastraba
+ *     «07:45:03», que no es lo que se necesita saber y alarga cada frase.
+ *
+ * Así que la tarjeta se queda muda —es la versión para el ojo— y aquí va la
+ * versión para el oído: una sola frase, atómica, con lo que de verdad hay que
+ * saber. Como React no toca el DOM si el texto sale idéntico, un sondeo que no
+ * trae nada nuevo no vuelve a anunciar nada; no hace falta comparar nada a mano.
+ *
+ * ── Por qué `polite` y no `assertive` ──
+ *
+ * En la entrada pasan trescientos niños en veinte minutos: uno cada cuatro
+ * segundos. `assertive` interrumpe lo que el lector esté diciendo, incluidos
+ * los otros anuncios, así que a ese ritmo no se entendería ni una frase
+ * completa y el operador no podría ni leer el resto de la pantalla. `polite`
+ * encola y espera un hueco, que es exactamente el comportamiento que se quiere
+ * para un flujo continuo.
+ *
+ * Lo que sí es urgente —un lector mudo— tiene su propio aviso arriba, y ese
+ * cambia una vez al día, no cada cuatro segundos.
+ */
+export function AnuncioDeUltimoPaso({
+  paso,
+  grupo,
+}: {
+  paso: PasoPorLaPuerta | undefined;
+  grupo: string | null;
+}) {
+  let frase = 'Todavía no ha pasado nadie por los torniquetes.';
+
+  if (paso) {
+    const nombre = paso.persona?.nombre ?? paso.personaNombre ?? 'Alguien sin identificar';
+    const puerta = paso.puerta?.nombre ?? paso.puertaNombre ?? 'una puerta sin nombre';
+    // Sin segundos: aquí se dice qué pasó, no se da la hora oficial.
+    frase = `${palabraDelPaso(paso)} ${nombre}${grupo ? `, ${grupo}` : ''}, a las ${horaDe(
+      paso.ocurrioEn,
+    )} por ${puerta}.`;
+  }
+
+  return (
+    <SoloLector como="p" role="status" aria-live="polite" aria-atomic="true">
+      {frase}
+    </SoloLector>
+  );
+}
+
 /* ── El último que pasó ─────────────────────────────────────────────────── */
 
 /**
@@ -127,8 +191,10 @@ export function UltimoPaso({
   const reciente = segundos !== null && segundos < 120;
 
   return (
+    // Sin `aria-live`: esta tarjeta es la versión para el ojo. Quien no ve la
+    // pantalla oye `<AnuncioDeUltimoPaso>`, que dice lo mismo en una frase
+    // entera y sin el reloj de segundos. Ver allí el porqué.
     <Card
-      aria-live="polite"
       sx={{
         // El borde verde solo cuando de verdad acaba de pasar. Un realce
         // permanente deja de significar nada a los diez minutos.
@@ -153,10 +219,31 @@ export function UltimoPaso({
             >
               {reciente ? 'Acaba de pasar' : buscando ? 'Su último paso' : 'El último que pasó'}
             </Typography>
+            {/**
+             * El nombre manda, y hasta ahora no mandaba.
+             *
+             * Con `variant="h2"` a secas esto medía 28 px, menos que el reloj
+             * de al lado (36 px): la pantalla contestaba «a qué hora» más alto
+             * que «quién», al revés de lo que pregunta el guardia. Y a metro y
+             * medio de un monitor, 28 px es letra de leer sentado.
+             *
+             * `--ae-texto-caseta` existe justo para esto —lo dice su comentario
+             * en `tokens.base.css`— y no lo usaba nadie: el token estaba
+             * declarado y muerto. Sube por tramos para no desbordar en 375 px,
+             * que es donde la misma pantalla se abre desde un teléfono.
+             */}
             <Typography
               variant="h2"
               component="p"
-              sx={{ wordBreak: 'break-word', lineHeight: 1.1 }}
+              sx={{
+                wordBreak: 'break-word',
+                lineHeight: 'var(--ae-interlinea-apretada)',
+                fontSize: {
+                  xs: 'var(--ae-texto-3xl)',
+                  md: 'var(--ae-texto-4xl)',
+                  lg: 'var(--ae-texto-caseta)',
+                },
+              }}
             >
               {nombre}
             </Typography>
@@ -170,7 +257,7 @@ export function UltimoPaso({
                 direction="row"
                 spacing={0.5}
                 alignItems="center"
-                sx={{ color: 'var(--ae-texto-suave)', fontSize: '1rem' }}
+                sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-base)' }}
               >
                 <IconoSentido sentido={paso.puerta?.sentido} />
                 <Typography component="span" sx={{ fontSize: 'inherit', color: 'inherit' }}>
@@ -231,7 +318,7 @@ export function FilaPaso({ paso, grupo }: { paso: PasoPorLaPuerta; grupo: string
                   {grupo}
                 </Typography>
               )}
-              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ fontSize: '0.9375rem' }}>
+              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ fontSize: 'var(--ae-texto-sm)' }}>
                 <IconoSentido sentido={paso.puerta?.sentido} />
                 <Typography component="span" variant="body2" sx={{ color: 'inherit' }}>
                   {puerta}

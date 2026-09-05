@@ -13,6 +13,7 @@ import {
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { api, sesion, type UsuarioSesion } from '../lib/api';
 import { EstadoError } from './ui/estado-error';
+import { SoloLector } from './ui/solo-lector';
 import { Marca } from './marca';
 
 const Ctx = React.createContext<UsuarioSesion | null>(null);
@@ -100,9 +101,13 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
       <Box
         sx={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', p: 4 }}
         role="status"
-        aria-label="Comprobando la sesión"
       >
         <Marca tamano={48} />
+        {/* Texto de verdad, no un `aria-label`. Un nombre accesible en una
+            región viva no es su CONTENIDO: la mayoría de los lectores anuncian
+            lo que hay dentro de la región, y esta solo tenía un logotipo. Con
+            `aria-label` a secas, la espera del arranque era silencio. */}
+        <SoloLector>Comprobando la sesión…</SoloLector>
       </Box>
     );
   }

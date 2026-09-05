@@ -93,7 +93,7 @@ export function EstadoError({ error, onReintentar, compacto = false }: PropsEsta
       {e.original && e.original !== e.mensaje && (
         <Box
           component="details"
-          sx={{ mt: 1, fontSize: '0.75rem', color: 'var(--ae-texto-tenue)' }}
+          sx={{ mt: 1, fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-texto-tenue)' }}
         >
           <Box component="summary" sx={{ cursor: 'pointer' }}>
             Detalle técnico

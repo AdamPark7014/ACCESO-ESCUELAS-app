@@ -85,6 +85,47 @@ export function Tabla<T extends GridValidRowModel>({
   const visibles = Math.min(Math.max(filas.length, cargando ? 5 : 1), porPagina);
   const altoAuto = 56 + visibles * altoFila + 52;
 
+  /**
+   * El nombre accesible de la tabla, puesto donde de verdad cuenta.
+   *
+   * `<DataGrid aria-label="…">` deja el atributo en `.MuiDataGrid-root`, que es
+   * un `div` sin papel; el `role="grid"` lo lleva `.MuiDataGrid-main`, un nivel
+   * más adentro. Resultado comprobado en `/asistencia`: la rejilla se anunciaba
+   * como «tabla» a secas, sin decir de qué —«Asistencia por grupo del
+   * 2026-09-04» se quedaba en el envoltorio, donde no lo lee nadie—.
+   *
+   * No hay prop que llegue ahí en la versión 7, así que se pone por referencia
+   * después de montar. Se vuelve a aplicar si cambia la etiqueta (la de
+   * asistencia lleva la fecha dentro y cambia al mover el día).
+   */
+  const caja = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const rejilla = caja.current?.querySelector('[role="grid"]');
+    if (!rejilla) return;
+    if (etiqueta) rejilla.setAttribute('aria-label', etiqueta);
+    else rejilla.removeAttribute('aria-label');
+  }, [etiqueta]);
+
+  /**
+   * Alinea verticalmente las celdas pintadas a mano.
+   *
+   * En MUI X v7 una columna con `renderCell` deja de centrar su contenido si
+   * no se le pide `display: 'flex'`: el texto plano queda centrado y la
+   * etiqueta de al lado, pegada arriba. En la misma fila se nota el escalón, y
+   * pasaba en cobranza, usuarios y acceso a la vez.
+   *
+   * Se corrige aquí y no columna por columna porque es un detalle del motor de
+   * la tabla, no una decisión de cada pantalla. Quien quiera otra cosa —una
+   * celda de dos líneas alineada arriba— lo declara y esto lo respeta.
+   */
+  const columnasAlineadas = React.useMemo(
+    () =>
+      columnas.map((c) =>
+        c.renderCell && c.display === undefined ? { ...c, display: 'flex' as const } : c,
+      ),
+    [columnas],
+  );
+
   const Vacio = React.useCallback(
     () => (
       <EstadoVacio
@@ -101,10 +142,10 @@ export function Tabla<T extends GridValidRowModel>({
     <Card>
       {/* El contenedor de scroll es este, no el documento. Es lo que impide
           que en 375 px la página entera se desplace en horizontal. */}
-      <Box className="ae-scroll-fino" sx={{ width: '100%', overflowX: 'auto' }}>
+      <Box ref={caja} className="ae-scroll-fino" sx={{ width: '100%', overflowX: 'auto' }}>
         <DataGrid<T>
           rows={filas}
-          columns={columnas}
+          columns={columnasAlineadas}
           loading={cargando}
           density={densidad}
           getRowId={idFila ? (f) => idFila(f as T) : undefined}
@@ -113,6 +154,33 @@ export function Tabla<T extends GridValidRowModel>({
           disableRowSelectionOnClick
           disableColumnMenu
           onRowClick={onClicFila ? (p) => onClicFila(p.row as T) : undefined}
+          /**
+           * La misma acción, con el teclado.
+           *
+           * `onRowClick` solo dispara con el puntero. Las filas del DataGrid
+           * son `div` con `role="row"`, no botones ni enlaces, así que pulsar
+           * Intro sobre una celda enfocada no sintetiza ningún clic: en
+           * `/asistencia` la pantalla invitaba a «pulsar un grupo para ver su
+           * lista» y con teclado no había forma de hacerlo. El único indicio
+           * de que la fila hacía algo era el cursor de mano.
+           *
+           * Se escucha en la celda porque es lo que de verdad recibe el foco
+           * en la rejilla. Se comprueba que la tecla no venga de un control de
+           * dentro de la celda —un botón o un enlace en una columna de
+           * acciones— para no disparar las dos cosas a la vez.
+           */
+          onCellKeyDown={
+            onClicFila
+              ? (parametros, evento) => {
+                  if (evento.key !== 'Enter' && evento.key !== ' ') return;
+                  const destino = evento.target as HTMLElement;
+                  if (destino.closest('button, a, input, select, textarea')) return;
+                  // El espacio desplaza la página si se deja pasar.
+                  evento.preventDefault();
+                  onClicFila(parametros.row as T);
+                }
+              : undefined
+          }
           // El paginador venía en inglés («Rows per page», «1–25 of 194»).
           // Va aquí y no en cada pantalla: lo reportaron dos agentes por
           // separado, que es la señal de que pertenece al primitivo.
@@ -128,7 +196,10 @@ export function Tabla<T extends GridValidRowModel>({
             '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
             '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
               outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
-              outlineOffset: '-3px',
+              // Hacia dentro: en el borde de la tabla, un anillo hacia fuera
+              // se lo come el `overflow` del contenedor de scroll. Se deriva
+              // del grosor para que los dos no se puedan desincronizar.
+              outlineOffset: 'calc(-1 * var(--ae-foco-grosor))',
             },
             '& .MuiDataGrid-row': onClicFila ? { cursor: 'pointer' } : undefined,
             '& .MuiDataGrid-footerContainer': { borderTop: '1px solid var(--ae-borde)' },

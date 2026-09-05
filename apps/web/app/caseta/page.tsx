@@ -15,7 +15,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { ThemeProvider, useTheme } from '@mui/material/styles';
+import { createTheme, ThemeProvider, useTheme } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/SearchOutlined';
 import ClearIcon from '@mui/icons-material/CloseOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -31,12 +31,14 @@ import {
   useAviso,
   useConfirmar,
   usePermisos,
+  SoloLector,
 } from '../../components/ui';
 import { crearTema } from '../../components/tema';
 import { caseta, type PasoPorLaPuerta } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
 import { useSegundosDesde, useSondeo } from './sondeo';
 import {
+  AnuncioDeUltimoPaso,
   FilaPaso,
   FilaSinPaso,
   TarjetaLector,
@@ -117,10 +119,33 @@ export default function CasetaPage() {
  */
 function ConDensidadDeCaseta({ children }: { children: React.ReactNode }) {
   const heredado = useTheme();
-  const tema = React.useMemo(
-    () => crearTema('comoda', { color: heredado.palette.primary.main }),
-    [heredado.palette.primary.main],
-  );
+  const tema = React.useMemo(() => {
+    const base = crearTema('comoda', { color: heredado.palette.primary.main });
+    /**
+     * El objetivo táctil de la caseta, que es más grande que el de «cómoda».
+     *
+     * `--ae-tactil-caseta` (72 px) está en los tokens con su motivo escrito
+     * —«lo que necesita el operador de caseta que teclea sin mirar»— y no lo
+     * consumía nadie: la caseta se quedaba en los 56 px de la densidad cómoda.
+     *
+     * Se aplica aquí, sobre el tema propio de esta pantalla, y no subiendo
+     * `comoda` en `tema.ts`: «Cómoda» también la puede elegir cualquiera desde
+     * el menú de su cuenta, y engordarle los botones a todo el panel por una
+     * necesidad de la puerta sería resolver esto en la capa equivocada.
+     */
+    return createTheme(base, {
+      components: {
+        MuiButton: {
+          styleOverrides: { root: { minHeight: 'var(--ae-tactil-caseta)' } },
+        },
+        MuiIconButton: {
+          styleOverrides: {
+            root: { minWidth: 'var(--ae-tactil-caseta)', minHeight: 'var(--ae-tactil-caseta)' },
+          },
+        },
+      },
+    });
+  }, [heredado.palette.primary.main]);
   return <ThemeProvider theme={tema}>{children}</ThemeProvider>;
 }
 
@@ -334,6 +359,12 @@ function Caseta() {
         />
       }
     >
+      {/* La región viva. Va la primera del documento para que el anuncio no
+          dependa de dónde tenga el foco el operador. Durante la primera carga
+          no se monta: diría «todavía no ha pasado nadie» cuando lo cierto es
+          que aún no se sabe. */}
+      {!primeraCarga && <AnuncioDeUltimoPaso paso={hero} grupo={hero ? grupoDe(hero) : null} />}
+
       {/* Un lector mudo es lo único que merece robarle el sitio de arriba a
           la lista, porque es lo único que nadie más va a notar hoy. */}
       {conProblema.length > 0 && (
@@ -385,6 +416,21 @@ function Caseta() {
               sx: { fontSize: 'var(--ae-texto-xl)' },
             }}
           />
+
+          {/* «¿Ya pasó Fulanito?» es la segunda pregunta de la caseta, y su
+              respuesta llegaba en silencio: la lista se filtraba sola sin que
+              el lector de pantalla dijera cuántos quedaron. Se anuncia el
+              recuento, no la lista — quien busca quiere saber si hay algo, y
+              después ya navega. */}
+          {consulta !== '' && !primeraCarga && (
+            <SoloLector como="p" role="status" aria-live="polite" aria-atomic="true">
+              {filtrados.length === 0
+                ? sinPasoTodavia.length > 0
+                  ? `Sin pases de «${busqueda.trim()}». ${sinPasoTodavia.length} en el padrón que todavía no pasan.`
+                  : `Ningún pase coincide con «${busqueda.trim()}».`
+                : `${filtrados.length} ${filtrados.length === 1 ? 'pase' : 'pases'} de «${busqueda.trim()}».`}
+            </SoloLector>
+          )}
 
           {/* El resumen va en una línea, no en tarjetas de indicador: en la
               caseta cada centímetro que ocupa un número es un centímetro que
@@ -575,6 +621,28 @@ function Actualizacion({
 
   return (
     <Stack direction="row" spacing={1} alignItems="center">
+      {/**
+       * El estado del sondeo, para quien no ve el semáforo.
+       *
+       * Ojo con lo que NO se hace aquí: el texto visible de al lado cambia cada
+       * segundo («Hace 12 segundos», «Hace 13 segundos»…), así que ponerle
+       * `role="status"` encima convertiría el lector de pantalla en un
+       * segundero hablado y no se podría usar la pantalla. Lo que sí importa
+       * anunciar es el cambio de ESTADO —se paró, volvió a andar—, que ocurre
+       * un puñado de veces al día. Por eso la región viva lleva solo la frase
+       * de estado, y el cronómetro se queda fuera.
+       *
+       * Que se detenga es lo grave: significa que lo que hay en pantalla puede
+       * llevar horas congelado, y sin esto era invisible para un lector.
+       */}
+      <SoloLector como="p" role="status" aria-live="polite" aria-atomic="true">
+        {motivoPausa === 'error'
+          ? 'Atención: la lista de pases dejó de actualizarse sola. Lo que se ve puede estar viejo; usa «Actualizar ahora».'
+          : motivoPausa === 'pestaña-oculta'
+            ? 'La lista está en pausa porque esta pestaña no se ve.'
+            : 'La lista de pases se está actualizando sola.'}
+      </SoloLector>
+
       <Box
         aria-hidden
         sx={{

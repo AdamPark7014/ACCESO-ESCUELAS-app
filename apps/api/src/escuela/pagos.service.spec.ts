@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService } from './pagos.service';
 
@@ -206,6 +210,42 @@ describe('PagosService', () => {
         actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }),
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  /**
+   * Las dos mitades del mismo agujero, encontrado probando la API en vivo: un
+   * tutor marcaba su propio cargo de $300 como PAGADO sin que entrara un peso.
+   */
+  it('TUTOR no puede pedir DEMO sobre su propio cargo', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
+    prisma.relacionTutorAlumno.findUnique.mockResolvedValue({
+      tutorId: 'tut-1',
+      alumnoId: cargoBase.alumnoId,
+    });
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
+  });
+
+  it('TUTOR con STRIPE y sin key NO cae a DEMO: 503, y el cargo sigue pendiente', async () => {
+    const prisma = prismaMock();
+    const svc = new PagosService(prisma as never, configMock() as never);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
+    prisma.relacionTutorAlumno.findUnique.mockResolvedValue({
+      tutorId: 'tut-1',
+      alumnoId: cargoBase.alumnoId,
+    });
+    await expect(
+      svc.checkout('t1', 'cargo-1', 'STRIPE', actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' })),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    // Lo que de verdad importa: nadie escribió PAGADO.
+    expect(prisma.cargoPlataforma.update).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('verificarFirmaStripe rechaza sin secreto o firma mala', () => {

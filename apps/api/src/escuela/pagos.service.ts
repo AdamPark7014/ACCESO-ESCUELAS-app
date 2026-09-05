@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -131,6 +132,33 @@ export class PagosService {
     await this.assertPuedeCheckout(actor, cargo);
 
     const efectivo = this.resolverProveedorEfectivo(proveedorSolicitado);
+
+    /**
+     * Una familia NUNCA puede acabar en DEMO. Comprobado en vivo antes de
+     * poner esto: un tutor mandaba `{"proveedor":"DEMO"}` sobre su propio
+     * cargo y el de $300 pasaba de PENDIENTE a PAGADO sin que entrara un peso.
+     *
+     * Y no hacía falta ni pedirlo. `resolverProveedorEfectivo` cae a DEMO
+     * cuando faltan las llaves de la pasarela —decisión deliberada y con
+     * prueba propia, para poder pilotar sin Stripe—, así que en un colegio
+     * recién instalado, que es el estado de TODOS al principio, el botón
+     * «Pagar con tarjeta» del portal saldaba el cargo solo.
+     *
+     * El atajo de piloto se conserva para el personal, que sabe lo que hace y
+     * queda en bitácora. Para la familia se corta aquí, con dos mensajes
+     * distintos porque son dos situaciones distintas: pedir la simulación es
+     * usar una herramienta que no le toca; que no haya pasarela es un hueco
+     * del colegio, y decírselo así le dice además qué hacer.
+     */
+    if (efectivo === 'DEMO' && actor.rol === 'TUTOR') {
+      if (proveedorSolicitado === 'DEMO') {
+        throw new ForbiddenException('Esa forma de pago no está disponible para familias');
+      }
+      throw new ServiceUnavailableException(
+        'El colegio todavía no tiene activado el cobro en línea. Paga en administración del plantel y ellos lo registran.',
+      );
+    }
+
     if (efectivo === 'DEMO') {
       return this.checkoutDemo(tenantId, cargo);
     }

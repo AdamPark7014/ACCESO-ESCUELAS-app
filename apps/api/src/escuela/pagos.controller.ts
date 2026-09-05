@@ -25,7 +25,11 @@ export class PagosController {
     @Body() body: { proveedor?: ProveedorCheckout },
     @Usuario() actor: UsuarioActual,
   ) {
-    const proveedor = body?.proveedor ?? 'DEMO';
+    // Por omisión, la intención normal: cobrar. Era `?? 'DEMO'`, es decir que
+    // un cuerpo vacío —o un cliente viejo— daba el cargo por pagado sin cobrar.
+    // Con STRIPE, si el colegio no tiene pasarela el servicio lo dice; para el
+    // personal sigue existiendo el atajo de piloto, pero hay que pedirlo.
+    const proveedor = body?.proveedor ?? 'STRIPE';
     return this.pagos.checkout(tenantId, cargoId, proveedor, actor);
   }
 

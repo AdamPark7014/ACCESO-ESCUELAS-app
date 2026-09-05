@@ -118,6 +118,12 @@ export function ProveedorAvisos({ children }: { children: React.ReactNode }) {
             onClose={() => cerrar()}
             severity={SEVERIDAD[actual.tipo]}
             variant="filled"
+            // El tema pone `status` por omisión en todos los avisos, que es lo
+            // correcto para «guardado» o «se envió la apertura». Un aviso de
+            // error es la excepción: se va solo a los pocos segundos, así que
+            // si el lector espera un hueco puede desaparecer sin haberse
+            // anunciado nunca. Ese sí interrumpe.
+            role={SEVERIDAD[actual.tipo] === 'error' ? 'alert' : 'status'}
             sx={{ width: '100%', maxWidth: 520 }}
           >
             {actual.titulo && <AlertTitle>{actual.titulo}</AlertTitle>}

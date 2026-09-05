@@ -90,11 +90,23 @@ type Ambito = 'mias' | 'todas';
 const numero = (n: number) => new Intl.NumberFormat('es-MX').format(n);
 
 const FECHA = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+// 24 h y con año, como el resto del panel: «12 sep 2026, 15:00», nunca
+// «12 sep, 3:00 p.m.». Una fecha de entrega sin año se lee mal en cuanto el
+// curso cruza el cambio de ciclo.
 const FECHA_HORA = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
   month: 'short',
-  hour: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
   minute: '2-digit',
+  hour12: false,
+});
+
+/** Solo la hora, para cuando el día ya se dijo en la misma frase. */
+const HORA_SOLA = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
 });
 
 export default function PantallaAula() {
@@ -378,7 +390,7 @@ export default function PantallaAula() {
       descripcion={
         permisos.esTutor
           ? 'Las materias de tus hijos: material de consulta, tareas y el hilo con el docente.'
-          : 'Materias, material de consulta, tareas y comentarios. No es Google Classroom ni SCORM: aquí se coordina, no se entrega contenido.'
+          : 'Materias, material de consulta, tareas y comentarios. Aquí se coordina la clase; el contenido vive donde ya esté.'
       }
     >
       {errorCursos != null && <EstadoError error={errorCursos} onReintentar={() => void cargarCursos()} />}
@@ -410,7 +422,7 @@ export default function PantallaAula() {
               etiqueta="Material"
               valor={numero(totales.materiales)}
               ayuda="enlaces de consulta"
-              detalle="Solo enlaces: este API no recibe archivos, y es una decisión de privacidad, no una limitación pendiente."
+              detalle="Solo enlaces. Aquí no se suben archivos y es una decisión de privacidad, no algo que falte por hacer: el material se queda donde ya está y el aula guarda el enlace."
               icono={<MenuBookIcon />}
             />
           </>
@@ -465,13 +477,24 @@ export default function PantallaAula() {
               {cargando ? (
                 <Cargando etiqueta="Cargando materias…" alto={200} />
               ) : listados.length === 0 ? (
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', py: 2 }}>
-                  {busqueda
-                    ? 'Ninguna materia coincide con la búsqueda.'
-                    : ambito === 'mias'
-                      ? 'No figuras como docente en ninguna materia. Cambia a «Todo el plantel» para verlas.'
-                      : 'Todavía no hay materias dadas de alta.'}
-                </Typography>
+                <EstadoVacio
+                  enTarjeta={false}
+                  icono={<ClassIcon />}
+                  titulo={
+                    busqueda
+                      ? 'Ninguna materia coincide'
+                      : ambito === 'mias'
+                        ? 'No tienes materias asignadas'
+                        : 'Todavía no hay materias'
+                  }
+                  descripcion={
+                    busqueda
+                      ? 'Prueba con otro trozo del nombre o con el nombre del grupo.'
+                      : ambito === 'mias'
+                        ? 'No figuras como docente en ninguna. Cambia a «Todo el plantel» para ver las del colegio.'
+                        : 'Las materias las da de alta el docente o la dirección desde esta misma pantalla.'
+                  }
+                />
               ) : (
                 <Stack
                   component="ul"
@@ -576,9 +599,9 @@ export default function PantallaAula() {
 
                   {esDocentePuro && !esMiCurso && (
                     <Alert severity="info" sx={{ mt: 2 }}>
-                      Puedes leerla, pero no dar de alta nada aquí: el API acepta tareas y material
-                      de cualquier docente, y calificaciones solo del titular. Para no dejarte a
-                      medias, la pantalla no ofrece ninguna de las dos cosas.
+                      Puedes leerla, pero no dar de alta nada aquí. El colegio deja que cualquier
+                      docente cuelgue tareas y material, pero solo el titular califica; para no
+                      dejarte a medias, esta pantalla no ofrece ninguna de las dos cosas.
                     </Alert>
                   )}
                 </CardContent>
@@ -592,9 +615,12 @@ export default function PantallaAula() {
                 <Card>
                   <CardContent>
                     {detalle.materiales.length === 0 ? (
-                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        Sin material todavía.
-                      </Typography>
+                      <EstadoVacio
+                        enTarjeta={false}
+                        icono={<MenuBookIcon />}
+                        titulo="Sin material todavía"
+                        descripcion="Aquí van los enlaces a lo que la clase tiene que leer o ver. El docente los añade desde el formulario de abajo."
+                      />
                     ) : (
                       <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
                         {detalle.materiales.map((m) => (
@@ -670,9 +696,12 @@ export default function PantallaAula() {
                 <Card>
                   <CardContent>
                     {detalle.tareas.length === 0 ? (
-                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        Esta materia todavía no tiene tareas.
-                      </Typography>
+                      <EstadoVacio
+                        enTarjeta={false}
+                        icono={<AssignmentIcon />}
+                        titulo="Esta materia no tiene tareas"
+                        descripcion="Cuando el docente publique una, aparecerá aquí con su fecha de entrega y su hilo de comentarios."
+                      />
                     ) : (
                       <Stack
                         component="ul"
@@ -769,7 +798,7 @@ export default function PantallaAula() {
                           variant="outlined"
                           label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
                         />
-                        <Tooltip title="El campo existe en el modelo, pero no hay ninguna ruta del API que lo escriba. Aquí solo se puede leer.">
+                        <Tooltip title="Las calificaciones de las entregas se pueden consultar aquí, pero todavía no se cambian desde el panel: se capturan en Boletas.">
                           <Chip
                             size="small"
                             variant="outlined"
@@ -810,10 +839,12 @@ export default function PantallaAula() {
                       {comentarios === null ? (
                         <Cargando etiqueta="Cargando la conversación…" alto={80} />
                       ) : comentarios.length === 0 ? (
-                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                          Nadie ha escrito todavía. El hilo lo ven el docente y las familias del
-                          grupo.
-                        </Typography>
+                        <EstadoVacio
+                          enTarjeta={false}
+                          icono={<ForumIcon />}
+                          titulo="Nadie ha escrito todavía"
+                          descripcion="El hilo lo ven el docente y las familias del grupo. Lo que se escriba aquí no es privado."
+                        />
                       ) : (
                         <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
                       )}
@@ -857,10 +888,11 @@ export default function PantallaAula() {
                         </Typography>
 
                         {hijos.length === 0 ? (
-                          <Alert severity="warning">
-                            Tu usuario no tiene hijos vinculados, así que no hay por quién
-                            entregar. Es cosa de administración del colegio.
-                          </Alert>
+                          <EstadoVacio
+                            enTarjeta={false}
+                            titulo="No hay hijos vinculados a tu cuenta"
+                            descripcion="Sin un hijo vinculado no hay por quién entregar. La vinculación la hace la administración del colegio desde el expediente de la familia."
+                          />
                         ) : (
                           <Box component="form" onSubmit={(e) => void entregar(e)}>
                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
@@ -959,7 +991,9 @@ function vencimiento(venceEn: string | null): string {
   const cuando = new Date(venceEn);
   const dias = Math.ceil((cuando.getTime() - Date.now()) / 86_400_000);
   const fecha = FECHA.format(cuando);
-  if (dias < 0) return `Venció el ${fecha} (${FECHA_HORA.format(cuando)}).`;
-  if (dias === 0) return `Vence hoy, ${FECHA_HORA.format(cuando)}.`;
+  // `FECHA_HORA` ya trae el día: repetirlo daba «Venció el 12 de septiembre de
+  // 2026 (12 sep 2026, 15:00)», la misma fecha dos veces y en dos formatos.
+  if (dias < 0) return `Venció el ${fecha}, a las ${HORA_SOLA.format(cuando)}.`;
+  if (dias === 0) return `Vence hoy a las ${HORA_SOLA.format(cuando)}.`;
   return `Vence el ${fecha} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}.`;
 }

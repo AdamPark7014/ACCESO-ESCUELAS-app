@@ -29,7 +29,7 @@ import {
   useAviso,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
-import { haceCuanto } from '../_piezas/formato';
+import { haceCuanto } from '../../../lib/formato';
 
 /**
  * Los avisos del colegio.
@@ -112,13 +112,17 @@ function TarjetaAviso({
                 borderRadius: '50%',
                 bgcolor: 'var(--ae-superficie-hundida)',
                 color: aspecto.color,
-                fontSize: 20,
+                fontSize: 'var(--ae-texto-xl)',
               }}
             >
               {aspecto.icono}
             </Box>
             <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
+              {/* `h2` y no `h3`: esta pantalla no usa `<Seccion>`, así que
+                  entre el `<h1>` de `<Pagina>` y el título de cada aviso no hay
+                  nada. Con `h3` quien navega por encabezados se saltaba un
+                  nivel en toda la página. */}
+              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
                 {aviso.titulo}
               </Typography>
               <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>

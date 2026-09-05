@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Card, CardContent, Skeleton, Stack } from '@mui/material';
+import { Card, CardContent, Skeleton, Stack } from '@mui/material';
+import { SoloLector } from './solo-lector';
 
 /**
  * Estados de carga. Esqueletos, no ruedas girando.
@@ -30,24 +31,11 @@ export function Cargando({
   return (
     <Card role="status" aria-live="polite" aria-busy>
       <CardContent>
-        {/* Solo para lectores de pantalla. Ojo con `sx`: un `width: 1` ahí NO
-            es un píxel, es el 100 % —MUI trata 0..1 como fracción—, y este
-            bloque acabó midiendo 1265 px y empujando el documento 300 px a la
-            derecha en toda la app. Va en px explícitos. */}
-        <Box
-          sx={{
-            position: 'absolute',
-            width: '1px',
-            height: '1px',
-            overflow: 'hidden',
-            clip: 'rect(0 0 0 0)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {etiqueta}
-        </Box>
+        {/* El bloque de ocultación se movió a `ui/solo-lector.tsx`, con la nota
+            de por qué `width: 1` no vale. Aquí se consume, no se repite. */}
+        <SoloLector>{etiqueta}</SoloLector>
         <Stack spacing={1.5}>
-          <Skeleton variant="text" width="35%" sx={{ fontSize: '1.5rem' }} />
+          <Skeleton variant="text" width="35%" sx={{ fontSize: 'var(--ae-texto-xl)' }} />
           <Skeleton variant="rounded" height={alto} />
         </Stack>
       </CardContent>
@@ -84,7 +72,7 @@ export function KpisEsqueleto({ n = 4 }: { n?: number }) {
         <Card key={i}>
           <CardContent>
             <Skeleton variant="text" width="60%" />
-            <Skeleton variant="text" width="40%" sx={{ fontSize: '2rem' }} />
+            <Skeleton variant="text" width="40%" sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
           </CardContent>
         </Card>
       ))}

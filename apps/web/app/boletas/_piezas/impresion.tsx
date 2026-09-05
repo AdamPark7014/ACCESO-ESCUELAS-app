@@ -46,7 +46,15 @@ export function EstilosDeImpresion() {
         '@media print': {
           // Márgenes de la hoja. Sin esto el navegador mete su cabecera con la
           // URL y la fecha justo encima del escudo del colegio.
-          '@page': { size: 'A4 portrait', margin: '14mm' },
+          //
+          // CARTA, no A4. En México el papel de oficina es carta (216 × 279 mm)
+          // y es lo que hay cargado en la impresora del colegio. Con `A4` el
+          // navegador maqueta para una hoja que es 6 mm más estrecha y 18 mm
+          // más alta que la de verdad, y al imprimir sobre carta la reescala:
+          // el membrete se encoge y los márgenes dejan de ser los 14 mm que
+          // dice esta regla. La boleta se archiva en una carpeta con el resto
+          // de papelería del expediente, así que tiene que medir lo mismo.
+          '@page': { size: 'letter portrait', margin: '14mm' },
 
           // El chasis entero: menú lateral, barra superior, barra inferior del
           // móvil, el enlace de salto y cualquier aviso que esté en pantalla.
@@ -105,10 +113,11 @@ export function HojaDeBoleta({ boleta, marca, grupo }: PropsHoja) {
     <Box
       className="ae-hoja"
       component="article"
-      // `210mm` es el ancho de un A4: en pantalla la vista previa mide lo que
-      // va a medir en papel, así que lo que se ve encaja de verdad.
+      // `216mm` es el ancho de una hoja carta, que es la que se usa en México
+      // y la que declara el `@page` de arriba: en pantalla la vista previa mide
+      // lo que va a medir en papel, así que lo que se ve encaja de verdad.
       sx={{
-        maxWidth: '210mm',
+        maxWidth: '216mm',
         mx: 'auto',
         p: { xs: 3, sm: 6 },
         bgcolor: 'var(--ae-superficie)',

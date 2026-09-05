@@ -20,7 +20,7 @@ import type {
 } from '@escuela/dominio';
 import { api, portalFamilia } from '../../../lib/api';
 import { useAviso, useConfirmar } from '../../../components/ui';
-import { nivelLegible } from './formato';
+import { nivelLegible } from '../../../lib/formato';
 
 /**
  * Los permisos que la familia le da al colegio.

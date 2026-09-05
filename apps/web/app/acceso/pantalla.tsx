@@ -299,8 +299,8 @@ export function PantallaAcceso() {
             title={
               confirmado
                 ? confirmado.permitido
-                  ? 'Confirmado con el servidor en esta sesión.'
-                  : `Confirmado con el servidor: ${p.row.detalle}`
+                  ? 'Comprobado en esta sesión: la autorización está vigente.'
+                  : `Comprobado en esta sesión: ${p.row.detalle}`
                 : p.row.detalle
             }
           >
@@ -561,8 +561,8 @@ export function PantallaAcceso() {
         descripcion={
           <>
             {numero(visibles.length)} de {numero(filas.length)} alumnos. El estado del rostro
-            sale del registro del colegio; la autorización de verdad se comprueba con el
-            servidor al empezar a enrolar a alguien.
+            sale del registro del colegio; la autorización de verdad se vuelve a comprobar
+            al empezar a enrolar a alguien.
           </>
         }
       >

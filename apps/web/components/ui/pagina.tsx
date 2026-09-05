@@ -40,7 +40,7 @@ export function Pagina({ titulo, descripcion, acciones, migas, children }: Props
     <Stack spacing={3}>
       <Box component="header">
         {migas && (
-          <Breadcrumbs sx={{ mb: 1, fontSize: '0.8125rem' }} aria-label="Ruta">
+          <Breadcrumbs sx={{ mb: 1, fontSize: 'var(--ae-texto-xs)' }} aria-label="Ruta">
             {migas}
           </Breadcrumbs>
         )}
@@ -96,8 +96,21 @@ export function Seccion({
 }) {
   return (
     <Stack spacing={2} component="section">
-      <Stack direction="row" spacing={2} alignItems="baseline" justifyContent="space-between">
-        <Box>
+      {/**
+       * `flexWrap` y `minWidth: 0` no son adorno: sin ellos, una `Seccion` con
+       * acciones anchas fuerza el ancho de la página entera. Privacidad
+       * desbordaba a 462 px en un teléfono de 375 por un grupo de cuatro
+       * botones aquí dentro. Se tapó en esa pantalla; la causa era esta línea,
+       * y con ella cualquier pantalla futura repetía el desbordamiento.
+       */}
+      <Stack
+        direction="row"
+        spacing={2}
+        alignItems="baseline"
+        justifyContent="space-between"
+        sx={{ flexWrap: 'wrap' }}
+      >
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4" component="h2">
             {titulo}
           </Typography>

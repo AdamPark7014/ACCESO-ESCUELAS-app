@@ -311,7 +311,10 @@ export default function VisitasPage() {
     },
     {
       field: 'acciones',
-      headerName: '',
+      // Con la cabecera en blanco la columna no tiene nombre accesible y el
+      // lector de pantalla anuncia «columna 5». Las otras ocho pantallas la
+      // llaman «Acciones»; esta también.
+      headerName: 'Acciones',
       width: 130,
       sortable: false,
       renderCell: (p) =>
@@ -373,8 +376,12 @@ export default function VisitasPage() {
                       sx={{
                         width: 240,
                         height: 240,
-                        // Fondo claro fijo: un lector de códigos necesita
-                        // contraste, y esto no es decoración de la marca.
+                        // Blanco literal, y es la excepción deliberada a «cero
+                        // hexes» que comparte con la credencial QR de `/acceso`:
+                        // un lector de códigos necesita blanco puro detrás. Con
+                        // un token de superficie, el día que un colegio traiga
+                        // su marca el fondo deja de ser blanco y el código deja
+                        // de leerse — y el visitante se queda en la puerta.
                         bgcolor: '#ffffff',
                         p: 1.5,
                         borderRadius: 'var(--ae-radio-md)',

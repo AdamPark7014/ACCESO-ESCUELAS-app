@@ -23,7 +23,8 @@ export {
 } from './confirmar';
 export { Tabla, type PropsTabla, type GridColDef } from './tabla';
 export { ProveedorAvisos, useAviso, type TipoAviso } from './avisos';
-export { usePermisos, permisosDe, type Permisos } from './permisos';
+export { usePermisos, permisosDe, rolLegible, ETIQUETA_ROL, type Permisos } from './permisos';
 export { Iniciales, inicialesDe, colorDeNombre, type PropsIniciales } from './iniciales';
 export { ProveedorDensidad, useDensidad } from './densidad';
 export { EtiquetaAcceso, type EstadoAcceso } from './etiqueta-acceso';
+export { SoloLector, ESTILO_SOLO_LECTOR } from './solo-lector';

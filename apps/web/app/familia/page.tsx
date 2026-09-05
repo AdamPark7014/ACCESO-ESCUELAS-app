@@ -38,7 +38,8 @@ import { TarjetaHijo, TarjetaHijoEsqueleto } from './_piezas/tarjeta-hijo';
 import { Consentimientos } from './_piezas/consentimientos';
 import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasProximas } from './_piezas/tareas';
-import { cuandoVence, fechaEscolarDeHoy, fechaLarga, haceCuanto, pesos } from './_piezas/formato';
+import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
+import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL PORTAL DEL QUE PAGA
@@ -101,7 +102,7 @@ export default function PortalFamiliaPage() {
       const [h, a] = await Promise.all([
         portalFamilia.hijos(tenantId),
         // El día se calcula en la zona del colegio, no en la del teléfono:
-        // un papá de viaje pediría el día equivocado. Ver `_piezas/formato`.
+        // un papá de viaje pediría el día equivocado. Ver `lib/reloj`.
         portalFamilia.asistenciaDelDia(tenantId, fechaEscolarDeHoy()),
       ]);
       setHijos(h);
@@ -239,7 +240,12 @@ export default function PortalFamiliaPage() {
         {avisos === null ? (
           <Card>
             <CardContent>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography
+                variant="body2"
+                role="status"
+                aria-busy
+                sx={{ color: 'var(--ae-texto-suave)' }}
+              >
                 Cargando tus avisos…
               </Typography>
             </CardContent>
@@ -303,7 +309,12 @@ export default function PortalFamiliaPage() {
         {cargos === null ? (
           <Card>
             <CardContent>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography
+                variant="body2"
+                role="status"
+                aria-busy
+                sx={{ color: 'var(--ae-texto-suave)' }}
+              >
                 Consultando tus cargos…
               </Typography>
             </CardContent>
@@ -403,7 +414,12 @@ export default function PortalFamiliaPage() {
         <Card>
           <CardContent>
             {cursos === null ? (
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography
+                variant="body2"
+                role="status"
+                aria-busy
+                sx={{ color: 'var(--ae-texto-suave)' }}
+              >
                 Buscando lo que tienen que entregar…
               </Typography>
             ) : proximas.length === 0 ? (
@@ -453,7 +469,12 @@ export default function PortalFamiliaPage() {
         {hijos === null || consentimientos === null ? (
           <Card>
             <CardContent>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography
+                variant="body2"
+                role="status"
+                aria-busy
+                sx={{ color: 'var(--ae-texto-suave)' }}
+              >
                 Cargando tus permisos…
               </Typography>
             </CardContent>

@@ -207,7 +207,7 @@ export function AvisoSimulado({
       colegio todavía no tiene configuradas sus credenciales.{' '}
       {esTutor
         ? 'No revises tu estado de cuenta bancario: no hay ningún cobro. Avisa al colegio antes de darlo por saldado.'
-        : 'El cargo figura PAGADO en la base sin que haya entrado dinero. Hay que conectar la pasarela y revisar los cargos saldados así.'}
+        : 'El cargo figura como pagado sin que haya entrado dinero. Hay que conectar la pasarela y revisar los cargos que se hayan saldado así.'}
     </Alert>
   );
 }

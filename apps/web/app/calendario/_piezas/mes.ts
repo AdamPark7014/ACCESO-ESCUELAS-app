@@ -123,7 +123,13 @@ export function rangoDeLaRejilla(ancla: Dayjs): { desde: string; hasta: string }
   };
 }
 
-const HORA = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit' });
+// 24 h: una junta «a las 6:00» sin más se lee por la mañana y es por la
+// tarde. El resto del panel también va en 24 h.
+const HORA = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
 const FECHA_LARGA = new Intl.DateTimeFormat('es-MX', {
   weekday: 'long',
   day: 'numeric',

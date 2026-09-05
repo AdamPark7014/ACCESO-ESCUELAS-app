@@ -80,30 +80,77 @@ export function Kpi({
               {icono}
             </Box>
           )}
-          <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }} component="h3">
+          {/**
+           * La etiqueta NO es un encabezado, aunque lo parezca.
+           *
+           * Era `component="h3"`, y como los indicadores casi siempre van
+           * antes de la primera `Seccion` (que es `h2`), toda pantalla con
+           * KPIs saltaba de `h1` a `h3`. Se podría haber subido a `h2`, pero
+           * eso es peor: al navegar por encabezados —que es como se recorre
+           * una página con lector— aparecerían cuatro entradas por tablero
+           * que no abren ninguna sección. Un indicador es un dato rotulado,
+           * no un apartado. El orden de lectura ya dice «Rostro al día, 146».
+           */}
+          <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }} component="p">
             {etiqueta}
           </Typography>
           {detalle && (
+            /**
+             * La explicación larga, alcanzable con el teclado DE VERDAD.
+             *
+             * Antes esto era `<InfoOutlinedIcon tabIndex={0} aria-label={detalle} />`.
+             * La intención era buena y el resultado era el contrario: el
+             * `SvgIcon` de MUI se pinta con `aria-hidden="true"` y
+             * `focusable="false"` salvo que se le pase `titleAccess`, y el
+             * `aria-label` no anula el `aria-hidden`. Quedaba un nodo con
+             * `tabindex="0"` **oculto** para el lector: una parada de tabulación
+             * muerta —que no anuncia nada— por cada indicador con `detalle`, y
+             * el panel pinta cuatro de golpe.
+             *
+             * Un `<button>` de verdad resuelve las dos mitades: el foco llega y
+             * el nombre accesible se anuncia. No hace nada al pulsarlo —la
+             * ayuda sale al enfocar y al pasar el ratón—, pero el elemento
+             * correcto para «algo enfocable que no navega» es un botón, no un
+             * icono con tabindex.
+             */
             <Tooltip title={detalle}>
-              {/* tabIndex para que el teclado también llegue a la explicación. */}
-              <InfoOutlinedIcon
-                tabIndex={0}
-                fontSize="inherit"
-                sx={{ color: 'var(--ae-texto-tenue)', cursor: 'help' }}
+              <Box
+                component="button"
+                type="button"
                 aria-label={detalle}
-              />
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  // 24 px es el objetivo mínimo de la WCAG 2.5.8. El icono se
+                  // queda pequeño; lo que crece es el área que se puede tocar.
+                  minWidth: 24,
+                  minHeight: 24,
+                  p: 0,
+                  border: 0,
+                  background: 'none',
+                  color: 'var(--ae-texto-tenue)',
+                  cursor: 'help',
+                  borderRadius: 'var(--ae-radio-sm)',
+                }}
+              >
+                <InfoOutlinedIcon fontSize="inherit" aria-hidden />
+              </Box>
             </Tooltip>
           )}
         </Stack>
 
         {cargando ? (
-          <Skeleton variant="text" width="55%" sx={{ fontSize: '2rem' }} />
+          // El esqueleto mide lo que va a medir la cifra (`variant="h2"`), no
+          // un `2rem` a ojo: si no coinciden, el número empuja la tarjeta al
+          // llegar y se pierde justo lo que el esqueleto venía a evitar.
+          <Skeleton variant="text" width="55%" sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
         ) : (
           <Typography
             variant="h2"
             component="p"
             className="ae-cifras"
-            sx={{ color: COLOR[tono], lineHeight: 1.1 }}
+            sx={{ color: COLOR[tono], lineHeight: 'var(--ae-interlinea-apretada)' }}
           >
             {valor}
           </Typography>

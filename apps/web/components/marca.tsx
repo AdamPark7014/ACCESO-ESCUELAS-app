@@ -2,30 +2,62 @@
 
 import * as React from 'react';
 import { Box, Stack, Typography } from '@mui/material';
+import { useMarcaColegio } from './contexto-marca';
 
 /**
- * El monograma del producto. Dos barras y un dintel: un torniquete visto de
- * frente, que es literalmente lo que hay en la puerta del colegio.
+ * La marca que se ve arriba a la izquierda: el escudo del colegio si lo subió,
+ * y si no el monograma del producto.
  *
- * Se dibuja en SVG y hereda `currentColor`, así que sigue al color de marca
- * del tema sin tener que exportar un logo por colegio. Cuando el colegio suba
- * el suyo, `MarcaColegio.logo` lo sustituye y esto queda de respaldo.
+ * El monograma son dos barras y un dintel: un torniquete visto de frente, que
+ * es literalmente lo que hay en la puerta del colegio. Se dibuja en SVG y
+ * hereda `currentColor`, así que sigue al color de marca del tema.
+ *
+ * El escudo del colegio se pinta **siempre con `<img>`**, nunca inyectando el
+ * SVG en el documento. Es una imagen que sube un cliente: un SVG en línea
+ * puede traer `<script>`, y estaría corriendo dentro de la sesión del director.
+ *
+ * Antes de que haya sesión —la pantalla de entrada— no se sabe de qué colegio
+ * se trata, así que ahí sale el monograma. Es lo correcto: el login es del
+ * producto todavía, no del plantel.
  */
 export function Marca({
   tamano = 32,
   conNombre = false,
-  nombre = 'Acceso Escuelas',
+  nombre,
 }: {
   tamano?: number;
   conNombre?: boolean;
+  /** Se pasa solo para forzar un rótulo; por omisión manda el del colegio. */
   nombre?: string;
 }) {
-  const icono = (
+  const { marca } = useMarcaColegio();
+  const rotulo = nombre ?? marca?.nombre ?? 'Acceso Escuelas';
+
+  const icono = marca?.logo ? (
+    <Box
+      component="img"
+      src={marca.logo}
+      // Con el nombre al lado el escudo es decoración y un `alt` vacío evita
+      // que el lector lo diga dos veces. Suelto, el escudo ES la marca.
+      alt={conNombre ? '' : rotulo}
+      sx={{
+        width: tamano,
+        height: tamano,
+        flexShrink: 0,
+        // Escudos que llegan cuadrados, apaisados o con margen propio: se
+        // encajan sin recortar. Un escudo deformado se ve peor que uno chico.
+        objectFit: 'contain',
+      }}
+    />
+  ) : (
     <Box
       component="svg"
       viewBox="0 0 48 48"
-      role="img"
-      aria-label={nombre}
+      // Con el nombre al lado, el icono es decoración: si conservara su
+      // `role="img" aria-label`, el chasis anunciaría «Acceso Escuelas Acceso
+      // Escuelas» en cada página. Suelto sí es la única marca que hay, y
+      // entonces tiene que nombrarse.
+      {...(conNombre ? { 'aria-hidden': true } : { role: 'img', 'aria-label': rotulo })}
       sx={{ width: tamano, height: tamano, color: 'var(--ae-primario)', flexShrink: 0 }}
     >
       <rect width="48" height="48" rx="12" fill="currentColor" />
@@ -58,7 +90,7 @@ export function Marca({
             textOverflow: 'ellipsis',
           }}
         >
-          {nombre}
+          {rotulo}
         </Typography>
       </Box>
     </Stack>

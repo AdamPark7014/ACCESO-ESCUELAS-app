@@ -37,9 +37,9 @@ import { EstadoError, Iniciales, Pagina, Seccion, useAviso } from '../../compone
  *     tarea de cuenta, y las tareas de cuenta se buscan en el avatar de
  *     arriba a la derecha. Nadie vuelve a la portada para eso.
  *
- * Lo natural sería colgar el enlace del menú de cuenta del chasis, pero ese
- * menú vive en `components/navegacion.tsx`, que es de F1-SISTEMA. Mientras
- * tanto se llega desde el pie de la portada y por URL directa.
+ * Se llega desde el menú del avatar del chasis («Mi cuenta»), que es donde se
+ * busca, y también desde el pie de la portada. Antes solo se llegaba tecleando
+ * la URL: la pantalla estaba escrita y no colgaba de ningún menú.
  *
  * Aquí NO se restablece la contraseña de otra persona: eso es
  * `/usuarios` y lo hace un ADMIN. Aquí solo la propia, y exigiendo la actual.
@@ -50,16 +50,17 @@ import { EstadoError, Iniciales, Pagina, Seccion, useAviso } from '../../compone
  *
  * `UsuariosService.cambiarPasswordPropia` lanza un `ForbiddenException('La
  * contraseña actual no coincide')`. Eso viaja como
- * `{ statusCode: 403, error: 'Forbidden', message: 'La contraseña actual…' }`,
- * y `pedir()` en `lib/api.ts` se queda con `cuerpo.error` antes que con
- * `cuerpo.message` — así que el mensaje bueno se pierde y llega la palabra
- * «Forbidden». El normalizador hace lo único que puede con un 403 sin más
- * información: «No tienes permiso para esto». Que es falso: permiso sí hay,
- * lo que falla es la contraseña.
+ * `{ statusCode: 403, error: 'Forbidden', message: 'La contraseña actual…' }`.
  *
- * Aquí sí sabemos más que el normalizador, porque en ESTA ruta un 403 solo
- * puede significar una cosa. Arreglar `pedir()` es de quien lleva
- * `lib/api.ts`, y está anotado para el cierre de la oleada.
+ * `pedir()` ya se queda con `message` antes que con `error` (`lib/api.ts:63`),
+ * así que el texto bueno llega. Pero el normalizador clasifica por **código**,
+ * y un 403 sigue siendo `causa: 'permiso'` → «No tienes permiso para esto».
+ * Que aquí es falso: permiso sí hay, lo que falla es la contraseña.
+ *
+ * Por eso esta pantalla no delega en el normalizador: en ESTA ruta un 403 solo
+ * puede significar una cosa, y decirla en concreto vale más que repetir el
+ * texto del servidor. Lo que sigue no es un parche a un fallo de `pedir()`
+ * — ese ya está cerrado — sino saber más que el caso general.
  */
 function ErrorDelCambio({ error }: { error: unknown }) {
   const e = normalizarError(error);

@@ -115,10 +115,13 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         dark: secundario.oscuro,
         contrastText: secundario.contraste,
       },
-      error: { main: n('--marca-peligro'), contrastText: '#ffffff' },
-      warning: { main: n('--marca-aviso'), contrastText: '#ffffff' },
-      info: { main: n('--marca-info'), contrastText: '#ffffff' },
-      success: { main: n('--marca-exito'), contrastText: '#ffffff' },
+      // `n('--marca-neutro-0')` y no `'#ffffff'`: es el mismo valor, pero
+      // escrito como literal era el único hex suelto que quedaba en el tema, y
+      // los cuatro colores de estado ya se leen contra el blanco de la paleta.
+      error: { main: n('--marca-peligro'), contrastText: n('--marca-neutro-0') },
+      warning: { main: n('--marca-aviso'), contrastText: n('--marca-neutro-0') },
+      info: { main: n('--marca-info'), contrastText: n('--marca-neutro-0') },
+      success: { main: n('--marca-exito'), contrastText: n('--marca-neutro-0') },
       background: { default: n('--marca-neutro-50'), paper: n('--marca-neutro-0') },
       text: {
         primary: n('--marca-neutro-950'),
@@ -150,18 +153,43 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       // el respaldo del sistema para el primer pintado y para si no llega.
       fontFamily: 'var(--ae-fuente-next), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
       fontSize: m.fontSize,
-      h1: { fontSize: '2.25rem', fontWeight: 700, lineHeight: 1.15, letterSpacing: '-0.02em' },
-      h2: { fontSize: '1.75rem', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.015em' },
-      h3: { fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.25 },
-      h4: { fontSize: '1.375rem', fontWeight: 600, lineHeight: 1.3 },
-      h5: { fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.35 },
-      h6: { fontSize: '1rem', fontWeight: 600, lineHeight: 1.4 },
+
+      /**
+       * La escalera de encabezados. Los TAMAÑOS salen de los tokens; el resto
+       * del ritmo se define aquí, y es a propósito.
+       *
+       * Antes cada `fontSize` era un `rem` escrito a mano que resultaba ser,
+       * dígito por dígito, un peldaño de `tokens.base.css`. Dos fuentes de
+       * verdad para la misma escala: cambiar el tamaño en el CSS dejaba al tema
+       * pintando el viejo, sin que nada avisara. Ahora el tema CONSUME la
+       * escala en vez de repetirla.
+       *
+       * Dónde está la frontera, para que no se discuta cada vez: los tokens
+       * publican los PELDAÑOS reutilizables (tamaños, tres interlíneas de texto
+       * corrido, un tracking ancho). El emparejamiento de cada peldaño con su
+       * interlínea y su tracking —que un título grande necesita menos aire
+       * relativo y algo de tracking negativo, y uno pequeño lo contrario— es
+       * una rampa continua propia de esta jerarquía y no se reutiliza en ningún
+       * otro sitio. Sacarla a seis tokens más no la haría compartible: la haría
+       * más difícil de leer entera, que es como única se entiende.
+       */
+      h1: {
+        fontSize: 'var(--ae-texto-3xl)',
+        fontWeight: 700,
+        lineHeight: 'var(--ae-interlinea-apretada)',
+        letterSpacing: '-0.02em',
+      },
+      h2: { fontSize: 'var(--ae-texto-2xl)', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.015em' },
+      h3: { fontSize: 'var(--ae-texto-xl-alto)', fontWeight: 700, lineHeight: 1.25 },
+      h4: { fontSize: 'var(--ae-texto-xl)', fontWeight: 600, lineHeight: 1.3 },
+      h5: { fontSize: 'var(--ae-texto-lg)', fontWeight: 600, lineHeight: 1.35 },
+      h6: { fontSize: 'var(--ae-texto-base)', fontWeight: 600, lineHeight: 1.4 },
       button: { textTransform: 'none', fontWeight: 600 },
       overline: {
         textTransform: 'uppercase',
-        letterSpacing: '0.08em',
+        letterSpacing: 'var(--ae-tracking-ancho)',
         fontWeight: 600,
-        fontSize: '0.6875rem',
+        fontSize: 'var(--ae-texto-2xs)',
         lineHeight: 1.6,
       },
     },
@@ -212,7 +240,24 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         defaultProps: { disableElevation: true },
         styleOverrides: {
           root: { minHeight: m.objetivo, paddingInline: m.espaciado * 1.75 },
-          sizeSmall: { minHeight: Math.max(32, m.objetivo - 8) },
+          /**
+           * `size="small"` NO baja del mínimo táctil cuando se está en el móvil.
+           *
+           * Esto era `Math.max(32, m.objetivo - 8)` para las tres densidades, y
+           * en `tactil` daba 36 px: por debajo de los 44 que promete el
+           * comentario de `Densidad` cuatro pantallas más arriba y que declara
+           * `--ae-tactil-min`. Medido en el panel a 375 px, cinco botones de
+           * acción de las alertas —«Revisar el acceso», «Ver la lista», «Abrir
+           * privacidad», «Ir a onboarding», «Cambiar mi contraseña»— salían a
+           * 36 px de alto. Son exactamente los que se pulsan con el pulgar.
+           *
+           * En escritorio `small` sigue siendo pequeño de verdad (32 px en
+           * `media`): ahí se apunta con el ratón y la compacidad es la razón de
+           * que exista el tamaño.
+           */
+          sizeSmall: {
+            minHeight: densidad === 'tactil' ? m.objetivo : Math.max(32, m.objetivo - 8),
+          },
           sizeLarge: { minHeight: m.objetivo + 8 },
         },
       },
@@ -240,8 +285,27 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         },
       },
 
+      /**
+       * El aviso, y por qué por omisión es `status` y no `alert`.
+       *
+       * MUI pinta todo `<Alert>` con `role="alert"`, que es una región viva
+       * ASERTIVA: interrumpe al lector de pantalla a media frase. Está pensado
+       * para «se cayó la conexión», no para texto informativo.
+       *
+       * En este panel casi todos los avisos son informativos y se montan
+       * cuando llegan los datos. El resultado era una ráfaga: el panel inserta
+       * hasta cinco a la vez al resolverse su `Promise.all`, y cada uno cortaba
+       * al anterior, así que quien usa lector no oía ninguno entero — ni el
+       * aviso, ni lo que estuviera leyendo antes.
+       *
+       * Con `status` se encolan y se anuncian en cuanto hay un hueco. Lo que de
+       * verdad es urgente lo declara en su sitio: `ui/estado-error.tsx` y el
+       * error de `/cuenta` ponen `role="alert"` a mano, y un prop explícito
+       * gana siempre a este valor por omisión. Cambiar aquí el criterio no
+       * toca la firma de nada: ninguna pantalla tiene que enterarse.
+       */
       MuiAlert: {
-        defaultProps: { variant: 'outlined' },
+        defaultProps: { variant: 'outlined', role: 'status' },
         styleOverrides: {
           root: { alignItems: 'flex-start', backgroundColor: 'var(--ae-superficie)' },
         },
@@ -250,7 +314,9 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiTooltip: { defaultProps: { arrow: true } },
 
       MuiDialog: { defaultProps: { fullWidth: true, maxWidth: 'sm' } },
-      MuiDialogTitle: { styleOverrides: { root: { fontSize: '1.125rem', fontWeight: 700 } } },
+      MuiDialogTitle: {
+        styleOverrides: { root: { fontSize: 'var(--ae-texto-lg)', fontWeight: 700 } },
+      },
 
       MuiTableCell: {
         styleOverrides: {

@@ -31,7 +31,7 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 
-import { EstadoError, Iniciales, useAviso } from '../../../components/ui';
+import { Cargando, EstadoError, Iniciales, useAviso, useConfirmar } from '../../../components/ui';
 import {
   enrolamientoFacial,
   motivoDelBloqueoEnCristiano,
@@ -127,6 +127,7 @@ export function FlujoDeEnrolamiento({
   onVeredicto,
 }: PropsFlujo) {
   const aviso = useAviso();
+  const confirmar = useConfirmar();
 
   const [paso, setPaso] = React.useState(0);
   const [alumno, setAlumno] = React.useState<FilaAlumno | null>(null);
@@ -206,8 +207,39 @@ export function FlujoDeEnrolamiento({
     [alumno],
   );
 
+  /**
+   * Firmar el consentimiento en ventanilla.
+   *
+   * Pasa por confirmación aunque el bloque ya avise por escrito, porque lo que
+   * este botón escribe es el consentimiento para tratar un dato biométrico de
+   * un menor: queda atribuido a QUIEN LO PULSA, con la versión del aviso de
+   * privacidad vigente, y es la pieza que el colegio enseña si el INAI
+   * pregunta. Un clic de más en la fila equivocada fabrica una autorización
+   * que nadie dio. El resto del flujo ya confirmaba antes de enrolar; esto
+   * era el hueco.
+   */
   async function firmarEnVentanilla() {
     if (!alumno || !tutorId) return;
+
+    const quienFirma = tutores.find((t) => t.tutorId === tutorId);
+    const comoFirmo = MEDIOS.find((m) => m.valor === medio)?.etiqueta.toLowerCase() ?? '';
+
+    const r = await confirmar({
+      titulo: `¿Registrar la autorización de ${quienFirma?.nombre ?? 'el tutor'}?`,
+      descripcion: (
+        <>
+          Queda registrado que <strong>{quienFirma?.nombre ?? 'el tutor'}</strong>
+          {quienFirma?.parentesco ? ` (${quienFirma.parentesco})` : ''} autoriza al colegio a usar
+          el rostro de <strong>{alumno.nombre}</strong> para abrir el torniquete, y que lo hizo
+          por {comoFirmo}.
+        </>
+      ),
+      advertencia:
+        'Solo si el tutor está delante y ha firmado. La autorización se guarda a tu nombre, con la fecha y con la versión del aviso de privacidad vigente: es lo que el colegio enseña si alguien pregunta quién autorizó tratar el rostro de este menor.',
+      textoConfirmar: 'Registrar la autorización',
+    });
+    if (!r.confirmado) return;
+
     setFirmando(true);
     try {
       await enrolamientoFacial.autorizarEnVentanilla(tenantId, alumno.id, { tutorId, medio });
@@ -388,13 +420,11 @@ export function FlujoDeEnrolamiento({
           <Stack spacing={2}>
             <FichaAlumno alumno={alumno} />
 
+            {/* Con `CircularProgress` suelto la espera no se anunciaba: quien
+                usa lector de pantalla se quedaba en silencio sin saber que el
+                paso estaba trabajando. `Cargando` trae el `role="status"`. */}
             {consultando && (
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <CircularProgress size={18} />
-                <Typography variant="body2">
-                  Comprobando la autorización del tutor…
-                </Typography>
-              </Stack>
+              <Cargando etiqueta="Comprobando la autorización del tutor…" alto={48} />
             )}
 
             {errorPermiso != null && (
@@ -410,7 +440,7 @@ export function FlujoDeEnrolamiento({
             {!consultando && veredicto?.permitido && (
               <Alert severity="success" icon={<HowToRegIcon />}>
                 <AlertTitle>El tutor autorizó el uso del rostro</AlertTitle>
-                Se puede continuar. El servidor lo vuelve a comprobar antes de enviar nada.
+                Se puede continuar. La autorización se vuelve a comprobar antes de enviar la foto.
               </Alert>
             )}
 
@@ -580,7 +610,11 @@ export function FlujoDeEnrolamiento({
                         <img
                           alt={`Foto elegida para ${alumno.nombre}`}
                           src={foto.vistaPrevia}
-                          style={{ maxWidth: 180, borderRadius: 8, display: 'block' }}
+                          style={{
+                            maxWidth: 180,
+                            borderRadius: 'var(--ae-radio-md)',
+                            display: 'block',
+                          }}
                         />
                         <Typography
                           variant="caption"
@@ -649,7 +683,7 @@ export function FlujoDeEnrolamiento({
               disabled={niveles.length === 0}
               helperText={
                 niveles.length === 0
-                  ? 'Todavía no hay niveles de acceso espejados desde Hik-Connect.'
+                  ? 'Todavía no hay ningún grupo de puertas copiado desde Hik-Connect.'
                   : 'Se puede dejar sin asignar y hacerlo después desde la fila del alumno.'
               }
             >

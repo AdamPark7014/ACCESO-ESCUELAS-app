@@ -299,9 +299,12 @@ export default function PrivacidadPage() {
     const quien = s.alumno?.persona.nombre ?? 'el alumno';
 
     const r = await confirmar({
+      // «la acceso» no existe: «Acceso» es masculino y los otros tres tipos
+      // femeninos. Anteponer «la solicitud de» concuerda con los cuatro, y de
+      // paso llama al trámite igual que la bitácora.
       titulo: concedida
-        ? `¿Conceder la ${t.etiqueta.toLowerCase()}?`
-        : `¿Negar la ${t.etiqueta.toLowerCase()}?`,
+        ? `¿Conceder la solicitud de ${t.etiqueta.toLowerCase()}?`
+        : `¿Negar la solicitud de ${t.etiqueta.toLowerCase()}?`,
       descripcion: concedida ? (
         <>
           Se responde al tutor que procede lo que pidió para <strong>{quien}</strong>. Conceder no
@@ -350,7 +353,7 @@ export default function PrivacidadPage() {
     const r = await confirmar({
       titulo: t.destructiva
         ? `¿Borrar el expediente de ${quien}?`
-        : `¿Marcar como cumplida la ${t.etiqueta.toLowerCase()}?`,
+        : `¿Marcar como cumplida la solicitud de ${t.etiqueta.toLowerCase()}?`,
       descripcion: t.destructiva ? (
         <>
           Se borran de esta plataforma el expediente de <strong>{quien}</strong>, su ficha de
@@ -364,8 +367,8 @@ export default function PrivacidadPage() {
         </>
       ) : (
         <>
-          Se deja registrado que la {t.etiqueta.toLowerCase()} de <strong>{quien}</strong> quedó
-          atendida. No se borra ningún dato.
+          Se deja registrado que la solicitud de {t.etiqueta.toLowerCase()} de{' '}
+          <strong>{quien}</strong> quedó atendida. No se borra ningún dato.
         </>
       ),
       advertencia: t.destructiva
@@ -443,7 +446,7 @@ export default function PrivacidadPage() {
               ayuda="quedan 5 días hábiles o menos"
               tono={conteos.riesgo > 0 ? 'aviso' : 'neutro'}
               icono={<WarningAmberIcon fontSize="small" />}
-              detalle="El umbral lo fija el servidor sobre días hábiles. Los festivos oficiales no se descuentan, así que el aviso llega antes, nunca después."
+              detalle="El plazo se cuenta en días hábiles. Los festivos oficiales no se descuentan, así que el aviso llega antes de tiempo, nunca después."
             />
             <Kpi
               etiqueta="Fuera de plazo"
@@ -558,6 +561,21 @@ export default function PrivacidadPage() {
             value={vista}
             onChange={(_, v: Vista | null) => v && setVista(v)}
             aria-label="Qué expedientes ver"
+            // Los cuatro botones en fila miden 460 px y el teléfono tiene 375:
+            // sin esto la página entera se desplazaba en horizontal, que es el
+            // único desbordamiento que quedaba en las nueve pantallas. El
+            // `Stack` de `Seccion` no envuelve, así que envuelve el grupo.
+            sx={{
+              flexWrap: 'wrap',
+              maxWidth: '100%',
+              // Al envolver, MUI deja las esquinas redondeadas solo en el
+              // primero y el último del grupo; en dos filas eso pinta un
+              // renglón con las cuatro esquinas rectas. Se redondean todos.
+              '& .MuiToggleButtonGroup-grouped': {
+                borderRadius: 'var(--ae-radio-sm)',
+                border: '1px solid var(--ae-borde)',
+              },
+            }}
           >
             <ToggleButton value="abiertas">Abiertos ({conteos.abiertas})</ToggleButton>
             <ToggleButton value="riesgo">
