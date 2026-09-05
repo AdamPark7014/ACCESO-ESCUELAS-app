@@ -8,7 +8,7 @@ import type { HijoPortalFamilia } from '@escuela/dominio';
 import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
 import { HORA_LIMITE_ENTRADA } from '../../../lib/reloj';
 import { nivelLegible } from '../../../lib/formato';
-import type { EstadoDelDia } from './dia-escolar';
+import type { EstadoDelDia, Puntualidad } from './dia-escolar';
 
 /**
  * La tarjeta que contesta la pregunta por la que un papá abre esto.
@@ -27,6 +27,44 @@ import type { EstadoDelDia } from './dia-escolar';
  */
 
 /** El semáforo solo cubre lo que el torniquete sí sabe. Lo demás va en gris. */
+
+/**
+ * Cómo se dice cada una de las tres puntualidades.
+ *
+ * Son tres y no dos porque el sistema puede no haber juzgado un paso
+ * (`clasificacion: null`). Decirle a una madre «llegó a tiempo» cuando nadie
+ * lo ha comprobado es inventar; aquí se dice lo que hay.
+ */
+const COLOR_PUNTUALIDAD: Record<Puntualidad, string> = {
+  retardo: 'var(--ae-acceso-retardo)',
+  puntual: 'var(--ae-acceso-permitido)',
+  'sin-juzgar': 'var(--ae-texto-suave)',
+};
+
+const FRASE_PUNTUALIDAD: Record<Puntualidad, string> = {
+  retardo: 'con retardo',
+  puntual: 'a tiempo',
+  'sin-juzgar': 'a una hora que todavía no se ha revisado',
+};
+
+function EtiquetaDePuntualidad({ puntualidad }: { puntualidad: Puntualidad }) {
+  if (puntualidad === 'retardo') {
+    /* Ya no se nombra la hora límite. Era una constante de las 8:00 para los
+       cuatro niveles, y en un colegio con horarios escalonados eso es falso
+       para preescolar (8:45) y para secundaria (7:15). Quien decide es el
+       servidor con la jornada del nivel; la pantalla solo lo repite. */
+    return <EtiquetaAcceso estado="retardo" texto="Llegó después de su hora de entrada" />;
+  }
+  if (puntualidad === 'puntual') {
+    return <EtiquetaAcceso estado="permitido" texto="Llegó a tiempo" />;
+  }
+  return (
+    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+      Su entrada de hoy aún no se ha revisado contra el horario del colegio.
+    </Typography>
+  );
+}
+
 function Neutro({
   icono,
   texto,
@@ -72,20 +110,17 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
             component="p"
             className="ae-cifras"
             sx={{
-              color: estado.retardo ? 'var(--ae-acceso-retardo)' : 'var(--ae-acceso-permitido)',
+              /* `retardo` ya NO es un booleano, son tres estados. Un
+                 `estado.retardo ? ...` aquí pintaria de ambar hasta a los que
+                 llegaron a tiempo, porque «puntual» tambien es una cadena con
+                 contenido, y el typecheck no lo veria. */
+              color: COLOR_PUNTUALIDAD[estado.retardo],
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
             Entró a las {estado.entrada}
           </Typography>
-          {estado.retardo ? (
-            <EtiquetaAcceso
-              estado="retardo"
-              texto={`Retardo · la entrada cierra a las ${HORA_LIMITE_ENTRADA}`}
-            />
-          ) : (
-            <EtiquetaAcceso estado="permitido" texto="Llegó a tiempo" />
-          )}
+          <EtiquetaDePuntualidad puntualidad={estado.retardo} />
           {/* Hoy no hay salidas hasta las dos de la tarde. Decir «sigue en la
               escuela» sería inventarse una prueba que no tenemos: lo único que
               consta es que entró y que nadie ha registrado su salida. */}
@@ -112,7 +147,7 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
                 ya termina en punto. Si la hora va al final, el texto sale con
                 dos puntos seguidos. */}
             {estado.entrada
-              ? `Entró a las ${estado.entrada} ${estado.retardo ? 'con retardo' : 'a tiempo'}.`
+              ? `Entró a las ${estado.entrada} ${FRASE_PUNTUALIDAD[estado.retardo]}.`
               : 'No quedó registro de su entrada de hoy, solo de la salida.'}
           </Typography>
         </Stack>

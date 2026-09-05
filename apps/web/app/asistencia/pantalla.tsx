@@ -28,6 +28,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import SearchIcon from '@mui/icons-material/Search';
 import SyncIcon from '@mui/icons-material/Sync';
 import { esES } from '@mui/x-data-grid/locales';
+import Link from 'next/link';
 import type { GrupoConCiclo, MarcajeAsistencia } from '@escuela/dominio';
 
 import {
@@ -55,6 +56,7 @@ import {
   construirPase,
   gruposMudos,
   nivelLegible,
+  nivelesDelPase,
   porGrupo,
   porcentaje,
   totalizar,
@@ -64,16 +66,20 @@ import {
   type FilaPase,
 } from './_piezas/pase-de-lista';
 import {
-  LIMITE_ENTRADA_POR_OMISION,
+  limiteLegible,
+  mismaHoraEnTodos,
+  nivelesSinConfigurar,
+  nombreDeNivel,
+  useJornada,
+} from './_piezas/jornada';
+import {
   correrDias,
   diasDesdeHoy,
   duracion,
   esFinDeSemana,
   fechaEscolarDeHoy,
   fechaLarga,
-  hhmmLegible,
   hora,
-  minutosDeHhMm,
 } from '../../lib/reloj';
 
 /**
@@ -96,17 +102,38 @@ import {
  * baja no cuentan, y un grupo entero sin un solo paso se marca como lector
  * sospechoso antes que como veinte ausencias.
  *
- * ── Lo que esta pantalla NO sabe ──
+ * ── El retardo ya no se inventa aquí (W1-JORNADA) ──
  *
- * El retardo. `/asistencia` no devuelve la clasificación del paso aunque el
- * dominio del servidor sepa calcularla, así que se recalcula aquí contra una
- * hora límite editable y se etiqueta como cálculo de la vista en los tres
- * sitios donde aparece: el indicador, el pie de la tabla y el propio campo.
+ * Esta pantalla tenía un campo «Hora límite de entrada», comparaba horas en el
+ * navegador y lo confesaba en tres sitios: el indicador de retardos, el pie de
+ * la tabla y el propio campo, que decía «cálculo de esta pantalla, no dato del
+ * sistema». Era honesto y ya es falso, así que se ha ido con el cálculo:
+ *
+ * - `/asistencia` **devuelve `clasificacion` en cada marcaje**, emitida por el
+ *   motor de acceso contra la jornada del NIVEL del alumno.
+ * - `GET /jornada` publica esa jornada, y de ahí sale la hora que se escribe
+ *   en pantalla — la del nivel que se está mirando, no una para todos.
+ * - Lo que antes se editaba aquí, sin consecuencias, se edita en
+ *   `/asistencia/jornada`, donde sí las tiene.
+ *
+ * Queda una cosa que esta pantalla sigue sin poder afirmar, y ahora se dice
+ * con nombre propio en vez de disimularse: un marcaje con `clasificacion:
+ * null` **no es un alumno puntual**, es un paso que nunca vio el motor. Sale
+ * como «Sin clasificar», se cuenta aparte, y mientras haya uno el número de
+ * retardos del día es un mínimo y no un total.
  */
 
+/**
+ * El semáforo, por estado. Los tres desconocidos van en gris «silencioso» y no
+ * en verde: el gris es justamente el color de «el sistema no lo sabe», y
+ * pintar de verde un paso sin veredicto sería volver a afirmar puntualidad sin
+ * haberla calculado.
+ */
 const PINTA: Record<EstadoAsistencia, { estado: EstadoAcceso; texto: string }> = {
   FALTA: { estado: 'denegado', texto: 'Falta' },
   RETARDO: { estado: 'retardo', texto: 'Retardo' },
+  DESCARTADO: { estado: 'silencioso', texto: 'Paso descartado' },
+  SIN_CLASIFICAR: { estado: 'silencioso', texto: 'Sin clasificar' },
   SIN_ENTRADA: { estado: 'silencioso', texto: 'Sin hora de entrada' },
   PRESENTE: { estado: 'permitido', texto: 'Presente' },
 };
@@ -231,12 +258,15 @@ export function PantallaAsistencia() {
     void cargarMarcajes();
   }, [cargarMarcajes]);
 
-  // ── Cálculo ──────────────────────────────────────────────────────────────
-  const limiteMin = React.useMemo(() => minutosDeHhMm(filtros.limite), [filtros.limite]);
+  // La jornada del plantel: NO se usa para clasificar —eso ya viene hecho en
+  // el marcaje— sino para poder escribir a qué hora cierra la entrada del
+  // nivel que se está mirando, y avisar si son las horas de fábrica.
+  const { porNivel, error: errorJornada } = useJornada(tenantId);
 
+  // ── Cálculo ──────────────────────────────────────────────────────────────
   const pase = React.useMemo(
-    () => (roster && marcajes ? construirPase(roster, marcajes, limiteMin) : []),
-    [roster, marcajes, limiteMin],
+    () => (roster && marcajes ? construirPase(roster, marcajes) : []),
+    [roster, marcajes],
   );
 
   const grupos = React.useMemo(() => porGrupo(pase), [pase]);
@@ -266,6 +296,19 @@ export function PantallaAsistencia() {
 
   const mudos = React.useMemo(() => gruposMudos(grupos, totalizar(pase, 0)), [grupos, pase]);
 
+  /**
+   * Qué niveles hay delante, y por tanto qué hora límite se puede escribir.
+   *
+   * Con un grupo elegido es uno solo y la frase es una hora. Con el plantel
+   * entero son hasta cuatro horas distintas y `limiteLegible` las enumera en
+   * vez de resumirlas: una sola hora para todo el colegio es precisamente la
+   * mentira que esta pantalla dejó de contar.
+   */
+  const nivelesEnAlcance = React.useMemo(() => nivelesDelPase(enAlcance), [enAlcance]);
+  const limiteTexto = limiteLegible(porNivel, nivelesEnAlcance);
+  const unaSolaHora = mismaHoraEnTodos(porNivel, nivelesEnAlcance);
+  const deFabrica = nivelesSinConfigurar(porNivel, nivelesEnAlcance);
+
   /** Y encima, el filtro de estado y el buscador. */
   const filas = React.useMemo(() => {
     const texto = filtros.busqueda.trim().toLocaleLowerCase('es');
@@ -276,6 +319,8 @@ export function PantallaAsistencia() {
           return f.estado === 'FALTA';
         case 'retardos':
           return f.estado === 'RETARDO';
+        case 'sin-clasificar':
+          return f.estado === 'SIN_CLASIFICAR';
         case 'presentes':
           return f.estado !== 'FALTA';
         case 'sin-salida':
@@ -449,6 +494,19 @@ export function PantallaAsistencia() {
       type: 'number',
       renderCell: (p) => <span className="ae-cifras">{p.row.retardos}</span>,
     },
+    // Solo cuando hay algo que contar: una columna de ceros en todas las filas
+    // roba ancho en 1280 px y no informa de nada.
+    ...(totales.sinClasificar > 0
+      ? [
+          {
+            field: 'sinClasificar',
+            headerName: 'Sin clasificar',
+            width: 130,
+            type: 'number' as const,
+            renderCell: (p) => <span className="ae-cifras">{p.row.sinClasificar}</span>,
+          } satisfies GridColDef<FilaGrupo>,
+        ]
+      : []),
     {
       field: 'porcentaje',
       headerName: 'Asistencia',
@@ -484,6 +542,21 @@ export function PantallaAsistencia() {
       }
       acciones={
         <>
+          {/* Al tutor no se le ofrece: la jornada le llega ya escrita en el
+              indicador y en el pie de la tabla, y la pantalla de configurarla
+              no tiene nada que él pueda hacer. */}
+          {!permisos.esTutor && (
+            <Tooltip title="La hora de entrada de cada nivel, y desde dónde se cambia">
+              <Button
+                component={Link}
+                href="/asistencia/jornada"
+                variant="outlined"
+                startIcon={<ScheduleIcon />}
+              >
+                Jornada
+              </Button>
+            </Tooltip>
+          )}
           <Tooltip title="Copia la dirección de esta vista con la fecha y el grupo puestos">
             <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => void copiarEnlace()}>
               Copiar enlace
@@ -602,6 +675,11 @@ export function PantallaAsistencia() {
               ))}
             </TextField>
 
+            {/* Aquí había un quinto campo, «Hora límite de entrada», con el
+                pie «Cálculo de esta pantalla, no dato del sistema». Se fue con
+                el cálculo: el veredicto lo emite el motor por nivel y este
+                campo ya no movería ningún número. La hora se cambia en
+                Jornada, que es donde tiene efecto. */}
             <TextField
               size="small"
               label="Buscar alumno"
@@ -609,17 +687,6 @@ export function PantallaAsistencia() {
               value={filtros.busqueda}
               onChange={(e) => fijar({ busqueda: e.target.value })}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-            />
-
-            <TextField
-              type="time"
-              size="small"
-              label="Hora límite de entrada"
-              fullWidth
-              InputLabelProps={{ shrink: true }}
-              value={filtros.limite}
-              onChange={(e) => fijar({ limite: e.target.value })}
-              helperText="Cálculo de esta pantalla, no dato del sistema."
             />
           </Box>
 
@@ -661,6 +728,45 @@ export function PantallaAsistencia() {
         <Alert severity="info">
           Las faltas de un día pasado se calculan contra la matrícula de hoy. Un alumno inscrito
           después de esa fecha no aparece, y uno dado de baja desde entonces tampoco.
+        </Alert>
+      )}
+
+      {/* La jornada es un adorno informativo aquí: si no llega, el pase de
+          lista sigue siendo correcto porque el veredicto viaja en el marcaje.
+          Por eso un aviso discreto y no `EstadoError`, que ocuparía la pantalla
+          entera por no poder escribir una hora. */}
+      {errorJornada != null && (
+        <Alert severity="info">
+          No se pudo leer la jornada del plantel, así que no se escribe la hora de cierre de
+          entrada. Los retardos de abajo no dependen de ella: vienen decididos en cada paso.
+        </Alert>
+      )}
+
+      {/* Lo que el sistema no sabe, dicho antes de que alguien lea el número
+          de retardos y lo dé por completo. */}
+      {!cargando && totales.sinClasificar > 0 && (
+        <Alert severity="warning">
+          <AlertTitle>Hay entradas sin veredicto</AlertTitle>
+          {numero(totales.sinClasificar)}{' '}
+          {totales.sinClasificar === 1 ? 'alumno tiene' : 'alumnos tienen'} una entrada que nunca
+          pasó por el motor de acceso: no consta si llegó a tiempo o tarde. No cuentan como
+          puntuales ni como retardo, así que el número de retardos de este día es un mínimo.{' '}
+          {permisos.esTutor
+            ? 'La dirección del colegio puede clasificarlas.'
+            : 'Se resuelve reclasificando el día desde Jornada.'}
+        </Alert>
+      )}
+
+      {/* Que el colegio nunca haya revisado su horario es un dato que cambia
+          cómo se lee un retardo: se dice, y solo de los niveles que hay
+          delante, no de los cuatro. */}
+      {!cargando && deFabrica.length > 0 && !permisos.esTutor && (
+        <Alert severity="info">
+          {deFabrica.length === 1
+            ? `La jornada de ${nombreDeNivel(deFabrica[0]!)} nunca se ha configurado: rigen las horas de fábrica.`
+            : `Estos niveles siguen con las horas de fábrica: ${deFabrica.map(nombreDeNivel).join(', ')}.`}{' '}
+          Los retardos se están decidiendo contra un horario que nadie del plantel ha revisado.{' '}
+          <Link href="/asistencia/jornada">Revisar la jornada</Link>.
         </Alert>
       )}
 
@@ -747,10 +853,27 @@ export function PantallaAsistencia() {
                   <Kpi
                     etiqueta="Retardos"
                     valor={numero(totales.retardos)}
-                    ayuda={`entradas después de las ${hhmmLegible(filtros.limite)}`}
+                    ayuda={
+                      totales.sinClasificar > 0
+                        ? `al menos — hay ${numero(totales.sinClasificar)} ${totales.sinClasificar === 1 ? 'entrada' : 'entradas'} sin clasificar`
+                        : limiteTexto === null
+                          ? 'según el veredicto guardado en cada paso'
+                          : // Con varios niveles la enumeración son cuatro
+                            // renglones y estira la tarjeta: aquí va la frase
+                            // corta y la lista entera al detalle y al pie.
+                            unaSolaHora
+                            ? limiteTexto
+                            : 'según la hora límite de cada nivel'
+                    }
                     tono="retardo"
                     icono={<ScheduleIcon />}
-                    detalle="Lo calcula esta pantalla comparando la hora de entrada con la hora límite de arriba. El sistema no guarda el retardo: la jornada por nivel existe en el motor de acceso pero no viaja en la respuesta. Cambia la hora y el número cambia."
+                    detalle={
+                      'Es el veredicto que el motor de acceso guardó en el propio marcaje, contra la hora límite del nivel del alumno. No lo calcula esta pantalla y no cambia al mirarlo.' +
+                      (limiteTexto ? ` ${limiteTexto}` : '') +
+                      (totales.sinClasificar > 0
+                        ? ` Cuidado: ${totales.sinClasificar} entradas de este día nunca pasaron por el motor, así que este número es un mínimo. Se arregla reclasificando desde Jornada.`
+                        : '')
+                    }
                   />
                   <Kpi
                     etiqueta="Asistencia"
@@ -822,13 +945,15 @@ export function PantallaAsistencia() {
               }}
             />
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              «Retardo» lo decide esta pantalla comparando la hora de entrada con las{' '}
-              {hhmmLegible(filtros.limite)} de arriba. No está guardado en el expediente del
-              alumno, y cambia si cambias la hora. «Sin hora de entrada» es que consta un paso pero
-              no el de entrada:{' '}
-              {filtros.limite === LIMITE_ENTRADA_POR_OMISION
-                ? 'ni presente puntual ni falta, y así se dice.'
-                : 'ni presente puntual ni falta.'}
+              «Retardo» y «Presente» son el veredicto que el motor de acceso guardó en el marcaje
+              al ocurrir el paso, contra la hora de entrada del nivel del alumno.{' '}
+              {/* Sin punto final añadido: la frase termina en «a.m.» o «p.m.» y el punto ya está
+                  puesto. Añadir otro deja «7:15 a.m..» en pantalla. */}
+              {limiteTexto ? `${limiteTexto.charAt(0).toLocaleUpperCase('es')}${limiteTexto.slice(1)} ` : ''}
+              Los tres estados en gris son los que el
+              sistema no afirma: «Sin clasificar» es una entrada que nunca pasó por el motor —ni
+              puntual ni retardo, desconocido—, «Paso descartado» es una que el motor vio y no
+              contó, y «Sin hora de entrada» es que consta un paso pero no el de llegada.
             </Typography>
           </Seccion>
         </>

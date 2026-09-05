@@ -20,6 +20,8 @@
  * este módulo solo mide el tiempo.
  */
 
+import { ZONA_ESCOLAR_POR_OMISION, fechaEnZona } from './zona-escolar';
+
 export const DIAS_RESPUESTA_ARCO = 20;
 /** Art. 31: «por un periodo igual» — la prórroga dura lo mismo que el plazo. */
 export const DIAS_PRORROGA_ARCO = DIAS_RESPUESTA_ARCO;
@@ -31,8 +33,29 @@ const DIA_MS = 86_400_000;
 /** Tope de seguridad: ningún plazo de esta ley se acerca a estos años. */
 const MAX_ITERACIONES = 40_000;
 
-export function soloFecha(iso: string | Date): string {
-  if (iso instanceof Date) return iso.toISOString().slice(0, 10);
+/**
+ * El día del calendario **del plantel**, no el de Greenwich.
+ *
+ * Esto decía `iso.toISOString().slice(0, 10)`, que es la fecha UTC, y ahí
+ * había un plazo legal mal contado. México va seis horas atrás: una solicitud
+ * presentada un martes a las 19:30 se registraba como recibida el miércoles,
+ * y los veinte días hábiles arrancaban un día tarde. Comprobado: presentada el
+ * 1 de septiembre a las 19:30, el reloj la vencía el 30 en vez del 29.
+ *
+ * El error va en la dirección peligrosa. La escuela cree que le queda un día
+ * más del que le queda, y el art. 31 no admite que se le pase por seis horas
+ * de huso horario. Es la misma familia que el fallo del panel a las 18:00,
+ * pero del lado del servidor y sin quien lo note hasta que llega la multa.
+ *
+ * Una cadena «YYYY-MM-DD» se corta tal cual: ya es un día del calendario y no
+ * tiene hora que convertir.
+ *
+ * La zona va a fuego en CDMX, igual que en el resto de la plataforma. Es una
+ * limitación conocida —un plantel de Tijuana contaría con la hora de la
+ * capital— y el día que la API publique la zona del inquilino, se cambia aquí.
+ */
+export function soloFecha(iso: string | Date, zona: string = ZONA_ESCOLAR_POR_OMISION): string {
+  if (iso instanceof Date) return fechaEnZona(iso, zona);
   return (iso ?? '').slice(0, 10);
 }
 

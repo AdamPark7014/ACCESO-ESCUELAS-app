@@ -7,6 +7,15 @@ import { sanear } from '../auditoria/redact';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 
+/**
+ * `FamiliasService` sincroniza el espejo `Persona.consintioBiometricos` al
+ * desvincular o al quitarle la facultad a un tutor. Aquí solo hace falta que
+ * exista: lo que hace de verdad se prueba en `consentimiento`.
+ */
+function consentimientosFalsos() {
+  return { sincronizarEspejoBiometrico: jest.fn().mockResolvedValue(false) };
+}
+
 describe('FamiliasService — alta de tutores', () => {
   function armar() {
     const prisma = {
@@ -18,7 +27,7 @@ describe('FamiliasService — alta de tutores', () => {
       $transaction: jest.fn(),
     };
     prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
-    return { prisma, svc: new FamiliasService(prisma as never) };
+    return { prisma, svc: new FamiliasService(prisma as never, consentimientosFalsos() as never) };
   }
 
   const dto = {
@@ -123,7 +132,7 @@ function armarPadron() {
   };
   prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
   prisma.familia.findFirst.mockResolvedValue({ id: 'fam1', tenantId: 't1', nombre: 'Familia Reyes' });
-  return { prisma, svc: new FamiliasService(prisma as never) };
+  return { prisma, svc: new FamiliasService(prisma as never, consentimientosFalsos() as never) };
 }
 
 const CLAVE = 'ContrasenaTemporal.2026';

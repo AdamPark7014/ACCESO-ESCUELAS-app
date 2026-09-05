@@ -114,6 +114,7 @@ model Usuario {
   tutor        Tutor?     @relation(fields: [tutorId], references: [id], onDelete: SetNull)
   comentarios  ComentarioTarea[]
   condonaciones CargoPlataforma[] @relation("CondonadoPor")
+  pagosRegistrados CargoPlataforma[] @relation("PagoRegistradoPor")
 
   @@index([tenantId])
 }
@@ -558,6 +559,22 @@ model CargoPlataforma {
   condonadoEn       DateTime?
   condonadoPorId    String?
   condonadoPor      Usuario?  @relation("CondonadoPor", fields: [condonadoPorId], references: [id], onDelete: SetNull)
+
+  /// Un cargo PAGADO sin que entrara dinero: el atajo de piloto.
+  ///
+  /// Existe como columna y no como deducción a propósito. Antes había que unir
+  /// con `PagoIntento` y buscar uno con proveedor DEMO para saberlo, así que en
+  /// la fila un pago simulado y uno real eran idénticos. Eso es un hecho
+  /// contable —$300 que nadie pagó— y un hecho contable vive en su fila.
+  ///
+  /// Los tres campos son el espejo exacto de los de condonación, y no es
+  /// casualidad: condonar y dar por pagado sin cobrar son el mismo acto visto
+  /// desde dos lados, y quien audite las cuentas los va a leer juntos.
+  pagoSimulado   Boolean   @default(false)
+  /// Por qué se dio por pagado. El servidor exige 8 caracteres, como condonar.
+  motivoPago     String?
+  registradoPorId String?
+  registradoPor  Usuario?  @relation("PagoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
 
   tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   alumno         Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade)

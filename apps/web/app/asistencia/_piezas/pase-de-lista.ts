@@ -24,17 +24,30 @@
  *    tampoco. Es una aproximación y la pantalla lo dice cuando la fecha no es
  *    la de hoy.
  *
- * ── Y el retardo ──
+ * ── Y el retardo: ya no se calcula aquí ──
  *
- * No viaja en la respuesta. `AsistenciaMarcaje` guarda `ocurrioEn` y
- * `sentido`, nada más; la clasificación que sabe hacer
- * `escuela/dominio/acceso.ts` se pierde antes de llegar al navegador. Aquí se
- * recalcula comparando contra una hora límite que el usuario ve y puede
- * cambiar. Es un cálculo de la vista y así se etiqueta en pantalla.
+ * Hasta hoy este archivo recibía un `limiteRetardoMin` y comparaba horas en el
+ * navegador contra un campo que el usuario podía mover. Eso se acabó: cada
+ * marcaje **viaja con su `clasificacion`**, congelada por el motor de acceso
+ * en el momento del paso y contra la jornada del NIVEL del alumno —que no es
+ * la misma para secundaria (07:15) que para preescolar (08:45), y una hora
+ * única en la pantalla no podía ser correcta para los dos a la vez—.
+ *
+ * La regla nueva cabe en una línea: **el veredicto se lee, no se deduce.** Y
+ * de ahí sale la única sutileza que hay que entender antes de tocar esto:
+ *
+ * > `clasificacion: null` NO es «puntual». Es «este paso nunca pasó por el
+ * > motor»: es el estado de todo lo anterior a que la jornada existiera como
+ * > dato, y en la base hay marcajes así a propósito. Pintarlo como presente
+ * > puntual sería exactamente el mismo pecado que quitamos —afirmar una
+ * > puntualidad que nadie ha calculado—, solo que ahora en silencio y sin el
+ * > letrero que al menos avisaba. Por eso tiene estado propio,
+ * > `SIN_CLASIFICAR`, y se cuenta aparte.
+ *
+ * Se rellena desde `/asistencia/jornada`, con el botón de reclasificar.
  */
 
-import type { MarcajeAsistencia, NivelEscolar } from '@escuela/dominio';
-import { minutosDelDia } from '../../../lib/reloj';
+import type { ClasificacionPaso, MarcajeAsistencia, NivelEscolar } from '@escuela/dominio';
 
 /** Lo mínimo que necesita el pase de lista de un alumno. */
 export interface AlumnoEnLista {
@@ -50,20 +63,36 @@ export interface AlumnoEnLista {
 export const SIN_GRUPO = 'Sin grupo';
 
 /**
- * Estado del día de un alumno.
+ * Estado del día de un alumno. Seis, y ninguno es decorativo:
  *
- * `SIN_ENTRADA` no es un caso teórico: si el torniquete de entrada falla y el
- * de salida no, queda constancia de que el alumno estuvo pero no de a qué
- * hora llegó. Contarlo como falta sería falso; contarlo como puntual también.
+ * - `FALTA` — ni un solo paso. La ausencia de dato.
+ * - `RETARDO` — el motor dijo `RETARDO`. Cuenta en el expediente.
+ * - `DESCARTADO` — el motor vio la entrada y dijo `NINGUNA`: un intento que
+ *   el lector marcó fallido, o un segundo paso comido por el anti-passback.
+ *   Consta que el torniquete habló, no que el alumno entrara.
+ * - `SIN_CLASIFICAR` — hay entrada y **nadie la ha juzgado** (`null`). Ni
+ *   puntual ni retardo: desconocido, y así se dice.
+ * - `SIN_ENTRADA` — no es teórico: si el torniquete de entrada falla y el de
+ *   salida no, consta que el alumno estuvo pero no a qué hora llegó.
+ *   Contarlo como falta sería falso; contarlo como puntual también.
+ * - `PRESENTE` — el motor dijo `ENTRADA`. Llegó dentro de la ventana.
  */
-export type EstadoAsistencia = 'FALTA' | 'RETARDO' | 'SIN_ENTRADA' | 'PRESENTE';
+export type EstadoAsistencia =
+  | 'FALTA'
+  | 'RETARDO'
+  | 'DESCARTADO'
+  | 'SIN_CLASIFICAR'
+  | 'SIN_ENTRADA'
+  | 'PRESENTE';
 
-/** Orden para la columna: lo que hay que mirar primero, arriba. */
+/** Orden para la columna: cuanto más pide que alguien haga algo, más arriba. */
 const ORDEN: Record<EstadoAsistencia, number> = {
   FALTA: 0,
   RETARDO: 1,
-  SIN_ENTRADA: 2,
-  PRESENTE: 3,
+  DESCARTADO: 2,
+  SIN_CLASIFICAR: 3,
+  SIN_ENTRADA: 4,
+  PRESENTE: 5,
 };
 
 export interface FilaPase {
@@ -77,6 +106,12 @@ export interface FilaPase {
   /** Para ordenar la columna de estado por gravedad, no por alfabeto. */
   ordenEstado: number;
   entradaIso: string | null;
+  /**
+   * El veredicto tal cual lo guardó el motor para el paso de entrada. Se
+   * conserva crudo —`null` incluido— para que la pantalla pueda enseñar el
+   * dato del sistema y no una traducción de la traducción.
+   */
+  veredicto: ClasificacionPaso | null;
   salidaIso: string | null;
   /** Minutos entre la primera entrada y la última salida. `null` si falta una. */
   minutosDentro: number | null;
@@ -92,6 +127,14 @@ export interface TotalesPase {
   conSalida: number;
   /** Presentes sin hora de entrada (pasó el de salida y el de entrada no). */
   sinEntrada: number;
+  /**
+   * Alumnos cuya entrada nunca pasó por el motor. **No son puntuales**: son
+   * desconocidos. Si este número no es cero, «Retardos» es un mínimo y no un
+   * total, y la pantalla tiene que decirlo.
+   */
+  sinClasificar: number;
+  /** Entradas que el motor vio y descartó (`NINGUNA`). */
+  descartados: number;
   /** Bajas excluidas del cálculo. Se enseña para que nadie eche en falta el número. */
   bajas: number;
   /** `null` cuando no hay a quién contar: 0/0 no es 0 %. */
@@ -107,6 +150,8 @@ export interface FilaGrupo {
   presentes: number;
   faltas: number;
   retardos: number;
+  /** Sin veredicto del motor. Con esto > 0, `retardos` es un mínimo. */
+  sinClasificar: number;
   porcentaje: number | null;
 }
 
@@ -127,14 +172,12 @@ export function marcajesPorAlumno(
  * Una fila por alumno **activo**. Los de baja se quedan fuera del pase: ni
  * cuentan como falta ni como presente.
  *
- * `limiteRetardoMin` son minutos desde la medianoche del colegio; `null`
- * apaga la clasificación de retardo (todo el que entró queda PRESENTE), que
- * es lo correcto cuando el usuario borra la hora límite.
+ * Ya no recibe hora límite. El veredicto de cada paso viene en el marcaje y
+ * aquí solo se elige CUÁL de los pasos del alumno es su entrada del día.
  */
 export function construirPase(
   alumnos: readonly AlumnoEnLista[],
   marcajes: readonly MarcajeAsistencia[],
-  limiteRetardoMin: number | null,
 ): FilaPase[] {
   const porAlumno = marcajesPorAlumno(marcajes);
 
@@ -145,19 +188,47 @@ export function construirPase(
         x.ocurrioEn.localeCompare(y.ocurrioEn),
       );
 
-      // La PRIMERA entrada es la buena: si el niño vuelve a pasar el rostro a
-      // las diez, la hora de llegada sigue siendo la de las 7:45.
-      const entrada = suyos.find((m) => m.sentido === 'ENTRADA') ?? null;
+      /**
+       * Cuál de sus pasos es «su entrada». La regla de siempre —la PRIMERA
+       * entrada es la buena, porque si el niño vuelve a pasar el rostro a las
+       * diez su hora de llegada sigue siendo la de las 7:45— con una sola
+       * excepción, y la excepción tiene dueño:
+       *
+       * > **Solo el motor puede decir que un paso no cuenta.** Un `NINGUNA` es
+       * > el motor diciéndolo con todas las letras —el lector marcó fallido el
+       * > intento, o el anti-passback se lo comió— y por eso se salta y se
+       * > busca el siguiente. Un `null` NO es eso: es que nadie lo ha mirado.
+       * > Saltárselo sería la pantalla decidiendo por su cuenta qué paso
+       * > cuenta, que es justo la atribución que este trabajo le quitó.
+       *
+       * La diferencia no es teórica y hay un caso así sembrado en la base: un
+       * alumno de primaria con una entrada a las 7:45 sin clasificar y otra a
+       * las 8:17 marcada como retardo. Saltarse el `null` le pondría un
+       * retardo a un niño que llegó a las 7:45 —quince minutos antes de que
+       * cerrara la entrada de su nivel—. Respetándolo, la pantalla dice lo
+       * único cierto: llegó a las 7:45 y nadie ha juzgado ese paso.
+       */
+      const entradas = suyos.filter((m) => m.sentido === 'ENTRADA');
+      const entrada =
+        entradas.find((m) => m.clasificacion !== 'NINGUNA') ?? entradas[0] ?? null;
+
       // La ÚLTIMA salida, en cambio: si salió al recreo y volvió, lo que
       // cuenta para «ya se fue» es la más reciente.
       const salida = [...suyos].reverse().find((m) => m.sentido === 'SALIDA') ?? null;
 
+      const veredicto = entrada?.clasificacion ?? null;
+
       let estado: EstadoAsistencia;
       if (suyos.length === 0) estado = 'FALTA';
       else if (!entrada) estado = 'SIN_ENTRADA';
-      else if (limiteRetardoMin !== null && minutosDelDia(entrada.ocurrioEn) > limiteRetardoMin)
-        estado = 'RETARDO';
-      else estado = 'PRESENTE';
+      else if (veredicto === 'RETARDO') estado = 'RETARDO';
+      else if (veredicto === 'ENTRADA') estado = 'PRESENTE';
+      else if (veredicto === 'NINGUNA') estado = 'DESCARTADO';
+      // Queda `null` —el paso nunca vio el motor— y el imposible teórico de
+      // una `SALIDA` elegida como entrada. Los dos son «no se sabe», y eso es
+      // lo que hay que decir; inventarles puntualidad es lo que se vino a
+      // quitar de esta pantalla.
+      else estado = 'SIN_CLASIFICAR';
 
       const minutosDentro =
         entrada && salida
@@ -178,6 +249,7 @@ export function construirPase(
         estado,
         ordenEstado: ORDEN[estado],
         entradaIso: entrada?.ocurrioEn ?? null,
+        veredicto,
         salidaIso: salida?.ocurrioEn ?? null,
         minutosDentro,
       };
@@ -202,6 +274,8 @@ export function totalizar(filas: readonly FilaPase[], bajas: number): TotalesPas
     retardos: filas.filter((f) => f.estado === 'RETARDO').length,
     conSalida: filas.filter((f) => f.salidaIso !== null).length,
     sinEntrada: filas.filter((f) => f.estado === 'SIN_ENTRADA').length,
+    sinClasificar: filas.filter((f) => f.estado === 'SIN_CLASIFICAR').length,
+    descartados: filas.filter((f) => f.estado === 'DESCARTADO').length,
     bajas,
     porcentaje: esperados === 0 ? null : (presentes / esperados) * 100,
   };
@@ -222,6 +296,7 @@ export function porGrupo(filas: readonly FilaPase[]): FilaGrupo[] {
         presentes: 0,
         faltas: 0,
         retardos: 0,
+        sinClasificar: 0,
         porcentaje: null,
       };
       mapa.set(id, g);
@@ -230,6 +305,7 @@ export function porGrupo(filas: readonly FilaPase[]): FilaGrupo[] {
     if (f.estado === 'FALTA') g.faltas++;
     else g.presentes++;
     if (f.estado === 'RETARDO') g.retardos++;
+    if (f.estado === 'SIN_CLASIFICAR') g.sinClasificar++;
   }
 
   const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
@@ -268,4 +344,19 @@ export function porcentaje(valor: number | null): string {
 export function nivelLegible(nivel: NivelEscolar | null): string {
   if (!nivel) return '—';
   return nivel.charAt(0) + nivel.slice(1).toLowerCase();
+}
+
+/**
+ * Los niveles distintos que hay delante, en orden escolar.
+ *
+ * Existe para contestar «¿qué hora límite enseño?». Con un grupo de
+ * secundaria elegido la respuesta es una sola hora —las 7:15— y se puede
+ * escribir. Con el plantel entero son cuatro horas distintas y escribir una
+ * sería volver al error que esta pantalla acaba de dejar atrás, así que la
+ * pantalla las enseña todas o remite a la jornada.
+ */
+export function nivelesDelPase(filas: readonly FilaPase[]): NivelEscolar[] {
+  const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
+  const vistos = new Set(filas.map((f) => f.nivel));
+  return ORDEN_NIVEL.filter((n) => vistos.has(n));
 }

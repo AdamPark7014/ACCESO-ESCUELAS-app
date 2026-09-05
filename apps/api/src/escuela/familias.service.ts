@@ -7,6 +7,7 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConsentimientoService } from './consentimiento.service';
 import type {
   AbrirAccesoPortalDto,
   ActualizarFamiliaDto,
@@ -53,7 +54,16 @@ type FamiliaConGente = Prisma.FamiliaGetPayload<{ include: typeof INCLUDE_FAMILI
 
 @Injectable()
 export class FamiliasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /**
+     * Para mantener honesto `Persona.consintioBiometricos` cuando cambia
+     * quién puede consentir. Desvincular a un tutor o quitarle la facultad
+     * altera quién respalda el trato del rostro de un menor, y ese espejo es
+     * lo que decide si el torniquete acepta la cara.
+     */
+    private readonly consentimientos: ConsentimientoService,
+  ) {}
 
   /**
    * Padrón de familias.
@@ -532,13 +542,20 @@ export class FamiliasService {
     if (dto.parentesco === undefined && dto.puedeConsentir === undefined) {
       throw new BadRequestException('No hay nada que cambiar');
     }
-    return this.prisma.relacionTutorAlumno.update({
+    const actualizada = await this.prisma.relacionTutorAlumno.update({
       where: { id: relacion.id },
       data: {
         ...(dto.parentesco !== undefined ? { parentesco: dto.parentesco } : {}),
         ...(dto.puedeConsentir !== undefined ? { puedeConsentir: dto.puedeConsentir } : {}),
       },
     });
+
+    // Quitarle la facultad a un tutor invalida lo que firmó, igual que
+    // desvincularlo. Si era el único, el rostro deja de estar autorizado.
+    if (dto.puedeConsentir !== undefined) {
+      await this.consentimientos.sincronizarEspejoBiometrico(alumnoId);
+    }
+    return actualizada;
   }
 
   /**
@@ -572,8 +589,15 @@ export class FamiliasService {
 
     await this.prisma.relacionTutorAlumno.delete({ where: { id: relacion.id } });
 
+    // Sin este recálculo el niño seguía entrando con la cara después de que se
+    // fuera el único adulto que lo había autorizado: la fila de consentimiento
+    // sigue ahí, pero ya no la respalda nadie con facultad.
+    const siguePudiendoUsarRostro =
+      await this.consentimientos.sincronizarEspejoBiometrico(alumnoId);
+
     return {
       desvinculado: true,
+      siguePudiendoUsarRostro,
       tutorId,
       alumnoId,
       parentesco: relacion.parentesco,

@@ -47,6 +47,7 @@ import {
 
 import { ESTADO_ARCO, TIPO_ARCO, fechaLarga, hoyIso, situacionDelPlazo } from './_piezas/arco';
 import { Expediente } from './_piezas/expediente';
+import { SeccionAviso } from './_piezas/aviso';
 
 /**
  * Privacidad — los derechos ARCO del plantel.
@@ -68,6 +69,16 @@ import { Expediente } from './_piezas/expediente';
  * irreversible pasa por un diálogo que dice **qué va a pasar y qué se
  * conserva**, y las dos que dejan constancia legal —conceder y negar— exigen
  * el fundamento escrito, que es lo que acaba en el acta.
+ *
+ * ── Lo que se le añadió: el documento ──
+ *
+ * Faltaba lo primero que enseñaría un colegio si preguntara el INAI: el aviso
+ * de privacidad sobre el que se apoya todo esto. Cada consentimiento guarda el
+ * hash del aviso vigente al firmar (ADR-0005), o sea que el módulo ARCO vivía
+ * encima de un documento que desde aquí no se podía ni leer. Ahora se lee, se
+ * ve cuántas firmas siguen valiendo, y se puede publicar una versión nueva
+ * sabiendo a cuántas familias obliga a volver a firmar. Todo eso vive en
+ * `_piezas/aviso.tsx`; aquí solo se coloca.
  *
  * ── Lo que esta pantalla NO hace ──
  *
@@ -471,6 +482,24 @@ export default function PrivacidadPage() {
           <AlertTitle>Qué es y qué no es este módulo</AlertTitle>
           {descargo}
         </Alert>
+      )}
+
+      {/**
+       * El aviso va aquí y no al final por orden de lectura: primero qué es
+       * este módulo, después el documento del que cuelga todo, y solo entonces
+       * los expedientes. Publicar lo puede hacer el mismo conjunto que resuelve
+       * un ARCO —`@Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')` en
+       * `privacidad.controller.ts`— y por eso se reutiliza `puedeResolverArco`
+       * en vez de inventar una capacidad paralela que pueda desincronizarse.
+       * Si algún día los dos conjuntos se separan en la API, esto se parte en
+       * dos capacidades en `components/ui/permisos.ts`.
+       */}
+      {tenantId && (
+        <SeccionAviso
+          tenantId={tenantId}
+          puedePublicar={permisos.puedeResolverArco}
+          esTutor={permisos.esTutor}
+        />
       )}
 
       {puedePresentar && (

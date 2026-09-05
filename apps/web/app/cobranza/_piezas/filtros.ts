@@ -29,6 +29,14 @@ export interface Filtros {
   cicloId: string;
   /** Texto libre: nombre del alumno o de la familia. */
   busqueda: string;
+  /**
+   * Página del servidor, desde 1. Vive en la dirección como todo lo demás: si
+   * la administradora está en la página 4 de un plantel grande y manda el
+   * enlace, la directora tiene que abrir esa misma página.
+   */
+  pagina: number;
+  /** Solo los cargos dados por pagados sin cobrar. Filtro local. */
+  soloSimulados: boolean;
 }
 
 /** Campo del filtro → nombre del parámetro en la dirección. */
@@ -36,6 +44,8 @@ const CLAVES: Record<keyof Filtros, string> = {
   estado: 'estado',
   cicloId: 'ciclo',
   busqueda: 'q',
+  pagina: 'pagina',
+  soloSimulados: 'simulados',
 };
 
 function esEstado(v: string | null): v is EstadoCargo {
@@ -48,11 +58,16 @@ export function useFiltros() {
   const ruta = usePathname();
 
   const estadoUrl = parametros.get(CLAVES.estado);
+  const paginaUrl = Number(parametros.get(CLAVES.pagina));
 
   const filtros: Filtros = {
     estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
     cicloId: parametros.get(CLAVES.cicloId) ?? '',
     busqueda: parametros.get(CLAVES.busqueda) ?? '',
+    // Un `?pagina=abc` o un `?pagina=-3` escritos a mano caen en la 1 en vez
+    // de pedirle al servidor un `skip` negativo.
+    pagina: Number.isFinite(paginaUrl) && paginaUrl >= 1 ? Math.trunc(paginaUrl) : 1,
+    soloSimulados: parametros.get(CLAVES.soloSimulados) === '1',
   };
 
   const cadena = parametros.toString();
@@ -63,10 +78,23 @@ export function useFiltros() {
       for (const [campo, valor] of Object.entries(cambios)) {
         const clave = CLAVES[campo as keyof Filtros];
         // Lo vacío se borra del enlace: una dirección con `&q=&estado=todos`
-        // pegada en un chat ocupa dos líneas y no dice nada.
-        if (!valor || valor === 'todos') p.delete(clave);
-        else p.set(clave, valor);
+        // pegada en un chat ocupa dos líneas y no dice nada. La página 1 es lo
+        // mismo: es el valor por omisión, no hace falta escribirlo.
+        if (!valor || valor === 'todos' || (clave === CLAVES.pagina && valor === '1')) {
+          p.delete(clave);
+        } else p.set(clave, valor);
       }
+      /**
+       * Cambiar CUALQUIER filtro vuelve a la página 1.
+       *
+       * `estado` se filtra en el servidor: quien está en la página 7 de los
+       * 201 y elige «vencidos» —24 cargos, una sola página— pediría la página
+       * 7 de una lista de una, y el servidor contesta correctamente con una
+       * lista vacía. La pantalla enseñaría «ningún cargo coincide» sobre un
+       * filtro que sí tiene 24. Los locales no lo necesitan, pero acabar en la
+       * página 3 después de buscar un nombre es la misma sorpresa.
+       */
+      if (!('pagina' in cambios)) p.delete(CLAVES.pagina);
       // `replace` y no `push`: teclear en el buscador no debe dejar una
       // entrada de historial por letra.
       router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
@@ -82,8 +110,13 @@ export function useFiltros() {
     router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
   }, [cadena, ruta, router]);
 
+  // La página NO cuenta como filtro: estar en la 3 no es haber acotado nada, y
+  // ofrecer «quitar filtros» por pasar de página sería ruido.
   const hayFiltros =
-    filtros.estado !== 'todos' || filtros.cicloId !== '' || filtros.busqueda !== '';
+    filtros.estado !== 'todos' ||
+    filtros.cicloId !== '' ||
+    filtros.busqueda !== '' ||
+    filtros.soloSimulados;
 
   return { filtros, fijar, limpiar, hayFiltros };
 }

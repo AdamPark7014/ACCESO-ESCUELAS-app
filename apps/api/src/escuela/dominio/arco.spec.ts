@@ -135,3 +135,31 @@ describe('relojArco', () => {
     expect(r.enRiesgo).toBe(false);
   });
 });
+
+/**
+ * El plazo se cuenta desde el día del PLANTEL. Antes se contaba desde el día
+ * UTC, y para todo lo presentado después de las 18:00 de México eso regalaba
+ * un día que la ley no da.
+ */
+describe('el reloj arranca en el día de México, no en el de Greenwich', () => {
+  it('una solicitud de las 19:30 se recibe HOY, no mañana', () => {
+    // Martes 1 de septiembre, 19:30 en México = miércoles 2, 01:30 en UTC.
+    const recibida = new Date('2026-09-02T01:30:00Z');
+    expect(soloFecha(recibida)).toBe('2026-09-01');
+  });
+
+  it('y por eso vence un día antes de lo que decía', () => {
+    const recibida = new Date('2026-09-02T01:30:00Z');
+    const reloj = relojArco({ recibidaEn: recibida, ahora: new Date('2026-09-05T18:00:00Z') });
+    // 20 hábiles desde el martes 1: el 29, no el 30.
+    expect(reloj.venceRespuesta).toBe('2026-09-29');
+  });
+
+  it('antes del mediodía no cambia nada: es el mismo día en las dos zonas', () => {
+    expect(soloFecha(new Date('2026-09-02T15:00:00Z'))).toBe('2026-09-02');
+  });
+
+  it('una fecha suelta se respeta tal cual, no tiene hora que convertir', () => {
+    expect(soloFecha('2026-09-01')).toBe('2026-09-01');
+  });
+});

@@ -43,7 +43,7 @@ import {
   type GridColDef,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { esProhibido, gobiernoPadron } from '../../lib/api';
+import { GRUPO_SIN_ASIGNAR, esProhibido, gobiernoPadron, listasPaginadas } from '../../lib/api';
 
 import { AltaDeAlumno } from './_piezas/alta';
 import { FichaDeAlumno } from './_piezas/ficha';
@@ -54,9 +54,12 @@ import {
   contar,
   filtrar,
   gruposDelPadron,
+  elServidorPuedePaginar,
   numero,
   type FilaAlumno,
 } from './_piezas/padron';
+import { EditarAlumno } from './_piezas/editar';
+import { useAccionesDelPadron } from './_piezas/acciones';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL PADRÓN DE ALUMNOS
@@ -81,8 +84,16 @@ import {
      3. ¿Por quién no responde nadie?          → la columna de tutores y su filtro
      4. ¿A quién le falta la autorización?     → el filtro de pendientes
 
-   El buscador es instantáneo porque el corte se hace en memoria: `/alumnos`
-   no pagina y devuelve el plantel entero de una vez.
+   ── Dónde se corta la lista (actualizado 5-sep-2026) ──
+
+   Esto decía «el corte se hace en memoria: `/alumnos` no pagina y devuelve el
+   plantel entero de una vez». **Ya pagina.** La tabla pide su página al
+   servidor con grupo, nivel y situación, y el paginador se dibuja con el
+   `total` que él devuelve.
+
+   El buscador sigue siendo de memoria, y a propósito: el `q` del servidor
+   distingue acentos —`?q=martinez` devuelve 0 y `?q=Martínez`, 20— y no mira
+   dentro de los tutores. Está medido y razonado en `_piezas/padron.ts`.
    ══════════════════════════════════════════════════════════════════════════ */
 
 const OPCIONES_SITUACION = [
@@ -106,35 +117,108 @@ export function PantallaAlumnos() {
   const yo = useUsuario();
   const permisos = usePermisos();
   const aviso = useAviso();
-  const { criterios, fijar, limpiar, hayFiltros, familiaDelAlta, cerrarAlta } = useFiltros();
+  const {
+    criterios,
+    fijar,
+    limpiar,
+    hayFiltros,
+    familiaDelAlta,
+    cerrarAlta,
+    pagina,
+    porPagina,
+    fijarPagina,
+  } = useFiltros();
   const tenantId = yo?.tenantId ?? null;
 
-  const [alumnos, setAlumnos] = React.useState<AlumnoListado[] | null>(null);
+  /* ── Tres cargas, y cada una responde una cosa distinta ────────────────
+
+     **La página** es la tabla: `/alumnos?pagina&porPagina&q&grupoId&nivel&activo`.
+     Hasta hoy llegaban los 202 de un golpe y el corte lo hacía el navegador.
+     Con 202 se aguanta; el mismo colegio con dos mil no, y el techo del
+     servidor son 500 por página. El corte va donde tiene que ir.
+
+     **El panorama** es el padrón entero, y hace tres cosas que la página no
+     puede: los indicadores, el desplegable de grupos con su cuenta de alumnos,
+     y los dos filtros que el servidor no sabe aplicar. «31 sin autorizar el
+     rostro» es una cifra del PLANTEL: calcularla sobre 25 filas daría 4, que es
+     otra cifra y es falsa.
+
+     Que haga falta el padrón entero para cuatro números es un hueco de la API,
+     no una decisión: no hay endpoint de conteos. `/tenants/:t/resumen` da
+     alumnos y tutores y nada más, y `/health/escuela` solo
+     `alumnosSinConsentimientoFacial`. Va aparte y sin bloquear: la tabla pinta
+     con su página y los indicadores rellenan después.
+
+     **El contexto** son grupos y familias, que solo sirven para el alta.
+     `/grupos` cuelga de AulaController y responde 403 al OPERADOR, así que su
+     fallo no puede dejar en blanco una lista de alumnos que sí tenemos. */
+
+  const [paginaPadron, setPaginaPadron] = React.useState<{
+    total: number;
+    lista: AlumnoListado[];
+  } | null>(null);
+  const [panorama, setPanorama] = React.useState<AlumnoListado[] | null>(null);
   const [grupos, setGrupos] = React.useState<GrupoConCiclo[]>([]);
   const [familias, setFamilias] = React.useState<FamiliaListada[]>([]);
   const [sinContexto, setSinContexto] = React.useState(false);
   const [cargando, setCargando] = React.useState(true);
+  const [cargandoPanorama, setCargandoPanorama] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
   const [alta, setAlta] = React.useState(false);
   const [ficha, setFicha] = React.useState<FilaAlumno | null>(null);
+  const [editar, setEditar] = React.useState<FilaAlumno | null>(null);
 
-  /* ── Carga ─────────────────────────────────────────────────────────────
-     Dos fases. El padrón es la pantalla: si falla, no hay nada que enseñar.
-     Los grupos y las familias son contexto del alta —y `/grupos` cuelga de
-     AulaController, que responde 403 al OPERADOR—, así que su fallo no puede
-     dejar en blanco una lista de alumnos que sí tenemos. */
+  /** `true` cuando el servidor puede devolver esta selección ya paginada. */
+  const cortaElServidor = elServidorPuedePaginar(criterios);
 
-  const cargar = React.useCallback(async () => {
+  const cargarPagina = React.useCallback(async () => {
     if (!tenantId) return;
     setCargando(true);
     setError(null);
     try {
-      setAlumnos(await gobiernoPadron.alumnos(tenantId));
+      const r = await listasPaginadas.alumnos(tenantId, {
+        pagina,
+        porPagina,
+        // `q` NO se manda: el buscador del servidor distingue acentos y no mira
+        // dentro de los tutores. Está razonado en `padron.ts`.
+        // «Sin grupo asignado» es un filtro del servidor con nombre propio, no
+        // la ausencia de filtro: `grupoId=sin-grupo`.
+        grupoId:
+          criterios.pendiente === 'sin-grupo' ? GRUPO_SIN_ASIGNAR : criterios.grupoId || undefined,
+        nivel: criterios.nivel || undefined,
+        activo:
+          criterios.situacion === 'activos'
+            ? true
+            : criterios.situacion === 'bajas'
+              ? false
+              : undefined,
+      });
+      setPaginaPadron({ total: r.total, lista: r.lista });
     } catch (e) {
-      setAlumnos(null);
+      setPaginaPadron(null);
       setError(e);
     } finally {
       setCargando(false);
+    }
+  }, [
+    tenantId,
+    pagina,
+    porPagina,
+    criterios.grupoId,
+    criterios.nivel,
+    criterios.situacion,
+    criterios.pendiente,
+  ]);
+
+  const cargarPanorama = React.useCallback(async () => {
+    if (!tenantId) return;
+    setCargandoPanorama(true);
+    try {
+      setPanorama(await gobiernoPadron.alumnos(tenantId));
+    } catch {
+      setPanorama(null);
+    } finally {
+      setCargandoPanorama(false);
     }
   }, [tenantId]);
 
@@ -150,9 +234,13 @@ export function PantallaAlumnos() {
   }, [tenantId]);
 
   React.useEffect(() => {
-    void cargar();
+    void cargarPagina();
+  }, [cargarPagina]);
+
+  React.useEffect(() => {
+    void cargarPanorama();
     void cargarContexto();
-  }, [cargar, cargarContexto]);
+  }, [cargarPanorama, cargarContexto]);
 
   /* El alta puede llegar pedida desde Familias, con la familia ya elegida. */
   React.useEffect(() => {
@@ -161,15 +249,43 @@ export function PantallaAlumnos() {
 
   /* ── Derivados ─────────────────────────────────────────────────────── */
 
-  const todas = React.useMemo(() => aFilas(alumnos ?? []), [alumnos]);
+  /** El padrón entero. Para los indicadores y los filtros locales. */
+  const todas = React.useMemo(() => aFilas(panorama ?? []), [panorama]);
   const recuento = React.useMemo(() => contar(todas), [todas]);
   const gruposConAlumnos = React.useMemo(() => gruposDelPadron(todas), [todas]);
-  const filtradas = React.useMemo(() => filtrar(todas, criterios), [todas, criterios]);
+
+  /** La página que devolvió el servidor. */
+  const deLaPagina = React.useMemo(() => aFilas(paginaPadron?.lista ?? []), [paginaPadron]);
+
+  /* Con «sin nadie que responda» o «sin autorizar el rostro» no se puede
+     paginar contra el servidor: no los sabe aplicar. Se corta aquí sobre el
+     padrón entero y la tabla pagina en el navegador. */
+  const filtradasEnCasa = React.useMemo(() => filtrar(todas, criterios), [todas, criterios]);
+
+  const filas = cortaElServidor ? deLaPagina : filtradasEnCasa;
+  const total = cortaElServidor ? (paginaPadron?.total ?? 0) : filtradasEnCasa.length;
 
   const nivelesPresentes = React.useMemo(
     () => NIVELES_ESCOLARES.filter((n) => todas.some((f) => f.nivel === n)),
     [todas],
   );
+
+  const recargar = React.useCallback(() => {
+    void cargarPagina();
+    void cargarPanorama();
+  }, [cargarPagina, cargarPanorama]);
+
+  const acciones = useAccionesDelPadron({ tenantId, onCambio: recargar });
+
+  /* La ficha guarda una copia de la fila, así que tras recargar enseñaría
+     datos viejos —«Dado de baja» seguido de un botón que dice «Dar de baja»—.
+     Se vuelve a buscar por id en lo que acaba de llegar. */
+  const fichaViva = React.useMemo(() => {
+    if (!ficha) return null;
+    return (
+      deLaPagina.find((f) => f.id === ficha.id) ?? todas.find((f) => f.id === ficha.id) ?? ficha
+    );
+  }, [ficha, deLaPagina, todas]);
 
   /* ── Alta ──────────────────────────────────────────────────────────── */
 
@@ -178,12 +294,13 @@ export function PantallaAlumnos() {
     if (familiaDelAlta) cerrarAlta();
   }
 
-  async function tras(nombre: string) {
+  function tras(nombre: string) {
     cerrarFormularioDeAlta();
     aviso.exito(
       `${nombre} ya está en el padrón. Falta que su tutor autorice el rostro para poder enrolarlo.`,
     );
-    await Promise.all([cargar(), cargarContexto()]);
+    recargar();
+    void cargarContexto();
   }
 
   /* ── Columnas ──────────────────────────────────────────────────────── */
@@ -362,7 +479,7 @@ export function PantallaAlumnos() {
     );
   }
 
-  const padronVacio = !cargando && (alumnos?.length ?? 0) === 0;
+  const padronVacio = !cargando && !hayFiltros && total === 0;
   const permisoDenegado = esProhibido(error);
 
   return (
@@ -383,7 +500,10 @@ export function PantallaAlumnos() {
       }
     >
       {error != null && (
-        <EstadoError error={error} onReintentar={permisoDenegado ? undefined : () => void cargar()} />
+        <EstadoError
+          error={error}
+          onReintentar={permisoDenegado ? undefined : () => void cargarPagina()}
+        />
       )}
 
       {sinContexto && !cargando && (
@@ -395,7 +515,7 @@ export function PantallaAlumnos() {
 
       {/* ── Indicadores ─────────────────────────────────────────────── */}
       <FilaKpis>
-        {cargando ? (
+        {cargandoPanorama ? (
           <KpisEsqueleto n={4} />
         ) : (
           <>
@@ -482,7 +602,18 @@ export function PantallaAlumnos() {
               SelectProps={{ displayEmpty: true }}
               InputLabelProps={{ shrink: true }}
               value={gruposConAlumnos.some((g) => g.id === criterios.grupoId) ? criterios.grupoId : ''}
-              onChange={(e) => fijar({ grupoId: e.target.value })}
+              /* Elegir un grupo y «Sin grupo asignado» a la vez es una
+                 contradicción, y el servidor resuelve la contradicción por su
+                 cuenta: `grupoId=sin-grupo` gana y la pantalla se queda
+                 enseñando «3o Primaria B» encima de una lista de alumnos sin
+                 grupo. Se apagan el uno al otro. */
+              onChange={(e) =>
+                fijar(
+                  criterios.pendiente === 'sin-grupo' && e.target.value !== ''
+                    ? { grupoId: e.target.value, pendiente: 'todos' }
+                    : { grupoId: e.target.value },
+                )
+              }
             >
               <MenuItem value="">Todos los grupos</MenuItem>
               {gruposConAlumnos.map((g) => (
@@ -516,7 +647,13 @@ export function PantallaAlumnos() {
               label="Qué falta"
               fullWidth
               value={criterios.pendiente}
-              onChange={(e) => fijar({ pendiente: e.target.value })}
+              onChange={(e) =>
+                fijar(
+                  e.target.value === 'sin-grupo'
+                    ? { pendiente: e.target.value, grupoId: '' }
+                    : { pendiente: e.target.value },
+                )
+              }
               helperText="Las tres listas de trabajo del padrón."
             >
               {OPCIONES_PENDIENTE.map((o) => (
@@ -542,16 +679,36 @@ export function PantallaAlumnos() {
             </TextField>
           </Box>
 
-          {hayFiltros && (
-            <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-              <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                Quitar filtros
-              </Button>
-              <Chip
-                size="small"
-                variant="outlined"
-                label={`${numero(filtradas.length)} de ${numero(todas.length)} alumnos`}
-              />
+          {(hayFiltros || !cortaElServidor) && (
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ mt: 2, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+            >
+              {hayFiltros && (
+                <>
+                  <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+                    Quitar filtros
+                  </Button>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`${numero(total)} ${total === 1 ? 'alumno' : 'alumnos'}${
+                      cargandoPanorama ? '' : ` de ${numero(recuento.total)}`
+                    }`}
+                  />
+                </>
+              )}
+              {/* El único sitio donde se dice que este filtro no lo hace el
+                  servidor. Sin la frase, la persona no entiende por qué esta
+                  lista tarda más que la de al lado. */}
+              {!cortaElServidor && (
+                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  {criterios.busqueda.trim() !== ''
+                    ? 'La búsqueda se hace en el navegador para que «gomez» siga encontrando a Gómez.'
+                    : 'Este filtro se calcula en el navegador: hace falta el padrón completo.'}
+                </Typography>
+              )}
             </Stack>
           )}
         </CardContent>
@@ -587,15 +744,18 @@ export function PantallaAlumnos() {
       ) : (
         <Seccion
           titulo="Padrón"
-          descripcion={`${numero(filtradas.length)} de ${numero(todas.length)} alumnos${
-            criterios.situacion === 'activos' ? ' · las bajas quedan fuera' : ''
-          }`}
+          /* «202 alumnos de 202» es ruido: el «de N» solo se escribe cuando
+             hay un recorte que explicar. */
+          descripcion={`${numero(total)} ${total === 1 ? 'alumno' : 'alumnos'}${
+            cargandoPanorama || total === recuento.total ? '' : ` de ${numero(recuento.total)}`
+          }${criterios.situacion === 'activos' ? ' · las bajas quedan fuera' : ''}`}
         >
           <Tabla
-            filas={filtradas}
+            filas={filas}
             columnas={columnas}
+            cargando={cargando}
             etiqueta="Padrón de alumnos del plantel"
-            porPagina={25}
+            porPagina={porPagina}
             onClicFila={(f) => setFicha(f)}
             vacio={{
               titulo: 'Ningún alumno coincide',
@@ -606,6 +766,16 @@ export function PantallaAlumnos() {
                   Quitar filtros
                 </Button>
               ),
+            }}
+            /* El paginador de verdad: en modo servidor el DataGrid no recorta
+               nada —ya vienen recortadas— y `rowCount` es lo que le dice
+               cuántas páginas dibujar. Sin `total` no habría paginador. */
+            extra={{
+              paginationMode: cortaElServidor ? 'server' : 'client',
+              rowCount: cortaElServidor ? total : undefined,
+              paginationModel: { page: pagina - 1, pageSize: porPagina },
+              onPaginationModelChange: (m) => fijarPagina(m.page + 1, m.pageSize),
+              initialState: undefined,
             }}
           />
         </Seccion>
@@ -618,10 +788,40 @@ export function PantallaAlumnos() {
         grupos={grupos}
         familiaInicial={familiaDelAlta}
         onCerrar={cerrarFormularioDeAlta}
-        onCreado={(n) => void tras(n)}
+        onCreado={(n) => tras(n)}
       />
 
-      <FichaDeAlumno fila={ficha} tenantId={tenantId} onCerrar={() => setFicha(null)} />
+      <FichaDeAlumno
+        fila={fichaViva}
+        tenantId={tenantId}
+        puedeGestionar={permisos.puedeGestionarAlumnos}
+        puedeGestionarVinculos={permisos.puedeGestionarFamilias}
+        acciones={{
+          corregir: (a) => {
+            setFicha(null);
+            setEditar(a);
+          },
+          darDeBaja: (a) => {
+            setFicha(null);
+            void acciones.darDeBaja(a);
+          },
+          reinscribir: (a) => void acciones.reinscribir(a),
+          desvincular: (a, t) => void acciones.desvincular(a, t),
+        }}
+        onCerrar={() => setFicha(null)}
+      />
+
+      <EditarAlumno
+        alumno={editar}
+        grupos={grupos}
+        tenantId={tenantId}
+        onCerrar={() => setEditar(null)}
+        onGuardado={(texto) => {
+          setEditar(null);
+          aviso.exito(texto);
+          recargar();
+        }}
+      />
     </Pagina>
   );
 }

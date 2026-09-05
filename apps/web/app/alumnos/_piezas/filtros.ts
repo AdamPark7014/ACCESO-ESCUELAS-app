@@ -33,6 +33,13 @@ const CLAVES: Record<keyof CriteriosPadron, string> = {
 /** El parámetro con el que Familias pide el alta de un alumno suyo. */
 export const CLAVE_ALTA = 'nuevo';
 
+/* ── Añadido por W2-FAMILIA ──────────────────────────────────────────────
+   La página también es estado de la pantalla. «Mira la página 3 del padrón de
+   secundaria» tiene que ser un enlace, no una instrucción. */
+const CLAVE_PAGINA = 'p';
+const CLAVE_POR_PAGINA = 'n';
+const TAMANOS: readonly number[] = [10, 25, 50, 100];
+
 const SITUACIONES: readonly FiltroSituacion[] = ['todos', 'activos', 'bajas'];
 const PENDIENTES: readonly FiltroPendiente[] = [
   'todos',
@@ -80,6 +87,10 @@ export function useFiltros() {
           p.set(clave, valor);
         }
       }
+      /* Cambiar un filtro devuelve a la primera página. Sin esto, elegir «3o
+         Primaria B» estando en la página 6 deja la tabla vacía sobre un
+         resultado de veinte filas, y parece que el grupo no tiene a nadie. */
+      p.delete(CLAVE_PAGINA);
       // `replace` y no `push`: teclear en el buscador no debe dejar una
       // entrada de historial por letra.
       router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
@@ -90,6 +101,7 @@ export function useFiltros() {
   const limpiar = React.useCallback(() => {
     const p = new URLSearchParams(cadena);
     for (const clave of Object.values(CLAVES)) p.delete(clave);
+    p.delete(CLAVE_PAGINA);
     router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
   }, [cadena, ruta, router]);
 
@@ -110,5 +122,34 @@ export function useFiltros() {
     router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
   }, [cadena, ruta, router]);
 
-  return { criterios, fijar, limpiar, hayFiltros, familiaDelAlta, cerrarAlta };
+  /* ── La página ───────────────────────────────────────────────────────── */
+
+  const porPaginaUrl = Number(parametros.get(CLAVE_POR_PAGINA));
+  const porPagina = TAMANOS.includes(porPaginaUrl) ? porPaginaUrl : 25;
+  const paginaUrl = Number(parametros.get(CLAVE_PAGINA));
+  const pagina = Number.isInteger(paginaUrl) && paginaUrl >= 1 ? paginaUrl : 1;
+
+  const fijarPagina = React.useCallback(
+    (nueva: number, tamano: number) => {
+      const p = new URLSearchParams(cadena);
+      if (nueva <= 1) p.delete(CLAVE_PAGINA);
+      else p.set(CLAVE_PAGINA, String(nueva));
+      if (tamano === 25) p.delete(CLAVE_POR_PAGINA);
+      else p.set(CLAVE_POR_PAGINA, String(tamano));
+      router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
+    },
+    [cadena, ruta, router],
+  );
+
+  return {
+    criterios,
+    fijar,
+    limpiar,
+    hayFiltros,
+    familiaDelAlta,
+    cerrarAlta,
+    pagina,
+    porPagina,
+    fijarPagina,
+  };
 }

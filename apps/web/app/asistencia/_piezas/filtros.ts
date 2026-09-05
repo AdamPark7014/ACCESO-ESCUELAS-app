@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { LIMITE_ENTRADA_POR_OMISION, fechaEscolarDeHoy } from '../../../lib/reloj';
+import { fechaEscolarDeHoy } from '../../../lib/reloj';
 
 /**
  * Los filtros viven en la URL, no en `useState`.
@@ -18,15 +18,35 @@ import { LIMITE_ENTRADA_POR_OMISION, fechaEscolarDeHoy } from '../../../lib/relo
  * La fecha se escribe en la dirección aunque sea la de hoy. Un enlace sin
  * fecha significa «hoy» para quien lo abra, que puede ser mañana: es la
  * diferencia entre compartir un día y compartir un despiste.
+ *
+ * ── El filtro que se fue (W1-JORNADA) ──
+ *
+ * Aquí vivía `limite`, la hora límite del retardo, editable y con su parámetro
+ * `?limite=` en la dirección. Se ha ido con el cálculo que la usaba: el
+ * veredicto lo emite el motor contra la jornada del **nivel** del alumno, y
+ * una sola hora en la barra de filtros no podía ser a la vez la de secundaria
+ * y la de preescolar. Cambiarla ahora no cambiaría ningún número, que es la
+ * peor clase de control: uno que finge mandar.
+ *
+ * La hora se cambia donde tiene consecuencias, en `/asistencia/jornada`. Un
+ * enlace viejo con `?limite=07:30` sigue abriendo la pantalla sin romperse:
+ * el parámetro sobra y se ignora.
  */
 
-export type FiltroEstado = 'todos' | 'presentes' | 'faltas' | 'retardos' | 'sin-salida';
+export type FiltroEstado =
+  | 'todos'
+  | 'presentes'
+  | 'faltas'
+  | 'retardos'
+  | 'sin-clasificar'
+  | 'sin-salida';
 
 export const ESTADOS: Array<{ valor: FiltroEstado; etiqueta: string }> = [
   { valor: 'todos', etiqueta: 'Todos' },
   { valor: 'faltas', etiqueta: 'Solo faltas' },
   { valor: 'retardos', etiqueta: 'Solo retardos' },
   { valor: 'presentes', etiqueta: 'Solo presentes' },
+  { valor: 'sin-clasificar', etiqueta: 'Sin clasificar' },
   { valor: 'sin-salida', etiqueta: 'Sin salida registrada' },
 ];
 
@@ -38,8 +58,6 @@ export interface Filtros {
   estado: FiltroEstado;
   /** Búsqueda por nombre de alumno. */
   busqueda: string;
-  /** Hora límite del retardo, «HH:MM». Cálculo de la vista, no del sistema. */
-  limite: string;
 }
 
 /** Campo del filtro → nombre del parámetro en la dirección. */
@@ -48,7 +66,6 @@ const CLAVES: Record<keyof Filtros, string> = {
   grupoId: 'grupo',
   estado: 'estado',
   busqueda: 'q',
-  limite: 'limite',
 };
 
 function esEstado(v: string | null): v is FiltroEstado {
@@ -68,7 +85,6 @@ export function useFiltros() {
     grupoId: parametros.get(CLAVES.grupoId) ?? '',
     estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
     busqueda: parametros.get(CLAVES.busqueda) ?? '',
-    limite: parametros.get(CLAVES.limite) ?? LIMITE_ENTRADA_POR_OMISION,
   };
 
   const cadena = parametros.toString();
@@ -106,10 +122,7 @@ export function useFiltros() {
   }, [fechaUrl, cadena, ruta, router]);
 
   const hayFiltros =
-    filtros.grupoId !== '' ||
-    filtros.estado !== 'todos' ||
-    filtros.busqueda !== '' ||
-    filtros.limite !== LIMITE_ENTRADA_POR_OMISION;
+    filtros.grupoId !== '' || filtros.estado !== 'todos' || filtros.busqueda !== '';
 
   return { filtros, fijar, limpiar, hayFiltros };
 }

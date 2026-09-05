@@ -197,6 +197,50 @@ export interface CriteriosPadron {
   pendiente: FiltroPendiente;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   QUÉ SABE CORTAR EL SERVIDOR Y QUÉ NO — W2-FAMILIA
+
+   `/alumnos` acepta `pagina`, `porPagina`, `q`, `grupoId` —con `sin-grupo` para
+   los que no tienen—, `nivel` y `activo`. Con `grupoId`, `nivel` y `activo` la
+   lista se pagina de verdad contra el servidor y el `total` que dibuja el
+   paginador es el suyo.
+
+   Los otros dos filtros de «Qué falta» no existen allí, y no por descuido: uno
+   depende de las relaciones tutor–alumno y el otro del consentimiento vigente.
+
+   ── `q` existe y aun así se queda en el navegador ──
+
+   Medido contra la base real el 5-sep-2026: `?q=martinez` devuelve **0** y
+   `?q=Martínez` devuelve **20**; `?q=sofia` devuelve **0** y `?q=Sofía`,
+   **12**. El buscador del servidor distingue acentos —la documentación de
+   Swagger dice lo contrario— y tampoco mira dentro de los tutores: `?q=Beatriz`
+   devuelve 0 aunque Beatriz responda por una alumna.
+
+   En un padrón mexicano eso no es un matiz. Gómez, Martínez, Rodríguez, Sofía y
+   Ángel son la mitad de los nombres, y quien busca deprisa en ventanilla teclea
+   sin acentos: la pantalla prometería «gomez da con Gómez» y devolvería una
+   lista vacía. Así que la búsqueda se sigue haciendo aquí, con `normalizar()`, y
+   el defecto está anotado para la API.
+
+   La regla: **el servidor corta lo que sabe cortar bien y pagina; lo demás se
+   corta aquí sobre el padrón entero**, y la pantalla lo dice. Un `total` de 202
+   encima de nueve filas es peor que una lista larga.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** `true` cuando ese «qué falta» lo sabe aplicar `/alumnos` y se puede paginar. */
+export function pendienteLoCortaElServidor(p: FiltroPendiente): boolean {
+  return p === 'todos' || p === 'sin-grupo';
+}
+
+/**
+ * `true` cuando la selección entera se puede pedir paginada al servidor.
+ *
+ * Con texto en el buscador, no: ese corte lo hace el navegador.
+ */
+export function elServidorPuedePaginar(c: CriteriosPadron): boolean {
+  return pendienteLoCortaElServidor(c.pendiente) && c.busqueda.trim() === '';
+}
+
 export function filtrar(
   filas: readonly FilaAlumno[],
   c: CriteriosPadron,

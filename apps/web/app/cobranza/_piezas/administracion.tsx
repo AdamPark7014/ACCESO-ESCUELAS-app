@@ -10,6 +10,7 @@ import {
   CardContent,
   Chip,
   MenuItem,
+  Pagination,
   Stack,
   TextField,
   Tooltip,
@@ -23,7 +24,8 @@ import GiftIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import PostAddIcon from '@mui/icons-material/PostAddOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
-import type { CargoConAlumno, CicloEscolar } from '@escuela/dominio';
+import ScienceIcon from '@mui/icons-material/ScienceOutlined';
+import type { CicloEscolar } from '@escuela/dominio';
 
 import {
   Cargando,
@@ -44,18 +46,22 @@ import {
 import {
   MINIMO_MOTIVO_CONDONACION,
   cobranzaEscolar,
+  cobranzaPaginada,
   esProhibido,
+  type PaginaDeCargos,
 } from '../../../lib/api';
 import { useUsuario } from '../../../components/sesion-guard';
 
 import {
-  PINTA,
   QUIEN_PAGA,
   aFilas,
+  cobradoDeVerdadCentavos,
+  desdeSobre,
   importeUnitario,
   normalizar,
   numero,
   pesos,
+  pintaDeFila,
   porFamilia,
   porcentaje,
   sePuedeCobrar,
@@ -93,9 +99,29 @@ import { textoDeRetorno, useRetornoDePago } from './retorno-pago';
                                                             corte por familia
      3. ¿Ya emití los cargos de este ciclo?               → el botón de arriba
 
-   Los importes se recalculan aquí sumando centavos enteros de la selección
-   activa; ver la nota 5 del bloque P7-DINERO en `lib/api.ts` sobre por qué no
-   se usa `/cobranza/resumen`.
+   ── De dónde salen las cifras (5-sep-2026) ──
+
+   Los importes se sumaban aquí, en el navegador, sobre los 201 cargos que el
+   endpoint mandaba enteros. Eso deja de valer en cuanto se pide una página: la
+   suma pasa a ser la de la página y **miente sin avisar** —«cobrado $5,700» en
+   un plantel que lleva $22,800—. Ahora los indicadores vienen de `totales`,
+   que el servidor calcula sobre el alcance completo y que, a propósito, NO
+   aplica el filtro por estado: filtrar la tabla por «vencidos» no cambia
+   cuánto ha cobrado el colegio, así que el indicador no se mueve.
+
+   La suma local sobrevive para un solo caso, y solo cuando es verdad: el
+   filtro por ciclo, que el endpoint no acepta, y únicamente mientras el
+   navegador tenga la colección entera (`paginas === 1`).
+
+   ── Lo que el servidor filtra y lo que no ──
+
+     estado  → SÍ. Viaja en la petición y recorta lo que llega.
+     ciclo   → no. Se filtra aquí, sobre lo cargado.
+     nombre  → no. Se filtra aquí, sobre lo cargado.
+
+   Por eso se pide el tope de 500 por página: mientras el plantel quepa —201
+   hoy— buscar un apellido sigue significando «en todo el plantel». Cuando no
+   quepa, la pantalla lo dice en vez de dejar creer que buscó en todo.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** El filtro por estado, con «todos» delante. */
@@ -116,7 +142,7 @@ export function Administracion() {
   const retorno = useRetornoDePago();
   const tenantId = yo?.tenantId ?? null;
 
-  const [cargos, setCargos] = React.useState<CargoConAlumno[] | null>(null);
+  const [sobre, setSobre] = React.useState<PaginaDeCargos | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[]>([]);
   const [familias, setFamilias] = React.useState<ReadonlyMap<string, string>>(new Map());
   const [sinFamilias, setSinFamilias] = React.useState(false);
@@ -136,14 +162,21 @@ export function Administracion() {
     setCargando(true);
     setError(null);
     try {
-      setCargos(await cobranzaEscolar.cargos(tenantId));
+      setSobre(
+        await cobranzaPaginada.cargos(tenantId, {
+          pagina: filtros.pagina,
+          // 'todos' es la ausencia de filtro, no un estado del dominio: el
+          // servidor contestaría 400 si se lo mandáramos.
+          estado: filtros.estado === 'todos' ? undefined : filtros.estado,
+        }),
+      );
     } catch (e) {
-      setCargos(null);
+      setSobre(null);
       setError(e);
     } finally {
       setCargando(false);
     }
-  }, [tenantId]);
+  }, [tenantId, filtros.pagina, filtros.estado]);
 
   const cargarContexto = React.useCallback(async () => {
     if (!tenantId) return;
@@ -170,7 +203,17 @@ export function Administracion() {
 
   /* ── Derivados ─────────────────────────────────────────────────────── */
 
+  const cargos = sobre?.lista ?? null;
   const todas = React.useMemo(() => aFilas(cargos ?? [], familias), [cargos, familias]);
+
+  /**
+   * ¿Tenemos el plantel entero en el navegador, o solo una página?
+   *
+   * Es la pregunta de la que dependen las dos cosas que esta pantalla no puede
+   * fingir: si puede sumar por su cuenta, y si buscar un apellido significa
+   * «en todo el plantel» o solo «en lo que está a la vista».
+   */
+  const tenemosTodo = (sobre?.paginas ?? 1) <= 1;
 
   /** Los ciclos que de verdad se pueden filtrar: los que tienen cargos. */
   const ciclosConCargos = React.useMemo(() => {
@@ -185,31 +228,47 @@ export function Administracion() {
     [todas, filtros.cicloId],
   );
 
-  /** Y encima de eso, el estado y la búsqueda: lo que ve la tabla. */
+  /**
+   * Y encima de eso, la búsqueda y el corte de simulados: lo que ve la tabla.
+   *
+   * El ESTADO ya no se filtra aquí: viaja al servidor, que es el único de los
+   * tres filtros que sabe hacerlo. Filtrarlo además en el navegador sería
+   * inofensivo hoy y una trampa el día que el plantel no quepa en una página,
+   * porque parecería que funciona sobre el plantel entero.
+   */
   const filtradas = React.useMemo(() => {
     const texto = normalizar(filtros.busqueda);
     return delCiclo.filter(
       (f) =>
-        (filtros.estado === 'todos' || f.estado === filtros.estado) &&
-        (texto === '' || f.buscable.includes(texto)),
+        (texto === '' || f.buscable.includes(texto)) && (!filtros.soloSimulados || f.simulado),
     );
-  }, [delCiclo, filtros.estado, filtros.busqueda]);
+  }, [delCiclo, filtros.busqueda, filtros.soloSimulados]);
 
   /**
-   * Los indicadores siguen al CICLO, no al estado ni a la búsqueda.
+   * Los indicadores: del SERVIDOR, no de sumar lo que hay a la vista.
    *
-   * Si siguieran a todo, filtrar por «pendientes» dejaría «Cobrado: $0.00» en
-   * pantalla, que es falso y además asusta. El ciclo sí es un ámbito legítimo
-   * —«cómo va el cobro de 2026-2027»— y el pie de cada indicador lo dice.
+   * `totales` viene calculado sobre el alcance completo del que pregunta e
+   * ignora a propósito el filtro por estado, que es justo lo que hace falta:
+   * si siguieran al estado, filtrar por «pendientes» dejaría «Cobrado: $0.00»
+   * en pantalla, que es falso y además asusta.
+   *
+   * La única excepción es el ciclo, que el endpoint no sabe filtrar. Ahí se
+   * suma en el navegador —y **solo** si el navegador tiene la colección
+   * entera—: sobre una página, esa suma sería la de la página. Cuando no
+   * cabe, el ámbito vuelve a ser el plantel y el pie de los indicadores lo
+   * dice, en vez de rotularlos con un ciclo que no han mirado.
    */
-  const totales = React.useMemo(
-    () => totalizar((cargos ?? []).filter((c) => !filtros.cicloId || c.cicloId === filtros.cicloId)),
-    [cargos, filtros.cicloId],
-  );
+  const acotadoPorCiclo = Boolean(filtros.cicloId) && tenemosTodo;
+  const totales = React.useMemo(() => {
+    if (acotadoPorCiclo) {
+      return totalizar((cargos ?? []).filter((c) => c.cicloId === filtros.cicloId));
+    }
+    return sobre ? desdeSobre(sobre.totales) : totalizar([]);
+  }, [acotadoPorCiclo, cargos, filtros.cicloId, sobre]);
 
   const familiasResumen = React.useMemo(() => porFamilia(filtradas), [filtradas]);
   const variosCiclos = ciclosConCargos.length > 1 || ciclos.length > 1;
-  const ambito = filtros.cicloId
+  const ambito = acotadoPorCiclo
     ? (ciclosConCargos.find((c) => c.id === filtros.cicloId)?.nombre ??
       ciclos.find((c) => c.id === filtros.cicloId)?.nombre ??
       'el ciclo elegido')
@@ -258,14 +317,19 @@ export function Administracion() {
     if (!r.confirmado) return;
 
     setEmitiendo(true);
-    const antes = cargos?.length ?? 0;
+    // El total del PLANTEL, no el de la página: emitir crea cargos por todo el
+    // colegio y contarlos sobre lo que se ve daría un número inventado.
+    const antes = sobre?.totales.cargos ?? 0;
     try {
       const res = await cobranzaEscolar.emitir(tenantId, cicloParaEmitir.id);
-      const nueva = await cobranzaEscolar.cargos(tenantId);
-      setCargos(nueva);
+      const nueva = await cobranzaPaginada.cargos(tenantId, {
+        pagina: filtros.pagina,
+        estado: filtros.estado === 'todos' ? undefined : filtros.estado,
+      });
+      setSobre(nueva);
       // `res.emitidos` cuenta alumnos revisados, no cargos nuevos (ver el
       // bloque P7-DINERO en `lib/api.ts`). Lo nuevo se mide contando.
-      const nuevos = nueva.length - antes;
+      const nuevos = nueva.totales.cargos - antes;
       aviso.exito(
         nuevos > 0
           ? `${numero(nuevos)} cargo${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} de ${pesos(res.montoCentavos)} en ${cicloParaEmitir.nombre}.`
@@ -349,12 +413,44 @@ export function Administracion() {
     {
       field: 'estado',
       headerName: 'Estado',
-      width: 140,
+      // Más ancho que los 140 de antes: «Pagado sin cobro» no cabía y se
+      // recortaba justo por donde deja de ser una advertencia y pasa a leerse
+      // «Pagado». 164 y no más: a 1280 px el resto de columnas suma 780 y con
+      // 172 la rejilla se pasaba un píxel, que basta para sacarle una barra de
+      // desplazamiento horizontal.
+      width: 164,
       renderCell: (p) => {
-        const pinta = PINTA[p.row.estado];
+        const fila = p.row;
+        const pinta = pintaDeFila(fila);
+        /**
+         * Un cargo simulado enseña QUIÉN y POR QUÉ, no solo que lo es.
+         *
+         * Es la misma información que ya se exige para condonar, y por el
+         * mismo motivo: dentro de un año, la pregunta no va a ser «¿esto fue
+         * simulado?» sino «¿quién decidió que este cargo figurara pagado?».
+         * `registradoPorId` es un id porque es lo único que publica la API; el
+         * nombre está en la bitácora, y a ella se remite.
+         */
+        const explicacion = fila.simulado
+          ? [
+              pinta.explicacion,
+              fila.motivoPago ? `Motivo: ${fila.motivoPago}` : null,
+              fila.registradoPorId
+                ? 'Quién lo registró consta en la bitácora del colegio.'
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : (fila.motivo ? `Motivo: ${fila.motivo}` : pinta.explicacion);
         return (
-          <Tooltip title={p.row.motivo ? `Motivo: ${p.row.motivo}` : pinta.explicacion}>
-            <Chip size="small" color={pinta.color} variant="outlined" label={pinta.texto} />
+          <Tooltip title={explicacion}>
+            <Chip
+              size="small"
+              color={pinta.color}
+              variant={fila.simulado ? 'filled' : 'outlined'}
+              icon={fila.simulado ? <ScienceIcon /> : undefined}
+              label={pinta.texto}
+            />
           </Tooltip>
         );
       },
@@ -374,8 +470,11 @@ export function Administracion() {
       headerName: 'Importe',
       width: 120,
       type: 'number',
+      // El color sale de `pintaDeFila` y no de `PINTA[estado]`: recorrer la
+      // columna del dinero con la vista y ver el verde de «entró» sobre un
+      // importe que nadie pagó es exactamente el error que se quiere evitar.
       renderCell: (p) => (
-        <span className="ae-cifras" style={{ color: PINTA[p.row.estado].variable, fontWeight: 600 }}>
+        <span className="ae-cifras" style={{ color: pintaDeFila(p.row).variable, fontWeight: 600 }}>
           {pesos(p.row.montoCentavos)}
         </span>
       ),
@@ -460,7 +559,21 @@ export function Administracion() {
       headerName: 'Pagado',
       width: 130,
       type: 'number',
-      renderCell: (p) => <span className="ae-cifras">{pesos(p.row.cobradoCentavos)}</span>,
+      // «Pagado: $600» en una familia que no pagó nada es la misma mentira que
+      // en el indicador, en pequeño. Se marca en la propia celda porque esta
+      // tabla es la que se lee antes de llamar por teléfono a esa familia.
+      renderCell: (p) =>
+        p.row.simuladoCentavos > 0 ? (
+          <Tooltip
+            title={`${pesos(p.row.simuladoCentavos)} de esta familia figuran pagados sin que entrara dinero. Antes de reclamar o de dar por saldado, revisa la bitácora.`}
+          >
+            <span className="ae-cifras" style={{ color: 'var(--ae-aviso)', fontWeight: 600 }}>
+              {pesos(p.row.cobradoCentavos)} *
+            </span>
+          </Tooltip>
+        ) : (
+          <span className="ae-cifras">{pesos(p.row.cobradoCentavos)}</span>
+        ),
     },
     {
       field: 'condonadoCentavos',
@@ -473,8 +586,16 @@ export function Administracion() {
 
   /* ── Pintura ───────────────────────────────────────────────────────── */
 
-  const sinNingunCargo = !cargando && (cargos?.length ?? 0) === 0;
+  /**
+   * «Todavía no hay cargos emitidos» es una afirmación sobre el PLANTEL, no
+   * sobre la página. Con `cargos.length` bastaba con filtrar por «condonados»
+   * en un colegio sin condonaciones para que la pantalla invitara a emitir
+   * unos cargos que ya existen.
+   */
+  const sinNingunCargo = !cargando && (sobre?.totales.cargos ?? 0) === 0;
   const permisoDenegado = esProhibido(error);
+  const hayDineroSimulado = totales.simuladoCargos > 0;
+  const paginas = sobre?.paginas ?? 1;
 
   return (
     <Pagina
@@ -548,20 +669,36 @@ export function Administracion() {
       {/* ── Indicadores ─────────────────────────────────────────────── */}
       <FilaKpis>
         {cargando ? (
-          <KpisEsqueleto n={4} />
+          <KpisEsqueleto n={hayDineroSimulado ? 5 : 4} />
         ) : (
           <>
+            {/*
+              «Cobrado» sigue siendo el bruto —lo que está en estado PAGADO— y
+              no se le resta lo simulado. Es deliberado: es la cifra que cuadra
+              con la base y con cualquier otro informe, y una etiqueta que
+              cambia de significado según los datos es peor que una cifra
+              incómoda. Lo que no puede es presentarse en verde como si todo
+              fuera caja, así que cuando hay simulación baja de tono y la
+              ayuda dice cuánto de eso no entró. La resta hecha, con su propio
+              rótulo, está en el indicador de al lado.
+            */}
             <Kpi
               etiqueta="Cobrado"
               valor={pesos(totales.cobradoCentavos)}
-              tono="exito"
+              tono={hayDineroSimulado ? 'aviso' : 'exito'}
               icono={<PaidIcon />}
               ayuda={
-                totales.avance === null
-                  ? `${numero(totales.porEstado.PAGADO)} cargos pagados`
-                  : `${numero(totales.porEstado.PAGADO)} cargos · ${porcentaje(totales.avance)} de lo cobrable`
+                hayDineroSimulado
+                  ? `${numero(totales.porEstado.PAGADO)} cargos · de esto, ${pesos(totales.simuladoCentavos)} no entraron`
+                  : totales.avance === null
+                    ? `${numero(totales.porEstado.PAGADO)} cargos pagados`
+                    : `${numero(totales.porEstado.PAGADO)} cargos · ${porcentaje(totales.avance)} de lo cobrable`
               }
-              detalle="Lo condonado no cuenta en el porcentaje: es dinero al que el colegio renunció, no cobranza fallida."
+              detalle={
+                hayDineroSimulado
+                  ? 'Es el total de los cargos en estado «pagado», simulaciones incluidas: es la cifra que cuadra con la base. El dinero que de verdad entró está en el indicador «En caja de verdad».'
+                  : 'Lo condonado no cuenta en el porcentaje: es dinero al que el colegio renunció, no cobranza fallida.'
+              }
             />
             <Kpi
               etiqueta="Pendiente"
@@ -585,6 +722,26 @@ export function Administracion() {
               icono={<GiftIcon />}
               ayuda={`${numero(totales.porEstado.CONDONADO)} cargos exentos, con motivo registrado`}
             />
+            {/*
+              El quinto indicador aparece SOLO si hay simulaciones, y por eso
+              no es ruido: en un colegio que cobra de verdad la fila se queda
+              en cuatro y nadie ve una casilla de «$0.00 simulado» que no
+              significa nada. Cuando aparece, contesta de una la pregunta de
+              quien administra —«¿cuánto de lo cobrado es de verdad?»— con la
+              resta ya hecha, en vez de dejarla para el que sepa hacerla.
+            */}
+            {hayDineroSimulado && (
+              <Kpi
+                etiqueta="En caja de verdad"
+                valor={pesos(cobradoDeVerdadCentavos(totales))}
+                tono="peligro"
+                icono={<ScienceIcon />}
+                ayuda={`${pesos(totales.simuladoCentavos)} en ${numero(totales.simuladoCargos)} cargo${
+                  totales.simuladoCargos === 1 ? '' : 's'
+                } figuran pagados y no cobraron nada`}
+                detalle="Un cargo se puede dar por pagado sin cobrarlo: sirve para probar la plataforma, lo firma dirección con su motivo y queda en la bitácora. Mientras esto no sea cero, «cobrado» no es lo que hay en el banco."
+              />
+            )}
           </>
         )}
       </FilaKpis>
@@ -654,18 +811,44 @@ export function Administracion() {
             />
           </Box>
 
-          {hayFiltros && (
-            <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-              <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                Quitar filtros
-              </Button>
+          <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }} alignItems="center">
+            {/*
+              El atajo desde el indicador: contestada la pregunta «¿cuánto de
+              lo cobrado es de verdad?», la siguiente es siempre «¿cuáles
+              son?». Solo se ofrece cuando hay alguno, y filtra sobre lo
+              cargado —`simulado` no es un filtro que el servidor acepte—.
+            */}
+            {hayDineroSimulado && (
               <Chip
                 size="small"
-                variant="outlined"
-                label={`${numero(filtradas.length)} de ${numero(todas.length)} cargos`}
+                icon={<ScienceIcon />}
+                color={filtros.soloSimulados ? 'warning' : 'default'}
+                variant={filtros.soloSimulados ? 'filled' : 'outlined'}
+                label="Solo pagados sin cobro"
+                onClick={() => fijar({ soloSimulados: filtros.soloSimulados ? '' : '1' })}
               />
-            </Stack>
-          )}
+            )}
+            {hayFiltros && (
+              <>
+                <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+                  Quitar filtros
+                </Button>
+                {/*
+                  «de N cargos» tiene que decir de qué N habla. Con el estado
+                  filtrado en el servidor, `todas` es lo que llegó, no el
+                  plantel: rotularlo «de 201» cuando llegaron 24 sería la misma
+                  clase de mentira que se está corrigiendo arriba.
+                */}
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`${numero(filtradas.length)} de ${numero(todas.length)} ${
+                    tenemosTodo && filtros.estado === 'todos' ? 'cargos del plantel' : 'cargos a la vista'
+                  }`}
+                />
+              </>
+            )}
+          </Stack>
         </CardContent>
       </Card>
 
@@ -696,6 +879,29 @@ export function Administracion() {
             filtradas.reduce((s, f) => s + f.montoCentavos, 0),
           )} en la selección`}
         >
+          {/*
+            ── La advertencia que hace honesta a esta pantalla ──
+
+            En cuanto el plantel no cabe en una petición, el buscador deja de
+            buscar en el plantel: busca en lo cargado. Callarlo sería peor que
+            no tener buscador, porque «no aparece» se lee como «no existe» —y
+            en una pantalla de cobranza eso es «esta familia no debe nada»—.
+            Se dice aquí, pegado a la tabla, y se ofrece la salida buena: el
+            estado SÍ lo filtra el servidor, así que acotar por «pendientes»
+            reduce de verdad el plantel entero, no solo la vista.
+          */}
+          {!tenemosTodo && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              <AlertTitle>Estás viendo una parte del plantel</AlertTitle>
+              Hay {numero(sobre?.total ?? 0)} cargos en esta selección y en pantalla caben{' '}
+              {numero(todas.length)} por página. <strong>La búsqueda por nombre y el filtro por
+              ciclo solo miran esta página</strong>, porque el servidor no sabe filtrar por esos
+              dos. Para acotar de verdad, usa el estado —ese sí lo aplica el servidor sobre el
+              plantel completo— o cambia de página. Los indicadores de arriba no se ven afectados:
+              son del plantel entero, siempre.
+            </Alert>
+          )}
+
           <Tabla
             filas={filtradas}
             columnas={columnas}
@@ -703,8 +909,9 @@ export function Administracion() {
             porPagina={25}
             vacio={{
               titulo: 'Ningún cargo coincide',
-              descripcion:
-                'Con los filtros puestos no queda nada que enseñar. Quítalos para ver el plantel completo.',
+              descripcion: tenemosTodo
+                ? 'Con los filtros puestos no queda nada que enseñar. Quítalos para ver el plantel completo.'
+                : 'Nada coincide en esta página. Ojo: la búsqueda por nombre solo mira la página actual, así que puede haber coincidencias en otra.',
               accion: (
                 <Button startIcon={<FilterAltOffIcon />} onClick={limpiar}>
                   Quitar filtros
@@ -712,6 +919,34 @@ export function Administracion() {
               ),
             }}
           />
+
+          {/* El paginador solo existe si hay más de una página. Con 201 cargos
+              y el tope de 500 por petición, hoy no aparece: un colegio normal
+              no tiene por qué ver controles que no le hacen falta. */}
+          {paginas > 1 && (
+            <Stack
+              direction="row"
+              spacing={2}
+              alignItems="center"
+              justifyContent="center"
+              sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}
+            >
+              <Pagination
+                count={paginas}
+                page={Math.min(filtros.pagina, paginas)}
+                onChange={(_, p) => fijar({ pagina: String(p) })}
+                color="primary"
+                disabled={cargando}
+                siblingCount={0}
+                getItemAriaLabel={(tipo, pagina) =>
+                  tipo === 'page' ? `Página ${pagina} de cargos` : `Página ${tipo === 'previous' ? 'anterior' : 'siguiente'}`
+                }
+              />
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                {numero(sobre?.total ?? 0)} cargos en {numero(paginas)} páginas
+              </Typography>
+            </Stack>
+          )}
         </Seccion>
       )}
 
@@ -719,7 +954,14 @@ export function Administracion() {
       {!cargando && !sinNingunCargo && !sinFamilias && (
         <Seccion
           titulo="Totales por familia"
-          descripcion="Sobre la selección de arriba, ordenado por lo que falta cobrar: es el orden en el que se hacen las llamadas."
+          descripcion={
+            tenemosTodo
+              ? 'Sobre la selección de arriba, ordenado por lo que falta cobrar: es el orden en el que se hacen las llamadas.'
+              : // Agrupar por familia una página suelta parte a las familias en
+                // dos: los Gómez saldrían debiendo $300 en esta página y $600 en
+                // la siguiente, y quien llame lo hará con la cifra equivocada.
+                'Ojo: solo suma los cargos de esta página, así que una familia con cargos en varias páginas aparece incompleta. Acota por estado —eso sí lo filtra el servidor— para tener el corte bueno.'
+          }
         >
           <Tabla
             filas={familiasResumen}

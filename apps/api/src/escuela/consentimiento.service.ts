@@ -4,6 +4,7 @@ import {
   type ConsentimientoVista,
   type Proposito,
   type Veredicto,
+  hayConsentimientoFacialVigente,
   puedeEnrolarRostro,
 } from './dominio/consentimiento';
 
@@ -97,14 +98,43 @@ export class ConsentimientoService {
       data: { estado: 'REVOCADO', revocadoEn: new Date() },
     });
     if (c.proposito === 'FACIAL_BIOMETRICO') {
-      const alumno = await this.prisma.alumno.findUnique({ where: { id: c.alumnoId } });
-      if (alumno) {
-        await this.prisma.persona.update({
-          where: { id: alumno.personaId },
-          data: { consintioBiometricos: false },
-        });
-      }
+      // Antes esto ponía `false` a secas, y estaba mal: si el padre revoca
+      // pero la madre sigue autorizando, la autorización del alumno NO se
+      // acabó. Se recalcula desde lo que queda vivo.
+      await this.sincronizarEspejoBiometrico(c.alumnoId);
     }
     return c;
+  }
+
+  /**
+   * Deja `Persona.consintioBiometricos` diciendo la verdad.
+   *
+   * Ese campo es un espejo: lo que de verdad manda son las filas de
+   * `Consentimiento`. Pero es el espejo el que decide si el torniquete acepta
+   * la cara (`evaluarAccesoEscolar` lo recibe como `facialPermitido`), así que
+   * cuando se desincroniza el sistema hace lo contrario de lo que dicen las
+   * firmas — y en las dos direcciones:
+   *
+   *  · Revocar la firma de un tutor lo apagaba **aunque quedara otra viva**:
+   *    un niño se quedaba sin entrar con la cara porque su padre retiró un
+   *    permiso que su madre seguía dando.
+   *  · Desvincular al único tutor con facultad **no lo tocaba**: el niño seguía
+   *    pasando con la cara sin que nadie con derecho respaldara ese trato.
+   *
+   * Llámalo desde cualquier sitio que cambie quién puede consentir por un
+   * alumno. Es idempotente y barato.
+   */
+  async sincronizarEspejoBiometrico(alumnoId: string): Promise<boolean> {
+    const alumno = await this.prisma.alumno.findUnique({ where: { id: alumnoId } });
+    if (!alumno) return false;
+    const vistas = await this.vistasDeAlumno(alumnoId);
+    const vigente = hayConsentimientoFacialVigente(vistas);
+    await this.prisma.persona.update({
+      where: { id: alumno.personaId },
+      // Solo la fecha de alta se conserva cuando se apaga: sirve de rastro de
+      // que alguna vez lo hubo, y `otorgar` la vuelve a poner al encender.
+      data: { consintioBiometricos: vigente },
+    });
+    return vigente;
   }
 }

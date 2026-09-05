@@ -2397,11 +2397,40 @@ export const cobranzaEscolar = {
    * coinciden, el cargo se dio por pagado sin cobrar (ver punto 3 de arriba).
    * Con pasarela real viene `checkoutUrl` y hay que mandar allí al navegador;
    * el cargo NO queda pagado hasta que el webhook confirme.
+   *
+   * ── `motivo`: solo para DEMO, y ahí es obligatorio ──
+   *
+   * Con `proveedor: 'DEMO'` el motivo no es adorno: el 5-sep-2026 el
+   * endurecimiento del cobro lo hizo obligatorio, y un checkout DEMO sin él es
+   * **400** («Dar un cargo por pagado sin cobrarlo exige un motivo de al menos
+   * 8 caracteres»). Comprobado contra la API viva, no leído del código.
+   *
+   * Lo que hoy exige `pagos.service.ts` para simular, en este orden:
+   *
+   *   · TUTOR                    → 403 siempre. Una familia no simula nunca.
+   *   · ni ADMIN ni DIRECTOR     → 403. Es el mismo conjunto que condona, y
+   *                                por el mismo motivo: cancela deuda.
+   *   · en producción            → 403. Ahí la simulación no existe.
+   *   · sin `PAGOS_SIMULACION=1` → 403. Se enciende a propósito.
+   *   · motivo de menos de 8     → 400.
+   *
+   * El motivo NO se tira: `assertSimulacionPermitida` lo devuelve ya recortado,
+   * `registrarSimulacion` lo escribe en la bitácora y desde el 5-sep-2026 queda
+   * también en la propia fila (`CargoPlataforma.motivoPago`, junto a
+   * `pagoSimulado` y `registradoPorId`). Con los tres proveedores de pasarela
+   * el servidor lo ignora, así que mandarlo de más no rompe nada.
    */
-  checkout: (tenantId: string, cargoId: string, proveedor: ProveedorDePago) =>
+  checkout: (
+    tenantId: string,
+    cargoId: string,
+    proveedor: ProveedorDePago,
+    motivo?: string,
+  ) =>
     pedir<RespuestaDelCobro>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
       method: 'POST',
-      body: JSON.stringify({ proveedor }),
+      body: JSON.stringify(
+        motivo === undefined ? { proveedor } : { proveedor, motivo: motivo.trim() },
+      ),
     }),
 
   /**
@@ -2450,60 +2479,17 @@ export const avisoDePrivacidad = {
     pedir<AvisoDePrivacidadVigente>(`/tenants/${tenantId}/privacidad/aviso-vigente`),
 };
 
-/* ══════════════════════════════════════════════════════════════════════════
-   B3-RELOJ
-
-   ── Marcar un cargo como pagado sin cobrar, con su motivo ──
-
-   `cobranzaEscolar.checkout()` manda `{ proveedor }` y nada más. Con
-   `proveedor: 'DEMO'` eso ya no vale: el 5-sep-2026 el endurecimiento del
-   cobro convirtió el motivo en obligatorio, y un checkout DEMO sin él es
-   **400** («Dar un cargo por pagado sin cobrarlo exige un motivo de al menos 8
-   caracteres»). Comprobado contra la API viva, no leído del código.
-
-   Lo que hoy exige `pagos.service.ts` para simular, en este orden:
-
-     · TUTOR                         → 403 siempre. Una familia no simula nunca.
-     · ni ADMIN ni DIRECTOR          → 403. Es el mismo conjunto que condona,
-                                       y por el mismo motivo: cancela deuda.
-     · en producción                 → 403. Ahí la simulación no existe.
-     · sin `PAGOS_SIMULACION=1`      → 403. Se enciende a propósito.
-     · motivo de menos de 8          → 400.
-
-   El motivo NO se tira: el servicio lo recoge (`assertSimulacionPermitida` lo
-   devuelve ya recortado) y lo registra con `registrarSimulacion`. Además, como
-   todo cuerpo de una petición que muta, viaja entero a la bitácora
-   (`bitacora.interceptor.ts` guarda `detalle.body`), que es donde se contesta
-   «quién dio por pagado este cargo y con qué justificación».
-
-   ── Por qué esto es una función aparte y no un parámetro de `checkout` ──
-
-   Por reparto de trabajo, no por diseño: `lib/api.ts` lo comparten varios
-   agentes y este turno solo podía añadir al final del archivo, nunca cambiar
-   una línea existente. Lo correcto, cuando quien manda en el bloque de
-   cobranza vuelva a tocarlo, es un cuarto argumento opcional en
-   `cobranzaEscolar.checkout` y borrar esto de aquí. Mientras tanto: para
-   cobrar de verdad, `checkout`; para simular, esta.
-   ══════════════════════════════════════════════════════════════════════════ */
-
-/**
- * `POST /cobranza/cargos/:cargoId/checkout` con el motivo de la simulación.
- *
- * Misma ruta y misma respuesta que `cobranzaEscolar.checkout`; el cuerpo lleva
- * además `motivo`, que el servidor exige cuando el proveedor es DEMO.
- */
-export const cobranzaAuditada = {
-  checkoutConMotivo: (
-    tenantId: string,
-    cargoId: string,
-    proveedor: ProveedorDePago,
-    motivo: string,
-  ) =>
-    pedir<RespuestaDelCobro>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
-      method: 'POST',
-      body: JSON.stringify({ proveedor, motivo: motivo.trim() }),
-    }),
-};
+/*
+   B3-RELOJ dejó aquí `cobranzaAuditada.checkoutConMotivo`, un duplicado de
+   `checkout` que solo añadía `motivo` al cuerpo. No era diseño: aquel turno no
+   podía cambiar una línea existente de este archivo y lo dijo en su propio
+   comentario —«lo correcto es un cuarto argumento opcional en
+   `cobranzaEscolar.checkout` y borrar esto de aquí»—. Hecho el 5-sep-2026: dos
+   funciones para la misma ruta se desincronizan, y la que se queda sin
+   mantener es siempre la de la simulación, que es justo la delicada. Lo que
+   explicaba de las reglas del servidor no se perdió: vive en el docblock de
+   `checkout`, que es donde lo busca quien la llama.
+*/
 
 /**
  * Lo que el servidor exige para dar un cargo por pagado sin cobrarlo.
@@ -2514,3 +2500,768 @@ export const cobranzaAuditada = {
  * gastar un 400 en decirle al usuario lo que ya se sabía.
  */
 export const MINIMO_MOTIVO_PAGO_SIMULADO = 8;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   W1-JORNADA — la jornada del plantel, y la reclasificación del histórico
+   Solo se AÑADE: ni una línea de arriba se toca.
+
+   Contexto de por qué esto llega tarde: el bloque P4-ASISTENCIA de arriba dice
+   —y en su día era cierto— que `/asistencia` «no trae la clasificación del
+   paso». **Ya la trae.** `AsistenciaMarcaje.clasificacion` viaja en cada
+   marcaje y el servidor publica la jornada por nivel. Ese comentario quedó
+   como aviso histórico de dónde estábamos; lo vigente es esto.
+
+   Cuatro cosas que hay que saber antes de tocar esto:
+
+   1. **`clasificacion: null` no es «puntual».** Es «este paso nunca pasó por
+      el motor». La diferencia es todo el sentido de este trabajo: pintar un
+      null como puntual devuelve un colegio sin un solo retardo. Se distingue
+      en el pase de lista y se cuenta aparte en el resumen.
+   2. **Leer la jornada lo puede hacer todo el plantel, TUTOR incluido**
+      (`jornada.controller.ts`, `@Roles(...)` con los siete). Escribirla y
+      reclasificar es solo ADMIN y DIRECTOR.
+   3. **No hay simulacro.** `POST reclasificar` escribe: no existe un
+      `dryRun`. Para poder decir cuántos marcajes se van a tocar ANTES de
+      tocarlos, la pantalla suma el `/resumen` de cada día del rango. De ahí
+      `MAX_DIAS_RECLASIFICACION`: es un tope de la interfaz, no del servidor.
+   4. **`deshacer` no es el inverso exacto de `reclasificar`.** `limpiar()`
+      pone a `null` TODO el rango, incluidos los marcajes que ya venían
+      clasificados de antes. Es un «volver a cero», no un «volver a como
+      estaba». La pantalla lo dice con esas palabras antes de confirmar.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type JornadaDelPlantelApi = import('@escuela/dominio').JornadaDelPlantel;
+type JornadaDeNivelApi = import('@escuela/dominio').JornadaEscolar;
+type ResumenDeJornadaApi = import('@escuela/dominio').ResumenDeJornada;
+type NivelDeJornada = import('@escuela/dominio').NivelEscolar;
+type VeredictoDelPaso = import('@escuela/dominio').ClasificacionPaso;
+
+/** Cuerpo de `PATCH /jornada/:nivel`. Los tres campos son opcionales. */
+export interface CambioDeJornada {
+  /** «HH:MM» con cero a la izquierda. El servidor rechaza «7:30». */
+  entradaDesde?: string;
+  entradaHasta?: string;
+  /** Minutos enteros, de 0 (apagado) a 720. */
+  antiPassbackMin?: number;
+}
+
+/** Respuesta de `POST /jornada/reclasificar` — `jornada.service.ts`. */
+export interface ResultadoReclasificacion {
+  desde: string;
+  hasta: string;
+  soloSinClasificar: boolean;
+  /** Marcajes que el servidor miró. Los que ya coincidían no se escriben. */
+  evaluados: number;
+  sinCambio: number;
+  /** Cuántos quedaron en cada veredicto. Solo aparecen los que cambiaron. */
+  cambiados: Partial<Record<VeredictoDelPaso, number>>;
+  /** `true` = se llenó el tope y queda pasado por reclasificar. */
+  truncado: boolean;
+}
+
+/** Respuesta de `POST /jornada/reclasificar/deshacer`. */
+export interface ResultadoDeshacer {
+  desde: string;
+  hasta: string;
+  limpiados: number;
+}
+
+/**
+ * Tope de marcajes por llamada. El mismo `LIMITE_MAXIMO` de
+ * `jornada.service.ts`; pedirlo entero evita que un colegio con 23 mil pasos
+ * tenga que reclasificar en cinco tandas sin saberlo.
+ */
+export const LIMITE_RECLASIFICACION = 50_000;
+
+/**
+ * Días de rango que la pantalla acepta contar antes de reclasificar.
+ *
+ * No es un límite del servidor: es el precio del recuento honesto. Sin
+ * simulacro en la API, saber cuántos marcajes hay en el rango cuesta una
+ * llamada a `/resumen` por día. Un trimestre son 92 llamadas cortas, y es
+ * también el horizonte real de la operación: se reclasifica un periodo, no
+ * la historia entera de un colegio.
+ */
+export const MAX_DIAS_RECLASIFICACION = 92;
+
+export const jornadaEscolar = {
+  /**
+   * GET /jornada — los CUATRO niveles siempre, con `configurada: false` en
+   * los que nadie ha revisado. Lo puede pedir cualquier rol del plantel.
+   */
+  leer: (tenantId: string) => pedir<JornadaDelPlantelApi>(`/tenants/${tenantId}/jornada`),
+
+  /** GET /jornada/resumen?fecha= — cuentas del día, con `sinClasificar` aparte. */
+  resumen: (tenantId: string, fecha: string) =>
+    pedir<ResumenDeJornadaApi>(
+      `/tenants/${tenantId}/jornada/resumen?fecha=${encodeURIComponent(fecha)}`,
+    ),
+
+  /** PATCH /jornada/:nivel — ADMIN y DIRECTOR. Auditado como `jornada.actualizar`. */
+  actualizar: (tenantId: string, nivel: NivelDeJornada, cambios: CambioDeJornada) =>
+    pedir<JornadaDeNivelApi>(`/tenants/${tenantId}/jornada/${nivel}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /**
+   * POST /jornada/reclasificar — reescribe el veredicto de un rango de días.
+   *
+   * `soloSinClasificar` por omisión en `true` en el servidor; aquí se manda
+   * siempre explícito porque la diferencia entre rellenar huecos y pisar
+   * veredictos ya emitidos es demasiado grande para dejarla en un valor por
+   * omisión que no se ve en la llamada.
+   */
+  reclasificar: (
+    tenantId: string,
+    rango: { desde: string; hasta: string; soloSinClasificar: boolean },
+  ) =>
+    pedir<ResultadoReclasificacion>(`/tenants/${tenantId}/jornada/reclasificar`, {
+      method: 'POST',
+      body: JSON.stringify({ ...rango, limite: LIMITE_RECLASIFICACION }),
+    }),
+
+  /** POST /jornada/reclasificar/deshacer — deja el rango entero sin clasificar. */
+  deshacer: (tenantId: string, rango: { desde: string; hasta: string }) =>
+    pedir<ResultadoDeshacer>(`/tenants/${tenantId}/jornada/reclasificar/deshacer`, {
+      method: 'POST',
+      body: JSON.stringify(rango),
+    }),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   W3-DINERO — la cobranza paginada, y el pago que no cobró nada
+   Solo se AÑADE. La única línea de arriba que se tocó es `checkout`, y fue
+   por encargo expreso: absorber el `checkoutConMotivo` de B3-RELOJ.
+
+   ── Qué cambia respecto al punto 2 del bloque P7-DINERO ──
+
+   `cargos()` sigue existiendo y sigue devolviendo el arreglo pelado: es lo que
+   necesita el estado de cuenta de una familia, que tiene dos cargos y no
+   quiere un sobre alrededor. Lo que se añade es `cargosPaginados()`, que pide
+   el sobre y con él los DOS datos que la pantalla del colegio no podía tener:
+
+   1. **`totales`**, agregados por el servidor sobre el alcance COMPLETO. La
+      pantalla los sumaba en el navegador sobre los 201 cargos enteros; en
+      cuanto se pide una página esa suma es la de la página y miente sin
+      avisar. Y hay un matiz que no se puede perder de vista: **`totales`
+      ignora a propósito el filtro por estado**. Filtrar la tabla por
+      «vencidos» no debe mover el indicador «cobrado», porque lo cobrado del
+      plantel no cambia por mirar otra cosa. Comprobado contra la API viva:
+      `?estado=VENCIDO` devuelve `total: 24` y `totales.cargos: 201`.
+
+   2. **`simulado`** por cargo — más `pagoSimulado`, `motivoPago` y
+      `registradoPorId`, que la fila ya trae y `@escuela/dominio` todavía no
+      declara. Un cargo dado por pagado sin que entrara un peso es, en la base,
+      idéntico a uno cobrado: mismo estado PAGADO, misma `pagadoEn`. Es dinero
+      que la escuela cree tener y no tiene, y la pantalla no puede pintarlo
+      igual que un cobro.
+
+   ── Lo que el endpoint NO acepta, y por qué importa ──
+
+   `GET /cobranza/cargos` acepta `pagina`, `porPagina` (tope 500) y `estado`.
+   **No acepta búsqueda por nombre ni filtro por ciclo**: comprobado mandando
+   `?q=`, `?busqueda=`, `?ciclo=` y `?cicloId=` contra la API viva —los cuatro
+   se ignoran en silencio y siguen devolviendo los 201—. Así que esos dos
+   filtros solo pueden aplicarse sobre lo que el navegador tenga cargado, y una
+   pantalla honesta tiene que decirlo cuando no lo tenga todo. De ahí que
+   `cargosPaginados` pida por omisión el tope de 500: mientras el plantel quepa
+   —201 hoy, y 500 niños son $150,000 al año— el navegador tiene la colección
+   entera y buscar por nombre sigue significando «en todo el plantel».
+
+   PENDIENTE para quien mande en la API: con que `/cargos` aceptara `q` y
+   `cicloId` la pantalla podría paginar de verdad en planteles grandes sin
+   apagar el buscador. Hoy no puede.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * El cargo tal y como lo manda hoy `listarCargos`, con los cuatro campos del
+ * pago simulado que `@escuela/dominio` todavía no declara.
+ *
+ * No se toca el paquete de dominio desde aquí: se ensancha en el borde, que es
+ * donde se sabe qué contesta de verdad el servidor. Los cuatro campos están
+ * comprobados en la respuesta viva, no deducidos del esquema de Prisma.
+ */
+export type CargoDelCobroConSimulado = CargoDelCobro & {
+  /**
+   * La respuesta a «¿entró dinero por este cargo?». La calcula el servidor
+   * (`esSimulado`) como `pagoSimulado || algún intento DEMO pagado`: la
+   * columna es el hecho, y el intento DEMO es el respaldo para los cargos que
+   * se saldaron antes de que la columna existiera. Usa esto y no `pagoSimulado`
+   * a secas, o los cargos viejos se cuelan como cobros de verdad.
+   */
+  simulado?: boolean;
+  pagoSimulado?: boolean;
+  /** Por qué se dio por pagado sin cobrar. Ocho caracteres mínimo, del staff. */
+  motivoPago?: string | null;
+  /** Quién lo registró. Es un id de usuario: la API no publica su nombre. */
+  registradoPorId?: string | null;
+};
+
+/**
+ * Los agregados del servidor sobre el alcance completo del que pregunta.
+ *
+ * `porEstado` **solo trae los estados que existen**: es un `groupBy`, y un
+ * plantel sin condonaciones no tiene la clave `CONDONADO`. Leerlo con índice
+ * directo da `undefined` y lo que se pinta es «$NaN». Va con `Partial` para
+ * que el compilador obligue a poner el cero.
+ */
+export interface TotalesDeCobranza {
+  cargos: number;
+  emitidoCentavos: number;
+  cobradoCentavos: number;
+  /** Pendiente + vencido: la deuda no se borra al vencer. */
+  porCobrarCentavos: number;
+  condonadoCentavos: number;
+  /** De lo «cobrado», lo que en realidad no cobró nada. */
+  simuladoCentavos: number;
+  simuladoCargos: number;
+  porEstado: Partial<Record<import('@escuela/dominio').EstadoCargo, { cargos: number; centavos: number }>>;
+}
+
+/** El sobre de `GET /cobranza/cargos` cuando se le pide paginación. */
+export interface PaginaDeCargos {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  paginas: number;
+  lista: CargoDelCobroConSimulado[];
+  totales: TotalesDeCobranza;
+}
+
+/**
+ * El tope del servidor (`porPagina` > 500 es un 400, comprobado).
+ *
+ * Se pide el tope a propósito: ver el bloque de arriba sobre por qué la
+ * pantalla necesita la colección entera mientras quepa.
+ */
+export const CARGOS_POR_PAGINA_MAXIMO = 500;
+
+export const cobranzaPaginada = {
+  /**
+   * GET /cobranza/cargos con sobre. Mismos roles que `cargos()`.
+   *
+   * `estado` viaja al servidor —es el único filtro que acepta— y recorta
+   * `lista` y `total`, pero **no** `totales`. Esa asimetría es deliberada del
+   * lado del servidor y es justo lo que la pantalla necesita.
+   */
+  cargos: (
+    tenantId: string,
+    opciones: { pagina?: number; porPagina?: number; estado?: string } = {},
+  ) => {
+    const p = new URLSearchParams();
+    p.set('pagina', String(opciones.pagina ?? 1));
+    p.set('porPagina', String(opciones.porPagina ?? CARGOS_POR_PAGINA_MAXIMO));
+    if (opciones.estado) p.set('estado', opciones.estado);
+    return pedir<PaginaDeCargos>(`/tenants/${tenantId}/cobranza/cargos?${p}`);
+  },
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   W4-PRIVACIDAD — publicar una versión nueva del aviso, y lo que cuesta
+
+   Solo se AÑADE al final: ni una línea de arriba se toca.
+
+   Arriba, el bloque COORDINACION ya expuso `avisoDePrivacidad.vigente()` —el
+   documento que el papá lee antes de autorizar— y explica la trampa de los dos
+   «avisos». **Eso se reutiliza tal cual, no se duplica.** Lo que faltaba son
+   las dos mitades de la otra pregunta: cuánto cuesta publicar una versión
+   nueva, y cómo se publica.
+
+   ── Por qué publicar no es guardar un texto ──
+
+   Cada consentimiento guarda el **hash** del aviso vigente en el momento de
+   firmar (`Consentimiento.avisoHash`, ADR-0005). La firma dice «autoricé, y el
+   documento decía exactamente esto». En cuanto se publica una versión nueva,
+   el hash vigente deja de coincidir con el sellado y `puedeEnrolarRostro`
+   contesta `AVISO_DESACTUALIZADO`: **todas las autorizaciones para enrolar
+   quedan sin efecto de golpe**.
+
+   Lo que NO pasa, y hay que decirlo en la misma frase porque si no la primera
+   mitad asusta sola: **no deja a ningún niño fuera del torniquete**. El paso se
+   decide con `Persona.consintioBiometricos`, que esto no toca. Lo que se
+   bloquea es enrolar rostros nuevos —y volver a enrolar los que caducan por
+   ciclo— hasta que la familia vuelva a firmar.
+
+   ── El 409 es un paso del flujo, no un fallo ──
+
+   `POST /privacidad/aviso` sin `confirmoReconsentimiento` responde **409 con
+   las cifras dentro**. Eso es deliberado del lado del servidor: es el freno que
+   impide publicar a ciegas. La pantalla lo usa como paso de confirmación —pide
+   sin confirmar, lee el impacto del 409, lo enseña, y solo entonces vuelve a
+   pedir confirmando—, así que las cifras que se enseñan son las del servidor en
+   el instante de publicar y no una foto de hace cinco minutos. De paso, esa
+   misma llamada valida versión repetida y cuerpo corto antes de tiempo.
+
+   Por eso `esConflictoDeReconsentimiento()` existe: sin ella, `normalizarError`
+   pinta el 409 como «conflicto» en rojo y se pierde justamente la información
+   que la persona necesita para decidir.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** El aviso vigente tal como lo resume `aviso/impacto` (sin `cuerpo`). */
+export interface ResumenAvisoVigente {
+  version: string;
+  hash: string;
+  publicadoEn: string;
+}
+
+/**
+ * GET /privacidad/aviso/impacto — ADMIN, DIRECTOR, SUPER_ADMIN.
+ *
+ * Ojo con los dos recuentos de menores, que se parecen y no son lo mismo:
+ *
+ * - `alumnosPorReconsentir`  → los que YA están desactualizados hoy. Es la
+ *                              lista de trabajo pendiente del colegio.
+ * - `alumnosSiSePublicaHoy`  → los que lo estarían si se publicara ahora, o
+ *                              sea todos los que tienen alguna firma viva. Es
+ *                              el precio de publicar, no una deuda actual.
+ */
+export interface ImpactoDelAviso {
+  /** `null` si el plantel todavía no tiene ningún aviso publicado. */
+  vigente: ResumenAvisoVigente | null;
+  autorizaciones: {
+    total: number;
+    /** Firmadas sobre el hash vigente. */
+    alDia: number;
+    /** Firmadas sobre una versión anterior: no sirven para enrolar. */
+    desactualizadas: number;
+  };
+  alumnosPorReconsentir: number;
+  alumnosSiSePublicaHoy: number;
+  /** La frase del servidor sobre el torniquete. Se enseña, no se reescribe. */
+  nota: string;
+}
+
+/** Lo que devuelve `POST /privacidad/aviso` cuando sí publica. */
+export interface AvisoRecienPublicado {
+  version: string;
+  hash: string;
+  publicadoEn: string;
+  /** Firmas que acaban de dejar de valer para enrolar. */
+  autorizacionesQueQuedaronDesactualizadas: number;
+  /** Menores a los que hay que volver a pedir la autorización. */
+  alumnosPorReconsentir: number;
+  publicadoPor: string;
+}
+
+/**
+ * Mínimo que exige `privacidad.service.ts` para el cuerpo del aviso.
+ *
+ * Duplicado aquí a propósito, igual que el mínimo del motivo de condonación:
+ * permite avisar mientras se escribe en vez de gastar un 400 en decir lo que ya
+ * se sabía. El número no es mágico —lo explica el servidor—: un aviso de
+ * privacidad real no cabe en dos líneas, y publicar relleno con hash válido es
+ * peor que no tener aviso, porque parece cumplimiento y no lo es.
+ */
+export const MINIMO_CUERPO_AVISO = 200;
+
+export const publicacionDelAviso = {
+  /** GET /privacidad/aviso/impacto — solo dirección y administración. */
+  impacto: (tenantId: string) =>
+    pedir<ImpactoDelAviso>(`/tenants/${tenantId}/privacidad/aviso/impacto`),
+
+  /**
+   * POST /privacidad/aviso — ADMIN, DIRECTOR, SUPER_ADMIN.
+   *
+   * Con `confirmoReconsentimiento` en falso (o ausente) **no publica nada**:
+   * responde 409 con el impacto. Es la forma de preguntar «¿qué pasaría?» sin
+   * arriesgarse a que la respuesta sea «ya pasó».
+   */
+  publicar: (
+    tenantId: string,
+    datos: { version: string; cuerpo: string; confirmoReconsentimiento?: boolean },
+  ) =>
+    pedir<AvisoRecienPublicado>(`/tenants/${tenantId}/privacidad/aviso`, {
+      method: 'POST',
+      body: JSON.stringify({
+        version: datos.version.trim(),
+        cuerpo: datos.cuerpo,
+        ...(datos.confirmoReconsentimiento ? { confirmoReconsentimiento: true } : {}),
+      }),
+    }),
+};
+
+/**
+ * ¿Este error es el freno del re-consentimiento? Devuelve las cifras, no `true`.
+ *
+ * El 409 de `publicar()` no es un fallo que enseñar en rojo: es la información
+ * que la persona necesita para decidir. Se reconoce por `error:
+ * 'reconsentimiento_requerido'` y trae el impacto completo en `impacto`.
+ */
+export function esConflictoDeReconsentimiento(e: unknown): ImpactoDelAviso | null {
+  if (!(e instanceof ErrorApi) || e.status !== 409) return null;
+  const cuerpo = e.cuerpo as { error?: string; impacto?: ImpactoDelAviso } | null | undefined;
+  if (!cuerpo || cuerpo.error !== 'reconsentimiento_requerido') return null;
+  return cuerpo.impacto ?? null;
+}
+
+/**
+ * ¿El servidor rechazó lo que se escribió? Devuelve su explicación.
+ *
+ * Versión repetida y cuerpo corto llegan como 400 con el motivo escrito en
+ * castellano por `privacidad.service.ts`. Pertenecen al campo del formulario,
+ * no a un aviso flotante que se va solo a los cuatro segundos.
+ */
+export function motivoDeRedaccionRechazada(e: unknown): string | null {
+  if (!(e instanceof ErrorApi) || e.status !== 400) return null;
+  return e.message;
+}
+
+/**
+ * «1» → «2», «2026.3» → «2026.4», «v1» → «v2». Sin número al final, nada.
+ *
+ * Una sugerencia, no una regla: la versión la nombra el colegio y el servidor
+ * solo exige que no se repita. Adivinar mal es barato —el campo se edita—;
+ * obligar a teclear otra vez lo que ya se sabe, no.
+ */
+export function siguienteVersionSugerida(actual: string | undefined): string {
+  if (!actual) return '';
+  const m = /^(.*?)(\d+)$/.exec(actual.trim());
+  if (!m) return '';
+  return `${m[1]}${Number(m[2]) + 1}`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   W2-FAMILIA — abrir el portal, corregir el expediente y paginar de verdad
+   Solo se AÑADE: ni una línea de arriba se toca.
+
+   Once endpoints que la API publica desde el 5-sep-2026 y que ninguna pantalla
+   llamaba. El más caro es el primero:
+
+   **232 adultos en el plantel y una sola cuenta de portal.** Hasta hoy crear
+   tutor y crear cuenta eran la misma operación (`gobiernoFamilias.crearTutor`),
+   así que los 231 que ya estaban en el padrón antes de que existiera el portal
+   se quedaban fuera para siempre. El servidor ya sabe abrirles la cuenta; no
+   había pantalla que se lo pidiera.
+
+   ── La contraseña ──
+
+   `POST .../acceso-portal` la recibe en el cuerpo y **no la devuelve nunca**.
+   Eso no es un descuido del servidor: es la decisión. Quien da el alta la
+   teclea, la ve una vez y se la entrega al papá por el canal que ya usa con
+   él. Esta plataforma **no manda correos de bienvenida** —no hay proveedor de
+   correo configurado, ni cola, ni plantilla—, y una pantalla que insinúe lo
+   contrario deja 231 cuentas abiertas cuyo dueño nunca se entera.
+
+   Por eso aquí no hay ninguna función que «envíe» nada, y por eso el valor
+   viaja solo en el cuerpo de un POST: nunca en la barra de direcciones, nunca
+   en un `router.replace`, nunca en el historial del navegador.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type AlumnoDelPadronW2 = import('@escuela/dominio').AlumnoListado;
+type FamiliaDelCensoW2 = import('@escuela/dominio').FamiliaListada;
+type TutorW2 = import('@escuela/dominio').Tutor;
+type RelacionW2 = import('@escuela/dominio').RelacionTutorAlumno;
+type UsuarioW2 = import('@escuela/dominio').UsuarioPublico;
+type NivelW2 = import('@escuela/dominio').NivelEscolar;
+
+/* ── El sobre de la paginación ──────────────────────────────────────────── */
+
+/**
+ * Lo que devuelven `/alumnos` y `/familias` **cuando se les manda `pagina`**.
+ *
+ * Sin `pagina` ni `porPagina` siguen devolviendo el arreglo pelado de siempre,
+ * y eso no cambia: `gobiernoPadron.alumnos()` y `gobiernoFamilias.listar()` lo
+ * usan y se quedan como están. El sobre es la forma nueva, y `total` es lo que
+ * hace dibujable el paginador: sin él no se sabe cuántas páginas hay.
+ */
+export interface PaginaDe<T> {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  lista: T[];
+}
+
+/** Tope del servidor en las dos rutas (`porPagina` > 500 es un 400). */
+export const POR_PAGINA_MAXIMO = 500;
+
+/** El valor con el que `grupoId` deja de ser un grupo y pasa a ser «ninguno». */
+export const GRUPO_SIN_ASIGNAR = 'sin-grupo';
+
+export interface FiltrosDelPadron {
+  pagina?: number;
+  porPagina?: number;
+  /** Texto libre. El servidor ya ignora mayúsculas y acentos. */
+  q?: string;
+  /** Un grupo, o `GRUPO_SIN_ASIGNAR` para los que no tienen. */
+  grupoId?: string;
+  nivel?: NivelW2 | '';
+  /** `true` solo inscritos, `false` solo bajas. Sin él, los dos. */
+  activo?: boolean;
+}
+
+export interface FiltrosDelCenso {
+  pagina?: number;
+  porPagina?: number;
+  q?: string;
+  /**
+   * `true` deja solo las familias con algún adulto sin cuenta —o con la cuenta
+   * apagada—. **`false` no filtra nada**: comprobado contra la base real, el
+   * servidor devuelve las 138 igual. Por eso aquí solo se escribe cuando es
+   * `true`, y nunca `sinPortal=false`.
+   */
+  sinPortal?: boolean;
+}
+
+function consultaW2(pares: Array<[string, string | undefined]>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of pares) if (v !== undefined && v !== '') p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+export const listasPaginadas = {
+  /** GET /alumnos con sobre. Mismos roles que `gobiernoPadron.alumnos`. */
+  alumnos: (tenantId: string, f: FiltrosDelPadron = {}) =>
+    pedir<PaginaDe<AlumnoDelPadronW2>>(
+      `/tenants/${tenantId}/alumnos${consultaW2([
+        ['pagina', String(Math.max(f.pagina ?? 1, 1))],
+        ['porPagina', String(Math.min(f.porPagina ?? 25, POR_PAGINA_MAXIMO))],
+        ['q', f.q?.trim() || undefined],
+        ['grupoId', f.grupoId || undefined],
+        ['nivel', f.nivel || undefined],
+        ['activo', f.activo === undefined ? undefined : String(f.activo)],
+      ])}`,
+    ),
+
+  /** GET /familias con sobre. Mismos roles que `gobiernoFamilias.listar`. */
+  familias: (tenantId: string, f: FiltrosDelCenso = {}) =>
+    pedir<PaginaDe<FamiliaDelCensoW2>>(
+      `/tenants/${tenantId}/familias${consultaW2([
+        ['pagina', String(Math.max(f.pagina ?? 1, 1))],
+        ['porPagina', String(Math.min(f.porPagina ?? 25, POR_PAGINA_MAXIMO))],
+        ['q', f.q?.trim() || undefined],
+        ['sinPortal', f.sinPortal ? 'true' : undefined],
+      ])}`,
+    ),
+};
+
+/* ── El acceso al portal ────────────────────────────────────────────────── */
+
+/**
+ * `CREADA` es una cuenta nueva. `REACTIVADA` es una que existía apagada y
+ * vuelve: **conserva el mismo usuario y su `ultimoAcceso`**, así que la
+ * pantalla puede decir «ya había entrado antes» en vez de tratarlo como alta.
+ */
+export type EstadoDelAlta = 'CREADA' | 'REACTIVADA';
+
+export interface AccesoAbierto {
+  estado: EstadoDelAlta;
+  usuario: UsuarioW2 & { ultimoAcceso: string | null };
+  /**
+   * A cuántos hijos está vinculado el adulto. **Cero es un caso real**: la
+   * cuenta se abre igual, el papá entra y no ve un solo alumno. El servidor
+   * lo avisa en `advertencia` y la pantalla lo dice ANTES de abrirla.
+   */
+  alumnosVinculados: number;
+  advertencia: string | null;
+}
+
+export interface AccesoRevocado {
+  estado: 'REVOCADA';
+  usuario: UsuarioW2 & { ultimoAcceso: string | null };
+}
+
+export const accesoAlPortal = {
+  /**
+   * POST .../acceso-portal — ADMIN, DIRECTOR, OPERADOR.
+   *
+   * Choques posibles, todos comprobados contra la base real:
+   * - 409 «ya tiene acceso» si la cuenta está activa (para eso está `reponer`).
+   * - 409 «Ese correo ya está registrado» si otro usuario lo ocupa.
+   * - 400 si el tutor no tiene correo, o si la contraseña baja de 10.
+   */
+  abrir: (tenantId: string, familiaId: string, tutorId: string, password: string) =>
+    pedir<AccesoAbierto>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}/acceso-portal`,
+      { method: 'POST', body: JSON.stringify({ password }) },
+    ),
+
+  /** POST .../acceso-portal/password — repone. La cuenta tiene que existir. */
+  reponer: (tenantId: string, familiaId: string, tutorId: string, password: string) =>
+    pedir<{ ok: boolean; usuarioId: string }>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}/acceso-portal/password`,
+      { method: 'POST', body: JSON.stringify({ password }) },
+    ),
+
+  /**
+   * DELETE .../acceso-portal — apaga la cuenta. No borra al tutor ni su
+   * historia. Surte efecto **de inmediato**: el guard del servidor comprueba
+   * `usuario.activo` en cada petición, así que una sesión ya abierta se cae
+   * en su siguiente llamada, no al caducar el token.
+   */
+  revocar: (tenantId: string, familiaId: string, tutorId: string) =>
+    pedir<AccesoRevocado>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}/acceso-portal`,
+      { method: 'DELETE' },
+    ),
+};
+
+/* ── Corregir y desvincular ─────────────────────────────────────────────── */
+
+export interface TutorCorregido {
+  tutor: TutorW2;
+  usuario: UsuarioW2 | null;
+  /** `true` si el tutor tenía cuenta y el correo nuevo es su nuevo login. */
+  correoDeAccesoCambio: boolean;
+  /** El correo con el que entraba hasta ahora, para poder decírselo. */
+  correoAnterior: string | null;
+}
+
+export interface TutorBorrado {
+  eliminado: boolean;
+  tutorId: string;
+  cuentaEliminada: boolean;
+}
+
+export interface Desvinculacion {
+  desvinculado: boolean;
+  tutorId: string;
+  alumnoId: string;
+  parentesco: string;
+  /**
+   * Consentimientos que este adulto había firmado por ese menor y que dejan de
+   * tener efecto al romperse el vínculo. **No es un detalle contable**: si era
+   * quien autorizaba el rostro, el niño se queda sin autorización.
+   */
+  consentimientosSinEfecto: number;
+}
+
+export const correccionesDelExpediente = {
+  /** PATCH /familias/:f — ADMIN, DIRECTOR, OPERADOR. Solo el nombre. */
+  renombrarFamilia: (tenantId: string, familiaId: string, nombre: string) =>
+    pedir<{ id: string; tenantId: string; nombre: string }>(
+      `/tenants/${tenantId}/familias/${familiaId}`,
+      { method: 'PATCH', body: JSON.stringify({ nombre }) },
+    ),
+
+  /**
+   * PATCH /familias/:f/tutores/:tu — ADMIN, DIRECTOR, OPERADOR.
+   *
+   * **Cambiar el correo de un tutor con cuenta le cambia el inicio de sesión.**
+   * La respuesta trae `correoAnterior` justamente para poder avisarle; si no se
+   * le dice, la próxima vez no entra y nadie sabe por qué.
+   */
+  corregirTutor: (
+    tenantId: string,
+    familiaId: string,
+    tutorId: string,
+    datos: { nombre?: string; email?: string; telefono?: string | null },
+  ) =>
+    pedir<TutorCorregido>(`/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  /**
+   * DELETE /familias/:f/tutores/:tu — **solo ADMIN y DIRECTOR**, y solo sobre
+   * expediente virgen. Con historia responde 409 y el `message` ya viene
+   * escrito en cristiano y enumerado: «1 alumno(s) vinculado(s), 4
+   * consentimiento(s), ya entró al portal alguna vez». Se enseña tal cual.
+   */
+  borrarTutor: (tenantId: string, familiaId: string, tutorId: string) =>
+    pedir<TutorBorrado>(`/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}`, {
+      method: 'DELETE',
+    }),
+
+  /** PATCH .../tutores/:tu/alumnos/:al — parentesco y facultad de consentir. */
+  corregirRelacion: (
+    tenantId: string,
+    familiaId: string,
+    tutorId: string,
+    alumnoId: string,
+    datos: { parentesco?: string; puedeConsentir?: boolean },
+  ) =>
+    pedir<RelacionW2>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}/alumnos/${alumnoId}`,
+      { method: 'PATCH', body: JSON.stringify(datos) },
+    ),
+
+  /**
+   * DELETE .../tutores/:tu/alumnos/:al — rompe el vínculo. **No borra al
+   * adulto**: sigue en el padrón y puede seguir entrando al portal. Es la
+   * distinción que la pantalla tiene que dejar clarísima.
+   */
+  desvincular: (tenantId: string, familiaId: string, tutorId: string, alumnoId: string) =>
+    pedir<Desvinculacion>(
+      `/tenants/${tenantId}/familias/${familiaId}/tutores/${tutorId}/alumnos/${alumnoId}`,
+      { method: 'DELETE' },
+    ),
+
+  /** PATCH /alumnos/:al — **ADMIN y DIRECTOR**, no OPERADOR. */
+  corregirAlumno: (
+    tenantId: string,
+    alumnoId: string,
+    datos: {
+      nombre?: string;
+      grupoId?: string | null;
+      nivel?: NivelW2;
+      curp?: string | null;
+      credencialAlterna?: boolean;
+      activo?: boolean;
+      familiaId?: string;
+    },
+  ) =>
+    pedir<AlumnoDelPadronW2>(`/tenants/${tenantId}/alumnos/${alumnoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  /**
+   * DELETE /alumnos/:al — baja lógica. Conserva asistencia, calificaciones y
+   * cargos; el alumno deja de contar como inscrito. Se deshace con
+   * `corregirAlumno(..., { activo: true })`.
+   */
+  darDeBaja: (tenantId: string, alumnoId: string) =>
+    pedir<{ estado: 'DE_BAJA'; alumnoId: string }>(`/tenants/${tenantId}/alumnos/${alumnoId}`, {
+      method: 'DELETE',
+    }),
+};
+
+/* ── La contraseña que hay que dictar por teléfono ──────────────────────── */
+
+/**
+ * Una contraseña que se pueda **decir en voz alta sin deletrear**.
+ *
+ * El caso real no es un gestor de contraseñas: es una secretaria con 231
+ * pendientes que tiene al papá delante del mostrador o al teléfono. Una cadena
+ * como `xK7#pQ2!vZ` es más fuerte y no sirve: se dicta mal, se copia peor y
+ * acaba escrita en un pósit pegado al monitor.
+ *
+ * Dos palabras del plantel y cuatro cifras dan de 13 a 18 caracteres —el
+ * servidor exige 10— y se dictan en cuatro segundos. Sin acentos y sin eñes a
+ * propósito: el papá la va a teclear en el móvil. Es temporal y se cambia al
+ * entrar; quien quiera otra cosa, borra el campo y escribe la suya.
+ */
+const PALABRAS_DICTABLES = [
+  'Escuela',
+  'Puerta',
+  'Salon',
+  'Patio',
+  'Cuaderno',
+  'Ventana',
+  'Camino',
+  'Puente',
+  'Montana',
+  'Naranja',
+  'Semilla',
+  'Bandera',
+  'Musica',
+  'Bosque',
+  'Estrella',
+  'Colibri',
+  'Maestra',
+  'Campana',
+  'Sendero',
+  'Girasol',
+] as const;
+
+export function sugerirPasswordDictable(): string {
+  const azar = (n: number) => Math.floor(Math.random() * n);
+  const a = PALABRAS_DICTABLES[azar(PALABRAS_DICTABLES.length)]!;
+  let b = PALABRAS_DICTABLES[azar(PALABRAS_DICTABLES.length)]!;
+  while (b === a) b = PALABRAS_DICTABLES[azar(PALABRAS_DICTABLES.length)]!;
+  // Sin ceros ni unos: al dictar se confunden con la O y con la L.
+  const cifras = String(2000 + azar(8000)).replace(/[01]/g, () => String(2 + azar(8)));
+  return `${a}-${b}-${cifras}`;
+}

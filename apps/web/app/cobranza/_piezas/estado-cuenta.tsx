@@ -16,7 +16,13 @@ import {
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
-import type { CargoConAlumno } from '@escuela/dominio';
+/**
+ * El cargo ensanchado con `simulado`, que la fila trae y el paquete de dominio
+ * todavía no declara. `cobranzaEscolar.cargos` devuelve el tipo estrecho, así
+ * que aquí se le da el nombre bueno: el papá tiene que poder ver que su cargo
+ * se cerró sin cobro, y con el tipo de dominio ese campo no existiría.
+ */
+import type { CargoDelCobroConSimulado as CargoConAlumno } from '../../../lib/api';
 
 import {
   Cargando,
@@ -29,7 +35,7 @@ import {
 import { cobranzaEscolar } from '../../../lib/api';
 import { useUsuario } from '../../../components/sesion-guard';
 
-import { PINTA, pesos } from './dinero';
+import { PINTA, esSimulado, pesos, pintaDeFila } from './dinero';
 import { AvisoSimulado, DialogoPago } from './dialogo-pago';
 import { usePagar } from './pagar';
 import { textoDeRetorno, useRetornoDePago } from './retorno-pago';
@@ -296,7 +302,20 @@ export function EstadoDeCuenta() {
                 <CardContent>
                   <Stack spacing={1.25} divider={<Divider flexItem />}>
                     {cubiertos.map((c) => {
-                      const pinta = PINTA[c.estado];
+                      /*
+                       * El papá también tiene derecho a saber que su cargo se
+                       * dio por pagado sin que él pagara nada. Para él la
+                       * consecuencia es la contraria que para el colegio —no
+                       * debe nada— pero la frase «pagado» a secas le hace
+                       * creer que hubo un cobro suyo, y el día que el colegio
+                       * revise esas filas la conversación empieza de cero.
+                       *
+                       * Lo que NO se le enseña es `motivoPago`: es una nota
+                       * interna que escribe dirección sobre su familia, y no
+                       * está escrita para que la lea él.
+                       */
+                      const simulado = esSimulado(c);
+                      const pinta = pintaDeFila({ estado: c.estado, simulado });
                       return (
                         <Stack
                           key={c.id}
@@ -313,8 +332,20 @@ export function EstadoDeCuenta() {
                               Ciclo {c.ciclo?.nombre ?? '—'} ·{' '}
                               {c.estado === 'CONDONADO'
                                 ? `condonado por el colegio${c.motivoCondonacion ? `: ${c.motivoCondonacion}` : ''}`
-                                : 'pagado'}
+                                : simulado
+                                  ? 'el colegio lo dio por pagado sin cobro'
+                                  : 'pagado'}
                             </Typography>
+                            {simulado && (
+                              <Typography
+                                variant="caption"
+                                component="p"
+                                sx={{ color: 'var(--ae-aviso)', maxWidth: '46ch' }}
+                              >
+                                No se te cobró nada por este cargo y no tienes que pagarlo. Si
+                                esperabas un cobro en tu tarjeta, no lo busques: no existe.
+                              </Typography>
+                            )}
                           </Box>
                           <Typography
                             variant="body2"

@@ -17,14 +17,27 @@ import {
   Typography,
 } from '@mui/material';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import EditIcon from '@mui/icons-material/EditOutlined';
 import FaceIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
+import LinkOffIcon from '@mui/icons-material/LinkOffOutlined';
 import MailIcon from '@mui/icons-material/MailOutline';
+import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import PhoneIcon from '@mui/icons-material/PhoneOutlined';
+import UndoIcon from '@mui/icons-material/UndoOutlined';
+import { IconButton, Tooltip } from '@mui/material';
 
 import { EstadoError, Iniciales } from '../../../components/ui';
 import { gobiernoPadron, motivoDelBloqueoEnCristiano } from '../../../lib/api';
 import type { VeredictoFacial } from '../../../lib/api';
-import type { FilaAlumno } from './padron';
+import type { FilaAlumno, TutorDeLaFila } from './padron';
+
+/** Lo que se puede hacer desde la ficha. La pantalla decide qué es cada cosa. */
+export interface AccionesDeLaFichaDeAlumno {
+  corregir: (a: FilaAlumno) => void;
+  darDeBaja: (a: FilaAlumno) => void;
+  reinscribir: (a: FilaAlumno) => void;
+  desvincular: (a: FilaAlumno, t: TutorDeLaFila) => void;
+}
 
 /* ══════════════════════════════════════════════════════════════════════════
    LA FICHA DE UN ALUMNO
@@ -49,10 +62,18 @@ import type { FilaAlumno } from './padron';
 export function FichaDeAlumno({
   fila,
   tenantId,
+  puedeGestionar,
+  puedeGestionarVinculos,
+  acciones,
   onCerrar,
 }: {
   fila: FilaAlumno | null;
   tenantId: string | null;
+  /** PATCH y DELETE de `/alumnos` → solo ADMIN y DIRECTOR. */
+  puedeGestionar: boolean;
+  /** La relación tutor–alumno sí la toca OPERADOR: es otro `@Roles`. */
+  puedeGestionarVinculos: boolean;
+  acciones: AccionesDeLaFichaDeAlumno;
   onCerrar: () => void;
 }) {
   const [veredicto, setVeredicto] = React.useState<VeredictoFacial | null>(null);
@@ -164,6 +185,20 @@ export function FichaDeAlumno({
                           ) : (
                             <Chip size="small" variant="outlined" label="No puede autorizar" />
                           )}
+                          {puedeGestionarVinculos && (
+                            <Tooltip
+                              title={`Desvincular a ${t.nombre} de ${fila.nombre}. No borra al adulto ni da de baja al alumno.`}
+                            >
+                              <IconButton
+                                size="small"
+                                color="error"
+                                aria-label={`Desvincular a ${t.nombre} de ${fila.nombre}`}
+                                onClick={() => acciones.desvincular(fila, t)}
+                              >
+                                <LinkOffIcon fontSize="inherit" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
                         </Stack>
                         <Stack
                           direction="row"
@@ -251,13 +286,42 @@ export function FichaDeAlumno({
             </Stack>
           </DialogContent>
 
-          <DialogActions>
-            <Button component={Link} href="/acceso">
-              Ir a Acceso
-            </Button>
-            <Button onClick={onCerrar} variant="contained">
-              Cerrar
-            </Button>
+          <DialogActions sx={{ flexWrap: 'wrap', gap: 1, justifyContent: 'space-between' }}>
+            {puedeGestionar ? (
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                <Button size="small" startIcon={<EditIcon />} onClick={() => acciones.corregir(fila)}>
+                  Corregir expediente
+                </Button>
+                {fila.activo ? (
+                  <Button
+                    size="small"
+                    color="error"
+                    startIcon={<PersonOffIcon />}
+                    onClick={() => acciones.darDeBaja(fila)}
+                  >
+                    Dar de baja
+                  </Button>
+                ) : (
+                  <Button
+                    size="small"
+                    startIcon={<UndoIcon />}
+                    onClick={() => acciones.reinscribir(fila)}
+                  >
+                    Reinscribir
+                  </Button>
+                )}
+              </Stack>
+            ) : (
+              <span />
+            )}
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+              <Button size="small" component={Link} href="/acceso">
+                Ir a Acceso
+              </Button>
+              <Button onClick={onCerrar} variant="contained">
+                Cerrar
+              </Button>
+            </Stack>
           </DialogActions>
         </>
       )}

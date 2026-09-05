@@ -37,11 +37,47 @@ export type EstadoDelDia =
       finDeSemana: boolean;
     }
   /** Entró y no consta que haya salido. */
-  | { tipo: 'dentro'; entrada: string; retardo: boolean }
+  | { tipo: 'dentro'; entrada: string; retardo: Puntualidad }
   /** Entró y salió (o al menos consta la salida). */
-  | { tipo: 'salio'; entrada: string | null; salida: string; retardo: boolean }
+  | { tipo: 'salio'; entrada: string | null; salida: string; retardo: Puntualidad }
   /** Hubo paso pero la puerta no dijo si era entrada o salida. */
   | { tipo: 'paso-sin-sentido'; cuando: string };
+
+/**
+ * Si llegó tarde, si llegó a tiempo, o si nadie lo ha juzgado.
+ *
+ * El tercer valor no es un capricho: `clasificacion: null` significa «este
+ * paso nunca pasó por el motor», no «puntual». Decirle a una madre que su
+ * hijo llegó bien cuando nadie lo ha comprobado es inventar, y esta pantalla
+ * ya inventaba bastante.
+ */
+export type Puntualidad = 'puntual' | 'retardo' | 'sin-juzgar';
+
+/**
+ * La puntualidad la decide el SERVIDOR, con la jornada del nivel del alumno.
+ *
+ * Esto comparaba contra `MINUTO_LIMITE_ENTRADA`, una sola constante de las
+ * 8:00 aplicada a los cuatro niveles. En un colegio con horarios escalonados
+ * —que es cualquiera— eso miente en las dos direcciones, y le miente al papá
+ * sobre su propio hijo:
+ *
+ *   · Preescolar entra hasta las 8:45. Un niño de las 8:20 llega puntual y a
+ *     su mamá le aparecía «retardo».
+ *   · Secundaria cierra a las 7:15. Un chico de las 7:30 sí llegó tarde, y el
+ *     portal se lo daba por bueno.
+ *
+ * El marcaje ya trae `clasificacion`, sellada por el motor en el momento del
+ * paso y con la jornada que regía entonces. Es la misma corrección que se hizo
+ * en la pantalla de asistencia; aquí faltaba, y aquí importa más, porque lo
+ * lee quien paga.
+ */
+function puntualidadDe(entrada: MarcajeAsistencia | undefined): Puntualidad {
+  if (!entrada) return 'puntual';
+  if (entrada.clasificacion === 'RETARDO') return 'retardo';
+  if (entrada.clasificacion === 'ENTRADA') return 'puntual';
+  // `null` (nunca juzgado) y `NINGUNA` (juzgado y no cuenta) no son puntual.
+  return 'sin-juzgar';
+}
 
 /**
  * Estado del día de UN alumno a partir de sus marcajes de hoy.
@@ -72,7 +108,7 @@ export function estadoDelDia(
     };
   }
 
-  const retardo = entrada ? minutosDelDia(entrada.ocurrioEn) > MINUTO_LIMITE_ENTRADA : false;
+  const retardo = puntualidadDe(entrada);
 
   if (salida) {
     return {

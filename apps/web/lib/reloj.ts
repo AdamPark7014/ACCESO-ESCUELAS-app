@@ -46,17 +46,27 @@
 export const ZONA_ESCOLAR = 'America/Mexico_City';
 
 /**
- * Hora límite de entrada por omisión. Después de esto el alumno pasa igual,
- * pero cuenta como retardo.
+ * Hora límite de entrada por omisión — **ya solo la usa el portal del papá, y
+ * en cuanto la lea de la API tiene que desaparecer de aquí.**
  *
- * No sale del sistema: sale de aquí. El dominio tiene `JornadaEscolar` con
- * `entradaDesde` / `entradaHasta` y `clasificarEntrada` sabe usarla, pero
- * **ningún servicio la alimenta** y `/asistencia` no devuelve la clasificación
- * del paso. Así que 08:00 es el mismo valor de ejemplo que usa la guía de
- * estilo, es editable en la pantalla de asistencia, y las dos pantallas
- * escriben el criterio cada vez que enseñan un retardo. Un retardo tiene
- * consecuencias para una familia; no se afirma sin decir con qué regla se
- * calculó.
+ * ── Lo que decía esta nota y ya no es verdad (W1-JORNADA) ──
+ *
+ * Decía que el retardo no salía del sistema, que ningún servicio alimentaba
+ * `JornadaEscolar` y que `/asistencia` no devolvía la clasificación del paso.
+ * Las tres cosas cambiaron: `GET /tenants/:id/jornada` publica la jornada de
+ * los cuatro niveles, cada marcaje viaja con su `clasificacion` congelada por
+ * el motor, y `/asistencia` **dejó de calcular el retardo en el navegador**.
+ *
+ * ── Por qué la constante sigue existiendo ──
+ *
+ * Porque `app/familia` todavía compara contra ella (`MINUTO_LIMITE_ENTRADA` en
+ * `_piezas/dia-escolar.ts`, `HORA_LIMITE_ENTRADA` en `tarjeta-hijo.tsx`) y
+ * borrarla rompería el portal. Ojo con lo que eso significa mientras dure: son
+ * **las 8:00 para los cuatro niveles**, y la jornada real no es esa. Un niño de
+ * preescolar que entra a las 8:20 llega puntual (su límite son las 8:45) y el
+ * portal le dice retardo a su mamá; uno de secundaria que entra a las 7:30 sí
+ * llega tarde (su límite son las 7:15) y el portal lo da por puntual. La
+ * corrección es la misma que se hizo en asistencia: leer `clasificacion`.
  *
  * Las tres formas del mismo dato viven juntas y las dos derivadas se calculan,
  * no se reescriben: antes de la unión eran `'08:00'` en asistencia y `8 * 60`

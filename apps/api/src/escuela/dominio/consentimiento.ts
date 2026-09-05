@@ -81,6 +81,41 @@ export function puedeEnrolarRostro(
   return evaluarConsentimiento('FACIAL_BIOMETRICO', aviso, consentimientos);
 }
 
+/**
+ * ¿Queda alguna autorización viva para tratar el rostro de este alumno?
+ *
+ * Esto NO es `puedeEnrolarRostro`, y la diferencia es deliberada: **aquí no se
+ * mira el hash del aviso.** Enrolar un rostro nuevo con un aviso viejo no vale
+ * —el papá tiene que volver a leer lo que firma—, pero seguir reconociendo un
+ * rostro ya enrolado sí, porque la autorización que se dio era válida cuando
+ * se dio. Si esta función mirara el hash, el día que la escuela publique una
+ * versión nueva de su aviso **se quedan fuera todos los niños a la vez**, en la
+ * banqueta, a las siete de la mañana. Ver el bloque de abajo.
+ *
+ * Lo que sí exige, porque no depende de una fecha sino de quién firmó:
+ *   · una autorización FACIAL_BIOMETRICO que siga OTORGADA,
+ *   · de un tutor que **conserve** la facultad de consentir,
+ *   · dada por un medio escrito (art. 8: dato sensible, consentimiento
+ *     expreso y por escrito).
+ *
+ * Sirve para mantener honesto el espejo `Persona.consintioBiometricos`, que es
+ * lo que de verdad decide si el torniquete acepta la cara. Ese espejo se
+ * escribía a mano en dos sitios y mentía en los dos: revocar la firma del padre
+ * lo apagaba aunque la madre siguiera autorizando, y desvincular al único tutor
+ * con facultad lo dejaba encendido sin nadie detrás.
+ */
+export function hayConsentimientoFacialVigente(
+  consentimientos: ConsentimientoVista[],
+): boolean {
+  return consentimientos.some(
+    (c) =>
+      c.proposito === 'FACIAL_BIOMETRICO' &&
+      c.estado === 'OTORGADO' &&
+      c.tutorPuedeConsentir &&
+      MEDIOS_ESCRITOS.includes(c.medio),
+  );
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    NO existe `puedeUsarAccesoFacial`, y es a propósito.
 

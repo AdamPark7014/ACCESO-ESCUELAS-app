@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { patronDeBusqueda } from './dominio/busqueda';
 import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
 import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
@@ -46,7 +47,7 @@ export class AlumnosService {
     tenantId: string,
     consulta: ListarAlumnosDto = {},
   ): Promise<AlumnoDelPadron[] | Pagina<AlumnoDelPadron>> {
-    const where = this.filtro(tenantId, consulta);
+    const where = await this.filtro(tenantId, consulta);
 
     if (!pidioPaginar(consulta)) {
       return this.prisma.alumno.findMany({
@@ -70,7 +71,41 @@ export class AlumnosService {
     return { total, pagina, porPagina, lista };
   }
 
-  private filtro(tenantId: string, consulta: ListarAlumnosDto): Prisma.AlumnoWhereInput {
+  /**
+   * Los alumnos cuyo nombre, familia o grupo casan con lo tecleado, **sin que
+   * los acentos estorben**.
+   *
+   * Va en consulta cruda y no en `contains` porque Prisma no sabe plegar
+   * acentos: `mode: 'insensitive'` ignora mayúsculas y nada más. Buscar
+   * «martinez» devolvía cero en un padrón con veinte Martínez. Ver
+   * `dominio/busqueda.ts` para el porqué del método.
+   *
+   * Devuelve identificadores y no filas: el resto del filtro —nivel, grupo,
+   * situación— lo sigue armando Prisma, y así esta consulta no tiene que saber
+   * nada de los demás criterios ni repetirlos.
+   */
+  private async idsQueCasan(tenantId: string, q: string): Promise<string[]> {
+    const patron = patronDeBusqueda(q);
+    const filas = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      select a."id"
+        from "Alumno" a
+        join "Persona" p on p."id" = a."personaId"
+        left join "Familia" f on f."id" = a."familiaId"
+        left join "GrupoEscolar" g on g."id" = a."grupoId"
+       where a."tenantId" = ${tenantId}
+         and (
+              translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+           or translate(lower(f."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+           or translate(lower(g."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+         )
+    `;
+    return filas.map((f) => f.id);
+  }
+
+  private async filtro(
+    tenantId: string,
+    consulta: ListarAlumnosDto,
+  ): Promise<Prisma.AlumnoWhereInput> {
     const q = consulta.q?.trim();
     return {
       tenantId,
@@ -83,15 +118,7 @@ export class AlumnosService {
         : {}),
       // La CURP queda fuera del buscador a propósito: es dato personal del
       // menor y cada tecleo acabaría escrito en la bitácora.
-      ...(q
-        ? {
-            OR: [
-              { persona: { nombre: { contains: q, mode: 'insensitive' } } },
-              { familia: { nombre: { contains: q, mode: 'insensitive' } } },
-              { grupo: { nombre: { contains: q, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
+      ...(q ? { id: { in: await this.idsQueCasan(tenantId, q) } } : {}),
     };
   }
 

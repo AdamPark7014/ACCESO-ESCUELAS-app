@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { cobranzaAuditada, cobranzaEscolar, type ProveedorDePago } from '../../../lib/api';
+import { cobranzaEscolar, type ProveedorDePago } from '../../../lib/api';
 import { useAviso } from '../../../components/ui';
 import type { CargoAPagar } from './dialogo-pago';
 
@@ -45,19 +45,18 @@ export function usePagar(tenantId: string | null, recargar: () => Promise<void>)
 
   /**
    * `motivo` llega solo cuando se pidió la simulación a sabiendas: el diálogo
-   * lo exige ahí y en ningún otro caso. Cuando viene, la petición va por
-   * `checkoutConMotivo`, que manda lo mismo más el motivo para que quede en la
-   * bitácora; el porqué de que sea otra función y no un parámetro más de
-   * `checkout` está en el bloque `B3-RELOJ` de `lib/api.ts`.
+   * lo exige ahí y en ningún otro caso. Va como cuarto argumento de `checkout`
+   * —antes era una segunda función, `checkoutConMotivo`, y el porqué de la
+   * fusión está donde vivía, al final del bloque P7-DINERO de `lib/api.ts`—.
+   * Sin motivo no se manda el campo: un `motivo: ''` en el cuerpo de un cobro
+   * con tarjeta es ruido que acaba en la bitácora.
    */
   const pagar = React.useCallback(
     async (proveedor: ProveedorDePago, motivo?: string) => {
       if (!tenantId || !cargo) return;
       setOcupado(true);
       try {
-        const r = motivo
-          ? await cobranzaAuditada.checkoutConMotivo(tenantId, cargo.id, proveedor, motivo)
-          : await cobranzaEscolar.checkout(tenantId, cargo.id, proveedor);
+        const r = await cobranzaEscolar.checkout(tenantId, cargo.id, proveedor, motivo);
 
         if (r.modo === 'DEMO') {
           setCargo(null);

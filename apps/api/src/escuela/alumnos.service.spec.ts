@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { CLAVE_ROLES } from '../auth/decoradores/roles.decorator';
 import { AlumnosService } from './alumnos.service';
+import { patronDeBusqueda } from './dominio/busqueda';
 import { EscuelaController } from './escuela.controller';
 
 function armar() {
@@ -9,6 +10,9 @@ function armar() {
     alumno: { findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
     grupoEscolar: { findFirst: jest.fn() },
     familia: { findFirst: jest.fn() },
+    // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo y
+    // «martinez» no encontraba a veinte Martínez. Ver `dominio/busqueda.ts`.
+    $queryRaw: jest.fn().mockResolvedValue([]),
   };
   return { prisma, svc: new AlumnosService(prisma as never) };
 }
@@ -54,13 +58,34 @@ describe('AlumnosService — paginar sin romper a quien ya consume', () => {
   it('los filtros viajan al servidor y la CURP se queda fuera del buscador', async () => {
     const { prisma, svc } = armar();
     prisma.alumno.findMany.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValue([{ id: 'al-7' }, { id: 'al-9' }]);
 
     await svc.listar('t1', { q: 'reyes', grupoId: 'g1', nivel: 'PRIMARIA', activo: true });
 
     const where = prisma.alumno.findMany.mock.calls[0][0].where;
     expect(where).toMatchObject({ tenantId: 't1', grupoId: 'g1', nivel: 'PRIMARIA', activo: true });
-    expect(JSON.stringify(where.OR)).not.toMatch(/curp/i);
-    expect(where.OR).toHaveLength(3);
+    // El texto ya no viaja como `contains`: lo resuelve una consulta que
+    // pliega acentos y devuelve identificadores.
+    expect(where.id).toEqual({ in: ['al-7', 'al-9'] });
+    // La CURP sigue fuera del buscador: es dato personal de un menor y cada
+    // tecleo acabaría escrito en la bitácora.
+    const sql = JSON.stringify(prisma.$queryRaw.mock.calls[0]);
+    expect(sql).not.toMatch(/curp/i);
+  });
+
+  it('el comodín que teclea el usuario no trae el padrón entero', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await svc.listar('t1', { q: '100%' });
+
+    // El patrón viaja como parámetro; el `%` del usuario va escapado y el
+    // único comodín vivo es el que ponemos nosotros a los lados.
+    const parametros = prisma.$queryRaw.mock.calls[0].slice(1);
+    // Se compara contra el propio escapador en vez de contra un literal:
+    // así la prueba no repite las reglas de escape y no se puede desincronizar.
+    expect(parametros).toContain(patronDeBusqueda('100%'));
   });
 
   it('?grupoId=sin-grupo trae a los que todavía no tienen grupo', async () => {

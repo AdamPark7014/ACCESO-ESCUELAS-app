@@ -216,13 +216,19 @@ export class PagosService {
    * intento que lo saldó, y por eso el intento se lee y se expone aquí en vez
    * de dejar que cada pantalla lo deduzca por su cuenta —o no lo deduzca—.
    *
-   * PENDIENTE (fuera de mi ámbito): esto debería ser una columna de
-   * `CargoPlataforma`, no una deducción. Ver el reporte.
+   * Ese pendiente está cerrado: **`CargoPlataforma.pagoSimulado` ya existe** y
+   * es la respuesta buena, porque es un hecho de la fila y no una inferencia.
+   * La deducción por el intento se conserva **solo como respaldo** para los
+   * cargos que se saldaron antes de que la columna existiera: en esas filas la
+   * bandera es `false` y el único rastro sigue siendo el `PagoIntento` DEMO.
+   * Cuando no queden cargos de aquella época, esta segunda mitad sobra.
    */
   private esSimulado(cargo: {
     estado: string;
+    pagoSimulado?: boolean;
     intentos: Array<{ proveedor: string; estado: string }>;
   }): boolean {
+    if (cargo.pagoSimulado) return true;
     return (
       cargo.estado === 'PAGADO' &&
       cargo.intentos.some((i) => i.proveedor === 'DEMO' && i.estado === 'PAGADO')
@@ -245,10 +251,25 @@ export class PagosService {
         _count: { _all: true },
         _sum: { montoCentavos: true },
       }),
-      // Cuánto de lo «cobrado» no cobró nada. Sin esto, un colegio que pilotó
-      // con simulación no tiene forma de saber cuánto dinero no existe.
+      /* Cuánto de lo «cobrado» no cobró nada. Sin esto, un colegio que pilotó
+         con simulación no tiene forma de saber cuánto dinero no existe.
+
+         El `OR` no es redundancia: tiene que decidir **igual que `esSimulado`**
+         o la tabla y el indicador se contradicen. `pagoSimulado` es la verdad
+         desde que existe la columna; el intento DEMO es el único rastro de los
+         cargos que se saldaron antes de que existiera. Si aquí faltara una de
+         las dos mitades, habría filas marcadas «pagado sin cobro» que no
+         suman en el total, que es la peor clase de descuadre: el que solo se
+         nota contando a mano. */
       this.prisma.cargoPlataforma.aggregate({
-        where: { ...where, estado: 'PAGADO', intentos: { some: { proveedor: 'DEMO', estado: 'PAGADO' } } },
+        where: {
+          ...where,
+          estado: 'PAGADO',
+          OR: [
+            { pagoSimulado: true },
+            { intentos: { some: { proveedor: 'DEMO', estado: 'PAGADO' } } },
+          ],
+        },
         _count: { _all: true },
         _sum: { montoCentavos: true },
       }),
@@ -432,6 +453,11 @@ export class PagosService {
         data: {
           estado: 'PAGADO',
           pagadoEn: new Date(),
+          // El reintento vuelve a sellar el cargo: si la fila se saldó antes
+          // de que existieran estos campos, esta es la ocasión de marcarla.
+          pagoSimulado: true,
+          motivoPago: motivo,
+          registradoPorId: actor.id,
         },
       });
       if (existente.estado !== 'PAGADO') {
@@ -465,7 +491,19 @@ export class PagosService {
       }),
       this.prisma.cargoPlataforma.update({
         where: { id: cargo.id },
-        data: { estado: 'PAGADO', pagadoEn: new Date() },
+        data: {
+          estado: 'PAGADO',
+          pagadoEn: new Date(),
+          /* El hecho vive en la fila, no en una deducción.
+             Antes esto había que averiguarlo uniendo con `PagoIntento` y
+             buscando uno con proveedor DEMO: en la tabla de cargos, $300
+             simulados y $300 cobrados de verdad eran indistinguibles. Los
+             tres campos son el espejo de los de condonación porque son el
+             mismo acto contable visto desde otro lado. */
+          pagoSimulado: true,
+          motivoPago: motivo,
+          registradoPorId: actor.id,
+        },
       }),
     ]);
 

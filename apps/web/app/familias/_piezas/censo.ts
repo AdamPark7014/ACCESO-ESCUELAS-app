@@ -50,6 +50,20 @@ export interface TutorDelCenso {
   hijosVinculados: number;
   /** De esos, en cuántos tiene facultad para autorizar el rostro. */
   conFacultad: number;
+  /* ── Añadido por W2-FAMILIA ─────────────────────────────────────────────
+     El adulto tiene que poder viajar solo. La lista de trabajo de la
+     secretaría son 231 ADULTOS sin cuenta, no 137 familias: si la fila del
+     adulto no sabe de qué familia viene, la vista de adultos no puede llamar
+     a `POST /familias/:f/tutores/:tu/acceso-portal`, que necesita las dos. */
+  familiaId: string;
+  familiaNombre: string;
+  /** Los hijos a los que ESTE adulto está vinculado, para poder desvincular. */
+  hijos: HijoDelCenso[];
+  /**
+   * `null` cuando el tutor no tiene cuenta. Con cuenta, la última vez que
+   * entró —o `null` si nunca lo ha hecho, que no es lo mismo—.
+   */
+  ultimoAcceso: string | null;
 }
 
 export interface HijoDelCenso {
@@ -142,6 +156,14 @@ export function aFilas(
           conFacultad: vinculos.filter((h) =>
             h.tutores.some((r) => r.id === t.id && r.puedeConsentir),
           ).length,
+          familiaId: f.id,
+          familiaNombre: f.nombre,
+          hijos: vinculos,
+          // `UsuarioPublico` de `@escuela/dominio` no declara `ultimoAcceso`,
+          // pero `/familias` lo manda dentro de `usuario`. Se lee con cuidado
+          // en vez de ampliar un tipo compartido que no es de esta pantalla.
+          ultimoAcceso:
+            (t.usuario as { ultimoAcceso?: string | null } | null)?.ultimoAcceso ?? null,
         };
       });
 
@@ -213,6 +235,55 @@ export interface CriteriosCenso {
   falta: FiltroFalta;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   QUÉ SABE CORTAR EL SERVIDOR Y QUÉ NO — W2-FAMILIA
+
+   `/familias` acepta `pagina`, `porPagina`, `q` y `sinPortal`. Con `sinPortal`
+   la lista se pagina de verdad: el servidor devuelve
+   `{ total, pagina, porPagina, lista }` y el navegador pinta 25 filas de 138.
+
+   Los otros tres filtros —«sin ningún adulto», «sin hijos dados de alta» y
+   «con hijos sin nadie vinculado»— **no existen en el servidor**, y el último
+   ni siquiera se puede calcular con lo que devuelve `/familias`: las relaciones
+   tutor–alumno viven en `/alumnos`. Fingir que se paginan daría un `total` de
+   138 con tres filas dentro, que es peor que no paginar.
+
+   ── Y `q` tampoco, aunque exista ──
+
+   El buscador del servidor **distingue acentos**, medido contra la base real el
+   5-sep-2026: `/alumnos?q=martinez` devuelve 0 y `?q=Martínez` devuelve 20;
+   `?q=sofia` devuelve 0 y `?q=Sofía`, 12. En `/familias` el efecto es más
+   confuso todavía porque busca también en el correo del tutor, que va sin
+   acentos: `q=gómez` da 10 familias y `q=gomez` da 2 —las dos cuyo apellido
+   aparece en la dirección de correo—. Ni la documentación de Swagger lo dice
+   así («sin distinguir mayúsculas ni acentos de más») ni un plantel mexicano lo
+   soporta: Gómez, Martínez, Rodríguez y Sofía son la mitad del padrón, y quien
+   busca deprisa teclea sin acentos.
+
+   El buscador del navegador normaliza los acentos y además mira dentro de los
+   tutores, sus correos y sus teléfonos. Mandarlo al servidor sería cambiar un
+   buscador que funciona por uno que devuelve cero, así que la búsqueda se queda
+   aquí y está anotado como defecto de la API.
+
+   La regla, entonces: **el servidor corta lo que sabe cortar bien y pagina; lo
+   demás se corta aquí sobre la colección entera**, y la pantalla lo dice. Nada
+   de un `total` que miente.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** `true` cuando ese filtro lo sabe aplicar `/familias` y se puede paginar. */
+export function faltaLaCortaElServidor(f: FiltroFalta): boolean {
+  return f === 'todas' || f === 'sin-portal';
+}
+
+/**
+ * `true` cuando la selección entera se puede pedir paginada al servidor.
+ *
+ * Con texto en el buscador, no: ese corte lo hace el navegador.
+ */
+export function elServidorPuedePaginar(c: CriteriosCenso): boolean {
+  return faltaLaCortaElServidor(c.falta) && c.busqueda.trim() === '';
+}
+
 export function filtrar(filas: readonly FilaFamilia[], c: CriteriosCenso): FilaFamilia[] {
   const texto = normalizar(c.busqueda);
   return filas.filter((f) => {
@@ -230,6 +301,38 @@ export function filtrar(filas: readonly FilaFamilia[], c: CriteriosCenso): FilaF
         return true;
     }
   });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LA MISMA PÁGINA, VISTA POR ADULTOS — W2-FAMILIA
+
+   La unidad de trabajo de la secretaría no es la familia: es el adulto. «231
+   sin cuenta» repartidos en 137 familias significa abrir 137 fichas para
+   despachar 231 pendientes, y en dos de cada tres familias uno de los dos ya
+   la tiene. La vista por adultos aplana eso: una fila por persona, con el
+   botón encima.
+
+   Se construye sobre las MISMAS filas que la tabla de familias —las de la
+   página que devolvió el servidor—, no sobre otra petición. Por eso el pie de
+   la sección dice de qué página son: 25 familias pueden traer 43 adultos, y
+   una cifra sin su ámbito al lado es una cifra que se malinterpreta.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export function adultosDe(
+  filas: readonly FilaFamilia[],
+  soloSinCuenta: boolean,
+): TutorDelCenso[] {
+  const todos = filas.flatMap((f) => f.tutores);
+  // Ojo: el filtro `sinPortal` del servidor recorta FAMILIAS, no adultos. Una
+  // familia con la madre dentro y el padre fuera entra entera en la respuesta,
+  // así que aquí hay que volver a filtrar o la lista de pendientes trae gente
+  // que ya tiene cuenta.
+  const visibles = soloSinCuenta ? todos.filter((t) => !t.conPortal) : todos;
+  return visibles.sort(
+    (a, b) =>
+      a.familiaNombre.localeCompare(b.familiaNombre, 'es') ||
+      a.nombre.localeCompare(b.nombre, 'es'),
+  );
 }
 
 /**
