@@ -89,6 +89,12 @@ model Tenant {
   rubricas         Rubrica[]
   solicitudesArco  SolicitudArco[]
   jornadas         JornadaEscolar[]
+  periodos         PeriodoEvaluacion[]
+  materias         Materia[]
+  docentesDeCurso  DocenteCurso[]
+  diasNoLaborables DiaNoLaborable[]
+  justificantes    Justificante[]
+  preferenciasDeAviso PreferenciaDeAviso[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -115,6 +121,7 @@ model Usuario {
   comentarios  ComentarioTarea[]
   condonaciones CargoPlataforma[] @relation("CondonadoPor")
   pagosRegistrados CargoPlataforma[] @relation("PagoRegistradoPor")
+  cursosQueDa      DocenteCurso[]    @relation("DocenteDeCurso")
 
   @@index([tenantId])
 }
@@ -358,6 +365,7 @@ model CicloEscolar {
   cargos    CargoPlataforma[]
   boletas   Boleta[]
   rostros   Persona[]
+  periodos  PeriodoEvaluacion[]
 
   @@unique([tenantId, nombre])
 }
@@ -404,6 +412,8 @@ model Tutor {
   consentimientos Consentimiento[]
   usuario     Usuario?
   notificaciones Notificacion[]
+  justificantes  Justificante[]
+  preferenciasDeAviso PreferenciaDeAviso[]
   comentarios ComentarioTarea[]
   solicitudesArco SolicitudArco[]
 
@@ -436,6 +446,8 @@ model Alumno {
   niveles           NivelAccesoAsignacion[]
   calificaciones    Calificacion[]
   boletas           Boleta[]
+  justificantes     Justificante[]
+  avisos            Notificacion[]
   solicitudesArco   SolicitudArco[]
 
   @@index([tenantId])
@@ -660,6 +672,9 @@ model Curso {
   tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   grupo           GrupoEscolar  @relation(fields: [grupoId], references: [id], onDelete: Cascade)
   docente         Usuario?      @relation(fields: [docenteUsuarioId], references: [id], onDelete: SetNull)
+  materiaId       String?
+  materia         Materia?      @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  docentes        DocenteCurso[]
   tareas          Tarea[]
   materiales      MaterialCurso[]
   eventos         EventoCalendario[]
@@ -774,10 +789,30 @@ model Notificacion {
   error       String?
   creadoEn    DateTime           @default(now())
 
+  // ── La cola ────────────────────────────────────────────────────────────
+  // `error` era una columna que nadie reintentaba. Un aviso de inasistencia
+  // que falla porque WhatsApp devolvió 500 es un aviso que no existió, y la
+  // familia no se entera de que su hijo no llegó. Con esto hay estado,
+  // cuenta de intentos y cuándo volver a probar.
+  estado           EstadoAviso @default(PENDIENTE)
+  intentos         Int         @default(0)
+  proximoIntentoEn DateTime?
+
+  // Idempotencia. `inasistencia:<alumnoId>:2026-09-07` impide que dos
+  // ejecuciones del trabajo programado —o un reintento— manden dos veces el
+  // mismo aviso. Es único por inquilino, no global.
+  claveUnica  String?
+
+  /// De qué alumno habla el aviso, cuando habla de uno.
+  alumnoId    String?
+
   tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tutor       Tutor  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  alumno      Alumno? @relation(fields: [alumnoId], references: [id], onDelete: SetNull)
 
+  @@unique([tenantId, claveUnica])
   @@index([tenantId, tutorId, creadoEn])
+  @@index([estado, proximoIntentoEn])
 }
 
 model NivelAccesoLocal {
@@ -902,6 +937,9 @@ model Boleta {
   alumnoId    String
   cicloId     String
   periodo     String
+  /// El periodo de verdad. `periodo` (cadena) se conserva para no romper lo
+  /// que ya existe; lo nuevo debe escribir aquí.
+  periodoId   String?
   publicada   Boolean  @default(false)
   publicadaEn DateTime?
   /// Snapshot de calificaciones. No afirma formato SEP.
@@ -910,6 +948,154 @@ model Boleta {
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   alumno      Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
   ciclo       CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  periodoEval PeriodoEvaluacion? @relation(fields: [periodoId], references: [id], onDelete: SetNull)
 
   @@unique([alumnoId, cicloId, periodo])
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// FASE 1 DEL PLAN — los cimientos que todo lo demás necesita.
+// Ver `docs/PLAN-PLATAFORMA-COMPLETA.md`. Todo aditivo: nada de lo que había
+// cambia de forma, para que las pantallas vivas no se enteren hasta que las
+// toque alguien a propósito.
+// ══════════════════════════════════════════════════════════════════════════
+
+/// Los bimestres o trimestres del ciclo.
+///
+/// `Boleta.periodo` era una cadena libre, así que «2do bimestre», «Bimestre 2»
+/// y «B2» eran tres periodos distintos y ningún promedio se podía derivar.
+/// El `peso` existe porque hay colegios donde el último periodo vale más, y
+/// sin él la calificación final la acaba calculando alguien en una hoja aparte
+/// — que es justo lo que esta plataforma viene a quitar.
+model PeriodoEvaluacion {
+  id        String   @id @default(cuid())
+  tenantId  String
+  cicloId   String
+  nombre    String
+  orden     Int
+  inicia    DateTime
+  termina   DateTime
+  /// Cuánto pesa en la calificación final, de 0 a 1. Los de un ciclo suman 1.
+  peso      Decimal  @default(0) @db.Decimal(4, 3)
+  /// Mientras esté abierto se capturan calificaciones; cerrado, ya no.
+  cerradoEn DateTime?
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ciclo     CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  boletas   Boleta[]
+
+  @@unique([cicloId, orden])
+  @@index([tenantId, cicloId])
+}
+
+/// El catálogo de materias del plantel.
+///
+/// `Curso` es «grupo + nombre en texto libre», así que «Matemáticas» de 3.ºA y
+/// «Matemáticas» de 3.ºB son dos cadenas sin relación entre sí. Sin esto no hay
+/// «promedio de matemáticas del plantel» ni «mis cinco grupos de la misma
+/// materia», que es como piensa un maestro de secundaria.
+model Materia {
+  id       String        @id @default(cuid())
+  tenantId String
+  nombre   String
+  /// La clave con la que el colegio la conoce en sus papeles. Opcional.
+  clave    String?
+  /// Si la materia solo existe en un nivel. `null` = en todos.
+  nivel    NivelEscolar?
+  activa   Boolean       @default(true)
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cursos   Curso[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, activa])
+}
+
+/// Quién da un curso, en qué papel y desde cuándo.
+///
+/// `Curso.docenteUsuarioId` admite UNO y para siempre: no hay co-titular, ni
+/// auxiliar, ni maestro de apoyo, ni la suplente de marzo —que además tiene que
+/// dejar de ver el grupo en mayo, y con un campo suelto no hay forma de que
+/// deje de verlo—. El campo viejo se conserva y esta tabla manda.
+model DocenteCurso {
+  id       String       @id @default(cuid())
+  tenantId String
+  cursoId  String
+  usuarioId String
+  papel    PapelDocente @default(TITULAR)
+  desde    DateTime     @default(now())
+  /// `null` = sigue dándolo. Con fecha, deja de verlo ese día.
+  hasta    DateTime?
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  curso    Curso   @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  usuario  Usuario @relation("DocenteDeCurso", fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([cursoId, usuarioId, papel])
+  @@index([tenantId, usuarioId])
+}
+
+/// Los días en que el colegio no abre.
+///
+/// Decide qué día cuenta como falta, así que **es un requisito de la alerta de
+/// inasistencia, no un adorno del calendario**: sin esta tabla el sistema manda
+/// «su hijo no llegó» a doscientas familias un día de consejo técnico.
+model DiaNoLaborable {
+  id       String             @id @default(cuid())
+  tenantId String
+  fecha    DateTime           @db.Date
+  tipo     TipoDiaNoLaborable
+  motivo   String
+  /// Si solo afecta a un nivel (un consejo técnico de preescolar, p. ej.).
+  nivel    NivelEscolar?
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, fecha, nivel])
+  @@index([tenantId, fecha])
+}
+
+/// Una ausencia avisada por la familia. Apaga la alerta.
+///
+/// Sin esto, la madre que ya avisó de que su hijo está enfermo recibe el aviso
+/// igual, los tres días. Es la diferencia entre un sistema que informa y uno
+/// que molesta hasta que lo apagan.
+model Justificante {
+  id        String   @id @default(cuid())
+  tenantId  String
+  alumnoId  String
+  desde     DateTime @db.Date
+  /// Inclusive: un justificante de un solo día tiene `desde` = `hasta`.
+  hasta     DateTime @db.Date
+  motivo    String
+  /// Quién lo registró: la ventanilla o el propio tutor desde el portal.
+  registradoPorId String?
+  tutorId   String?
+  creadoEn  DateTime @default(now())
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno    Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  tutor     Tutor?   @relation(fields: [tutorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, alumnoId, desde])
+}
+
+/// Por dónde quiere cada familia cada tipo de aviso.
+///
+/// La misma madre quiere WhatsApp para «no llegó» y correo para «boleta
+/// lista». Sin esto, o se le manda todo por todos lados —y WhatsApp se cobra
+/// por mensaje— o se elige por ella.
+model PreferenciaDeAviso {
+  id       String              @id @default(cuid())
+  tenantId String
+  tutorId  String
+  tipo     TipoNotificacion
+  /// Vacío = no quiere ese aviso por ningún lado. Es una elección válida.
+  canales  CanalNotificacion[]
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tutor    Tutor  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@unique([tutorId, tipo])
+  @@index([tenantId, tutorId])
 }
