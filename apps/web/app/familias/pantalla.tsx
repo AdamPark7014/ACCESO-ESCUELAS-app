@@ -398,9 +398,84 @@ export function PantallaFamilias() {
     });
   }
 
+  /* ── Lo que las dos tablas reciben, con identidad estable ─────────────
+   *
+   * `Tabla` lleva `React.memo` y ya se defiende por dentro de los manejadores
+   * escritos en el JSX, pero la comparacion de sus props sigue siendo
+   * superficial: un `vacio={{...}}` o un `extra={{...}}` sueltos la obligan a
+   * repintarse en cada tecla del buscador. Memoizados, teclear deja de tocar
+   * la rejilla hasta que cambia de verdad lo que enseña. */
+
+  const verFamiliaDeAdulto = React.useCallback(
+    (t: TutorDelCenso) => abrirFicha(t.familiaId),
+    [abrirFicha],
+  );
+  const verFamilia = React.useCallback((f: FilaFamilia) => abrirFicha(f.id), [abrirFicha]);
+
+  const botonQuitarFiltros = React.useMemo(
+    () => (
+      <Button startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+        Quitar filtros
+      </Button>
+    ),
+    [limpiar],
+  );
+
+  const vacioAdultos = React.useMemo(
+    () => ({
+      titulo:
+        criterios.falta === 'sin-portal' ? 'Aquí ya entran todos' : 'Ningún adulto coincide',
+      descripcion:
+        criterios.falta === 'sin-portal'
+          ? 'Ninguno de los adultos que coinciden se ha quedado fuera del portal.'
+          : 'Con estos filtros no queda nadie que enseñar.',
+      accion: hayFiltros ? botonQuitarFiltros : undefined,
+    }),
+    [criterios.falta, hayFiltros, botonQuitarFiltros],
+  );
+
+  const vacioCenso = React.useMemo(
+    () => ({
+      titulo: 'Ninguna familia coincide',
+      descripcion:
+        'Con estos filtros no queda nada que enseñar. Quítalos para ver el censo completo.',
+      accion: botonQuitarFiltros,
+    }),
+    [botonQuitarFiltros],
+  );
+
+  const extraAdultos = React.useMemo(
+    () => ({
+      paginationMode: 'server' as const,
+      rowCount: adultosTotal,
+      paginationModel: { page: paginaAdultos - 1, pageSize: 50 },
+      onPaginationModelChange: (m: { page: number }) => setPaginaAdultos(m.page + 1),
+    }),
+    [adultosTotal, paginaAdultos],
+  );
+
+  /* El paginador de verdad: en modo servidor el DataGrid no recorta nada —ya
+     vienen recortadas— y `rowCount` es lo que le dice cuántas páginas dibujar.
+     Sin `total` no habría paginador. */
+  const extraCenso = React.useMemo(
+    () => ({
+      paginationMode: (cortaElServidor ? 'server' : 'client') as 'server' | 'client',
+      rowCount: cortaElServidor ? total : undefined,
+      paginationModel: { page: pagina - 1, pageSize: porPagina },
+      onPaginationModelChange: (m: { page: number; pageSize: number }) =>
+        fijarPagina(m.page + 1, m.pageSize),
+      initialState: undefined,
+    }),
+    [cortaElServidor, total, pagina, porPagina, fijarPagina],
+  );
+
   /* ── Columnas ──────────────────────────────────────────────────────── */
 
-  const columnas: GridColDef<FilaFamilia>[] = [
+  /* Memoizadas: el DataGrid mira la IDENTIDAD del array de columnas para
+     decidir si rehace la rejilla. Sueltas, nacia una nueva en cada render y
+     las celdas visibles se repintaban por tecla aunque la lista no cambiara.
+     `abrirFicha` es un `useCallback` que solo cambia con la direccion. */
+  const columnas: GridColDef<FilaFamilia>[] = React.useMemo(() => [
     {
       field: 'nombre',
       headerName: 'Familia',
@@ -535,7 +610,7 @@ export function PantallaFamilias() {
         </Button>
       ),
     },
-  ];
+  ], [abrirFicha]);
 
   /* ── La misma página, con una fila por adulto ─────────────────────────
      La unidad de trabajo son 231 personas, no 137 familias. Esta tabla es la
@@ -547,7 +622,11 @@ export function PantallaFamilias() {
      1,280 px y había que descubrir el desplazamiento horizontal para llegar a
      ella. La acción principal de la pantalla no puede estar detrás de un
      scroll que nadie ve. */
-  const columnasAdultos: GridColDef<TutorDelCenso>[] = [
+  /* Mismo motivo que las de arriba. Aqui las dependencias son dos: el enlace
+     a la ficha y el permiso que decide si la ultima columna ofrece «Dar
+     acceso» o solo «Ver la familia». `setAccesoA` es un asignador de estado,
+     que React garantiza estable. */
+  const columnasAdultos: GridColDef<TutorDelCenso>[] = React.useMemo(() => [
     {
       field: 'nombre',
       headerName: 'Adulto',
@@ -668,7 +747,7 @@ export function PantallaFamilias() {
           </Button>
         ),
     },
-  ];
+  ], [abrirFicha, permisos.puedeDarAccesoAlPortal]);
 
   /* ── Puertas cerradas ──────────────────────────────────────────────── */
 
@@ -967,28 +1046,9 @@ export function PantallaFamilias() {
             idFila={(t) => t.id}
             etiqueta="Adultos responsables y su acceso al portal"
             porPagina={50}
-            onClicFila={(t) => abrirFicha(t.familiaId)}
-            vacio={{
-              titulo:
-                criterios.falta === 'sin-portal'
-                  ? 'Aquí ya entran todos'
-                  : 'Ningún adulto coincide',
-              descripcion:
-                criterios.falta === 'sin-portal'
-                  ? 'Ninguno de los adultos que coinciden se ha quedado fuera del portal.'
-                  : 'Con estos filtros no queda nadie que enseñar.',
-              accion: hayFiltros ? (
-                <Button startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                  Quitar filtros
-                </Button>
-              ) : undefined,
-            }}
-            extra={{
-              paginationMode: 'server',
-              rowCount: adultosTotal,
-              paginationModel: { page: paginaAdultos - 1, pageSize: 50 },
-              onPaginationModelChange: (m: { page: number }) => setPaginaAdultos(m.page + 1),
-            }}
+            onClicFila={verFamiliaDeAdulto}
+            vacio={vacioAdultos}
+            extra={extraAdultos}
           />
         </Seccion>
       ) : (
@@ -1010,27 +1070,9 @@ export function PantallaFamilias() {
             columnas={columnas}
             etiqueta="Censo de familias del plantel"
             porPagina={porPagina}
-            onClicFila={(f) => abrirFicha(f.id)}
-            vacio={{
-              titulo: 'Ninguna familia coincide',
-              descripcion:
-                'Con estos filtros no queda nada que enseñar. Quítalos para ver el censo completo.',
-              accion: (
-                <Button startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                  Quitar filtros
-                </Button>
-              ),
-            }}
-            /* El paginador de verdad: en modo servidor el DataGrid no recorta
-               nada —ya vienen recortadas— y `rowCount` es lo que le dice
-               cuántas páginas dibujar. Sin `total` no habría paginador. */
-            extra={{
-              paginationMode: cortaElServidor ? 'server' : 'client',
-              rowCount: cortaElServidor ? total : undefined,
-              paginationModel: { page: pagina - 1, pageSize: porPagina },
-              onPaginationModelChange: (m) => fijarPagina(m.page + 1, m.pageSize),
-              initialState: undefined,
-            }}
+            onClicFila={verFamilia}
+            vacio={vacioCenso}
+            extra={extraCenso}
           />
         </Seccion>
       )}
