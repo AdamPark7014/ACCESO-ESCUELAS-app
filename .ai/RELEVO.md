@@ -1,24 +1,27 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (CI, timeouts env, UI OPERADOR, specs / cursor)
+> Última actualización: 2026-09-06 (trust proxy, grupos OPERADOR, health throttle / cursor)
 
 ## Hecho en este turno
 
-- `.env.example`: `PASARELA_TIMEOUT_MS`, `WHATSAPP_TIMEOUT_MS`.
-- CI: concurrency, Node 22, build `@escuela/dominio` + `@hik/client`.
-- Deploy: hints a restore + OPS mensajería.
-- Web: OPERADOR fuera de boletas/aula donde API ya lo negó; permisos
-  `puedeVerBoletasNoPublicadas` / catálogo materias.
-- Specs: candados inasistencia + authz-smoke ampliado; `inasistencia.dto.spec`.
+- API `main.ts`: `TRUST_PROXY_HOPS` → Express trust proxy; cabeceras
+  `nosniff` / `DENY` / `no-referrer` (sin helmet).
+- `GET /health` con `@Throttle` 30/min (público).
+- Web: alumnos y asistencia no llaman `GET /grupos` si `!puedeVerAula`
+  (OPERADOR deja de generar 403 ruidosos).
+- `.env.example`: `TRUST_PROXY_HOPS`. Deploy validate exige `JWT_SECRET`
+  y rechaza el valor de ejemplo.
+- Comentario proyectar alineado: ADMIN/DIRECTOR/OPERADOR (no DOCENTE).
 
-Comprobado: jest authz/inasistencia; tsc API y web.
+Comprobado: tsc API y web.
 
 ## Siguiente paso
 
 1. Checklist `docs/OPS-PILOTO-MENSAJERIA.md` con 1 tutor real (humano).
 2. Ensayo restore staging (`scripts/RESTORE-POSTGRES.md`).
 3. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
+4. Docs drift opcional: PLAN justificantes / RUNBOOK inasistencia.
 
 ## No tocar
 

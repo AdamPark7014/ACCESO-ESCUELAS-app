@@ -161,9 +161,8 @@ export function PantallaAsistencia() {
   const { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros } = useFiltros();
   const tenantId = yo?.tenantId ?? null;
 
-  // `POST /asistencia/proyectar` acepta ADMIN, DIRECTOR, DOCENTE y OPERADOR.
-  // La capacidad ya vive en `components/ui/permisos.ts` con su nota de dónde
-  // sale; aquí solo se lee.
+  // `POST /asistencia/proyectar` acepta ADMIN, DIRECTOR y OPERADOR (no DOCENTE).
+  // La capacidad ya vive en `components/ui/permisos.ts`; aquí solo se lee.
   const puedeProyectar = permisos.puedeProyectarPasos;
 
   // ── Datos ────────────────────────────────────────────────────────────────
@@ -224,16 +223,19 @@ export function PantallaAsistencia() {
 
   const cargarGrupos = React.useCallback(async () => {
     if (!tenantId) return;
+    // `/grupos` cuelga de AulaController (sin OPERADOR). Sin aula, el
+    // desplegable se arma con los grupos que aparecen en la matrícula.
+    if (!permisos.puedeVerAula) {
+      setGruposApi(null);
+      return;
+    }
     try {
       setGruposApi(await asistenciaEscolar.grupos(tenantId));
     } catch (e) {
-      // `/grupos` cuelga de AulaController, que no incluye OPERADOR. Un 403
-      // aquí no es un fallo de la pantalla: el desplegable se arma con los
-      // grupos que aparecen en la matrícula y nadie se entera.
       if (!esProhibido(e)) console.warn('No se pudieron leer los grupos:', e);
       setGruposApi(null);
     }
-  }, [tenantId]);
+  }, [tenantId, permisos.puedeVerAula]);
 
   const cargarMarcajes = React.useCallback(async () => {
     if (!tenantId) return;

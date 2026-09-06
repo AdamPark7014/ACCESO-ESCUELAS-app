@@ -13,11 +13,14 @@ dc() { docker compose -p "$PROY" -f "$COMPOSE" --env-file "$RAIZ/.env" "$@"; }
 validar() {
   [ -f "$RAIZ/.env" ] || { echo "Falta $RAIZ/.env"; exit 1; }
   local faltan=()
-  for v in HCT_APP_KEY HCT_SECRET_KEY POSTGRES_PASSWORD API_HOST WEB_HOST; do
+  for v in HCT_APP_KEY HCT_SECRET_KEY POSTGRES_PASSWORD API_HOST WEB_HOST JWT_SECRET; do
     grep -qE "^${v}=.+" "$RAIZ/.env" || faltan+=("$v")
   done
   if [ ${#faltan[@]} -gt 0 ]; then
     echo "Variables sin valor en .env: ${faltan[*]}"; exit 1
+  fi
+  if grep -qE '^JWT_SECRET=cambia-esto-en-produccion' "$RAIZ/.env"; then
+    echo "JWT_SECRET sigue en el valor de ejemplo — cámbialo antes de desplegar."; exit 1
   fi
   docker network inspect proxy >/dev/null 2>&1 || {
     echo "Falta la red externa 'proxy' de Traefik: docker network create proxy"; exit 1; }

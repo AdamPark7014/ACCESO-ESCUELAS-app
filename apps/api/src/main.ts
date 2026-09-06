@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { HctExceptionFilter } from './common/filters/hct-exception.filter';
 import { AccesoDenegadoFilter } from './auditoria/acceso-denegado.filter';
@@ -9,11 +11,27 @@ import { BitacoraService } from './auditoria/bitacora.service';
 
 async function bootstrap() {
   // rawBody: webhooks Stripe necesitan el cuerpo crudo para Stripe-Signature.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   const logger = new Logger('acceso-escuelas');
 
   app.setGlobalPrefix('api');
+
+  // Detrás de Traefik: sin esto el throttler ve la IP del proxy, no la del cliente.
+  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  if (Number.isFinite(hops) && hops > 0) {
+    app.set('trust proxy', hops);
+    logger.log(`trust proxy: ${hops} hop(s)`);
+  }
+
+  // Cabeceras mínimas sin meter helmet (menos superficie en el monorepo).
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
   // En producción hace falta CORS_ORIGENES (lista separada por comas) o
   // PUBLIC_WEB_URL. Reflejar cualquier Origin con credentials=true era una
   // puerta abierta a cualquier sitio que robara un JWT.

@@ -226,14 +226,20 @@ export function PantallaAlumnos() {
 
   const cargarContexto = React.useCallback(async () => {
     if (!tenantId) return;
+    // `/grupos` es AulaController (sin OPERADOR). No lo pedimos si no hay aula.
+    const gruposP = permisos.puedeVerAula
+      ? gobiernoPadron.grupos(tenantId)
+      : Promise.resolve([] as GrupoConCiclo[]);
     const [g, f] = await Promise.allSettled([
-      gobiernoPadron.grupos(tenantId),
+      gruposP,
       gobiernoPadron.familias(tenantId),
     ]);
     if (g.status === 'fulfilled') setGrupos(g.value);
     if (f.status === 'fulfilled') setFamilias(f.value);
-    setSinContexto(g.status === 'rejected' || f.status === 'rejected');
-  }, [tenantId]);
+    setSinContexto(
+      (permisos.puedeVerAula && g.status === 'rejected') || f.status === 'rejected',
+    );
+  }, [tenantId, permisos.puedeVerAula]);
 
   React.useEffect(() => {
     void cargarPagina();

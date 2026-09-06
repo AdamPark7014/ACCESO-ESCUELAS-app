@@ -1,5 +1,6 @@
 import { Controller, ForbiddenException, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { HctService } from '../hikvision/services/hct.service';
 import { Publico } from '../auth/decoradores/publico.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
@@ -18,6 +19,7 @@ export class HealthController {
 
   /** Prueba de vida barata: no toca Hikvision, solo dice si hay credenciales. */
   @Publico()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get()
   estado() {
     return { ok: true, hikvisionConfigurado: this.hct.configurado };
