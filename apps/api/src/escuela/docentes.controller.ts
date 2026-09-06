@@ -27,7 +27,7 @@ export class DocentesController {
     return this.docentes.misCursos(tenantId, quien);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('cursos/:cursoId/docentes')
   @ApiOperation({ summary: 'Quién da el curso, en qué papel y si sigue vigente.' })
   listar(

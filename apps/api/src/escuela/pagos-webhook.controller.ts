@@ -8,6 +8,7 @@ import {
   type RawBodyRequest,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Publico } from '../auth/decoradores/publico.decorator';
 import { NoAuditar } from '../auditoria/decoradores/auditar.decorator';
@@ -34,6 +35,7 @@ import { PagosService } from './pagos.service';
 @Publico()
 @NoAuditar()
 @ApiExcludeController()
+@Throttle({ default: { limit: 120, ttl: 60_000 } })
 @Controller('webhooks/pagos')
 export class PagosWebhookController {
   private readonly logger = new Logger(PagosWebhookController.name);

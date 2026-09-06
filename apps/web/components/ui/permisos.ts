@@ -45,9 +45,9 @@ export interface Permisos {
   // ── Acceso físico ────────────────────────────────────────────────────
   /** POST /accesos/abrir → ADMIN, DIRECTOR, OPERADOR. */
   puedeAbrirPuertas: boolean;
-  /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR, RECEPCION, DOCENTE. */
+  /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR, RECEPCION (DOCENTE fuera). */
   puedeVerAcceso: boolean;
-  /** GET /accesos/eventos → los mismos que sitios. Recepción está en la puerta. */
+  /** GET /accesos/eventos → mismos que sitios; sin DOCENTE (PII plantel). */
   puedeVerEventos: boolean;
   /** PATCH /plataforma/puertas/:id y espejar niveles → ADMIN, DIRECTOR. */
   puedeConfigurarPuertas: boolean;
@@ -59,7 +59,7 @@ export interface Permisos {
   puedeVerAlumnos: boolean;
   /** POST alumnos/familias → ADMIN, DIRECTOR (+ OPERADOR en familias). */
   puedeGestionarAlumnos: boolean;
-  /** FamiliasController GET → ADMIN, DIRECTOR, DOCENTE, OPERADOR, RECEPCION. */
+  /** FamiliasController GET → ADMIN, DIRECTOR, OPERADOR, RECEPCION. */
   puedeVerFamilias: boolean;
   /**
    * Crear y corregir familias, tutores y vínculos → ADMIN, DIRECTOR, OPERADOR.
@@ -85,11 +85,16 @@ export interface Permisos {
   puedeVerAsistencia: boolean;
   /** AulaController → ADMIN, DIRECTOR, DOCENTE, TUTOR. Ni OPERADOR ni RECEPCION. */
   puedeVerAula: boolean;
-  /** POST cursos/tareas/materiales → ADMIN, DIRECTOR, DOCENTE. */
+  /**
+   * Enseñar en aula: tareas, materiales, rúbricas, calendario por curso.
+   * POST /cursos (alta de curso) es solo ADMIN/DIRECTOR — ver `puedeCrearCursos`.
+   */
   puedeDarClase: boolean;
+  /** POST /cursos → ADMIN, DIRECTOR. El docente opera cursos ya dados de alta. */
+  puedeCrearCursos: boolean;
   /** GET boletas → todos menos RECEPCION. */
   puedeVerBoletas: boolean;
-  /** GET inasistencia/resumen → staff (no TUTOR). */
+  /** GET inasistencia/resumen → ADMIN, DIRECTOR, DOCENTE (scoped), RECEPCION. */
   puedeVerInasistencia: boolean;
   /**
    * GET/POST/DELETE /justificantes → ADMIN, DIRECTOR, RECEPCION.
@@ -101,21 +106,26 @@ export interface Permisos {
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
   /**
-   * POST /tenants/:id/asistencia/proyectar → ADMIN, DIRECTOR, OPERADOR
-   * (`escuela.controller.ts`). DOCENTE ya no: proyectaba el tenant entero.
+   * POST /asistencia/proyectar → ADMIN, DIRECTOR, OPERADOR. DOCENTE fuera.
    *
    * Ojo: NO coincide con `puedeVerAsistencia`, que sí incluye al TUTOR. Ver
    * es de la familia, proyectar es del plantel.
    */
   puedeProyectarPasos: boolean;
+  /** GET /jornada/resumen → caseta y dirección; DOCENTE fuera. */
+  puedeVerResumenJornada: boolean;
+  /** PATCH jornada / reclasificar → ADMIN, DIRECTOR. */
+  puedeConfigurarJornada: boolean;
   /** GET/POST …/avisos/cola → ADMIN, DIRECTOR, SUPER_ADMIN. */
   puedeVerColaAvisos: boolean;
 
   // ── Dinero ───────────────────────────────────────────────────────────
   /** GET cobranza/resumen → ADMIN, DIRECTOR. El DOCENTE recibe 403 aquí. */
   puedeCobrar: boolean;
-  /** GET cobranza/cargos → + OPERADOR, DOCENTE, TUTOR (el tutor solo los suyos). */
+  /** GET cobranza/cargos → ADMIN, DIRECTOR, OPERADOR, TUTOR (el tutor solo los suyos). */
   puedeVerCargos: boolean;
+  /** GET /ciclos (emitir cargos / publicar boletas) → ADMIN, DIRECTOR. */
+  puedeListarCiclos: boolean;
   /** POST cargos/:id/condonar → ADMIN, DIRECTOR. Exige motivo escrito. */
   puedeCondonar: boolean;
   /** POST cargos/:id/checkout → ADMIN, DIRECTOR, OPERADOR, TUTOR. */
@@ -180,8 +190,8 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     esSuperAdmin: rol === 'SUPER_ADMIN',
 
     puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE'),
-    // GET /accesos/eventos: DOCENTE fuera (PII del plantel).
+    // DOCENTE fuera: sitios e inventario de puertas son del plantel, no del aula.
+    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeConfigurarPuertas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
@@ -195,16 +205,20 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeVerAsistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    puedeCrearCursos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedeVerInasistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'),
     puedeVerJustificantes: es(rol, 'ADMIN', 'DIRECTOR', 'RECEPCION'),
     puedeJustificarAusencia: rol === 'TUTOR',
     puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeVerResumenJornada: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
+    puedeConfigurarJornada: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),
 
     puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
+    puedeListarCiclos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeCondonar: es(rol, 'ADMIN', 'DIRECTOR'),
     puedePagar: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
 

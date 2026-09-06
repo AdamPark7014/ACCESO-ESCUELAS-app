@@ -30,7 +30,7 @@ export class CalificacionesController {
     return this.calificaciones.upsert(tenantId, quien, body);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Get('alumnos/:alumnoId/calificaciones')
   @ApiOperation({ summary: 'Lista calificaciones de un alumno (tutor: solo sus hijos)' })
   listarPorAlumno(
@@ -41,7 +41,7 @@ export class CalificacionesController {
     return this.calificaciones.listarPorAlumno(tenantId, alumnoId, quien);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Get('boletas')
   @ApiOperation({
     summary:
@@ -55,7 +55,7 @@ export class CalificacionesController {
     return this.calificaciones.listarBoletas(tenantId, quien, alumnoId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Get('alumnos/:alumnoId/boletas')
   @ApiOperation({ summary: 'Boletas de un alumno (tutor: solo publicadas)' })
   boletasDeAlumno(
@@ -67,7 +67,7 @@ export class CalificacionesController {
   }
 
   // S3-ACADEMICO
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Get('ciclos/:cicloId/alumnos/:alumnoId/promedios')
   @ApiOperation({
     summary:

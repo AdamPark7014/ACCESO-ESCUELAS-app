@@ -68,6 +68,7 @@ export class WhatsAppCloudEnviador implements Enviador {
     const parametros = variablesDe(saneado).map((text) => ({ type: 'text', text }));
 
     try {
+      const timeoutMs = Number(this.config.get('WHATSAPP_TIMEOUT_MS', 15_000)) || 15_000;
       const res = await this.http(`${GRAPH}/${creds.phoneNumberId}/messages`, {
         method: 'POST',
         headers: {
@@ -85,6 +86,7 @@ export class WhatsAppCloudEnviador implements Enviador {
             components: [{ type: 'body', parameters: parametros }],
           },
         }),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       if (!res.ok) {

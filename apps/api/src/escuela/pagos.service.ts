@@ -60,6 +60,15 @@ export class PagosService {
     return (this.config.get<string>('MERCADOPAGO_WEBHOOK_SECRET') ?? '').trim();
   }
 
+  /** Evita colgar workers si Stripe/MP no responden. */
+  private timeoutPasarelaMs(): number {
+    return Number(this.config.get('PASARELA_TIMEOUT_MS', 15_000)) || 15_000;
+  }
+
+  private fetchPasarela(url: string, init: RequestInit): Promise<Response> {
+    return fetch(url, { ...init, signal: AbortSignal.timeout(this.timeoutPasarelaMs()) });
+  }
+
   private webBase(): string {
     const port = this.config.get<string>('WEB_PORT') ?? '3000';
     return (this.config.get<string>('PUBLIC_WEB_URL') ?? `http://localhost:${port}`).replace(
@@ -601,7 +610,7 @@ export class PagosService {
     );
     body.set('line_items[0][quantity]', '1');
 
-    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    const res = await this.fetchPasarela('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${key}`,
@@ -693,7 +702,7 @@ export class PagosService {
       notification_url: undefined as string | undefined,
     };
 
-    const res = await fetch('https://api.mercadopago.com/checkout/preferences', {
+    const res = await this.fetchPasarela('https://api.mercadopago.com/checkout/preferences', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -1136,7 +1145,7 @@ export class PagosService {
       return { ignorado: true, motivo: 'sin-token' };
     }
 
-    const res = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
+    const res = await this.fetchPasarela(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {

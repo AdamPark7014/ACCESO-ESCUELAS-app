@@ -64,6 +64,25 @@ describe('CalificacionesService (tutor)', () => {
     );
   });
 
+  it('niega lectura de calificaciones a OPERADOR en servicio', async () => {
+    const operador: any = {
+      id: 'u-op',
+      email: 'op@x.com',
+      rol: 'OPERADOR',
+      tenantId: 't1',
+    };
+    const svc = armarServicio({
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'a1', grupoId: 'g1' }),
+      },
+      calificacion: { findMany: jest.fn() },
+    });
+
+    await expect(svc.listarPorAlumno('t1', 'a1', operador)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
   it('publicarBoleta arma snapshot con cursoNombre y valor', async () => {
     const admin: any = {
       id: 'u-admin',

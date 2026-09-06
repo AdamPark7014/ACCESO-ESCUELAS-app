@@ -14,6 +14,10 @@ import { MateriasController } from '../../escuela/materias.controller';
 import { AulaController } from '../../escuela/aula.controller';
 import { InasistenciaController } from '../../escuela/inasistencia.controller';
 import { CalificacionesController } from '../../escuela/calificaciones.controller';
+import { DocentesController } from '../../escuela/docentes.controller';
+import { PagosController } from '../../escuela/pagos.controller';
+import { PrivacidadController } from '../../escuela/privacidad.controller';
+import { resolverTutorId } from '../../escuela/notificaciones.controller';
 
 function rolesDe(handler: object): string[] | undefined {
   return Reflect.getMetadata(CLAVE_ROLES, handler);
@@ -46,6 +50,21 @@ const admin: UsuarioActual = {
   email: 'admin@x.mx',
   rol: 'ADMIN',
   tenantId: 't1',
+};
+
+const operador: UsuarioActual = {
+  id: 'u-op',
+  email: 'op@x.mx',
+  rol: 'OPERADOR',
+  tenantId: 't1',
+};
+
+const tutorUsuario: UsuarioActual = {
+  id: 'u-tut',
+  email: 'tut@x.mx',
+  rol: 'TUTOR',
+  tenantId: 't1',
+  tutorId: 'tu1',
 };
 
 describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
@@ -119,6 +138,53 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
       expect(rolesDe(CalificacionesController.prototype.upsert)).toContain('DOCENTE');
       expect(rolesDe(CalificacionesController.prototype.listarPorAlumno)).toContain('DOCENTE');
       expect(rolesDe(CalificacionesController.prototype.publicar)).not.toContain('DOCENTE');
+    });
+
+    it('OPERADOR no lee calificaciones ni boletas (PII académico innecesario)', () => {
+      for (const handler of [
+        CalificacionesController.prototype.listarPorAlumno,
+        CalificacionesController.prototype.listarBoletas,
+        CalificacionesController.prototype.boletasDeAlumno,
+        CalificacionesController.prototype.promedios,
+      ]) {
+        expect(rolesDe(handler)).not.toContain('OPERADOR');
+      }
+    });
+
+    it('OPERADOR recibe 403 en lectura de calificaciones (guard)', () => {
+      const permitidos = rolesDe(CalificacionesController.prototype.listarPorAlumno);
+      const { guard, ctx } = contexto(operador, permitidos);
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+  });
+
+  describe('docentes y materias — OPERADOR fuera de académico', () => {
+    it('OPERADOR no lista docentes de un curso ni catálogo de materias', () => {
+      expect(rolesDe(DocentesController.prototype.listar)).not.toContain('OPERADOR');
+      expect(rolesDe(MateriasController.prototype.listar)).not.toContain('OPERADOR');
+    });
+  });
+
+  describe('pagos y privacidad', () => {
+    it('OPERADOR puede cobranza; no condonar', () => {
+      expect(rolesDe(PagosController.prototype.listar)).toContain('OPERADOR');
+      expect(rolesDe(PagosController.prototype.condonar)).not.toContain('OPERADOR');
+    });
+
+    it('ARCO: solo dirección, tutor y ops listan; no DOCENTE ni OPERADOR', () => {
+      expect(rolesDe(PrivacidadController.prototype.listar)).toContain('TUTOR');
+      expect(rolesDe(PrivacidadController.prototype.listar)).not.toContain('DOCENTE');
+      expect(rolesDe(PrivacidadController.prototype.listar)).not.toContain('OPERADOR');
+    });
+  });
+
+  describe('tutorId — no suplantar otra familia', () => {
+    it('TUTOR ignora ?tutorId= ajeno (resolverTutorId)', () => {
+      expect(() => resolverTutorId(tutorUsuario, 'tutor-ajeno')).toThrow(ForbiddenException);
+    });
+
+    it('staff puede pasar ?tutorId= explícito', () => {
+      expect(resolverTutorId(admin, 'tu-ventanilla')).toBe('tu-ventanilla');
     });
   });
 });

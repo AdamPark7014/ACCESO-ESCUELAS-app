@@ -1,6 +1,7 @@
 import { Body, Controller, Headers, Logger, Post, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { EventosService } from '../services/eventos.service';
 import { Publico } from '../../auth/decoradores/publico.decorator';
@@ -21,6 +22,7 @@ import { NoAuditar } from '../../auditoria/decoradores/auditar.decorator';
 // Volumen alto y origen automático: llenaría la bitácora de ruido.
 @NoAuditar()
 @ApiExcludeController()
+@Throttle({ default: { limit: 120, ttl: 60_000 } })
 @Controller('webhooks/hikvision')
 export class WebhookController {
   private readonly logger = new Logger(WebhookController.name);

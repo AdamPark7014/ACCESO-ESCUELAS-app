@@ -18,7 +18,7 @@ import { MateriasService } from './materias.service';
 export class MateriasController {
   constructor(private readonly materias: MateriasService) {}
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('materias')
   @ApiOperation({ summary: 'Catálogo de materias del plantel con sus cursos.' })
   listar(

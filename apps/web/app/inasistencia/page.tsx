@@ -189,6 +189,13 @@ export default function InasistenciaPage() {
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
       {!resumen && !error ? <Cargando /> : null}
 
+      <Alert severity="info">
+        El cron está apagado por omisión; no lo enciendas sin candados +{' '}
+        <code>INASISTENCIA_TENANTS</code> (y <code>INASISTENCIA_AUTOMATICA</code> en el
+        servidor). Desde el navegador no se puede saber si está encendido; aquí solo
+        previsualizas y encolas a mano.
+      </Alert>
+
       {resumen ? (
         <Stack spacing={2}>
           <Alert severity="info" icon={<PersonOffOutlinedIcon />}>
@@ -201,9 +208,7 @@ export default function InasistenciaPage() {
 
           {puedeEncolar ? (
             <Alert severity="warning">
-              «Encolar avisos» escribe notificaciones PENDIENTE. No reenvía las ya
-              entregadas. El cron automático sigue apagado salvo
-              INASISTENCIA_AUTOMATICA + allowlist de tenant.
+              «Encolar avisos» escribe notificaciones PENDIENTE. No reenvía las ya entregadas.
             </Alert>
           ) : null}
 

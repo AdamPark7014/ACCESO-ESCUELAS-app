@@ -18,7 +18,7 @@ import {
 import { DocentesService } from './docentes.service';
 import { PeriodosService } from './periodos.service';
 
-const ROLES_STAFF = new Set(['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN', 'OPERADOR']);
+const ROLES_STAFF = new Set(['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN']);
 const ROLES_PUBLICAR = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 const ROLES_UPSERT_LIBRE = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 

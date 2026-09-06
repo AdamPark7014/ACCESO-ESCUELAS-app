@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+  Alert,
   Button,
   Card,
   CardContent,
@@ -11,6 +12,7 @@ import {
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SendIcon from '@mui/icons-material/Send';
+import Link from 'next/link';
 import { avisosEscolares, type ResumenColaAvisos } from '../../lib/api';
 import {
   Cargando,
@@ -22,6 +24,27 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { haceCuanto } from '../../lib/formato';
+
+const ETIQUETA_ESTADO: Record<string, string> = {
+  PENDIENTE: 'En cola',
+  ENVIADO: 'Enviado',
+  FALLIDO: 'Fallido',
+  DESCARTADO: 'Descartado',
+};
+
+const ETIQUETA_CANAL: Record<string, string> = {
+  INAPP: 'Portal',
+  WHATSAPP: 'WhatsApp',
+  SMS: 'SMS',
+  CORREO: 'Correo',
+};
+
+const COLOR_ESTADO: Record<string, 'default' | 'success' | 'warning' | 'error'> = {
+  PENDIENTE: 'default',
+  ENVIADO: 'success',
+  FALLIDO: 'error',
+  DESCARTADO: 'warning',
+};
 
 /**
  * Dirección: ¿salió el aviso? Conteos por estado/canal y reintento de FALLIDO.
@@ -95,7 +118,13 @@ export default function ColaAvisosPage() {
       titulo="Cola de avisos"
       descripcion="Qué salió, qué falló y por qué. Un FALLIDO se puede volver a intentar; uno ya entregado no."
       acciones={
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Button component={Link} href="/inasistencia" variant="text">
+            Inasistencia
+          </Button>
+          <Button component={Link} href="/familia/preferencias" variant="text">
+            Canales (familias)
+          </Button>
           <Button
             startIcon={<RefreshIcon />}
             onClick={() => void cargar()}
@@ -109,7 +138,7 @@ export default function ColaAvisosPage() {
             onClick={() => void despachar()}
             disabled={ocupado !== null}
           >
-            Despachar ahora
+            {ocupado === 'despachar' ? 'Despachando…' : 'Despachar ahora'}
           </Button>
         </Stack>
       }
@@ -119,21 +148,55 @@ export default function ColaAvisosPage() {
 
       {cola ? (
         <Stack spacing={2}>
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            {cola.conteos.length === 0 ? (
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                Todavía no hay avisos en la cola de este plantel.
-              </Typography>
-            ) : (
-              cola.conteos.map((c) => (
-                <Chip
-                  key={`${c.estado}-${c.canal}`}
-                  label={`${c.estado} · ${c.canal}: ${c.total}`}
-                  variant="outlined"
-                />
-              ))
-            )}
-          </Stack>
+          <Alert severity="info">
+            Los avisos de inasistencia se encolan en{' '}
+            <Link href="/inasistencia" style={{ color: 'inherit' }}>
+              Inasistencia
+            </Link>
+            ; las familias eligen canal en{' '}
+            <Link href="/familia/preferencias" style={{ color: 'inherit' }}>
+              Canales de aviso
+            </Link>
+            . Un DESCARTADO suele ser baja voluntaria o candado del plantel.
+          </Alert>
+
+          {cola.conteos.length === 0 ? (
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
+              Todavía no hay avisos en la cola de este plantel.
+            </Typography>
+          ) : (
+            <Stack spacing={1.25}>
+              {(['PENDIENTE', 'ENVIADO', 'FALLIDO', 'DESCARTADO'] as const).map((estado) => {
+                const filas = cola.conteos.filter((c) => c.estado === estado);
+                if (filas.length === 0) return null;
+                const total = filas.reduce((s, c) => s + c.total, 0);
+                return (
+                  <Card key={estado} variant="outlined">
+                    <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+                      <Stack direction="row" flexWrap="wrap" alignItems="baseline" gap={1}>
+                        <Typography sx={{ fontWeight: 700, minWidth: '8rem' }}>
+                          {ETIQUETA_ESTADO[estado] ?? estado}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          color={COLOR_ESTADO[estado] ?? 'default'}
+                          label={`${total} total`}
+                        />
+                        {filas.map((c) => (
+                          <Chip
+                            key={`${c.estado}-${c.canal}`}
+                            size="small"
+                            variant="outlined"
+                            label={`${ETIQUETA_CANAL[c.canal] ?? c.canal}: ${c.total}`}
+                          />
+                        ))}
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </Stack>
+          )}
 
           <Typography variant="h6" component="h2">
             Últimos problemas
@@ -170,7 +233,7 @@ export default function ColaAvisosPage() {
                           disabled={ocupado !== null}
                           onClick={() => void reintentar(p.id)}
                         >
-                          Reintentar
+                          {ocupado === p.id ? 'Reintentando…' : 'Reintentar'}
                         </Button>
                       ) : null}
                     </Stack>

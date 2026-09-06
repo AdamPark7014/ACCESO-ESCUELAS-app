@@ -230,6 +230,9 @@ export class AulaController {
     @Body() body: { cuerpo: string; autorUsuarioId?: string },
   ) {
     await this.exigirTarea(tenantId, tareaId, quien);
+    const puedeSuplantar = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol);
+    const autorUsuarioId =
+      puedeSuplantar && body.autorUsuarioId ? body.autorUsuarioId : quien.id;
     if (quien.rol === 'TUTOR') {
       const usuario = await this.prisma.usuario.findUnique({
         where: { id: quien.id },
@@ -237,12 +240,10 @@ export class AulaController {
       });
       return this.lms.comentar(tareaId, body.cuerpo, {
         autorTutorId: usuario?.tutorId ?? undefined,
-        autorUsuarioId: body.autorUsuarioId ?? quien.id,
+        autorUsuarioId,
       });
     }
-    return this.lms.comentar(tareaId, body.cuerpo, {
-      autorUsuarioId: body.autorUsuarioId ?? quien.id,
-    });
+    return this.lms.comentar(tareaId, body.cuerpo, { autorUsuarioId });
   }
 
   /**

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -86,6 +87,11 @@ export default function PreferenciasAvisosPage() {
         tutorId,
       );
       setLista((prev) => prev?.map((p) => (p.tipo === out.tipo ? out : p)) ?? [out]);
+      if (out.bajaVoluntaria) {
+        aviso.exito(
+          `Ya no recibirás avisos de «${ETIQUETA_TIPO[out.tipo as TipoNotificacion] ?? out.tipo}». Activa un canal o restablece la omisión para volver.`,
+        );
+      }
     } catch (e) {
       aviso.desdeError(e);
     } finally {
@@ -118,6 +124,16 @@ export default function PreferenciasAvisosPage() {
     <Pagina
       titulo="Canales de aviso"
       descripcion="Elige cómo te avisa el colegio. Vaciar un tipo es pedir que no te lo manden."
+      migas={
+        <>
+          <Link href="/familia" style={{ color: 'var(--ae-enlace)' }}>
+            Mi familia
+          </Link>
+          <Link href="/familia/avisos" style={{ color: 'var(--ae-enlace)' }}>
+            Mis avisos
+          </Link>
+        </>
+      }
       acciones={
         <Button component={Link} href="/familia/avisos" variant="text">
           Ver bandeja
@@ -140,12 +156,18 @@ export default function PreferenciasAvisosPage() {
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
                     {pref.bajaVoluntaria
-                      ? 'Baja voluntaria'
+                      ? 'Baja voluntaria — no te llegará nada de esto'
                       : pref.origen === 'omision'
-                        ? 'Por omisión'
+                        ? 'Por omisión del colegio'
                         : 'Tu elección'}
                   </Typography>
                 </Stack>
+                {pref.bajaVoluntaria ? (
+                  <Alert severity="warning" sx={{ py: 0.5 }}>
+                    Pediste no recibir este tipo de aviso. Marca al menos un canal o pulsa «Volver
+                    a la omisión» para reactivarlo.
+                  </Alert>
+                ) : null}
                 <FormGroup>
                   {pref.permitidos.map((canal) => (
                     <FormControlLabel
@@ -161,7 +183,7 @@ export default function PreferenciasAvisosPage() {
                     />
                   ))}
                 </FormGroup>
-                {pref.origen === 'preferencia' ? (
+                {pref.origen === 'preferencia' || pref.bajaVoluntaria ? (
                   <Box>
                     <Button
                       size="small"

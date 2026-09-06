@@ -92,6 +92,7 @@ const DESTINOS: Destino[] = [
     href: '/caseta',
     etiqueta: 'Caseta',
     icono: <CasetaIcon />,
+    // GET /accesos/eventos + abrir puertas: recepción y operación en la entrada.
     ve: (p) => p.puedeOperarCaseta,
     grupo: 'principal',
     prioridad: 95,
@@ -100,7 +101,7 @@ const DESTINOS: Destino[] = [
     href: '/acceso',
     etiqueta: 'Acceso',
     icono: <DoorIcon />,
-    // El DOCENTE ya no lo ve: GET /plataforma/sitios le responde 403.
+    // GET /plataforma/sitios: sin DOCENTE (inventario del plantel).
     ve: (p) => p.puedeVerAcceso,
     grupo: 'principal',
     prioridad: 90,
@@ -117,6 +118,7 @@ const DESTINOS: Destino[] = [
     href: '/inasistencia',
     etiqueta: 'Inasistencia',
     icono: <PersonOffIcon />,
+    // GET inasistencia/resumen: dirección, recepción y docente (scoped en API).
     ve: (p) => p.puedeVerInasistencia,
     grupo: 'principal',
     prioridad: 82,
@@ -125,6 +127,7 @@ const DESTINOS: Destino[] = [
     href: '/justificantes',
     etiqueta: 'Justificantes',
     icono: <EventBusyIcon />,
+    // Staff en ventanilla; el tutor usa /familia/justificantes.
     ve: (p) => p.puedeVerJustificantes,
     grupo: 'principal',
     prioridad: 80,

@@ -13,7 +13,7 @@ import type { PapelDocenteDto } from './docentes.dto';
 // S3-ACADEMICO
 const ROLES_GESTION = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 /** Los roles que ven el plantel entero sin importar qué cursos den. */
-const ROLES_PLANTEL_COMPLETO = new Set(['ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN']);
+const ROLES_PLANTEL_COMPLETO = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
 /**
  * Quién da un curso, en qué papel y hasta cuándo.
