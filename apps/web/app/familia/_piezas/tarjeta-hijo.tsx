@@ -4,9 +4,9 @@ import * as React from 'react';
 import { Box, Card, CardContent, Skeleton, Stack, Typography } from '@mui/material';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
-import type { HijoPortalFamilia } from '@escuela/dominio';
+import type { HijoPortalFamilia, NivelEscolar } from '@escuela/dominio';
 import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
-import { HORA_LIMITE_ENTRADA } from '../../../lib/reloj';
+import { nombreDeNivel } from '../../../lib/jornada';
 import { nivelLegible } from '../../../lib/formato';
 import type { EstadoDelDia, Puntualidad } from './dia-escolar';
 
@@ -49,10 +49,14 @@ const FRASE_PUNTUALIDAD: Record<Puntualidad, string> = {
 
 function EtiquetaDePuntualidad({ puntualidad }: { puntualidad: Puntualidad }) {
   if (puntualidad === 'retardo') {
-    /* Ya no se nombra la hora límite. Era una constante de las 8:00 para los
-       cuatro niveles, y en un colegio con horarios escalonados eso es falso
-       para preescolar (8:45) y para secundaria (7:15). Quien decide es el
-       servidor con la jornada del nivel; la pantalla solo lo repite. */
+    /* Aquí NO se nombra la hora, aunque la tarjeta ya la tenga a mano para el
+       caso de «no ha cruzado». No es un descuido ni una simetría pendiente: el
+       veredicto lo selló el motor con la jornada que regía **el día del paso**,
+       y la que tenemos delante es la de hoy. Escribir «llegó después de las
+       8:45» junto a un retardo de marzo sería inventarse el criterio con el que
+       se juzgó, y a la primera vez que la dirección mueva el horario el portal
+       empezaría a contradecirse solo. Quien decide es el servidor; la pantalla
+       repite el veredicto, no lo reconstruye. */
     return <EtiquetaAcceso estado="retardo" texto="Llegó después de su hora de entrada" />;
   }
   if (puntualidad === 'puntual') {
@@ -99,8 +103,15 @@ function Neutro({
   );
 }
 
-/** El titular de la tarjeta: la hora, en grande, y su matiz debajo. */
-function Estado({ estado }: { estado: EstadoDelDia }) {
+/**
+ * El titular de la tarjeta: la hora, en grande, y su matiz debajo.
+ *
+ * `nivel` solo se usa para nombrarlo en la frase del horario («la entrada de
+ * Preescolar cierra a las 8:45 a.m.»). Se dice el nivel en voz alta a
+ * propósito: es lo que le enseña a una madre que la hora es la de SU hijo y no
+ * la del colegio entero, que es lo que esta tarjeta afirmaba antes.
+ */
+function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }) {
   switch (estado.tipo) {
     case 'dentro':
       return (
@@ -175,25 +186,33 @@ function Estado({ estado }: { estado: EstadoDelDia }) {
             variant="h4"
             component="p"
             sx={{
-              color: estado.esperado && !estado.finDeSemana
+              color: estado.horario?.esperado && !estado.finDeSemana
                 ? 'var(--ae-aviso)'
                 : 'var(--ae-texto-suave)',
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
-            {estado.esperado && !estado.finDeSemana
+            {estado.horario?.esperado && !estado.finDeSemana
               ? 'Sin registro de entrada'
               : 'Todavía no llega'}
           </Typography>
           <Neutro icono={<ScheduleOutlinedIcon fontSize="inherit" />} texto="Hoy no ha cruzado" />
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+            {/* Tres ramas y no dos: sin `horario` no sabemos a qué hora cierra
+                su entrada, así que se dice lo que va a pasar y NO se nombra
+                ninguna hora. Poner una de reserva es exactamente como se llegó
+                al fallo que esto viene a corregir. */}
             {estado.finDeSemana
               ? 'Es fin de semana; hoy no esperamos registros.'
-              : estado.esperado
-                ? `La entrada cierra a las ${HORA_LIMITE_ENTRADA} y no lo hemos visto pasar. ` +
-                  'Si sabes que sí está en la escuela, avísale a la dirección: puede que el ' +
-                  'lector de su puerta esté fallando.'
-                : 'En cuanto cruce el torniquete lo verás aquí y te llegará un aviso.'}
+              : estado.horario === null
+                ? 'En cuanto cruce el torniquete lo verás aquí y te llegará un aviso.'
+                : estado.horario.esperado
+                  ? `La entrada de ${nombreDeNivel(nivel)} cierra a las ` +
+                    `${estado.horario.limite} y no lo hemos visto pasar. Si sabes que sí está ` +
+                    'en la escuela, avísale a la dirección: puede que el lector de su puerta ' +
+                    'esté fallando.'
+                  : `Su entrada es de ${estado.horario.ventana}. En cuanto cruce el torniquete ` +
+                    'lo verás aquí y te llegará un aviso.'}
           </Typography>
         </Stack>
       );
@@ -232,7 +251,7 @@ export function TarjetaHijo({
               </Typography>
             </Box>
           </Stack>
-          <Estado estado={estado} />
+          <Estado estado={estado} nivel={hijo.nivel} />
         </Stack>
       </CardContent>
     </Card>

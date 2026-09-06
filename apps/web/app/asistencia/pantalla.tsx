@@ -71,7 +71,7 @@ import {
   nivelesSinConfigurar,
   nombreDeNivel,
   useJornada,
-} from './_piezas/jornada';
+} from '../../lib/jornada';
 import {
   correrDias,
   diasDesdeHoy,

@@ -5,12 +5,17 @@
  *
  * ── Lo que la API nos da y lo que NO ──
  *
- * `GET /asistencia?fecha=` devuelve marcajes crudos: `ocurrioEn` y `sentido`.
- * NO devuelve la clasificación del paso (`ENTRADA` / `RETARDO` / `SALIDA`),
- * aunque el dominio del servidor sabe calcularla. Tampoco devuelve una fila
- * por alumno: si el niño no pasó, sencillamente no hay marcaje. Así que
- * «no llegó» es la ausencia de dato, y hay que tener cuidado con eso: la
- * ausencia también aparece cuando el lector está caído.
+ * `GET /asistencia?fecha=` devuelve cada marcaje con `ocurrioEn`, `sentido` y
+ * `clasificacion` —el veredicto que el motor selló en el momento del paso, con
+ * la jornada que regía entonces—. Lo que NO devuelve es una fila por alumno: si
+ * el niño no pasó, sencillamente no hay marcaje. Así que «no llegó» es la
+ * ausencia de dato, y hay que tener cuidado con eso: la ausencia también
+ * aparece cuando el lector está caído.
+ *
+ * La hora a la que cierra la entrada tampoco viaja en el marcaje: sale de
+ * `GET /jornada`, es distinta en cada nivel, y aquí llega ya resuelta a la del
+ * nivel de ESTE hijo. Puede faltar —la petición es opcional y puede fallar— y
+ * entonces el portal se calla, que es distinto de suponer una hora.
  *
  * ── Tres verdades que la pantalla no puede tapar ──
  *
@@ -25,16 +30,27 @@
  *    7:05 medio colegio no ha llegado y eso es normal.
  */
 
-import type { MarcajeAsistencia } from '@escuela/dominio';
-import { MINUTO_LIMITE_ENTRADA, esFinDeSemana, hora, minutosDelDia } from '../../../lib/reloj';
+import type { JornadaEscolar, MarcajeAsistencia } from '@escuela/dominio';
+import { esFinDeSemana, hhmmLegible, hora, minutosDeHhMm, minutosDelDia } from '../../../lib/reloj';
+import { ventanaLegible } from '../../../lib/jornada';
 
 export type EstadoDelDia =
   /** No hay ningún marcaje suyo hoy. */
   | {
       tipo: 'sin-paso';
-      /** false mientras la jornada todavía no cierra: no es para preocuparse. */
-      esperado: boolean;
       finDeSemana: boolean;
+      /**
+       * El horario de SU nivel, o `null` si no lo sabemos —`GET /jornada` es
+       * opcional y puede fallar—.
+       *
+       * Va todo junto en un objeto y no en tres campos sueltos a propósito: si
+       * `esperado` fuese un `boolean | null` al lado de un `limite: string |
+       * null`, nada impediría que la pantalla escribiera «cierra a las null».
+       * Así el compilador solo deja leer la hora en la rama donde existe, y las
+       * tres respuestas posibles quedan a la vista: no sabemos, todavía es
+       * pronto, o ya cerró y no ha cruzado.
+       */
+      horario: HorarioDelNivel | null;
     }
   /** Entró y no consta que haya salido. */
   | { tipo: 'dentro'; entrada: string; retardo: Puntualidad }
@@ -53,11 +69,21 @@ export type EstadoDelDia =
  */
 export type Puntualidad = 'puntual' | 'retardo' | 'sin-juzgar';
 
+/** Lo que hay que saber del horario del nivel cuando el niño no ha cruzado. */
+export interface HorarioDelNivel {
+  /** `false` mientras su entrada sigue abierta: no es para preocuparse. */
+  esperado: boolean;
+  /** «8:45 a.m.» — la hora a la que cierra SU entrada. */
+  limite: string;
+  /** «8:15 a.m. a 8:45 a.m.» — su ventana entera, para el caso calmado. */
+  ventana: string;
+}
+
 /**
  * La puntualidad la decide el SERVIDOR, con la jornada del nivel del alumno.
  *
- * Esto comparaba contra `MINUTO_LIMITE_ENTRADA`, una sola constante de las
- * 8:00 aplicada a los cuatro niveles. En un colegio con horarios escalonados
+ * Esto comparaba contra una sola constante de las 8:00 —que ya no existe en
+ * `lib/reloj`— aplicada a los cuatro niveles. En un colegio con horarios escalonados
  * —que es cualquiera— eso miente en las dos direcciones, y le miente al papá
  * sobre su propio hijo:
  *
@@ -72,7 +98,11 @@ export type Puntualidad = 'puntual' | 'retardo' | 'sin-juzgar';
  * lee quien paga.
  */
 function puntualidadDe(entrada: MarcajeAsistencia | undefined): Puntualidad {
-  if (!entrada) return 'puntual';
+  // Sin marcaje de entrada no hay nada que juzgar. Devolver 'puntual' aquí era
+  // la misma invención en pequeño: hoy no se ve —el único caso es el niño del
+  // que solo consta la salida, y ahí la tarjeta escribe otra frase— pero es una
+  // trampa esperando a que alguien pinte `retardo` por descarte.
+  if (!entrada) return 'sin-juzgar';
   if (entrada.clasificacion === 'RETARDO') return 'retardo';
   if (entrada.clasificacion === 'ENTRADA') return 'puntual';
   // `null` (nunca juzgado) y `NINGUNA` (juzgado y no cuenta) no son puntual.
@@ -81,10 +111,17 @@ function puntualidadDe(entrada: MarcajeAsistencia | undefined): Puntualidad {
 
 /**
  * Estado del día de UN alumno a partir de sus marcajes de hoy.
- * `marcajes` puede venir en cualquier orden; aquí se ordena.
+ *
+ * `marcajes` puede venir en cualquier orden; aquí se ordena. `jornada` es la
+ * de SU nivel —no la del plantel— y solo hace falta para el caso de que no
+ * haya cruzado: es lo único que esta pantalla decide con horas, y decidirlo
+ * con las de otro nivel es lo que le decía a una madre de preescolar que su
+ * hijo faltaba a las 8:05, cuando su entrada cierra a las 8:45. Puede ser
+ * `null`: entonces ese caso se responde con «no sé», no con una hora inventada.
  */
 export function estadoDelDia(
   marcajes: MarcajeAsistencia[],
+  jornada: JornadaEscolar | null,
   ahora: Date = new Date(),
 ): EstadoDelDia {
   const orden = [...marcajes].sort((a, b) => a.ocurrioEn.localeCompare(b.ocurrioEn));
@@ -100,11 +137,23 @@ export function estadoDelDia(
     const sinSentido = orden.find((m) => m.sentido === 'DESCONOCIDO');
     if (sinSentido) return { tipo: 'paso-sin-sentido', cuando: hora(sinSentido.ocurrioEn) };
 
+    // El límite sale de la jornada de su nivel. `minutosDeHhMm` devuelve null
+    // si el campo viniera con basura, y ese null tumba el horario entero a
+    // propósito: no hay valor de reserva que no sea una mentira para tres de
+    // los cuatro niveles.
+    const limiteMin = jornada ? minutosDeHhMm(jornada.entradaHasta) : null;
     const minutosAhora = minutosDelDia(ahora.toISOString());
     return {
       tipo: 'sin-paso',
-      esperado: minutosAhora > MINUTO_LIMITE_ENTRADA,
       finDeSemana: esFinDeSemana(ahora),
+      horario:
+        jornada && limiteMin !== null
+          ? {
+              esperado: minutosAhora > limiteMin,
+              limite: hhmmLegible(jornada.entradaHasta),
+              ventana: ventanaLegible(jornada),
+            }
+          : null,
     };
   }
 

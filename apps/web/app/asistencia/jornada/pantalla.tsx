@@ -35,14 +35,8 @@ import {
   fechaYHora,
   hhmmLegible,
 } from '../../../lib/reloj';
-import {
-  NIVELES,
-  nombreDeNivel,
-  puedeConfigurarJornada,
-  puedeVerResumenDeJornada,
-  useJornada,
-  ventanaLegible,
-} from '../_piezas/jornada';
+import { NIVELES, nombreDeNivel, useJornada, ventanaLegible } from '../../../lib/jornada';
+import { puedeConfigurarJornada, puedeVerResumenDeJornada } from '../_piezas/jornada';
 import { FormularioNivel } from './_piezas/formulario-nivel';
 import { PanelReclasificar } from './_piezas/reclasificar';
 

@@ -39,6 +39,7 @@ import { Consentimientos } from './_piezas/consentimientos';
 import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasProximas } from './_piezas/tareas';
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
+import { useJornada } from '../../lib/jornada';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -141,6 +142,16 @@ export default function PortalFamiliaPage() {
   }, [cargarHoy, cargarResto]);
 
   const porAlumno = React.useMemo(() => marcajesPorAlumno(marcajes), [marcajes]);
+  // La jornada por nivel: a qué hora cierra la entrada de CADA hijo. Va aparte
+  // del `Promise.all` de arriba y su fallo no se enseña, a propósito: la
+  // pregunta de esta pantalla —«¿llegó mi hijo, y a qué hora?»— se contesta
+  // entera con los marcajes, porque el retardo viene ya sellado por el motor.
+  // Lo único que se pierde sin jornada es poder escribir a qué hora cerraba, y
+  // la tarjeta sabe callarse esa frase. Un TUTOR puede pedir esta ruta.
+  // Sin expediente de familia la pantalla no enseña nada, así que tampoco pide
+  // la jornada: es el mismo criterio con el que se guardan las otras seis
+  // peticiones de arriba.
+  const { porNivel } = useJornada(tieneExpediente ? (tenantId ?? null) : null);
   const sinLeer = React.useMemo(() => (avisos ?? []).filter((n) => !n.leidaEn), [avisos]);
   const porCobrar = React.useMemo(
     () => (cargos ?? []).filter((c) => c.estado === 'PENDIENTE' || c.estado === 'VENCIDO'),
@@ -209,7 +220,10 @@ export default function PortalFamiliaPage() {
                 <TarjetaHijo
                   key={hijo.id}
                   hijo={hijo}
-                  estado={estadoDelDia(porAlumno.get(hijo.id) ?? [])}
+                  estado={estadoDelDia(
+                    porAlumno.get(hijo.id) ?? [],
+                    porNivel.get(hijo.nivel) ?? null,
+                  )}
                 />
               ))}
             </Box>

@@ -45,34 +45,27 @@
 
 export const ZONA_ESCOLAR = 'America/Mexico_City';
 
-/**
- * Hora límite de entrada por omisión — **ya solo la usa el portal del papá, y
- * en cuanto la lea de la API tiene que desaparecer de aquí.**
+/* ── Aquí vivía la hora límite de entrada, y ya no vive nadie ──────────────
  *
- * ── Lo que decía esta nota y ya no es verdad (W1-JORNADA) ──
+ * Eran tres constantes derivadas de un `'08:00'` fijo: `LIMITE_ENTRADA_POR_OMISION`,
+ * `MINUTO_LIMITE_ENTRADA` y `HORA_LIMITE_ENTRADA`. Se han ido porque ya no
+ * quedaba nadie comparando horas en el navegador: la jornada la publica
+ * `GET /tenants/:id/jornada` nivel por nivel, y el veredicto de cada paso viaja
+ * sellado por el motor en `clasificacion`.
  *
- * Decía que el retardo no salía del sistema, que ningún servicio alimentaba
- * `JornadaEscolar` y que `/asistencia` no devolvía la clasificación del paso.
- * Las tres cosas cambiaron: `GET /tenants/:id/jornada` publica la jornada de
- * los cuatro niveles, cada marcaje viaja con su `clasificacion` congelada por
- * el motor, y `/asistencia` **dejó de calcular el retardo en el navegador**.
+ * **Que no vuelvan.** No eran una comodidad, eran una afirmación falsa: las
+ * 8:00 para los cuatro niveles, cuando la jornada real de este plantel es
+ * Preescolar 08:15–08:45, Primaria 07:30–08:00 y Secundaria y Preparatoria
+ * 06:45–07:15. Con ellas el portal le decía a una madre de preescolar que su
+ * hijo de las 8:20 llegó tarde —llegó puntual— y daba por bueno a uno de
+ * secundaria de las 7:30, que sí llegó tarde. Sobre los 23.187 marcajes
+ * sembrados eran 1.868 de 2.440 entradas de preescolar mal contadas.
  *
- * ── Por qué la constante sigue existiendo ──
- *
- * Porque `app/familia` todavía compara contra ella (`MINUTO_LIMITE_ENTRADA` en
- * `_piezas/dia-escolar.ts`, `HORA_LIMITE_ENTRADA` en `tarjeta-hijo.tsx`) y
- * borrarla rompería el portal. Ojo con lo que eso significa mientras dure: son
- * **las 8:00 para los cuatro niveles**, y la jornada real no es esa. Un niño de
- * preescolar que entra a las 8:20 llega puntual (su límite son las 8:45) y el
- * portal le dice retardo a su mamá; uno de secundaria que entra a las 7:30 sí
- * llega tarde (su límite son las 7:15) y el portal lo da por puntual. La
- * corrección es la misma que se hizo en asistencia: leer `clasificacion`.
- *
- * Las tres formas del mismo dato viven juntas y las dos derivadas se calculan,
- * no se reescriben: antes de la unión eran `'08:00'` en asistencia y `8 * 60`
- * + `'8:00'` en familia, tres literales que nadie garantizaba que coincidieran.
- */
-export const LIMITE_ENTRADA_POR_OMISION = '08:00';
+ * Si necesitas una hora límite en el navegador, sale de `lib/jornada.ts`
+ * (`useJornada` → `porNivel`), y es la del NIVEL del alumno que tengas
+ * delante. Un valor de reserva único no existe: acierta en un nivel y miente
+ * en los otros tres.
+ * ────────────────────────────────────────────────────────────────────────── */
 
 const cache = new Map<string, Intl.DateTimeFormat>();
 
@@ -225,14 +218,6 @@ export function duracion(minutos: number): string {
   const m = minutos % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
-
-/* ── El límite de entrada, en las tres formas en que se usa ───────────────── */
-
-/** 480. Para comparar contra `minutosDelDia()`. */
-export const MINUTO_LIMITE_ENTRADA = minutosDeHhMm(LIMITE_ENTRADA_POR_OMISION) ?? 8 * 60;
-
-/** «8:00 a.m.». Para escribirlo en una frase dirigida a una familia. */
-export const HORA_LIMITE_ENTRADA = hhmmLegible(LIMITE_ENTRADA_POR_OMISION);
 
 /* ═══════════════════════════════════════════════════════════════════════════
    LO QUE FALTABA PARA LAS OTRAS NUEVE PANTALLAS

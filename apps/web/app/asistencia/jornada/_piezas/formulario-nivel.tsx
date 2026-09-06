@@ -17,7 +17,7 @@ import type { JornadaEscolar } from '@escuela/dominio';
 
 import type { CambioDeJornada } from '../../../../lib/api';
 import { hhmmLegible } from '../../../../lib/reloj';
-import { nombreDeNivel } from '../../_piezas/jornada';
+import { nombreDeNivel } from '../../../../lib/jornada';
 
 /**
  * El formulario de la jornada de un nivel.

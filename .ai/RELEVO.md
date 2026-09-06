@@ -1,99 +1,62 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-05 (la web consume la API, y cuatro fallos de exactitud / claude-code)
+> Última actualización: 2026-09-06 (el portal del papá lee la jornada de su nivel / claude-code)
 
 ## Hecho en este turno
 
-Cuatro agentes de interfaz consumiendo lo que la API ya publicaba y nadie
-usaba, más correcciones mías de exactitud. Cada agente con **su base y su API**
-levantada por mí desde una compilación aislada: los agentes no tocaron
-`apps/api`, así que no hubo recompilaciones cruzadas.
+**El portal del papá dejó de juzgar la hora en el navegador.** Era el último
+sitio de la web que lo hacía. El turno anterior (`f96b376`) lo arregló en
+`/asistencia` y dejó `app/familia` a medias; esto lo cierra y borra la
+constante.
 
-### Lo que entregaron los agentes
+- **La puntualidad ya salía de `clasificacion`** —eso lo dejó hecho el turno
+  anterior—, pero `dia-escolar.ts` seguía comparando contra
+  `MINUTO_LIMITE_ENTRADA` (8:00 fijo) para decidir si «no ha llegado» era
+  normal o era aviso, y `tarjeta-hijo.tsx` escribía «la entrada cierra a las
+  8:00 a.m.» a las cuatro familias. Con la jornada real —Preescolar 08:15–08:45,
+  Primaria 07:30–08:00, Secundaria y Prepa 06:45–07:15— eso le decía a una madre
+  de preescolar que su hijo faltaba a las 8:05, cuando su entrada cierra a las
+  8:45, y tranquilizaba a una de secundaria a las 7:20, cuando la suya cerró a
+  las 7:15.
+- **Ahora cada tarjeta usa la jornada de SU nivel** y la nombra en voz alta:
+  «La entrada de Preescolar cierra a las 8:45 a.m.». El nivel se dice a
+  propósito — es lo que le enseña a la madre que la hora es la de su hijo.
+- **`esperado` pasó de booleano a tres respuestas, y va dentro de un objeto.**
+  Si `GET /jornada` no llega, `horario` es `null` y el portal **no alarma ni
+  tranquiliza**: no nombra ninguna hora. Va en un objeto y no en tres campos
+  sueltos para que el compilador impida escribir «cierra a las null» — es el
+  mismo cuidado que el `retardo` de tres estados de ayer, donde un
+  `booleano ? ámbar : verde` habría pintado retardo a todo el colegio.
+- **`puntualidadDe(undefined)` devolvía `'puntual'`.** Del niño del que solo
+  consta la salida no sabemos nada de su entrada. Hoy no se veía —la tarjeta
+  escribe otra frase en ese caso— pero era una trampa esperando.
+- **Las tres constantes murieron:** `LIMITE_ENTRADA_POR_OMISION`,
+  `MINUTO_LIMITE_ENTRADA` y `HORA_LIMITE_ENTRADA` ya no existen en
+  `lib/reloj.ts`. En su sitio queda una lápida que explica por qué no deben
+  volver.
+- **`useJornada` y compañía bajaron a `lib/jornada.ts`.** Vivían en
+  `app/asistencia/_piezas/`, y que el portal del papá importara de la carpeta
+  de una pantalla que un TUTOR no puede abrir estaba mal. En
+  `app/asistencia/_piezas/jornada.ts` se quedó solo lo de **cambiar** la
+  jornada: permisos de escritura, rangos de días y tandas de la reclasificación.
 
-- **Jornada y asistencia.** La pantalla dejó de calcular el retardo en el
-  navegador: lee `clasificacion` del marcaje. Pantalla nueva en
-  `/asistencia/jornada` para ver y cambiar el horario por nivel, con
-  reclasificación del histórico (contar → confirmar → deshacer). Regla que
-  descubrió probando: **solo el motor puede decir que un paso no cuenta**;
-  `null` (nunca juzgado) y `NINGUNA` (juzgado y descartado) no son lo mismo.
-- **Familias y padrón.** Acceso al portal para los 231 tutores sin cuenta, con
-  vista «por adulto», corrección y desvinculación con confirmaciones que dicen
-  qué sobrevive, y paginación real en las dos pantallas. La contraseña se
-  dicta: es sugerida legible por teléfono, se tapa sola a los 90 s y **no** va
-  a una URL ni a un `mailto:` — esta plataforma no manda correo y decirlo es
-  parte del flujo.
-- **Cobranza.** Indicadores desde `totales` del servidor, no de sumar la página.
-  El pago simulado se ve: «Cobrado» pasa a ámbar y aparece **«En caja de
-  verdad»** con la resta hecha, solo si hay simulaciones.
-- **Privacidad.** Publicar una versión nueva del aviso, en tres pasos, usando
-  el **409 del servidor como segundo paso** en vez de como error. El impacto va
-  en dos mitades: «201 menores tendrán que volver a autorizar» y «ningún alumno
-  se queda fuera del torniquete».
+Comprobado con `npx tsc --noEmit` desde `apps/web` (limpio) y ejercitando
+`estadoDelDia` contra las cuatro jornadas sembradas: diez casos, incluidos los
+dos que motivaron el trabajo y los tres que distinguen `null` de puntual.
 
-### Lo que corregí yo
-
-- **El reloj ARCO arrancaba un día tarde.** `soloFecha()` tomaba la fecha UTC:
-  una solicitud presentada a las 19:30 de México se registraba como recibida al
-  día siguiente y los veinte días hábiles empezaban tarde. Comprobado: del 1 de
-  septiembre a las 19:30 vencía el 30 en vez del 29. **El error va en la
-  dirección peligrosa** — la escuela cree que le queda un día más. Cuatro
-  pruebas de regresión.
-- **El portal le mentía al papá sobre la puntualidad de su hijo.** Comparaba
-  contra las 8:00 para los cuatro niveles. Medido sobre los 23,187 marcajes:
-  **1,868 de 2,440 entradas de preescolar mal reportadas (76.6 %)**, 404 de
-  prepa y 412 de secundaria en la dirección contraria. Primaria salía bien por
-  casualidad. Ahora lee la clasificación del servidor.
-- **Una trampa que el typecheck no ve**: al pasar `retardo` de booleano a tres
-  estados quedaban tres `retardo ? ámbar : verde`. Con una cadena, «puntual»
-  también es verdadera y **todos** los niños habrían salido con retardo.
-- **El buscador del padrón fallaba para el 82 % de los alumnos.** `contains` +
-  `insensitive` ignora mayúsculas pero no acentos: `?q=martinez` daba 0 y
-  `?q=Martínez` daba 20, con **165 de 202 alumnos con acento o eñe**. Resuelto
-  con `translate` en SQL (no `unaccent`: es extensión y pide privilegios) y el
-  comodín del usuario escapado, que antes traía el padrón entero.
-- **El espejo del consentimiento biométrico mentía en las dos direcciones.**
-  Revocar lo apagaba aunque quedara otra firma viva; desvincular al único tutor
-  con facultad no lo tocaba. Ahora se deriva, con una regla **distinta** de la
-  de enrolar: aquí no se mira el hash del aviso, porque si se mirara, publicar
-  una versión nueva dejaría al plantel entero fuera del torniquete.
-- **Pago simulado en la fila**: `pagoSimulado`, `motivoPago`, `registradoPorId`,
-  espejo de los tres de condonación. Migración
-  `20260905195442_pago_simulado_en_la_fila`. Y cuadré el total con la fila:
-  decidían con reglas distintas.
-
-- Pruebas: **364** (línea base del turno 346). Typecheck limpio en los siete
-  espacios.
-
-## A medias - CUIDADO
-
-- **Docker sigue caído.** `Start-Service com.docker.service` desde consola de
-  administrador. En la base de Docker faltan **dos** migraciones:
-  `20260904140000_marca_colegio` y `20260905065639_jornada_...`. Se aplican con
-  `npm run local:setup`.
-- Todo se verificó contra un clúster desechable en el **55444**, con una base
-  por agente (`acceso_verify`, `acceso_b1`, `acceso_b2`, `acceso_b4`). Se apaga
-  al cerrar.
-- **`dist-coord/` es mío y está ignorado.** Compilación aislada para tener una
-  API estable mientras varios agentes editan el mismo árbol; no se commitea.
-- **El aviso de privacidad sembrado tiene 173 caracteres.** Es un marcador, no
-  un aviso. Un colegio real publica el suyo, y `POST aviso` exige 200 mínimo.
-- **`lib/reloj.ts` fija CDMX para todos.** Un plantel de Tijuana vería la hora
-  de la capital en toda la plataforma **menos en la caseta**, que a propósito
-  usa el reloj del equipo porque el operador está físicamente en la puerta. La
-  contradicción es sana hoy y deja de serlo cuando haya un colegio fuera de
-  UTC-6: hace falta que la API publique la zona del inquilino.
-- **El anti-passback lógico está apagado de fábrica** (0). Cableado y probado;
-  encenderlo cambia las cuentas de presentes y esa decisión es del colegio.
-- HCT sin AK/SK reales; `JWT_SECRET` sigue en el valor de ejemplo.
+**Lo que NO pude comprobar:** entrar como `tutor@acceso-escuelas.mx` contra la
+API viva. El Postgres del proyecto vive en un contenedor (puerto 55432) y
+`com.docker.service` está parado; arrancarlo pide elevación y esta sesión no la
+tiene. Queda pendiente abrir el portal con datos reales y mirar una tarjeta de
+preescolar.
 
 ## Siguiente paso
 
-1. **Consumir en la web lo que la API ya publica.** Es el desfase más grande
-   ahora mismo: `GET /jornada` (la asistencia puede dejar de calcular el retardo
-   en el navegador y quitar el aviso de `pantalla.tsx:753`), los ocho endpoints
-   de familia, y la paginación con `totales` en cobranza y padrón.
+1. **Abrir el portal como tutor con la base levantada** y mirar una tarjeta de
+   preescolar y una de secundaria contra la `clasificacion` guardada. Es lo
+   único que le falta al trabajo de este turno: el código está comprobado, el
+   ojo humano no. Hace falta Docker arriba (`com.docker.service` pide elevación).
 2. **Falta una columna para el pago simulado.** `CargoPlataforma` no distingue
    un pago simulado de uno real sin unir con `PagoIntento`: hoy es una
    deducción, no un hecho de la fila. Lo mínimo, en paralelo a los tres de
@@ -112,6 +75,14 @@ levantada por mí desde una compilación aislada: los agentes no tocaron
    personas.
 
 ## No tocar
+
+- **Ninguna hora límite fija en el navegador. Nunca más.** No hay valor de
+  reserva honesto: acierta en un nivel y miente en los otros tres. La hora sale
+  de `lib/jornada.ts` (`useJornada` → `porNivel`) y es la del nivel del alumno
+  que tengas delante; si no llega, la pantalla se calla. La única comparación de
+  horas que queda en la web está en `dia-escolar.ts` y **no juzga puntualidad**:
+  compara la hora actual con el cierre de SU nivel para saber si «no ha llegado»
+  es normal o es un aviso. Eso está bien y no es lo que se quitó.
 
 - No persistir `photoData` / plantillas biométricas. Nunca.
 - No inventar endpoints HCT; no AK/SK en el navegador.
