@@ -1,18 +1,23 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (fix jornada resumen completo / cursor)
+> Última actualización: 2026-09-06 (CI, timeouts env, UI OPERADOR, specs / cursor)
 
 ## Hecho en este turno
 
-- RECEPCION en `/inasistencia` (`puedeVerInasistencia`).
-- Resumen de jornada: helper sin DOCENTE + con RECEPCION; pantalla usa
-  `permisos.puedeVerResumenJornada` (completa el fix a medias de `4c344cd`).
+- `.env.example`: `PASARELA_TIMEOUT_MS`, `WHATSAPP_TIMEOUT_MS`.
+- CI: concurrency, Node 22, build `@escuela/dominio` + `@hik/client`.
+- Deploy: hints a restore + OPS mensajería.
+- Web: OPERADOR fuera de boletas/aula donde API ya lo negó; permisos
+  `puedeVerBoletasNoPublicadas` / catálogo materias.
+- Specs: candados inasistencia + authz-smoke ampliado; `inasistencia.dto.spec`.
+
+Comprobado: jest authz/inasistencia; tsc API y web.
 
 ## Siguiente paso
 
-1. Checklist `docs/OPS-PILOTO-MENSAJERIA.md` con 1 tutor real.
-2. Ensayo restore staging.
+1. Checklist `docs/OPS-PILOTO-MENSAJERIA.md` con 1 tutor real (humano).
+2. Ensayo restore staging (`scripts/RESTORE-POSTGRES.md`).
 3. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
 
 ## No tocar

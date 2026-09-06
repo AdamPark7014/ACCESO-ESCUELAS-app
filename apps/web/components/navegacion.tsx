@@ -143,8 +143,8 @@ const DESTINOS: Destino[] = [
     href: '/cobranza',
     etiqueta: 'Cobranza',
     icono: <PaymentsIcon />,
-    // El tutor entra a pagar lo suyo; el DOCENTE no, la API le da 403.
-    ve: (p) => p.puedeCobrar || p.esTutor,
+    // Dirección ve resumen; OPERADOR cobra en ventanilla; el DOCENTE no entra.
+    ve: (p) => p.puedeCobrar || p.puedeVerCargos || p.esTutor,
     grupo: 'escuela',
     prioridad: 65,
   },

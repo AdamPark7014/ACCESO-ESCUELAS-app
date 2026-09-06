@@ -1,6 +1,15 @@
 # Ensayo de restore Postgres
 
-Respaldo: `scripts/backup-postgres.ps1` o `scripts/backup-postgres.sh`.
+Respaldo en producción (Docker + Traefik):
+
+```bash
+bash deploy/acceso-escuelas.sh backup          # omisión: ./backups/
+bash deploy/acceso-escuelas.sh backup /ruta    # directorio custom
+```
+
+Scripts directos (mismo `pg_dump`, sin orquestador): `scripts/backup-postgres.ps1` o `scripts/backup-postgres.sh`.
+
+**Antes de `up`, `rebuild` o `migrate` en prod**, corre `backup` y guarda el `.sql.gz` fuera del servidor.
 
 ## Regla
 

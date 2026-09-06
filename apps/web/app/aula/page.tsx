@@ -22,6 +22,7 @@ import AttachmentIcon from '@mui/icons-material/AttachmentOutlined';
 import ClassIcon from '@mui/icons-material/ClassOutlined';
 import ForumIcon from '@mui/icons-material/ForumOutlined';
 import LaunchIcon from '@mui/icons-material/Launch';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import SendIcon from '@mui/icons-material/Send';
@@ -104,6 +105,7 @@ export default function PantallaAula() {
   const aviso = useAviso();
   const tenantId = yo?.tenantId ?? null;
   const puedeDarClase = permisos.puedeDarClase;
+  const puedeCrearCursos = permisos.puedeCrearCursos;
 
   // ── Datos ────────────────────────────────────────────────────────────────
   const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
@@ -153,12 +155,12 @@ export default function PantallaAula() {
   }, [cargarCursos]);
 
   React.useEffect(() => {
-    if (!tenantId || !puedeDarClase) return;
+    if (!tenantId || !puedeCrearCursos) return;
     aulaEscolar
       .grupos(tenantId)
       .then(setGrupos)
       .catch(() => setGrupos([]));
-  }, [tenantId, puedeDarClase]);
+  }, [tenantId, puedeCrearCursos]);
 
   React.useEffect(() => {
     if (!tenantId || !permisos.esTutor) return;
@@ -371,6 +373,18 @@ export default function PantallaAula() {
     );
   }
 
+  if (!permisos.puedeVerAula) {
+    return (
+      <Pagina titulo="Aula">
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="Tu cuenta no entra al aula"
+          descripcion="Las materias, tareas y el hilo con las familias los llevan docentes y tutores. Si necesitas algo del aula, pídeselo a quien dé la clase."
+        />
+      </Pagina>
+    );
+  }
+
   const cargando = cursos === null;
 
   return (
@@ -546,7 +560,7 @@ export default function PantallaAula() {
             />
           )}
 
-          {!cargando && listados.length === 0 && puedeDarClase && (
+          {!cargando && listados.length === 0 && puedeCrearCursos && (
             <EstadoVacio
               icono={<ClassIcon />}
               titulo="Todavía no hay materias"
@@ -918,7 +932,7 @@ export default function PantallaAula() {
           )}
 
           {/* ── Alta de materia ─────────────────────────────────────────── */}
-          {puedeDarClase && (
+          {puedeCrearCursos && (
             <Seccion
               titulo="Nueva materia"
               descripcion="Una materia vive en un grupo de un ciclo escolar."

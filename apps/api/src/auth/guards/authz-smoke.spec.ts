@@ -16,6 +16,7 @@ import { InasistenciaController } from '../../escuela/inasistencia.controller';
 import { CalificacionesController } from '../../escuela/calificaciones.controller';
 import { DocentesController } from '../../escuela/docentes.controller';
 import { PagosController } from '../../escuela/pagos.controller';
+import { PeriodosController } from '../../escuela/periodos.controller';
 import { PrivacidadController } from '../../escuela/privacidad.controller';
 import { resolverTutorId } from '../../escuela/notificaciones.controller';
 
@@ -65,6 +66,13 @@ const tutorUsuario: UsuarioActual = {
   rol: 'TUTOR',
   tenantId: 't1',
   tutorId: 'tu1',
+};
+
+const recepcion: UsuarioActual = {
+  id: 'u-rec',
+  email: 'rec@x.mx',
+  rol: 'RECEPCION',
+  tenantId: 't1',
 };
 
 describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
@@ -124,12 +132,34 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
       expect(rolesDe(InasistenciaController.prototype.resumen)).toContain('DOCENTE');
       expect(rolesDe(InasistenciaController.prototype.ejecutar)).not.toContain('DOCENTE');
       expect(rolesDe(InasistenciaController.prototype.candados)).not.toContain('DOCENTE');
+      expect(rolesDe(InasistenciaController.prototype.guardarCandados)).not.toContain('DOCENTE');
+    });
+
+    it('RECEPCION puede resumen; no candados ni ejecutar', () => {
+      expect(rolesDe(InasistenciaController.prototype.resumen)).toContain('RECEPCION');
+      expect(rolesDe(InasistenciaController.prototype.candados)).not.toContain('RECEPCION');
+      expect(rolesDe(InasistenciaController.prototype.guardarCandados)).not.toContain('RECEPCION');
+      expect(rolesDe(InasistenciaController.prototype.ejecutar)).not.toContain('RECEPCION');
+    });
+
+    it('OPERADOR no entra a inasistencia (ni resumen ni candados)', () => {
+      for (const handler of [
+        InasistenciaController.prototype.candados,
+        InasistenciaController.prototype.guardarCandados,
+        InasistenciaController.prototype.detectar,
+        InasistenciaController.prototype.resumen,
+        InasistenciaController.prototype.ejecutar,
+        InasistenciaController.prototype.calendario,
+      ]) {
+        expect(rolesDe(handler)).not.toContain('OPERADOR');
+      }
     });
 
     it('TUTOR solo calendario escolar, no resumen ni detectar', () => {
       expect(rolesDe(InasistenciaController.prototype.calendario)).toContain('TUTOR');
       expect(rolesDe(InasistenciaController.prototype.resumen)).not.toContain('TUTOR');
       expect(rolesDe(InasistenciaController.prototype.detectar)).not.toContain('TUTOR');
+      expect(rolesDe(InasistenciaController.prototype.candados)).not.toContain('TUTOR');
     });
   });
 
@@ -140,12 +170,14 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
       expect(rolesDe(CalificacionesController.prototype.publicar)).not.toContain('DOCENTE');
     });
 
-    it('OPERADOR no lee calificaciones ni boletas (PII académico innecesario)', () => {
+    it('OPERADOR no lee ni captura calificaciones (PII académico innecesario)', () => {
       for (const handler of [
+        CalificacionesController.prototype.upsert,
         CalificacionesController.prototype.listarPorAlumno,
         CalificacionesController.prototype.listarBoletas,
         CalificacionesController.prototype.boletasDeAlumno,
         CalificacionesController.prototype.promedios,
+        CalificacionesController.prototype.publicar,
       ]) {
         expect(rolesDe(handler)).not.toContain('OPERADOR');
       }
@@ -159,9 +191,23 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
   });
 
   describe('docentes y materias — OPERADOR fuera de académico', () => {
-    it('OPERADOR no lista docentes de un curso ni catálogo de materias', () => {
+    it('OPERADOR no lista docentes, materias ni promedios de plantel', () => {
       expect(rolesDe(DocentesController.prototype.listar)).not.toContain('OPERADOR');
+      expect(rolesDe(DocentesController.prototype.misCursos)).not.toContain('OPERADOR');
       expect(rolesDe(MateriasController.prototype.listar)).not.toContain('OPERADOR');
+      expect(rolesDe(MateriasController.prototype.promedio)).not.toContain('OPERADOR');
+      expect(rolesDe(MateriasController.prototype.crear)).not.toContain('OPERADOR');
+      expect(rolesDe(PeriodosController.prototype.listar)).not.toContain('OPERADOR');
+    });
+
+    it('OPERADOR recibe 403 en catálogo de materias y docentes del curso (guard)', () => {
+      for (const permitidos of [
+        rolesDe(MateriasController.prototype.listar),
+        rolesDe(DocentesController.prototype.listar),
+      ]) {
+        const { guard, ctx } = contexto(operador, permitidos);
+        expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+      }
     });
   });
 
@@ -171,10 +217,21 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
       expect(rolesDe(PagosController.prototype.condonar)).not.toContain('OPERADOR');
     });
 
-    it('ARCO: solo dirección, tutor y ops listan; no DOCENTE ni OPERADOR', () => {
+    it('ARCO: solo dirección y tutor listan; no DOCENTE ni OPERADOR', () => {
       expect(rolesDe(PrivacidadController.prototype.listar)).toContain('TUTOR');
       expect(rolesDe(PrivacidadController.prototype.listar)).not.toContain('DOCENTE');
       expect(rolesDe(PrivacidadController.prototype.listar)).not.toContain('OPERADOR');
+    });
+
+    it('RECEPCION puede resumen de inasistencia pero no candados (guard)', () => {
+      const resumenRoles = rolesDe(InasistenciaController.prototype.resumen)!;
+      const candadosRoles = rolesDe(InasistenciaController.prototype.candados)!;
+      expect(contexto(recepcion, resumenRoles).guard.canActivate(contexto(recepcion, resumenRoles).ctx)).toBe(
+        true,
+      );
+      expect(() => contexto(recepcion, candadosRoles).guard.canActivate(contexto(recepcion, candadosRoles).ctx)).toThrow(
+        ForbiddenException,
+      );
     });
   });
 

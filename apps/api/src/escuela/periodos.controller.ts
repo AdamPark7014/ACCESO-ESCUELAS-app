@@ -20,7 +20,7 @@ import { PeriodosService } from './periodos.service';
 export class PeriodosController {
   constructor(private readonly periodos: PeriodosService) {}
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('ciclos/:cicloId/periodos')
   @ApiOperation({
     summary:

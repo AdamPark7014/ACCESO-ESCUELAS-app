@@ -4,6 +4,8 @@ Checklist operativo para encender avisos externos en un plantel piloto. Compleme
 
 **Fuente de verdad del catálogo:** `apps/api/src/escuela/mensajeria/plantillas-whatsapp.ts`.
 
+**Antes del piloto en prod:** respaldo Postgres (`bash deploy/acceso-escuelas.sh backup`) y ensayo de restore documentado en [`scripts/RESTORE-POSTGRES.md`](../scripts/RESTORE-POSTGRES.md).
+
 ---
 
 ## 1. Orden de encendido seguro
@@ -15,7 +17,7 @@ No saltarse pasos. El orden evita spam, facturas sorpresa de Meta y colas llenas
 | 1 | **DNS del dominio de correo** (SPF, DKIM, DMARC) | Sin esto el correo cae en spam o rebota; `CORREO_DOMINIOS_VERIFICADOS` bloquea el envío si falta. |
 | 2 | **Variables de correo** (`CORREO_*`) en modo `bitacora` o `resend` | Validar remitente y dominio antes de tutores reales. |
 | 3 | **Plantillas WhatsApp en Meta** (ver §2) | La Cloud API **no acepta texto libre** fuera de la ventana de 24 h; sin plantilla aprobada el tipo no sale por WhatsApp. |
-| 4 | **Credenciales WhatsApp** (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`) | Vacías = canal omitido (`skipped`), no bloquea el piloto. |
+| 4 | **Credenciales WhatsApp** (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, opc. `WHATSAPP_TIMEOUT_MS`) | Vacías = canal omitido (`skipped`), no bloquea el piloto. Timeout: omisión 15 s por llamada a Graph API. |
 | 5 | **Preferencias de canal** (portal familia o API) | Por omisión solo `INASISTENCIA` incluye WhatsApp; el resto va a portal y/o correo. |
 | 6 | **Prueba con 1 tutor** | Un aviso manual encolado y despachado; revisar bitácora y cola. |
 | 7 | **Tope diario** (`WHATSAPP_TOPE_DIARIO`, omisión 200) | Rebasado el tope, el despachador prueba el siguiente canal de la preferencia (normalmente correo). |
@@ -168,4 +170,5 @@ Para probar solo correo sin WhatsApp: dejar `WHATSAPP_TOKEN` vacío o quitar WHA
 - Preferencias: `apps/api/src/escuela/avisos/preferencias.service.ts`
 - Despachador y tope: `apps/api/src/escuela/avisos/despachador.service.ts`
 - Correo: `apps/api/src/escuela/mensajeria/correo.ts`
-- Variables: `.env.example` (secciones Avisos, WhatsApp, Correo)
+- Variables: `.env.example` (secciones Avisos, WhatsApp, Correo, Pagos con `PASARELA_TIMEOUT_MS`)
+- Backup / restore: `deploy/acceso-escuelas.sh backup`, `scripts/RESTORE-POSTGRES.md`

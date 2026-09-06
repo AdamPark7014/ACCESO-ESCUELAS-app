@@ -19,6 +19,7 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import GradingIcon from '@mui/icons-material/Grading';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import PrintIcon from '@mui/icons-material/Print';
 import PublishIcon from '@mui/icons-material/Publish';
 import SearchIcon from '@mui/icons-material/Search';
@@ -173,8 +174,9 @@ export default function PantallaBoletas() {
   const [busqueda, setBusqueda] = React.useState('');
   const [abierta, setAbierta] = React.useState<BoletaConSnapshot | null>(null);
 
-  const puedeCapturar = permisos.puedeDarClase;
+  const puedeCapturar = permisos.puedeCapturarCalificaciones;
   const puedePublicar = permisos.puedePublicarBoletas;
+  const veBorradores = permisos.puedeVerBoletasNoPublicadas;
 
   // ── Carga inicial ────────────────────────────────────────────────────────
   const cargarBoletas = React.useCallback(async () => {
@@ -442,8 +444,8 @@ export default function PantallaBoletas() {
   const borradores = (boletas ?? []).length - publicadas;
 
   const columnas = React.useMemo(
-    () => columnasBoleta(permisos.esTutor, setAbierta),
-    [permisos.esTutor],
+    () => columnasBoleta(veBorradores, setAbierta),
+    [veBorradores],
   );
 
   // ── Acciones ─────────────────────────────────────────────────────────────
@@ -572,6 +574,18 @@ export default function PantallaBoletas() {
     );
   }
 
+  if (!permisos.puedeVerBoletas) {
+    return (
+      <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="Tu cuenta no ve boletas ni calificaciones"
+          descripcion="Las calificaciones y boletas son del aula y de la dirección académica. Si necesitas un dato escolar, pídeselo a quien lleve la captura del plantel."
+        />
+      </Pagina>
+    );
+  }
+
   // ── Modo hoja: la boleta como va a salir de la impresora ─────────────────
   if (abierta) {
     return (
@@ -585,7 +599,7 @@ export default function PantallaBoletas() {
                 <>
                   {periodoLegible(abierta.periodo)} · ciclo {abierta.ciclo.nombre}. Así queda en
                   papel: sin menú, sin botones y con el membrete del colegio.{' '}
-                  {!abierta.publicada &&
+                  {!abierta.publicada && veBorradores &&
                     'Esta boleta todavía no está publicada, así que la familia no la ve.'}
                 </>
               }
@@ -645,7 +659,7 @@ export default function PantallaBoletas() {
               tono="exito"
               icono={<DescriptionOutlinedIcon />}
             />
-            {!permisos.esTutor && (
+            {veBorradores && (
               <Kpi
                 etiqueta="Sin publicar"
                 valor={numero(borradores)}
@@ -1051,7 +1065,7 @@ export default function PantallaBoletas() {
                   ))}
                 </TextField>
 
-                {!permisos.esTutor && (
+                {veBorradores && (
                   <TextField
                     select
                     size="small"
@@ -1099,7 +1113,7 @@ export default function PantallaBoletas() {
           }}
         />
 
-        {!permisos.esTutor && borradores > 0 && (
+        {veBorradores && borradores > 0 && (
           <Alert severity="info">
             <AlertTitle>Hay {numero(borradores)} boletas sin publicar</AlertTitle>
             Existen y se pueden imprimir desde aquí, pero ninguna familia las ve. Se entregan
@@ -1113,7 +1127,7 @@ export default function PantallaBoletas() {
 
 /** Columnas de la lista. Fuera del componente: no dependen de su estado. */
 function columnasBoleta(
-  esTutor: boolean,
+  veEstadoPublicacion: boolean,
   abrir: (b: BoletaConSnapshot) => void,
 ): GridColDef<FilaBoleta>[] {
   const columnas: GridColDef<FilaBoleta>[] = [
@@ -1161,9 +1175,7 @@ function columnasBoleta(
     },
   ];
 
-  // Al tutor solo le llegan publicadas: una columna con el mismo valor en
-  // todas las filas es ruido.
-  if (!esTutor) {
+  if (veEstadoPublicacion) {
     columnas.push({
       field: 'publicada',
       headerName: 'Estado',

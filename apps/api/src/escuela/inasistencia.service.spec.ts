@@ -348,6 +348,27 @@ describe('el trabajo programado', () => {
 });
 
 describe('candados persistidos', () => {
+  it('404 si el plantel no existe al leer', async () => {
+    const prisma = prismaMock({
+      tenant: { findUnique: jest.fn().mockResolvedValue(null) },
+    });
+    const { svc } = armar(prisma);
+    await expect(svc.leerCandados('fantasma')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('ignora configInasistencia malformado y devuelve lista vacía', async () => {
+    const prisma = prismaMock({
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: TENANT,
+          configInasistencia: { puertasIgnoradas: 'no-es-array' },
+        }),
+      },
+    });
+    const { svc } = armar(prisma);
+    await expect(svc.leerCandados(TENANT)).resolves.toEqual({ puertasIgnoradas: [] });
+  });
+
   it('lee la lista del JSON del tenant', async () => {
     const prisma = prismaMock({
       tenant: {
@@ -392,6 +413,49 @@ describe('candados persistidos', () => {
       where: { id: TENANT },
       data: { configInasistencia: { puertasIgnoradas: ['p1', 'p2'] } },
     });
+  });
+
+  it('persiste lista vacía cuando ops quita todas las puertas ignoradas', async () => {
+    const prisma = prismaMock();
+    const { svc } = armar(prisma);
+    const r = await svc.guardarCandados(TENANT, []);
+
+    expect(r).toEqual({ puertasIgnoradas: [] });
+    expect(prisma.puerta.findMany).not.toHaveBeenCalled();
+    expect(prisma.tenant.update).toHaveBeenCalledWith({
+      where: { id: TENANT },
+      data: { configInasistencia: { puertasIgnoradas: [] } },
+    });
+  });
+
+  it('fusiona persistidas y DTO sin duplicar ids', async () => {
+    const prisma = prismaMock({
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: TENANT,
+          configInasistencia: { puertasIgnoradas: ['p2', 'p2'] },
+        }),
+        findMany: jest.fn(),
+        update: jest.fn(),
+      },
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([
+          puertaFila(),
+          puertaFila({
+            id: 'p2',
+            nombre: 'Primaria muda',
+            sentido: 'ENTRADA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T12:00:00.000Z') }],
+          }),
+        ]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02', puertasIgnoradas: ['p2', 'p3'] });
+
+    expect(r.candados.puertas.verde).toBe(true);
+    expect(r.avisables).toHaveLength(1);
   });
 });
 

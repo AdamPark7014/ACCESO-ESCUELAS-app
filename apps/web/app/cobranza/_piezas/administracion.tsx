@@ -180,13 +180,19 @@ export function Administracion() {
 
   const cargarContexto = React.useCallback(async () => {
     if (!tenantId) return;
-    const [c, f] = await Promise.allSettled([
-      cobranzaEscolar.ciclos(tenantId),
-      cobranzaEscolar.familias(tenantId),
-    ]);
-    if (c.status === 'fulfilled') setCiclos(c.value);
-    if (f.status === 'fulfilled') {
-      setFamilias(new Map(f.value.map((x) => [x.id, x.nombre])));
+    const peticiones: Promise<unknown>[] = [cobranzaEscolar.familias(tenantId)];
+    if (permisos.puedeListarCiclos) {
+      peticiones.unshift(cobranzaEscolar.ciclos(tenantId));
+    }
+    const resultados = await Promise.allSettled(peticiones);
+    const idxCiclos = permisos.puedeListarCiclos ? 0 : -1;
+    const idxFamilias = permisos.puedeListarCiclos ? 1 : 0;
+    const c = idxCiclos >= 0 ? resultados[idxCiclos] : undefined;
+    const f = resultados[idxFamilias];
+    if (c?.status === 'fulfilled') setCiclos(c.value as CicloEscolar[]);
+    if (f?.status === 'fulfilled') {
+      const familiasLista = f.value as Array<{ id: string; nombre: string }>;
+      setFamilias(new Map(familiasLista.map((x) => [x.id, x.nombre])));
       setSinFamilias(false);
     } else {
       // Un DOCENTE no debería llegar aquí (el menú no le ofrece Cobranza),
@@ -194,7 +200,7 @@ export function Administracion() {
       // decirlo en vez de pintar «Familia sin identificar» 201 veces.
       setSinFamilias(true);
     }
-  }, [tenantId]);
+  }, [tenantId, permisos.puedeListarCiclos]);
 
   React.useEffect(() => {
     void cargar();

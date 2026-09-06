@@ -92,8 +92,22 @@ export interface Permisos {
   puedeDarClase: boolean;
   /** POST /cursos → ADMIN, DIRECTOR. El docente opera cursos ya dados de alta. */
   puedeCrearCursos: boolean;
-  /** GET boletas → todos menos RECEPCION. */
+  /**
+   * GET/POST calificaciones → ADMIN, DIRECTOR, DOCENTE. OPERADOR fuera: PII
+   * académico que operación no necesita para cobrar ni abrir puertas.
+   */
+  puedeCapturarCalificaciones: boolean;
+  /** GET /materias → catálogo del plantel. Sin OPERADOR. */
+  puedeVerCatalogoMaterias: boolean;
+  /** GET /cursos/:cursoId/docentes → ADMIN, DIRECTOR, DOCENTE. Sin OPERADOR. */
+  puedeVerDocentesDeCurso: boolean;
+  /** GET boletas / calificaciones → ADMIN, DIRECTOR, DOCENTE, TUTOR. OPERADOR fuera. */
   puedeVerBoletas: boolean;
+  /**
+   * Borradores de boleta (sin publicar). Tutor y OPERADOR fuera: la familia
+   * solo ve publicadas; operación no entra a calificaciones ni boletas.
+   */
+  puedeVerBoletasNoPublicadas: boolean;
   /** GET inasistencia/resumen → ADMIN, DIRECTOR, DOCENTE (scoped), RECEPCION. */
   puedeVerInasistencia: boolean;
   /**
@@ -206,7 +220,11 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeCrearCursos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
+    puedeCapturarCalificaciones: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    puedeVerCatalogoMaterias: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    puedeVerDocentesDeCurso: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
+    puedeVerBoletasNoPublicadas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerInasistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'),
     puedeVerJustificantes: es(rol, 'ADMIN', 'DIRECTOR', 'RECEPCION'),
     puedeJustificarAusencia: rol === 'TUTOR',

@@ -31,6 +31,8 @@ case "${1:-ayuda}" in
     dc up -d --build
     echo "Aplicando migraciones…"
     dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+    echo "Tip: respaldo antes de cada deploy → bash deploy/acceso-escuelas.sh backup"
+    echo "     restore de ensayo → scripts/RESTORE-POSTGRES.md"
     ;;
   up:fast)
     dc up -d
@@ -39,10 +41,16 @@ case "${1:-ayuda}" in
   rebuild)  validar; dc build --no-cache && dc up -d
             dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
             ;;
-  migrate)  dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma ;;
+  migrate)
+    echo "Tip: haz backup antes de migrar en prod → bash deploy/acceso-escuelas.sh backup"
+    dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+    ;;
   seed)     dc exec api node apps/api/dist/../prisma/seed.js || \
             dc exec api npx prisma db seed --schema apps/api/prisma/schema.prisma ;;
-  backup)   bash "$RAIZ/scripts/backup-postgres.sh" "${2:-}" ;;
+  backup)
+    bash "$RAIZ/scripts/backup-postgres.sh" "${2:-}"
+    echo "Restore de ensayo: scripts/RESTORE-POSTGRES.md"
+    ;;
   doctor)   dc exec api npm run hik:doctor --workspace=apps/api 2>/dev/null || \
             echo "En el contenedor: cd /app && npm run hik:doctor --workspace=apps/api" ;;
   ps)       dc ps ;;
@@ -57,14 +65,16 @@ Uso: bash deploy/acceso-escuelas.sh <comando>
   up         Construye, levanta y aplica migraciones
   up:fast    Levanta sin reconstruir + migraciones
   rebuild    Reconstruye desde cero + migraciones
-  migrate    Aplica migraciones de Prisma
-  backup [dir]  pg_dump.gz (ver scripts/backup-postgres.sh)
+  migrate    Aplica migraciones de Prisma (backup antes en prod)
+  backup [dir]  pg_dump.gz → scripts/RESTORE-POSTGRES.md para ensayo
   seed       Corre el seed
   doctor     Intenta hik:doctor dentro del contenedor
   ps         Estado de los contenedores
   logs [svc] Sigue los logs
   restart    Reinicia
   down       Baja todo
+
+  Piloto WhatsApp/correo: docs/OPS-PILOTO-MENSAJERIA.md
 AYUDA
     ;;
 esac
