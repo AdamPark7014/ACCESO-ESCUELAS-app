@@ -40,8 +40,8 @@ import {
 import { useUsuario } from '../../components/sesion-guard';
 import {
   esActaDeBorrado,
-  gobiernoPadron,
   gobiernoPrivacidad,
+  listasPaginadas,
   portalFamilia,
 } from '../../lib/api';
 
@@ -159,14 +159,29 @@ export default function PrivacidadPage() {
           detalle: h.grupo?.nombre ?? 'sin grupo',
         }));
       }
-      const padron = await gobiernoPadron.alumnos(tenantId!);
-      return padron
-        .filter((a) => a.activo)
-        .map((a) => ({
-          id: a.id,
-          nombre: a.persona.nombre,
-          detalle: `${a.grupo?.nombre ?? 'sin grupo'} · ${a.familia.nombre}`,
-        }));
+      // Página a página (tope 500): el desplegable ARCO no necesita el padrón
+      // entero de un golpe con tutores y consentimientos.
+      const elegibles: AlumnoElegible[] = [];
+      let pagina = 1;
+      let total = Infinity;
+      while (elegibles.length < total && pagina <= 20) {
+        const sobre = await listasPaginadas.alumnos(tenantId!, {
+          pagina,
+          porPagina: 500,
+          activo: true,
+        });
+        total = sobre.total;
+        for (const a of sobre.lista) {
+          elegibles.push({
+            id: a.id,
+            nombre: a.persona.nombre,
+            detalle: `${a.grupo?.nombre ?? 'sin grupo'} · ${a.familia.nombre}`,
+          });
+        }
+        if (sobre.lista.length === 0) break;
+        pagina += 1;
+      }
+      return elegibles;
     }
 
     traer()

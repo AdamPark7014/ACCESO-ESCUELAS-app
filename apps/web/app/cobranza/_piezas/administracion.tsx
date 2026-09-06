@@ -58,7 +58,6 @@ import {
   cobradoDeVerdadCentavos,
   desdeSobre,
   importeUnitario,
-  normalizar,
   numero,
   pesos,
   pintaDeFila,
@@ -99,29 +98,19 @@ import { textoDeRetorno, useRetornoDePago } from './retorno-pago';
                                                             corte por familia
      3. ¿Ya emití los cargos de este ciclo?               → el botón de arriba
 
-   ── De dónde salen las cifras (5-sep-2026) ──
+   ── De dónde salen las cifras ──
 
-   Los importes se sumaban aquí, en el navegador, sobre los 201 cargos que el
-   endpoint mandaba enteros. Eso deja de valer en cuanto se pide una página: la
-   suma pasa a ser la de la página y **miente sin avisar** —«cobrado $5,700» en
-   un plantel que lleva $22,800—. Ahora los indicadores vienen de `totales`,
-   que el servidor calcula sobre el alcance completo y que, a propósito, NO
-   aplica el filtro por estado: filtrar la tabla por «vencidos» no cambia
-   cuánto ha cobrado el colegio, así que el indicador no se mueve.
+   Los indicadores vienen de `totales` del sobre: el servidor los calcula sobre
+   el alcance completo del actor y, a propósito, NO aplica estado/ciclo/q de la
+   tabla. Filtrar por «vencidos» no cambia cuánto ha cobrado el colegio.
 
-   La suma local sobrevive para un solo caso, y solo cuando es verdad: el
-   filtro por ciclo, que el endpoint no acepta, y únicamente mientras el
-   navegador tenga la colección entera (`paginas === 1`).
+   ── Lo que el servidor filtra ──
 
-   ── Lo que el servidor filtra y lo que no ──
-
-     estado  → SÍ. Viaja en la petición y recorta lo que llega.
-     ciclo   → no. Se filtra aquí, sobre lo cargado.
-     nombre  → no. Se filtra aquí, sobre lo cargado.
-
-   Por eso se pide el tope de 500 por página: mientras el plantel quepa —201
-   hoy— buscar un apellido sigue significando «en todo el plantel». Cuando no
-   quepa, la pantalla lo dice en vez de dejar creer que buscó en todo.
+     estado   → SÍ (`?estado=`).
+     cicloId  → SÍ (`?cicloId=`).
+     nombre   → SÍ (`?q=` sobre alumno o familia).
+     DEMO     → no. El chip «solo simulados» sigue cortando en el navegador
+                sobre la página cargada.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** El filtro por estado, con «todos» delante. */
@@ -856,15 +845,12 @@ export function Administracion() {
             estado SÍ lo filtra el servidor, así que acotar por «pendientes»
             reduce de verdad el plantel entero, no solo la vista.
           */}
-          {!tenemosTodo && (
+          {!tenemosTodo && filtros.soloSimulados && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              <AlertTitle>Estás viendo una parte del plantel</AlertTitle>
-              Hay {numero(sobre?.total ?? 0)} cargos en esta selección y en pantalla caben{' '}
-              {numero(todas.length)} por página. <strong>La búsqueda por nombre y el filtro por
-              ciclo solo miran esta página</strong>, porque el servidor no sabe filtrar por esos
-              dos. Para acotar de verdad, usa el estado —ese sí lo aplica el servidor sobre el
-              plantel completo— o cambia de página. Los indicadores de arriba no se ven afectados:
-              son del plantel entero, siempre.
+              <AlertTitle>El filtro «solo simulados» mira esta página</AlertTitle>
+              Hay {numero(sobre?.total ?? 0)} cargos en la selección y caben {numero(todas.length)}{' '}
+              por página. Estado, ciclo y búsqueda sí van al servidor; el chip DEMO no. Los
+              indicadores de arriba son del plantel entero (sin esos filtros).
             </Alert>
           )}
 
@@ -875,9 +861,9 @@ export function Administracion() {
             porPagina={25}
             vacio={{
               titulo: 'Ningún cargo coincide',
-              descripcion: tenemosTodo
-                ? 'Con los filtros puestos no queda nada que enseñar. Quítalos para ver el plantel completo.'
-                : 'Nada coincide en esta página. Ojo: la búsqueda por nombre solo mira la página actual, así que puede haber coincidencias en otra.',
+              descripcion: filtros.soloSimulados
+                ? 'En esta página no hay cargos DEMO. Quita el chip o cambia de página.'
+                : 'Con los filtros puestos no queda nada que enseñar. Quítalos para ver más del plantel.',
               accion: (
                 <Button startIcon={<FilterAltOffIcon />} onClick={limpiar}>
                   Quitar filtros

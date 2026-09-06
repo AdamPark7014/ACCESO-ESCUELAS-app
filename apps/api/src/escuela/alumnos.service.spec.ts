@@ -148,7 +148,7 @@ describe('AlumnosService — paginar sin romper a quien ya consume', () => {
       activo: true,
       nivel: true,
       grupoId: true,
-      persona: { select: { nombre: true } },
+      persona: { select: { id: true, nombre: true } },
       grupo: { select: { id: true, nombre: true } },
     });
     expect(prisma.alumno.findMany.mock.calls[0][0]).not.toHaveProperty('include');

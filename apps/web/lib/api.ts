@@ -1031,11 +1031,21 @@ export const caseta = {
   sitios: () => pedir<SitioDelPlantel[]>('/plataforma/sitios'),
 
   /**
-   * GET /tenants/:id/alumnos — solo para saber el grupo de quien pasa y para
-   * poder responder «ese alumno existe pero todavía no ha pasado».
-   * RECEPCION no lo tiene: la pantalla se apaña sin grupo.
+   * GET /asistencia/roster — matrícula mínima (persona.id + grupo). La caseta
+   * solo necesita enriquecer pases; el padrón gordo de `/alumnos` sobra.
+   * El enrolamiento facial sigue pidiendo `/alumnos` por su lado.
    */
-  padron: (tenantId: string) => pedir<AlumnoDelPadron[]>(`/tenants/${tenantId}/alumnos`),
+  padron: (tenantId: string) =>
+    pedir<
+      Array<{
+        id: string;
+        activo: boolean;
+        nivel: string;
+        grupoId: string | null;
+        persona: { id?: string; nombre: string };
+        grupo: { id: string; nombre: string } | null;
+      }>
+    >(`/tenants/${tenantId}/asistencia/roster`),
 
   /** POST /accesos/abrir — apertura remota. Se confirma antes, siempre. */
   abrir: (puertaIds: string[]) =>
@@ -1660,10 +1670,10 @@ export const enrolamientoFacial = {
    * GET /tenants/:id/alumnos — ADMIN, DIRECTOR, DOCENTE, OPERADOR.
    * RECEPCION recibe 403 y la pantalla tiene que sobrevivir a eso.
    *
-   * Es el mismo GET que usa la caseta; se reutiliza en vez de declarar otro
-   * envoltorio idéntico.
+   * Necesita el padrón completo (familia, tutores, consentimiento). La caseta
+   * ya no reutiliza este GET: usa el roster ligero.
    */
-  padron: caseta.padron,
+  padron: (tenantId: string) => pedir<AlumnoDelPadron[]>(`/tenants/${tenantId}/alumnos`),
 
   /** GET /plataforma/sitios — inventario local de sitios y puertas. */
   inventario: caseta.sitios,

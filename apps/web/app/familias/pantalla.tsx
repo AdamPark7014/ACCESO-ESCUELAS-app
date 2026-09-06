@@ -323,8 +323,42 @@ export function PantallaFamilias() {
 
   const ficha = React.useMemo(() => {
     if (!fichaId) return null;
-    return deLaPagina.find((f) => f.id === fichaId) ?? null;
-  }, [fichaId, deLaPagina]);
+    const enPagina = deLaPagina.find((f) => f.id === fichaId);
+    if (enPagina) return enPagina;
+    // Vista Adultos: la familia no está en la página de censo. Armamos lo que
+    // traen los adultos de ESTA página (puede faltar un hermano de cuenta).
+    const delAdulto = adultosLista.filter((t) => t.familiaId === fichaId);
+    if (delAdulto.length === 0) return null;
+    const hijosPorId = new Map<string, HijoDelCenso>();
+    for (const t of delAdulto) {
+      for (const h of t.hijos) {
+        const prev = hijosPorId.get(h.id);
+        if (!prev) {
+          hijosPorId.set(h.id, h);
+          continue;
+        }
+        const ids = new Set(prev.tutores.map((x) => x.id));
+        hijosPorId.set(h.id, {
+          ...prev,
+          tutores: [...prev.tutores, ...h.tutores.filter((x) => !ids.has(x.id))],
+        });
+      }
+    }
+    const hijos = [...hijosPorId.values()];
+    return {
+      id: fichaId,
+      nombre: delAdulto[0].familiaNombre,
+      tutores: delAdulto,
+      hijos,
+      contacto: delAdulto.find((t) => t.conPortal) ?? delAdulto[0] ?? null,
+      conPortal: delAdulto.filter((t) => t.conPortal).length,
+      sinPortal: delAdulto.filter((t) => !t.conPortal && !t.portalDesactivado).length,
+      sinTutores: false,
+      sinHijos: hijos.length === 0,
+      hijosSinTutor: hijos.filter((h) => h.sinTutor).length,
+      buscable: delAdulto[0].familiaNombre,
+    } satisfies FilaFamilia;
+  }, [fichaId, deLaPagina, adultosLista]);
 
   const porId = React.useCallback(
     (id: string | null) => (id ? deLaPagina.find((f) => f.id === id) ?? null : null),
@@ -920,10 +954,8 @@ export function PantallaFamilias() {
              como «43 en el plantel», que son 232. */
           descripcion={
             cargandoAdultos
-              ? 'Reuniendo el censo completo…'
-              : `${numero(adultos.length)} ${
-                  adultos.length === 1 ? 'adulto' : 'adultos'
-                } de ${numero(recuentoSafe.tutores)} en el plantel${
+              ? 'Cargando adultos…'
+              : `${numero(adultos.length)} en esta página · ${numero(adultosTotal)} en el plantel${
                   criterios.falta === 'sin-portal' ? ' · solo los que hoy no pueden entrar' : ''
                 }`
           }
@@ -934,7 +966,7 @@ export function PantallaFamilias() {
             cargando={cargandoAdultos}
             idFila={(t) => t.id}
             etiqueta="Adultos responsables y su acceso al portal"
-            porPagina={porPagina}
+            porPagina={50}
             onClicFila={(t) => abrirFicha(t.familiaId)}
             vacio={{
               titulo:
@@ -952,9 +984,10 @@ export function PantallaFamilias() {
               ) : undefined,
             }}
             extra={{
-              paginationModel: { page: pagina - 1, pageSize: porPagina },
-              onPaginationModelChange: (m) => fijarPagina(m.page + 1, m.pageSize),
-              initialState: undefined,
+              paginationMode: 'server',
+              rowCount: adultosTotal,
+              paginationModel: { page: paginaAdultos - 1, pageSize: 50 },
+              onPaginationModelChange: (m: { page: number }) => setPaginaAdultos(m.page + 1),
             }}
           />
         </Seccion>

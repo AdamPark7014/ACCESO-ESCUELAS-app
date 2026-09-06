@@ -215,23 +215,27 @@ export class FamiliasService {
    */
   async listarTutores(tenantId: string, consulta: ListarTutoresDto = {}) {
     const q = consulta.q?.trim();
+    // `sinPortal` y `q` usan cada uno su propio OR; si se aplanan juntos,
+    // el segundo pisa al primero y «sin portal + María» deja de exigir portal.
+    const and: Prisma.TutorWhereInput[] = [];
+    if (consulta.sinPortal) {
+      and.push({
+        OR: [{ usuario: { is: null } }, { usuario: { is: { activo: false } } }],
+      });
+    }
+    if (q) {
+      and.push({
+        OR: [
+          { nombre: { contains: q, mode: 'insensitive' } },
+          { email: { contains: q, mode: 'insensitive' } },
+          { telefono: { contains: q, mode: 'insensitive' } },
+          { familia: { nombre: { contains: q, mode: 'insensitive' } } },
+        ],
+      });
+    }
     const where: Prisma.TutorWhereInput = {
       tenantId,
-      ...(consulta.sinPortal
-        ? {
-            OR: [{ usuario: { is: null } }, { usuario: { is: { activo: false } } }],
-          }
-        : {}),
-      ...(q
-        ? {
-            OR: [
-              { nombre: { contains: q, mode: 'insensitive' } },
-              { email: { contains: q, mode: 'insensitive' } },
-              { telefono: { contains: q, mode: 'insensitive' } },
-              { familia: { nombre: { contains: q, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
+      ...(and.length ? { AND: and } : {}),
     };
 
     const include = {

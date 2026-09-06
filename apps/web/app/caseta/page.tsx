@@ -22,7 +22,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import Link from 'next/link';
-import type { AlumnoListado, SentidoPaso } from '@escuela/dominio';
+import type { SentidoPaso } from '@escuela/dominio';
 import {
   EstadoError,
   EstadoVacio,
@@ -34,7 +34,7 @@ import {
   SoloLector,
 } from '../../components/ui';
 import { crearTema } from '../../components/tema';
-import { caseta, type PasoPorLaPuerta } from '../../lib/api';
+import { caseta, asistenciaEscolar, type PasoPorLaPuerta } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
 import { useSegundosDesde, useSondeo } from './sondeo';
 import {
@@ -158,7 +158,10 @@ function Caseta() {
 
   const [busqueda, setBusqueda] = React.useState('');
   const [abriendo, setAbriendo] = React.useState<string | null>(null);
-  const [padron, setPadron] = React.useState<AlumnoListado[]>([]);
+  /** personaId → nombre + grupo. Sale del roster ligero, no del padrón gordo. */
+  const [padron, setPadron] = React.useState<
+    Array<{ personaId: string; nombre: string; grupo: string | null }>
+  >([]);
   const [sentidos, setSentidos] = React.useState<Map<string, SentidoPaso>>(new Map());
 
   // ── Lo que se sondea ────────────────────────────────────────────────────
@@ -195,14 +198,25 @@ function Caseta() {
     };
   }, [permisos.puedeVerAcceso]);
 
-  // El padrón solo aporta el grupo del alumno y la respuesta a «existe pero
+  // El roster solo aporta el grupo del alumno y la respuesta a «existe pero
   // no ha pasado». RECEPCION no lo tiene y la pantalla se apaña sin él.
   React.useEffect(() => {
     if (!permisos.puedeVerAlumnos || !tenantId) return;
     let vivo = true;
-    caseta
-      .padron(tenantId)
-      .then((lista) => vivo && setPadron(lista))
+    asistenciaEscolar
+      .roster(tenantId)
+      .then((lista) => {
+        if (!vivo) return;
+        setPadron(
+          lista
+            .filter((a) => a.activo && a.persona?.id)
+            .map((a) => ({
+              personaId: a.persona.id as string,
+              nombre: a.persona.nombre,
+              grupo: a.grupo?.nombre ?? null,
+            })),
+        );
+      })
       .catch(() => setPadron([]));
     return () => {
       vivo = false;
@@ -215,7 +229,7 @@ function Caseta() {
   const porPersona = React.useMemo(() => {
     const m = new Map<string, { nombre: string; grupo: string | null }>();
     for (const a of padron) {
-      m.set(a.personaId, { nombre: a.persona.nombre, grupo: a.grupo?.nombre ?? null });
+      m.set(a.personaId, { nombre: a.nombre, grupo: a.grupo });
     }
     return m;
   }, [padron]);
