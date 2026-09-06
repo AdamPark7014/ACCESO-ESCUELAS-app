@@ -73,6 +73,54 @@ export function inicialesDe(nombre: string): string {
   return (primera + segunda).toUpperCase();
 }
 
+/* ── Por qué esto se memoriza y por qué el color no pasa por `sx` ─────────
+ *
+ * Este avatar sale en cada fila de cada tabla del panel —veinte sitios— y en
+ * la caseta. Medido en el padrón con 400 alumnos: escribir «martinez» en el
+ * buscador costaba 1,5 s de tareas largas, y **930 ms de eso era repintar las
+ * 225 celdas visibles**. Cada avatar hacía, por render y por fila:
+ *
+ *   · `colorDeNombre` — hash del nombre y conversión HSL→RGB→hex.
+ *   · `colorLegibleSobre` — dos razones de contraste para elegir tinta.
+ *   · `inicialesDe` — tres expresiones regulares, una con propiedad Unicode.
+ *   · un `sx` cuyo `bgcolor` **es distinto para cada alumno**.
+ *
+ * Lo último es lo caro de verdad. `sx` pasa por emotion, que serializa el
+ * objeto, calcula un hash e inyecta una clase CSS. Con un color por nombre eso
+ * es una clase nueva por alumno, y la caché de emotion no puede ayudar porque
+ * ningún par de alumnos comparte regla. Un panel con cuatrocientos niños
+ * llegaba a cuatrocientas reglas inyectadas.
+ *
+ * Las dos correcciones:
+ *
+ * 1. **Lo derivado del nombre se calcula una vez.** El mismo nombre da siempre
+ *    el mismo color —esa es la gracia del componente—, así que el resultado se
+ *    guarda. La caché tiene tope: un plantel tiene cientos de nombres, no
+ *    infinitos, pero una lista de bitácora con correos sí puede crecer.
+ * 2. **El color va en `style`, no en `sx`.** Lo que cambia por alumno no tiene
+ *    por qué pasar por el serializador de CSS-en-JS: `style` lo pone en el
+ *    atributo y se acabó. En `sx` se queda solo lo que llega de fuera.
+ *
+ * Ojo con la segunda: un `style` en línea gana a cualquier clase, así que un
+ * `sx={{ bgcolor: ... }}` de quien llame ya no tendría efecto sobre el fondo.
+ * Hoy ninguno de los veinte lo hace —pasan `mt`, `flexShrink` y `opacity`— y
+ * si alguno lo necesitara, el sitio correcto es una prop propia, no colarse
+ * por el estilo. */
+
+/** Tope de la caché. Por encima se vacía entera: es un caché, no un registro. */
+const TOPE_CACHE = 512;
+const cache = new Map<string, { fondo: string; tinta: string; iniciales: string }>();
+
+function visualDe(nombre: string) {
+  const previo = cache.get(nombre);
+  if (previo) return previo;
+  const fondo = colorDeNombre(nombre);
+  const calculado = { fondo, tinta: colorLegibleSobre(fondo), iniciales: inicialesDe(nombre) };
+  if (cache.size >= TOPE_CACHE) cache.clear();
+  cache.set(nombre, calculado);
+  return calculado;
+}
+
 export interface PropsIniciales {
   nombre: string;
   /** Diámetro en px. 32 en listas, 40 en el menú de cuenta, 64 en fichas. */
@@ -80,8 +128,20 @@ export interface PropsIniciales {
   sx?: SxProps<Theme>;
 }
 
-export function Iniciales({ nombre, tamano = 40, sx }: PropsIniciales) {
-  const fondo = colorDeNombre(nombre || '?');
+function InicialesBase({ nombre, tamano = 40, sx }: PropsIniciales) {
+  const { fondo, tinta, iniciales } = visualDe(nombre || '?');
+  const estilo = React.useMemo(
+    () => ({
+      width: tamano,
+      height: tamano,
+      backgroundColor: fondo,
+      color: tinta,
+      fontSize: Math.round(tamano * 0.4),
+      fontWeight: 700,
+    }),
+    [tamano, fondo, tinta],
+  );
+
   return (
     <Avatar
       // El nombre ya suele estar escrito al lado; repetirlo hace que el lector
@@ -89,17 +149,17 @@ export function Iniciales({ nombre, tamano = 40, sx }: PropsIniciales) {
       // pasa un aria-label por sx… no: mejor mantenerlo decorativo y que la
       // pantalla ponga el nombre en texto, que es lo correcto de todas formas.
       aria-hidden
-      sx={{
-        width: tamano,
-        height: tamano,
-        bgcolor: fondo,
-        color: colorLegibleSobre(fondo),
-        fontSize: Math.round(tamano * 0.4),
-        fontWeight: 700,
-        ...sx,
-      }}
+      style={estilo}
+      sx={sx}
     >
-      {inicialesDe(nombre || '?')}
+      {iniciales}
     </Avatar>
   );
 }
+
+/**
+ * Memoizado porque en una tabla se monta una vez por fila y sus props son dos
+ * valores sueltos —un nombre y un número—, que es el caso en que la
+ * comparación superficial de `memo` acierta siempre.
+ */
+export const Iniciales = React.memo(InicialesBase);

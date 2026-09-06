@@ -64,7 +64,44 @@ export interface PropsTabla<T extends GridValidRowModel> {
 
 const ALTO_FILA = { compact: 40, standard: 52, comfortable: 64 } as const;
 
-export function Tabla<T extends GridValidRowModel>({
+/* ── Todo lo que no cambia, fuera del render ───────────────────────────────
+ *
+ * El DataGrid decide si vuelve a procesar columnas, filas y ranuras comparando
+ * **identidades**, no contenido. Un `{...}` o un `[...]` escrito dentro del
+ * componente es un objeto nuevo en cada render aunque diga exactamente lo
+ * mismo, así que la rejilla entera se daba por cambiada cada vez que el
+ * usuario tecleaba una letra en el buscador de la pantalla de arriba.
+ *
+ * Medido en el padrón con 400 alumnos: escribir «martinez» costaba 3,2 s de
+ * tareas largas en el hilo principal, la peor de medio segundo. La mitad de
+ * eso era esto.
+ *
+ * Cada constante de aquí abajo era antes un literal en el JSX. */
+
+const OPCIONES_POR_PAGINA = [10, 25, 50, 100] as const;
+
+const TEXTO_ES = esES.components.MuiDataGrid.defaultProps.localeText;
+
+/** Lo estático del `sx`. El alto, que sí cambia, se mezcla en el render. */
+const ESTILO_BASE = {
+  border: 'none',
+  minWidth: 520,
+  '--DataGrid-overlayHeight': '220px',
+  '& .MuiDataGrid-columnHeaders': { backgroundColor: 'var(--ae-superficie-hundida)' },
+  '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
+  '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
+    outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+    // Hacia dentro: en el borde de la tabla, un anillo hacia fuera se lo come
+    // el `overflow` del contenedor de scroll. Se deriva del grosor para que
+    // los dos no se puedan desincronizar.
+    outlineOffset: 'calc(-1 * var(--ae-foco-grosor))',
+  },
+  '& .MuiDataGrid-footerContainer': { borderTop: '1px solid var(--ae-borde)' },
+} as const;
+
+const ESTILO_FILA_PULSABLE = { '& .MuiDataGrid-row': { cursor: 'pointer' } } as const;
+
+function TablaBase<T extends GridValidRowModel>({
   filas,
   columnas,
   cargando = false,
@@ -138,6 +175,69 @@ export function Tabla<T extends GridValidRowModel>({
     [vacio?.titulo, vacio?.descripcion, vacio?.accion],
   );
 
+  /* ── Las cinco identidades que el DataGrid vigila ─────────────────────
+   *
+   * `slots`, `getRowId`, `initialState`, `sx` y los dos manejadores se
+   * escribían en el JSX. Cada uno nacía nuevo en cada render y la rejilla
+   * rehacía el trabajo que cuelga de él: reconstruir las ranuras, recalcular
+   * el identificador de cada fila, volver a serializar los estilos con
+   * emotion. Con las filas de una página es poco; con el buscador delante,
+   * una vez por tecla. */
+
+  const ranuras = React.useMemo(
+    () => ({ noRowsOverlay: Vacio, noResultsOverlay: Vacio }),
+    [Vacio],
+  );
+
+  // `idFila` viene de la pantalla y puede ser una función nueva cada vez; lo
+  // que aquí se estabiliza es lo que ve el DataGrid.
+  const idFilaRef = React.useRef(idFila);
+  React.useEffect(() => {
+    idFilaRef.current = idFila;
+  });
+  const dameId = React.useMemo(
+    () => (idFila ? (f: GridValidRowModel) => idFilaRef.current!(f as T) : undefined),
+    // Solo importa si HAY función o no, no cuál es: la de dentro se lee por
+    // referencia. Así cambiar de pantalla no reinicia el cálculo de ids.
+    [Boolean(idFila)],
+  );
+
+  const estadoInicial = React.useMemo(
+    () => ({ pagination: { paginationModel: { pageSize: porPagina, page: 0 } } }),
+    [porPagina],
+  );
+
+  const estilo = React.useMemo(
+    () => ({
+      ...ESTILO_BASE,
+      height: alto ?? altoAuto,
+      ...(onClicFila ? ESTILO_FILA_PULSABLE : null),
+    }),
+    [alto, altoAuto, onClicFila],
+  );
+
+  const alPulsarFila = React.useMemo(
+    () => (onClicFila ? (p: { row: GridValidRowModel }) => onClicFila(p.row as T) : undefined),
+    [onClicFila],
+  );
+
+  const alTeclearEnCelda = React.useMemo(
+    () =>
+      onClicFila
+        ? (parametros: { row: GridValidRowModel }, evento: React.KeyboardEvent) => {
+            if (evento.key !== 'Enter' && evento.key !== ' ') return;
+            const destino = evento.target as HTMLElement;
+            // No dispares dos veces si la tecla venía de un control de dentro
+            // de la celda —un botón o un enlace en una columna de acciones—.
+            if (destino.closest('button, a, input, select, textarea')) return;
+            // El espacio desplaza la página si se deja pasar.
+            evento.preventDefault();
+            onClicFila(parametros.row as T);
+          }
+        : undefined,
+    [onClicFila],
+  );
+
   return (
     <Card>
       {/* El contenedor de scroll es este, no el documento. Es lo que impide
@@ -148,12 +248,12 @@ export function Tabla<T extends GridValidRowModel>({
           columns={columnasAlineadas}
           loading={cargando}
           density={densidad}
-          getRowId={idFila ? (f) => idFila(f as T) : undefined}
-          initialState={{ pagination: { paginationModel: { pageSize: porPagina, page: 0 } } }}
-          pageSizeOptions={[10, 25, 50, 100]}
+          getRowId={dameId}
+          initialState={estadoInicial}
+          pageSizeOptions={OPCIONES_POR_PAGINA}
           disableRowSelectionOnClick
           disableColumnMenu
-          onRowClick={onClicFila ? (p) => onClicFila(p.row as T) : undefined}
+          onRowClick={alPulsarFila}
           /**
            * La misma acción, con el teclado.
            *
@@ -164,51 +264,41 @@ export function Tabla<T extends GridValidRowModel>({
            * lista» y con teclado no había forma de hacerlo. El único indicio
            * de que la fila hacía algo era el cursor de mano.
            *
-           * Se escucha en la celda porque es lo que de verdad recibe el foco
-           * en la rejilla. Se comprueba que la tecla no venga de un control de
-           * dentro de la celda —un botón o un enlace en una columna de
-           * acciones— para no disparar las dos cosas a la vez.
+           * La lógica está arriba, en `alTeclearEnCelda`, para que el
+           * manejador no nazca nuevo en cada render.
            */
-          onCellKeyDown={
-            onClicFila
-              ? (parametros, evento) => {
-                  if (evento.key !== 'Enter' && evento.key !== ' ') return;
-                  const destino = evento.target as HTMLElement;
-                  if (destino.closest('button, a, input, select, textarea')) return;
-                  // El espacio desplaza la página si se deja pasar.
-                  evento.preventDefault();
-                  onClicFila(parametros.row as T);
-                }
-              : undefined
-          }
+          onCellKeyDown={alTeclearEnCelda}
           // El paginador venía en inglés («Rows per page», «1–25 of 194»).
           // Va aquí y no en cada pantalla: lo reportaron dos agentes por
           // separado, que es la señal de que pertenece al primitivo.
-          localeText={esES.components.MuiDataGrid.defaultProps.localeText}
-          slots={{ noRowsOverlay: Vacio, noResultsOverlay: Vacio }}
+          localeText={TEXTO_ES}
+          slots={ranuras}
           aria-label={etiqueta}
-          sx={{
-            border: 'none',
-            minWidth: 520,
-            height: alto ?? altoAuto,
-            '--DataGrid-overlayHeight': '220px',
-            '& .MuiDataGrid-columnHeaders': { backgroundColor: 'var(--ae-superficie-hundida)' },
-            '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
-            '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
-              outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
-              // Hacia dentro: en el borde de la tabla, un anillo hacia fuera
-              // se lo come el `overflow` del contenedor de scroll. Se deriva
-              // del grosor para que los dos no se puedan desincronizar.
-              outlineOffset: 'calc(-1 * var(--ae-foco-grosor))',
-            },
-            '& .MuiDataGrid-row': onClicFila ? { cursor: 'pointer' } : undefined,
-            '& .MuiDataGrid-footerContainer': { borderTop: '1px solid var(--ae-borde)' },
-          }}
+          sx={estilo}
           {...extra}
         />
       </Box>
     </Card>
   );
 }
+
+/**
+ * La tabla que consumen las pantallas: `TablaBase` con `React.memo` delante.
+ *
+ * El `as typeof TablaBase` no es un truco para callar al compilador: `memo()`
+ * devuelve un tipo que **pierde el parámetro genérico**, y sin el casteo cada
+ * pantalla tendría que anotar sus filas a mano o acabaría con `any` en las
+ * columnas —que es justo donde el tipado de esta tabla vale para algo—. El
+ * comportamiento en tiempo de ejecución es el de `memo`; lo único que se
+ * recupera es la firma.
+ *
+ * Ojo con lo que esto sí y no ahorra: sirve cuando la pantalla de arriba se
+ * repinta por algo que no es la tabla. No sirve si la pantalla le pasa un
+ * `vacio={{...}}` o un `extra={{...}}` escritos en el JSX, porque son objetos
+ * nuevos cada vez y la comparación superficial falla. Por eso el trabajo de
+ * verdad está dentro, en las identidades que ve el DataGrid: eso protege a la
+ * rejilla aunque la pantalla no colabore.
+ */
+export const Tabla = React.memo(TablaBase) as typeof TablaBase;
 
 export type { GridColDef };

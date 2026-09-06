@@ -4,6 +4,7 @@ import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { NIVELES_ESCOLARES, type NivelEscolar } from '@escuela/dominio';
 import type { CriteriosPadron, FiltroPendiente, FiltroSituacion } from './padron';
+import { useBusquedaDiferida } from '../../../lib/busqueda-en-url';
 
 /* ══════════════════════════════════════════════════════════════════════════
    LOS FILTROS VIVEN EN LA DIRECCIÓN
@@ -58,18 +59,36 @@ export function useFiltros() {
   const ruta = usePathname();
 
   const nivelUrl = parametros.get(CLAVES.nivel);
-  const criterios: CriteriosPadron = {
-    busqueda: parametros.get(CLAVES.busqueda) ?? '',
-    grupoId: parametros.get(CLAVES.grupoId) ?? '',
-    nivel:
-      nivelUrl !== null && (NIVELES_ESCOLARES as readonly string[]).includes(nivelUrl)
-        ? (nivelUrl as NivelEscolar)
-        : '',
-    // Por omisión se enseñan solo los activos: el padrón de trabajo del
-    // colegio son los que vienen mañana, no los ocho que se dieron de baja.
-    situacion: unaDe(SITUACIONES, parametros.get(CLAVES.situacion), 'activos'),
-    pendiente: unaDe(PENDIENTES, parametros.get(CLAVES.pendiente), 'todos'),
-  };
+  const busquedaUrl = parametros.get(CLAVES.busqueda) ?? '';
+  const grupoIdUrl = parametros.get(CLAVES.grupoId) ?? '';
+  const situacionUrl = parametros.get(CLAVES.situacion);
+  const pendienteUrl = parametros.get(CLAVES.pendiente);
+
+  /* Memoizado, y no por gusto. `criterios` se escribía como objeto literal, o
+     sea uno nuevo en cada render, y la pantalla lo usa como dependencia del
+     `useMemo` que filtra el padrón entero:
+
+         const filtradas = useMemo(() => filtrar(todas, criterios), [todas, criterios]);
+
+     Con una identidad nueva cada vez, ese memo **no acertaba nunca**: los 400
+     alumnos se volvían a filtrar en cada repintado, viniera de donde viniera.
+     Un objeto memoizado no es una micro-optimización aquí; es lo que hace que
+     el memo de al lado exista para algo. */
+  const criterios: CriteriosPadron = React.useMemo(
+    () => ({
+      busqueda: busquedaUrl,
+      grupoId: grupoIdUrl,
+      nivel:
+        nivelUrl !== null && (NIVELES_ESCOLARES as readonly string[]).includes(nivelUrl)
+          ? (nivelUrl as NivelEscolar)
+          : '',
+      // Por omisión se enseñan solo los activos: el padrón de trabajo del
+      // colegio son los que vienen mañana, no los ocho que se dieron de baja.
+      situacion: unaDe(SITUACIONES, situacionUrl, 'activos'),
+      pendiente: unaDe(PENDIENTES, pendienteUrl, 'todos'),
+    }),
+    [busquedaUrl, grupoIdUrl, nivelUrl, situacionUrl, pendienteUrl],
+  );
 
   const cadena = parametros.toString();
 
@@ -141,8 +160,22 @@ export function useFiltros() {
     [cadena, ruta, router],
   );
 
+  /* El cuadro de texto va por su cuenta: teclear no puede costar una
+     navegación del enrutador por letra. Ver `lib/busqueda-en-url.ts`. */
+  const fijarBusquedaEnUrl = React.useCallback(
+    (valor: string) => fijar({ busqueda: valor }),
+    [fijar],
+  );
+  const [busquedaEnVivo, escribirBusqueda] = useBusquedaDiferida(
+    criterios.busqueda,
+    fijarBusquedaEnUrl,
+  );
+
   return {
     criterios,
+    /** Lo que hay que enseñar en el `<TextField>`: sigue a la tecla, no a la URL. */
+    busquedaEnVivo,
+    escribirBusqueda,
     fijar,
     limpiar,
     hayFiltros,
