@@ -1135,12 +1135,14 @@ type GrupoDelCiclo = import('@escuela/dominio').GrupoConCiclo;
 
 export const asistenciaEscolar = {
   /**
-   * GET /asistencia?fecha=YYYY-MM-DD — marcajes de UN día del calendario del
-   * colegio (la ventana la calcula el servidor en `ZONA_ESCOLAR`). Sin
-   * paginar y sin filtro por grupo: el filtrado es cosa del navegador.
+   * GET /asistencia?fecha=YYYY-MM-DD[&grupoId=] — marcajes de UN día.
+   * Con grupoId el servidor recorta matrícula y pasos a ese grupo.
    */
-  delDia: (tenantId: string, fecha: string) =>
-    pedir<MarcajeDelPase[]>(`/tenants/${tenantId}/asistencia?fecha=${encodeURIComponent(fecha)}`),
+  delDia: (tenantId: string, fecha: string, grupoId?: string) => {
+    const q = new URLSearchParams({ fecha });
+    if (grupoId) q.set('grupoId', grupoId);
+    return pedir<MarcajeDelPase[]>(`/tenants/${tenantId}/asistencia?${q}`);
+  },
 
   /**
    * POST /asistencia/proyectar — convierte eventos de torniquete en marcajes.
@@ -1154,19 +1156,20 @@ export const asistenciaEscolar = {
 
   /**
    * GET /asistencia/roster — id/nombre/activo/nivel/grupo sin familia ni tutores.
-   * Es lo que usa el pase de lista; no se traga el padrón gordo.
    */
-  roster: (tenantId: string) =>
-    pedir<
+  roster: (tenantId: string, grupoId?: string) => {
+    const q = grupoId ? `?grupoId=${encodeURIComponent(grupoId)}` : '';
+    return pedir<
       Array<{
         id: string;
         activo: boolean;
         nivel: AlumnoDelPlantel['nivel'];
         grupoId: string | null;
-        persona: { nombre: string };
+        persona: { id?: string; nombre: string };
         grupo: { id: string; nombre: string } | null;
       }>
-    >(`/tenants/${tenantId}/asistencia/roster`),
+    >(`/tenants/${tenantId}/asistencia/roster${q}`);
+  },
 
   /** GET /familia/hijos — el roster que sí puede pedir un TUTOR. */
   hijosDelTutor: (tenantId: string) =>
@@ -2248,6 +2251,46 @@ export const gobiernoFamilias = {
       hijosSinTutor: number;
     }>(`/tenants/${tenantId}/familias/resumen`),
 
+  /**
+   * GET /tutores — adultos con familia, portal e hijos. Con `pagina`/`porPagina`
+   * responde sobre; sin ellos, el arreglo completo (compat).
+   */
+  tutores: (
+    tenantId: string,
+    f: { pagina?: number; porPagina?: number; q?: string; sinPortal?: boolean } = {},
+  ) =>
+    pedir<{
+      total: number;
+      pagina: number;
+      porPagina: number;
+      lista: Array<{
+        id: string;
+        nombre: string;
+        email: string;
+        telefono: string | null;
+        familia: { id: string; nombre: string };
+        usuario: { id: string; activo: boolean; ultimoAcceso?: string | null } | null;
+        relaciones: Array<{
+          parentesco: string;
+          puedeConsentir: boolean;
+          alumno: {
+            id: string;
+            activo: boolean;
+            nivel: string;
+            persona: { nombre: string };
+            grupo: { id: string; nombre: string } | null;
+          };
+        }>;
+      }>;
+    }>(
+      `/tenants/${tenantId}/tutores${consultaW2([
+        ['pagina', String(Math.max(f.pagina ?? 1, 1))],
+        ['porPagina', String(Math.min(f.porPagina ?? 50, POR_PAGINA_MAXIMO))],
+        ['q', f.q?.trim() || undefined],
+        ['sinPortal', f.sinPortal ? 'true' : undefined],
+      ])}`,
+    ),
+
   /** POST /familias — ADMIN, DIRECTOR, OPERADOR. */
   crear: (tenantId: string, nombre: string) =>
     pedir<FamiliaSimple>(`/tenants/${tenantId}/familias`, {
@@ -2788,18 +2831,25 @@ export const cobranzaPaginada = {
   /**
    * GET /cobranza/cargos con sobre. Mismos roles que `cargos()`.
    *
-   * `estado` viaja al servidor —es el único filtro que acepta— y recorta
-   * `lista` y `total`, pero **no** `totales`. Esa asimetría es deliberada del
-   * lado del servidor y es justo lo que la pantalla necesita.
+   * `estado`, `cicloId` y `q` viajan al servidor. `totales` del sobre NO aplican
+   * esos filtros (son KPIs del plantel).
    */
   cargos: (
     tenantId: string,
-    opciones: { pagina?: number; porPagina?: number; estado?: string } = {},
+    opciones: {
+      pagina?: number;
+      porPagina?: number;
+      estado?: string;
+      cicloId?: string;
+      q?: string;
+    } = {},
   ) => {
     const p = new URLSearchParams();
     p.set('pagina', String(opciones.pagina ?? 1));
-    p.set('porPagina', String(opciones.porPagina ?? CARGOS_POR_PAGINA_MAXIMO));
+    p.set('porPagina', String(opciones.porPagina ?? 25));
     if (opciones.estado) p.set('estado', opciones.estado);
+    if (opciones.cicloId) p.set('cicloId', opciones.cicloId);
+    if (opciones.q?.trim()) p.set('q', opciones.q.trim());
     return pedir<PaginaDeCargos>(`/tenants/${tenantId}/cobranza/cargos?${p}`);
   },
 };

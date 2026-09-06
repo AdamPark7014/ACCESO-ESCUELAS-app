@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { EstadoCargo } from '@prisma/client';
+import type { EstadoCargo, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import type { UsuarioActual } from '../auth/tipos';
@@ -325,12 +325,19 @@ export class PagosService {
   async listarCargos(
     tenantId: string,
     actor: UsuarioActual,
-    opciones: { pagina?: number; porPagina?: number; estado?: string } = {},
+    opciones: {
+      pagina?: number;
+      porPagina?: number;
+      estado?: string;
+      cicloId?: string;
+      q?: string;
+    } = {},
   ) {
     const alcance = await this.alcanceDeCargos(tenantId, actor);
     const pagina = Math.max(Math.trunc(opciones.pagina ?? 1) || 1, 1);
     const porPagina = Math.min(Math.max(Math.trunc(opciones.porPagina ?? 50) || 50, 1), 500);
     const pide = opciones.pagina !== undefined || opciones.porPagina !== undefined;
+    const q = opciones.q?.trim();
 
     if (!alcance) {
       return pide
@@ -354,9 +361,19 @@ export class PagosService {
         : [];
     }
 
-    const where = opciones.estado
-      ? { ...alcance, estado: opciones.estado as EstadoCargo }
-      : alcance;
+    const where: Prisma.CargoPlataformaWhereInput = {
+      ...alcance,
+      ...(opciones.estado ? { estado: opciones.estado as EstadoCargo } : {}),
+      ...(opciones.cicloId ? { cicloId: opciones.cicloId } : {}),
+      ...(q
+        ? {
+            OR: [
+              { alumno: { persona: { nombre: { contains: q, mode: 'insensitive' } } } },
+              { alumno: { familia: { nombre: { contains: q, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
+    };
     const consulta = {
       where,
       include: {
@@ -377,6 +394,7 @@ export class PagosService {
       return cargos.map((c) => ({ ...c, simulado: this.esSimulado(c) }));
     }
 
+    // Totales del alcance (sin q/estado/ciclo de la tabla): KPIs del plantel.
     const [cargos, total, totales] = await Promise.all([
       this.prisma.cargoPlataforma.findMany({
         ...consulta,

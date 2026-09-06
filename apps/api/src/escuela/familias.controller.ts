@@ -12,7 +12,7 @@ import {
   CrearTutorDto,
   VincularAlumnoDto,
 } from './dto/familias.dto';
-import { ListarFamiliasDto } from './dto/padron.dto';
+import { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
 
 /**
  * ABM de familias para staff. El portal del tutor vive en PortalFamiliaController
@@ -48,6 +48,16 @@ export class FamiliasController {
   @ApiOperation({ summary: 'Indicadores del censo sin mandar la colección entera' })
   resumen(@Param('tenantId') tenantId: string) {
     return this.familias.resumen(tenantId);
+  }
+
+  /**
+   * Adultos del plantel (vista Adultos). ANTES de rutas con `:id` ambiguas.
+   * Sin `pagina`/`porPagina` sigue siendo el arreglo completo (compat).
+   */
+  @Get('tutores')
+  @ApiOperation({ summary: 'Lista adultos con familia, portal e hijos vinculados' })
+  listarTutores(@Param('tenantId') tenantId: string, @Query() consulta: ListarTutoresDto) {
+    return this.familias.listarTutores(tenantId, consulta);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')

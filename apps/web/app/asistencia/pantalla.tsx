@@ -186,9 +186,6 @@ export function PantallaAsistencia() {
     setErrorRoster(null);
     try {
       if (permisos.esTutor) {
-        // Al TUTOR la API le niega `/alumnos` (403) y le da sus hijos por el
-        // portal de familia. Sin esto, un papá vería la pantalla sin faltas:
-        // solo los pasos, que es justo lo que había antes.
         const hijos = await asistenciaEscolar.hijosDelTutor(tenantId);
         setRoster(
           hijos.map((h) => ({
@@ -202,7 +199,10 @@ export function PantallaAsistencia() {
         );
         setBajas(hijos.filter((h) => !h.activo).length);
       } else {
-        const alumnos = await asistenciaEscolar.roster(tenantId);
+        const alumnos = await asistenciaEscolar.roster(
+          tenantId,
+          filtros.grupoId || undefined,
+        );
         setRoster(
           alumnos.map((a) => ({
             id: a.id,
@@ -219,12 +219,10 @@ export function PantallaAsistencia() {
       setRoster(null);
       setErrorRoster(e);
     }
-  }, [tenantId, permisos.esTutor]);
+  }, [tenantId, permisos.esTutor, filtros.grupoId]);
 
   const cargarGrupos = React.useCallback(async () => {
     if (!tenantId) return;
-    // `/grupos` cuelga de AulaController (sin OPERADOR). Sin aula, el
-    // desplegable se arma con los grupos que aparecen en la matrícula.
     if (!permisos.puedeVerAula) {
       setGruposApi(null);
       return;
@@ -242,14 +240,20 @@ export function PantallaAsistencia() {
     setCargandoMarcajes(true);
     setErrorMarcajes(null);
     try {
-      setMarcajes(await asistenciaEscolar.delDia(tenantId, filtros.fecha));
+      setMarcajes(
+        await asistenciaEscolar.delDia(
+          tenantId,
+          filtros.fecha,
+          permisos.esTutor ? undefined : filtros.grupoId || undefined,
+        ),
+      );
     } catch (e) {
       setMarcajes(null);
       setErrorMarcajes(e);
     } finally {
       setCargandoMarcajes(false);
     }
-  }, [tenantId, filtros.fecha]);
+  }, [tenantId, filtros.fecha, filtros.grupoId, permisos.esTutor]);
 
   React.useEffect(() => {
     void cargarRoster();

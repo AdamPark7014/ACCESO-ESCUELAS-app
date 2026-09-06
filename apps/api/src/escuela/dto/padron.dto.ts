@@ -81,3 +81,14 @@ export class ListarFamiliasDto extends PaginacionDto {
   @IsEnum(FALTAS_CENSO)
   falta?: FaltaCenso;
 }
+
+/** Filtros de `GET /tenants/:id/tutores` (vista Adultos). */
+export class ListarTutoresDto extends PaginacionDto {
+  @ApiPropertyOptional({
+    description: 'true = solo adultos sin cuenta de portal (o con la cuenta apagada)',
+  })
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  sinPortal?: boolean;
+}

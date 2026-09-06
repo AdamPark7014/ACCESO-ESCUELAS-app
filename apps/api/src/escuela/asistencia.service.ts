@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AsistenciaProyeccionService } from './asistencia-proyeccion.service';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
@@ -39,19 +40,21 @@ export class AsistenciaService {
   async delDia(
     tenantId: string,
     fechaIso: string,
-    opts?: { tutorId?: string; grupoIds?: string[] },
+    opts?: { tutorId?: string; grupoIds?: string[]; grupoId?: string },
   ) {
     const { inicio, fin } = ventanaDelDia(fechaIso, zonaEscolar());
+    const alumnoWhere: Prisma.AlumnoWhereInput | undefined = opts?.tutorId
+      ? { tutores: { some: { tutorId: opts.tutorId } } }
+      : opts?.grupoId
+        ? { grupoId: opts.grupoId }
+        : opts?.grupoIds
+          ? { grupoId: { in: opts.grupoIds } }
+          : undefined;
     return this.prisma.asistenciaMarcaje.findMany({
       where: {
         tenantId,
         ocurrioEn: { gte: inicio, lt: fin },
-        ...(opts?.tutorId
-          ? { alumno: { tutores: { some: { tutorId: opts.tutorId } } } }
-          : {}),
-        ...(opts?.grupoIds
-          ? { alumno: { grupoId: { in: opts.grupoIds } } }
-          : {}),
+        ...(alumnoWhere ? { alumno: alumnoWhere } : {}),
       },
       include: { alumno: { select: {
         id: true,

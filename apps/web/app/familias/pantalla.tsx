@@ -48,9 +48,7 @@ import { esProhibido, gobiernoFamilias, listasPaginadas } from '../../lib/api';
 
 import {
   aFilas,
-  adultosDe,
   elServidorPuedePaginar,
-  filtrar,
   numero,
   type FilaFamilia,
   type HijoDelCenso,
@@ -244,23 +242,74 @@ export function PantallaFamilias() {
     hijosSinTutor: 0,
   };
 
-  /* Vista adultos: `/familias` pagina familias, no personas. Solo cuando la
-     secretaria cambia a esa vista pedimos el censo completo (ya enriquecido,
-     sin el padrón de `/alumnos`). */
-  const [censoAdultos, setCensoAdultos] = React.useState<FilaFamilia[] | null>(null);
+  /* Vista adultos: GET /tutores pagina personas, no familias. */
+  const [adultosLista, setAdultosLista] = React.useState<TutorDelCenso[]>([]);
+  const [adultosTotal, setAdultosTotal] = React.useState(0);
+  const [paginaAdultos, setPaginaAdultos] = React.useState(1);
+  const [tickAdultos, setTickAdultos] = React.useState(0);
   const [cargandoAdultos, setCargandoAdultos] = React.useState(false);
+
+  React.useEffect(() => {
+    setPaginaAdultos(1);
+  }, [criterios.busqueda, criterios.falta]);
 
   React.useEffect(() => {
     if (vista !== 'adultos' || !tenantId) return;
     let cancelado = false;
     setCargandoAdultos(true);
     void gobiernoFamilias
-      .listar(tenantId)
-      .then((lista) => {
-        if (!cancelado) setCensoAdultos(aFilas(lista, [], true));
+      .tutores(tenantId, {
+        pagina: paginaAdultos,
+        porPagina: 50,
+        q: criterios.busqueda.trim() || undefined,
+        sinPortal: criterios.falta === 'sin-portal',
+      })
+      .then((r) => {
+        if (cancelado) return;
+        setAdultosTotal(r.total);
+        setAdultosLista(
+          r.lista.map((t) => {
+            const hijos = t.relaciones.map((rel) => ({
+              id: rel.alumno.id,
+              nombre: rel.alumno.persona.nombre,
+              nivel: rel.alumno.nivel as FilaFamilia['hijos'][number]['nivel'],
+              grupo: rel.alumno.grupo?.nombre ?? '',
+              activo: rel.alumno.activo,
+              tutores: [
+                {
+                  id: t.id,
+                  nombre: t.nombre,
+                  parentesco: rel.parentesco,
+                  puedeConsentir: rel.puedeConsentir,
+                },
+              ],
+              sinTutor: false,
+              sinQuienAutorice: !rel.puedeConsentir,
+            }));
+            return {
+              id: t.id,
+              nombre: t.nombre,
+              email: t.email,
+              telefono: t.telefono,
+              conPortal: t.usuario !== null && t.usuario.activo,
+              portalDesactivado: t.usuario !== null && !t.usuario.activo,
+              hijosVinculados: hijos.length,
+              conFacultad: hijos.filter((h) =>
+                h.tutores.some((x) => x.id === t.id && x.puedeConsentir),
+              ).length,
+              familiaId: t.familia.id,
+              familiaNombre: t.familia.nombre,
+              hijos,
+              ultimoAcceso: t.usuario?.ultimoAcceso ?? null,
+            } satisfies TutorDelCenso;
+          }),
+        );
       })
       .catch(() => {
-        if (!cancelado) setCensoAdultos([]);
+        if (!cancelado) {
+          setAdultosLista([]);
+          setAdultosTotal(0);
+        }
       })
       .finally(() => {
         if (!cancelado) setCargandoAdultos(false);
@@ -268,34 +317,18 @@ export function PantallaFamilias() {
     return () => {
       cancelado = true;
     };
-  }, [vista, tenantId]);
+  }, [vista, tenantId, paginaAdultos, criterios.busqueda, criterios.falta, tickAdultos]);
 
-  const adultos = React.useMemo(() => {
-    const base = censoAdultos ?? [];
-    const filtradas =
-      criterios.falta === 'todas' && !criterios.busqueda.trim()
-        ? base
-        : filtrar(base, criterios);
-    return adultosDe(filtradas, criterios.falta === 'sin-portal');
-  }, [censoAdultos, criterios]);
+  const adultos = adultosLista;
 
   const ficha = React.useMemo(() => {
     if (!fichaId) return null;
-    return (
-      deLaPagina.find((f) => f.id === fichaId) ??
-      censoAdultos?.find((f) => f.id === fichaId) ??
-      null
-    );
-  }, [fichaId, deLaPagina, censoAdultos]);
+    return deLaPagina.find((f) => f.id === fichaId) ?? null;
+  }, [fichaId, deLaPagina]);
 
   const porId = React.useCallback(
-    (id: string | null) =>
-      id
-        ? (deLaPagina.find((f) => f.id === id) ??
-            censoAdultos?.find((f) => f.id === id) ??
-            null)
-        : null,
-    [deLaPagina, censoAdultos],
+    (id: string | null) => (id ? deLaPagina.find((f) => f.id === id) ?? null : null),
+    [deLaPagina],
   );
   const tutorEn = porId(tutorEnId);
   const vincularEn = porId(vincularEnId);
@@ -304,10 +337,8 @@ export function PantallaFamilias() {
   const recargar = React.useCallback(() => {
     void cargarPagina();
     void cargarResumen();
-    if (vista === 'adultos' && tenantId) {
-      void gobiernoFamilias.listar(tenantId).then((lista) => setCensoAdultos(aFilas(lista, [], true)));
-    }
-  }, [cargarPagina, cargarResumen, vista, tenantId]);
+    setTickAdultos((n) => n + 1);
+  }, [cargarPagina, cargarResumen]);
 
   const acciones = useAccionesDeFamilia({ tenantId, onCambio: recargar });
 

@@ -16,7 +16,7 @@ import type {
   CrearTutorDto,
   VincularAlumnoDto,
 } from './dto/familias.dto';
-import type { ListarFamiliasDto } from './dto/padron.dto';
+import type { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
 import { type Pagina, pidioPaginar, tramo } from './dto/paginacion.dto';
 
 const USUARIO_PUBLICO = {
@@ -207,6 +207,64 @@ export class FamiliasService {
       hijos,
       hijosSinTutor,
     };
+  }
+
+  /**
+   * Adultos del plantel, página a página. Sustituye aplanar el censo entero
+   * en la vista «Adultos» de Familias.
+   */
+  async listarTutores(tenantId: string, consulta: ListarTutoresDto = {}) {
+    const q = consulta.q?.trim();
+    const where: Prisma.TutorWhereInput = {
+      tenantId,
+      ...(consulta.sinPortal
+        ? {
+            OR: [{ usuario: { is: null } }, { usuario: { is: { activo: false } } }],
+          }
+        : {}),
+      ...(q
+        ? {
+            OR: [
+              { nombre: { contains: q, mode: 'insensitive' } },
+              { email: { contains: q, mode: 'insensitive' } },
+              { telefono: { contains: q, mode: 'insensitive' } },
+              { familia: { nombre: { contains: q, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+
+    const include = {
+      usuario: { select: USUARIO_PUBLICO },
+      familia: { select: { id: true, nombre: true } },
+      relaciones: {
+        include: {
+          alumno: {
+            include: {
+              persona: { select: { nombre: true } },
+              grupo: { select: { id: true, nombre: true } },
+            },
+          },
+        },
+      },
+    } as const;
+
+    const orden: Prisma.TutorOrderByWithRelationInput[] = [
+      { familia: { nombre: 'asc' } },
+      { nombre: 'asc' },
+      { id: 'asc' },
+    ];
+
+    if (!pidioPaginar(consulta)) {
+      return this.prisma.tutor.findMany({ where, include, orderBy: orden });
+    }
+
+    const { pagina, porPagina, skip, take } = tramo(consulta);
+    const [total, lista] = await Promise.all([
+      this.prisma.tutor.count({ where }),
+      this.prisma.tutor.findMany({ where, include, orderBy: orden, skip, take }),
+    ]);
+    return { total, pagina, porPagina, lista };
   }
 
   crear(tenantId: string, nombre: string) {

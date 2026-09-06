@@ -231,18 +231,27 @@ export class AlumnosService {
    * Matrícula mínima para el pase de lista: sin familia ni tutores.
    * La pantalla de asistencia solo necesita id/nombre/activo/nivel/grupo.
    */
-  async rosterAsistencia(tenantId: string, alcance?: { grupoIds: string[] }) {
+  async rosterAsistencia(
+    tenantId: string,
+    alcance?: { grupoIds?: string[]; grupoId?: string },
+  ) {
+    const grupoFiltro =
+      alcance?.grupoId !== undefined
+        ? alcance.grupoId
+        : alcance?.grupoIds
+          ? { in: alcance.grupoIds }
+          : undefined;
     return this.prisma.alumno.findMany({
       where: {
         tenantId,
-        ...(alcance?.grupoIds ? { grupoId: { in: alcance.grupoIds } } : {}),
+        ...(grupoFiltro !== undefined ? { grupoId: grupoFiltro } : {}),
       },
       select: {
         id: true,
         activo: true,
         nivel: true,
         grupoId: true,
-        persona: { select: { nombre: true } },
+        persona: { select: { id: true, nombre: true } },
         grupo: { select: { id: true, nombre: true } },
       },
       orderBy: ORDEN_ALUMNO,

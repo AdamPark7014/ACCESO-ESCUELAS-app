@@ -46,12 +46,16 @@ export class PagosController {
   @ApiQuery({ name: 'pagina', required: false, type: Number })
   @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })
   @ApiQuery({ name: 'estado', required: false, enum: ESTADOS_CARGO })
+  @ApiQuery({ name: 'cicloId', required: false, type: String })
+  @ApiQuery({ name: 'q', required: false, type: String, description: 'Alumno o familia (sin acento fiable aún)' })
   listar(
     @Param('tenantId') tenantId: string,
     @Usuario() actor: UsuarioActual,
     @Query('pagina') pagina?: string,
     @Query('porPagina') porPagina?: string,
     @Query('estado') estado?: string,
+    @Query('cicloId') cicloId?: string,
+    @Query('q') q?: string,
   ) {
     if (estado !== undefined && !ESTADOS_CARGO.includes(estado)) {
       throw new BadRequestException(`estado debe ser uno de: ${ESTADOS_CARGO.join(', ')}`);
@@ -60,6 +64,8 @@ export class PagosController {
       pagina: numero(pagina, 'pagina'),
       porPagina: numero(porPagina, 'porPagina', 500),
       estado,
+      cicloId: cicloId?.trim() || undefined,
+      q: q?.trim() || undefined,
     });
   }
 

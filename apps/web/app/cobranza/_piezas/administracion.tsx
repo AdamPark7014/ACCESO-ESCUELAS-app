@@ -165,9 +165,10 @@ export function Administracion() {
       setSobre(
         await cobranzaPaginada.cargos(tenantId, {
           pagina: filtros.pagina,
-          // 'todos' es la ausencia de filtro, no un estado del dominio: el
-          // servidor contestaría 400 si se lo mandáramos.
+          porPagina: 25,
           estado: filtros.estado === 'todos' ? undefined : filtros.estado,
+          cicloId: filtros.cicloId || undefined,
+          q: filtros.busqueda.trim() || undefined,
         }),
       );
     } catch (e) {
@@ -176,7 +177,7 @@ export function Administracion() {
     } finally {
       setCargando(false);
     }
-  }, [tenantId, filtros.pagina, filtros.estado]);
+  }, [tenantId, filtros.pagina, filtros.estado, filtros.cicloId, filtros.busqueda]);
 
   const cargarContexto = React.useCallback(async () => {
     if (!tenantId) return;
@@ -216,55 +217,26 @@ export function Administracion() {
     return [...vistos].map(([id, nombre]) => ({ id, nombre }));
   }, [todas]);
 
-  /** El ámbito de los indicadores: el ciclo elegido, o todo. */
-  const delCiclo = React.useMemo(
-    () => (filtros.cicloId ? todas.filter((f) => f.cicloId === filtros.cicloId) : todas),
-    [todas, filtros.cicloId],
+  /** El ciclo y la búsqueda ya van al servidor; aquí solo queda el corte DEMO. */
+  const filtradas = React.useMemo(() => {
+    if (!filtros.soloSimulados) return todas;
+    return todas.filter((f) => f.simulado);
+  }, [todas, filtros.soloSimulados]);
+
+  /**
+   * KPIs del SERVIDOR sobre el alcance del actor (sin filtros de la tabla).
+   * Filtrar por ciclo/q/estado no debe poner «Cobrado: $0» en pantalla.
+   */
+  const totales = React.useMemo(
+    () => (sobre ? desdeSobre(sobre.totales) : totalizar([])),
+    [sobre],
   );
 
-  /**
-   * Y encima de eso, la búsqueda y el corte de simulados: lo que ve la tabla.
-   *
-   * El ESTADO ya no se filtra aquí: viaja al servidor, que es el único de los
-   * tres filtros que sabe hacerlo. Filtrarlo además en el navegador sería
-   * inofensivo hoy y una trampa el día que el plantel no quepa en una página,
-   * porque parecería que funciona sobre el plantel entero.
-   */
-  const filtradas = React.useMemo(() => {
-    const texto = normalizar(filtros.busqueda);
-    return delCiclo.filter(
-      (f) =>
-        (texto === '' || f.buscable.includes(texto)) && (!filtros.soloSimulados || f.simulado),
-    );
-  }, [delCiclo, filtros.busqueda, filtros.soloSimulados]);
-
-  /**
-   * Los indicadores: del SERVIDOR, no de sumar lo que hay a la vista.
-   *
-   * `totales` viene calculado sobre el alcance completo del que pregunta e
-   * ignora a propósito el filtro por estado, que es justo lo que hace falta:
-   * si siguieran al estado, filtrar por «pendientes» dejaría «Cobrado: $0.00»
-   * en pantalla, que es falso y además asusta.
-   *
-   * La única excepción es el ciclo, que el endpoint no sabe filtrar. Ahí se
-   * suma en el navegador —y **solo** si el navegador tiene la colección
-   * entera—: sobre una página, esa suma sería la de la página. Cuando no
-   * cabe, el ámbito vuelve a ser el plantel y el pie de los indicadores lo
-   * dice, en vez de rotularlos con un ciclo que no han mirado.
-   */
-  const acotadoPorCiclo = Boolean(filtros.cicloId) && tenemosTodo;
-  const totales = React.useMemo(() => {
-    if (acotadoPorCiclo) {
-      return totalizar((cargos ?? []).filter((c) => c.cicloId === filtros.cicloId));
-    }
-    return sobre ? desdeSobre(sobre.totales) : totalizar([]);
-  }, [acotadoPorCiclo, cargos, filtros.cicloId, sobre]);
-
   const familiasResumen = React.useMemo(() => porFamilia(filtradas), [filtradas]);
-  const variosCiclos = ciclosConCargos.length > 1 || ciclos.length > 1;
-  const ambito = acotadoPorCiclo
-    ? (ciclosConCargos.find((c) => c.id === filtros.cicloId)?.nombre ??
-      ciclos.find((c) => c.id === filtros.cicloId)?.nombre ??
+  const variosCiclos = ciclos.length > 1 || ciclosConCargos.length > 1;
+  const ambito = filtros.cicloId
+    ? (ciclos.find((c) => c.id === filtros.cicloId)?.nombre ??
+      ciclosConCargos.find((c) => c.id === filtros.cicloId)?.nombre ??
       'el ciclo elegido')
     : 'todos los ciclos';
 
@@ -318,7 +290,10 @@ export function Administracion() {
       const res = await cobranzaEscolar.emitir(tenantId, cicloParaEmitir.id);
       const nueva = await cobranzaPaginada.cargos(tenantId, {
         pagina: filtros.pagina,
+        porPagina: 25,
         estado: filtros.estado === 'todos' ? undefined : filtros.estado,
+        cicloId: filtros.cicloId || undefined,
+        q: filtros.busqueda.trim() || undefined,
       });
       setSobre(nueva);
       // `res.emitidos` cuenta alumnos revisados, no cargos nuevos (ver el
@@ -774,12 +749,16 @@ export function Administracion() {
                 SelectProps={{ displayEmpty: true }}
                 InputLabelProps={{ shrink: true }}
                 value={
-                  ciclosConCargos.some((c) => c.id === filtros.cicloId) ? filtros.cicloId : ''
+                  ciclos.some((c) => c.id === filtros.cicloId) ||
+                  ciclosConCargos.some((c) => c.id === filtros.cicloId)
+                    ? filtros.cicloId
+                    : ''
                 }
                 onChange={(e) => fijar({ cicloId: e.target.value })}
               >
                 <MenuItem value="">Todos los ciclos</MenuItem>
-                {ciclosConCargos.map((c) => (
+                {((ciclos.length > 0 ? ciclos : ciclosConCargos) as Array<{ id: string; nombre: string }>).map(
+                  (c) => (
                   <MenuItem key={c.id} value={c.id}>
                     {c.nombre}
                   </MenuItem>
@@ -794,7 +773,7 @@ export function Administracion() {
               value={busquedaEnVivo}
               onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-              helperText="Sin acentos también encuentra: «gomez» da con Gómez."
+              helperText="La búsqueda va al servidor (alumno o familia)."
             />
           </Box>
 

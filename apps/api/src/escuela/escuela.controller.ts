@@ -201,13 +201,21 @@ export class EscuelaController {
   async rosterAsistencia(
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
+    @Query('grupoId') grupoId?: string,
   ) {
     if (quien.rol === 'DOCENTE') {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) return [];
-      return this.alumnos.rosterAsistencia(tenantId, { grupoIds });
+      if (grupoId && !grupoIds.includes(grupoId)) return [];
+      return this.alumnos.rosterAsistencia(
+        tenantId,
+        grupoId ? { grupoId } : { grupoIds },
+      );
     }
-    return this.alumnos.rosterAsistencia(tenantId);
+    return this.alumnos.rosterAsistencia(
+      tenantId,
+      grupoId ? { grupoId } : undefined,
+    );
   }
 
   /** TUTOR solo ve marcajes de sus hijos; DOCENTE, de sus grupos; staff, plantel. */
@@ -216,6 +224,7 @@ export class EscuelaController {
   async asistenciaDelDia(
     @Param('tenantId') tenantId: string,
     @Query('fecha') fecha: string,
+    @Query('grupoId') grupoId: string | undefined,
     @Usuario() quien: UsuarioActual,
   ) {
     // Sin ?fecha, «hoy» es el del colegio. `toISOString()` daba el de UTC y
@@ -230,9 +239,18 @@ export class EscuelaController {
     if (quien.rol === 'DOCENTE') {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) return [];
-      return this.asistencia.delDia(tenantId, dia, { grupoIds });
+      if (grupoId && !grupoIds.includes(grupoId)) return [];
+      return this.asistencia.delDia(
+        tenantId,
+        dia,
+        grupoId ? { grupoId } : { grupoIds },
+      );
     }
-    return this.asistencia.delDia(tenantId, dia);
+    return this.asistencia.delDia(
+      tenantId,
+      dia,
+      grupoId ? { grupoId } : undefined,
+    );
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
