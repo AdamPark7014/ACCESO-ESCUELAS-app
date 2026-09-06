@@ -4,9 +4,9 @@
 #   bash scripts/backup-postgres.sh
 #   bash scripts/backup-postgres.sh /ruta/a/backups
 #
-# Restore (ensayar al menos una vez):
+# Restore (ensayo documentado): scripts/RESTORE-POSTGRES.md
 #   gunzip -c backups/acceso-escuelas-YYYYMMDD-HHMM.sql.gz \
-#     | docker exec -i acceso-escuelas-db psql -U hik -d acceso-escuelas
+#     | docker exec -i acceso-escuelas-db psql -U hik -d acceso-escuelas-restore-test
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

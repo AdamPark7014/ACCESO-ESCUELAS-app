@@ -302,4 +302,52 @@ describe('AulaController: quién recibe el recorte', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.grupoEscolar.findMany).not.toHaveBeenCalled();
   });
+
+  it('un DOCENTE no puede comentar en tarea ajena', async () => {
+    const prisma = {
+      ...prismaMock(),
+      tarea: {
+        findFirst: jest.fn().mockResolvedValue({
+          cursoId: 'c-ajeno',
+          curso: { grupoId: 'g-otro' },
+        }),
+      },
+    };
+    prisma.docenteCurso.findFirst.mockResolvedValue(null);
+    const lms = new LmsService(prisma as never);
+    const ctrl = new AulaController(
+      lms,
+      prisma as never,
+      familiaReal(),
+      new DocentesService(prisma as never),
+    );
+
+    await expect(
+      ctrl.comentar('t1', 't-1', actor({ id: 'u-doc', rol: 'DOCENTE' }), { cuerpo: 'Hola' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('un DOCENTE no puede leer comentarios de tarea ajena', async () => {
+    const prisma = {
+      ...prismaMock(),
+      tarea: {
+        findFirst: jest.fn().mockResolvedValue({
+          cursoId: 'c-ajeno',
+          curso: { grupoId: 'g-otro' },
+        }),
+      },
+    };
+    prisma.docenteCurso.findFirst.mockResolvedValue(null);
+    const lms = new LmsService(prisma as never);
+    const ctrl = new AulaController(
+      lms,
+      prisma as never,
+      familiaReal(),
+      new DocentesService(prisma as never),
+    );
+
+    await expect(
+      ctrl.comentarios('t1', 't-1', actor({ id: 'u-doc', rol: 'DOCENTE' })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

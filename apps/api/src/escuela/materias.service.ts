@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import type { Nivel } from './dto/padron.dto';
+import { DocentesService } from './docentes.service';
 import { claveDeMateria, derivarCatalogoDeMaterias } from './dominio/lms';
 
 // S3-ACADEMICO
@@ -28,14 +29,29 @@ const ROLES_GESTION = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
  */
 @Injectable()
 export class MateriasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly docentes: DocentesService,
+  ) {}
 
-  async listar(tenantId: string, opciones: { soloActivas?: boolean } = {}) {
+  async listar(
+    tenantId: string,
+    opciones: { soloActivas?: boolean; quien?: UsuarioActual } = {},
+  ) {
+    let cursoIdsDocente: string[] | undefined;
+    if (opciones.quien?.rol === 'DOCENTE') {
+      cursoIdsDocente = await this.docentes.cursoIdsVigentes(tenantId, opciones.quien.id);
+      if (cursoIdsDocente.length === 0) {
+        return { materias: [], cursosSinMateria: 0 };
+      }
+    }
+
     const materias = await this.prisma.materia.findMany({
       where: { tenantId, ...(opciones.soloActivas ? { activa: true } : {}) },
       include: {
         _count: { select: { cursos: true } },
         cursos: {
+          where: cursoIdsDocente ? { id: { in: cursoIdsDocente } } : undefined,
           select: { id: true, nombre: true, grupo: { select: { id: true, nombre: true, nivel: true } } },
           orderBy: { nombre: 'asc' },
         },
@@ -43,8 +59,16 @@ export class MateriasService {
       orderBy: { nombre: 'asc' },
     });
 
-    const sinMateria = await this.prisma.curso.count({ where: { tenantId, materiaId: null } });
-    return { materias, cursosSinMateria: sinMateria };
+    const filtradas = cursoIdsDocente
+      ? materias.filter((m) => m.cursos.length > 0)
+      : materias;
+
+    const sinMateria = cursoIdsDocente
+      ? await this.prisma.curso.count({
+          where: { tenantId, materiaId: null, id: { in: cursoIdsDocente } },
+        })
+      : await this.prisma.curso.count({ where: { tenantId, materiaId: null } });
+    return { materias: filtradas, cursosSinMateria: sinMateria };
   }
 
   async crear(

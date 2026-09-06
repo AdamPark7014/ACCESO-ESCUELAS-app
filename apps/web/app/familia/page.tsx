@@ -17,6 +17,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import type {
   CargoConAlumno,
   ConsentimientoDelPortal,
@@ -234,6 +235,35 @@ export default function PortalFamiliaPage() {
           </Stack>
         )}
       </Seccion>
+
+      {/* ══ 1b. AVISAR AUSENCIA ═══════════════════════════════════════════ */}
+      {hijos !== null && hijos.length > 0 ? (
+        <Seccion
+          titulo="Ausencia"
+          acciones={
+            <Button
+              component={Link}
+              href="/familia/justificantes"
+              size="small"
+              endIcon={<ChevronRightIcon />}
+            >
+              Avisar que no vendrá
+            </Button>
+          }
+        >
+          <Card>
+            <CardContent>
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <EventBusyOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  Si hoy no va tu hijo, avísalo aquí para que no recibas avisos de inasistencia
+                  esos días.
+                </Typography>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Seccion>
+      ) : null}
 
       {/* ══ 2. AVISOS ════════════════════════════════════════════════════ */}
       <Seccion

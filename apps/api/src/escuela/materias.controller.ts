@@ -23,9 +23,13 @@ export class MateriasController {
   @ApiOperation({ summary: 'Catálogo de materias del plantel con sus cursos.' })
   listar(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Query('soloActivas') soloActivas?: string,
   ) {
-    return this.materias.listar(tenantId, { soloActivas: soloActivas === 'true' });
+    return this.materias.listar(tenantId, {
+      soloActivas: soloActivas === 'true',
+      quien,
+    });
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

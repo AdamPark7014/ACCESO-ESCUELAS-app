@@ -25,7 +25,11 @@ const ZONA_JORNADA = [
 
 function prismaMock(over: Record<string, any> = {}) {
   return {
-    tenant: { findUnique: jest.fn().mockResolvedValue({ id: TENANT }), findMany: jest.fn() },
+    tenant: {
+      findUnique: jest.fn().mockResolvedValue({ id: TENANT, configInasistencia: {} }),
+      findMany: jest.fn(),
+      update: jest.fn().mockResolvedValue({ id: TENANT }),
+    },
     alumno: { findMany: jest.fn().mockResolvedValue([]) },
     asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]) },
     justificante: { findMany: jest.fn().mockResolvedValue([]) },
@@ -195,6 +199,42 @@ describe('InasistenciaService.detectar', () => {
     const orden = prisma.alumno.findMany.mock.calls[0][0].select.tutores.orderBy;
     expect(orden).toEqual([{ puedeConsentir: 'desc' }, { tutorId: 'asc' }]);
   });
+
+  it('fusiona puertas ignoradas persistidas con las del DTO', async () => {
+    const prisma = prismaMock({
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: TENANT,
+          configInasistencia: { puertasIgnoradas: ['p2'] },
+        }),
+        findMany: jest.fn(),
+        update: jest.fn(),
+      },
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([
+          puertaFila(),
+          puertaFila({
+            id: 'p2',
+            nombre: 'Primaria muda',
+            sentido: 'ENTRADA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T12:00:00.000Z') }],
+          }),
+          puertaFila({
+            id: 'p3',
+            nombre: 'Secundaria muda',
+            sentido: 'ENTRADA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T12:00:00.000Z') }],
+          }),
+        ]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02', puertasIgnoradas: ['p3'] });
+
+    expect(r.candados.puertas.verde).toBe(true);
+    expect(r.avisables).toHaveLength(1);
+  });
 });
 
 describe('InasistenciaService.ejecutar', () => {
@@ -304,6 +344,54 @@ describe('el trabajo programado', () => {
     const { svc } = armar(prisma, { config: configMock({ INASISTENCIA_AUTOMATICA: 'true' }) });
     await expect(svc.trabajoProgramado()).resolves.toBeUndefined();
     expect(prisma.alumno.findMany).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('candados persistidos', () => {
+  it('lee la lista del JSON del tenant', async () => {
+    const prisma = prismaMock({
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: TENANT,
+          configInasistencia: { puertasIgnoradas: ['p1', 'p2'] },
+        }),
+        findMany: jest.fn(),
+        update: jest.fn(),
+      },
+    });
+    const { svc } = armar(prisma);
+    await expect(svc.leerCandados(TENANT)).resolves.toEqual({
+      puertasIgnoradas: ['p1', 'p2'],
+    });
+  });
+
+  it('rechaza ids que no son puertas del plantel', async () => {
+    const prisma = prismaMock({
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'p1' }]),
+      },
+    });
+    const { svc } = armar(prisma);
+    await expect(svc.guardarCandados(TENANT, ['p1', 'fantasma'])).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.tenant.update).not.toHaveBeenCalled();
+  });
+
+  it('persiste la lista deduplicada', async () => {
+    const prisma = prismaMock({
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.guardarCandados(TENANT, ['p1', 'p1', ' p2 ']);
+
+    expect(r).toEqual({ puertasIgnoradas: ['p1', 'p2'] });
+    expect(prisma.tenant.update).toHaveBeenCalledWith({
+      where: { id: TENANT },
+      data: { configInasistencia: { puertasIgnoradas: ['p1', 'p2'] } },
+    });
   });
 });
 

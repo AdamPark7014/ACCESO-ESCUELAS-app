@@ -56,7 +56,8 @@ export class JornadaController {
     return this.jornada.leer(tenantId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  // Resumen del plantel entero: caseta y dirección, no aula.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('resumen')
   @ApiOperation({
     summary: 'Entradas puntuales, retardos y salidas de un día, ya clasificados',

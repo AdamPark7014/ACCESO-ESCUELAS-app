@@ -30,5 +30,5 @@ Get-ChildItem $Destino -Filter "acceso-escuelas-*" |
   Where-Object { $_.LastWriteTimeUtc -lt (Get-Date).ToUniversalTime().AddDays(-$RetenerDias) } |
   Remove-Item -Force -ErrorAction SilentlyContinue
 
-Write-Host "Restore (ensayar):"
+Write-Host "Restore (ensayo): ver scripts/RESTORE-POSTGRES.md"
 Write-Host "  Get-Content $sql -Raw | docker exec -i $Contenedor psql -U $Usuario -d $Base"

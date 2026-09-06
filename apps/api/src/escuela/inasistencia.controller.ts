@@ -26,8 +26,8 @@ import { InasistenciaService } from './inasistencia.service';
  *    resto**. Sin ese «por qué», un candado que salta y un sistema caído se
  *    ven exactamente igual.
  *
- * Nada de esto lo ve un TUTOR: la lista de quién faltó hoy en el plantel es
- * información de otras familias.
+ * Un TUTOR no ve resumen ni previsualización (PII de otras familias); sí el
+ * calendario de días no laborables, que no lleva nombres de alumnos.
  */
 @ApiTags('escuela')
 @ApiBearerAuth('jwt')

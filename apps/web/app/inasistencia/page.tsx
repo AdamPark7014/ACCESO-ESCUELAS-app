@@ -3,9 +3,11 @@
 import * as React from 'react';
 import {
   Alert,
+  Autocomplete,
   Button,
   Card,
   CardContent,
+  Chip,
   Stack,
   TextField,
   Typography,
@@ -13,8 +15,12 @@ import {
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import SendIcon from '@mui/icons-material/Send';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
+import SaveIcon from '@mui/icons-material/Save';
 import {
+  caseta,
   inasistenciaEscolar,
+  type Puerta,
   type ResumenInasistencia,
 } from '../../lib/api';
 import {
@@ -43,6 +49,25 @@ export default function InasistenciaPage() {
   const [resumen, setResumen] = React.useState<ResumenInasistencia | null>(null);
   const [error, setError] = React.useState<unknown>(null);
   const [ocupado, setOcupado] = React.useState(false);
+  const [puertasIgnoradas, setPuertasIgnoradas] = React.useState<string[]>([]);
+  const [inventario, setInventario] = React.useState<Puerta[]>([]);
+  const [puertaNueva, setPuertaNueva] = React.useState<Puerta | null>(null);
+  const [candadosSucios, setCandadosSucios] = React.useState(false);
+
+  const cargarCandados = React.useCallback(async () => {
+    if (!tenantId || !puedeEncolar) return;
+    try {
+      const [candados, sitios] = await Promise.all([
+        inasistenciaEscolar.candados(tenantId),
+        caseta.sitios(),
+      ]);
+      setPuertasIgnoradas(candados.puertasIgnoradas);
+      setInventario(sitios.flatMap((s) => s.puertas));
+      setCandadosSucios(false);
+    } catch (e) {
+      aviso.desdeError(e);
+    }
+  }, [tenantId, puedeEncolar, aviso]);
 
   const cargar = React.useCallback(async () => {
     if (!tenantId || !permisos.puedeVerAsistencia) return;
@@ -57,6 +82,45 @@ export default function InasistenciaPage() {
   React.useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  React.useEffect(() => {
+    void cargarCandados();
+  }, [cargarCandados]);
+
+  const nombrePuerta = React.useCallback(
+    (id: string) => inventario.find((p) => p.id === id)?.nombre ?? id,
+    [inventario],
+  );
+
+  const puertasDisponibles = inventario.filter((p) => !puertasIgnoradas.includes(p.id));
+
+  function agregarPuertaIgnorada() {
+    if (!puertaNueva) return;
+    setPuertasIgnoradas((prev) => [...prev, puertaNueva.id]);
+    setPuertaNueva(null);
+    setCandadosSucios(true);
+  }
+
+  function quitarPuertaIgnorada(id: string) {
+    setPuertasIgnoradas((prev) => prev.filter((x) => x !== id));
+    setCandadosSucios(true);
+  }
+
+  async function guardarCandados() {
+    if (!tenantId || !puedeEncolar) return;
+    setOcupado(true);
+    try {
+      const out = await inasistenciaEscolar.guardarCandados(tenantId, puertasIgnoradas);
+      setPuertasIgnoradas(out.puertasIgnoradas);
+      setCandadosSucios(false);
+      aviso.exito('Candados guardados. El cron y las detecciones las leen solas.');
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   async function encolar() {
     if (!tenantId || !puedeEncolar) return;
@@ -141,6 +205,60 @@ export default function InasistenciaPage() {
               entregadas. El cron automático sigue apagado salvo
               INASISTENCIA_AUTOMATICA + allowlist de tenant.
             </Alert>
+          ) : null}
+
+          {puedeEncolar ? (
+            <Card component="section">
+              <CardContent>
+                <Stack spacing={2}>
+                  <Typography variant="h6" component="h2">
+                    <LockOpenOutlinedIcon sx={{ mr: 1, verticalAlign: 'text-bottom' }} />
+                    Candados de puertas
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                    Lectores fuera de servicio a sabiendas. Se persisten por plantel: el cron y
+                    las detecciones las fusionan con cualquier lista extra de una corrida puntual.
+                  </Typography>
+                  {puertasIgnoradas.length === 0 ? (
+                    <Typography variant="body2">Ninguna puerta ignorada.</Typography>
+                  ) : (
+                    <Stack direction="row" flexWrap="wrap" gap={1}>
+                      {puertasIgnoradas.map((id) => (
+                        <Chip
+                          key={id}
+                          label={nombrePuerta(id)}
+                          onDelete={() => quitarPuertaIgnorada(id)}
+                          size="small"
+                        />
+                      ))}
+                    </Stack>
+                  )}
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                    <Autocomplete
+                      sx={{ flex: 1, minWidth: 240 }}
+                      options={puertasDisponibles}
+                      getOptionLabel={(p) => `${p.nombre} (${p.id.slice(0, 8)}…)`}
+                      value={puertaNueva}
+                      onChange={(_, v) => setPuertaNueva(v)}
+                      renderInput={(params) => (
+                        <TextField {...params} label="Agregar puerta" size="small" />
+                      )}
+                    />
+                    <Button onClick={agregarPuertaIgnorada} disabled={!puertaNueva || ocupado}>
+                      Agregar
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={<SaveIcon />}
+                      onClick={() => void guardarCandados()}
+                      disabled={ocupado || !candadosSucios}
+                    >
+                      Guardar candados
+                    </Button>
+                  </Stack>
+                </Stack>
+              </CardContent>
+            </Card>
           ) : null}
 
           <Typography variant="h6" component="h2">

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { NivelEscolar, TipoDiaNoLaborable } from '@prisma/client';
+import type { NivelEscolar, Prisma, TipoDiaNoLaborable } from '@prisma/client';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
@@ -94,6 +94,7 @@ export class InasistenciaService {
 
     const jornadaPorNivel = await this.jornadaPorNivel(tenantId);
     const ahora = this.momentoDeCorte({ fecha, zona, jornadaPorNivel, toleranciaMin, opciones });
+    const puertasIgnoradas = await this.puertasIgnoradasEfectivas(tenantId, opciones.puertasIgnoradas);
 
     const [alumnos, presentes, justificantes, feriados, puertas] = await Promise.all([
       this.alumnosDelPlantel(tenantId),
@@ -137,8 +138,55 @@ export class InasistenciaService {
       toleranciaMin,
       umbralGrupoPct: opciones.umbralGrupoPct,
       umbralPlantelPct: opciones.umbralPlantelPct,
-      puertasIgnoradas: opciones.puertasIgnoradas,
+      puertasIgnoradas,
     });
+  }
+
+  // ── Candados persistidos ──────────────────────────────────────────────────
+
+  /** Puertas que ops declaró fuera de servicio. El cron las lee sin DTO. */
+  async leerCandados(tenantId: string): Promise<{ puertasIgnoradas: string[] }> {
+    const t = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { configInasistencia: true },
+    });
+    if (!t) throw new NotFoundException('Plantel no encontrado');
+    return { puertasIgnoradas: this.parseConfigInasistencia(t.configInasistencia).puertasIgnoradas ?? [] };
+  }
+
+  /**
+   * Fija la lista persistida. Valida que cada id sea una puerta del plantel.
+   * Una puerta rota que nadie repara silencia el aviso para siempre; esta lista
+   * es la salida de escape que ops no tiene que reescribir en cada corrida.
+   */
+  async guardarCandados(
+    tenantId: string,
+    puertasIgnoradas: string[],
+  ): Promise<{ puertasIgnoradas: string[] }> {
+    await this.exigirPlantel(tenantId);
+    const unicas = [...new Set(puertasIgnoradas.map((id) => id.trim()).filter(Boolean))];
+    if (unicas.length > 0) {
+      const validas = await this.prisma.puerta.findMany({
+        where: { sitio: { tenantId }, id: { in: unicas } },
+        select: { id: true },
+      });
+      const ok = new Set(validas.map((p) => p.id));
+      const invalidas = unicas.filter((id) => !ok.has(id));
+      if (invalidas.length > 0) {
+        throw new BadRequestException({
+          error: 'PUERTAS_INVALIDAS',
+          message: 'Algunos ids no son puertas de este plantel.',
+          puertas: invalidas,
+        });
+      }
+    }
+
+    const config = { puertasIgnoradas: unicas } satisfies ConfigInasistenciaTenant;
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { configInasistencia: config as Prisma.InputJsonValue },
+    });
+    return { puertasIgnoradas: unicas };
   }
 
   // ── Ejecución (encola) ────────────────────────────────────────────────────
@@ -420,6 +468,26 @@ export class InasistenciaService {
       select: { id: true },
     });
     if (!existe) throw new NotFoundException('Plantel no encontrado');
+  }
+
+  private parseConfigInasistencia(raw: unknown): ConfigInasistenciaTenant {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const o = raw as Record<string, unknown>;
+    const ids = o.puertasIgnoradas;
+    if (!Array.isArray(ids)) return {};
+    return {
+      puertasIgnoradas: [...new Set(ids.filter((x): x is string => typeof x === 'string' && x.length > 0))],
+    };
+  }
+
+  /** Persistidas ∪ las del DTO de esta corrida (sin duplicados). */
+  private async puertasIgnoradasEfectivas(
+    tenantId: string,
+    delDto?: string[],
+  ): Promise<string[]> {
+    const { puertasIgnoradas } = await this.leerCandados(tenantId);
+    const extra = delDto ?? [];
+    return [...new Set([...puertasIgnoradas, ...extra])];
   }
 
   private exigirFecha(fecha: string, campo: string): string {

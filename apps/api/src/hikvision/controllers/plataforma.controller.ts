@@ -43,7 +43,8 @@ export class PlataformaController {
     return this.hct.api.paqueteDeServicio();
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE', 'SUPER_ADMIN')
+  // DOCENTE fuera: inventario de puertas es la misma fuga que accesos/eventos.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('sitios')
   @ApiOperation({ summary: 'Inventario local de sitios y puertas (no pega a Hikvision)' })
   sitios(@Usuario() quien: UsuarioActual) {

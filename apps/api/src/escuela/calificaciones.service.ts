@@ -373,6 +373,7 @@ export class CalificacionesService {
   ) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId },
+      select: { id: true, grupoId: true },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
@@ -380,6 +381,14 @@ export class CalificacionesService {
       const ids = await this.idsAlumnosDelTutor(quien.id);
       if (!ids.includes(alumnoId)) {
         throw new ForbiddenException('Solo puedes ver calificaciones de tus hijos');
+      }
+      return;
+    }
+
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (!alumno.grupoId || !grupoIds.includes(alumno.grupoId)) {
+        throw new ForbiddenException('No puedes ver calificaciones de ese alumno');
       }
       return;
     }

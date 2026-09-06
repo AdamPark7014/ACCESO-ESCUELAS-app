@@ -49,15 +49,21 @@ describe('RolesGuard', () => {
     expect(superCtx.guard.canActivate(superCtx.ctx)).toBe(true);
   });
 
-  it('GET accesos/eventos y plataforma/sitios exigen roles staff (no quedan abiertos)', () => {
+  it('GET accesos/eventos y plataforma/sitios exigen roles staff (DOCENTE fuera)', () => {
     expect(Reflect.getMetadata(CLAVE_ROLES, AccesosController.prototype.eventos)).toEqual(
-      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE']),
+      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION']),
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, AccesosController.prototype.eventos)).not.toContain(
+      'DOCENTE',
     );
     expect(Reflect.getMetadata(CLAVE_ROLES, AccesosController.prototype.eventos)).not.toContain(
       'TUTOR',
     );
     expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.sitios)).toEqual(
-      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR']),
+      expect.arrayContaining(['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION']),
+    );
+    expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.sitios)).not.toContain(
+      'DOCENTE',
     );
     expect(Reflect.getMetadata(CLAVE_ROLES, PlataformaController.prototype.sitios)).not.toContain(
       'TUTOR',

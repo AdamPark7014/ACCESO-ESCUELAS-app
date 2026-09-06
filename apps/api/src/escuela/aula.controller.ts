@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -79,6 +80,65 @@ export class AulaController {
     });
   }
 
+  /** Lectura/escritura sobre una tarea: el curso tiene que estar en el alcance del actor. */
+  private async exigirTarea(
+    tenantId: string,
+    tareaId: string,
+    quien: UsuarioActual,
+  ): Promise<string> {
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId, curso: { tenantId } },
+      select: { cursoId: true, curso: { select: { grupoId: true } } },
+    });
+    if (!tarea) throw new NotFoundException('Tarea no encontrada');
+
+    if (quien.rol === 'TUTOR') {
+      const alcance = await this.alcanceDe(tenantId, quien);
+      if (!alcance?.grupoIds.includes(tarea.curso.grupoId)) {
+        throw new ForbiddenException('No puedes ver tareas de ese curso');
+      }
+      return tarea.cursoId;
+    }
+
+    if (quien.rol === 'DOCENTE') {
+      await this.exigirCurso(tenantId, tarea.cursoId, quien);
+      return tarea.cursoId;
+    }
+
+    return tarea.cursoId;
+  }
+
+  /** Rúbricas de curso exigen alcance; las sueltas (plantel) solo dirección escribe. */
+  private async exigirRubrica(
+    tenantId: string,
+    rubricaId: string,
+    quien: UsuarioActual,
+    escribir = false,
+  ) {
+    const rubrica = await this.prisma.rubrica.findFirst({
+      where: { id: rubricaId, tenantId },
+      select: { cursoId: true, curso: { select: { grupoId: true } } },
+    });
+    if (!rubrica) throw new NotFoundException('Rúbrica no encontrada');
+    if (!rubrica.cursoId) {
+      if (escribir && !['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol)) {
+        throw new ForbiddenException('Solo dirección puede modificar rúbricas del plantel');
+      }
+      return;
+    }
+    if (quien.rol === 'TUTOR') {
+      const alcance = await this.alcanceDe(tenantId, quien);
+      if (!alcance?.grupoIds.includes(rubrica.curso!.grupoId)) {
+        throw new ForbiddenException('No puedes ver rúbricas de ese curso');
+      }
+      return;
+    }
+    if (quien.rol === 'DOCENTE') {
+      await this.exigirCurso(tenantId, rubrica.cursoId, quien);
+      return;
+    }
+  }
+
   @Get('grupos')
   async grupos(
     @Param('tenantId') tenantId: string,
@@ -104,7 +164,7 @@ export class AulaController {
     return this.lms.curso(tenantId, cursoId, await this.alcanceDe(tenantId, quien));
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('cursos')
   crearCurso(
     @Param('tenantId') tenantId: string,
@@ -152,17 +212,24 @@ export class AulaController {
   }
 
   @Get('tareas/:tareaId/comentarios')
-  comentarios(@Param('tareaId') tareaId: string) {
+  async comentarios(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirTarea(tenantId, tareaId, quien);
     return this.lms.comentarios(tareaId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/comentarios')
   async comentar(
+    @Param('tenantId') tenantId: string,
     @Param('tareaId') tareaId: string,
     @Usuario() quien: UsuarioActual,
     @Body() body: { cuerpo: string; autorUsuarioId?: string },
   ) {
+    await this.exigirTarea(tenantId, tareaId, quien);
     if (quien.rol === 'TUTOR') {
       const usuario = await this.prisma.usuario.findUnique({
         where: { id: quien.id },
@@ -207,15 +274,23 @@ export class AulaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('rubricas/:rubricaId/criterios')
-  agregarCriterio(
+  async agregarCriterio(
+    @Param('tenantId') tenantId: string,
     @Param('rubricaId') rubricaId: string,
+    @Usuario() quien: UsuarioActual,
     @Body() body: { nombre: string; maxPuntos: number },
   ) {
+    await this.exigirRubrica(tenantId, rubricaId, quien, true);
     return this.lms.agregarCriterio(rubricaId, body.nombre, body.maxPuntos);
   }
 
   @Get('rubricas/:rubricaId/puntos-maximos')
-  puntosMaximos(@Param('rubricaId') rubricaId: string) {
+  async puntosMaximos(
+    @Param('tenantId') tenantId: string,
+    @Param('rubricaId') rubricaId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirRubrica(tenantId, rubricaId, quien);
     return this.lms.puntosMaximos(rubricaId);
   }
 
@@ -236,11 +311,21 @@ export class AulaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('calendario')
-  crearEvento(
+  async crearEvento(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Body()
     body: { titulo: string; inicia: string; termina: string; cursoId?: string },
   ) {
+    if (!body.cursoId) {
+      if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol)) {
+        throw new ForbiddenException(
+          'Solo dirección puede crear eventos del plantel (sin curso)',
+        );
+      }
+    } else {
+      await this.exigirCurso(tenantId, body.cursoId, quien);
+    }
     return this.lms.crearEvento(
       tenantId,
       body.titulo,
@@ -252,11 +337,26 @@ export class AulaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/entregas')
-  entregar(
+  async entregar(
+    @Param('tenantId') tenantId: string,
     @Param('tareaId') tareaId: string,
     @Usuario() quien: UsuarioActual,
     @Body() body: { alumnoId: string },
   ) {
+    const cursoId = await this.exigirTarea(tenantId, tareaId, quien);
+    if (quien.rol === 'DOCENTE') {
+      const alumno = await this.prisma.alumno.findFirst({
+        where: {
+          id: body.alumnoId,
+          tenantId,
+          grupo: { cursos: { some: { id: cursoId } } },
+        },
+        select: { id: true },
+      });
+      if (!alumno) {
+        throw new ForbiddenException('Ese alumno no pertenece al curso de la tarea');
+      }
+    }
     return this.lms.entregar(tareaId, body.alumnoId, {
       usuarioId: quien.id,
       rol: quien.rol,

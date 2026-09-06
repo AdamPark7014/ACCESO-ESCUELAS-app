@@ -3363,6 +3363,10 @@ export type ResultadoEjecucionInasistencia = ResumenInasistencia & {
   duplicadosEvitados: number;
 };
 
+export type CandadosInasistencia = {
+  puertasIgnoradas: string[];
+};
+
 export const inasistenciaEscolar = {
   resumen: (tenantId: string, fecha?: string) => {
     const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
@@ -3378,6 +3382,15 @@ export const inasistenciaEscolar = {
     pedir<ResultadoEjecucionInasistencia>(`/tenants/${tenantId}/inasistencia/ejecutar`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+
+  candados: (tenantId: string) =>
+    pedir<CandadosInasistencia>(`/tenants/${tenantId}/inasistencia/candados`),
+
+  guardarCandados: (tenantId: string, puertasIgnoradas: string[]) =>
+    pedir<CandadosInasistencia>(`/tenants/${tenantId}/inasistencia/candados`, {
+      method: 'PUT',
+      body: JSON.stringify({ puertasIgnoradas }),
     }),
 };
 

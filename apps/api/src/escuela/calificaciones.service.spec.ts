@@ -234,3 +234,44 @@ describe('CalificacionesService: vigencia del docente al capturar', () => {
     expect(prisma.calificacion.upsert).not.toHaveBeenCalled();
   });
 });
+
+describe('CalificacionesService: lectura acotada al docente', () => {
+  const docente: any = { id: 'u-doc', email: 'd@x.com', rol: 'DOCENTE', tenantId: 't1' };
+
+  function armar(grupoIds: string[]) {
+    const prisma: Record<string, any> = {
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'a1', grupoId: 'g1' }),
+      },
+      docenteCurso: {
+        findMany: jest.fn().mockResolvedValue([{ cursoId: 'c1' }]),
+      },
+      curso: {
+        findMany: jest.fn().mockResolvedValue(grupoIds.map((g) => ({ grupoId: g }))),
+      },
+      calificacion: { findMany: jest.fn().mockResolvedValue([]) },
+      periodoEvaluacion: { count: jest.fn(), findFirst: jest.fn() },
+    };
+    return {
+      prisma,
+      svc: new CalificacionesService(
+        prisma as any,
+        new DocentesService(prisma as any),
+        new PeriodosService(prisma as any),
+      ),
+    };
+  }
+
+  it('listarPorAlumno niega alumno fuera de los grupos del docente', async () => {
+    const { svc } = armar(['g-otro']);
+    await expect(svc.listarPorAlumno('t1', 'a1', docente)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('listarPorAlumno permite alumno en grupo vigente', async () => {
+    const { svc, prisma } = armar(['g1']);
+    await svc.listarPorAlumno('t1', 'a1', docente);
+    expect(prisma.calificacion.findMany).toHaveBeenCalled();
+  });
+});
