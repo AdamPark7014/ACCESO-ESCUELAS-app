@@ -1,16 +1,13 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (RECEPCION inasistencia + jornada resumen / cursor)
+> Última actualización: 2026-09-06 (fix jornada resumen completo / cursor)
 
 ## Hecho en este turno
 
-Tras `0a245b5` (ops mensajería + AuthZ + UI avisos), follow-up de agentes:
-
-- `/inasistencia` guarda con `puedeVerInasistencia` (RECEPCION ya no ve
-  «Sin acceso» con el menú visible).
-- Resumen de jornada: espejo sin DOCENTE; con RECEPCION; usa
-  `permisos.puedeVerResumenJornada`.
+- RECEPCION en `/inasistencia` (`puedeVerInasistencia`).
+- Resumen de jornada: helper sin DOCENTE + con RECEPCION; pantalla usa
+  `permisos.puedeVerResumenJornada` (completa el fix a medias de `4c344cd`).
 
 ## Siguiente paso
 

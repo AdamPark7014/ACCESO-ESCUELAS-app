@@ -107,10 +107,8 @@ export function PantallaJornada() {
   const [resumen, setResumen] = React.useState<ResumenDeJornada | null>(null);
 
   const cargarResumen = React.useCallback(async () => {
-    // `/jornada/resumen` no admite RECEPCION ni TUTOR: para ellos ni se pide.
-    // El `catch` de abajo sigue existiendo porque la autoridad es el servidor
-    // y este espejo puede quedarse viejo; lo que se evita es el 403 seguro.
-    if (!tenantId || !puedeVerResumenDeJornada(permisos.rol)) {
+    // `/jornada/resumen`: DOCENTE y TUTOR fuera; RECEPCION sí (caseta).
+    if (!tenantId || !permisos.puedeVerResumenJornada) {
       setResumen(null);
       return;
     }
@@ -122,7 +120,7 @@ export function PantallaJornada() {
       if (!esProhibido(e)) console.warn('No se pudo leer el resumen del día:', e);
       setResumen(null);
     }
-  }, [tenantId, hoy, permisos.rol]);
+  }, [tenantId, hoy, permisos.puedeVerResumenJornada]);
 
   React.useEffect(() => {
     void cargarResumen();
