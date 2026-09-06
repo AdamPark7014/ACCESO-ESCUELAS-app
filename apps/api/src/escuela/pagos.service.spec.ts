@@ -10,6 +10,9 @@ function prismaMock() {
   const prisma: any = {
     usuario: { findUnique: jest.fn() },
     relacionTutorAlumno: { findUnique: jest.fn(), findMany: jest.fn() },
+    // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo y
+    // «martinez» no encontraba a veinte Martínez. Ver `dominio/busqueda.ts`.
+    $queryRaw: jest.fn().mockResolvedValue([]),
     cargoPlataforma: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
@@ -562,5 +565,50 @@ describe('PagosService', () => {
     expect(out.totales.porCobrarCentavos).toBe(3_030_000);
     expect(out.totales.condonadoCentavos).toBe(720_000);
     expect(out.totales.simuladoCentavos).toBe(30_000);
+  });
+});
+
+/**
+ * El buscador de cobranza y el alcance del tutor tienen que SUMARSE.
+ *
+ * `alcanceDeCargos` limita a un TUTOR a `alumnoId: { in: sus hijos }`. Cuando
+ * la búsqueda por texto pasó a resolverse con identificadores —para poder
+ * plegar acentos— quedó a un paso de esparcirse al mismo nivel y **sustituir**
+ * ese límite: un papá tecleando un apellido habría visto los cargos de todo el
+ * colegio. El typecheck no ve esa diferencia; esta prueba sí.
+ */
+describe('buscar en cobranza no rompe el alcance del tutor', () => {
+  function conBusqueda(ids: string[]) {
+    const prisma = prismaMock();
+    prisma.$queryRaw = jest.fn().mockResolvedValue(ids.map((id) => ({ id })));
+    prisma.relacionTutorAlumno.findMany = jest
+      .fn()
+      .mockResolvedValue([{ alumnoId: 'hijo-1' }, { alumnoId: 'hijo-2' }]);
+    prisma.usuario.findUnique.mockResolvedValue({ tutorId: 'tut-1' });
+    prisma.cargoPlataforma.findMany.mockResolvedValue([]);
+    return { prisma, svc: new PagosService(prisma as never, configMock() as never, bitacoraMock() as never) };
+  }
+
+  it('el tutor conserva su límite: los dos filtros conviven', async () => {
+    const { prisma, svc } = conBusqueda(['hijo-1', 'ajeno-9']);
+
+    await svc.listarCargos('t1', actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }), {
+      q: 'martinez',
+    });
+
+    const where = prisma.cargoPlataforma.findMany.mock.calls[0][0].where;
+    // Su límite sigue en pie...
+    expect(where.alumnoId).toEqual({ in: ['hijo-1', 'hijo-2'] });
+    // ...y la búsqueda va aparte, sumándose. Nunca sustituyéndolo.
+    expect(where.AND).toEqual([{ alumnoId: { in: ['hijo-1', 'ajeno-9'] } }]);
+  });
+
+  it('sin texto no se consulta el plegado ni se añade AND', async () => {
+    const { prisma, svc } = conBusqueda([]);
+
+    await svc.listarCargos('t1', actor({ id: 'u-t', rol: 'TUTOR', tutorId: 'tut-1' }));
+
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where.AND).toBeUndefined();
   });
 });

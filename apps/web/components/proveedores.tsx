@@ -69,7 +69,7 @@ function ConTema({ children, marca }: { children: React.ReactNode; marca?: Marca
     <ThemeProvider theme={tema}>
       <CssBaseline />
       <MarcaEnLasVariables color={marca?.color} />
-      <ColorDeLaBarraDelNavegador />
+      <ColorDeLaBarraDelNavegador color={marca?.color} />
       {children}
     </ThemeProvider>
   );
@@ -167,24 +167,52 @@ function MarcaEnLasVariables({ color }: { color?: string }) {
  * la superficie. Pintarlo del color de marca dejaba una costura visible entre
  * la barra del navegador y la barra de la aplicación.
  */
-function ColorDeLaBarraDelNavegador() {
-  React.useEffect(() => {
-    const pintado = getComputedStyle(document.documentElement)
-      .getPropertyValue('--ae-superficie')
-      .trim();
-    // Si el token no resuelve (CSS aún sin cargar), se deja el del layout: un
-    // `theme-color` vacío hace que el navegador vuelva a su gris por omisión,
-    // que es peor que un valor de arranque correcto.
-    if (!pintado) return;
+function ColorDeLaBarraDelNavegador({ color }: { color?: string }) {
+  /* Este efecto no llevaba lista de dependencias, o sea que corría **en cada
+     render** del árbol de proveedores, y lo primero que hace es
+     `getComputedStyle()`, que obliga al navegador a recalcular estilos en ese
+     mismo instante. Un trabajo síncrono de layout colgado de cada repintado.
 
-    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'theme-color';
-      document.head.appendChild(meta);
-    }
-    if (meta.content !== pintado) meta.content = pintado;
-  });
+     Solo hace falta cuando cambia el color de marca del colegio, que es lo
+     único que puede mover `--ae-superficie`. De ahí la dependencia: la misma
+     que usa `MarcaEnLasVariables` justo arriba, y por el mismo motivo. */
+  React.useEffect(() => {
+    let cuadro = 0;
+
+    /**
+     * Escribe el `theme-color` con el token ya resuelto.
+     *
+     * Devuelve `false` si el token todavía no resuelve —el CSS aún no ha
+     * entrado—, y entonces se reintenta UNA vez en el cuadro siguiente. Si
+     * tampoco, se deja el valor estático del layout: un `theme-color` vacío
+     * hace que el navegador vuelva a su gris por omisión, que es peor que un
+     * valor de arranque correcto.
+     *
+     * El reintento repone a mano la red de seguridad que antes daba la falta de
+     * dependencias, sin su precio: aquella corría en cada render del árbol
+     * entero para cubrir un caso que solo puede darse al montar.
+     */
+    const aplicar = (): boolean => {
+      const pintado = getComputedStyle(document.documentElement)
+        .getPropertyValue('--ae-superficie')
+        .trim();
+      if (!pintado) return false;
+
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'theme-color';
+        document.head.appendChild(meta);
+      }
+      if (meta.content !== pintado) meta.content = pintado;
+      return true;
+    };
+
+    if (!aplicar()) cuadro = requestAnimationFrame(() => void aplicar());
+    return () => cancelAnimationFrame(cuadro);
+    // `color` está en las dependencias, no dentro: lo que se lee es el token ya
+    // resuelto en el documento, y ese token cambia justo cuando cambia `color`.
+  }, [color]);
 
   return null;
 }

@@ -8,6 +8,7 @@ import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
+import { patronDeBusqueda } from './dominio/busqueda';
 import type {
   AbrirAccesoPortalDto,
   ActualizarFamiliaDto,
@@ -86,7 +87,7 @@ export class FamiliasService {
     tenantId: string,
     consulta: ListarFamiliasDto = {},
   ): Promise<FamiliaConGente[] | Pagina<FamiliaConGente>> {
-    const where = this.filtroFamilias(tenantId, consulta);
+    const where = await this.filtroFamilias(tenantId, consulta);
 
     if (!pidioPaginar(consulta)) {
       return this.prisma.familia.findMany({
@@ -110,10 +111,59 @@ export class FamiliasService {
     return { total, pagina, porPagina, lista };
   }
 
-  private filtroFamilias(
+  /**
+   * Las familias que casan con lo tecleado, **sin que los acentos estorben**.
+   *
+   * `contains` + `mode: 'insensitive'` ignora mayúsculas y NO acentos. Medido
+   * en el sembrado: `?q=martinez` devolvía 0 y `?q=Martínez` devolvía 20, con
+   * 165 de 202 alumnos llevando acento o eñe. En un padrón mexicano eso es un
+   * buscador roto para la mayoría, y nadie teclea tildes al buscar.
+   *
+   * Busca por nombre de la familia, por el de cualquiera de sus adultos, por
+   * su correo y por el de cualquiera de sus hijos — que es como se busca de
+   * verdad en una ventanilla: «los Gómez», «la mamá de Sofía».
+   */
+  private async familiasQueCasan(tenantId: string, q: string): Promise<string[]> {
+    const patron = patronDeBusqueda(q);
+    const filas = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      select distinct f."id"
+        from "Familia" f
+        left join "Tutor" t on t."familiaId" = f."id"
+        left join "Alumno" a on a."familiaId" = f."id"
+        left join "Persona" p on p."id" = a."personaId"
+       where f."tenantId" = ${tenantId}
+         and (
+              translate(lower(f."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(t."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(t."email"),  'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+         )
+    `;
+    return filas.map((f) => f.id);
+  }
+
+  /** Los adultos que casan, con el mismo plegado. Ver `familiasQueCasan`. */
+  private async tutoresQueCasan(tenantId: string, q: string): Promise<string[]> {
+    const patron = patronDeBusqueda(q);
+    const filas = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      select distinct t."id"
+        from "Tutor" t
+        left join "Familia" f on f."id" = t."familiaId"
+       where t."tenantId" = ${tenantId}
+         and (
+              translate(lower(t."nombre"),   'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(t."email"),    'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(t."telefono"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(f."nombre"),   'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+         )
+    `;
+    return filas.map((r) => r.id);
+  }
+
+  private async filtroFamilias(
     tenantId: string,
     consulta: ListarFamiliasDto,
-  ): Prisma.FamiliaWhereInput {
+  ): Promise<Prisma.FamiliaWhereInput> {
     const q = consulta.q?.trim();
     const falta = consulta.falta;
     const sinPortal = consulta.sinPortal || falta === 'sin-portal';
@@ -141,28 +191,7 @@ export class FamiliasService {
           }
         : {}),
       ...faltaWhere,
-      ...(q
-        ? {
-            OR: [
-              { nombre: { contains: q, mode: 'insensitive' } },
-              {
-                tutores: {
-                  some: {
-                    OR: [
-                      { nombre: { contains: q, mode: 'insensitive' } },
-                      { email: { contains: q, mode: 'insensitive' } },
-                    ],
-                  },
-                },
-              },
-              {
-                alumnos: {
-                  some: { persona: { nombre: { contains: q, mode: 'insensitive' } } },
-                },
-              },
-            ],
-          }
-        : {}),
+      ...(q ? { id: { in: await this.familiasQueCasan(tenantId, q) } } : {}),
     };
   }
 
@@ -224,14 +253,9 @@ export class FamiliasService {
       });
     }
     if (q) {
-      and.push({
-        OR: [
-          { nombre: { contains: q, mode: 'insensitive' } },
-          { email: { contains: q, mode: 'insensitive' } },
-          { telefono: { contains: q, mode: 'insensitive' } },
-          { familia: { nombre: { contains: q, mode: 'insensitive' } } },
-        ],
-      });
+      // Dentro del mismo `AND` que `sinPortal`, no aparte: los dos filtros se
+      // suman. Ver el comentario de arriba, que Cursor dejó bien puesto.
+      and.push({ id: { in: await this.tutoresQueCasan(tenantId, q) } });
     }
     const where: Prisma.TutorWhereInput = {
       tenantId,

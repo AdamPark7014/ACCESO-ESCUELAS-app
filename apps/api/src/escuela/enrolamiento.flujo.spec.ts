@@ -12,6 +12,9 @@ const ALUMNO = 'alumno-1';
 const TUTOR = 'tutor-1';
 const PERSONA = 'persona-1';
 const CICLO = 'ciclo-2026';
+
+/** Persona sin rostro tomado todavía: es el estado del que se va a enrolar. */
+const SIN_ROSTRO = { hctPersonId: null as string | null, rostroCicloId: null as string | null };
 const AVISO = {
   id: 'aviso-1',
   tenantId: TENANT,
@@ -74,8 +77,17 @@ function armarPrisma(store: { consentimientos: ConsentRow[] }) {
       ),
     },
     alumno: {
-      findUnique: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
-      findFirst: jest.fn().mockResolvedValue({ id: ALUMNO, personaId: PERSONA }),
+      // `persona` va incluida porque el servicio la selecciona para decidir la
+      // idempotencia por ciclo (ADR-0006). Sin ella el simulacro miente: en la
+      // base la relación es obligatoria y nunca falta, así que un mock sin
+      // `persona` prueba un caso que no existe — y de hecho reventaba.
+      // Alumno virgen: nunca se le tomó el rostro.
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: ALUMNO, personaId: PERSONA, persona: SIN_ROSTRO }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ id: ALUMNO, personaId: PERSONA, persona: SIN_ROSTRO }),
       findMany: jest.fn().mockResolvedValue([]),
     },
     persona: {
@@ -305,5 +317,85 @@ describe('re-enrolamiento por ciclo', () => {
     const r = await servicio.pendientesDeReenrolamiento(TENANT);
     expect(r).toEqual({ ciclo: null, total: 0, alumnos: [] });
     expect(prisma.alumno.findMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * El candado que impide duplicar a un menor en la nube de Hikvision.
+ *
+ * `person/v1/persons/quick/add` no es idempotente: dos POST son dos personas
+ * distintas en HCT, con dos plantillas del mismo niño y sin forma de saber
+ * cuál usa el torniquete. El servicio lo evita comparando el ciclo sellado
+ * contra el vigente — un chequeo que existía sin una sola prueba, porque el
+ * simulacro del alumno venía sin `persona` y nunca llegaba hasta aquí.
+ */
+describe('no se enrola dos veces en el mismo ciclo', () => {
+  const store = { consentimientos: [] as never[] };
+
+  function conRostro(persona: { hctPersonId: string | null; rostroCicloId: string | null }) {
+    const prisma = armarPrisma(store as never);
+    prisma.cicloEscolar.findFirst = jest.fn().mockResolvedValue({ id: CICLO, nombre: '2026-2027' });
+    prisma.alumno.findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: ALUMNO, personaId: PERSONA, persona });
+    prisma.consentimiento.findMany = jest.fn().mockResolvedValue([
+      {
+        proposito: 'FACIAL_BIOMETRICO',
+        estado: 'OTORGADO',
+        medio: 'FIRMA_ELECTRONICA',
+        avisoHash: AVISO.hash,
+        revocadoEn: null,
+        tutor: { relaciones: [{ alumnoId: ALUMNO, puedeConsentir: true }] },
+      },
+    ]);
+    const hct = { api: { altaRapidaPersona: jest.fn().mockResolvedValue({ personId: 'hct-otro' }) } };
+    return {
+      prisma,
+      hct,
+      servicio: new EnrolamientoService(
+        new ConsentimientoService(prisma as never),
+        hct as never,
+        prisma as never,
+      ),
+    };
+  }
+
+  const peticion = {
+    tenantId: TENANT,
+    alumnoId: ALUMNO,
+    personInfo: personInfoAna(),
+    photoUrl: 'https://ejemplo/foto.jpg',
+  };
+
+  it('ya enrolado en el ciclo vigente: devuelve el id que hay y NO llama a Hikvision', async () => {
+    const { servicio, hct, prisma } = conRostro({ hctPersonId: 'hct-1', rostroCicloId: CICLO });
+
+    const out = await servicio.enrolarRostro(peticion);
+
+    expect(out).toEqual({ personId: 'hct-1', yaEnrolado: true });
+    expect(hct.api.altaRapidaPersona).not.toHaveBeenCalled();
+    // Y no vuelve a sellar la persona: no hay nada que cambiar.
+    expect(prisma.persona.update).not.toHaveBeenCalled();
+  });
+
+  it('enrolado en un ciclo ANTERIOR: se vuelve a tomar el rostro (ADR-0006)', async () => {
+    // La cara de un niño cambia y el lector deja de reconocerla a media
+    // marcha del ciclo. El rostro caduca a propósito.
+    const { servicio, hct } = conRostro({ hctPersonId: 'hct-1', rostroCicloId: 'ciclo-viejo' });
+
+    const out = await servicio.enrolarRostro(peticion);
+
+    expect(hct.api.altaRapidaPersona).toHaveBeenCalledTimes(1);
+    expect(out).toEqual({ personId: 'hct-otro' });
+  });
+
+  it('con id pero sin ciclo sellado, se re-enrola: no se supone lo que no consta', async () => {
+    // Son las personas anteriores a que existiera `rostroCicloId`. Darlas por
+    // buenas sería afirmar un ciclo que nadie escribió.
+    const { servicio, hct } = conRostro({ hctPersonId: 'hct-1', rostroCicloId: null });
+
+    await servicio.enrolarRostro(peticion);
+
+    expect(hct.api.altaRapidaPersona).toHaveBeenCalledTimes(1);
   });
 });

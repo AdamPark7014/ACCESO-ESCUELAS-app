@@ -24,6 +24,9 @@ describe('FamiliasService — alta de tutores', () => {
       tutor: { findUnique: jest.fn(), create: jest.fn(), findFirst: jest.fn() },
       alumno: { findFirst: jest.fn() },
       relacionTutorAlumno: { create: jest.fn() },
+    // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo.
+    // Ver `dominio/busqueda.ts`.
+    $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
@@ -113,6 +116,8 @@ describe('FamiliasService — alta de tutores', () => {
 
 function armarPadron() {
   const prisma = {
+    // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo.
+    $queryRaw: jest.fn().mockResolvedValue([]),
     familia: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), update: jest.fn() },
     usuario: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     tutor: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), delete: jest.fn() },

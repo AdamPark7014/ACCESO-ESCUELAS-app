@@ -29,8 +29,25 @@ import * as React from 'react';
  *
  * Los resultados tardan `esperaMs` en actualizarse desde la última tecla. Es
  * deliberado: el filtrado cuelga de la URL, así que retrasar la URL retrasa el
- * filtrado, y eso es justamente lo que ahorra el trabajo. 250 ms es el umbral
- * habitual —por debajo se nota poco el ahorro, por encima se nota la espera—.
+ * filtrado, y eso es justamente lo que ahorra el trabajo.
+ *
+ * ── Por qué 500 ms y no 250 ──
+ *
+ * Empezó en 250 y **no bastaba**, medido: escribiendo «martinez» a ritmo normal
+ * en `/familias`, la URL seguía cambiando cuatro veces. El motivo es que el
+ * hueco real entre teclas no es el que teclea la persona, sino ese más lo que
+ * tarda la pantalla en repintarse; con la pantalla cargada, el hueco se pasaba
+ * de 250 ms y el reloj llegaba a saltar. La espera corta se muerde la cola:
+ * cuanto más lenta va la pantalla, más veces dispara.
+ *
+ * Y cada disparo no es barato. Desde que `q` viaja al servidor, escribir en la
+ * URL cuesta **dos** viajes: `router.replace` hace que Next pida su carga RSC
+ * (`/familias?q=…&_rsc=…`) y la pantalla pide además `/api/…/familias?q=…`.
+ * Ocho letras salían con ocho peticiones.
+ *
+ * 500 ms es lo normal para una búsqueda que consulta a un servidor, y deja el
+ * caso medido en una sola escritura. Quien tenga una lista puramente local y
+ * quiera más viveza, que pase un valor menor a propósito.
  *
  * ── Por qué la URL sigue mandando ──
  *
@@ -44,7 +61,7 @@ export function useBusquedaDiferida(
   valorEnUrl: string,
   /** Cómo se escribe en la URL. Normalmente el `fijar` del gancho de filtros. */
   escribir: (valor: string) => void,
-  esperaMs = 250,
+  esperaMs = 500,
 ): readonly [string, (valor: string) => void] {
   const [texto, setTexto] = React.useState(valorEnUrl);
 

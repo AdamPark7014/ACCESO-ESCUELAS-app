@@ -5,19 +5,35 @@
 
 ## Hecho en este turno
 
-Tercera pasada de eficiencia (hotpaths que seguían bajando el plantel entero):
+Recogido lo que dejó Cursor y cerrados tres huecos suyos.
 
-- **Familias → Adultos:** `GET /tutores` paginado (`q` + `sinPortal` con AND); UI
-  con server pagination; ficha desde adulto sin depender de la página de censo.
-- **Cobranza:** `cicloId` + `q` ya van al servidor (25/página); aviso DEMO solo
-  cuando el chip local miente; textos alineados.
-- **Asistencia:** `grupoId` en roster/`delDia` (ya en WIP salvado `d3e15b5`).
-- **Caseta:** enriquece pases con `asistencia/roster`, no `GET /alumnos` gordo.
-- **Privacidad ARCO:** elegibles staff vía `listasPaginadas.alumnos` (páginas de
-  500 activos), no el padrón completo de un golpe.
-- Spec roster: `persona.id` en el select.
+**La suite estaba en rojo y el relevo decía verde.** Cursor comprobó
+`alumnos.service.spec` —un archivo— y commiteó con dos pruebas caídas en
+`enrolamiento.flujo.spec`. La causa: `d7605fb` añadió a `enrolamiento.service`
+el chequeo de idempotencia por ciclo, que lee `alumno.persona`, y no actualizó
+el simulacro. `Alumno.persona` es obligatoria en el esquema, así que en
+producción nunca falta: el simulacro mentía.
 
-Comprobado: tsc API/web; jest `alumnos.service.spec`.
+**Ese chequeo no tenía prueba, y es el que impide duplicar a un menor en la
+nube de Hikvision.** `persons/quick/add` no es idempotente: dos POST son dos
+personas con dos plantillas del mismo niño. Añadidas tres pruebas — ya enrolado
+en el ciclo vigente no llama a HCT, enrolado en un ciclo anterior sí (ADR-0006),
+y con id pero sin ciclo sellado también, porque no se supone lo que no consta.
+
+**El buscador ciego a los acentos, que Cursor dejó anotado, cerrado en los tres
+sitios que faltaban**: cobranza, familias y tutores. Ya existía la herramienta
+(`dominio/busqueda.ts`, hecha para alumnos). Verificado contra datos reales:
+antes `gomez` daba 0 y `Gómez` daba 10; ahora los cuatro buscadores devuelven
+lo mismo con y sin tilde.
+
+**Y una fuga que estuve a un paso de introducir.** En cobranza, el alcance del
+tutor ya usa `alumnoId`, así que esparcir el filtro de búsqueda al mismo nivel
+lo habría **sustituido**: un papá tecleando un apellido vería los cargos de
+todo el colegio. Va dentro de `AND` para que los dos se sumen, con dos pruebas
+que lo fijan — el typecheck no ve esa diferencia.
+
+Pruebas: **636** (línea base de Cursor: 631, con 2 en rojo). Typecheck limpio
+en los siete espacios.
 
 ## Siguiente paso
 

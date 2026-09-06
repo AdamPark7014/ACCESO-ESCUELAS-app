@@ -12,6 +12,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { EstadoCargo, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
+import { patronDeBusqueda } from './dominio/busqueda';
 import type { UsuarioActual } from '../auth/tipos';
 
 export type ProveedorCheckout = 'STRIPE' | 'MERCADOPAGO' | 'DEMO';
@@ -322,6 +323,36 @@ export class PagosService {
    *
    * `estado` filtra en las dos formas; los totales no lo aplican (ver arriba).
    */
+  /**
+   * Los alumnos cuyo nombre o familia casan con lo tecleado, **sin que los
+   * acentos estorben**.
+   *
+   * Esto era `contains` + `mode: 'insensitive'`, que en Postgres ignora
+   * mayúsculas y **no** acentos. Medido en el padrón sembrado: `?q=martinez`
+   * devolvía 0 y `?q=Martínez` devolvía 20, con 165 de 202 alumnos llevando
+   * acento o eñe. Es decir, el buscador de cobranza fallaba para el 82 % de
+   * las familias — y nadie teclea tildes en un cuadro de búsqueda.
+   *
+   * Va en consulta cruda porque Prisma no sabe plegar acentos. El resto del
+   * filtro —estado, ciclo, alcance del tutor— lo sigue armando Prisma con los
+   * identificadores que salen de aquí. Ver `dominio/busqueda.ts`.
+   */
+  private async alumnosQueCasan(tenantId: string, q: string): Promise<string[]> {
+    const patron = patronDeBusqueda(q);
+    const filas = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      select a."id"
+        from "Alumno" a
+        join "Persona" p on p."id" = a."personaId"
+        left join "Familia" f on f."id" = a."familiaId"
+       where a."tenantId" = ${tenantId}
+         and (
+              translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+           or translate(lower(f."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '\'
+         )
+    `;
+    return filas.map((f) => f.id);
+  }
+
   async listarCargos(
     tenantId: string,
     actor: UsuarioActual,
@@ -365,14 +396,11 @@ export class PagosService {
       ...alcance,
       ...(opciones.estado ? { estado: opciones.estado as EstadoCargo } : {}),
       ...(opciones.cicloId ? { cicloId: opciones.cicloId } : {}),
-      ...(q
-        ? {
-            OR: [
-              { alumno: { persona: { nombre: { contains: q, mode: 'insensitive' } } } },
-              { alumno: { familia: { nombre: { contains: q, mode: 'insensitive' } } } },
-            ],
-          }
-        : {}),
+      // Dentro de `AND`, no al mismo nivel: `alcance` ya trae `alumnoId` para
+      // un TUTOR —sus hijos y nadie más— y esparcirlo aquí lo SUSTITUIRÍA. Un
+      // papá buscando un apellido vería los cargos de todo el colegio. Los dos
+      // filtros tienen que sumarse, no reemplazarse.
+      ...(q ? { AND: [{ alumnoId: { in: await this.alumnosQueCasan(tenantId, q) } }] } : {}),
     };
     const consulta = {
       where,
