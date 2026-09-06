@@ -70,14 +70,14 @@ export default function InasistenciaPage() {
   }, [tenantId, puedeEncolar, aviso]);
 
   const cargar = React.useCallback(async () => {
-    if (!tenantId || !permisos.puedeVerAsistencia) return;
+    if (!tenantId || !permisos.puedeVerInasistencia) return;
     setError(null);
     try {
       setResumen(await inasistenciaEscolar.resumen(tenantId, fecha));
     } catch (e) {
       setError(e);
     }
-  }, [tenantId, fecha, permisos.puedeVerAsistencia]);
+  }, [tenantId, fecha, permisos.puedeVerInasistencia]);
 
   React.useEffect(() => {
     void cargar();
@@ -139,7 +139,7 @@ export default function InasistenciaPage() {
     }
   }
 
-  if (!permisos.puedeVerAsistencia || permisos.esTutor) {
+  if (!permisos.puedeVerInasistencia || permisos.esTutor) {
     return (
       <Pagina titulo="Inasistencia">
         <EstadoVacio

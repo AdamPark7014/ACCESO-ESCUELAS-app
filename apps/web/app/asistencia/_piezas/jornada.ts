@@ -57,18 +57,15 @@ export function puedeConfigurarJornada(rol: Rol | undefined): boolean {
 /**
  * Quién puede pedir las cuentas del día: los mismos menos TUTOR y RECEPCION.
  *
- * Espejo de `@Roles(...)` en `GET jornada/resumen`. Se comprueba antes de
- * llamar y no solo se atrapa el 403 después, porque un papá que abre esta
- * pantalla dejaba un «403 Forbidden» rojo en la consola del navegador cada
- * vez. La petición no aportaba nada —el fallo estaba previsto y se tragaba—
- * y el ruido hace que el siguiente 403, el que sí importe, no se distinga.
+ * Espejo de `@Roles(...)` en `GET jornada/resumen` y de `puedeVerResumenJornada`
+ * en `permisos.ts`. DOCENTE fuera (marcajes del plantel); RECEPCION sí (caseta).
  */
 export function puedeVerResumenDeJornada(rol: Rol | undefined): boolean {
   return (
     rol === 'ADMIN' ||
     rol === 'DIRECTOR' ||
-    rol === 'DOCENTE' ||
     rol === 'OPERADOR' ||
+    rol === 'RECEPCION' ||
     rol === 'SUPER_ADMIN'
   );
 }

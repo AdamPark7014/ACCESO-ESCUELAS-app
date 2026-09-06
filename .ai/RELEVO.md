@@ -1,26 +1,22 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (ops mensajería + AuthZ web + timeouts / cursor)
+> Última actualización: 2026-09-06 (RECEPCION inasistencia + jornada resumen / cursor)
 
 ## Hecho en este turno
 
-- **`docs/OPS-PILOTO-MENSAJERIA.md`**: plantillas Meta exactas, SPF/DKIM/DMARC,
-  orden de encendido; enlace desde `.env.example`.
-- **Permisos web** alineados: DOCENTE fuera de Acceso/sitios/eventos (y nav).
-- **AuthZ API** (lote agentes): más smoke, timeouts WA/pasarelas, ajustes
-  docentes/materias/aula/calificaciones/webhooks.
-- **UI**: cola `/avisos`, preferencias familia, aviso cron apagado en
-  `/inasistencia`.
+Tras `0a245b5` (ops mensajería + AuthZ + UI avisos), follow-up de agentes:
 
-Comprobado: authz-smoke + pagos + calificaciones + whatsapp-cloud; tsc web.
+- `/inasistencia` guarda con `puedeVerInasistencia` (RECEPCION ya no ve
+  «Sin acceso» con el menú visible).
+- Resumen de jornada: espejo sin DOCENTE; con RECEPCION; usa
+  `permisos.puedeVerResumenJornada`.
 
 ## Siguiente paso
 
-1. Ejecutar checklist OPS-PILOTO con 1 tutor real (plantillas aprobadas).
-2. Ensayo restore (`scripts/RESTORE-POSTGRES.md`) en staging.
-3. No encender `INASISTENCIA_AUTOMATICA` sin `INASISTENCIA_TENANTS` + candados.
-4. Si `prisma generate` EPERM: reiniciar proceso API.
+1. Checklist `docs/OPS-PILOTO-MENSAJERIA.md` con 1 tutor real.
+2. Ensayo restore staging.
+3. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
 
 ## No tocar
 

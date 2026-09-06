@@ -36,7 +36,7 @@ import {
   hhmmLegible,
 } from '../../../lib/reloj';
 import { NIVELES, nombreDeNivel, useJornada, ventanaLegible } from '../../../lib/jornada';
-import { puedeConfigurarJornada, puedeVerResumenDeJornada } from '../_piezas/jornada';
+import { puedeConfigurarJornada } from '../_piezas/jornada';
 import { FormularioNivel } from './_piezas/formulario-nivel';
 import { PanelReclasificar } from './_piezas/reclasificar';
 
