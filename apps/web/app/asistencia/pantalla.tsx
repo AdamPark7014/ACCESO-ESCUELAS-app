@@ -158,7 +158,7 @@ export function PantallaAsistencia() {
   const yo = useUsuario();
   const permisos = usePermisos();
   const aviso = useAviso();
-  const { filtros, fijar, limpiar, hayFiltros } = useFiltros();
+  const { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros } = useFiltros();
   const tenantId = yo?.tenantId ?? null;
 
   // `POST /asistencia/proyectar` acepta ADMIN, DIRECTOR, DOCENTE y OPERADOR.
@@ -684,8 +684,8 @@ export function PantallaAsistencia() {
               size="small"
               label="Buscar alumno"
               fullWidth
-              value={filtros.busqueda}
-              onChange={(e) => fijar({ busqueda: e.target.value })}
+              value={busquedaEnVivo}
+              onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
             />
           </Box>

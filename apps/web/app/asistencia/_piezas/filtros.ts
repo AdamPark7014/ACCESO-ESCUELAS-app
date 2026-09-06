@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useBusquedaDiferida } from '../../../lib/busqueda-en-url';
 import { fechaEscolarDeHoy } from '../../../lib/reloj';
 
 /**
@@ -80,12 +81,21 @@ export function useFiltros() {
   const fechaUrl = parametros.get(CLAVES.fecha);
   const estadoUrl = parametros.get(CLAVES.estado);
 
-  const filtros: Filtros = {
-    fecha: /^\d{4}-\d{2}-\d{2}$/.test(fechaUrl ?? '') ? fechaUrl! : fechaEscolarDeHoy(),
-    grupoId: parametros.get(CLAVES.grupoId) ?? '',
-    estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
-    busqueda: parametros.get(CLAVES.busqueda) ?? '',
-  };
+  /* Memoizado: era un objeto literal, o sea una identidad nueva en cada
+     render, y todo `useMemo` de la pantalla que lo tuviera como dependencia
+     dejaba de acertar. Ver `app/alumnos/_piezas/filtros.ts`, donde esto
+     costaba volver a filtrar el padron entero en cada repintado. */
+  const grupoIdUrl = parametros.get(CLAVES.grupoId) ?? '';
+  const busquedaUrl = parametros.get(CLAVES.busqueda) ?? '';
+  const filtros: Filtros = React.useMemo(
+    () => ({
+      fecha: /^\d{4}-\d{2}-\d{2}$/.test(fechaUrl ?? '') ? fechaUrl! : fechaEscolarDeHoy(),
+      grupoId: grupoIdUrl,
+      estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
+      busqueda: busquedaUrl,
+    }),
+    [fechaUrl, grupoIdUrl, estadoUrl, busquedaUrl],
+  );
 
   const cadena = parametros.toString();
 
@@ -124,5 +134,8 @@ export function useFiltros() {
   const hayFiltros =
     filtros.grupoId !== '' || filtros.estado !== 'todos' || filtros.busqueda !== '';
 
-  return { filtros, fijar, limpiar, hayFiltros };
+  const fijarBusquedaEnUrl = React.useCallback((v: string) => fijar({ busqueda: v }), [fijar]);
+  const [busquedaEnVivo, escribirBusqueda] = useBusquedaDiferida(filtros.busqueda, fijarBusquedaEnUrl);
+
+  return { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros };
 }

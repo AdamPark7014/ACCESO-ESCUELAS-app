@@ -1,29 +1,30 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (UI inasistencia / cursor)
+> Última actualización: 2026-09-06 (commit WIP tablas / cursor)
 
 ## Hecho en este turno
 
-Tras `3fcfcac` (cola/preferencias + MP):
+- **WIP de tablas cerrado**: filtros memoizados + `useBusquedaDiferida`,
+  `Tabla` con refs estables para overlay vacío y clic de fila (deja de
+  rehecer el DataGrid por tecla). `tsconfig` **sin** `.next-perf2`.
 
-- **`/inasistencia`**: resumen del día, motivos de retención, encolar
-  (solo ADMIN/DIRECTOR). DOCENTE ve su aula vía API.
-- Cliente `inasistenciaEscolar`; menú + `puedeVerInasistencia`.
+## En vuelo (agentes paralelos)
+
+- UI justificantes
+- Candados de puertas persistidos (Prisma + API + UI inasistencia)
+- AuthZ gaps restantes + docs restore backup
 
 ## Siguiente paso
 
-1. Commit WIP tabla **sin** `.next-perf2` en tsconfig.
-2. Justificantes UI; candados de puertas persistidos.
-3. Ensayo restore backup; Meta WA + SPF/DKIM.
-4. e2e AuthZ. No encender `INASISTENCIA_AUTOMATICA` sin candados UI + allowlist.
+1. Integrar entregas de agentes / justificar / candados.
+2. Meta WA + SPF/DKIM; e2e AuthZ si falta.
+3. No encender `INASISTENCIA_AUTOMATICA` sin candados + allowlist.
 
 ## No tocar
 
-- **`apps/web` de la sesión de tabla** — filtros, `tabla.tsx`, `tsconfig`.
-  Sigue sucio a propósito (fuera de este commit).
 - **No reenviar avisos con `enviadaEn`.**
-- **Un solo agente toca Prisma** a la vez.
+- **Un solo agente toca Prisma** a la vez (ahora: agente de candados).
 - No persistir `photoData` / plantillas biométricas. Nunca.
 - No inventar endpoints HCT; no AK/SK en el navegador.
 - **No agregar un método de cierre de puerta** (ADR-0010).

@@ -1,10 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
-import { DetectarInasistenciaDto, SembrarCalendarioDto } from './inasistencia.dto';
+import {
+  CandadosInasistenciaDto,
+  DetectarInasistenciaDto,
+  SembrarCalendarioDto,
+} from './inasistencia.dto';
 import { InasistenciaService } from './inasistencia.service';
 
 /**
@@ -30,6 +34,28 @@ import { InasistenciaService } from './inasistencia.service';
 @Controller('tenants/:tenantId/inasistencia')
 export class InasistenciaController {
   constructor(private readonly inasistencia: InasistenciaService) {}
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Get('candados')
+  @ApiOperation({
+    summary: 'Puertas ignoradas persistidas para el candado de inasistencia',
+  })
+  candados(@Param('tenantId') tenantId: string) {
+    return this.inasistencia.leerCandados(tenantId);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('inasistencia.candados.guardar')
+  @Put('candados')
+  @ApiOperation({
+    summary: 'Fija las puertas ignoradas del plantel (cron y detección las leen solas)',
+  })
+  guardarCandados(
+    @Param('tenantId') tenantId: string,
+    @Body() body: CandadosInasistenciaDto,
+  ) {
+    return this.inasistencia.guardarCandados(tenantId, body.puertasIgnoradas);
+  }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Get()

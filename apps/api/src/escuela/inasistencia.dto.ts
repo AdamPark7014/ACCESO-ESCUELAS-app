@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
@@ -85,6 +85,19 @@ export class DetectarInasistenciaDto {
   @IsArray()
   @IsString({ each: true })
   puertasIgnoradas?: string[];
+}
+
+/** Cuerpo de PUT /inasistencia/candados — lista persistida por plantel. */
+export class CandadosInasistenciaDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Puertas que dirección declara fuera de servicio a sabiendas. El cron y ' +
+      'las corridas manuales las fusionan con las del DTO de una sola ejecución.',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  puertasIgnoradas!: string[];
 }
 
 /** Cuerpo de POST /inasistencia/calendario/sembrar. */

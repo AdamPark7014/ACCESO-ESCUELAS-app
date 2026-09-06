@@ -3380,3 +3380,63 @@ export const inasistenciaEscolar = {
       body: JSON.stringify(body),
     }),
 };
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Justificantes — ausencias avisadas que apagan la cola de inasistencia
+   GET/POST/DELETE /tenants/:id/justificantes → ADMIN, DIRECTOR, RECEPCION,
+   TUTOR, SUPER_ADMIN. DOCENTE no lista (usa resumen de inasistencia).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type Justificante = {
+  id: string;
+  alumnoId: string;
+  alumno: string | null;
+  desde: string;
+  hasta: string;
+  dias: number;
+  motivo: string;
+  registradoPorId: string | null;
+  tutorId: string | null;
+  tutor: string | null;
+  creadoEn: string;
+};
+
+export type RegistrarJustificanteBody = {
+  alumnoId: string;
+  desde: string;
+  hasta: string;
+  motivo: string;
+  tutorId?: string;
+};
+
+export type ListarJustificantesQuery = {
+  alumnoId?: string;
+  desde?: string;
+  hasta?: string;
+  vigentes?: boolean;
+};
+
+export type QuitarJustificanteResult = { quitado: true } & Justificante;
+
+export const justificantesEscolares = {
+  listar: (tenantId: string, q: ListarJustificantesQuery = {}) => {
+    const params = new URLSearchParams();
+    if (q.alumnoId) params.set('alumnoId', q.alumnoId);
+    if (q.desde) params.set('desde', q.desde);
+    if (q.hasta) params.set('hasta', q.hasta);
+    if (q.vigentes !== undefined) params.set('vigentes', String(q.vigentes));
+    const qs = params.toString();
+    return pedir<Justificante[]>(`/tenants/${tenantId}/justificantes${qs ? `?${qs}` : ''}`);
+  },
+
+  registrar: (tenantId: string, body: RegistrarJustificanteBody) =>
+    pedir<Justificante>(`/tenants/${tenantId}/justificantes`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  quitar: (tenantId: string, id: string) =>
+    pedir<QuitarJustificanteResult>(`/tenants/${tenantId}/justificantes/${id}`, {
+      method: 'DELETE',
+    }),
+};

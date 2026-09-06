@@ -34,6 +34,7 @@ import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
 import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
+import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
 import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
@@ -119,6 +120,14 @@ const DESTINOS: Destino[] = [
     ve: (p) => p.puedeVerInasistencia,
     grupo: 'principal',
     prioridad: 82,
+  },
+  {
+    href: '/justificantes',
+    etiqueta: 'Justificantes',
+    icono: <EventBusyIcon />,
+    ve: (p) => p.puedeVerJustificantes,
+    grupo: 'principal',
+    prioridad: 80,
   },
 
   // ── Escuela ─────────────────────────────────────────────────────────
@@ -302,6 +311,23 @@ function EnlacesDelMenu({
             <ListItemText
               primary="Mis avisos"
               secondary={avisos > 0 ? `${avisos} sin leer` : undefined}
+              primaryTypographyProps={{ fontSize: 'var(--ae-texto-sm)' }}
+            />
+          </ListItemButton>
+          <ListItemButton
+            component={Link}
+            href="/familia/justificantes"
+            onClick={onNavegar}
+            selected={estaActivo('/familia/justificantes', ruta)}
+            aria-current={estaActivo('/familia/justificantes', ruta) ? 'page' : undefined}
+            sx={{ mb: 0.25 }}
+          >
+            <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
+              <EventBusyIcon />
+            </ListItemIcon>
+            <ListItemText
+              primary="Avisar ausencia"
+              secondary="Justificar falta de un hijo"
               primaryTypographyProps={{ fontSize: 'var(--ae-texto-sm)' }}
             />
           </ListItemButton>

@@ -163,17 +163,45 @@ function TablaBase<T extends GridValidRowModel>({
     [columnas],
   );
 
-  const Vacio = React.useCallback(
-    () => (
+  /**
+   * El estado vacío, con identidad fija de por vida.
+   *
+   * ── Por qué por referencia y no por dependencias ──
+   *
+   * Esto dependía de `vacio.titulo`, `vacio.descripcion` y `vacio.accion`. Los
+   * dos primeros son cadenas y se portan bien; **`accion` es un elemento de
+   * React**, y las pantallas lo escriben en el JSX:
+   *
+   *     vacio={{ titulo: '…', accion: <Button …>Quitar filtros</Button> }}
+   *
+   * Un elemento nuevo en cada render hace que `Vacio` cambie de identidad, que
+   * `slots` cambie con él, y que el DataGrid **rehaga la rejilla entera** —no
+   * solo la superposición— porque las ranuras son parte de su configuración.
+   * Ese era el camino por el que teclear en el buscador repintaba las 225
+   * celdas visibles aunque la lista no hubiera cambiado.
+   *
+   * Con la referencia, `Vacio` se crea una vez y siempre pinta el `vacio` más
+   * reciente. La contrapartida honesta: si el texto del vacío cambiase **sin**
+   * que cambie nada más, la superposición no se repintaría sola. En la
+   * práctica no pasa —el vacío solo se ve cuando no hay filas, y cualquier
+   * cosa que cambie ese texto cambia también los filtros o las filas, que sí
+   * repintan—. A cambio, las diez pantallas con tabla dejan de pagar el
+   * repintado completo por cada tecla, sin tener que tocar ninguna.
+   */
+  const vacioRef = React.useRef(vacio);
+  vacioRef.current = vacio;
+
+  const Vacio = React.useCallback(() => {
+    const v = vacioRef.current;
+    return (
       <EstadoVacio
         enTarjeta={false}
-        titulo={vacio?.titulo ?? 'Sin resultados'}
-        descripcion={vacio?.descripcion}
-        accion={vacio?.accion}
+        titulo={v?.titulo ?? 'Sin resultados'}
+        descripcion={v?.descripcion}
+        accion={v?.accion}
       />
-    ),
-    [vacio?.titulo, vacio?.descripcion, vacio?.accion],
-  );
+    );
+  }, []);
 
   /* ── Las cinco identidades que el DataGrid vigila ─────────────────────
    *
@@ -183,6 +211,14 @@ function TablaBase<T extends GridValidRowModel>({
    * el identificador de cada fila, volver a serializar los estilos con
    * emotion. Con las filas de una página es poco; con el buscador delante,
    * una vez por tecla. */
+
+  /* Mismo motivo que arriba: `onClicFila={(f) => setFicha(f)}` es una función
+     nueva en cada render. Lo que ve el DataGrid ya no cambia; la función real
+     se lee por referencia en el momento del clic. Solo importa si HAY
+     manejador o no, que es lo que decide si las filas son pulsables. */
+  const clicRef = React.useRef(onClicFila);
+  clicRef.current = onClicFila;
+  const hayClic = Boolean(onClicFila);
 
   const ranuras = React.useMemo(
     () => ({ noRowsOverlay: Vacio, noResultsOverlay: Vacio }),
@@ -211,19 +247,19 @@ function TablaBase<T extends GridValidRowModel>({
     () => ({
       ...ESTILO_BASE,
       height: alto ?? altoAuto,
-      ...(onClicFila ? ESTILO_FILA_PULSABLE : null),
+      ...(hayClic ? ESTILO_FILA_PULSABLE : null),
     }),
-    [alto, altoAuto, onClicFila],
+    [alto, altoAuto, hayClic],
   );
 
   const alPulsarFila = React.useMemo(
-    () => (onClicFila ? (p: { row: GridValidRowModel }) => onClicFila(p.row as T) : undefined),
-    [onClicFila],
+    () => (hayClic ? (p: { row: GridValidRowModel }) => clicRef.current!(p.row as T) : undefined),
+    [hayClic],
   );
 
   const alTeclearEnCelda = React.useMemo(
     () =>
-      onClicFila
+      hayClic
         ? (parametros: { row: GridValidRowModel }, evento: React.KeyboardEvent) => {
             if (evento.key !== 'Enter' && evento.key !== ' ') return;
             const destino = evento.target as HTMLElement;
@@ -232,10 +268,10 @@ function TablaBase<T extends GridValidRowModel>({
             if (destino.closest('button, a, input, select, textarea')) return;
             // El espacio desplaza la página si se deja pasar.
             evento.preventDefault();
-            onClicFila(parametros.row as T);
+            clicRef.current!(parametros.row as T);
           }
         : undefined,
-    [onClicFila],
+    [hayClic],
   );
 
   return (

@@ -91,6 +91,13 @@ export interface Permisos {
   puedeVerBoletas: boolean;
   /** GET inasistencia/resumen → staff (no TUTOR). */
   puedeVerInasistencia: boolean;
+  /**
+   * GET/POST/DELETE /justificantes → ADMIN, DIRECTOR, RECEPCION.
+   * DOCENTE no lista; el TUTOR usa el portal de familia.
+   */
+  puedeVerJustificantes: boolean;
+  /** Registrar o quitar justificantes desde el portal de familia → TUTOR. */
+  puedeJustificarAusencia: boolean;
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
   /**
@@ -190,6 +197,8 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedeVerInasistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'),
+    puedeVerJustificantes: es(rol, 'ADMIN', 'DIRECTOR', 'RECEPCION'),
+    puedeJustificarAusencia: rol === 'TUTOR',
     puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),

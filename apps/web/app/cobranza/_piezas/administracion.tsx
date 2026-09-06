@@ -138,7 +138,7 @@ export function Administracion() {
   const permisos = usePermisos();
   const aviso = useAviso();
   const confirmar = useConfirmar();
-  const { filtros, fijar, limpiar, hayFiltros } = useFiltros();
+  const { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros } = useFiltros();
   const retorno = useRetornoDePago();
   const tenantId = yo?.tenantId ?? null;
 
@@ -804,8 +804,8 @@ export function Administracion() {
               size="small"
               label="Buscar alumno o familia"
               fullWidth
-              value={filtros.busqueda}
-              onChange={(e) => fijar({ busqueda: e.target.value })}
+              value={busquedaEnVivo}
+              onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
               helperText="Sin acentos también encuentra: «gomez» da con Gómez."
             />

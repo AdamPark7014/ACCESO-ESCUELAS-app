@@ -26,6 +26,11 @@ import { JornadaService } from './jornada.service';
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Forma de `Tenant.configInasistencia`. Solo campos que el dominio entiende. */
+export interface ConfigInasistenciaTenant {
+  puertasIgnoradas?: string[];
+}
+
 export interface OpcionesDeteccion {
   /** «YYYY-MM-DD» del calendario del plantel. Por omisión, hoy. */
   fecha?: string;

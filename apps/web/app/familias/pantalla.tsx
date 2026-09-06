@@ -110,6 +110,8 @@ export function PantallaFamilias() {
   const avisos = useAviso();
   const {
     criterios,
+    busquedaEnVivo,
+    escribirBusqueda,
     fijar,
     limpiar,
     hayFiltros,
@@ -791,8 +793,8 @@ export function PantallaFamilias() {
               size="small"
               label="Buscar familia, adulto, alumno, correo o teléfono"
               fullWidth
-              value={criterios.busqueda}
-              onChange={(e) => fijar({ busqueda: e.target.value })}
+              value={busquedaEnVivo}
+              onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
               helperText="Sin acentos también encuentra: «gomez» da con Gómez."
             />

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useBusquedaDiferida } from '../../../lib/busqueda-en-url';
 import type { CriteriosCenso, FiltroFalta } from './censo';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -55,13 +56,21 @@ export function useFiltros() {
   const ruta = usePathname();
 
   const faltaUrl = parametros.get(CLAVES.falta);
-  const criterios: CriteriosCenso = {
-    busqueda: parametros.get(CLAVES.busqueda) ?? '',
-    falta:
-      faltaUrl !== null && (FALTAS as readonly string[]).includes(faltaUrl)
-        ? (faltaUrl as FiltroFalta)
-        : 'todas',
-  };
+  /* Memoizado: era un objeto literal, o sea una identidad nueva en cada
+     render, y todo `useMemo` de la pantalla que lo tuviera como dependencia
+     dejaba de acertar. Ver `app/alumnos/_piezas/filtros.ts`, donde esto
+     costaba volver a filtrar el padron entero en cada repintado. */
+  const busquedaUrl = parametros.get(CLAVES.busqueda) ?? '';
+  const criterios: CriteriosCenso = React.useMemo(
+    () => ({
+      busqueda: busquedaUrl,
+      falta:
+        faltaUrl !== null && (FALTAS as readonly string[]).includes(faltaUrl)
+          ? (faltaUrl as FiltroFalta)
+          : 'todas',
+    }),
+    [busquedaUrl, faltaUrl],
+  );
 
   const cadena = parametros.toString();
 
@@ -148,8 +157,13 @@ export function useFiltros() {
     router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
   }, [cadena, ruta, router]);
 
+  const fijarBusquedaEnUrl = React.useCallback((v: string) => fijar({ busqueda: v }), [fijar]);
+  const [busquedaEnVivo, escribirBusqueda] = useBusquedaDiferida(criterios.busqueda, fijarBusquedaEnUrl);
+
   return {
     criterios,
+    busquedaEnVivo,
+    escribirBusqueda,
     fijar,
     limpiar,
     hayFiltros,

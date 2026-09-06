@@ -65,6 +65,11 @@ model Tenant {
   /// Nombre corto para barras y pestañas («Colegio Xicoténcatl» → «Xicoténcatl»).
   marcaNombreCorto   String?
 
+  /// Candados de inasistencia automática. Hoy: `{ "puertasIgnoradas": ["cuid…"] }`.
+  /// Puertas que ops declara fuera de servicio a sabiendas; el cron las fusiona
+  /// con las que vengan en el DTO de una corrida puntual.
+  configInasistencia Json @default("{}")
+
   sitios           Sitio[]
   personas         Persona[]
   visitas          Visita[]

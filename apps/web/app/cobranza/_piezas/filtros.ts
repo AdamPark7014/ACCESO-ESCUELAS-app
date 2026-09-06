@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useBusquedaDiferida } from '../../../lib/busqueda-en-url';
 import { ESTADOS_CARGO, type EstadoCargo } from '@escuela/dominio';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -60,15 +61,25 @@ export function useFiltros() {
   const estadoUrl = parametros.get(CLAVES.estado);
   const paginaUrl = Number(parametros.get(CLAVES.pagina));
 
-  const filtros: Filtros = {
-    estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
-    cicloId: parametros.get(CLAVES.cicloId) ?? '',
-    busqueda: parametros.get(CLAVES.busqueda) ?? '',
-    // Un `?pagina=abc` o un `?pagina=-3` escritos a mano caen en la 1 en vez
-    // de pedirle al servidor un `skip` negativo.
-    pagina: Number.isFinite(paginaUrl) && paginaUrl >= 1 ? Math.trunc(paginaUrl) : 1,
-    soloSimulados: parametros.get(CLAVES.soloSimulados) === '1',
-  };
+  /* Memoizado: era un objeto literal, o sea una identidad nueva en cada
+     render, y todo `useMemo` de la pantalla que lo tuviera como dependencia
+     dejaba de acertar. Ver `app/alumnos/_piezas/filtros.ts`, donde esto
+     costaba volver a filtrar el padron entero en cada repintado. */
+  const cicloIdUrl = parametros.get(CLAVES.cicloId) ?? '';
+  const busquedaUrl = parametros.get(CLAVES.busqueda) ?? '';
+  const simuladosUrl = parametros.get(CLAVES.soloSimulados) === '1';
+  const filtros: Filtros = React.useMemo(
+    () => ({
+      estado: esEstado(estadoUrl) ? estadoUrl : 'todos',
+      cicloId: cicloIdUrl,
+      busqueda: busquedaUrl,
+      // Un `?pagina=abc` o un `?pagina=-3` escritos a mano caen en la 1 en vez
+      // de pedirle al servidor un `skip` negativo.
+      pagina: Number.isFinite(paginaUrl) && paginaUrl >= 1 ? Math.trunc(paginaUrl) : 1,
+      soloSimulados: simuladosUrl,
+    }),
+    [estadoUrl, cicloIdUrl, busquedaUrl, paginaUrl, simuladosUrl],
+  );
 
   const cadena = parametros.toString();
 
@@ -118,5 +129,8 @@ export function useFiltros() {
     filtros.busqueda !== '' ||
     filtros.soloSimulados;
 
-  return { filtros, fijar, limpiar, hayFiltros };
+  const fijarBusquedaEnUrl = React.useCallback((v: string) => fijar({ busqueda: v }), [fijar]);
+  const [busquedaEnVivo, escribirBusqueda] = useBusquedaDiferida(filtros.busqueda, fijarBusquedaEnUrl);
+
+  return { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros };
 }
