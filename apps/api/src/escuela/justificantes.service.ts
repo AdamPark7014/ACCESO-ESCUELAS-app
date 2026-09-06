@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { claveDeInasistencia } from './dominio/inasistencia';
 import { hoyEnZona, zonaEscolar } from './dominio/zona-escolar';
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -149,7 +150,41 @@ export class JustificantesService {
       include: { alumno: { select: { persona: { select: { nombre: true } } } } },
     });
 
+    // Apaga avisos ya encolados del rango. Sin esto, la mamá justifica a las
+    // 7:05 y a las 7:12 le llega «su hijo no llegó» porque el cron ya había
+    // dejado la fila en PENDIENTE. Los ENVIADO no se tocan: eso ya salió.
+    await this.descartarAvisosPendientes(tenantId, alumno.id, desde, hasta);
+
     return this.aSalida(creado);
+  }
+
+  /**
+   * Marca DESCARTADO cada `INASISTENCIA` PENDIENTE cuya clave cubre un día
+   * del justificante. La clave es el contrato con S1 (`inasistencia:alumno:fecha`).
+   */
+  private async descartarAvisosPendientes(
+    tenantId: string,
+    alumnoId: string,
+    desde: string,
+    hasta: string,
+  ) {
+    const claves: string[] = [];
+    for (let d = desde; d <= hasta; d = this.sumarDias(d, 1)) {
+      claves.push(claveDeInasistencia(alumnoId, d));
+    }
+    if (claves.length === 0) return;
+    await this.prisma.notificacion.updateMany({
+      where: {
+        tenantId,
+        tipo: 'INASISTENCIA',
+        estado: 'PENDIENTE',
+        claveUnica: { in: claves },
+      },
+      data: {
+        estado: 'DESCARTADO',
+        error: 'Justificado: la familia o el colegio avisó la ausencia',
+      },
+    });
   }
 
   async listar(tenantId: string, usuario: UsuarioActual, filtros: FiltroJustificantes = {}) {

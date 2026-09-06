@@ -1,4 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, NotFoundException, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  NotFoundException,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../auth/decoradores/roles.decorator';
 import { Usuario } from '../../auth/decoradores/usuario.decorator';
@@ -22,11 +30,17 @@ export class AccesosController {
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR')
   @Post('abrir')
   @ApiOperation({ summary: 'Apertura remota de una o varias puertas' })
-  async abrir(@Body() dto: AbrirPuertaDto) {
+  async abrir(@Usuario() quien: UsuarioActual, @Body() dto: AbrirPuertaDto) {
+    const tenantId = this.exigirTenant(quien);
     const puertas = await this.prisma.puerta.findMany({
-      where: { id: { in: dto.puertaIds } },
+      where: {
+        id: { in: dto.puertaIds },
+        sitio: { tenantId },
+      },
     });
     if (puertas.length !== dto.puertaIds.length) {
+      // Misma respuesta si la puerta no existe o es de otro plantel: no filtramos
+      // el inventario ajeno.
       throw new NotFoundException('Alguna puerta no existe en el inventario local');
     }
     return this.hct.api.abrirPuerta(
@@ -34,9 +48,14 @@ export class AccesosController {
     );
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  /**
+   * Marcajes crudos de HCT. La cuenta HCT no aísla por colegio: solo
+   * SUPER_ADMIN (ops) puede pedir este dump. El resto usa GET eventos,
+   * que ya filtra por persona/puerta del tenant.
+   */
+  @Roles('SUPER_ADMIN')
   @Get('registros')
-  @ApiOperation({ summary: 'Marcajes directo de HCT (fuente de verdad)' })
+  @ApiOperation({ summary: 'Marcajes directo de HCT (fuente de verdad, solo ops)' })
   registros(@Query() q: ConsultarRegistrosDto) {
     return this.hct.api.registrosDePaso({
       beginTime: q.desde,
@@ -74,11 +93,20 @@ export class AccesosController {
 
   // La clave BLE abre puertas sin pasar por la API: es material sensible.
   // GET, pero se audita: leer esta clave es llevarse la llave del edificio.
+  // Solo SUPER_ADMIN: en HCT una cuenta = un AES compartido; un ADMIN de
+  // colegio A no debe poder leer la llave si comparten inventario.
   @Auditar('accesos.leer-clave-bluetooth')
-  @Roles('ADMIN')
+  @Roles('SUPER_ADMIN')
   @Get('bluetooth')
   @ApiOperation({ summary: 'Clave AES para abrir puertas por BLE desde la app móvil' })
   bluetooth() {
     return this.hct.api.claveBluetooth();
+  }
+
+  private exigirTenant(quien: UsuarioActual): string {
+    if (!quien.tenantId) {
+      throw new ForbiddenException('Se requiere tenant para operar puertas');
+    }
+    return quien.tenantId;
   }
 }

@@ -18,6 +18,11 @@ export interface HctConfig {
   secretKey: string;
   /** Baja este número si corres varias instancias contra el mismo appKey. */
   reqPorSegundo?: number;
+  /**
+   * Tope de espera por request HTTP a HCT (ms). Sin esto un hang de Hikvision
+   * deja trabados crons y workers. Por omisión 15 s.
+   */
+  timeoutMs?: number;
 }
 
 interface Sesion {
@@ -139,19 +144,43 @@ export class HctClient {
     return this.request<T>("GET", path);
   }
 
-  private async request<T>(metodo: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-    const sesion = await this.sesionActiva();
-    await this.limiter.esperarTurno();
+  private timeoutMs(): number {
+    const n = this.config.timeoutMs;
+    return typeof n === "number" && n > 0 ? n : 15_000;
+  }
 
-    const res = await fetch(`${sesion.areaDomain}${path}`, {
+  private async fetchHct(
+    areaDomain: string,
+    path: string,
+    metodo: "GET" | "POST",
+    token: string,
+    body?: unknown,
+  ): Promise<Response> {
+    return fetch(`${areaDomain}${path}`, {
       method: metodo,
+      signal: AbortSignal.timeout(this.timeoutMs()),
       headers: {
-        Token: sesion.accessToken,
+        Token: token,
         Accept: "application/json, text/plain, */*",
         ...(metodo === "POST" ? { "Content-Type": "application/json;charset=utf-8" } : {}),
       },
       ...(metodo === "POST" ? { body: JSON.stringify(body ?? {}) } : {}),
     });
+  }
+
+  private async request<T>(metodo: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+    const sesion = await this.sesionActiva();
+    await this.limiter.esperarTurno();
+
+    let res: Response;
+    try {
+      res = await this.fetchHct(sesion.areaDomain, path, metodo, sesion.accessToken, body);
+    } catch (e) {
+      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+        throw new Error(`Timeout HCT (${this.timeoutMs()} ms) en ${path}`);
+      }
+      throw e;
+    }
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} en ${path}`);
@@ -164,15 +193,21 @@ export class HctClient {
         this.sesion = null;
         const reintento = await this.sesionActiva();
         await this.limiter.esperarTurno();
-        const res2 = await fetch(`${reintento.areaDomain}${path}`, {
-          method: metodo,
-          headers: {
-            Token: reintento.accessToken,
-            Accept: "application/json, text/plain, */*",
-            ...(metodo === "POST" ? { "Content-Type": "application/json;charset=utf-8" } : {}),
-          },
-          ...(metodo === "POST" ? { body: JSON.stringify(body ?? {}) } : {}),
-        });
+        let res2: Response;
+        try {
+          res2 = await this.fetchHct(
+            reintento.areaDomain,
+            path,
+            metodo,
+            reintento.accessToken,
+            body,
+          );
+        } catch (e) {
+          if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+            throw new Error(`Timeout HCT (${this.timeoutMs()} ms) en ${path}`);
+          }
+          throw e;
+        }
         const json2: any = await res2.json();
         if (json2.errorCode === "0") return json2.data as T;
         throw new HctError(json2.errorCode, subsistemaDe(json2.errorCode), path, json2.message ?? "");

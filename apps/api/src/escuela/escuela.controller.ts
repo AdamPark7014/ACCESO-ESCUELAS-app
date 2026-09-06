@@ -18,6 +18,7 @@ import { AlumnosService } from './alumnos.service';
 import { AsistenciaService } from './asistencia.service';
 import { CobranzaService } from './cobranza.service';
 import { ConsentimientoService } from './consentimiento.service';
+import { DocentesService } from './docentes.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { NivelesService } from './niveles.service';
 import type { Proposito } from './dominio/consentimiento';
@@ -36,6 +37,7 @@ export class EscuelaController {
     private readonly cobranza: CobranzaService,
     private readonly enrolamiento: EnrolamientoService,
     private readonly niveles: NivelesService,
+    private readonly docentes: DocentesService,
   ) {}
 
   @Get('alumnos')
@@ -43,10 +45,29 @@ export class EscuelaController {
     summary:
       'Padrón. Sin ?pagina ni ?porPagina devuelve la matrícula entera, como siempre; con ellos, { total, pagina, porPagina, lista }.',
   })
-  listarAlumnos(
+  async listarAlumnos(
     @Param('tenantId') tenantId: string,
     @Query() consulta: ListarAlumnosDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) {
+        return consulta.pagina || consulta.porPagina
+          ? { total: 0, pagina: Number(consulta.pagina) || 1, porPagina: Number(consulta.porPagina) || 50, lista: [] }
+          : [];
+      }
+      if (
+        consulta.grupoId &&
+        consulta.grupoId !== 'sin-grupo' &&
+        !grupoIds.includes(consulta.grupoId)
+      ) {
+        return consulta.pagina || consulta.porPagina
+          ? { total: 0, pagina: Number(consulta.pagina) || 1, porPagina: Number(consulta.porPagina) || 50, lista: [] }
+          : [];
+      }
+      return this.alumnos.listar(tenantId, consulta, { grupoIds });
+    }
     return this.alumnos.listar(tenantId, consulta);
   }
 
@@ -138,10 +159,10 @@ export class EscuelaController {
     return this.asistencia.proyectarDesdeEventos(tenantId);
   }
 
-  /** TUTOR solo ve marcajes de sus hijos; staff ve el plantel. */
+  /** TUTOR solo ve marcajes de sus hijos; DOCENTE, de sus grupos; staff, plantel. */
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
   @Get('asistencia')
-  asistenciaDelDia(
+  async asistenciaDelDia(
     @Param('tenantId') tenantId: string,
     @Query('fecha') fecha: string,
     @Usuario() quien: UsuarioActual,
@@ -154,6 +175,11 @@ export class EscuelaController {
         throw new ForbiddenException('Tu cuenta de tutor no está vinculada a una familia');
       }
       return this.asistencia.delDia(tenantId, dia, { tutorId: quien.tutorId });
+    }
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) return [];
+      return this.asistencia.delDia(tenantId, dia, { grupoIds });
     }
     return this.asistencia.delDia(tenantId, dia);
   }

@@ -40,15 +40,19 @@ export class InasistenciaController {
     return this.inasistencia.detectar(tenantId, q);
   }
 
-  // DOCENTE y RECEPCION también: el maestro necesita saber a quién le falta
-  // en el aula y la caseta recibe a los que llegan tarde con la mamá detrás.
+  // RECEPCION: caseta. DOCENTE: solo sus grupos vía DocentesService en el
+  // servicio (no el plantel entero — PII de otras familias).
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'SUPER_ADMIN')
   @Get('resumen')
   @ApiOperation({
     summary: 'Cuántas ausencias hubo, a cuántas familias se avisó y por qué no al resto',
   })
-  resumen(@Param('tenantId') tenantId: string, @Query() q: DetectarInasistenciaDto) {
-    return this.inasistencia.resumen(tenantId, q);
+  resumen(
+    @Param('tenantId') tenantId: string,
+    @Query() q: DetectarInasistenciaDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.inasistencia.resumen(tenantId, q, quien);
   }
 
   /**

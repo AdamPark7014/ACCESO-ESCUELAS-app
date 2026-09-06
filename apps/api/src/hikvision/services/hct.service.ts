@@ -24,6 +24,7 @@ export class HctService implements OnModuleInit {
       appKey: this.config.get<string>('HCT_APP_KEY', ''),
       secretKey: this.config.get<string>('HCT_SECRET_KEY', ''),
       reqPorSegundo: Number(this.config.get('HCT_REQ_POR_SEGUNDO', 5)),
+      timeoutMs: Number(this.config.get('HCT_TIMEOUT_MS', 15_000)) || 15_000,
     });
     this.api = crearApi(this.cliente);
   }

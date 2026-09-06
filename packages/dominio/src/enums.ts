@@ -95,7 +95,7 @@ export const MEDIOS_CONSENTIMIENTO = [
 export type MedioConsentimiento = (typeof MEDIOS_CONSENTIMIENTO)[number];
 export const MedioConsentimiento = enumerar(MEDIOS_CONSENTIMIENTO);
 
-export const CANALES_NOTIFICACION = ['INAPP', 'WHATSAPP', 'SMS'] as const;
+export const CANALES_NOTIFICACION = ['INAPP', 'WHATSAPP', 'SMS', 'CORREO'] as const;
 export type CanalNotificacion = (typeof CANALES_NOTIFICACION)[number];
 export const CanalNotificacion = enumerar(CANALES_NOTIFICACION);
 
@@ -105,6 +105,10 @@ export const TIPOS_NOTIFICACION = [
   'TAREA',
   'COBRO',
   'CONSENTIMIENTO',
+  'INASISTENCIA',
+  'CALIFICACION',
+  'BOLETA',
+  'REUNION',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);

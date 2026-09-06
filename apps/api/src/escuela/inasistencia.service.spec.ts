@@ -49,17 +49,21 @@ const configMock = (valores: Record<string, string> = {}) => ({
   get: jest.fn((k: string, def?: unknown) => valores[k] ?? def),
 });
 
-const armar = (prisma: any, extra: { config?: any; jornada?: any; bitacora?: any } = {}) => {
+const armar = (prisma: any, extra: { config?: any; jornada?: any; bitacora?: any; docentes?: any } = {}) => {
   const jornada = extra.jornada ?? jornadaMock();
   const bitacora = extra.bitacora ?? bitacoraMock();
   const config = extra.config ?? configMock();
+  const docentes = extra.docentes ?? {
+    grupoIdsVigentes: jest.fn().mockResolvedValue([]),
+  };
   const svc = new InasistenciaService(
     prisma as never,
     jornada as never,
     bitacora as never,
     config as never,
+    docentes as never,
   );
-  return { svc, jornada, bitacora, config };
+  return { svc, jornada, bitacora, config, docentes };
 };
 
 const alumnoFila = (over: Record<string, any> = {}) => ({

@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { EstadoCargo } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
@@ -567,16 +567,23 @@ export class PagosService {
       throw new ServiceUnavailableException('El colegio no tiene configurada la pasarela STRIPE');
     }
 
-    const idempotencyKey = `stripe:${cargo.id}:${randomUUID()}`;
-    const intento = await this.prisma.pagoIntento.create({
-      data: {
-        tenantId,
-        cargoId: cargo.id,
-        proveedor: 'STRIPE',
-        estado: 'PENDIENTE',
-        idempotencyKey,
-      },
+    const idempotencyKey = `stripe:${cargo.id}`;
+    let intento = await this.prisma.pagoIntento.findUnique({
+      where: { idempotencyKey },
     });
+    if (!intento) {
+      intento = await this.prisma.pagoIntento.create({
+        data: {
+          tenantId,
+          cargoId: cargo.id,
+          proveedor: 'STRIPE',
+          estado: 'PENDIENTE',
+          idempotencyKey,
+        },
+      });
+    } else if (intento.estado === 'PAGADO') {
+      throw new BadRequestException('Este cargo ya tiene un cobro Stripe registrado');
+    }
 
     const body = new URLSearchParams();
     body.set('mode', 'payment');
@@ -648,16 +655,23 @@ export class PagosService {
       );
     }
 
-    const idempotencyKey = `mp:${cargo.id}:${randomUUID()}`;
-    const intento = await this.prisma.pagoIntento.create({
-      data: {
-        tenantId,
-        cargoId: cargo.id,
-        proveedor: 'MERCADOPAGO',
-        estado: 'PENDIENTE',
-        idempotencyKey,
-      },
+    const idempotencyKey = `mp:${cargo.id}`;
+    let intento = await this.prisma.pagoIntento.findUnique({
+      where: { idempotencyKey },
     });
+    if (!intento) {
+      intento = await this.prisma.pagoIntento.create({
+        data: {
+          tenantId,
+          cargoId: cargo.id,
+          proveedor: 'MERCADOPAGO',
+          estado: 'PENDIENTE',
+          idempotencyKey,
+        },
+      });
+    } else if (intento.estado === 'PAGADO') {
+      throw new BadRequestException('Este cargo ya tiene un cobro Mercado Pago registrado');
+    }
 
     const payload = {
       external_reference: intento.id,
@@ -882,16 +896,53 @@ export class PagosService {
     }
 
     // PENDIENTE o VENCIDO: vencer no borra la deuda, y el dinero llegó.
-    await this.prisma.$transaction([
-      this.prisma.cargoPlataforma.update({
-        where: { id: intento.cargoId },
+    // updateMany condicional: dos webhooks concurrentes no saldan dos veces.
+    const saldado = await this.prisma.$transaction(async (tx) => {
+      const cargoOk = await tx.cargoPlataforma.updateMany({
+        where: {
+          id: intento.cargoId,
+          estado: { in: ['PENDIENTE', 'VENCIDO'] },
+        },
         data: { estado: 'PAGADO', pagadoEn: new Date() },
-      }),
-      this.prisma.pagoIntento.update({
-        where: { id: intento.id },
+      });
+      const intentoOk = await tx.pagoIntento.updateMany({
+        where: { id: intento.id, estado: { not: 'PAGADO' } },
         data: { estado: 'PAGADO' },
-      }),
-    ]);
+      });
+      return cargoOk.count === 1 && intentoOk.count === 1;
+    });
+
+    if (!saldado) {
+      const fresco = await this.prisma.cargoPlataforma.findUnique({
+        where: { id: intento.cargoId },
+      });
+      if (fresco?.estado === 'PAGADO') {
+        await this.prisma.pagoIntento.updateMany({
+          where: { id: intento.id, estado: { not: 'PAGADO' } },
+          data: { estado: 'PAGADO' },
+        });
+        return {
+          aplicado: false,
+          resultado: 'aviso-repetido',
+          intentoId: intento.id,
+          cargoId: intento.cargoId,
+        };
+      }
+      if (fresco?.estado === 'CONDONADO') {
+        return conflicto('cargo-condonado', 'Entró un pago de un cargo ya condonado', {
+          condonadoEn: fresco.condonadoEn,
+          motivoCondonacion: fresco.motivoCondonacion,
+          montoCentavos: fresco.montoCentavos,
+        });
+      }
+      this.logger.warn(`No se pudo saldar el cargo ${intento.cargoId} (carrera de webhook)`);
+      return {
+        aplicado: false,
+        resultado: 'aviso-repetido',
+        intentoId: intento.id,
+        cargoId: intento.cargoId,
+      };
+    }
 
     await this.bitacora.registrar({
       tenantId: intento.tenantId,

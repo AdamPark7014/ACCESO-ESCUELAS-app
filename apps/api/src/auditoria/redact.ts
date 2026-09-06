@@ -21,6 +21,13 @@ const PROHIBIDOS = [
   'qrbase64',
   // `code` es el QR en base64 que devuelve HCT: es una credencial de acceso.
   'code',
+  // Biométricos: el body de enrolar-rostro trae Base64 facial. Sin esto, la
+  // bitácora guarda ≥500 chars de plantilla pese a ADR-0004 / AGENTS.md.
+  'photodata',
+  'photourl',
+  'personinfo',
+  'facedata',
+  'facetemplate',
 ];
 
 export function sanear(valor: unknown, profundidad = 0): unknown {

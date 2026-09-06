@@ -20,6 +20,7 @@ import {
 } from './dominio/inasistencia';
 import { evaluarSaludPuertas } from './dominio/salud-puertas';
 import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { DocentesService } from './docentes.service';
 import { calendarioOficial2026_2027, CICLO_SEMBRADO } from './inasistencia.calendario';
 import { JornadaService } from './jornada.service';
 
@@ -69,6 +70,7 @@ export class InasistenciaService {
     private readonly jornada: JornadaService,
     private readonly bitacora: BitacoraService,
     private readonly config: ConfigService,
+    private readonly docentes: DocentesService,
   ) {}
 
   // ── Detección (no escribe nada) ───────────────────────────────────────────
@@ -231,7 +233,11 @@ export class InasistenciaService {
    * candado que salta apaga los avisos, y un apagón silencioso se parece
    * demasiado a que todo va bien.
    */
-  async resumen(tenantId: string, opciones: OpcionesDeteccion = {}) {
+  async resumen(
+    tenantId: string,
+    opciones: OpcionesDeteccion = {},
+    quien?: UsuarioActual,
+  ) {
     const informe = await this.detectar(tenantId, opciones);
 
     const enCola = await this.prisma.notificacion.groupBy({
@@ -257,6 +263,34 @@ export class InasistenciaService {
       porMotivo.set(b.motivo, acc);
     }
 
+    // DOCENTE: solo ve ausencias de sus grupos vigentes. Dirección/caseta
+    // ven el plantel. Sin esto el maestro leía nombres de otras familias.
+    let ausentes = informe.ausentes;
+    let avisables = informe.avisables;
+    let bloqueados = informe.bloqueados;
+    if (quien?.rol === 'DOCENTE') {
+      const grupoIds = new Set(
+        await this.docentes.grupoIdsVigentes(tenantId, quien.id),
+      );
+      ausentes = ausentes.filter((a) => a.grupoId && grupoIds.has(a.grupoId));
+      const ids = new Set(ausentes.map((a) => a.alumnoId));
+      avisables = avisables.filter((a) => ids.has(a.alumnoId));
+      bloqueados = bloqueados.filter((b) => ids.has(b.ausente.alumnoId));
+    }
+
+    const porMotivoFiltrado = new Map<string, { motivo: string; cuantos: number; detalle: string; alumnos: string[] }>();
+    for (const b of bloqueados) {
+      const acc = porMotivoFiltrado.get(b.motivo) ?? {
+        motivo: b.motivo,
+        cuantos: 0,
+        detalle: b.detalle,
+        alumnos: [],
+      };
+      acc.cuantos++;
+      if (acc.alumnos.length < 50) acc.alumnos.push(b.ausente.nombre);
+      porMotivoFiltrado.set(b.motivo, acc);
+    }
+
     return {
       fecha: informe.fecha,
       zona: informe.zona,
@@ -268,11 +302,11 @@ export class InasistenciaService {
         evaluables: informe.evaluables,
         conMarcaje: informe.conEntrada,
       },
-      ausencias: informe.ausentes.length,
-      avisadas: informe.avisables.length,
-      retenidas: informe.bloqueados.length,
+      ausencias: ausentes.length,
+      avisadas: avisables.length,
+      retenidas: bloqueados.length,
       /** El corazón del informe: por qué NO se avisó. */
-      noAvisadas: [...porMotivo.values()].sort((a, b) => b.cuantos - a.cuantos),
+      noAvisadas: [...porMotivoFiltrado.values()].sort((a, b) => b.cuantos - a.cuantos),
       descartes: informe.resumenDescartes,
       candados: informe.candados,
       cola: {
@@ -280,15 +314,15 @@ export class InasistenciaService {
         porEstado: Object.fromEntries(enCola.map((f) => [f.estado, f._count._all])),
       },
       /** Lista corta para que dirección pueda llamar por teléfono. */
-      detalle: informe.ausentes.map((a) => ({
+      detalle: ausentes.map((a) => ({
         alumnoId: a.alumnoId,
         nombre: a.nombre,
         nivel: a.nivel,
         grupo: a.grupoNombre,
         horaCorte: a.horaCorte,
-        avisado: informe.avisables.some((x) => x.alumnoId === a.alumnoId),
+        avisado: avisables.some((x) => x.alumnoId === a.alumnoId),
         motivoRetencion:
-          informe.bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
+          bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
       })),
     };
   }

@@ -32,4 +32,17 @@ describe('sanear (redacción de credenciales en bitácora)', () => {
     assert.equal(limpio.respaldoPin, '[oculto]');
     assert.equal(limpio.code, '[oculto]');
   });
+
+  it('oculta photoData / photoUrl / personInfo del enrolamiento facial', () => {
+    const limpio = sanear({
+      alumnoId: 'a1',
+      photoData: 'iVBORw0KGgoAAAANSUhEUgAA' + 'A'.repeat(600),
+      photoUrl: 'https://ejemplo/rostro.jpg',
+      personInfo: { face: 'base64…' },
+    }) as Record<string, unknown>;
+    assert.equal(limpio.alumnoId, 'a1');
+    assert.equal(limpio.photoData, '[oculto]');
+    assert.equal(limpio.photoUrl, '[oculto]');
+    assert.equal(limpio.personInfo, '[oculto]');
+  });
 });

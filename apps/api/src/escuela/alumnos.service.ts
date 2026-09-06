@@ -46,8 +46,9 @@ export class AlumnosService {
   async listar(
     tenantId: string,
     consulta: ListarAlumnosDto = {},
+    alcance?: { grupoIds: string[] },
   ): Promise<AlumnoDelPadron[] | Pagina<AlumnoDelPadron>> {
-    const where = await this.filtro(tenantId, consulta);
+    const where = await this.filtro(tenantId, consulta, alcance);
 
     if (!pidioPaginar(consulta)) {
       return this.prisma.alumno.findMany({
@@ -105,17 +106,24 @@ export class AlumnosService {
   private async filtro(
     tenantId: string,
     consulta: ListarAlumnosDto,
+    alcance?: { grupoIds: string[] },
   ): Promise<Prisma.AlumnoWhereInput> {
     const q = consulta.q?.trim();
+    // Alcance de docente: intersecta con sus grupos. Si además pidió un
+    // grupoId concreto, ese gana solo si está en el alcance.
+    let grupoFiltro: Prisma.AlumnoWhereInput['grupoId'];
+    if (consulta.grupoId === SIN_GRUPO) {
+      grupoFiltro = null;
+    } else if (consulta.grupoId) {
+      grupoFiltro = consulta.grupoId;
+    } else if (alcance?.grupoIds) {
+      grupoFiltro = { in: alcance.grupoIds };
+    }
     return {
       tenantId,
       ...(consulta.activo !== undefined ? { activo: consulta.activo } : {}),
       ...(consulta.nivel ? { nivel: consulta.nivel as NivelEscolar } : {}),
-      ...(consulta.grupoId
-        ? consulta.grupoId === SIN_GRUPO
-          ? { grupoId: null }
-          : { grupoId: consulta.grupoId }
-        : {}),
+      ...(grupoFiltro !== undefined ? { grupoId: grupoFiltro } : {}),
       // La CURP queda fuera del buscador a propósito: es dato personal del
       // menor y cada tecleo acabaría escrito en la bitácora.
       ...(q ? { id: { in: await this.idsQueCasan(tenantId, q) } } : {}),

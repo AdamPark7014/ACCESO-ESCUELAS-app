@@ -178,6 +178,34 @@ export class CalificacionesService {
       return filas.map((b) => this.conPromedio(b));
     }
 
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) return [];
+      const deMisGrupos = await this.prisma.alumno.findMany({
+        where: {
+          tenantId,
+          grupoId: { in: grupoIds },
+          ...(alumnoId ? { id: alumnoId } : {}),
+        },
+        select: { id: true },
+      });
+      const ids = deMisGrupos.map((a) => a.id);
+      if (alumnoId && !ids.includes(alumnoId)) {
+        throw new ForbiddenException('No puedes ver boletas de ese alumno');
+      }
+      if (ids.length === 0) return [];
+      const filas = await this.prisma.boleta.findMany({
+        where: { tenantId, alumnoId: { in: ids } },
+        include: {
+          alumno: { include: { persona: true } },
+          ciclo: true,
+          periodoEval: true,
+        },
+        orderBy: [{ periodo: 'asc' }, { alumnoId: 'asc' }],
+      });
+      return filas.map((b) => this.conPromedio(b));
+    }
+
     if (!ROLES_STAFF.has(quien.rol)) {
       throw new ForbiddenException('Sin permiso para ver boletas');
     }

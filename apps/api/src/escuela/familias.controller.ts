@@ -29,7 +29,7 @@ import { ListarFamiliasDto } from './dto/padron.dto';
  */
 @ApiTags('familias')
 @ApiBearerAuth('jwt')
-@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
+@Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
 @Controller('tenants/:tenantId')
 export class FamiliasController {
   constructor(private readonly familias: FamiliasService) {}

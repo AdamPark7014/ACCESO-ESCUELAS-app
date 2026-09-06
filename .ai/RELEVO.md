@@ -1,58 +1,64 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (avisos ya enviados → ENVIADO / cursor)
+> Última actualización: 2026-09-06 (P0 confianza API / cursor)
 
 ## Hecho en este turno
 
-**El tablero de la cola dejó de mentir.** Tras los cimientos (`1f8657b`), las
-filas viejas con `enviadaEn` quedaron en `PENDIENTE` por el `DEFAULT` de la
-columna nueva. El despachador ya no las reenvía (`enviadaEn IS NULL` al
-reclamar), pero cualquier resumen las contaba como trabajo por hacer.
+**Paquete P0 de confianza de la auditoría de robustez**, sin tocar el WIP de
+`apps/web` (sesión de tabla).
 
-- **Rescate selectivo** en `e804bdc`: los tres frentes API (avisos,
-  inasistencia, periodos/materias/docentes) + migración
-  `20260906150000_avisos_ya_enviados_no_son_pendientes`. **No** se metió
-  `apps/web` (sesión de tabla) ni `.next-perf/`.
-- **`.gitignore`:** ahora ignora `.next-perf/` y `.next-perf2/` (el patrón
-  viejo `.next-perf-*/` no los cubría).
-- **Migración aplicada** con `prisma migrate deploy`. Verificado:
-  `PENDIENTE ∧ enviadaEn IS NOT NULL` = **0**; las 6 filas con `enviadaEn`
-  quedaron en `ENVIADO`. Datos intactos: 202 alumnos, 23 189 eventos de
-  acceso, 201 cargos.
-- **Jest del bloque avisos:** 7 suites / 77 tests en verde
-  (`avisos/*`, `notificaciones.service`, `correo`, `whatsapp-cloud`).
+### Seguridad / aislamiento
+- **Bitácora:** `sanear` oculta `photoData` / `photoUrl` / `personInfo` /
+  `faceData` / `faceTemplate` (ya no quedan ≥500 chars de Base64 facial).
+- **Puertas:** `POST /accesos/abrir` exige tenant y solo abre puertas del
+  `sitio.tenantId` del actor. `GET registros` y `GET bluetooth` → solo
+  `SUPER_ADMIN` (HCT no aísla por colegio).
+- **Video:** `en-vivo` exige que `resourceId`/`deviceSerial` exista en el
+  inventario del tenant.
+- **Webhook HCT:** fail-closed sin secreto; rechaza si `HCT_MODO_EVENTOS≠push`.
+- **HCT client:** `AbortSignal.timeout` (default 15 s, `HCT_TIMEOUT_MS`).
 
-Estado de los tres frentes (API en master desde el rescate):
+### AuthZ DOCENTE (ya no ve el plantel entero)
+- Fuera de **cobranza** y **familias** (listado).
+- **Boletas / padrón / asistencia / resumen inasistencia** recortados a
+  grupos vigentes vía `DocentesService`.
 
-| Frente | Qué hay | Qué falta |
-|---|---|---|
-| S1 avisos | Despachador, cola, 3 candados, correo, preferencias, plantillas WA | UI; Meta aprueba plantillas; correo real |
-| S2 inasistencia | Detección, candado puertas, justificantes, cron apagado por defecto | UI; justificante no descarta PENDIENTE ya encolado |
-| S3 académico | Periodos, materias, DocenteCurso, cableado en calificaciones/aula | Specs de servicio; UI; migrar datos por tenant |
+### Dominio avisos
+- Justificante → `DESCARTADO` de `INASISTENCIA` ya `PENDIENTE` del rango
+  (`claveUnica` día a día).
+- `packages/dominio`: enums con `CORREO`, `INASISTENCIA`, `CALIFICACION`,
+  `BOLETA`, `REUNION`.
+- `.env.example`: `INASISTENCIA_AUTOMATICA`, `PUBLIC_WEB_URL`, `HCT_TIMEOUT_MS`.
+
+### Pagos
+- Checkout Stripe/MP: clave fija `stripe|mp:{cargoId}` (idempotente al
+  doble-clic).
+- Webhook: `updateMany` condicional en transacción (carrera de deliveries).
+
+Comprobado: typecheck API limpio; specs justificantes / inasistencia /
+calificaciones / pagos / redact en verde.
 
 ## Siguiente paso
 
-1. **Justificante → DESCARTADO** de avisos `INASISTENCIA` ya `PENDIENTE` en
-   el rango justificado (hoy solo evita detecciones nuevas).
-2. Documentar `INASISTENCIA_AUTOMATICA` en `.env.example`.
-3. **No tocar `apps/web`** hasta que termine la sesión de rendimiento de
-   tabla (sigue sin commitear a propósito).
-4. Arrancar plantillas WhatsApp en Meta y SPF/DKIM del dominio del colegio
-   (no es código; bloquea producción del canal).
-5. UI de cola / preferencias / inasistencia cuando la web esté libre.
+1. **UI** (cuando libere `apps/web`): alinear inbox familia con enums nuevos;
+   cola/preferencias; inasistencia/justificantes; commit WIP tabla sin
+   `.next-perf2` en tsconfig.
+2. **Ops piloto:** backup Postgres + restore; migrate en deploy; CORS
+   allowlist; Meta plantillas + SPF/DKIM.
+3. **CORS** `enableCors({ origin: true })` sigue abierto — P1 pendiente.
+4. Specs de `periodos|materias|docentes.service` + e2e AuthZ.
+5. No encender `INASISTENCIA_AUTOMATICA` sin UI de candados.
 
 ## No tocar
 
 - **`apps/web` de la sesión de tabla** — filtros, `tabla.tsx`, `tsconfig`.
-  Está sucio a propósito; no lo metas en un `salvar`/`cerrar` ciego.
-- **No reenviar avisos con `enviadaEn`.** El filtro del despachador y la
-  migración 150000 existen para eso.
+  Sigue sucio a propósito.
+- **No reenviar avisos con `enviadaEn`.**
 - **Un solo agente toca Prisma** a la vez.
 - No persistir `photoData` / plantillas biométricas. Nunca.
 - No inventar endpoints HCT; no AK/SK en el navegador.
 - **No agregar un método de cierre de puerta** (ADR-0010).
 - **Ninguna hora límite fija en el navegador.**
-- **La bitácora:** no “corregir” `@Auditar('...')` con guiones a camello.
 - **`hayConsentimientoFacialVigente` NO mira el hash del aviso.**
 - **Al auditar horas con SQL:** doble `AT TIME ZONE` (UTC → CDMX).

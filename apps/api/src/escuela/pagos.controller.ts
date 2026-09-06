@@ -41,7 +41,7 @@ export class PagosController {
    * colección en el navegador —que es lo que hace hoy la pantalla de
    * cobranza— y necesita los agregados del servidor.
    */
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'DOCENTE', 'TUTOR')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
   @Get('cargos')
   @ApiQuery({ name: 'pagina', required: false, type: Number })
   @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })

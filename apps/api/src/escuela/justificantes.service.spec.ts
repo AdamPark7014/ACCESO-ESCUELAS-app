@@ -33,6 +33,9 @@ function prismaMock(over: Record<string, any> = {}) {
     relacionTutorAlumno: {
       findMany: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]),
     },
+    notificacion: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     justificante: {
       create: jest.fn().mockImplementation(({ data }) =>
         Promise.resolve({
@@ -105,6 +108,29 @@ describe('registrar — validación básica', () => {
     expect(data.hasta.toISOString()).toBe('2026-09-03T00:00:00.000Z');
     expect(r.dias).toBe(3); // «hasta» es inclusivo
     expect(data.registradoPorId).toBe('u-recep');
+  });
+
+  it('descarta avisos INASISTENCIA ya PENDIENTE del rango justificado', async () => {
+    const prisma = prismaMock();
+    await svc(prisma).registrar(TENANT, recepcion, {
+      ...base,
+      desde: '2026-09-01',
+      hasta: '2026-09-02',
+    });
+    expect(prisma.notificacion.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: TENANT,
+        tipo: 'INASISTENCIA',
+        estado: 'PENDIENTE',
+        claveUnica: {
+          in: ['inasistencia:a1:2026-09-01', 'inasistencia:a1:2026-09-02'],
+        },
+      },
+      data: {
+        estado: 'DESCARTADO',
+        error: 'Justificado: la familia o el colegio avisó la ausencia',
+      },
+    });
   });
 });
 

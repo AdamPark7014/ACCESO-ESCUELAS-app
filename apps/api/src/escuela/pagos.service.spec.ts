@@ -7,13 +7,15 @@ import type { UsuarioActual } from '../auth/tipos';
 import { PagosService } from './pagos.service';
 
 function prismaMock() {
-  return {
+  const prisma: any = {
     usuario: { findUnique: jest.fn() },
     relacionTutorAlumno: { findUnique: jest.fn(), findMany: jest.fn() },
     cargoPlataforma: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn(),
       groupBy: jest.fn(),
       aggregate: jest.fn(),
@@ -22,9 +24,17 @@ function prismaMock() {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
-    $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    $transaction: jest.fn(),
   };
+  // Soporta tanto el arreglo de promesas (código viejo) como el callback
+  // interactivo que usa updateMany condicional.
+  prisma.$transaction.mockImplementation(async (ops: unknown) => {
+    if (typeof ops === 'function') return (ops as (tx: typeof prisma) => Promise<unknown>)(prisma);
+    return Promise.all(ops as Promise<unknown>[]);
+  });
+  return prisma;
 }
 
 function configMock(env: Record<string, string> = {}) {

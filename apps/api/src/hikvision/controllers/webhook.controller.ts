@@ -32,6 +32,16 @@ export class WebhookController {
 
   @Post()
   async recibir(@Body() cuerpo: any, @Headers() headers: Record<string, string>) {
+    // ADR-0001: el modo por omisión es polling. Si alguien apunta HCT aquí
+    // con el modo en polling, no procesamos — el endpoint no es un "por si
+    // acaso" abierto.
+    const modo = (this.config.get<string>('HCT_MODO_EVENTOS') ?? 'polling').toLowerCase();
+    if (modo !== 'push') {
+      throw new UnauthorizedException(
+        'Webhook HCT desactivado: HCT_MODO_EVENTOS no es push (ADR-0001)',
+      );
+    }
+
     this.verificarFirma(cuerpo, headers);
 
     const lista = Array.isArray(cuerpo?.list) ? cuerpo.list : [cuerpo];
@@ -46,14 +56,14 @@ export class WebhookController {
   }
 
   /**
-   * Si configuraste `signSecret`, HCT firma el push. Sin secreto configurado
-   * el endpoint queda abierto — por eso arranca gritando en los logs.
+   * Fail-closed: sin `HCT_WEBHOOK_SECRET` no se acepta nada. Antes solo se
+   * logueaba un warn y el endpoint quedaba abierto a cualquier POST.
    */
   private verificarFirma(cuerpo: unknown, headers: Record<string, string>) {
     const secreto = this.config.get<string>('HCT_WEBHOOK_SECRET', '');
     if (!secreto) {
-      this.logger.warn('HCT_WEBHOOK_SECRET vacío: el webhook acepta cualquier POST.');
-      return;
+      this.logger.error('HCT_WEBHOOK_SECRET vacío: se rechaza el push (fail-closed).');
+      throw new UnauthorizedException('Webhook HCT sin secreto configurado');
     }
 
     const recibida = headers['x-signature'] ?? headers['signature'] ?? '';

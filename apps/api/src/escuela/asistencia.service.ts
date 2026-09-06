@@ -36,7 +36,11 @@ export class AsistenciaService {
    * zona del colegio: en UTC, la salida de las 15:00 y la entrada del día
    * siguiente podían caer en el mismo cajón.
    */
-  async delDia(tenantId: string, fechaIso: string, opts?: { tutorId?: string }) {
+  async delDia(
+    tenantId: string,
+    fechaIso: string,
+    opts?: { tutorId?: string; grupoIds?: string[] },
+  ) {
     const { inicio, fin } = ventanaDelDia(fechaIso, zonaEscolar());
     return this.prisma.asistenciaMarcaje.findMany({
       where: {
@@ -44,6 +48,9 @@ export class AsistenciaService {
         ocurrioEn: { gte: inicio, lt: fin },
         ...(opts?.tutorId
           ? { alumno: { tutores: { some: { tutorId: opts.tutorId } } } }
+          : {}),
+        ...(opts?.grupoIds
+          ? { alumno: { grupoId: { in: opts.grupoIds } } }
           : {}),
       },
       include: { alumno: { include: { persona: true, grupo: true } } },
