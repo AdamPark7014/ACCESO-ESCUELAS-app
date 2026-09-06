@@ -1025,8 +1025,8 @@ export class PagosService {
 
   /**
    * Si hay MERCADOPAGO_WEBHOOK_SECRET, valida HMAC x-signature (ts + v1).
-   * Sin secreto: exige presencia de x-signature y deja constancia del gap en logs.
-   * Gap documentado: sin secreto no se autentica el origen; solo se comprueba header.
+   * En producción sin secreto: fail-closed (401). En no-prod sin secreto:
+   * exige presencia de x-signature y deja constancia del gap en logs.
    */
   verificarFirmaMercadoPago(
     headers: Record<string, string | string[] | undefined>,
@@ -1045,6 +1045,11 @@ export class PagosService {
     }
 
     if (!secret) {
+      if (this.enProduccion()) {
+        throw new UnauthorizedException(
+          'MERCADOPAGO_WEBHOOK_SECRET vacío: el webhook no se acepta en producción',
+        );
+      }
       this.logger.warn(
         'GAP MERCADOPAGO: MERCADOPAGO_WEBHOOK_SECRET vacío — solo se exige x-signature presente; no hay HMAC.',
       );

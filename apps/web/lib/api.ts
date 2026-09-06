@@ -3265,3 +3265,70 @@ export function sugerirPasswordDictable(): string {
   const cifras = String(2000 + azar(8000)).replace(/[01]/g, () => String(2 + azar(8)));
   return `${a}-${b}-${cifras}`;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Cola de avisos + preferencias de canal (familia / dirección)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type PreferenciaDeCanal = {
+  tipo: import('@escuela/dominio').TipoNotificacion;
+  canales: import('@escuela/dominio').CanalNotificacion[];
+  origen: 'preferencia' | 'omision';
+  bajaVoluntaria: boolean;
+  permitidos: import('@escuela/dominio').CanalNotificacion[];
+};
+
+export type ResumenColaAvisos = {
+  conteos: Array<{
+    estado: string;
+    canal: string;
+    total: number;
+  }>;
+  ultimosProblemas: Array<{
+    id: string;
+    tipo: string;
+    canal: string;
+    estado: string;
+    intentos: number;
+    error: string | null;
+    creadoEn: string;
+  }>;
+};
+
+export const avisosEscolares = {
+  preferencias: (tenantId: string, tutorId?: string | null) =>
+    pedir<PreferenciaDeCanal[]>(
+      conTutor(`/tenants/${tenantId}/avisos/preferencias`, tutorId),
+    ),
+
+  guardarPreferencia: (
+    tenantId: string,
+    tipo: string,
+    canales: string[],
+    tutorId?: string | null,
+  ) =>
+    pedir<PreferenciaDeCanal>(
+      conTutor(`/tenants/${tenantId}/avisos/preferencias/${encodeURIComponent(tipo)}`, tutorId),
+      { method: 'PUT', body: JSON.stringify({ canales }) },
+    ),
+
+  restablecerPreferencia: (tenantId: string, tipo: string, tutorId?: string | null) =>
+    pedir<PreferenciaDeCanal>(
+      conTutor(`/tenants/${tenantId}/avisos/preferencias/${encodeURIComponent(tipo)}`, tutorId),
+      { method: 'DELETE' },
+    ),
+
+  cola: (tenantId: string) =>
+    pedir<ResumenColaAvisos>(`/tenants/${tenantId}/avisos/cola`),
+
+  despachar: (tenantId: string) =>
+    pedir<{ procesados?: number }>(`/tenants/${tenantId}/avisos/cola/despachar`, {
+      method: 'POST',
+    }),
+
+  reintentar: (tenantId: string, id: string) =>
+    pedir<{ id: string; estado: string; intentos: number }>(
+      `/tenants/${tenantId}/avisos/cola/${encodeURIComponent(id)}/reintentar`,
+      { method: 'POST' },
+    ),
+};

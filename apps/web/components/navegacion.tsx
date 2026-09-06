@@ -45,6 +45,7 @@ import HistoryIcon from '@mui/icons-material/HistoryEduOutlined';
 import PaletteIcon from '@mui/icons-material/PaletteOutlined';
 import HomeIcon from '@mui/icons-material/HomeOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
+import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutOutlined';
@@ -138,6 +139,7 @@ const DESTINOS: Destino[] = [
   },
 
   // ── Gobierno ────────────────────────────────────────────────────────
+  { href: '/avisos', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
   { href: '/privacidad', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
   { href: '/onboarding', etiqueta: 'Onboarding', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
   { href: '/usuarios', etiqueta: 'Usuarios', icono: <ManageAccountsIcon />, ve: (p) => p.puedeGestionarUsuarios, grupo: 'gobierno', prioridad: 25 },

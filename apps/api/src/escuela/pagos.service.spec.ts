@@ -320,12 +320,19 @@ describe('PagosService', () => {
     ).toThrow(/Firma Stripe inválida/);
   });
 
-  it('verificarFirmaMercadoPago exige x-signature; sin secret solo avisa', () => {
+  it('verificarFirmaMercadoPago exige x-signature; sin secret solo avisa fuera de prod', () => {
     const { svc } = servicio();
     expect(() => svc.verificarFirmaMercadoPago({}, '1')).toThrow(/x-signature/);
     expect(() =>
       svc.verificarFirmaMercadoPago({ 'x-signature': 'ts=1,v1=abc' }, '1'),
     ).not.toThrow();
+  });
+
+  it('verificarFirmaMercadoPago en producción sin secret falla cerrado', () => {
+    const { svc } = servicio({ NODE_ENV: 'production' });
+    expect(() =>
+      svc.verificarFirmaMercadoPago({ 'x-signature': 'ts=1,v1=abc' }, '1'),
+    ).toThrow(/MERCADOPAGO_WEBHOOK_SECRET/);
   });
 
   /* ── Que la simulación no se cuele por descuido ──────────────────────── */

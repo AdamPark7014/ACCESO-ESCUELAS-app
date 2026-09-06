@@ -1,48 +1,30 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (P1 AuthZ + ops + enums / cursor)
+> Última actualización: 2026-09-06 (UI cola/preferencias + MP fail-closed / cursor)
 
 ## Hecho en este turno
 
-**Paquete P1 de robustez** encima del P0 de confianza, sin tocar el WIP de
-`apps/web` (sesión de tabla).
+Segundo empujón P1 (después de `d7605fb`), sin meter el WIP de tablas.
 
-### Seguridad / AuthZ
-- DOCENTE fuera de `GET /accesos/eventos`, listado de justificantes, proyección
-  de asistencia, promedio de materia plantel-wide y listado de ciclos.
-- Consentimiento facial y `GET /health/escuela` → solo staff operativo.
-- `ResumenService`: DOCENTE acotado a alumnos de `grupoIdsVigentes`.
-- `DocentesService.listarDeCurso` exige `puedeConCurso`.
-- CORS allowlist (`CORS_ORIGENES` / `PUBLIC_WEB_URL`); Swagger off en prod
-  salvo `SWAGGER_PUBLICO=1`.
-- Enrolamiento: no llama `altaRapida` si ya hay `hctPersonId` del ciclo vigente.
+### Web
+- `/avisos` — cola para dirección (conteos, problemas, reintentar FALLIDO,
+  despachar).
+- `/familia/preferencias` — canales por tipo; enlace desde bandeja.
+- Cliente `avisosEscolares` en `lib/api.ts`.
+- Menú «Cola de avisos»; permisos alineados (DOCENTE fuera de eventos,
+  proyección, familias listado, cargos; `puedeVerColaAvisos`).
 
-### Avisos / dominio
-- `packages/dominio`: orden Prisma de `TipoNotificacion` + `EstadoAviso`,
-  `PapelDocente`, `TipoDiaNoLaborable` (enums.spec 26/26).
-- Inbox familia: tipos nuevos + canal `CORREO`.
-- Preferencias de canal auditadas; `POST …/cola/:id/reintentar` solo FALLIDO
-  sin `enviadaEn`.
-- Inasistencia automática: allowlist opcional `INASISTENCIA_TENANTS`.
-
-### Ops / proyección
-- P2002 en marcaje (carrera) no tumba el worker.
-- Scripts `scripts/backup-postgres.{sh,ps1}`; deploy hace migrate + `backup`.
-
-### Specs
-- `periodos|materias|docentes|resumen|notificaciones|asistencia-proyeccion`
-  en verde; `tsc` API limpio.
+### API
+- Mercado Pago webhook: **fail-closed en producción** sin
+  `MERCADOPAGO_WEBHOOK_SECRET` (specs en verde).
 
 ## Siguiente paso
 
-1. **UI** (cuando libere `apps/web` tabla): cola/preferencias pantallas;
-   inasistencia/justificantes; commit WIP tabla **sin** `.next-perf2` en
-   tsconfig.
-2. **Ops piloto:** ensayo restore de backup; Meta plantillas WA + SPF/DKIM.
-3. Candados de puertas **persistidos** (hoy solo van en el DTO de ejecución).
-4. e2e AuthZ HTTP (matriz de roles). No encender `INASISTENCIA_AUTOMATICA`
-   sin UI de candados + allowlist de tenant.
+1. Commit WIP tabla **sin** `.next-perf2` en tsconfig (sesión aparte).
+2. Pantallas inasistencia/justificantes; candados de puertas persistidos.
+3. Ensayo restore de backup; Meta plantillas WA + SPF/DKIM.
+4. e2e AuthZ HTTP. No encender `INASISTENCIA_AUTOMATICA` sin UI + allowlist.
 
 ## No tocar
 

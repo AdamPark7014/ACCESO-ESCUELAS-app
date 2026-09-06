@@ -265,16 +265,21 @@ export default function AvisosDeFamiliaPage() {
         </Link>
       }
       acciones={
-        sinLeer.length > 0 ? (
-          <Button
-            variant="outlined"
-            startIcon={<DoneAllIcon />}
-            disabled={ocupado === 'todos'}
-            onClick={() => void leerTodos()}
-          >
-            Marcar todos
+        <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Button component={Link} href="/familia/preferencias" variant="text">
+            Canales
           </Button>
-        ) : undefined
+          {sinLeer.length > 0 ? (
+            <Button
+              variant="outlined"
+              startIcon={<DoneAllIcon />}
+              disabled={ocupado === 'todos'}
+              onClick={() => void leerTodos()}
+            >
+              Marcar todos
+            </Button>
+          ) : null}
+        </Stack>
       }
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}

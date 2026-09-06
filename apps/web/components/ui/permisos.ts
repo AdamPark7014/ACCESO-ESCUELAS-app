@@ -92,14 +92,15 @@ export interface Permisos {
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
   /**
-   * POST /tenants/:id/asistencia/proyectar → ADMIN, DIRECTOR, DOCENTE,
-   * OPERADOR (`escuela.controller.ts`). Convierte pasos del torniquete en
-   * marcajes de asistencia; el TUTOR y RECEPCION no la tienen.
+   * POST /tenants/:id/asistencia/proyectar → ADMIN, DIRECTOR, OPERADOR
+   * (`escuela.controller.ts`). DOCENTE ya no: proyectaba el tenant entero.
    *
    * Ojo: NO coincide con `puedeVerAsistencia`, que sí incluye al TUTOR. Ver
    * es de la familia, proyectar es del plantel.
    */
   puedeProyectarPasos: boolean;
+  /** GET/POST …/avisos/cola → ADMIN, DIRECTOR, SUPER_ADMIN. */
+  puedeVerColaAvisos: boolean;
 
   // ── Dinero ───────────────────────────────────────────────────────────
   /** GET cobranza/resumen → ADMIN, DIRECTOR. El DOCENTE recibe 403 aquí. */
@@ -171,13 +172,14 @@ export function permisosDe(rol: Rol | undefined): Permisos {
 
     puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE'),
-    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE'),
+    // GET /accesos/eventos: DOCENTE fuera (PII del plantel).
+    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeConfigurarPuertas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
 
     puedeVerAlumnos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
     puedeGestionarAlumnos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'),
+    puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeGestionarFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeDarAccesoAlPortal: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeBorrarTutor: es(rol, 'ADMIN', 'DIRECTOR'),
@@ -186,10 +188,11 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
     puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
+    puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),
 
     puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'DOCENTE', 'TUTOR'),
+    puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
     puedeCondonar: es(rol, 'ADMIN', 'DIRECTOR'),
     puedePagar: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
 
