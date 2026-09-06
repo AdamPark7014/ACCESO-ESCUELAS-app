@@ -3332,3 +3332,51 @@ export const avisosEscolares = {
       { method: 'POST' },
     ),
 };
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Inasistencia — previsualizar / resumen / encolar
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type ResumenInasistencia = {
+  fecha: string;
+  zona: string;
+  toleranciaMin: number;
+  ausencias: number;
+  avisadas: number;
+  retenidas: number;
+  noAvisadas: Array<{
+    motivo: string;
+    cuantos: number;
+    detalle: string;
+    alumnos: string[];
+  }>;
+  colaDelDia?: Array<{ estado: string; total: number }>;
+  alumnos: {
+    evaluados: number;
+    evaluables: number;
+    conMarcaje: number;
+  };
+};
+
+export type ResultadoEjecucionInasistencia = ResumenInasistencia & {
+  encolados: number;
+  duplicadosEvitados: number;
+};
+
+export const inasistenciaEscolar = {
+  resumen: (tenantId: string, fecha?: string) => {
+    const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
+    return pedir<ResumenInasistencia>(`/tenants/${tenantId}/inasistencia/resumen${q}`);
+  },
+
+  detectar: (tenantId: string, fecha?: string) => {
+    const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
+    return pedir<ResumenInasistencia>(`/tenants/${tenantId}/inasistencia${q}`);
+  },
+
+  ejecutar: (tenantId: string, body: { fecha?: string; puertasIgnoradas?: string[] } = {}) =>
+    pedir<ResultadoEjecucionInasistencia>(`/tenants/${tenantId}/inasistencia/ejecutar`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+};

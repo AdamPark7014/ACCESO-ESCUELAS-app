@@ -33,6 +33,7 @@ import FamilyIcon from '@mui/icons-material/FamilyRestroomOutlined';
 import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
 import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
+import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
 import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
@@ -110,6 +111,14 @@ const DESTINOS: Destino[] = [
     ve: (p) => p.puedeVerAsistencia,
     grupo: 'principal',
     prioridad: 85,
+  },
+  {
+    href: '/inasistencia',
+    etiqueta: 'Inasistencia',
+    icono: <PersonOffIcon />,
+    ve: (p) => p.puedeVerInasistencia,
+    grupo: 'principal',
+    prioridad: 82,
   },
 
   // ── Escuela ─────────────────────────────────────────────────────────

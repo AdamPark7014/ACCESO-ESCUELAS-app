@@ -1,30 +1,22 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (UI cola/preferencias + MP fail-closed / cursor)
+> Última actualización: 2026-09-06 (UI inasistencia / cursor)
 
 ## Hecho en este turno
 
-Segundo empujón P1 (después de `d7605fb`), sin meter el WIP de tablas.
+Tras `3fcfcac` (cola/preferencias + MP):
 
-### Web
-- `/avisos` — cola para dirección (conteos, problemas, reintentar FALLIDO,
-  despachar).
-- `/familia/preferencias` — canales por tipo; enlace desde bandeja.
-- Cliente `avisosEscolares` en `lib/api.ts`.
-- Menú «Cola de avisos»; permisos alineados (DOCENTE fuera de eventos,
-  proyección, familias listado, cargos; `puedeVerColaAvisos`).
-
-### API
-- Mercado Pago webhook: **fail-closed en producción** sin
-  `MERCADOPAGO_WEBHOOK_SECRET` (specs en verde).
+- **`/inasistencia`**: resumen del día, motivos de retención, encolar
+  (solo ADMIN/DIRECTOR). DOCENTE ve su aula vía API.
+- Cliente `inasistenciaEscolar`; menú + `puedeVerInasistencia`.
 
 ## Siguiente paso
 
-1. Commit WIP tabla **sin** `.next-perf2` en tsconfig (sesión aparte).
-2. Pantallas inasistencia/justificantes; candados de puertas persistidos.
-3. Ensayo restore de backup; Meta plantillas WA + SPF/DKIM.
-4. e2e AuthZ HTTP. No encender `INASISTENCIA_AUTOMATICA` sin UI + allowlist.
+1. Commit WIP tabla **sin** `.next-perf2` en tsconfig.
+2. Justificantes UI; candados de puertas persistidos.
+3. Ensayo restore backup; Meta WA + SPF/DKIM.
+4. e2e AuthZ. No encender `INASISTENCIA_AUTOMATICA` sin candados UI + allowlist.
 
 ## No tocar
 

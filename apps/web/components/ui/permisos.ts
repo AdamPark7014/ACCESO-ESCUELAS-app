@@ -89,6 +89,8 @@ export interface Permisos {
   puedeDarClase: boolean;
   /** GET boletas → todos menos RECEPCION. */
   puedeVerBoletas: boolean;
+  /** GET inasistencia/resumen → staff (no TUTOR). */
+  puedeVerInasistencia: boolean;
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
   /**
@@ -187,6 +189,7 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
+    puedeVerInasistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'),
     puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),
