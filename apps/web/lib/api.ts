@@ -2170,7 +2170,7 @@ export const gobiernoPadron = {
       sinTutor: number;
       sinQuienAutorice: number;
       sinAutorizacion: number;
-      gruposConAlumnos: Array<{ id: string; nombre: string; alumnos: number }>;
+      gruposConAlumnos: Array<{ id: string; nombre: string; alumnos: number; nivel?: string | null }>;
       niveles: string[];
     }>(`/tenants/${tenantId}/alumnos/resumen`),
 

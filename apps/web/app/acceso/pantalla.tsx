@@ -48,6 +48,9 @@ import { useUsuario } from '../../components/sesion-guard';
 import {
   enrolamientoFacial,
   esProhibido,
+  gobiernoPadron,
+  listasPaginadas,
+  type AlumnoParaEnrolar,
   type NivelDeAccesoConAsignados,
   type VeredictoFacial,
 } from '../../lib/api';
@@ -126,14 +129,22 @@ export function PantallaAcceso() {
    */
   const puedeEnrolar = permisos.puedeGestionarAlumnos;
 
-  // ── Lo que se pide, y solo se pide, al entrar ────────────────────────────
-  const [alumnos, setAlumnos] = React.useState<import('../../lib/api').AlumnoParaEnrolar[]>([]);
+  // ── Lo que se pide al entrar ─────────────────────────────────────────────
+  const [alumnos, setAlumnos] = React.useState<AlumnoParaEnrolar[]>([]);
+  const [totalPagina, setTotalPagina] = React.useState(0);
+  const [pagina, setPagina] = React.useState(1);
   const [pendientes, setPendientes] = React.useState<Set<string>>(new Set());
+  const [pendientesTotal, setPendientesTotal] = React.useState(0);
   const [cicloVigenteId, setCicloVigenteId] = React.useState<string | null>(null);
   const [cicloNombre, setCicloNombre] = React.useState<string | null>(null);
   const [niveles, setNiveles] = React.useState<NivelDeAccesoConAsignados[]>([]);
   const [sitios, setSitios] = React.useState<SitioConPuertas[]>([]);
   const [salud, setSalud] = React.useState<SaludPuerta[]>([]);
+  const [recuentoApi, setRecuentoApi] = React.useState<{
+    activos: number;
+    sinAutorizacion: number;
+    gruposConAlumnos: Array<{ id: string; nombre: string }>;
+  } | null>(null);
 
   const [cargando, setCargando] = React.useState(true);
   const [errorPadron, setErrorPadron] = React.useState<unknown>(null);
@@ -147,9 +158,6 @@ export function PantallaAcceso() {
   const [confirmados, setConfirmados] = React.useState<Map<string, VeredictoFacial>>(new Map());
 
   // ── Acciones, cada una con su propio estado ──────────────────────────────
-  // Un solo booleano de carga deshabilitaba TODOS los botones de la página a
-  // la vez: pedir un QR dejaba muerto el desplegable de sentido de una puerta
-  // que no tenía nada que ver.
   const [sincronizando, setSincronizando] = React.useState(false);
   const [espejando, setEspejando] = React.useState(false);
 
@@ -159,63 +167,140 @@ export function PantallaAcceso() {
   const [paraQr, setParaQr] = React.useState<FilaAlumno | null>(null);
   const [paraPuertas, setParaPuertas] = React.useState<FilaAlumno | null>(null);
 
-  const cargar = React.useCallback(async () => {
-    if (!tenantId) return;
-    setCargando(true);
-    setErrorPadron(null);
+  /** «pendientes» / «al-día» se derivan del espejo de rostro; el servidor aún
+   *  no los pagina. Ahí pedimos hasta 500 activos una sola vez. El resto
+   *  (activos, bajas, sin autorización, todos) pagina de 25 en 25. */
+  const vistaLocal = filtros.vista === 'pendientes' || filtros.vista === 'al-dia';
 
-    // Cinco peticiones. Cinco, con doscientos alumnos o con dos mil.
-    const [padron, pendientesDelCiclo, nivelesLocales, inventario, lectores] =
+  const cargarContexto = React.useCallback(async () => {
+    if (!tenantId) return;
+    const [pendientesDelCiclo, nivelesLocales, inventario, lectores, resumen] =
       await Promise.allSettled([
-        enrolamientoFacial.padron(tenantId),
         enrolamientoFacial.pendientesDelCiclo(tenantId),
         enrolamientoFacial.niveles(tenantId),
         enrolamientoFacial.inventario(),
         enrolamientoFacial.saludDeLectores(),
+        gobiernoPadron.resumen(tenantId),
       ]);
 
-    // El padrón es lo único sin lo que la pantalla no tiene nada que enseñar.
-    if (padron.status === 'fulfilled') setAlumnos(padron.value);
-    else setErrorPadron(padron.reason);
-
-    // El resto degrada: un 403 aquí recorta la pantalla, no la tumba. A
-    // RECEPCION le falta el padrón; a DOCENTE, los pendientes del ciclo.
     if (pendientesDelCiclo.status === 'fulfilled') {
       setPendientes(new Set(pendientesDelCiclo.value.alumnos.map((a) => a.id)));
+      setPendientesTotal(pendientesDelCiclo.value.total);
       setCicloVigenteId(pendientesDelCiclo.value.ciclo?.id ?? null);
       setCicloNombre(pendientesDelCiclo.value.ciclo?.nombre ?? null);
     } else {
       setPendientes(new Set());
+      setPendientesTotal(0);
       setCicloVigenteId(null);
       setCicloNombre(null);
     }
     setNiveles(nivelesLocales.status === 'fulfilled' ? nivelesLocales.value : []);
     setSitios(inventario.status === 'fulfilled' ? inventario.value : []);
     setSalud(lectores.status === 'fulfilled' ? lectores.value : []);
-
-    setCargando(false);
+    if (resumen.status === 'fulfilled') {
+      setRecuentoApi({
+        activos: resumen.value.activos,
+        sinAutorizacion: resumen.value.sinAutorizacion,
+        gruposConAlumnos: resumen.value.gruposConAlumnos,
+      });
+    } else {
+      setRecuentoApi(null);
+    }
   }, [tenantId]);
 
+  const cargarPadron = React.useCallback(async () => {
+    if (!tenantId) return;
+    setCargando(true);
+    setErrorPadron(null);
+    try {
+      const r = await listasPaginadas.alumnos(tenantId, {
+        pagina: vistaLocal ? 1 : pagina,
+        porPagina: vistaLocal ? 500 : 25,
+        q: filtros.busqueda.trim() || undefined,
+        grupoId: filtros.grupoId || undefined,
+        nivel: filtros.nivel || undefined,
+        activo:
+          filtros.vista === 'bajas'
+            ? false
+            : filtros.vista === 'todos'
+              ? undefined
+              : true,
+        pendiente: filtros.vista === 'sin-autorizacion' ? 'sin-autorizacion' : undefined,
+      });
+      setAlumnos(r.lista as AlumnoParaEnrolar[]);
+      setTotalPagina(r.total);
+    } catch (e) {
+      setAlumnos([]);
+      setTotalPagina(0);
+      setErrorPadron(e);
+    } finally {
+      setCargando(false);
+    }
+  }, [
+    tenantId,
+    pagina,
+    vistaLocal,
+    filtros.busqueda,
+    filtros.grupoId,
+    filtros.nivel,
+    filtros.vista,
+  ]);
+
   React.useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    void cargarContexto();
+  }, [cargarContexto]);
+
+  React.useEffect(() => {
+    void cargarPadron();
+  }, [cargarPadron]);
+
+  React.useEffect(() => {
+    setPagina(1);
+  }, [filtros.busqueda, filtros.grupoId, filtros.nivel, filtros.vista]);
 
   // ── Derivados ────────────────────────────────────────────────────────────
   const filas = React.useMemo(
     () => construirPadron({ alumnos, pendientes, cicloVigenteId, niveles }),
     [alumnos, pendientes, cicloVigenteId, niveles],
   );
-  const grupos = React.useMemo(() => gruposDelPadron(filas), [filas]);
-  const totales = React.useMemo(() => contar(filas), [filas]);
-  const visibles = React.useMemo(() => filtrar(filas, filtros), [filas, filtros]);
-  // El buscador del flujo ofrece solo activos: enrolar a alguien dado de baja
-  // no tiene sentido y la API lo dejaría pasar igual.
+  const grupos = React.useMemo(
+    () =>
+      recuentoApi?.gruposConAlumnos?.length
+        ? recuentoApi.gruposConAlumnos
+        : gruposDelPadron(filas),
+    [recuentoApi, filas],
+  );
+  const totales = React.useMemo(() => {
+    const locales = contar(filas);
+    const activos = recuentoApi?.activos ?? locales.activos;
+    const sinAutorizacion = recuentoApi?.sinAutorizacion ?? locales.sinAutorizacion;
+    const pendientesN = pendientesTotal || locales.pendientes;
+    return {
+      total: activos,
+      activos,
+      // Aprox. de plantel: activos − sin autorización − reenrolamiento.
+      alDia: Math.max(0, activos - sinAutorizacion - pendientesN),
+      pendientes: pendientesN,
+      sinAutorizacion,
+      sinAlternativaEnPreescolar: locales.sinAlternativaEnPreescolar,
+    };
+  }, [filas, recuentoApi, pendientesTotal]);
+  const visibles = React.useMemo(() => {
+    // q/grupo/nivel/activo ya vienen del servidor; solo quedan vistas locales.
+    if (!vistaLocal) return filas;
+    return filtrar(filas, { ...filtros, busqueda: '', grupoId: '', nivel: '' });
+  }, [filas, filtros, vistaLocal]);
   const enrolables = React.useMemo(() => filas.filter((f) => f.activo), [filas]);
   const lectoresMudos = salud.filter((p) => p.estado !== 'ACTIVA').length;
 
   const recordarVeredicto = React.useCallback((alumnoId: string, v: VeredictoFacial) => {
     setConfirmados((prev) => new Map(prev).set(alumnoId, v));
   }, []);
+
+  const recargar = React.useCallback(async () => {
+    await cargarContexto();
+    await cargarPadron();
+  }, [cargarContexto, cargarPadron]);
 
   // ── Acciones de cabecera ─────────────────────────────────────────────────
   async function sincronizarInventario() {
@@ -224,7 +309,7 @@ export function PantallaAcceso() {
     try {
       await enrolamientoFacial.sincronizarInventario(tenantId);
       aviso.exito('Sitios y puertas copiados desde Hik-Connect.');
-      await cargar();
+      await recargar();
     } catch (e) {
       aviso.desdeError(e);
     } finally {
@@ -465,7 +550,7 @@ export function PantallaAcceso() {
       {errorPadron != null && (
         <EstadoError
           error={errorPadron}
-          onReintentar={esProhibido(errorPadron) ? undefined : () => void cargar()}
+          onReintentar={esProhibido(errorPadron) ? undefined : () => void recargar()}
         />
       )}
 
@@ -672,6 +757,16 @@ export function PantallaAcceso() {
               </Button>
             ) : undefined,
           }}
+          extra={
+            vistaLocal
+              ? undefined
+              : {
+                  paginationMode: 'server' as const,
+                  rowCount: totalPagina,
+                  paginationModel: { page: pagina - 1, pageSize: 25 },
+                  onPaginationModelChange: (m: { page: number }) => setPagina(m.page + 1),
+                }
+          }
         />
       </Seccion>
 
@@ -767,7 +862,7 @@ export function PantallaAcceso() {
         tenantId={tenantId}
         niveles={niveles}
         puedeEnrolar={puedeEnrolar}
-        onEnrolado={() => void cargar()}
+        onEnrolado={() => void recargar()}
         onVeredicto={recordarVeredicto}
       />
 
@@ -779,7 +874,7 @@ export function PantallaAcceso() {
         niveles={niveles}
         puedeConfigurar={permisos.puedeConfigurarPuertas}
         onCerrar={() => setParaPuertas(null)}
-        onCambio={() => void cargar()}
+        onCambio={() => void recargar()}
       />
     </Pagina>
   );

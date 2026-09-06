@@ -1,28 +1,28 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (eficiencia padrón/asistencia/familias / cursor)
+> Última actualización: 2026-09-06 (Acceso/Cobranza/Boletas/delDia slim / cursor)
 
 ## Hecho en este turno
 
-Rendimiento de uso (ya no se tragan el plantel entero al abrir pantallas):
+Segunda pasada de eficiencia (lo que quedó de la auditoría):
 
-- API: `GET /alumnos/resumen`, `?pendiente=`, buscador `q` también mira tutores
-  (acentos), `GET /asistencia/roster` (select mínimo).
-- API: `GET /familias/resumen`, `?falta=`, listado con grupo + vínculos
-  tutor–alumno embebidos.
-- Web alumnos: página paginada + resumen; familias del alta bajo demanda.
-- Web asistencia: roster ligero (no padrón gordo).
-- Web familias: KPIs vía resumen; censo completo solo al cambiar a vista
-  Adultos.
+- **Acceso:** `listasPaginadas` + `alumnos/resumen` + pendientes; ya no
+  `GET /alumnos` entero al entrar. Paginación server en vistas normales.
+- **Cobranza:** cargos incluyen `alumno.familia.nombre`; se deja de pedir el
+  censo de familias solo para la columna.
+- **Boletas:** grupos vía resumen; mapa grupo vía roster ligero; captura carga
+  solo el grupo elegido.
+- **API:** `delDia` select slim; resumen de alumnos con `nivel` en grupos;
+  `listarCargos` embed familia.
 
-Comprobado: jest `alumnos.service.spec`; tsc API, dominio y web.
+Comprobado: tsc dominio/API/web.
 
 ## Siguiente paso
 
-1. Checklist ops mensajería / restore (humano).
-2. Opcional: `GET /tutores` paginado (vista adultos sin censo entero).
-3. Opcional: boletas sin `gobiernoPadron.alumnos()` completo.
+1. Ops mensajería / restore (humano).
+2. Opcional: `GET /asistencia/pase` paginado; `GET /tutores` paginado.
+3. Opcional: cobranza `q`/`cicloId` en servidor (hoy tope 500 + filtro local).
 4. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
 
 ## No tocar

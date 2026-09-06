@@ -360,7 +360,12 @@ export class PagosService {
     const consulta = {
       where,
       include: {
-        alumno: { include: { persona: true } },
+        alumno: {
+          include: {
+            persona: true,
+            familia: { select: { id: true, nombre: true } },
+          },
+        },
         ciclo: true,
         intentos: { orderBy: { creadoEn: 'desc' as const }, take: 3 },
       },

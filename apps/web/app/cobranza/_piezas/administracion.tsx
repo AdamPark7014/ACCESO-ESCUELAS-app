@@ -144,8 +144,8 @@ export function Administracion() {
 
   const [sobre, setSobre] = React.useState<PaginaDeCargos | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[]>([]);
-  const [familias, setFamilias] = React.useState<ReadonlyMap<string, string>>(new Map());
-  const [sinFamilias, setSinFamilias] = React.useState(false);
+  // Los nombres de familia vienen en cada cargo (`alumno.familia`); ya no hace
+  // falta el censo entero solo para pintar la columna.
   const [error, setError] = React.useState<unknown>(null);
   const [cargando, setCargando] = React.useState(true);
   const [emitiendo, setEmitiendo] = React.useState(false);
@@ -180,26 +180,14 @@ export function Administracion() {
 
   const cargarContexto = React.useCallback(async () => {
     if (!tenantId) return;
-    const peticiones: Promise<unknown>[] = [cobranzaEscolar.familias(tenantId)];
     if (permisos.puedeListarCiclos) {
-      peticiones.unshift(cobranzaEscolar.ciclos(tenantId));
+      try {
+        setCiclos(await cobranzaEscolar.ciclos(tenantId));
+      } catch {
+        setCiclos([]);
+      }
     }
-    const resultados = await Promise.allSettled(peticiones);
-    const idxCiclos = permisos.puedeListarCiclos ? 0 : -1;
-    const idxFamilias = permisos.puedeListarCiclos ? 1 : 0;
-    const c = idxCiclos >= 0 ? resultados[idxCiclos] : undefined;
-    const f = resultados[idxFamilias];
-    if (c?.status === 'fulfilled') setCiclos(c.value as CicloEscolar[]);
-    if (f?.status === 'fulfilled') {
-      const familiasLista = f.value as Array<{ id: string; nombre: string }>;
-      setFamilias(new Map(familiasLista.map((x) => [x.id, x.nombre])));
-      setSinFamilias(false);
-    } else {
-      // Un DOCENTE no debería llegar aquí (el menú no le ofrece Cobranza),
-      // pero si llega, la tabla se queda sin la columna de familia y hay que
-      // decirlo en vez de pintar «Familia sin identificar» 201 veces.
-      setSinFamilias(true);
-    }
+    // Los cargos ya traen `alumno.familia.nombre`: no pedimos el censo entero.
   }, [tenantId, permisos.puedeListarCiclos]);
 
   React.useEffect(() => {
@@ -210,7 +198,7 @@ export function Administracion() {
   /* ── Derivados ─────────────────────────────────────────────────────── */
 
   const cargos = sobre?.lista ?? null;
-  const todas = React.useMemo(() => aFilas(cargos ?? [], familias), [cargos, familias]);
+  const todas = React.useMemo(() => aFilas(cargos ?? []), [cargos]);
 
   /**
    * ¿Tenemos el plantel entero en el navegador, o solo una página?
@@ -665,13 +653,6 @@ export function Administracion() {
         <EstadoError error={error} onReintentar={permisoDenegado ? undefined : () => void cargar()} />
       )}
 
-      {sinFamilias && !cargando && (
-        <Alert severity="info">
-          No se pudo consultar el listado de familias, así que la columna de familia y el corte por
-          familia no están disponibles. Los importes por alumno sí son correctos.
-        </Alert>
-      )}
-
       {/* ── Indicadores ─────────────────────────────────────────────── */}
       <FilaKpis>
         {cargando ? (
@@ -957,7 +938,7 @@ export function Administracion() {
       )}
 
       {/* ── Corte por familia ───────────────────────────────────────── */}
-      {!cargando && !sinNingunCargo && !sinFamilias && (
+      {!cargando && !sinNingunCargo && (
         <Seccion
           titulo="Totales por familia"
           descripcion={

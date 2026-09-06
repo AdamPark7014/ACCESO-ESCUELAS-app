@@ -155,8 +155,8 @@ export interface ReenrolamientoPendiente {
  */
 export interface MarcajeAsistencia extends AsistenciaMarcaje {
   alumno: Alumno & {
-    persona: Persona;
-    grupo: GrupoEscolar | null;
+    persona: Pick<Persona, 'id' | 'nombre'> & Partial<Persona>;
+    grupo: Pick<GrupoEscolar, 'id' | 'nombre' | 'nivel'> | null;
   };
 }
 
@@ -250,7 +250,10 @@ export interface ConsentimientoDelPortal extends Consentimiento {
  * `intentos` viene recortado a los 3 más recientes.
  */
 export interface CargoConAlumno extends CargoPlataforma {
-  alumno: Alumno & { persona: Persona };
+  alumno: Alumno & {
+    persona: Persona;
+    familia?: Pick<Familia, 'id' | 'nombre'> | null;
+  };
   ciclo: CicloEscolar;
   intentos: PagoIntento[];
 }

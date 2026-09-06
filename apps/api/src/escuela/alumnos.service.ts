@@ -202,9 +202,9 @@ export class AlumnosService {
         ? []
         : await this.prisma.grupoEscolar.findMany({
             where: { tenantId, id: { in: idsGrupo } },
-            select: { id: true, nombre: true },
+            select: { id: true, nombre: true, nivel: true },
           });
-    const nombreDe = new Map(nombres.map((g) => [g.id, g.nombre]));
+    const nombreDe = new Map(nombres.map((g) => [g.id, g]));
 
     return {
       total,
@@ -218,7 +218,8 @@ export class AlumnosService {
       gruposConAlumnos: idsGrupo
         .map((id) => ({
           id,
-          nombre: nombreDe.get(id) ?? id,
+          nombre: nombreDe.get(id)?.nombre ?? id,
+          nivel: nombreDe.get(id)?.nivel ?? null,
           alumnos: porGrupo.find((g) => g.grupoId === id)?._count._all ?? 0,
         }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),

@@ -53,9 +53,12 @@ import {
   CALIFICACION_APROBATORIA,
   CALIFICACION_MAXIMA,
   CALIFICACION_MINIMA,
+  asistenciaEscolar,
   aulaEscolar,
   boletasEscolares,
+  gobiernoPadron,
   guardarCalificaciones,
+  listasPaginadas,
   misCursos,
   portalFamilia,
 } from '../../lib/api';
@@ -137,6 +140,10 @@ export default function PantallaBoletas() {
   const [boletas, setBoletas] = React.useState<BoletaConSnapshot[] | null>(null);
   const [errorBoletas, setErrorBoletas] = React.useState<unknown>(null);
   const [alumnos, setAlumnos] = React.useState<AlumnoListado[] | null>(null);
+  const [gruposLista, setGruposLista] = React.useState<
+    Array<{ id: string; nombre: string; nivel: string }>
+  >([]);
+  const [grupoDeRoster, setGrupoDeRoster] = React.useState<Record<string, string>>({});
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
@@ -215,11 +222,41 @@ export default function PantallaBoletas() {
         .catch(() => setHijos([]));
       return;
     }
-    boletasEscolares
-      .alumnos(tenantId)
-      .then(setAlumnos)
-      .catch(() => setAlumnos([]));
+    // Grupos del plantel sin matrícula entera; el roster ligero arma el mapa
+    // alumno→grupo para la lista de boletas.
+    void gobiernoPadron
+      .resumen(tenantId)
+      .then((r) =>
+        setGruposLista(
+          r.gruposConAlumnos.map((g) => ({
+            id: g.id,
+            nombre: g.nombre,
+            nivel: g.nivel ?? '',
+          })),
+        ),
+      )
+      .catch(() => setGruposLista([]));
+    void asistenciaEscolar
+      .roster(tenantId)
+      .then((lista) => {
+        const m: Record<string, string> = {};
+        for (const a of lista) if (a.grupo) m[a.id] = a.grupo.nombre;
+        setGrupoDeRoster(m);
+      })
+      .catch(() => setGrupoDeRoster({}));
   }, [tenantId, permisos.esTutor]);
+
+  // Captura: solo el grupo elegido (no el plantel).
+  React.useEffect(() => {
+    if (!tenantId || !grupoId || !puedeCapturar || permisos.esTutor) {
+      setAlumnos([]);
+      return;
+    }
+    void listasPaginadas
+      .alumnos(tenantId, { grupoId, activo: true, pagina: 1, porPagina: 500 })
+      .then((r) => setAlumnos(r.lista as AlumnoListado[]))
+      .catch(() => setAlumnos([]));
+  }, [tenantId, grupoId, puedeCapturar, permisos.esTutor]);
 
   React.useEffect(() => {
     // `/cursos` vive en AulaController, donde **no está OPERADOR**: pedirlo con
@@ -245,28 +282,21 @@ export default function PantallaBoletas() {
   // ── Derivados ────────────────────────────────────────────────────────────
 
   /**
-   * Los grupos salen de la matrícula y no de `GET /grupos` a propósito: ese
-   * endpoint también vive en AulaController y le rebota a OPERADOR, y para
-   * capturar solo sirven los grupos que tienen alumnos, que es justo lo que
-   * la matrícula sabe.
+   * Los grupos salen del resumen del padrón (no del GET /grupos del aula, que
+   * rebota a OPERADOR, ni de la matrícula entera).
    */
-  const grupos = React.useMemo(() => {
-    const mapa = new Map<string, { id: string; nombre: string; nivel: string }>();
-    for (const a of alumnos ?? []) {
-      if (a.grupo && !mapa.has(a.grupo.id)) {
-        mapa.set(a.grupo.id, { id: a.grupo.id, nombre: a.grupo.nombre, nivel: a.grupo.nivel });
-      }
-    }
-    return [...mapa.values()].sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
-  }, [alumnos]);
+  const grupos = React.useMemo(
+    () => [...gruposLista].sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')),
+    [gruposLista],
+  );
 
   /** Grupo de cada alumno, para la lista y para el membrete de la hoja. */
   const grupoDe = React.useMemo(() => {
-    const m: Record<string, string> = {};
+    const m: Record<string, string> = { ...grupoDeRoster };
     for (const a of alumnos ?? []) if (a.grupo) m[a.id] = a.grupo.nombre;
     for (const h of hijos ?? []) if (h.grupo) m[h.id] = h.grupo.nombre;
     return m;
-  }, [alumnos, hijos]);
+  }, [alumnos, hijos, grupoDeRoster]);
 
   /**
    * Los cursos que este usuario puede calificar en el grupo elegido.
@@ -284,8 +314,8 @@ export default function PantallaBoletas() {
   }, [cursos, grupoId, permisos.rol, permisos.esSuperAdmin, yo?.id]);
 
   const alumnosDelGrupo = React.useMemo(
-    () => (alumnos ?? []).filter((a) => a.grupoId === grupoId && a.activo),
-    [alumnos, grupoId],
+    () => (alumnos ?? []).filter((a) => a.activo),
+    [alumnos],
   );
 
   /** Los periodos que existen de verdad, sacados de las boletas y de lo capturado. */

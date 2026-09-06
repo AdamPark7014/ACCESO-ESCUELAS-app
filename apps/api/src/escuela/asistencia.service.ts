@@ -53,7 +53,14 @@ export class AsistenciaService {
           ? { alumno: { grupoId: { in: opts.grupoIds } } }
           : {}),
       },
-      include: { alumno: { include: { persona: true, grupo: true } } },
+      include: { alumno: { select: {
+        id: true,
+        activo: true,
+        nivel: true,
+        grupoId: true,
+        persona: { select: { id: true, nombre: true } },
+        grupo: { select: { id: true, nombre: true, nivel: true } },
+      } } },
       orderBy: { ocurrioEn: 'asc' },
     });
   }

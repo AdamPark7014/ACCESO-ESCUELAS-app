@@ -334,11 +334,14 @@ export const SIN_FAMILIA = 'Familia sin identificar';
 
 export function aFilas(
   cargos: readonly CargoConAlumno[],
-  nombresDeFamilia: ReadonlyMap<string, string>,
+  nombresDeFamilia: ReadonlyMap<string, string> = new Map(),
 ): FilaCargo[] {
   return cargos.map((c) => {
     const alumno = c.alumno?.persona?.nombre ?? 'Alumno sin nombre';
-    const familia = nombresDeFamilia.get(c.alumno?.familiaId ?? '') ?? SIN_FAMILIA;
+    const familia =
+      c.alumno?.familia?.nombre ??
+      nombresDeFamilia.get(c.alumno?.familiaId ?? '') ??
+      SIN_FAMILIA;
     const ultimo = c.intentos?.[0] ?? null;
     return {
       id: c.id,
