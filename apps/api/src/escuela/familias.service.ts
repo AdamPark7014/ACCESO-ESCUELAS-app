@@ -47,7 +47,17 @@ const INCLUDE_FAMILIA = {
   tutores: {
     include: { usuario: { select: USUARIO_PUBLICO } },
   },
-  alumnos: { include: { persona: true } },
+  // Grupo + vínculos tutor–alumno viajan con la página: la web no necesita
+  // pedirse el padrón entero de `/alumnos` solo para pintar 25 familias.
+  alumnos: {
+    include: {
+      persona: true,
+      grupo: { select: { id: true, nombre: true } },
+      tutores: {
+        include: { tutor: { select: { id: true, nombre: true } } },
+      },
+    },
+  },
 } as const;
 
 type FamiliaConGente = Prisma.FamiliaGetPayload<{ include: typeof INCLUDE_FAMILIA }>;
@@ -105,11 +115,23 @@ export class FamiliasService {
     consulta: ListarFamiliasDto,
   ): Prisma.FamiliaWhereInput {
     const q = consulta.q?.trim();
+    const falta = consulta.falta;
+    const sinPortal = consulta.sinPortal || falta === 'sin-portal';
+
+    const faltaWhere: Prisma.FamiliaWhereInput =
+      falta === 'sin-tutores'
+        ? { tutores: { none: {} } }
+        : falta === 'sin-hijos'
+          ? { alumnos: { none: {} } }
+          : falta === 'hijos-sin-tutor'
+            ? { alumnos: { some: { tutores: { none: {} } } } }
+            : {};
+
     return {
       tenantId,
       // «Quién no puede entrar al portal»: sin cuenta, o con la cuenta apagada.
       // Es la pregunta con la que arranca este módulo — 231 de 232 adultos.
-      ...(consulta.sinPortal
+      ...(sinPortal
         ? {
             tutores: {
               some: {
@@ -118,6 +140,7 @@ export class FamiliasService {
             },
           }
         : {}),
+      ...faltaWhere,
       ...(q
         ? {
             OR: [
@@ -140,6 +163,49 @@ export class FamiliasService {
             ],
           }
         : {}),
+    };
+  }
+
+  /**
+   * Indicadores del censo sin mandar las 138 familias + 200 alumnos al browser.
+   */
+  async resumen(tenantId: string) {
+    const [
+      familias,
+      tutores,
+      conPortal,
+      portalDesactivado,
+      sinTutores,
+      sinHijos,
+      hijos,
+      hijosSinTutor,
+    ] = await Promise.all([
+      this.prisma.familia.count({ where: { tenantId } }),
+      this.prisma.tutor.count({ where: { tenantId } }),
+      this.prisma.tutor.count({
+        where: { tenantId, usuario: { is: { activo: true } } },
+      }),
+      this.prisma.tutor.count({
+        where: { tenantId, usuario: { is: { activo: false } } },
+      }),
+      this.prisma.familia.count({ where: { tenantId, tutores: { none: {} } } }),
+      this.prisma.familia.count({ where: { tenantId, alumnos: { none: {} } } }),
+      this.prisma.alumno.count({ where: { tenantId } }),
+      this.prisma.alumno.count({
+        where: { tenantId, activo: true, tutores: { none: {} } },
+      }),
+    ]);
+
+    return {
+      familias,
+      tutores,
+      conPortal,
+      sinPortal: Math.max(0, tutores - conPortal - portalDesactivado),
+      portalDesactivado,
+      sinTutores,
+      sinHijos,
+      hijos,
+      hijosSinTutor,
     };
   }
 

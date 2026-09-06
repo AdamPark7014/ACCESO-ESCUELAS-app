@@ -7,8 +7,15 @@ import { EscuelaController } from './escuela.controller';
 
 function armar() {
   const prisma = {
-    alumno: { findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
-    grupoEscolar: { findFirst: jest.fn() },
+    alumno: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      create: jest.fn(),
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
+    grupoEscolar: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     familia: { findFirst: jest.fn() },
     // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo y
     // «martinez» no encontraba a veinte Martínez. Ver `dominio/busqueda.ts`.
@@ -95,6 +102,56 @@ describe('AlumnosService — paginar sin romper a quien ya consume', () => {
     await svc.listar('t1', { grupoId: 'sin-grupo' });
 
     expect(prisma.alumno.findMany.mock.calls[0][0].where.grupoId).toBeNull();
+  });
+
+  it('?pendiente=sin-tutor corta en servidor (sin facultad de consentir)', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([]);
+
+    await svc.listar('t1', { pendiente: 'sin-tutor' });
+
+    expect(prisma.alumno.findMany.mock.calls[0][0].where.tutores).toEqual({
+      none: { puedeConsentir: true },
+    });
+  });
+
+  it('?pendiente=sin-autorizacion mira el espejo biométrico de Persona', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([]);
+
+    await svc.listar('t1', { pendiente: 'sin-autorizacion' });
+
+    expect(prisma.alumno.findMany.mock.calls[0][0].where.persona).toEqual({
+      consintioBiometricos: false,
+    });
+  });
+
+  it('resumen no trae fichas: solo cuenta y agrupa', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.count.mockResolvedValue(0);
+
+    const r = await svc.resumen('t1');
+
+    expect(r.total).toBe(0);
+    expect(prisma.alumno.findMany).not.toHaveBeenCalled();
+    expect(prisma.alumno.groupBy).toHaveBeenCalled();
+  });
+
+  it('rosterAsistencia selecciona solo lo del pase de lista', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([]);
+
+    await svc.rosterAsistencia('t1');
+
+    expect(prisma.alumno.findMany.mock.calls[0][0].select).toEqual({
+      id: true,
+      activo: true,
+      nivel: true,
+      grupoId: true,
+      persona: { select: { nombre: true } },
+      grupo: { select: { id: true, nombre: true } },
+    });
+    expect(prisma.alumno.findMany.mock.calls[0][0]).not.toHaveProperty('include');
   });
 });
 

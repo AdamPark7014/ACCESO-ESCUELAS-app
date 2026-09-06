@@ -98,6 +98,13 @@ export class AlumnosService {
               translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
            or translate(lower(f."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
            or translate(lower(g."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+           or exists (
+                select 1
+                  from "RelacionTutorAlumno" r
+                  join "Tutor" t on t."id" = r."tutorId"
+                 where r."alumnoId" = a."id"
+                   and translate(lower(t."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+              )
          )
     `;
     return filas.map((f) => f.id);
@@ -112,22 +119,133 @@ export class AlumnosService {
     // Alcance de docente: intersecta con sus grupos. Si además pidió un
     // grupoId concreto, ese gana solo si está en el alcance.
     let grupoFiltro: Prisma.AlumnoWhereInput['grupoId'];
-    if (consulta.grupoId === SIN_GRUPO) {
+    if (consulta.grupoId === SIN_GRUPO || consulta.pendiente === 'sin-grupo') {
       grupoFiltro = null;
     } else if (consulta.grupoId) {
       grupoFiltro = consulta.grupoId;
     } else if (alcance?.grupoIds) {
       grupoFiltro = { in: alcance.grupoIds };
     }
+
+    const pendienteWhere: Prisma.AlumnoWhereInput =
+      consulta.pendiente === 'sin-tutor'
+        ? // Sin adulto con facultad: incluye cero tutores y tutores sin poder consentir.
+          { tutores: { none: { puedeConsentir: true } } }
+        : consulta.pendiente === 'sin-autorizacion'
+          ? { persona: { consintioBiometricos: false } }
+          : {};
+
     return {
       tenantId,
       ...(consulta.activo !== undefined ? { activo: consulta.activo } : {}),
       ...(consulta.nivel ? { nivel: consulta.nivel as NivelEscolar } : {}),
       ...(grupoFiltro !== undefined ? { grupoId: grupoFiltro } : {}),
+      ...pendienteWhere,
       // La CURP queda fuera del buscador a propósito: es dato personal del
       // menor y cada tecleo acabaría escrito en la bitácora.
       ...(q ? { id: { in: await this.idsQueCasan(tenantId, q) } } : {}),
     };
+  }
+
+  /**
+   * Indicadores del padrón sin mandar las 200+ fichas al navegador.
+   * Mismos recortes de DOCENTE que `listar` (alcance por grupos).
+   */
+  async resumen(tenantId: string, alcance?: { grupoIds: string[] }) {
+    const base: Prisma.AlumnoWhereInput = {
+      tenantId,
+      ...(alcance?.grupoIds ? { grupoId: { in: alcance.grupoIds } } : {}),
+    };
+    const activos: Prisma.AlumnoWhereInput = { ...base, activo: true };
+
+    const [
+      total,
+      activosN,
+      sinGrupo,
+      sinTutor,
+      sinQuienAutorice,
+      sinAutorizacion,
+      porGrupo,
+      porNivel,
+    ] = await Promise.all([
+      this.prisma.alumno.count({ where: base }),
+      this.prisma.alumno.count({ where: activos }),
+      this.prisma.alumno.count({ where: { ...activos, grupoId: null } }),
+      this.prisma.alumno.count({ where: { ...activos, tutores: { none: {} } } }),
+      this.prisma.alumno.count({
+        where: {
+          ...activos,
+          tutores: { some: {} },
+          AND: [{ tutores: { none: { puedeConsentir: true } } }],
+        },
+      }),
+      this.prisma.alumno.count({
+        where: { ...activos, persona: { consintioBiometricos: false } },
+      }),
+      this.prisma.alumno.groupBy({
+        by: ['grupoId'],
+        where: { ...activos, grupoId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.alumno.groupBy({
+        by: ['nivel'],
+        where: base,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const idsGrupo = porGrupo
+      .map((g) => g.grupoId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const nombres =
+      idsGrupo.length === 0
+        ? []
+        : await this.prisma.grupoEscolar.findMany({
+            where: { tenantId, id: { in: idsGrupo } },
+            select: { id: true, nombre: true },
+          });
+    const nombreDe = new Map(nombres.map((g) => [g.id, g.nombre]));
+
+    return {
+      total,
+      activos: activosN,
+      bajas: total - activosN,
+      grupos: idsGrupo.length,
+      sinGrupo,
+      sinTutor,
+      sinQuienAutorice,
+      sinAutorizacion,
+      gruposConAlumnos: idsGrupo
+        .map((id) => ({
+          id,
+          nombre: nombreDe.get(id) ?? id,
+          alumnos: porGrupo.find((g) => g.grupoId === id)?._count._all ?? 0,
+        }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      niveles: porNivel.map((n) => n.nivel).sort(),
+    };
+  }
+
+  /**
+   * Matrícula mínima para el pase de lista: sin familia ni tutores.
+   * La pantalla de asistencia solo necesita id/nombre/activo/nivel/grupo.
+   */
+  async rosterAsistencia(tenantId: string, alcance?: { grupoIds: string[] }) {
+    return this.prisma.alumno.findMany({
+      where: {
+        tenantId,
+        ...(alcance?.grupoIds ? { grupoId: { in: alcance.grupoIds } } : {}),
+      },
+      select: {
+        id: true,
+        activo: true,
+        nivel: true,
+        grupoId: true,
+        persona: { select: { nombre: true } },
+        grupo: { select: { id: true, nombre: true } },
+      },
+      orderBy: ORDEN_ALUMNO,
+    });
   }
 
   async crear(params: {

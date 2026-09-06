@@ -26,7 +26,7 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import PhoneIcon from '@mui/icons-material/PhoneOutlined';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
 import SearchIcon from '@mui/icons-material/Search';
-import type { AlumnoListado, FamiliaListada } from '@escuela/dominio';
+import type { FamiliaListada } from '@escuela/dominio';
 
 import {
   Cargando,
@@ -44,17 +44,17 @@ import {
   type GridColDef,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { esProhibido, gobiernoFamilias, gobiernoPadron, listasPaginadas } from '../../lib/api';
+import { esProhibido, gobiernoFamilias, listasPaginadas } from '../../lib/api';
 
 import {
   aFilas,
   adultosDe,
-  contar,
   elServidorPuedePaginar,
   filtrar,
   numero,
   type FilaFamilia,
   type HijoDelCenso,
+  type RecuentoCenso,
   type TutorDelCenso,
 } from './_piezas/censo';
 import { useFiltros } from './_piezas/filtros';
@@ -154,11 +154,9 @@ export function PantallaFamilias() {
     total: number;
     lista: FamiliaListada[];
   } | null>(null);
-  const [panorama, setPanorama] = React.useState<FamiliaListada[] | null>(null);
-  const [padron, setPadron] = React.useState<AlumnoListado[]>([]);
-  const [hayPadron, setHayPadron] = React.useState(true);
+  const [recuento, setRecuento] = React.useState<RecuentoCenso | null>(null);
   const [cargando, setCargando] = React.useState(true);
-  const [cargandoPanorama, setCargandoPanorama] = React.useState(true);
+  const [cargandoResumen, setCargandoResumen] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
 
   const [nuevaFamilia, setNuevaFamilia] = React.useState(false);
@@ -180,7 +178,6 @@ export function PantallaFamilias() {
   const [editarTutorA, setEditarTutorA] = React.useState<TutorDelCenso | null>(null);
   const [editarVinculoA, setEditarVinculoA] = React.useState<VinculoAEditar | null>(null);
 
-  /** `true` cuando el servidor puede devolver esta selección ya paginada. */
   const cortaElServidor = elServidorPuedePaginar(criterios);
 
   /* ── Carga ─────────────────────────────────────────────────────────── */
@@ -193,9 +190,9 @@ export function PantallaFamilias() {
       const r = await listasPaginadas.familias(tenantId, {
         pagina,
         porPagina,
-        // `q` NO se manda: el buscador del servidor distingue acentos y no mira
-        // dentro de los tutores. Está razonado en `censo.ts`.
+        q: criterios.busqueda.trim() || undefined,
         sinPortal: criterios.falta === 'sin-portal',
+        falta: criterios.falta === 'todas' ? undefined : criterios.falta,
       });
       setPaginaCenso({ total: r.total, lista: r.lista });
     } catch (e) {
@@ -204,24 +201,18 @@ export function PantallaFamilias() {
     } finally {
       setCargando(false);
     }
-  }, [tenantId, pagina, porPagina, criterios.falta]);
+  }, [tenantId, pagina, porPagina, criterios.falta, criterios.busqueda]);
 
-  const cargarPanorama = React.useCallback(async () => {
+  const cargarResumen = React.useCallback(async () => {
     if (!tenantId) return;
-    setCargandoPanorama(true);
-    const [f, a] = await Promise.allSettled([
-      gobiernoFamilias.listar(tenantId),
-      gobiernoPadron.alumnos(tenantId),
-    ]);
-    if (f.status === 'fulfilled') setPanorama(f.value);
-    if (a.status === 'fulfilled') {
-      setPadron(a.value);
-      setHayPadron(true);
-    } else {
-      setPadron([]);
-      setHayPadron(false);
+    setCargandoResumen(true);
+    try {
+      setRecuento(await gobiernoFamilias.resumen(tenantId));
+    } catch {
+      setRecuento(null);
+    } finally {
+      setCargandoResumen(false);
     }
-    setCargandoPanorama(false);
   }, [tenantId]);
 
   React.useEffect(() => {
@@ -229,61 +220,82 @@ export function PantallaFamilias() {
   }, [cargarPagina]);
 
   React.useEffect(() => {
-    void cargarPanorama();
-  }, [cargarPanorama]);
+    void cargarResumen();
+  }, [cargarResumen]);
 
   /* ── Derivados ─────────────────────────────────────────────────────── */
 
-  /** El censo entero, para los indicadores. Nunca para la tabla. */
-  const todas = React.useMemo(
-    () => aFilas(panorama ?? [], padron, hayPadron),
-    [panorama, padron, hayPadron],
-  );
-  const recuento = React.useMemo(() => contar(todas), [todas]);
-
-  /** La página que devolvió el servidor, ya cruzada con el padrón. */
+  /** La página del servidor ya trae vínculos; no hace falta el padrón entero. */
   const deLaPagina = React.useMemo(
-    () => aFilas(paginaCenso?.lista ?? [], padron, hayPadron),
-    [paginaCenso, padron, hayPadron],
+    () => aFilas(paginaCenso?.lista ?? [], [], true),
+    [paginaCenso],
   );
+  const filas = deLaPagina;
+  const total = paginaCenso?.total ?? 0;
+  const recuentoSafe: RecuentoCenso = recuento ?? {
+    familias: 0,
+    tutores: 0,
+    conPortal: 0,
+    sinPortal: 0,
+    portalDesactivado: 0,
+    sinTutores: 0,
+    sinHijos: 0,
+    hijos: 0,
+    hijosSinTutor: 0,
+  };
 
-  /* Con un filtro que el servidor no entiende no se puede paginar contra él:
-     se corta aquí sobre el censo entero y la tabla pagina en el navegador. La
-     pantalla lo dice; un `total` que no corresponde con lo que se ve es peor
-     que una lista larga. */
-  const filtradasEnCasa = React.useMemo(() => filtrar(todas, criterios), [todas, criterios]);
+  /* Vista adultos: `/familias` pagina familias, no personas. Solo cuando la
+     secretaria cambia a esa vista pedimos el censo completo (ya enriquecido,
+     sin el padrón de `/alumnos`). */
+  const [censoAdultos, setCensoAdultos] = React.useState<FilaFamilia[] | null>(null);
+  const [cargandoAdultos, setCargandoAdultos] = React.useState(false);
 
-  const filas = cortaElServidor ? deLaPagina : filtradasEnCasa;
-  const total = cortaElServidor ? (paginaCenso?.total ?? 0) : filtradasEnCasa.length;
+  React.useEffect(() => {
+    if (vista !== 'adultos' || !tenantId) return;
+    let cancelado = false;
+    setCargandoAdultos(true);
+    void gobiernoFamilias
+      .listar(tenantId)
+      .then((lista) => {
+        if (!cancelado) setCensoAdultos(aFilas(lista, [], true));
+      })
+      .catch(() => {
+        if (!cancelado) setCensoAdultos([]);
+      })
+      .finally(() => {
+        if (!cancelado) setCargandoAdultos(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [vista, tenantId]);
 
-  /* ── La vista por adultos ──────────────────────────────────────────────
+  const adultos = React.useMemo(() => {
+    const base = censoAdultos ?? [];
+    const filtradas =
+      criterios.falta === 'todas' && !criterios.busqueda.trim()
+        ? base
+        : filtrar(base, criterios);
+    return adultosDe(filtradas, criterios.falta === 'sin-portal');
+  }, [censoAdultos, criterios]);
 
-     Se construye siempre sobre el censo completo y pagina en el navegador, y
-     eso es deliberado: `/familias` **pagina familias, no adultos**, y no existe
-     una ruta `/tutores`. Una tabla de personas cuyo paginador cuenta familias
-     diría «1–25 de 138» debajo de 43 filas, que es la clase de cifra que hace
-     que nadie vuelva a fiarse de un total.
-
-     El censo entero ya está pedido para los indicadores, así que esta vista no
-     cuesta una petición más. Con 232 adultos sobra; el día que sean 4,000, lo
-     que hace falta es que la API pagine adultos, y está anotado. */
-  const adultos = React.useMemo(
-    () => adultosDe(filtradasEnCasa, criterios.falta === 'sin-portal'),
-    [filtradasEnCasa, criterios.falta],
-  );
-
-  /* La ficha se busca primero en la página y después en el censo entero: un
-     enlace pegado en un chat puede apuntar a una familia que no está en la
-     página actual, y sin esto se abriría vacía. */
   const ficha = React.useMemo(() => {
     if (!fichaId) return null;
-    return deLaPagina.find((f) => f.id === fichaId) ?? todas.find((f) => f.id === fichaId) ?? null;
-  }, [fichaId, deLaPagina, todas]);
+    return (
+      deLaPagina.find((f) => f.id === fichaId) ??
+      censoAdultos?.find((f) => f.id === fichaId) ??
+      null
+    );
+  }, [fichaId, deLaPagina, censoAdultos]);
 
   const porId = React.useCallback(
     (id: string | null) =>
-      id ? (deLaPagina.find((f) => f.id === id) ?? todas.find((f) => f.id === id) ?? null) : null,
-    [deLaPagina, todas],
+      id
+        ? (deLaPagina.find((f) => f.id === id) ??
+            censoAdultos?.find((f) => f.id === id) ??
+            null)
+        : null,
+    [deLaPagina, censoAdultos],
   );
   const tutorEn = porId(tutorEnId);
   const vincularEn = porId(vincularEnId);
@@ -291,17 +303,15 @@ export function PantallaFamilias() {
 
   const recargar = React.useCallback(() => {
     void cargarPagina();
-    void cargarPanorama();
-  }, [cargarPagina, cargarPanorama]);
+    void cargarResumen();
+    if (vista === 'adultos' && tenantId) {
+      void gobiernoFamilias.listar(tenantId).then((lista) => setCensoAdultos(aFilas(lista, [], true)));
+    }
+  }, [cargarPagina, cargarResumen, vista, tenantId]);
 
   const acciones = useAccionesDeFamilia({ tenantId, onCambio: recargar });
 
-  /* Los que HOY no pueden entrar: los que no tienen cuenta más los que la
-     tienen apagada. Es la cifra del aviso y la de la lista de adultos, y tienen
-     que ser la misma o la secretaria ve 229 arriba y 230 abajo. El indicador
-     sigue separando las dos cosas —son estados distintos y se arreglan con
-     botones distintos— y lo dice en su propia ayuda. */
-  const sinEntrar = recuento.sinPortal + recuento.portalDesactivado;
+  const sinEntrar = recuentoSafe.sinPortal + recuentoSafe.portalDesactivado;
 
   /* El diálogo de vínculo necesita el parentesco y la facultad ACTUALES, que
      viven en el hijo y no en el adulto. Si no se encuentra la relación es que
@@ -528,11 +538,7 @@ export function PantallaFamilias() {
       width: 90,
       display: 'flex',
       renderCell: (p) =>
-        !hayPadron ? (
-          <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-            —
-          </Typography>
-        ) : p.row.hijosVinculados === 0 ? (
+        p.row.hijosVinculados === 0 ? (
           <Tooltip title="No está vinculado a ningún hijo: si entra al portal, no verá a nadie.">
             <Chip size="small" color="warning" variant="outlined" label="Ninguno" />
           </Tooltip>
@@ -662,19 +668,12 @@ export function PantallaFamilias() {
         />
       )}
 
-      {!hayPadron && !cargandoPanorama && (
-        <Alert severity="info">
-          Tu cuenta no puede consultar el padrón de alumnos, así que no se puede decir qué adulto
-          responde por cada niño. Los datos de contacto y el acceso al portal sí son correctos.
-        </Alert>
-      )}
-
       {/* ── El atasco, con su botón ─────────────────────────────────────
           «Sin acceso al portal: 231» en un indicador es una cifra que se mira y
           se olvida. Con el botón al lado es una lista de trabajo: filtra por
           `sinPortal` en el servidor y cambia a la vista de adultos, que es la
           unidad en la que se despacha. */}
-      {!cargandoPanorama && sinEntrar > 0 && permisos.puedeDarAccesoAlPortal && (
+      {!cargandoResumen && sinEntrar > 0 && permisos.puedeDarAccesoAlPortal && (
         <Alert
           severity="warning"
           icon={<KeyIcon fontSize="inherit" />}
@@ -724,54 +723,52 @@ export function PantallaFamilias() {
 
       {/* ── Indicadores ─────────────────────────────────────────────── */}
       <FilaKpis>
-        {cargandoPanorama ? (
+        {cargandoResumen ? (
           <KpisEsqueleto n={4} />
         ) : (
           <>
             <Kpi
               etiqueta="Familias"
-              valor={numero(recuento.familias)}
+              valor={numero(recuentoSafe.familias)}
               tono="marca"
               icono={<FamilyIcon />}
               ayuda={
-                recuento.sinHijos > 0
-                  ? `${numero(recuento.sinHijos)} todavía sin hijos dados de alta`
+                recuentoSafe.sinHijos > 0
+                  ? `${numero(recuentoSafe.sinHijos)} todavía sin hijos dados de alta`
                   : 'todas con al menos un hijo en el colegio'
               }
             />
             <Kpi
               etiqueta="Adultos responsables"
-              valor={numero(recuento.tutores)}
+              valor={numero(recuentoSafe.tutores)}
               icono={<SchoolIcon />}
               ayuda={
-                recuento.familias > 0
-                  ? `${(recuento.tutores / recuento.familias).toFixed(1)} por familia de media`
+                recuentoSafe.familias > 0
+                  ? `${(recuentoSafe.tutores / recuentoSafe.familias).toFixed(1)} por familia de media`
                   : 'sin familias todavía'
               }
             />
             <Kpi
               etiqueta="Sin acceso al portal"
-              valor={numero(recuento.sinPortal)}
-              tono={recuento.sinPortal > 0 ? 'aviso' : 'exito'}
+              valor={numero(recuentoSafe.sinPortal)}
+              tono={recuentoSafe.sinPortal > 0 ? 'aviso' : 'exito'}
               icono={<KeyIcon />}
               ayuda={
-                recuento.sinPortal === 0
-                  ? `los ${numero(recuento.tutores)} adultos pueden entrar`
-                  : `de ${numero(recuento.tutores)} adultos${recuento.portalDesactivado > 0 ? ` · ${numero(recuento.portalDesactivado)} desactivados aparte` : ''}`
+                recuentoSafe.sinPortal === 0
+                  ? `los ${numero(recuentoSafe.tutores)} adultos pueden entrar`
+                  : `de ${numero(recuentoSafe.tutores)} adultos${recuentoSafe.portalDesactivado > 0 ? ` · ${numero(recuentoSafe.portalDesactivado)} desactivados aparte` : ''}`
               }
               detalle="Sin acceso al portal, un adulto no recibe los avisos del colegio, no puede autorizar el uso del rostro de su hijo desde casa y no puede pagar en línea. Es el atasco que deja los consentimientos sin firmar."
             />
             <Kpi
               etiqueta="Hijos sin nadie vinculado"
-              valor={hayPadron ? numero(recuento.hijosSinTutor) : '—'}
-              tono={recuento.hijosSinTutor > 0 ? 'peligro' : 'exito'}
+              valor={numero(recuentoSafe.hijosSinTutor)}
+              tono={recuentoSafe.hijosSinTutor > 0 ? 'peligro' : 'exito'}
               icono={<FamilyIcon />}
               ayuda={
-                !hayPadron
-                  ? 'tu cuenta no puede consultarlo'
-                  : recuento.hijosSinTutor === 0
-                    ? `los ${numero(recuento.hijos)} hijos tienen a alguien vinculado`
-                    : `de ${numero(recuento.hijos)} hijos en el colegio`
+                recuentoSafe.hijosSinTutor === 0
+                  ? `los ${numero(recuentoSafe.hijos)} hijos tienen a alguien vinculado`
+                  : `de ${numero(recuentoSafe.hijos)} hijos en el colegio`
               }
               detalle="Estar en la misma familia no basta: la relación tutor–alumno es la que dice a quién llama la caseta y quién puede autorizar el uso del rostro del menor."
             />
@@ -844,7 +841,7 @@ export function PantallaFamilias() {
                   size="small"
                   variant="outlined"
                   label={`${numero(total)} ${total === 1 ? 'familia' : 'familias'}${
-                    cargandoPanorama ? '' : ` de ${numero(recuento.familias)}`
+                    cargandoResumen ? '' : ` de ${numero(recuentoSafe.familias)}`
                   }`}
                 />
               </>
@@ -891,11 +888,11 @@ export function PantallaFamilias() {
              de ESTA página, así que «43 adultos» sin decir de dónde se leería
              como «43 en el plantel», que son 232. */
           descripcion={
-            cargandoPanorama
+            cargandoAdultos
               ? 'Reuniendo el censo completo…'
               : `${numero(adultos.length)} ${
                   adultos.length === 1 ? 'adulto' : 'adultos'
-                } de ${numero(recuento.tutores)} en el plantel${
+                } de ${numero(recuentoSafe.tutores)} en el plantel${
                   criterios.falta === 'sin-portal' ? ' · solo los que hoy no pueden entrar' : ''
                 }`
           }
@@ -903,7 +900,7 @@ export function PantallaFamilias() {
           <Tabla
             filas={adultos}
             columnas={columnasAdultos}
-            cargando={cargandoPanorama}
+            cargando={cargandoAdultos}
             idFila={(t) => t.id}
             etiqueta="Adultos responsables y su acceso al portal"
             porPagina={porPagina}
@@ -939,9 +936,9 @@ export function PantallaFamilias() {
           /* «139 familias de 139» es ruido: el «de N» solo se escribe cuando
              hay un recorte que explicar. */
           descripcion={`${numero(total)} ${total === 1 ? 'familia' : 'familias'}${
-            cargandoPanorama || total === recuento.familias
+            cargandoResumen || total === recuentoSafe.familias
               ? ''
-              : ` de ${numero(recuento.familias)}`
+              : ` de ${numero(recuentoSafe.familias)}`
           } · ${numero(filas.reduce((s, f) => s + f.hijos.length, 0))} hijos en esta página`}
         >
           <Tabla
@@ -980,7 +977,7 @@ export function PantallaFamilias() {
         puedeGestionar={puedeGestionar}
         puedeDarPortal={permisos.puedeDarAccesoAlPortal}
         puedeBorrar={permisos.puedeBorrarTutor}
-        hayPadron={hayPadron}
+        hayPadron={true}
         conflicto={acciones.conflicto}
         onCerrar={() => {
           acciones.olvidarConflicto();

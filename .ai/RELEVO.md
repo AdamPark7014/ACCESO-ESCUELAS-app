@@ -1,27 +1,29 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (trust proxy, grupos OPERADOR, health throttle / cursor)
+> Última actualización: 2026-09-06 (eficiencia padrón/asistencia/familias / cursor)
 
 ## Hecho en este turno
 
-- API `main.ts`: `TRUST_PROXY_HOPS` → Express trust proxy; cabeceras
-  `nosniff` / `DENY` / `no-referrer` (sin helmet).
-- `GET /health` con `@Throttle` 30/min (público).
-- Web: alumnos y asistencia no llaman `GET /grupos` si `!puedeVerAula`
-  (OPERADOR deja de generar 403 ruidosos).
-- `.env.example`: `TRUST_PROXY_HOPS`. Deploy validate exige `JWT_SECRET`
-  y rechaza el valor de ejemplo.
-- Comentario proyectar alineado: ADMIN/DIRECTOR/OPERADOR (no DOCENTE).
+Rendimiento de uso (ya no se tragan el plantel entero al abrir pantallas):
 
-Comprobado: tsc API y web.
+- API: `GET /alumnos/resumen`, `?pendiente=`, buscador `q` también mira tutores
+  (acentos), `GET /asistencia/roster` (select mínimo).
+- API: `GET /familias/resumen`, `?falta=`, listado con grupo + vínculos
+  tutor–alumno embebidos.
+- Web alumnos: página paginada + resumen; familias del alta bajo demanda.
+- Web asistencia: roster ligero (no padrón gordo).
+- Web familias: KPIs vía resumen; censo completo solo al cambiar a vista
+  Adultos.
+
+Comprobado: jest `alumnos.service.spec`; tsc API, dominio y web.
 
 ## Siguiente paso
 
-1. Checklist `docs/OPS-PILOTO-MENSAJERIA.md` con 1 tutor real (humano).
-2. Ensayo restore staging (`scripts/RESTORE-POSTGRES.md`).
-3. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
-4. Docs drift opcional: PLAN justificantes / RUNBOOK inasistencia.
+1. Checklist ops mensajería / restore (humano).
+2. Opcional: `GET /tutores` paginado (vista adultos sin censo entero).
+3. Opcional: boletas sin `gobiernoPadron.alumnos()` completo.
+4. No encender `INASISTENCIA_AUTOMATICA` sin allowlist + candados.
 
 ## No tocar
 

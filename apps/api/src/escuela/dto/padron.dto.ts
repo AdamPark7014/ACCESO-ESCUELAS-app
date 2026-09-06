@@ -6,6 +6,12 @@ import { PaginacionDto } from './paginacion.dto';
 export const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'] as const;
 export type Nivel = (typeof NIVELES)[number];
 
+export const PENDIENTES_PADRON = ['sin-tutor', 'sin-autorizacion', 'sin-grupo'] as const;
+export type PendientePadron = (typeof PENDIENTES_PADRON)[number];
+
+export const FALTAS_CENSO = ['sin-portal', 'sin-tutores', 'sin-hijos', 'hijos-sin-tutor'] as const;
+export type FaltaCenso = (typeof FALTAS_CENSO)[number];
+
 /** `?x=true` llega como cadena; sin esto `IsBoolean` rechaza todo. */
 const aBooleano = ({ value }: { value: unknown }) =>
   value === true || value === 'true' ? true : value === false || value === 'false' ? false : value;
@@ -40,6 +46,17 @@ export class ListarAlumnosDto extends PaginacionDto {
   @Transform(aBooleano)
   @IsBoolean()
   activo?: boolean;
+
+  /**
+   * Pendientes operativos que antes solo cortaba el navegador sobre el padrón
+   * entero. `sin-tutor` = sin adulto con facultad de consentir (incluye cero
+   * tutores). `sin-autorizacion` = rostro aún no autorizado.
+   * `sin-grupo` es equivalente a `grupoId=sin-grupo` (se acepta por simetría).
+   */
+  @ApiPropertyOptional({ enum: PENDIENTES_PADRON })
+  @IsOptional()
+  @IsEnum(PENDIENTES_PADRON)
+  pendiente?: PendientePadron;
 }
 
 /** Filtros de `GET /tenants/:id/familias`. */
@@ -54,4 +71,13 @@ export class ListarFamiliasDto extends PaginacionDto {
   @Transform(aBooleano)
   @IsBoolean()
   sinPortal?: boolean;
+
+  /**
+   * Pendientes del censo. `sin-portal` es lo mismo que `sinPortal=true`.
+   * Antes solo cortaban en el navegador sobre el censo entero.
+   */
+  @ApiPropertyOptional({ enum: FALTAS_CENSO })
+  @IsOptional()
+  @IsEnum(FALTAS_CENSO)
+  falta?: FaltaCenso;
 }

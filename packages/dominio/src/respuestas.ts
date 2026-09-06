@@ -212,7 +212,17 @@ export interface AlumnoListado extends Alumno {
 /** GET /tenants/:id/familias — `escuela/familias.service.ts`. */
 export interface FamiliaListada extends Familia {
   tutores: Array<Tutor & { usuario: UsuarioPublico | null }>;
-  alumnos: Array<Alumno & { persona: Persona }>;
+  alumnos: Array<
+    Alumno & {
+      persona: Persona;
+      grupo?: Pick<GrupoEscolar, 'id' | 'nombre'> | null;
+      tutores?: Array<{
+        parentesco: string;
+        puedeConsentir: boolean;
+        tutor: Pick<Tutor, 'id' | 'nombre'>;
+      }>;
+    }
+  >;
 }
 
 /**

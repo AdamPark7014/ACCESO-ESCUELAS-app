@@ -71,6 +71,37 @@ export class EscuelaController {
     return this.alumnos.listar(tenantId, consulta);
   }
 
+  /**
+   * Indicadores del padrón (conteos + grupos con alumnos). Va ANTES de
+   * `alumnos/:alumnoId/...` para que Nest no tome «resumen» como id.
+   */
+  @Get('alumnos/resumen')
+  @ApiOperation({ summary: 'Conteos del padrón sin mandar la matrícula entera' })
+  async resumenAlumnos(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) {
+        return {
+          total: 0,
+          activos: 0,
+          bajas: 0,
+          grupos: 0,
+          sinGrupo: 0,
+          sinTutor: 0,
+          sinQuienAutorice: 0,
+          sinAutorizacion: 0,
+          gruposConAlumnos: [],
+          niveles: [],
+        };
+      }
+      return this.alumnos.resumen(tenantId, { grupoIds });
+    }
+    return this.alumnos.resumen(tenantId);
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('alumnos')
   /** Requiere familiaId del plantel (ABM en FamiliasController / UI Familias). */
@@ -158,6 +189,25 @@ export class EscuelaController {
   @Post('asistencia/proyectar')
   proyectar(@Param('tenantId') tenantId: string) {
     return this.asistencia.proyectarDesdeEventos(tenantId);
+  }
+
+  /**
+   * Matrícula mínima para el pase de lista. Sin familia/tutores: la pantalla
+   * de asistencia no los usa y pedía el padrón gordo entero.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Get('asistencia/roster')
+  @ApiOperation({ summary: 'Roster ligero (id, nombre, activo, nivel, grupo) para asistencia' })
+  async rosterAsistencia(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) return [];
+      return this.alumnos.rosterAsistencia(tenantId, { grupoIds });
+    }
+    return this.alumnos.rosterAsistencia(tenantId);
   }
 
   /** TUTOR solo ve marcajes de sus hijos; DOCENTE, de sus grupos; staff, plantel. */

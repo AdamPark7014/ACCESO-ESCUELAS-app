@@ -113,8 +113,8 @@ export const nivelLegible = (n: NivelEscolar): string => NIVEL_LEGIBLE[n] ?? n;
  */
 export function aFilas(
   familias: readonly FamiliaListada[],
-  padron: readonly AlumnoListado[],
-  hayPadron: boolean,
+  padron: readonly AlumnoListado[] = [],
+  hayPadron = true,
 ): FilaFamilia[] {
   const porAlumno = new Map<string, AlumnoListado>();
   for (const a of padron) porAlumno.set(a.id, a);
@@ -123,23 +123,35 @@ export function aFilas(
     .map((f) => {
       const hijos: HijoDelCenso[] = f.alumnos.map((a) => {
         const completo = porAlumno.get(a.id);
-        const relaciones = (completo?.tutores ?? []).map((r) => ({
-          id: r.tutorId,
+        const desdeFamilia = (a.tutores ?? []).map((r) => ({
+          id: r.tutor.id,
           nombre: r.tutor.nombre,
           parentesco: r.parentesco,
           puedeConsentir: r.puedeConsentir,
         }));
+        const relaciones =
+          desdeFamilia.length > 0
+            ? desdeFamilia
+            : (completo?.tutores ?? []).map((r) => ({
+                id: r.tutorId,
+                nombre: r.tutor.nombre,
+                parentesco: r.parentesco,
+                puedeConsentir: r.puedeConsentir,
+              }));
+        const relacionesConocidas = desdeFamilia.length > 0 || !!completo || !hayPadron;
         return {
           id: a.id,
           nombre: a.persona.nombre,
           nivel: a.nivel,
-          grupo: completo?.grupo?.nombre ?? '',
+          grupo: a.grupo?.nombre ?? completo?.grupo?.nombre ?? '',
           activo: a.activo,
           tutores: relaciones,
-          // Sin padrón no se puede afirmar que falte un tutor: se calla.
-          sinTutor: hayPadron && relaciones.length === 0,
+          // Sin vínculos embebidos ni padrón no se afirma que falte un tutor.
+          sinTutor: relacionesConocidas && relaciones.length === 0,
           sinQuienAutorice:
-            hayPadron && relaciones.length > 0 && relaciones.every((r) => !r.puedeConsentir),
+            relacionesConocidas &&
+            relaciones.length > 0 &&
+            relaciones.every((r) => !r.puedeConsentir),
         };
       });
 
@@ -236,52 +248,22 @@ export interface CriteriosCenso {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   QUÉ SABE CORTAR EL SERVIDOR Y QUÉ NO — W2-FAMILIA
+   QUÉ SABE CORTAR EL SERVIDOR — W2-FAMILIA (actualizado)
 
-   `/familias` acepta `pagina`, `porPagina`, `q` y `sinPortal`. Con `sinPortal`
-   la lista se pagina de verdad: el servidor devuelve
-   `{ total, pagina, porPagina, lista }` y el navegador pinta 25 filas de 138.
-
-   Los otros tres filtros —«sin ningún adulto», «sin hijos dados de alta» y
-   «con hijos sin nadie vinculado»— **no existen en el servidor**, y el último
-   ni siquiera se puede calcular con lo que devuelve `/familias`: las relaciones
-   tutor–alumno viven en `/alumnos`. Fingir que se paginan daría un `total` de
-   138 con tres filas dentro, que es peor que no paginar.
-
-   ── Y `q` tampoco, aunque exista ──
-
-   El buscador del servidor **distingue acentos**, medido contra la base real el
-   5-sep-2026: `/alumnos?q=martinez` devuelve 0 y `?q=Martínez` devuelve 20;
-   `?q=sofia` devuelve 0 y `?q=Sofía`, 12. En `/familias` el efecto es más
-   confuso todavía porque busca también en el correo del tutor, que va sin
-   acentos: `q=gómez` da 10 familias y `q=gomez` da 2 —las dos cuyo apellido
-   aparece en la dirección de correo—. Ni la documentación de Swagger lo dice
-   así («sin distinguir mayúsculas ni acentos de más») ni un plantel mexicano lo
-   soporta: Gómez, Martínez, Rodríguez y Sofía son la mitad del padrón, y quien
-   busca deprisa teclea sin acentos.
-
-   El buscador del navegador normaliza los acentos y además mira dentro de los
-   tutores, sus correos y sus teléfonos. Mandarlo al servidor sería cambiar un
-   buscador que funciona por uno que devuelve cero, así que la búsqueda se queda
-   aquí y está anotado como defecto de la API.
-
-   La regla, entonces: **el servidor corta lo que sabe cortar bien y pagina; lo
-   demás se corta aquí sobre la colección entera**, y la pantalla lo dice. Nada
-   de un `total` que miente.
+   `/familias` acepta `pagina`, `porPagina`, `q`, `sinPortal` y `falta`
+   (sin-tutores | sin-hijos | hijos-sin-tutor). Los indicadores salen de
+   `GET /familias/resumen`. La página ya trae grupo + vínculos tutor–alumno
+   embebidos: no hace falta el padrón entero de `/alumnos`.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** `true` cuando ese filtro lo sabe aplicar `/familias` y se puede paginar. */
-export function faltaLaCortaElServidor(f: FiltroFalta): boolean {
-  return f === 'todas' || f === 'sin-portal';
+/** Todos los filtros de «qué falta» los corta el servidor. */
+export function faltaLaCortaElServidor(_f: FiltroFalta): boolean {
+  return true;
 }
 
-/**
- * `true` cuando la selección entera se puede pedir paginada al servidor.
- *
- * Con texto en el buscador, no: ese corte lo hace el navegador.
- */
-export function elServidorPuedePaginar(c: CriteriosCenso): boolean {
-  return faltaLaCortaElServidor(c.falta) && c.busqueda.trim() === '';
+/** La selección entera se pide paginada (incluido el buscador). */
+export function elServidorPuedePaginar(_c: CriteriosCenso): boolean {
+  return true;
 }
 
 export function filtrar(filas: readonly FilaFamilia[], c: CriteriosCenso): FilaFamilia[] {

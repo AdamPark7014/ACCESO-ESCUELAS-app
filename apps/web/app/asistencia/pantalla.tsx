@@ -202,14 +202,14 @@ export function PantallaAsistencia() {
         );
         setBajas(hijos.filter((h) => !h.activo).length);
       } else {
-        const alumnos = await asistenciaEscolar.alumnos(tenantId);
+        const alumnos = await asistenciaEscolar.roster(tenantId);
         setRoster(
           alumnos.map((a) => ({
             id: a.id,
             nombre: a.persona.nombre,
             activo: a.activo,
             nivel: a.nivel,
-            grupoId: a.grupo?.id ?? null,
+            grupoId: a.grupo?.id ?? a.grupoId ?? null,
             grupo: a.grupo?.nombre ?? SIN_GRUPO,
           })),
         );

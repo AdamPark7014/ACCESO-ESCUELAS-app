@@ -1149,8 +1149,24 @@ export const asistenciaEscolar = {
   proyectar: (tenantId: string) =>
     pedir<{ creados: number }>(`/tenants/${tenantId}/asistencia/proyectar`, { method: 'POST' }),
 
-  /** GET /alumnos — la matrícula completa, con bajas incluidas (`activo`). */
+  /** GET /alumnos — la matrícula completa (legacy). Preferí `roster`. */
   alumnos: (tenantId: string) => pedir<AlumnoDelPlantel[]>(`/tenants/${tenantId}/alumnos`),
+
+  /**
+   * GET /asistencia/roster — id/nombre/activo/nivel/grupo sin familia ni tutores.
+   * Es lo que usa el pase de lista; no se traga el padrón gordo.
+   */
+  roster: (tenantId: string) =>
+    pedir<
+      Array<{
+        id: string;
+        activo: boolean;
+        nivel: AlumnoDelPlantel['nivel'];
+        grupoId: string | null;
+        persona: { nombre: string };
+        grupo: { id: string; nombre: string } | null;
+      }>
+    >(`/tenants/${tenantId}/asistencia/roster`),
 
   /** GET /familia/hijos — el roster que sí puede pedir un TUTOR. */
   hijosDelTutor: (tenantId: string) =>
@@ -2135,11 +2151,28 @@ export const gobiernoPadron = {
    * GET /tenants/:t/alumnos — ADMIN, DIRECTOR, DOCENTE, OPERADOR. Sin paginar:
    * llegan los 202 con persona, grupo, familia y tutores. El corte es local.
    *
+   * Preferí `listasPaginadas.alumnos` + `resumen` en pantallas nuevas: este
+   * método sigue para flujos que aún necesitan la matrícula completa.
+   *
    * `persona.consintioBiometricos` ya viene aquí: **no hace falta una petición
-   * de veredicto por alumno**. La pantalla anterior disparaba 202 peticiones
-   * al cargar y se comía el techo de 120/min en dos recargas.
+   * de veredicto por alumno**.
    */
   alumnos: (tenantId: string) => pedir<AlumnoDelPadronGob[]>(`/tenants/${tenantId}/alumnos`),
+
+  /** GET /alumnos/resumen — conteos y grupos sin fichas. */
+  resumen: (tenantId: string) =>
+    pedir<{
+      total: number;
+      activos: number;
+      bajas: number;
+      grupos: number;
+      sinGrupo: number;
+      sinTutor: number;
+      sinQuienAutorice: number;
+      sinAutorizacion: number;
+      gruposConAlumnos: Array<{ id: string; nombre: string; alumnos: number }>;
+      niveles: string[];
+    }>(`/tenants/${tenantId}/alumnos/resumen`),
 
   /** GET /grupos — cuelga de AulaController: **403 para OPERADOR**. Plan B obligatorio. */
   grupos: (tenantId: string) => pedir<GrupoDelPlantel[]>(`/tenants/${tenantId}/grupos`),
@@ -2200,6 +2233,20 @@ export function sugerirHctPersonId(): string {
 export const gobiernoFamilias = {
   /** GET /familias — con tutores (y su usuario) y alumnos ya incluidos. */
   listar: (tenantId: string) => pedir<FamiliaDelPlantel[]>(`/tenants/${tenantId}/familias`),
+
+  /** GET /familias/resumen — indicadores sin el censo entero. */
+  resumen: (tenantId: string) =>
+    pedir<{
+      familias: number;
+      tutores: number;
+      conPortal: number;
+      sinPortal: number;
+      portalDesactivado: number;
+      sinTutores: number;
+      sinHijos: number;
+      hijos: number;
+      hijosSinTutor: number;
+    }>(`/tenants/${tenantId}/familias/resumen`),
 
   /** POST /familias — ADMIN, DIRECTOR, OPERADOR. */
   crear: (tenantId: string, nombre: string) =>
@@ -2981,13 +3028,15 @@ export const GRUPO_SIN_ASIGNAR = 'sin-grupo';
 export interface FiltrosDelPadron {
   pagina?: number;
   porPagina?: number;
-  /** Texto libre. El servidor ya ignora mayúsculas y acentos. */
+  /** Texto libre. El servidor ya ignora mayúsculas y acentos (y mira tutores). */
   q?: string;
   /** Un grupo, o `GRUPO_SIN_ASIGNAR` para los que no tienen. */
   grupoId?: string;
   nivel?: NivelW2 | '';
   /** `true` solo inscritos, `false` solo bajas. Sin él, los dos. */
   activo?: boolean;
+  /** Pendientes operativos: sin-tutor | sin-autorizacion | sin-grupo. */
+  pendiente?: 'sin-tutor' | 'sin-autorizacion' | 'sin-grupo';
 }
 
 export interface FiltrosDelCenso {
@@ -3001,6 +3050,7 @@ export interface FiltrosDelCenso {
    * `true`, y nunca `sinPortal=false`.
    */
   sinPortal?: boolean;
+  falta?: 'sin-portal' | 'sin-tutores' | 'sin-hijos' | 'hijos-sin-tutor';
 }
 
 function consultaW2(pares: Array<[string, string | undefined]>): string {
@@ -3021,6 +3071,7 @@ export const listasPaginadas = {
         ['grupoId', f.grupoId || undefined],
         ['nivel', f.nivel || undefined],
         ['activo', f.activo === undefined ? undefined : String(f.activo)],
+        ['pendiente', f.pendiente || undefined],
       ])}`,
     ),
 
@@ -3032,6 +3083,7 @@ export const listasPaginadas = {
         ['porPagina', String(Math.min(f.porPagina ?? 25, POR_PAGINA_MAXIMO))],
         ['q', f.q?.trim() || undefined],
         ['sinPortal', f.sinPortal ? 'true' : undefined],
+        ['falta', f.falta && f.falta !== 'sin-portal' ? f.falta : undefined],
       ])}`,
     ),
 };

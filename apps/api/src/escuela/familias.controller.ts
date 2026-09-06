@@ -43,6 +43,13 @@ export class FamiliasController {
     return this.familias.listar(tenantId, consulta);
   }
 
+  /** Conteos del censo. ANTES de `familias/:id` para que Nest no confunda la ruta. */
+  @Get('familias/resumen')
+  @ApiOperation({ summary: 'Indicadores del censo sin mandar la colección entera' })
+  resumen(@Param('tenantId') tenantId: string) {
+    return this.familias.resumen(tenantId);
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('familias')
   @ApiOperation({ summary: 'Crea una familia en el tenant del token' })
