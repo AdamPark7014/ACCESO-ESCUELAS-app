@@ -57,19 +57,21 @@ preescolar.
    preescolar y una de secundaria contra la `clasificacion` guardada. Es lo
    único que le falta al trabajo de este turno: el código está comprobado, el
    ojo humano no. Hace falta Docker arriba (`com.docker.service` pide elevación).
-2. **Falta una columna para el pago simulado.** `CargoPlataforma` no distingue
-   un pago simulado de uno real sin unir con `PagoIntento`: hoy es una
-   deducción, no un hecho de la fila. Lo mínimo, en paralelo a los tres de
-   condonación: `pagoSimulado Boolean @default(false)`, `motivoPago String?`,
-   `registradoPorId String?`.
+2. **Consumir en la web lo que la API ya publica.** Es el desfase más grande:
+   los ocho endpoints de familia y la paginación con `totales` ya tienen
+   pantalla, pero `GET /jornada/resumen` y `privacidad/aviso/impacto` siguen
+   sin consumidor completo.
 3. **No hay reconciliación de pagos.** Si un aviso de cobro se pierde del todo,
    el cargo se queda pendiente con el dinero ya cobrado y nadie lo nota. Hace
    falta un trabajo periódico que pregunte a Stripe por los intentos viejos.
 4. **`cobro-duplicado` y `cargo-condonado` solo dejan un renglón en bitácora.**
    Nadie mira la bitácora sola: falta un aviso de «hay 3 cobros que devolver».
-5. **`Persona.consintioBiometricos` se queda obsoleto al desvincular** al único
-   tutor con facultad. Hoy no lo lee nadie en la API, pero está exportado y una
-   pantalla podría afirmar «consintió» de un menor cuyo tutor ya no lo es.
+5. **Arrancar el plan de plataforma completa** (`docs/PLAN-PLATAFORMA-COMPLETA.md`).
+   Los cimientos primero: periodos del ciclo, catálogo de materias, docentes de
+   muchos-a-muchos, calendario oficial con días no laborables, y **un solo
+   servicio de avisos** con canal, cola y reintento —incluido el correo, que hoy
+   ni siquiera es un valor del enum—. Después, la alerta de inasistencia con el
+   candado de salud de puertas.
 6. Cuenta HCT México + cotización SYSCOM con el SKU correcto (trípode
    DS-K3G411LXR). Preguntar si la licencia por puerta libera el tope de 100
    personas.

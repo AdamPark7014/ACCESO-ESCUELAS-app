@@ -21,3 +21,6 @@ dist-coord/
 dist-b4/
 dist-b1/
 dist-b2/
+
+# Compilaciones de medición de rendimiento. Artefactos locales.
+.next-perf-*/

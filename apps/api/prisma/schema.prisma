@@ -701,14 +701,50 @@ enum CanalNotificacion {
   INAPP
   WHATSAPP
   SMS
+  /// El barato y el único que no depende de un tercero que apruebe plantillas.
+  CORREO
 }
 
 enum TipoNotificacion {
   ENTRADA
   SALIDA
+  /// «Su hijo no ha llegado». El aviso con más filo de todo el sistema: ver
+  /// el candado de salud de puertas en `docs/PLAN-PLATAFORMA-COMPLETA.md`.
+  INASISTENCIA
   TAREA
+  CALIFICACION
+  BOLETA
+  REUNION
   COBRO
   CONSENTIMIENTO
+}
+
+/// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que
+/// nadie reintentaba: un aviso de inasistencia que falla es un aviso que no
+/// existió, y nadie se entera.
+enum EstadoAviso {
+  PENDIENTE
+  ENVIADO
+  FALLIDO
+  /// Se dejó de intentar a propósito: sin canal, sin destinatario o caducado.
+  DESCARTADO
+}
+
+/// Por qué un día no cuenta como falta.
+enum TipoDiaNoLaborable {
+  FESTIVO_OFICIAL
+  VACACIONES
+  CONSEJO_TECNICO
+  SUSPENSION
+  /// Día que el colegio se inventa: aniversario, puente propio.
+  ASUETO_DEL_PLANTEL
+}
+
+/// Qué papel tiene un adulto frente a un curso.
+enum PapelDocente {
+  TITULAR
+  AUXILIAR
+  SUPLENTE
 }
 
 enum ProveedorPago {
