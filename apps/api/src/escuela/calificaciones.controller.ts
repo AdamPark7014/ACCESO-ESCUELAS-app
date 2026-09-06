@@ -66,6 +66,22 @@ export class CalificacionesController {
     return this.calificaciones.listarBoletas(tenantId, quien, alumnoId);
   }
 
+  // S3-ACADEMICO
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Get('ciclos/:cicloId/alumnos/:alumnoId/promedios')
+  @ApiOperation({
+    summary:
+      'Promedio por periodo y calificación final del ciclo, derivados de lo capturado. Si los pesos no suman 1, dice por qué no hay final en vez de inventar un número. Tutor: solo sus hijos.',
+  })
+  promedios(
+    @Param('tenantId') tenantId: string,
+    @Param('cicloId') cicloId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.calificaciones.promediosDeAlumno(tenantId, cicloId, alumnoId, quien);
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('ciclos/:cicloId/boletas/publicar')
   @ApiOperation({

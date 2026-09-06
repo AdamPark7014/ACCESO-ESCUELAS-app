@@ -1,0 +1,190 @@
+import { tipoTienePlantilla } from '../mensajeria/plantillas-whatsapp';
+import type { CanalAviso, TipoAviso } from '../mensajeria/puerto';
+
+/**
+ * Por dónde sale cada aviso. Dominio puro: sin Prisma y sin Nest.
+ *
+ * ── Las tres reglas que gobiernan esto ─────────────────────────────────────
+ *
+ * 1. **Un aviso se entrega por UN canal externo, no por todos.** Si el sistema
+ *    permite «mándalo por WhatsApp y por correo y por SMS», alguien lo va a
+ *    encender y la factura de Meta se come el margen. La fila de la cola
+ *    guarda el canal por el que de verdad salió.
+ * 2. **La fila del portal existe siempre.** `INAPP` no es un canal que se
+ *    entregue: es la fila misma. Que el aviso esté en la tabla ya es estar en
+ *    el portal familia. Por eso `INAPP` en la lista significa «basta con el
+ *    portal, no gastes en nada más».
+ * 3. **Sin preferencia guardada no es lo mismo que preferencia vacía.**
+ *    - No hay renglón de `PreferenciaDeAviso` → el tutor nunca eligió: se
+ *      usan los canales por omisión de su tipo.
+ *    - Hay renglón con `canales` vacío → el tutor eligió **no recibirlo**. Es
+ *      una elección válida y se respeta: el aviso se marca DESCARTADO con el
+ *      motivo escrito, para que quede constancia de que no se le avisó a
+ *      propósito.
+ */
+
+/**
+ * Costo por mensaje, de menor a mayor. No se usa para ordenar automáticamente
+ * —el orden lo pone la preferencia del tutor— pero es el criterio con el que
+ * se eligieron los canales por omisión de más abajo.
+ */
+export const ORDEN_DE_COSTO: readonly CanalAviso[] = ['INAPP', 'CORREO', 'SMS', 'WHATSAPP'];
+
+/**
+ * Canales por omisión, por tipo de aviso.
+ *
+ * ENTRADA y SALIDA se quedan **solo en el portal**: son los avisos de mayor
+ * volumen (dos por niño y por día) y los de menor urgencia, porque la familia
+ * ya sabe que su hijo va a la escuela. Es exactamente el caso que convierte
+ * 200 familias en 4,000 mensajes de WhatsApp al mes. Un colegio que quiera
+ * pagarlos puede pedirlos: hay plantilla dada de alta y basta con que el tutor
+ * ponga WHATSAPP en su preferencia.
+ *
+ * INASISTENCIA es el único que sale por WhatsApp por omisión, y es el único
+ * que lo merece: es información que la madre necesita **ahora**, no cuando
+ * abra el correo por la tarde.
+ */
+export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
+  ENTRADA: ['INAPP'],
+  SALIDA: ['INAPP'],
+  INASISTENCIA: ['INAPP', 'WHATSAPP', 'CORREO'],
+  TAREA: ['INAPP'],
+  CALIFICACION: ['INAPP'],
+  BOLETA: ['INAPP', 'CORREO'],
+  REUNION: ['INAPP', 'CORREO'],
+  COBRO: ['INAPP', 'CORREO'],
+  CONSENTIMIENTO: ['INAPP', 'CORREO'],
+};
+
+export type PreferenciaGuardada = { canales: CanalAviso[] } | null | undefined;
+
+export type CanalesEfectivos = {
+  canales: CanalAviso[];
+  origen: 'preferencia' | 'omision';
+  /** El tutor pidió expresamente no recibir este tipo de aviso. */
+  bajaVoluntaria: boolean;
+};
+
+/**
+ * Resuelve la lista de canales aceptados. El **orden importa**: es el orden en
+ * que se intentará entregar, y en la preferencia del tutor es el orden en que
+ * él los puso.
+ */
+export function canalesEfectivos(params: {
+  tipo: TipoAviso;
+  preferencia?: PreferenciaGuardada;
+}): CanalesEfectivos {
+  const pref = params.preferencia;
+  if (pref === null || pref === undefined) {
+    return {
+      canales: [...(CANALES_POR_OMISION[params.tipo] ?? ['INAPP'])],
+      origen: 'omision',
+      bajaVoluntaria: false,
+    };
+  }
+  const limpios = sinRepetir(pref.canales ?? []);
+  return {
+    canales: limpios,
+    origen: 'preferencia',
+    // Vacío es una elección, no un hueco de configuración.
+    bajaVoluntaria: limpios.length === 0,
+  };
+}
+
+export type ContextoDeEntrega = {
+  tieneTelefono: boolean;
+  tieneCorreo: boolean;
+  /** Falso cuando el plantel ya rebasó su tope diario de WhatsApp. */
+  whatsappDisponible: boolean;
+  /** Canales que ya se probaron en esta pasada y devolvieron `skipped`. */
+  yaProbados?: readonly CanalAviso[];
+};
+
+export type EleccionCanal =
+  | { canal: CanalAviso; soloPortal: false }
+  | { canal: 'INAPP'; soloPortal: true }
+  | { canal: null; motivo: string };
+
+/**
+ * Elige el canal externo por el que se intenta la entrega.
+ *
+ * Devuelve `soloPortal` cuando la lista solo pide INAPP: eso es un éxito, no
+ * un fallo — el aviso ya está en el portal familia por el hecho de existir.
+ */
+export function elegirCanal(
+  canales: readonly CanalAviso[],
+  tipo: TipoAviso,
+  ctx: ContextoDeEntrega,
+): EleccionCanal {
+  if (canales.length === 0) {
+    return { canal: null, motivo: 'El tutor desactivó este tipo de aviso.' };
+  }
+
+  const probados = new Set(ctx.yaProbados ?? []);
+  const externos = canales.filter((c) => c !== 'INAPP' && !probados.has(c));
+  const estorbos: string[] = [];
+
+  for (const canal of externos) {
+    if (canal === 'WHATSAPP') {
+      if (!tipoTienePlantilla(tipo)) {
+        estorbos.push(`WhatsApp no tiene plantilla aprobada para ${tipo}`);
+        continue;
+      }
+      if (!ctx.tieneTelefono) {
+        estorbos.push('el tutor no tiene teléfono en el expediente');
+        continue;
+      }
+      if (!ctx.whatsappDisponible) {
+        estorbos.push('el plantel rebasó su tope diario de WhatsApp');
+        continue;
+      }
+      return { canal, soloPortal: false };
+    }
+    if (canal === 'SMS') {
+      if (!ctx.tieneTelefono) {
+        estorbos.push('el tutor no tiene teléfono en el expediente');
+        continue;
+      }
+      return { canal, soloPortal: false };
+    }
+    if (canal === 'CORREO') {
+      if (!ctx.tieneCorreo) {
+        estorbos.push('el tutor no tiene correo en el expediente');
+        continue;
+      }
+      return { canal, soloPortal: false };
+    }
+  }
+
+  if (canales.includes('INAPP')) {
+    return { canal: 'INAPP', soloPortal: true };
+  }
+  return {
+    canal: null,
+    motivo:
+      estorbos.length > 0
+        ? `Sin canal utilizable: ${estorbos.join('; ')}.`
+        : 'Sin canal utilizable para este tutor.',
+  };
+}
+
+/**
+ * Qué canales tiene sentido ofrecerle a un tutor para un tipo dado. Lo usa el
+ * endpoint de preferencias para rechazar combinaciones imposibles en vez de
+ * dejar que fallen dentro de tres horas en la cola.
+ */
+export function canalesPermitidos(tipo: TipoAviso): CanalAviso[] {
+  const todos: CanalAviso[] = ['INAPP', 'CORREO', 'SMS', 'WHATSAPP'];
+  return todos.filter((c) => c !== 'WHATSAPP' || tipoTienePlantilla(tipo));
+}
+
+function sinRepetir(canales: readonly CanalAviso[]): CanalAviso[] {
+  const vistos = new Set<CanalAviso>();
+  const out: CanalAviso[] = [];
+  for (const c of canales) {
+    if (vistos.has(c)) continue;
+    vistos.add(c);
+    out.push(c);
+  }
+  return out;
+}

@@ -1,9 +1,16 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { CalificacionesService } from './calificaciones.service';
+import { DocentesService } from './docentes.service';
+import { PeriodosService } from './periodos.service';
 
 describe('CalificacionesService (tutor)', () => {
   function armarServicio(prisma: Record<string, any>) {
-    return new CalificacionesService(prisma as any);
+    // S3-ACADEMICO — los tres comparten el mismo prisma simulado.
+    return new CalificacionesService(
+      prisma as any,
+      new DocentesService(prisma as any),
+      new PeriodosService(prisma as any),
+    );
   }
 
   const tutor: any = {
@@ -86,6 +93,12 @@ describe('CalificacionesService (tutor)', () => {
         ]),
       },
       boleta: { upsert },
+      // S3-ACADEMICO — sin catálogo de periodos, publicar sigue funcionando:
+      // exigirlo dejaría a un colegio sin migrar sin poder sacar boletas.
+      periodoEvaluacion: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
     });
 
     const r = await svc.publicarBoleta('t1', 'ciclo1', 'P1', admin);
@@ -104,5 +117,120 @@ describe('CalificacionesService (tutor)', () => {
         }),
       }),
     );
+    // El promedio ya no lo teclea nadie: sale de lo capturado.
+    expect(r.boletas[0]?.promedio).toBe(9);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// S3-ACADEMICO
+// ══════════════════════════════════════════════════════════════════════════
+
+describe('CalificacionesService: vigencia del docente al capturar', () => {
+  const docente: any = { id: 'u-doc', email: 'd@x.com', rol: 'DOCENTE', tenantId: 't1' };
+
+  function armar(vigente: unknown) {
+    const prisma: Record<string, any> = {
+      curso: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'c1',
+          tenantId: 't1',
+          // El campo viejo lo sigue apuntando a él: si la decisión mirara
+          // aquí, la suplente vencida seguiría capturando.
+          docenteUsuarioId: 'u-doc',
+          grupo: { cicloId: 'ciclo1' },
+        }),
+      },
+      docenteCurso: { findFirst: jest.fn().mockResolvedValue(vigente) },
+      alumno: { findFirst: jest.fn().mockResolvedValue({ id: 'a1' }) },
+      periodoEvaluacion: {
+        count: jest.fn().mockResolvedValue(1),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'p1',
+          nombre: '2026-T1',
+          cerradoEn: null,
+        }),
+      },
+      calificacion: {
+        upsert: jest.fn().mockImplementation(async ({ create }) => ({ id: 'k1', ...create })),
+      },
+    };
+    return {
+      prisma,
+      svc: new CalificacionesService(
+        prisma as any,
+        new DocentesService(prisma as any),
+        new PeriodosService(prisma as any),
+      ),
+    };
+  }
+
+  const datos = {
+    alumnoId: 'a1',
+    cursoId: 'c1',
+    periodo: '2026-T1',
+    valor: 88,
+  };
+
+  it('deja capturar al docente con asignación vigente', async () => {
+    const { svc, prisma } = armar({ id: 'dc1' });
+
+    const r: any = await svc.upsert('t1', docente, datos);
+
+    expect(r.valor).toBe(88);
+    expect(r.aprobatoria).toBe(true);
+    // La decisión se toma con DocenteCurso, no con Curso.docenteUsuarioId.
+    const where = prisma.docenteCurso.findFirst.mock.calls[0][0].where;
+    expect(where.cursoId).toBe('c1');
+    expect(where.usuarioId).toBe('u-doc');
+    expect(where.OR).toEqual([{ hasta: null }, { hasta: { gt: expect.any(Date) } }]);
+  });
+
+  it('la suplente con `hasta` vencido ya no captura, aunque siga en Curso.docenteUsuarioId', async () => {
+    const { svc, prisma } = armar(null);
+
+    await expect(svc.upsert('t1', docente, datos)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.calificacion.upsert).not.toHaveBeenCalled();
+  });
+
+  it('un periodo cerrado no acepta calificaciones', async () => {
+    const { svc, prisma } = armar({ id: 'dc1' });
+    prisma.periodoEvaluacion.findFirst.mockResolvedValue({
+      id: 'p1',
+      nombre: '2026-T1',
+      cerradoEn: new Date('2027-01-15T00:00:00.000Z'),
+    });
+
+    await expect(svc.upsert('t1', docente, datos)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.calificacion.upsert).not.toHaveBeenCalled();
+  });
+
+  it('una cadena que no está en el catálogo se rechaza', async () => {
+    const { svc, prisma } = armar({ id: 'dc1' });
+    prisma.periodoEvaluacion.findFirst.mockResolvedValue(null);
+
+    await expect(
+      svc.upsert('t1', docente, { ...datos, periodo: '2do bimestre' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('sin catálogo todavía, la captura pasa pero avisa', async () => {
+    const { svc } = armar({ id: 'dc1' });
+    const { svc: sinCatalogo, prisma } = armar({ id: 'dc1' });
+    prisma.periodoEvaluacion.count.mockResolvedValue(0);
+    void svc;
+
+    const r: any = await sinCatalogo.upsert('t1', docente, datos);
+
+    expect(r.aviso).toContain('catálogo');
+  });
+
+  it('un valor fuera de la escala del colegio se rechaza', async () => {
+    const { svc, prisma } = armar({ id: 'dc1' });
+
+    await expect(svc.upsert('t1', docente, { ...datos, valor: 250 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.calificacion.upsert).not.toHaveBeenCalled();
   });
 });

@@ -23,4 +23,7 @@ dist-b1/
 dist-b2/
 
 # Compilaciones de medición de rendimiento. Artefactos locales.
+.next-perf/
+.next-perf2/
 .next-perf-*/
+dist-*/

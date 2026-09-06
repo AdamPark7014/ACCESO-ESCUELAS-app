@@ -28,6 +28,23 @@ import { PrivacidadController } from './privacidad.controller';
 import { PrivacidadService } from './privacidad.service';
 import { ResumenController } from './resumen.controller';
 import { ResumenService } from './resumen.service';
+// S2-INASISTENCIA
+import { InasistenciaController } from './inasistencia.controller';
+import { InasistenciaService } from './inasistencia.service';
+import { JustificantesController } from './justificantes.controller';
+import { JustificantesService } from './justificantes.service';
+// S1-AVISOS — cola de avisos: despachador, preferencia de canal y correo.
+import { DespachadorAvisosService } from './avisos/despachador.service';
+import { PreferenciasAvisoService } from './avisos/preferencias.service';
+import { CorreoEnviador } from './mensajeria/correo';
+import { NotificacionesController } from './notificaciones.controller';
+// S3-ACADEMICO — periodos del ciclo, catálogo de materias y docentes n-a-n.
+import { DocentesController } from './docentes.controller';
+import { DocentesService } from './docentes.service';
+import { MateriasController } from './materias.controller';
+import { MateriasService } from './materias.service';
+import { PeriodosController } from './periodos.controller';
+import { PeriodosService } from './periodos.service';
 
 @Module({
   imports: [HikvisionModule, AsistenciaSinkModule],
@@ -43,6 +60,12 @@ import { ResumenService } from './resumen.service';
     ResumenController,
     PrivacidadController,
     JornadaController, // B1-JORNADA
+    NotificacionesController, // S1-AVISOS
+    PeriodosController, // S3-ACADEMICO
+    MateriasController, // S3-ACADEMICO
+    DocentesController, // S3-ACADEMICO
+    InasistenciaController, // S2-INASISTENCIA
+    JustificantesController, // S2-INASISTENCIA
   ],
   providers: [
     AlumnosService,
@@ -60,6 +83,14 @@ import { ResumenService } from './resumen.service';
     PagosService,
     ResumenService,
     PrivacidadService,
+    CorreoEnviador, // S1-AVISOS
+    PreferenciasAvisoService, // S1-AVISOS
+    DespachadorAvisosService, // S1-AVISOS
+    PeriodosService, // S3-ACADEMICO
+    MateriasService, // S3-ACADEMICO
+    DocentesService, // S3-ACADEMICO
+    InasistenciaService, // S2-INASISTENCIA
+    JustificantesService, // S2-INASISTENCIA
   ],
 })
 export class EscuelaModule {}

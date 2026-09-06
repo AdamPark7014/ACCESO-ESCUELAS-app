@@ -1,0 +1,617 @@
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import type { NivelEscolar, TipoDiaNoLaborable } from '@prisma/client';
+import { BitacoraService } from '../auditoria/bitacora.service';
+import { PrismaService } from '../prisma/prisma.service';
+import type { UsuarioActual } from '../auth/tipos';
+import type { JornadaEscolar } from './dominio/acceso';
+import {
+  claveDeInasistencia,
+  corteDelNivel,
+  evaluarInasistencias,
+  redactarAviso,
+  TOLERANCIA_MIN_POR_OMISION,
+  UMBRAL_GRUPO_PCT,
+  UMBRAL_PLANTEL_PCT,
+  type AlumnoParaEvaluar,
+  type PuertaParaCandado,
+  type ResultadoInasistencia,
+} from './dominio/inasistencia';
+import { evaluarSaludPuertas } from './dominio/salud-puertas';
+import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { calendarioOficial2026_2027, CICLO_SEMBRADO } from './inasistencia.calendario';
+import { JornadaService } from './jornada.service';
+
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface OpcionesDeteccion {
+  /** «YYYY-MM-DD» del calendario del plantel. Por omisión, hoy. */
+  fecha?: string;
+  /** Minutos después del cierre del nivel. Por omisión 90 (ver el dominio). */
+  toleranciaMin?: number;
+  umbralGrupoPct?: number;
+  umbralPlantelPct?: number;
+  /** Puertas que dirección declaró fuera de servicio a sabiendas. */
+  puertasIgnoradas?: string[];
+  /**
+   * Instante del corte. Solo para reejecutar el pasado o para simular: en
+   * producción es el reloj. Se acepta porque un informe de ayer calculado con
+   * el reloj de hoy diría que todos los lectores llevan un día mudos.
+   */
+  ahora?: Date;
+}
+
+export interface ResultadoEjecucion extends ResultadoInasistencia {
+  /** Filas de `Notificacion` en PENDIENTE que dejó ESTA ejecución. */
+  encolados: number;
+  /** Avisables que la restricción de unicidad rechazó (carrera o reintento). */
+  duplicadosEvitados: number;
+}
+
+/**
+ * La detección de inasistencia y su encolado.
+ *
+ * El reparto de responsabilidades con S1-AVISOS es deliberado y va por la
+ * cola, no por una llamada: aquí se ESCRIBEN filas de `Notificacion` en
+ * `PENDIENTE` y S1 las recoge, elige canal según la preferencia de la familia
+ * y las entrega. Si mañana WhatsApp cambia de API, este archivo no se toca.
+ *
+ * `canal` se deja al valor por omisión de la columna a propósito: elegirlo
+ * aquí sería decidir por la familia, y esa decisión es de S1.
+ */
+@Injectable()
+export class InasistenciaService {
+  private readonly logger = new Logger(InasistenciaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jornada: JornadaService,
+    private readonly bitacora: BitacoraService,
+    private readonly config: ConfigService,
+  ) {}
+
+  // ── Detección (no escribe nada) ───────────────────────────────────────────
+
+  /**
+   * Evalúa el día y devuelve el informe completo sin tocar la cola.
+   *
+   * Es la misma función que usa `ejecutar`: lo que dirección ve en la
+   * previsualización es exactamente lo que se mandaría, no una aproximación.
+   */
+  async detectar(tenantId: string, opciones: OpcionesDeteccion = {}): Promise<ResultadoInasistencia> {
+    await this.exigirPlantel(tenantId);
+    const zona = zonaEscolar();
+    const fecha = this.fechaValida(opciones.fecha, zona);
+    const toleranciaMin = this.toleranciaValida(opciones.toleranciaMin);
+
+    const jornadaPorNivel = await this.jornadaPorNivel(tenantId);
+    const ahora = this.momentoDeCorte({ fecha, zona, jornadaPorNivel, toleranciaMin, opciones });
+
+    const [alumnos, presentes, justificantes, feriados, puertas] = await Promise.all([
+      this.alumnosDelPlantel(tenantId),
+      this.alumnosConMarcaje(tenantId, fecha, zona),
+      this.justificantesVigentes(tenantId, fecha),
+      this.diasNoLaborables(tenantId, fecha),
+      this.saludDePuertas(tenantId, ahora),
+    ]);
+
+    const claves = alumnos.map((a) => claveDeInasistencia(a.id, fecha));
+    const yaAvisados = new Set(
+      (
+        await this.prisma.notificacion.findMany({
+          where: { tenantId, claveUnica: { in: claves } },
+          select: { claveUnica: true },
+        })
+      ).map((n) => n.claveUnica!),
+    );
+
+    const paraEvaluar: AlumnoParaEvaluar[] = alumnos.map((a) => ({
+      alumnoId: a.id,
+      nombre: a.persona.nombre,
+      nivel: a.nivel,
+      activo: a.activo,
+      grupoId: a.grupoId,
+      grupoNombre: a.grupo?.nombre ?? null,
+      tieneEntrada: presentes.has(a.id),
+      justificante: justificantes.get(a.id) ?? null,
+      tutorId: this.tutorPrincipal(a.tutores),
+      yaAvisado: yaAvisados.has(claveDeInasistencia(a.id, fecha)),
+    }));
+
+    return evaluarInasistencias({
+      fecha,
+      zona,
+      ahora,
+      alumnos: paraEvaluar,
+      jornadaPorNivel,
+      diasNoLaborables: feriados,
+      puertas,
+      toleranciaMin,
+      umbralGrupoPct: opciones.umbralGrupoPct,
+      umbralPlantelPct: opciones.umbralPlantelPct,
+      puertasIgnoradas: opciones.puertasIgnoradas,
+    });
+  }
+
+  // ── Ejecución (encola) ────────────────────────────────────────────────────
+
+  /**
+   * Detecta y deja en la cola un aviso por cada ausencia avisable.
+   *
+   * La idempotencia no se confía a la lectura previa: se apoya en el índice
+   * único `(tenantId, claveUnica)` con `skipDuplicates`. Dos ejecuciones
+   * simultáneas del trabajo programado —o un reintento tras un timeout— no
+   * pueden mandar dos veces el mismo aviso ni con la peor de las carreras.
+   */
+  async ejecutar(
+    tenantId: string,
+    opciones: OpcionesDeteccion = {},
+    quien?: UsuarioActual,
+  ): Promise<ResultadoEjecucion> {
+    const informe = await this.detectar(tenantId, opciones);
+
+    let encolados = 0;
+    if (informe.avisables.length > 0) {
+      const { count } = await this.prisma.notificacion.createMany({
+        data: informe.avisables.map((a) => {
+          const { titulo, cuerpo } = redactarAviso({
+            nombre: a.nombre,
+            grupoNombre: a.grupoNombre,
+            fecha: informe.fecha,
+            horaCorte: a.horaCorte,
+          });
+          return {
+            tenantId,
+            tutorId: a.tutorId!,
+            alumnoId: a.alumnoId,
+            tipo: 'INASISTENCIA' as const,
+            estado: 'PENDIENTE' as const,
+            titulo,
+            cuerpo,
+            claveUnica: a.claveUnica,
+            // `canal` se omite: lo decide S1-AVISOS con la preferencia de la
+            // familia. Lo que queda en la columna es su valor de fábrica.
+          };
+        }),
+        skipDuplicates: true,
+      });
+      encolados = count;
+    }
+
+    const resultado: ResultadoEjecucion = {
+      ...informe,
+      encolados,
+      duplicadosEvitados: informe.avisables.length - encolados,
+    };
+
+    await this.registrarEnBitacora(tenantId, resultado, quien);
+    return resultado;
+  }
+
+  /**
+   * El trabajo programado. Cada 15 minutos: la idempotencia lo vuelve barato
+   * y el corte de cada nivel decide cuándo le toca a quién, así que no hace
+   * falta una hora fija por nivel en el cron.
+   *
+   * Apagado por omisión. Encender un trabajo que escribe avisos a familias no
+   * puede ser el comportamiento de fábrica de un despliegue de pruebas: la
+   * primera vez que alguien restaure un respaldo de producción en su laptop,
+   * doscientas madres reciben un aviso de una falta de hace tres meses.
+   * `INASISTENCIA_AUTOMATICA=true` lo enciende.
+   */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async trabajoProgramado(): Promise<void> {
+    if (String(this.config.get('INASISTENCIA_AUTOMATICA', 'false')) !== 'true') return;
+
+    const tenants = await this.prisma.tenant.findMany({ select: { id: true } });
+    for (const t of tenants) {
+      try {
+        const r = await this.ejecutar(t.id);
+        if (r.encolados > 0 || r.bloqueados.length > 0) {
+          this.logger.log(
+            `[${t.id}] ${r.fecha}: ${r.ausentes.length} ausentes, ${r.encolados} encolados, ` +
+              `${r.bloqueados.length} retenidos.`,
+          );
+        }
+      } catch (e) {
+        this.logger.error(`Detección de inasistencia falló en ${t.id}: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  // ── Lo que ve dirección ───────────────────────────────────────────────────
+
+  /**
+   * «Hoy se detectaron N ausencias, se avisó a M familias, y estas no se
+   * avisaron por este motivo.»
+   *
+   * Sin esta pantalla nadie puede distinguir un día tranquilo de un sistema
+   * caído, que es exactamente el fallo que los candados introducen: cada
+   * candado que salta apaga los avisos, y un apagón silencioso se parece
+   * demasiado a que todo va bien.
+   */
+  async resumen(tenantId: string, opciones: OpcionesDeteccion = {}) {
+    const informe = await this.detectar(tenantId, opciones);
+
+    const enCola = await this.prisma.notificacion.groupBy({
+      by: ['estado'],
+      where: {
+        tenantId,
+        tipo: 'INASISTENCIA',
+        claveUnica: { endsWith: `:${informe.fecha}` },
+      },
+      _count: { _all: true },
+    });
+
+    const porMotivo = new Map<string, { motivo: string; cuantos: number; detalle: string; alumnos: string[] }>();
+    for (const b of informe.bloqueados) {
+      const acc = porMotivo.get(b.motivo) ?? {
+        motivo: b.motivo,
+        cuantos: 0,
+        detalle: b.detalle,
+        alumnos: [],
+      };
+      acc.cuantos++;
+      if (acc.alumnos.length < 50) acc.alumnos.push(b.ausente.nombre);
+      porMotivo.set(b.motivo, acc);
+    }
+
+    return {
+      fecha: informe.fecha,
+      zona: informe.zona,
+      toleranciaMin: informe.toleranciaMin,
+      cortes: informe.cortes,
+      diasNoLaborables: informe.diasNoLaborables,
+      alumnos: {
+        evaluados: informe.evaluados,
+        evaluables: informe.evaluables,
+        conMarcaje: informe.conEntrada,
+      },
+      ausencias: informe.ausentes.length,
+      avisadas: informe.avisables.length,
+      retenidas: informe.bloqueados.length,
+      /** El corazón del informe: por qué NO se avisó. */
+      noAvisadas: [...porMotivo.values()].sort((a, b) => b.cuantos - a.cuantos),
+      descartes: informe.resumenDescartes,
+      candados: informe.candados,
+      cola: {
+        total: enCola.reduce((s, f) => s + f._count._all, 0),
+        porEstado: Object.fromEntries(enCola.map((f) => [f.estado, f._count._all])),
+      },
+      /** Lista corta para que dirección pueda llamar por teléfono. */
+      detalle: informe.ausentes.map((a) => ({
+        alumnoId: a.alumnoId,
+        nombre: a.nombre,
+        nivel: a.nivel,
+        grupo: a.grupoNombre,
+        horaCorte: a.horaCorte,
+        avisado: informe.avisables.some((x) => x.alumnoId === a.alumnoId),
+        motivoRetencion:
+          informe.bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
+      })),
+    };
+  }
+
+  // ── Calendario ────────────────────────────────────────────────────────────
+
+  /**
+   * Siembra el calendario del ciclo 2026-2027 en `DiaNoLaborable`.
+   *
+   * Idempotente: `skipDuplicates` sobre `(tenantId, fecha, nivel)`. Nunca pisa
+   * lo que el colegio ya cargó — si dirección corrigió una fecha estimada, la
+   * corrección gana y una resiembra no la deshace.
+   */
+  async sembrarCalendario(
+    tenantId: string,
+    opciones: { incluirEstimados?: boolean } = {},
+  ) {
+    await this.exigirPlantel(tenantId);
+    const dias = calendarioOficial2026_2027(opciones);
+
+    const { count } = await this.prisma.diaNoLaborable.createMany({
+      data: dias.map((d) => ({
+        tenantId,
+        fecha: new Date(`${d.fecha}T00:00:00.000Z`),
+        tipo: d.tipo as TipoDiaNoLaborable,
+        motivo: d.motivo,
+        nivel: null,
+      })),
+      skipDuplicates: true,
+    });
+
+    const porOrigen = dias.reduce<Record<string, number>>((acc, d) => {
+      acc[d.origen] = (acc[d.origen] ?? 0) + 1;
+      return acc;
+    }, {});
+
+    return {
+      ciclo: CICLO_SEMBRADO,
+      propuestos: dias.length,
+      insertados: count,
+      yaExistian: dias.length - count,
+      porOrigen,
+      /** Los que dirección TIENE que confirmar. Se dicen, no se esconden. */
+      porConfirmar: dias
+        .filter((d) => d.origen !== 'LEY')
+        .map((d) => ({ fecha: d.fecha, tipo: d.tipo, origen: d.origen, motivo: d.motivo })),
+    };
+  }
+
+  async listarCalendario(tenantId: string, filtros: { desde?: string; hasta?: string } = {}) {
+    const desde = filtros.desde ? this.exigirFecha(filtros.desde, 'desde') : undefined;
+    const hasta = filtros.hasta ? this.exigirFecha(filtros.hasta, 'hasta') : undefined;
+    const filas = await this.prisma.diaNoLaborable.findMany({
+      where: {
+        tenantId,
+        ...(desde || hasta
+          ? {
+              fecha: {
+                ...(desde ? { gte: new Date(`${desde}T00:00:00.000Z`) } : {}),
+                ...(hasta ? { lte: new Date(`${hasta}T00:00:00.000Z`) } : {}),
+              },
+            }
+          : {}),
+      },
+      orderBy: { fecha: 'asc' },
+    });
+    return filas.map((f) => ({
+      id: f.id,
+      fecha: f.fecha.toISOString().slice(0, 10),
+      tipo: f.tipo,
+      motivo: f.motivo,
+      nivel: f.nivel,
+    }));
+  }
+
+  // ── Interno ───────────────────────────────────────────────────────────────
+
+  private async exigirPlantel(tenantId: string) {
+    const existe = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true },
+    });
+    if (!existe) throw new NotFoundException('Plantel no encontrado');
+  }
+
+  private exigirFecha(fecha: string, campo: string): string {
+    if (!FECHA_ISO.test(fecha ?? '')) {
+      throw new BadRequestException({
+        error: 'FECHA_INVALIDA',
+        message: `«${campo}» va como YYYY-MM-DD, en el calendario del plantel.`,
+      });
+    }
+    return fecha;
+  }
+
+  private fechaValida(fecha: string | undefined, zona: string): string {
+    if (!fecha) return hoyEnZona({ zona });
+    return this.exigirFecha(fecha, 'fecha');
+  }
+
+  private toleranciaValida(min: number | undefined): number {
+    if (min === undefined) return TOLERANCIA_MIN_POR_OMISION;
+    if (!Number.isInteger(min) || min < 0 || min > 720) {
+      throw new BadRequestException({
+        error: 'TOLERANCIA_INVALIDA',
+        message: 'La tolerancia va en minutos enteros, de 0 a 720.',
+      });
+    }
+    return min;
+  }
+
+  private async jornadaPorNivel(tenantId: string): Promise<Record<NivelEscolar, JornadaEscolar>> {
+    const { niveles } = await this.jornada.leer(tenantId);
+    return Object.fromEntries(
+      niveles.map((n) => [n.nivel, { entradaDesde: n.entradaDesde, entradaHasta: n.entradaHasta }]),
+    ) as Record<NivelEscolar, JornadaEscolar>;
+  }
+
+  /**
+   * El instante contra el que se mide todo.
+   *
+   * Para hoy es el reloj. Para un día pasado NO puede serlo: con el reloj de
+   * hoy, la salud de las puertas de hace un mes diría que todos los lectores
+   * llevan treinta días mudos y el informe saldría bloqueado siempre. Se usa
+   * el corte más tardío de ese día, que es el momento en que el trabajo
+   * habría terminado de evaluar a los cuatro niveles.
+   */
+  private momentoDeCorte(p: {
+    fecha: string;
+    zona: string;
+    jornadaPorNivel: Record<NivelEscolar, JornadaEscolar>;
+    toleranciaMin: number;
+    opciones: OpcionesDeteccion;
+  }): Date {
+    if (p.opciones.ahora) return p.opciones.ahora;
+    const cortes = Object.values(p.jornadaPorNivel).map(
+      (j) =>
+        corteDelNivel({
+          fecha: p.fecha,
+          zona: p.zona,
+          entradaHasta: j.entradaHasta,
+          toleranciaMin: p.toleranciaMin,
+        }).corteEn,
+    );
+    const ultimo = new Date(Math.max(...cortes.map((c) => c.getTime())));
+    const ahora = new Date();
+    return ahora < ultimo ? ahora : ultimo;
+  }
+
+  private async alumnosDelPlantel(tenantId: string) {
+    return this.prisma.alumno.findMany({
+      where: { tenantId },
+      select: {
+        id: true,
+        nivel: true,
+        activo: true,
+        grupoId: true,
+        persona: { select: { nombre: true } },
+        grupo: { select: { nombre: true } },
+        tutores: {
+          select: { tutorId: true, puedeConsentir: true },
+          orderBy: [{ puedeConsentir: 'desc' }, { tutorId: 'asc' }],
+        },
+      },
+    });
+  }
+
+  /**
+   * Quién dejó rastro ese día. CUALQUIER marcaje cuenta como «estuvo aquí»,
+   * incluida la salida: nadie sale del plantel sin haber entrado, y si solo
+   * tenemos su salida es que el lector de entrada se comió el paso. Avisar
+   * en ese caso sería mentirle a la mamá con la prueba en la mano.
+   *
+   * Tampoco se exige que el marcaje esté clasificado: un marcaje con
+   * `clasificacion` nula es un paso que el motor todavía no evaluó, no un
+   * paso que no ocurrió.
+   */
+  private async alumnosConMarcaje(
+    tenantId: string,
+    fecha: string,
+    zona: string,
+  ): Promise<Set<string>> {
+    const { inicio, fin } = ventanaDelDia(fecha, zona);
+    const filas = await this.prisma.asistenciaMarcaje.groupBy({
+      by: ['alumnoId'],
+      where: { tenantId, ocurrioEn: { gte: inicio, lt: fin } },
+    });
+    return new Set(filas.map((f) => f.alumnoId));
+  }
+
+  private async justificantesVigentes(
+    tenantId: string,
+    fecha: string,
+  ): Promise<Map<string, string>> {
+    const dia = new Date(`${fecha}T00:00:00.000Z`);
+    const filas = await this.prisma.justificante.findMany({
+      where: { tenantId, desde: { lte: dia }, hasta: { gte: dia } },
+      select: { alumnoId: true, motivo: true },
+      orderBy: { creadoEn: 'asc' },
+    });
+    const mapa = new Map<string, string>();
+    for (const f of filas) if (!mapa.has(f.alumnoId)) mapa.set(f.alumnoId, f.motivo);
+    return mapa;
+  }
+
+  private async diasNoLaborables(tenantId: string, fecha: string) {
+    const dia = new Date(`${fecha}T00:00:00.000Z`);
+    const filas = await this.prisma.diaNoLaborable.findMany({
+      where: { tenantId, fecha: dia },
+    });
+    return filas.map((f) => ({
+      fecha: f.fecha.toISOString().slice(0, 10),
+      tipo: String(f.tipo),
+      motivo: f.motivo,
+      nivel: f.nivel,
+    }));
+  }
+
+  /**
+   * Salud de los lectores tal como se veía en el momento del corte.
+   *
+   * `ultimoEventoEn` se acota a `<= ahora` a propósito: al reevaluar un día
+   * pasado hay que preguntar «¿qué sabíamos entonces?», no «¿qué sabemos
+   * ahora?». Con la segunda pregunta un lector que se arregló por la tarde
+   * haría pasar por sano un corte que se tomó a ciegas.
+   */
+  private async saludDePuertas(tenantId: string, ahora: Date): Promise<PuertaParaCandado[]> {
+    const puertas = await this.prisma.puerta.findMany({
+      where: { sitio: { tenantId } },
+      select: {
+        id: true,
+        nombre: true,
+        sitioId: true,
+        sentido: true,
+        eventos: {
+          where: { ocurrioEn: { lte: ahora } },
+          select: { ocurrioEn: true },
+          orderBy: { ocurrioEn: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    const salud = evaluarSaludPuertas({
+      ahora,
+      puertas: puertas.map((p) => ({
+        puertaId: p.id,
+        nombre: p.nombre,
+        sitioId: p.sitioId,
+        ultimoEventoEn: p.eventos[0]?.ocurrioEn ?? null,
+      })),
+    });
+
+    const sentidoPorId = new Map(puertas.map((p) => [p.id, p.sentido]));
+    return salud.map((s) => ({
+      ...s,
+      // Una puerta de SALIDA muda no puede esconder una entrada. Incluirla
+      // apagaría el aviso todas las mañanas, porque el lector de salida lleva
+      // mudo desde que terminaron las clases de ayer.
+      cuentaParaEntrada: sentidoPorId.get(s.puertaId) !== 'SALIDA',
+    }));
+  }
+
+  private tutorPrincipal(
+    tutores: { tutorId: string; puedeConsentir: boolean }[],
+  ): string | null {
+    return tutores[0]?.tutorId ?? null;
+  }
+
+  /**
+   * El rastro. Un candado silencioso es indistinguible de un sistema roto, y
+   * seis meses después nadie va a poder reconstruir por qué el 14 de octubre
+   * no salió ni un aviso. Se registra siempre, se haya mandado algo o no.
+   *
+   * La clave es `inasistencia.resultado` y no `inasistencia.ejecutar` a
+   * propósito: esa otra ya la escribe el interceptor global con la petición
+   * (quién, desde dónde, con qué código). Esta guarda el VEREDICTO. Dos
+   * renglones con la misma clave y contenidos distintos serían imposibles de
+   * consultar.
+   */
+  private async registrarEnBitacora(
+    tenantId: string,
+    r: ResultadoEjecucion,
+    quien?: UsuarioActual,
+  ) {
+    await this.bitacora.registrar({
+      usuario: quien,
+      tenantId,
+      accion: 'inasistencia.resultado',
+      metodo: quien ? 'POST' : 'CRON',
+      ruta: quien ? `/tenants/${tenantId}/inasistencia/ejecutar` : '(programado)',
+      exito: true,
+      codigo: 200,
+      duracionMs: 0,
+      detalle: {
+        fecha: r.fecha,
+        toleranciaMin: r.toleranciaMin,
+        evaluables: r.evaluables,
+        ausencias: r.ausentes.length,
+        encolados: r.encolados,
+        duplicadosEvitados: r.duplicadosEvitados,
+        retenidas: r.bloqueados.length,
+        porMotivo: r.bloqueados.reduce<Record<string, number>>((acc, b) => {
+          acc[b.motivo] = (acc[b.motivo] ?? 0) + 1;
+          return acc;
+        }, {}),
+        candadoPuertas: {
+          verde: r.candados.puertas.verde,
+          detalle: r.candados.puertas.detalle,
+          enRiesgo: r.candados.puertas.enRiesgo.map((p) => p.nombre),
+          advertencias: r.candados.puertas.advertencias.map((p) => p.nombre),
+        },
+        candadoConcentracion: {
+          plantelPct: r.candados.concentracion.plantelPct,
+          disparado: r.candados.concentracion.plantelDisparado,
+          umbralPlantelPct: UMBRAL_PLANTEL_PCT,
+          umbralGrupoPct: UMBRAL_GRUPO_PCT,
+          gruposDisparados: r.candados.concentracion.grupos
+            .filter((g) => g.disparado)
+            .map((g) => `${g.grupoNombre} (${g.pct} %)`),
+          detalle: r.candados.concentracion.detalle,
+        },
+      },
+    });
+  }
+}

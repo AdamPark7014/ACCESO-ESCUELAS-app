@@ -1,9 +1,18 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
+import { DocentesService } from './docentes.service';
 import { LmsService, type AlcanceAula } from './lms.service';
 import { PortalFamiliaService } from './portal-familia.service';
 
@@ -20,6 +29,8 @@ export class AulaController {
     private readonly lms: LmsService,
     private readonly prisma: PrismaService,
     private readonly familia: PortalFamiliaService,
+    // S3-ACADEMICO — la vigencia del docente se resuelve en un solo sitio.
+    private readonly docentes: DocentesService,
   ) {}
 
   /**
@@ -29,14 +40,43 @@ export class AulaController {
    *
    * El tutorId se resuelve con el mismo camino que el portal familia, para no
    * inventar una segunda forma de contestar la misma pregunta.
+   *
+   * S3-ACADEMICO — y un DOCENTE ve los cursos que da HOY, no el plantel.
+   * Antes veía todo, porque «docente» contaba como staff. Con `DocenteCurso`
+   * y su `hasta` eso ya no se sostiene: la suplente de marzo tiene que dejar
+   * de ver el grupo en mayo, y un maestro mirando grupos que no da es una
+   * fuga de datos de menores. Dirección, administración y operación siguen
+   * viendo el colegio entero.
    */
-  private async alcanceDeTutor(
+  private async alcanceDe(
     tenantId: string,
     quien: UsuarioActual,
   ): Promise<AlcanceAula | undefined> {
-    if (quien.rol !== 'TUTOR') return undefined;
-    const tutorId = this.familia.resolverTutorId(quien);
-    return { grupoIds: await this.lms.gruposDelTutor(tenantId, tutorId) };
+    if (quien.rol === 'TUTOR') {
+      const tutorId = this.familia.resolverTutorId(quien);
+      return { grupoIds: await this.lms.gruposDelTutor(tenantId, tutorId) };
+    }
+    if (quien.rol === 'DOCENTE') {
+      const [cursoIds, grupoIds] = await Promise.all([
+        this.docentes.cursoIdsVigentes(tenantId, quien.id),
+        this.docentes.grupoIdsVigentes(tenantId, quien.id),
+      ]);
+      return { grupoIds, cursoIds };
+    }
+    return undefined;
+  }
+
+  /**
+   * Escribir sobre un curso (tarea, material, rúbrica) exige darlo hoy.
+   * Sin esto el recorte de lectura sería decorativo: se leería solo lo suyo
+   * pero se podría escribir en cualquier curso del colegio.
+   */
+  private async exigirCurso(tenantId: string, cursoId: string, quien: UsuarioActual) {
+    if (await this.docentes.puedeConCurso(tenantId, cursoId, quien)) return;
+    throw new ForbiddenException({
+      error: 'CURSO_FUERA_DE_VIGENCIA',
+      message: 'Solo puedes trabajar sobre los cursos que das actualmente.',
+    });
   }
 
   @Get('grupos')
@@ -44,7 +84,7 @@ export class AulaController {
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
   ) {
-    return this.lms.grupos(tenantId, await this.alcanceDeTutor(tenantId, quien));
+    return this.lms.grupos(tenantId, await this.alcanceDe(tenantId, quien));
   }
 
   @Get('cursos')
@@ -52,7 +92,7 @@ export class AulaController {
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
   ) {
-    return this.lms.cursos(tenantId, await this.alcanceDeTutor(tenantId, quien));
+    return this.lms.cursos(tenantId, await this.alcanceDe(tenantId, quien));
   }
 
   @Get('cursos/:cursoId')
@@ -61,25 +101,35 @@ export class AulaController {
     @Param('cursoId') cursoId: string,
     @Usuario() quien: UsuarioActual,
   ) {
-    return this.lms.curso(tenantId, cursoId, await this.alcanceDeTutor(tenantId, quien));
+    return this.lms.curso(tenantId, cursoId, await this.alcanceDe(tenantId, quien));
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos')
   crearCurso(
     @Param('tenantId') tenantId: string,
-    @Body() body: { grupoId: string; nombre: string; docenteUsuarioId?: string },
+    @Body()
+    body: { grupoId: string; nombre: string; docenteUsuarioId?: string; materiaId?: string },
   ) {
-    return this.lms.crearCurso(tenantId, body.grupoId, body.nombre, body.docenteUsuarioId);
+    return this.lms.crearCurso(
+      tenantId,
+      body.grupoId,
+      body.nombre,
+      body.docenteUsuarioId,
+      body.materiaId, // S3-ACADEMICO
+    );
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos/:cursoId/tareas')
-  crearTarea(
+  async crearTarea(
+    @Param('tenantId') tenantId: string,
     @Param('cursoId') cursoId: string,
+    @Usuario() quien: UsuarioActual,
     @Body()
     body: { titulo: string; descripcion?: string; venceEn?: string; rubricaId?: string },
   ) {
+    await this.exigirCurso(tenantId, cursoId, quien); // S3-ACADEMICO
     return this.lms.crearTarea(
       cursoId,
       body.titulo,
@@ -91,10 +141,13 @@ export class AulaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('cursos/:cursoId/materiales')
-  agregarMaterial(
+  async agregarMaterial(
+    @Param('tenantId') tenantId: string,
     @Param('cursoId') cursoId: string,
+    @Usuario() quien: UsuarioActual,
     @Body() body: { titulo: string; url: string; tareaId?: string },
   ) {
+    await this.exigirCurso(tenantId, cursoId, quien); // S3-ACADEMICO
     return this.lms.agregarMaterial(cursoId, body.titulo, body.url, body.tareaId);
   }
 
@@ -125,21 +178,30 @@ export class AulaController {
     });
   }
 
+  /**
+   * S3-ACADEMICO — sin `cursoId` un docente veía las rúbricas de todo el
+   * plantel. Ahora se recorta a las suyas: las de sus cursos y las sueltas
+   * (sin curso), que son plantillas del colegio.
+   */
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('rubricas')
-  rubricas(
+  async rubricas(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Query('cursoId') cursoId?: string,
   ) {
-    return this.lms.rubricas(tenantId, cursoId);
+    if (cursoId) await this.exigirCurso(tenantId, cursoId, quien);
+    return this.lms.rubricas(tenantId, cursoId, await this.alcanceDe(tenantId, quien));
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Post('rubricas')
-  crearRubrica(
+  async crearRubrica(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Body() body: { nombre: string; cursoId?: string },
   ) {
+    if (body.cursoId) await this.exigirCurso(tenantId, body.cursoId, quien); // S3-ACADEMICO
     return this.lms.crearRubrica(tenantId, body.nombre, body.cursoId);
   }
 
@@ -168,7 +230,7 @@ export class AulaController {
       tenantId,
       desde ? new Date(desde) : undefined,
       hasta ? new Date(hasta) : undefined,
-      await this.alcanceDeTutor(tenantId, quien),
+      await this.alcanceDe(tenantId, quien),
     );
   }
 

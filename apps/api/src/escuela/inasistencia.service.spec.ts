@@ -1,0 +1,323 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { InasistenciaService } from './inasistencia.service';
+
+/**
+ * El cableado del servicio, sin base de datos.
+ *
+ * Lo que se prueba aquí NO es la decisión —esa vive en `dominio/inasistencia`
+ * y se prueba sola—, sino las cuatro traducciones que solo existen aquí y que
+ * son justo donde un aviso falso se cuela:
+ *
+ *  1. Qué cuenta como «estuvo aquí» al leer los marcajes.
+ *  2. Qué puertas entran al candado (las de salida, no).
+ *  3. Contra qué instante se mide un día pasado.
+ *  4. Que la cola se escribe con `skipDuplicates`, que es la idempotencia de
+ *     verdad: la que aguanta dos ejecuciones simultáneas.
+ */
+
+const TENANT = 't1';
+const ZONA_JORNADA = [
+  { nivel: 'PREESCOLAR', entradaDesde: '08:15', entradaHasta: '08:45' },
+  { nivel: 'PRIMARIA', entradaDesde: '07:30', entradaHasta: '08:00' },
+  { nivel: 'SECUNDARIA', entradaDesde: '06:45', entradaHasta: '07:15' },
+  { nivel: 'PREPARATORIA', entradaDesde: '06:45', entradaHasta: '07:15' },
+];
+
+function prismaMock(over: Record<string, any> = {}) {
+  return {
+    tenant: { findUnique: jest.fn().mockResolvedValue({ id: TENANT }), findMany: jest.fn() },
+    alumno: { findMany: jest.fn().mockResolvedValue([]) },
+    asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]) },
+    justificante: { findMany: jest.fn().mockResolvedValue([]) },
+    diaNoLaborable: {
+      findMany: jest.fn().mockResolvedValue([]),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    puerta: { findMany: jest.fn().mockResolvedValue([]) },
+    notificacion: {
+      findMany: jest.fn().mockResolvedValue([]),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
+    ...over,
+  };
+}
+
+const jornadaMock = () => ({ leer: jest.fn().mockResolvedValue({ niveles: ZONA_JORNADA }) });
+const bitacoraMock = () => ({ registrar: jest.fn().mockResolvedValue(undefined) });
+const configMock = (valores: Record<string, string> = {}) => ({
+  get: jest.fn((k: string, def?: unknown) => valores[k] ?? def),
+});
+
+const armar = (prisma: any, extra: { config?: any; jornada?: any; bitacora?: any } = {}) => {
+  const jornada = extra.jornada ?? jornadaMock();
+  const bitacora = extra.bitacora ?? bitacoraMock();
+  const config = extra.config ?? configMock();
+  const svc = new InasistenciaService(
+    prisma as never,
+    jornada as never,
+    bitacora as never,
+    config as never,
+  );
+  return { svc, jornada, bitacora, config };
+};
+
+const alumnoFila = (over: Record<string, any> = {}) => ({
+  id: 'a1',
+  nivel: 'PRIMARIA',
+  activo: true,
+  grupoId: 'g1',
+  persona: { nombre: 'Renata Salgado' },
+  grupo: { nombre: '3o Primaria B' },
+  tutores: [{ tutorId: 'tu1', puedeConsentir: true }],
+  ...over,
+});
+
+const puertaFila = (over: Record<string, any> = {}) => ({
+  id: 'p1',
+  nombre: 'Torniquete entrada',
+  sitioId: 's1',
+  sentido: 'ENTRADA',
+  eventos: [{ ocurrioEn: new Date('2026-09-02T16:00:00.000Z') }],
+  ...over,
+});
+
+describe('InasistenciaService.detectar', () => {
+  it('exige que el plantel exista', async () => {
+    const prisma = prismaMock({ tenant: { findUnique: jest.fn().mockResolvedValue(null) } });
+    const { svc } = armar(prisma);
+    await expect(svc.detectar('fantasma')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rechaza una fecha que no es del calendario', async () => {
+    const { svc } = armar(prismaMock());
+    await expect(svc.detectar(TENANT, { fecha: '02-09-2026' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('rechaza una tolerancia absurda', async () => {
+    const { svc } = armar(prismaMock());
+    await expect(svc.detectar(TENANT, { toleranciaMin: 5_000 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('un día pasado se mide contra su propio corte, no contra el reloj de hoy', async () => {
+    // Con `new Date()` la salud de las puertas de hace meses diría que todos
+    // los lectores llevan meses mudos y el informe saldría bloqueado siempre.
+    const prisma = prismaMock({ alumno: { findMany: jest.fn().mockResolvedValue([]) } });
+    const { svc } = armar(prisma);
+    await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    const corte = prisma.puerta.findMany.mock.calls[0][0].select.eventos.where.ocurrioEn.lte;
+    // El corte más tardío del día: preescolar, 08:45 + 90 min = 10:15 locales.
+    expect(corte.toISOString()).toBe('2026-09-02T16:15:00.000Z');
+  });
+
+  it('CUALQUIER marcaje del día cuenta como «estuvo aquí», salida incluida', async () => {
+    // Nadie sale del plantel sin haber entrado: si solo tenemos su salida es
+    // que el lector de entrada se comió el paso, y avisar sería mentir.
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    // La consulta no filtra por clasificación ni por sentido: es deliberado.
+    const where = prisma.asistenciaMarcaje.groupBy.mock.calls[0][0].where;
+    expect(where.clasificacion).toBeUndefined();
+    expect(where.sentido).toBeUndefined();
+    expect(r.ausentes).toHaveLength(0);
+    expect(r.conEntrada).toBe(1);
+  });
+
+  it('una puerta de SALIDA muda no entra al candado', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([
+          puertaFila(),
+          puertaFila({
+            id: 'p2',
+            nombre: 'Torniquete salida',
+            sentido: 'SALIDA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T21:00:00.000Z') }],
+          }),
+        ]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(r.candados.puertas.verde).toBe(true);
+    expect(r.avisables).toHaveLength(1);
+  });
+
+  it('esa misma puerta muda, si fuera de ENTRADA, apagaría el aviso', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([
+          puertaFila(),
+          puertaFila({
+            id: 'p2',
+            nombre: 'Torniquete primaria',
+            sentido: 'ENTRADA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T21:00:00.000Z') }],
+          }),
+        ]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(r.candados.puertas.verde).toBe(false);
+    expect(r.avisables).toHaveLength(0);
+    expect(r.bloqueados[0].motivo).toBe('PUERTAS_EN_RIESGO');
+  });
+
+  it('el tutor del aviso es el que puede consentir, y es determinista', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(r.avisables[0].tutorId).toBe('tu1');
+    const orden = prisma.alumno.findMany.mock.calls[0][0].select.tutores.orderBy;
+    expect(orden).toEqual([{ puedeConsentir: 'desc' }, { tutorId: 'asc' }]);
+  });
+});
+
+describe('InasistenciaService.ejecutar', () => {
+  const conUnAusente = () =>
+    prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+      notificacion: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+    });
+
+  it('encola en PENDIENTE, con la clave del día y SIN elegir canal', async () => {
+    const prisma = conUnAusente();
+    const { svc } = armar(prisma);
+    const r = await svc.ejecutar(TENANT, { fecha: '2026-09-02' });
+
+    const { data, skipDuplicates } = prisma.notificacion.createMany.mock.calls[0][0];
+    expect(skipDuplicates).toBe(true);
+    expect(data[0]).toMatchObject({
+      tenantId: TENANT,
+      tutorId: 'tu1',
+      alumnoId: 'a1',
+      tipo: 'INASISTENCIA',
+      estado: 'PENDIENTE',
+      claveUnica: 'inasistencia:a1:2026-09-02',
+    });
+    // El canal lo decide S1-AVISOS con la preferencia de la familia.
+    expect('canal' in data[0]).toBe(false);
+    expect(data[0].titulo).toContain('Renata Salgado');
+    expect(r.encolados).toBe(1);
+  });
+
+  it('lo que el índice único rechaza se reporta, no se pierde', async () => {
+    const prisma = conUnAusente();
+    prisma.notificacion.createMany = jest.fn().mockResolvedValue({ count: 0 });
+    const { svc } = armar(prisma);
+    const r = await svc.ejecutar(TENANT, { fecha: '2026-09-02' });
+
+    expect(r.encolados).toBe(0);
+    expect(r.duplicadosEvitados).toBe(1);
+  });
+
+  it('con los candados cerrados no toca la cola siquiera', async () => {
+    const prisma = conUnAusente();
+    prisma.puerta.findMany = jest.fn().mockResolvedValue([
+      puertaFila(),
+      puertaFila({
+        id: 'p2',
+        nombre: 'Primaria',
+        eventos: [{ ocurrioEn: new Date('2026-09-01T12:00:00.000Z') }],
+      }),
+    ]);
+    const { svc } = armar(prisma);
+    const r = await svc.ejecutar(TENANT, { fecha: '2026-09-02' });
+
+    expect(prisma.notificacion.createMany).not.toHaveBeenCalled();
+    expect(r.encolados).toBe(0);
+  });
+
+  it('deja rastro en bitácora aunque no se haya mandado nada', async () => {
+    const prisma = conUnAusente();
+    prisma.puerta.findMany = jest.fn().mockResolvedValue([
+      puertaFila(),
+      puertaFila({
+        id: 'p2',
+        nombre: 'Primaria',
+        eventos: [{ ocurrioEn: new Date('2026-09-01T12:00:00.000Z') }],
+      }),
+    ]);
+    const bitacora = bitacoraMock();
+    const { svc } = armar(prisma, { bitacora });
+    await svc.ejecutar(TENANT, { fecha: '2026-09-02' });
+
+    const entrada = bitacora.registrar.mock.calls[0][0];
+    // No comparte clave con el interceptor: esta guarda el veredicto.
+    expect(entrada.accion).toBe('inasistencia.resultado');
+    expect(entrada.detalle.porMotivo).toEqual({ PUERTAS_EN_RIESGO: 1 });
+    expect(entrada.detalle.candadoPuertas.verde).toBe(false);
+    expect(entrada.detalle.candadoPuertas.enRiesgo).toEqual(['Primaria']);
+  });
+});
+
+describe('el trabajo programado', () => {
+  it('está apagado si nadie lo enciende', async () => {
+    const prisma = prismaMock();
+    const { svc } = armar(prisma, { config: configMock() });
+    await svc.trabajoProgramado();
+    expect(prisma.tenant.findMany).not.toHaveBeenCalled();
+  });
+
+  it('encendido, recorre los planteles y un fallo no tumba al resto', async () => {
+    const prisma = prismaMock({
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({ id: TENANT }),
+        findMany: jest.fn().mockResolvedValue([{ id: 't1' }, { id: 't2' }]),
+      },
+      alumno: {
+        findMany: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('base caída'))
+          .mockResolvedValue([]),
+      },
+    });
+    const { svc } = armar(prisma, { config: configMock({ INASISTENCIA_AUTOMATICA: 'true' }) });
+    await expect(svc.trabajoProgramado()).resolves.toBeUndefined();
+    expect(prisma.alumno.findMany).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('siembra del calendario', () => {
+  it('propone el ciclo entero y no pisa lo que el colegio ya cargó', async () => {
+    const prisma = prismaMock({
+      diaNoLaborable: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn().mockResolvedValue({ count: 30 }),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.sembrarCalendario(TENANT);
+
+    expect(prisma.diaNoLaborable.createMany.mock.calls[0][0].skipDuplicates).toBe(true);
+    expect(r.insertados).toBe(30);
+    expect(r.yaExistian).toBe(r.propuestos - 30);
+    expect(r.porOrigen.LEY).toBe(7);
+    expect(r.porConfirmar.every((d: { origen: string }) => d.origen !== 'LEY')).toBe(true);
+  });
+});

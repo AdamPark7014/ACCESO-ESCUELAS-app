@@ -1,29 +1,75 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { mensajeAccesoAlumno, tipoDesdeSentido } from './mensajeria/plantilla-acceso';
-import type { DestinoAviso, MensajeAviso, TipoAviso } from './mensajeria/puerto';
+import type { CanalAviso, TipoAviso } from './mensajeria/puerto';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
-import { SmsStubEnviador } from './mensajeria/sms-stub';
-import { WhatsAppCloudEnviador } from './mensajeria/whatsapp-cloud';
 
 type RelacionAviso = {
   puedeConsentir: boolean;
   tutor: { id: string; telefono: string | null };
 };
 
+export type ParamsEncolar = {
+  tenantId: string;
+  tutorId: string;
+  tipo: TipoAviso;
+  titulo: string;
+  cuerpo: string;
+  /** Ya no se usa para enviar: el despachador lo lee del expediente del tutor. */
+  telefono?: string | null;
+  /** De qué alumno habla el aviso, si habla de uno. */
+  alumnoId?: string | null;
+  /**
+   * Llave de idempotencia, única por inquilino. Con ella, dos ejecuciones del
+   * mismo trabajo programado —o un reintento del productor— no mandan el aviso
+   * dos veces. Ejemplo: `inasistencia:<alumnoId>:2026-09-07`.
+   */
+  claveUnica?: string | null;
+  /**
+   * Canal sugerido. Es solo una pista: el despachador lo resuelve contra la
+   * preferencia del tutor y lo sobreescribe con el canal por el que salió.
+   */
+  canal?: CanalAviso;
+};
+
+/**
+ * El servicio único de avisos.
+ *
+ * ── Qué cambió y por qué ───────────────────────────────────────────────────
+ * Antes, `crear()` mandaba por WhatsApp en la misma llamada que registraba la
+ * notificación, y si Meta devolvía un 500 se guardaba el texto del error en
+ * una columna que nadie volvía a mirar. Un aviso que falla es un aviso que no
+ * existió y una familia que nunca se enteró.
+ *
+ * Ahora este servicio **solo encola**: escribe una fila de `Notificacion` en
+ * estado PENDIENTE y se acaba su trabajo. Quien entrega es
+ * `avisos/despachador.service.ts`, cada minuto, con reintentos, caducidad,
+ * preferencia de canal y tope de gasto. Eso tiene tres consecuencias buenas:
+ *
+ * 1. Nadie pierde un aviso porque un tercero se cayó tres segundos.
+ * 2. Cualquier módulo puede producir avisos escribiendo filas PENDIENTE, sin
+ *    depender de esta clase ni de ninguna otra. **La cola es el contrato.**
+ * 3. Un aviso deja UNA fila, no dos. Antes se creaba una fila INAPP y otra
+ *    WHATSAPP con el mismo texto, y la familia veía el aviso duplicado en el
+ *    portal. La fila es el aviso; `canal` dice por dónde salió.
+ */
 @Injectable()
 export class NotificacionesService {
   private readonly logger = new Logger(NotificacionesService.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly whatsapp: WhatsAppCloudEnviador,
-    private readonly sms: SmsStubEnviador,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Lo que ve la familia en el portal.
+   *
+   * Se ocultan los DESCARTADO: son avisos que el sistema decidió no entregar
+   * —el tutor se dio de baja de ese tipo, o el aviso caducó—. Enseñarlos sería
+   * decirle «te avisamos» a quien pidió que no le avisáramos. Quedan en la
+   * tabla para la dirección, que sí necesita saber qué no salió y por qué.
+   */
   listarDeTutor(tenantId: string, tutorId: string) {
     return this.prisma.notificacion.findMany({
-      where: { tenantId, tutorId },
+      where: { tenantId, tutorId, estado: { not: 'DESCARTADO' } },
       orderBy: { creadoEn: 'desc' },
       take: 100,
     });
@@ -40,124 +86,174 @@ export class NotificacionesService {
     });
   }
 
-  async crear(params: {
-    tenantId: string;
-    tutorId: string;
-    telefono?: string | null;
-    tipo: TipoAviso;
-    titulo: string;
-    cuerpo: string;
-  }) {
+  /**
+   * Mete un aviso en la cola. Devuelve la fila y si ya existía.
+   *
+   * La idempotencia se apoya en el índice único `(tenantId, claveUnica)` de la
+   * base, no en un `findFirst` previo: dos procesos que encolan a la vez el
+   * mismo aviso chocan en el índice y solo uno gana. Comprobar antes de
+   * insertar dejaría la carrera abierta.
+   */
+  async encolar(params: ParamsEncolar) {
     const cuerpo = sanearCuerpoNotificacion(params.cuerpo);
     const titulo = sanearCuerpoNotificacion(params.titulo);
-    const dest: DestinoAviso = { tutorId: params.tutorId, telefono: params.telefono ?? undefined };
-    const msg: MensajeAviso = { titulo, cuerpo, tipo: params.tipo };
+    const clave = params.claveUnica?.trim() || null;
 
-    const inapp = await this.prisma.notificacion.create({
-      data: {
-        tenantId: params.tenantId,
-        tutorId: params.tutorId,
-        canal: 'INAPP',
-        tipo: params.tipo,
-        titulo,
-        cuerpo,
-        enviadaEn: new Date(),
-      },
-    });
+    const datos = {
+      tenantId: params.tenantId,
+      tutorId: params.tutorId,
+      // Pista, no decisión: el despachador la sobreescribe con el canal real.
+      canal: params.canal ?? ('INAPP' as CanalAviso),
+      tipo: params.tipo,
+      titulo,
+      cuerpo,
+      alumnoId: params.alumnoId ?? null,
+      claveUnica: clave,
+      estado: 'PENDIENTE' as const,
+      intentos: 0,
+      // Elegible en la siguiente pasada del despachador.
+      proximoIntentoEn: new Date(),
+    };
 
-    await this.intentarWhatsApp(params.tenantId, dest, msg);
-    await this.sms.enviar(dest, msg).catch((err: unknown) => {
-      this.logger.warn(`SMS stub falló (se ignora): ${String(err)}`);
-    });
-
-    return inapp;
+    try {
+      const aviso = await this.prisma.notificacion.create({ data: datos });
+      return { aviso, duplicado: false };
+    } catch (err) {
+      if (clave && esChoqueDeUnico(err)) {
+        const existente = await this.prisma.notificacion.findFirst({
+          where: { tenantId: params.tenantId, claveUnica: clave },
+        });
+        if (existente) return { aviso: existente, duplicado: true };
+      }
+      throw err;
+    }
   }
 
-  /** Avisos de bienvenida/recordatorio a todos los tutores del plantel. Sin claves HCT. */
+  /**
+   * Compatibilidad: la firma de siempre. Devuelve la fila encolada.
+   *
+   * Lo que cambió por dentro: ya NO manda nada en esta llamada. El envío lo
+   * hace el despachador. Quien necesite saber si el aviso era duplicado, que
+   * use `encolar`.
+   */
+  async crear(params: ParamsEncolar) {
+    const { aviso } = await this.encolar(params);
+    return aviso;
+  }
+
+  /**
+   * Avisos de bienvenida/recordatorio a todos los tutores del plantel.
+   *
+   * Idempotente por tutor: llamarlo dos veces no le manda dos recordatorios a
+   * la misma madre. Antes sí lo hacía.
+   */
   async sembrarRecordatoriosOnboarding(tenantId: string) {
     const tutores = await this.prisma.tutor.findMany({
       where: { tenantId },
       select: { id: true, telefono: true },
     });
     let enviados = 0;
+    let omitidos = 0;
     for (const t of tutores) {
-      await this.crear({
+      const { duplicado } = await this.encolar({
         tenantId,
         tutorId: t.id,
         telefono: t.telefono,
         tipo: 'CONSENTIMIENTO',
+        claveUnica: `onboarding:${t.id}`,
         titulo: 'Recordatorio: portal familia',
         cuerpo:
           'Revisa el portal familia: consentimiento facial de tus hijos, avisos de acceso y cargos pendientes. Este mensaje no incluye credenciales de Hikvision.',
       });
-      enviados++;
+      if (duplicado) omitidos++;
+      else enviados++;
     }
-    return { enviados };
+    return { enviados, omitidos };
   }
 
+  /**
+   * Aviso de entrada o salida del plantel.
+   *
+   * La clave de idempotencia usa el minuto del paso: dos lecturas del mismo
+   * torniquete en el mismo minuto no le mandan dos avisos a la misma madre.
+   */
   async avisarAcceso(params: {
     tenantId: string;
     nombreAlumno: string;
     ocurrioEn: Date;
     sentido?: string | null;
     relaciones: RelacionAviso[];
+    /** Opcional y aditivo: si se pasa, el aviso queda ligado al expediente. */
+    alumnoId?: string | null;
   }) {
     const destinos = tutoresDestino(params.relaciones);
     const tipo = tipoDesdeSentido(params.sentido);
     const { titulo, cuerpo } = mensajeAccesoAlumno(params.nombreAlumno, params.ocurrioEn, tipo);
+    const minuto = params.ocurrioEn.toISOString().slice(0, 16);
 
     for (const tutor of destinos) {
       try {
-        await this.crear({
+        await this.encolar({
           tenantId: params.tenantId,
           tutorId: tutor.id,
           telefono: tutor.telefono,
           tipo,
           titulo,
           cuerpo,
+          alumnoId: params.alumnoId ?? null,
+          claveUnica: `acceso:${tutor.id}:${tipo}:${minuto}`,
         });
       } catch (err) {
         this.logger.warn(
-          `No se pudo notificar al tutor ${tutor.id} (el marcaje ya quedó): ${String(err)}`,
+          `No se pudo encolar el aviso al tutor ${tutor.id} (el marcaje ya quedó): ${String(err)}`,
         );
       }
     }
   }
 
-  private async intentarWhatsApp(tenantId: string, dest: DestinoAviso, msg: MensajeAviso) {
-    try {
-      const r = await this.whatsapp.enviar(dest, msg);
-      if (r.skipped) return;
-      await this.prisma.notificacion.create({
-        data: {
-          tenantId,
-          tutorId: dest.tutorId,
-          canal: 'WHATSAPP',
-          tipo: msg.tipo,
-          titulo: msg.titulo,
-          cuerpo: msg.cuerpo,
-          enviadaEn: r.ok ? new Date() : null,
-          error: r.ok ? null : (r.error ?? 'error WhatsApp').slice(0, 500),
-        },
-      });
-    } catch (err) {
-      await this.prisma.notificacion
-        .create({
-          data: {
-            tenantId,
-            tutorId: dest.tutorId,
-            canal: 'WHATSAPP',
-            tipo: msg.tipo,
-            titulo: msg.titulo,
-            cuerpo: msg.cuerpo,
-            error: String(err).slice(0, 500),
-          },
-        })
-        .catch((e: unknown) => {
-          this.logger.warn(`No se guardó error WhatsApp: ${String(e)}`);
-        });
-    }
+  /**
+   * Cómo va la cola en este plantel. Es lo que necesita la dirección para
+   * responder «¿se le avisó a esa familia?» sin abrir la base.
+   */
+  async resumenDeCola(tenantId: string) {
+    const porEstado = await this.prisma.notificacion.groupBy({
+      by: ['estado', 'canal'],
+      where: { tenantId },
+      _count: { _all: true },
+    });
+    const problemas = await this.prisma.notificacion.findMany({
+      where: { tenantId, estado: { in: ['FALLIDO', 'DESCARTADO'] } },
+      orderBy: { creadoEn: 'desc' },
+      take: 20,
+      // Sin cuerpo: el resumen de la cola no necesita el texto del aviso.
+      select: {
+        id: true,
+        tipo: true,
+        canal: true,
+        estado: true,
+        intentos: true,
+        error: true,
+        creadoEn: true,
+      },
+    });
+    return {
+      conteos: porEstado.map((g) => ({
+        estado: g.estado,
+        canal: g.canal,
+        total: g._count._all,
+      })),
+      ultimosProblemas: problemas,
+    };
   }
+}
+
+/** Prisma marca la violación de índice único con P2002. */
+function esChoqueDeUnico(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
 }
 
 export function tutoresDestino(relaciones: RelacionAviso[]): RelacionAviso['tutor'][] {

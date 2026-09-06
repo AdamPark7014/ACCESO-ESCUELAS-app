@@ -1,0 +1,95 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Auditar } from '../auditoria/decoradores/auditar.decorator';
+import { Roles } from '../auth/decoradores/roles.decorator';
+import { Usuario } from '../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../auth/tipos';
+import { DetectarInasistenciaDto, SembrarCalendarioDto } from './inasistencia.dto';
+import { InasistenciaService } from './inasistencia.service';
+
+/**
+ * La alerta de inasistencia, publicada.
+ *
+ * Está partida en tres verbos a propósito:
+ *
+ *  - `GET /inasistencia` **previsualiza**: calcula exactamente lo que se
+ *    mandaría y no manda nada. Es la única forma de que alguien pueda mirar
+ *    la lista antes de que doscientas familias la reciban.
+ *  - `POST /inasistencia/ejecutar` **encola**. Escribe en `Notificacion` con
+ *    estado PENDIENTE y S1-AVISOS entrega. Auditado.
+ *  - `GET /inasistencia/resumen` es la pantalla de dirección: cuántas
+ *    ausencias, a cuántas familias se avisó, y **por qué no se avisó al
+ *    resto**. Sin ese «por qué», un candado que salta y un sistema caído se
+ *    ven exactamente igual.
+ *
+ * Nada de esto lo ve un TUTOR: la lista de quién faltó hoy en el plantel es
+ * información de otras familias.
+ */
+@ApiTags('escuela')
+@ApiBearerAuth('jwt')
+@Controller('tenants/:tenantId/inasistencia')
+export class InasistenciaController {
+  constructor(private readonly inasistencia: InasistenciaService) {}
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Get()
+  @ApiOperation({
+    summary: 'Previsualiza las ausencias de un día sin encolar ningún aviso',
+  })
+  detectar(@Param('tenantId') tenantId: string, @Query() q: DetectarInasistenciaDto) {
+    return this.inasistencia.detectar(tenantId, q);
+  }
+
+  // DOCENTE y RECEPCION también: el maestro necesita saber a quién le falta
+  // en el aula y la caseta recibe a los que llegan tarde con la mamá detrás.
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'SUPER_ADMIN')
+  @Get('resumen')
+  @ApiOperation({
+    summary: 'Cuántas ausencias hubo, a cuántas familias se avisó y por qué no al resto',
+  })
+  resumen(@Param('tenantId') tenantId: string, @Query() q: DetectarInasistenciaDto) {
+    return this.inasistencia.resumen(tenantId, q);
+  }
+
+  /**
+   * Encolar de verdad. Solo dirección, y auditado: es el botón que le habla a
+   * las familias. El trabajo programado hace lo mismo cada diez minutos
+   * cuando `INASISTENCIA_AUTOMATICA=true`; esta ruta existe para el día en
+   * que hubo que revisar antes de soltarlo, y para reejecutar un día pasado.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('inasistencia.ejecutar')
+  @Post('ejecutar')
+  @ApiOperation({ summary: 'Detecta y deja los avisos en la cola en estado PENDIENTE' })
+  ejecutar(
+    @Param('tenantId') tenantId: string,
+    @Body() body: DetectarInasistenciaDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.inasistencia.ejecutar(tenantId, body, quien);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Get('calendario')
+  @ApiOperation({ summary: 'Días no laborables cargados: festivos, consejos y vacaciones' })
+  calendario(
+    @Param('tenantId') tenantId: string,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
+  ) {
+    return this.inasistencia.listarCalendario(tenantId, { desde, hasta });
+  }
+
+  /**
+   * Siembra el ciclo 2026-2027. Idempotente y no pisa lo que ya está: si
+   * dirección corrigió una fecha estimada, la corrección sobrevive a una
+   * resiembra.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('inasistencia.calendario.sembrar')
+  @Post('calendario/sembrar')
+  @ApiOperation({ summary: 'Carga el calendario oficial del ciclo 2026-2027' })
+  sembrar(@Param('tenantId') tenantId: string, @Body() body: SembrarCalendarioDto) {
+    return this.inasistencia.sembrarCalendario(tenantId, body);
+  }
+}

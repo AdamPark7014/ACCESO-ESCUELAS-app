@@ -3,11 +3,22 @@ import { PrismaService } from '../prisma/prisma.service';
 import { puntosMaximosRubrica, tutorPuedeEntregar } from './dominio/lms';
 
 /**
- * Recorte del aula cuando quien mira es un TUTOR: solo los grupos de sus
- * hijos. Ausente = staff, que sí ve el plantel entero.
+ * Recorte del aula. Ausente = dirección/administración, que sí ve el plantel
+ * entero.
+ *
+ * Dos recortes distintos usan la misma forma:
+ *
+ * - **TUTOR**: solo `grupoIds`, los grupos de sus hijos.
+ * - **DOCENTE**: además `cursoIds` (S3-ACADEMICO), los cursos que da HOY según
+ *   `DocenteCurso`. Se recorta por curso y no solo por grupo porque un maestro
+ *   de secundaria da una materia de un grupo, no el grupo entero: con el
+ *   recorte por grupo vería también las tareas y los materiales de los otros
+ *   siete maestros de ese salón.
  */
 export interface AlcanceAula {
   grupoIds: string[];
+  /** Si viene, manda sobre `grupoIds` para todo lo que sea un curso. */
+  cursoIds?: string[];
 }
 
 @Injectable()
@@ -38,9 +49,19 @@ export class LmsService {
     });
   }
 
+  /**
+   * S3-ACADEMICO — el recorte por curso (docente) gana sobre el recorte por
+   * grupo (tutor); nunca vienen los dos a la vez.
+   */
+  private recorteDeCursos(alcance?: AlcanceAula) {
+    if (!alcance) return {};
+    if (alcance.cursoIds) return { id: { in: alcance.cursoIds } };
+    return { grupoId: { in: alcance.grupoIds } };
+  }
+
   cursos(tenantId: string, alcance?: AlcanceAula) {
     return this.prisma.curso.findMany({
-      where: { tenantId, ...(alcance ? { grupoId: { in: alcance.grupoIds } } : {}) },
+      where: { tenantId, ...this.recorteDeCursos(alcance) },
       include: {
         grupo: true,
         tareas: { include: { _count: { select: { entregas: true, comentarios: true } } } },
@@ -52,14 +73,23 @@ export class LmsService {
   }
 
   async curso(tenantId: string, cursoId: string, alcance?: AlcanceAula) {
+    // El recorte del docente también viaja en `id`, así que no se puede
+    // esparcir junto al `id: cursoId` — el segundo pisaría al primero y un
+    // docente pidiendo un curso ajeno recibiría uno suyo en su lugar.
+    const recorte = this.recorteDeCursos(alcance);
     const curso = await this.prisma.curso.findFirst({
       where: {
         id: cursoId,
         tenantId,
-        ...(alcance ? { grupoId: { in: alcance.grupoIds } } : {}),
+        ...('id' in recorte ? { AND: [{ id: recorte.id }] } : recorte),
       },
       include: {
         grupo: true,
+        materia: true, // S3-ACADEMICO
+        docentes: {
+          include: { usuario: { select: { id: true, nombre: true, email: true } } },
+          orderBy: { desde: 'asc' },
+        },
         materiales: { orderBy: { creadoEn: 'desc' } },
         tareas: {
           include: {
@@ -76,10 +106,34 @@ export class LmsService {
     return curso;
   }
 
-  crearCurso(tenantId: string, grupoId: string, nombre: string, docenteUsuarioId?: string) {
-    return this.prisma.curso.create({
-      data: { tenantId, grupoId, nombre, docenteUsuarioId },
+  /**
+   * S3-ACADEMICO — `docenteUsuarioId` se sigue escribiendo por compatibilidad,
+   * pero quien manda para el acceso es `DocenteCurso`: si viene un docente, se
+   * crea también su asignación TITULAR vigente. Si no, el curso nacería sin
+   * nadie que lo pueda ver.
+   */
+  async crearCurso(
+    tenantId: string,
+    grupoId: string,
+    nombre: string,
+    docenteUsuarioId?: string,
+    materiaId?: string,
+  ) {
+    const curso = await this.prisma.curso.create({
+      data: { tenantId, grupoId, nombre, docenteUsuarioId, materiaId },
     });
+    if (docenteUsuarioId) {
+      await this.prisma.docenteCurso.create({
+        data: {
+          tenantId,
+          cursoId: curso.id,
+          usuarioId: docenteUsuarioId,
+          papel: 'TITULAR',
+          desde: new Date(),
+        },
+      });
+    }
+    return curso;
   }
 
   crearTarea(
@@ -131,9 +185,21 @@ export class LmsService {
     });
   }
 
-  rubricas(tenantId: string, cursoId?: string) {
+  /**
+   * S3-ACADEMICO — con `alcance.cursoIds` (docente) la lista se recorta a sus
+   * cursos más las rúbricas sueltas, que son plantillas del plantel y no
+   * llevan datos de ningún grupo.
+   */
+  rubricas(tenantId: string, cursoId?: string, alcance?: AlcanceAula) {
     return this.prisma.rubrica.findMany({
-      where: { tenantId, ...(cursoId ? { cursoId } : {}) },
+      where: {
+        tenantId,
+        ...(cursoId
+          ? { cursoId }
+          : alcance?.cursoIds
+            ? { OR: [{ cursoId: null }, { cursoId: { in: alcance.cursoIds } }] }
+            : {}),
+      },
       include: { criterios: true },
       orderBy: { nombre: 'asc' },
     });
@@ -188,11 +254,14 @@ export class LmsService {
           : {}),
         // Un evento sin curso es del plantel (junta general, suspensión) y
         // el tutor sí debe verlo. Los de un curso, solo si es de su hijo.
+        // S3-ACADEMICO: y para un docente, solo los de los cursos que da hoy.
         ...(alcance
           ? {
               OR: [
                 { cursoId: null },
-                { curso: { grupoId: { in: alcance.grupoIds } } },
+                alcance.cursoIds
+                  ? { cursoId: { in: alcance.cursoIds } }
+                  : { curso: { grupoId: { in: alcance.grupoIds } } },
               ],
             }
           : {}),

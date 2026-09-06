@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -6,7 +8,15 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
-import { armarSnapshot } from './dominio/boleta';
+import {
+  armarSnapshot,
+  esAprobatoria,
+  promedioDePeriodo,
+  puedeCapturarseEn,
+  validarCalificacion,
+} from './dominio/boleta';
+import { DocentesService } from './docentes.service';
+import { PeriodosService } from './periodos.service';
 
 const ROLES_STAFF = new Set(['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN', 'OPERADOR']);
 const ROLES_PUBLICAR = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
@@ -14,7 +24,12 @@ const ROLES_UPSERT_LIBRE = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
 @Injectable()
 export class CalificacionesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // S3-ACADEMICO
+    private readonly docentes: DocentesService,
+    private readonly periodos: PeriodosService,
+  ) {}
 
   async upsert(
     tenantId: string,
@@ -29,23 +44,44 @@ export class CalificacionesService {
   ) {
     const curso = await this.prisma.curso.findFirst({
       where: { id: datos.cursoId, tenantId },
+      include: { grupo: { select: { cicloId: true } } },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
 
+    // S3-ACADEMICO — antes se comparaba contra `Curso.docenteUsuarioId`, que
+    // es un campo congelado: una suplente con `hasta` vencido seguía pudiendo
+    // capturar, y un co-titular legítimo no podía. Ahora manda `DocenteCurso`
+    // y su vigencia.
     if (!ROLES_UPSERT_LIBRE.has(quien.rol)) {
-      if (quien.rol !== 'DOCENTE' || curso.docenteUsuarioId !== quien.id) {
+      const puede = await this.docentes.puedeConCurso(tenantId, datos.cursoId, quien);
+      if (!puede) {
         throw new ForbiddenException(
-          'Solo el docente del curso o un administrador pueden capturar calificaciones',
+          'Solo quien da el curso actualmente, o un administrador, puede capturar calificaciones',
         );
       }
     }
+
+    // S3-ACADEMICO — el API no validaba rango: el 8 de un docente convivía en
+    // la misma boleta con un 85 y nada avisaba.
+    const lectura = validarCalificacion(datos.valor);
+    if (!lectura.ok) throw new BadRequestException({ error: lectura.codigo, message: lectura.mensaje });
+
+    // S3-ACADEMICO — y el periodo era una cadena libre, así que «2do
+    // bimestre», «Bimestre 2» y «B2» eran tres periodos distintos. En cuanto
+    // el ciclo tiene catálogo, la cadena tiene que estar en él y el periodo
+    // tiene que estar abierto.
+    const avisoPeriodo = await this.exigirPeriodoAbierto(
+      tenantId,
+      curso.grupo?.cicloId ?? null,
+      datos.periodo,
+    );
 
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: datos.alumnoId, tenantId },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
-    return this.prisma.calificacion.upsert({
+    const guardada = await this.prisma.calificacion.upsert({
       where: {
         alumnoId_cursoId_periodo: {
           alumnoId: datos.alumnoId,
@@ -54,7 +90,7 @@ export class CalificacionesService {
         },
       },
       update: {
-        valor: datos.valor,
+        valor: lectura.valor,
         comentario: datos.comentario ?? '',
       },
       create: {
@@ -62,11 +98,49 @@ export class CalificacionesService {
         alumnoId: datos.alumnoId,
         cursoId: datos.cursoId,
         periodo: datos.periodo,
-        valor: datos.valor,
+        valor: lectura.valor,
         comentario: datos.comentario ?? '',
       },
       include: { curso: true },
     });
+
+    return {
+      ...guardada,
+      aprobatoria: esAprobatoria(guardada.valor),
+      ...(avisoPeriodo ? { aviso: avisoPeriodo } : {}),
+    };
+  }
+
+  /**
+   * S3-ACADEMICO — el catálogo de periodos manda… en cuanto existe.
+   *
+   * Si el ciclo todavía no tiene periodos dados de alta, se deja pasar con un
+   * aviso: exigir el catálogo en un colegio que aún no lo ha migrado dejaría
+   * a los maestros sin poder capturar de la noche a la mañana. En cuanto hay
+   * aunque sea un periodo, la cadena tiene que estar en él — que es lo que
+   * impide que vuelvan a aparecer tres nombres para el mismo bimestre.
+   */
+  private async exigirPeriodoAbierto(
+    tenantId: string,
+    cicloId: string | null,
+    nombrePeriodo: string,
+  ): Promise<string | null> {
+    if (!cicloId) return 'El grupo del curso no tiene ciclo; no se pudo comprobar el periodo.';
+
+    const catalogo = await this.prisma.periodoEvaluacion.count({ where: { tenantId, cicloId } });
+    if (catalogo === 0) {
+      return 'Este ciclo todavía no tiene periodos en el catálogo, así que la cadena no se validó. Migra los periodos para que deje de ser texto libre.';
+    }
+
+    const periodo = await this.periodos.porNombre(tenantId, cicloId, nombrePeriodo);
+    const veredicto = puedeCapturarseEn(periodo);
+    if (!veredicto.ok) {
+      if (veredicto.codigo === 'PERIODO_CERRADO') {
+        throw new ConflictException({ error: veredicto.codigo, message: veredicto.mensaje });
+      }
+      throw new BadRequestException({ error: veredicto.codigo, message: veredicto.mensaje });
+    }
+    return null;
   }
 
   async listarPorAlumno(tenantId: string, alumnoId: string, quien: UsuarioActual) {
@@ -88,7 +162,7 @@ export class CalificacionesService {
       if (alumnoId && !alumnoIds.includes(alumnoId)) {
         throw new ForbiddenException('No puedes ver boletas de este alumno');
       }
-      return this.prisma.boleta.findMany({
+      const filas = await this.prisma.boleta.findMany({
         where: {
           tenantId,
           publicada: true,
@@ -97,16 +171,18 @@ export class CalificacionesService {
         include: {
           alumno: { include: { persona: true } },
           ciclo: true,
+          periodoEval: true, // S3-ACADEMICO
         },
         orderBy: { publicadaEn: 'desc' },
       });
+      return filas.map((b) => this.conPromedio(b));
     }
 
     if (!ROLES_STAFF.has(quien.rol)) {
       throw new ForbiddenException('Sin permiso para ver boletas');
     }
 
-    return this.prisma.boleta.findMany({
+    const filas = await this.prisma.boleta.findMany({
       where: {
         tenantId,
         ...(alumnoId ? { alumnoId } : {}),
@@ -114,14 +190,42 @@ export class CalificacionesService {
       include: {
         alumno: { include: { persona: true } },
         ciclo: true,
+        periodoEval: true, // S3-ACADEMICO
       },
       orderBy: [{ periodo: 'asc' }, { alumnoId: 'asc' }],
     });
+    return filas.map((b) => this.conPromedio(b));
+  }
+
+  /**
+   * S3-ACADEMICO — el promedio se calcula del snapshot al leer, no se guarda.
+   *
+   * No hay columna donde ponerlo y meterlo dentro del `snapshot` lo rompería:
+   * el arreglo lo lee `apps/web` como lista de materias. Derivarlo aquí lo
+   * mantiene siempre igual al contenido de la boleta.
+   */
+  private conPromedio<T extends { snapshot: unknown }>(boleta: T) {
+    const entradas = Array.isArray(boleta.snapshot)
+      ? (boleta.snapshot as { valor: number }[]).filter((e) => Number.isFinite(e?.valor))
+      : [];
+    const promedio = promedioDePeriodo(entradas);
+    return {
+      ...boleta,
+      promedio,
+      materias: entradas.length,
+      aprobado: promedio === null ? null : esAprobatoria(promedio),
+    };
   }
 
   /**
    * Congela calificaciones del periodo en Boleta.snapshot y marca publicada.
    * No afirma certificación ni formato oficial SEP.
+   *
+   * S3-ACADEMICO — la boleta ya sabe de qué periodo es (`periodoId`) y su
+   * promedio se deriva de las calificaciones capturadas en vez de teclearse.
+   * `snapshot` sigue siendo un arreglo con la misma forma, porque
+   * `apps/web/.../escala.ts` hace `Array.isArray(snapshot)` y convertirlo en
+   * objeto dejaría las boletas en blanco en las pantallas vivas.
    */
   async publicarBoleta(tenantId: string, cicloId: string, periodo: string, quien: UsuarioActual) {
     if (!ROLES_PUBLICAR.has(quien.rol)) {
@@ -132,6 +236,17 @@ export class CalificacionesService {
       where: { id: cicloId, tenantId },
     });
     if (!ciclo) throw new NotFoundException('Ciclo escolar no encontrado');
+
+    // S3-ACADEMICO — si el ciclo ya tiene catálogo, publicar contra una cadena
+    // que no está en él volvería a crear un periodo fantasma.
+    const enCatalogo = await this.prisma.periodoEvaluacion.count({ where: { tenantId, cicloId } });
+    const periodoEval = await this.periodos.porNombre(tenantId, cicloId, periodo);
+    if (enCatalogo > 0 && !periodoEval) {
+      throw new BadRequestException({
+        error: 'PERIODO_DESCONOCIDO',
+        message: `«${periodo}» no está en el catálogo del ciclo. Dalo de alta antes de publicar boletas.`,
+      });
+    }
 
     const alumnos = await this.prisma.alumno.findMany({
       where: { tenantId, grupo: { cicloId } },
@@ -168,12 +283,14 @@ export class CalificacionesService {
           publicada: true,
           publicadaEn: ahora,
           snapshot,
+          ...(periodoEval ? { periodoId: periodoEval.id } : {}), // S3-ACADEMICO
         },
         create: {
           tenantId,
           alumnoId: alumno.id,
           cicloId,
           periodo,
+          periodoId: periodoEval?.id ?? null, // S3-ACADEMICO
           publicada: true,
           publicadaEn: ahora,
           snapshot,
@@ -182,10 +299,43 @@ export class CalificacionesService {
           alumno: { include: { persona: true } },
         },
       });
-      publicadas.push(boleta);
+      // S3-ACADEMICO — el promedio se deriva, no se guarda: no hay columna
+      // para él y duplicarlo en el snapshot lo dejaría desincronizado en
+      // cuanto alguien recapturara.
+      publicadas.push({
+        ...boleta,
+        promedio: promedioDePeriodo(califs.map((c) => ({ valor: c.valor }))),
+        materias: califs.length,
+      });
     }
 
-    return { periodo, cicloId, total: publicadas.length, boletas: publicadas };
+    const promedios = publicadas
+      .map((b) => b.promedio)
+      .filter((p): p is number => p !== null);
+
+    return {
+      periodo,
+      cicloId,
+      periodoId: periodoEval?.id ?? null,
+      total: publicadas.length,
+      promedioDelGrupo: promedioDePeriodo(promedios.map((valor) => ({ valor }))),
+      boletas: publicadas,
+    };
+  }
+
+  /**
+   * S3-ACADEMICO — promedio por periodo y calificación final del ciclo,
+   * derivados. Pasa por el mismo filtro de lectura que todo lo demás: un
+   * tutor solo los ve de sus hijos.
+   */
+  async promediosDeAlumno(
+    tenantId: string,
+    cicloId: string,
+    alumnoId: string,
+    quien: UsuarioActual,
+  ) {
+    await this.exigirLecturaAlumno(tenantId, alumnoId, quien);
+    return this.periodos.promediosDeAlumno(tenantId, cicloId, alumnoId);
   }
 
   private async exigirLecturaAlumno(
