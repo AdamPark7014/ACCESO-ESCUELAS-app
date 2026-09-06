@@ -106,6 +106,7 @@ export class EscuelaController {
     return this.alumnos.darDeBaja(tenantId, alumnoId);
   }
 
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Get('alumnos/:alumnoId/consentimiento-facial')
   veredicto(
     @Param('tenantId') tenantId: string,
@@ -153,7 +154,7 @@ export class EscuelaController {
     return this.enrolamiento.pendientesDeReenrolamiento(tenantId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('asistencia/proyectar')
   proyectar(@Param('tenantId') tenantId: string) {
     return this.asistencia.proyectarDesdeEventos(tenantId);
@@ -245,6 +246,7 @@ export class EscuelaController {
   // (webhooks públicos: PagosWebhookController)
 
   // WEB-COBRO — listado de ciclos para emitir cargos / publicar boletas
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Get('ciclos')
   listarCiclos(@Param('tenantId') tenantId: string) {
     return this.cobranza.listarCiclos(tenantId);

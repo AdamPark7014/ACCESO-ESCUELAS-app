@@ -14,7 +14,27 @@ async function bootstrap() {
   const logger = new Logger('acceso-escuelas');
 
   app.setGlobalPrefix('api');
-  app.enableCors({ origin: true, credentials: true });
+  // En producción hace falta CORS_ORIGENES (lista separada por comas) o
+  // PUBLIC_WEB_URL. Reflejar cualquier Origin con credentials=true era una
+  // puerta abierta a cualquier sitio que robara un JWT.
+  const origenes = [
+    ...(process.env.CORS_ORIGENES ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ...(process.env.PUBLIC_WEB_URL ? [process.env.PUBLIC_WEB_URL.replace(/\/$/, '')] : []),
+  ];
+  const unicos = [...new Set(origenes)];
+  const enProd = process.env.NODE_ENV === 'production';
+  if (enProd && unicos.length === 0) {
+    logger.warn(
+      'CORS: producción sin CORS_ORIGENES ni PUBLIC_WEB_URL — el navegador no podrá hablar con la API. Configúralos.',
+    );
+  }
+  app.enableCors({
+    origin: unicos.length > 0 ? unicos : enProd ? false : true,
+    credentials: true,
+  });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
   );
@@ -41,12 +61,17 @@ async function bootstrap() {
       .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'jwt')
       .build(),
   );
-  SwaggerModule.setup('api/docs', app, doc);
+  // Mapa de ataque en prod: solo si SWAGGER_PUBLICO=1 (ops / red interna).
+  if (!enProd || process.env.SWAGGER_PUBLICO === '1') {
+    SwaggerModule.setup('api/docs', app, doc);
+  }
 
   const puerto = Number(process.env.API_PORT ?? 3001);
   await app.listen(puerto);
   logger.log(`API en http://localhost:${puerto}/api`);
-  logger.log(`Swagger en http://localhost:${puerto}/api/docs`);
+  if (!enProd || process.env.SWAGGER_PUBLICO === '1') {
+    logger.log(`Swagger en http://localhost:${puerto}/api/docs`);
+  }
 }
 
 bootstrap();

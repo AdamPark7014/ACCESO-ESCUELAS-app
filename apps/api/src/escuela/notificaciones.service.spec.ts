@@ -25,11 +25,19 @@ function prismaMock() {
       }),
       findMany: jest.fn(async () => filas),
       findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
-        filas.find(
-          (f) => f.tenantId === where.tenantId && f.claveUnica === where.claveUnica,
-        ),
+        filas.find((f) => {
+          if (where.tenantId && f.tenantId !== where.tenantId) return false;
+          if (where.id && f.id !== where.id) return false;
+          if (where.claveUnica && f.claveUnica !== where.claveUnica) return false;
+          return true;
+        }),
       ),
-      update: jest.fn(),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const fila = filas.find((f) => f.id === where.id);
+        if (!fila) throw new Error('not found');
+        Object.assign(fila, data);
+        return fila;
+      }),
       groupBy: jest.fn(),
     },
     tutor: { findMany: jest.fn(async () => [{ id: 'tu1', telefono: '1' }, { id: 'tu2', telefono: null }]) },
@@ -186,5 +194,35 @@ describe('NotificacionesService', () => {
       { puedeConsentir: false, tutor: { id: 'c', telefono: null } },
     ];
     expect(tutoresDestino(ninguno).map((t) => t.id)).toEqual(['a', 'c']);
+  });
+
+  it('reintentarFallido vuelve a PENDIENTE un FALLIDO sin enviadaEn', async () => {
+    const prisma = prismaMock();
+    prisma._filas.push({
+      id: 'n-fail',
+      tenantId: 't1',
+      estado: 'FALLIDO',
+      enviadaEn: null,
+      intentos: 5,
+      error: 'timeout',
+    });
+    const svc = new NotificacionesService(prisma as never);
+    const out = await svc.reintentarFallido('t1', 'n-fail');
+    expect(out.estado).toBe('PENDIENTE');
+    expect(out.intentos).toBe(0);
+    expect(prisma._filas[0].error).toBeNull();
+  });
+
+  it('reintentarFallido no toca un aviso ya entregado', async () => {
+    const prisma = prismaMock();
+    prisma._filas.push({
+      id: 'n-ok',
+      tenantId: 't1',
+      estado: 'ENVIADO',
+      enviadaEn: new Date(),
+      intentos: 1,
+    });
+    const svc = new NotificacionesService(prisma as never);
+    await expect(svc.reintentarFallido('t1', 'n-ok')).rejects.toThrow(/enviadaEn/i);
   });
 });

@@ -1,59 +1,53 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-06 (P0 confianza API / cursor)
+> Última actualización: 2026-09-06 (P1 AuthZ + ops + enums / cursor)
 
 ## Hecho en este turno
 
-**Paquete P0 de confianza de la auditoría de robustez**, sin tocar el WIP de
+**Paquete P1 de robustez** encima del P0 de confianza, sin tocar el WIP de
 `apps/web` (sesión de tabla).
 
-### Seguridad / aislamiento
-- **Bitácora:** `sanear` oculta `photoData` / `photoUrl` / `personInfo` /
-  `faceData` / `faceTemplate` (ya no quedan ≥500 chars de Base64 facial).
-- **Puertas:** `POST /accesos/abrir` exige tenant y solo abre puertas del
-  `sitio.tenantId` del actor. `GET registros` y `GET bluetooth` → solo
-  `SUPER_ADMIN` (HCT no aísla por colegio).
-- **Video:** `en-vivo` exige que `resourceId`/`deviceSerial` exista en el
-  inventario del tenant.
-- **Webhook HCT:** fail-closed sin secreto; rechaza si `HCT_MODO_EVENTOS≠push`.
-- **HCT client:** `AbortSignal.timeout` (default 15 s, `HCT_TIMEOUT_MS`).
+### Seguridad / AuthZ
+- DOCENTE fuera de `GET /accesos/eventos`, listado de justificantes, proyección
+  de asistencia, promedio de materia plantel-wide y listado de ciclos.
+- Consentimiento facial y `GET /health/escuela` → solo staff operativo.
+- `ResumenService`: DOCENTE acotado a alumnos de `grupoIdsVigentes`.
+- `DocentesService.listarDeCurso` exige `puedeConCurso`.
+- CORS allowlist (`CORS_ORIGENES` / `PUBLIC_WEB_URL`); Swagger off en prod
+  salvo `SWAGGER_PUBLICO=1`.
+- Enrolamiento: no llama `altaRapida` si ya hay `hctPersonId` del ciclo vigente.
 
-### AuthZ DOCENTE (ya no ve el plantel entero)
-- Fuera de **cobranza** y **familias** (listado).
-- **Boletas / padrón / asistencia / resumen inasistencia** recortados a
-  grupos vigentes vía `DocentesService`.
+### Avisos / dominio
+- `packages/dominio`: orden Prisma de `TipoNotificacion` + `EstadoAviso`,
+  `PapelDocente`, `TipoDiaNoLaborable` (enums.spec 26/26).
+- Inbox familia: tipos nuevos + canal `CORREO`.
+- Preferencias de canal auditadas; `POST …/cola/:id/reintentar` solo FALLIDO
+  sin `enviadaEn`.
+- Inasistencia automática: allowlist opcional `INASISTENCIA_TENANTS`.
 
-### Dominio avisos
-- Justificante → `DESCARTADO` de `INASISTENCIA` ya `PENDIENTE` del rango
-  (`claveUnica` día a día).
-- `packages/dominio`: enums con `CORREO`, `INASISTENCIA`, `CALIFICACION`,
-  `BOLETA`, `REUNION`.
-- `.env.example`: `INASISTENCIA_AUTOMATICA`, `PUBLIC_WEB_URL`, `HCT_TIMEOUT_MS`.
+### Ops / proyección
+- P2002 en marcaje (carrera) no tumba el worker.
+- Scripts `scripts/backup-postgres.{sh,ps1}`; deploy hace migrate + `backup`.
 
-### Pagos
-- Checkout Stripe/MP: clave fija `stripe|mp:{cargoId}` (idempotente al
-  doble-clic).
-- Webhook: `updateMany` condicional en transacción (carrera de deliveries).
-
-Comprobado: typecheck API limpio; specs justificantes / inasistencia /
-calificaciones / pagos / redact en verde.
+### Specs
+- `periodos|materias|docentes|resumen|notificaciones|asistencia-proyeccion`
+  en verde; `tsc` API limpio.
 
 ## Siguiente paso
 
-1. **UI** (cuando libere `apps/web`): alinear inbox familia con enums nuevos;
-   cola/preferencias; inasistencia/justificantes; commit WIP tabla sin
-   `.next-perf2` en tsconfig.
-2. **Ops piloto:** backup Postgres + restore; migrate en deploy; CORS
-   allowlist; Meta plantillas + SPF/DKIM.
-3. **CORS** `enableCors({ origin: true })` sigue abierto — P1 pendiente.
-4. Specs de `periodos|materias|docentes.service` + e2e AuthZ.
-5. No encender `INASISTENCIA_AUTOMATICA` sin UI de candados.
+1. **UI** (cuando libere `apps/web` tabla): cola/preferencias pantallas;
+   inasistencia/justificantes; commit WIP tabla **sin** `.next-perf2` en
+   tsconfig.
+2. **Ops piloto:** ensayo restore de backup; Meta plantillas WA + SPF/DKIM.
+3. Candados de puertas **persistidos** (hoy solo van en el DTO de ejecución).
+4. e2e AuthZ HTTP (matriz de roles). No encender `INASISTENCIA_AUTOMATICA`
+   sin UI de candados + allowlist de tenant.
 
 ## No tocar
 
 - **`apps/web` de la sesión de tabla** — filtros, `tabla.tsx`, `tsconfig`.
-  Sigue sucio a propósito.
+  Sigue sucio a propósito (fuera de este commit).
 - **No reenviar avisos con `enviadaEn`.**
 - **Un solo agente toca Prisma** a la vez.
 - No persistir `photoData` / plantillas biométricas. Nunca.

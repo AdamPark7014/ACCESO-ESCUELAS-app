@@ -363,4 +363,17 @@ describe('AsistenciaProyeccionService: el veredicto lo emite el motor', () => {
       expect(veredicto(prisma)).toBe('ENTRADA');
     });
   });
+
+  it('un P2002 en create (carrera) no tumba el worker: devuelve false', async () => {
+    const { Prisma } = require('@prisma/client');
+    const { svc, prisma } = armar({ puertaSentido: 'ENTRADA' });
+    (prisma.asistenciaMarcaje.create as jest.Mock).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    const ok = await svc.proyectarEventoCreado(paso(T_0740_LOCAL));
+    expect(ok).toBe(false);
+  });
 });

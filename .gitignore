@@ -15,6 +15,10 @@ logs/
 uploads/
 pgdata/
 
+# Respaldos locales de Postgres (scripts/backup-postgres.*)
+backups/
+*.sql.gz
+
 # Compilación aislada del coordinador: una API estable para verificar mientras
 # varios agentes editan el mismo árbol. Artefacto local, nunca se commitea.
 dist-coord/

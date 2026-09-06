@@ -28,7 +28,10 @@ export class EnrolamientoService {
 
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: params.alumnoId, tenantId: params.tenantId },
-      select: { personaId: true },
+      select: {
+        personaId: true,
+        persona: { select: { hctPersonId: true, rostroCicloId: true } },
+      },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
@@ -38,6 +41,19 @@ export class EnrolamientoService {
       where: { tenantId: params.tenantId, vigente: true },
       select: { id: true },
     });
+
+    // Idempotencia: si ya tiene personId del ciclo vigente, no mandamos otra
+    // altaRapida a HCT (dos POSTs = dos personas en el cloud). Para volver a
+    // enrolar en el mismo ciclo hay que limpiar rostroCicloId (ops) o esperar
+    // al ciclo nuevo (ADR-0006).
+    if (
+      alumno.persona.hctPersonId &&
+      alumno.persona.hctPersonId.length > 0 &&
+      ciclo &&
+      alumno.persona.rostroCicloId === ciclo.id
+    ) {
+      return { personId: alumno.persona.hctPersonId, yaEnrolado: true };
+    }
 
     // person/v1/persons/quick/add — no inventar campos. photoData es Base64;
     // HCT comprime si pasa de ~200K. Nunca persistimos photoData aquí.

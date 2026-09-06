@@ -2,6 +2,7 @@ import { Controller, ForbiddenException, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { HctService } from '../hikvision/services/hct.service';
 import { Publico } from '../auth/decoradores/publico.decorator';
+import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,7 +23,11 @@ export class HealthController {
     return { ok: true, hikvisionConfigurado: this.hct.configurado };
   }
 
-  /** Recuentos del tenant del usuario. Exige JWT. No arranca webhook HCT. */
+  /**
+   * Recuentos operativos del tenant. No es el panel del maestro ni del tutor:
+   * incluye menores sin consentimiento facial y cargos pendientes del plantel.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Get('escuela')
   async escuela(@Usuario() quien: UsuarioActual) {
     if (!quien.tenantId) {

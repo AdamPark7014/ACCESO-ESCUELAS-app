@@ -26,15 +26,25 @@ validar() {
 
 case "${1:-ayuda}" in
   validate) validar ;;
-  up)       validar; dc up -d --build ;;
-  up:fast)  dc up -d ;;
-  rebuild)  validar; dc build --no-cache && dc up -d ;;
-  migrate)  dc exec api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma ;;
+  up)
+    validar
+    dc up -d --build
+    echo "Aplicando migraciones…"
+    dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+    ;;
+  up:fast)
+    dc up -d
+    dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+    ;;
+  rebuild)  validar; dc build --no-cache && dc up -d
+            dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+            ;;
+  migrate)  dc exec -T api npx prisma migrate deploy --schema apps/api/prisma/schema.prisma ;;
   seed)     dc exec api node apps/api/dist/../prisma/seed.js || \
             dc exec api npx prisma db seed --schema apps/api/prisma/schema.prisma ;;
-  doctor)   dc exec api node -e "require('./apps/api/dist/main.js')" >/dev/null 2>&1 || true
-            dc exec api sh -lc 'node apps/api/dist/main.js --version' 2>/dev/null || \
-            echo "Usa: npm run hik:doctor en la máquina de desarrollo" ;;
+  backup)   bash "$RAIZ/scripts/backup-postgres.sh" "${2:-}" ;;
+  doctor)   dc exec api npm run hik:doctor --workspace=apps/api 2>/dev/null || \
+            echo "En el contenedor: cd /app && npm run hik:doctor --workspace=apps/api" ;;
   ps)       dc ps ;;
   logs)     dc logs -f --tail=200 "${2:-}" ;;
   restart)  dc restart "${2:-}" ;;
@@ -44,11 +54,13 @@ case "${1:-ayuda}" in
 Uso: bash deploy/acceso-escuelas.sh <comando>
 
   validate   Revisa .env y la red de Traefik antes de tocar nada
-  up         Construye y levanta todo
-  up:fast    Levanta sin reconstruir
-  rebuild    Reconstruye desde cero
+  up         Construye, levanta y aplica migraciones
+  up:fast    Levanta sin reconstruir + migraciones
+  rebuild    Reconstruye desde cero + migraciones
   migrate    Aplica migraciones de Prisma
+  backup [dir]  pg_dump.gz (ver scripts/backup-postgres.sh)
   seed       Corre el seed
+  doctor     Intenta hik:doctor dentro del contenedor
   ps         Estado de los contenedores
   logs [svc] Sigue los logs
   restart    Reinicia

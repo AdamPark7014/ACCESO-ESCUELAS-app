@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { DocentesService } from './docentes.service';
 import { ventanaDeHoy } from './dominio/zona-escolar';
 
 export type ResumenTenant = {
@@ -12,7 +13,10 @@ export type ResumenTenant = {
 
 @Injectable()
 export class ResumenService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly docentes: DocentesService,
+  ) {}
 
   async obtener(tenantId: string, quien: UsuarioActual): Promise<ResumenTenant> {
     const alcance = await this.alcance(tenantId, quien);
@@ -21,9 +25,11 @@ export class ResumenService {
     const { inicio, fin } = ventanaDeHoy();
 
     if (alcance.alumnoIds && alcance.alumnoIds.length === 0) {
-      const tutores = await this.prisma.tutor.count({
-        where: { tenantId, familiaId: alcance.familiaId! },
-      });
+      const tutores = alcance.familiaId
+        ? await this.prisma.tutor.count({
+            where: { tenantId, familiaId: alcance.familiaId },
+          })
+        : 0;
       return { alumnos: 0, tutores, cargosPendientes: 0, marcajesHoy: 0 };
     }
 
@@ -55,6 +61,20 @@ export class ResumenService {
   }
 
   private async alcance(tenantId: string, quien: UsuarioActual) {
+    if (quien.rol === 'DOCENTE') {
+      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      if (grupoIds.length === 0) {
+        return { alumnoIds: [] as string[], familiaId: null as string | null };
+      }
+      const alumnos = await this.prisma.alumno.findMany({
+        where: { tenantId, grupoId: { in: grupoIds }, activo: true },
+        select: { id: true },
+      });
+      return {
+        alumnoIds: alumnos.map((a) => a.id),
+        familiaId: null as string | null,
+      };
+    }
     if (quien.rol !== 'TUTOR') {
       return { alumnoIds: null as string[] | null, familiaId: null as string | null };
     }

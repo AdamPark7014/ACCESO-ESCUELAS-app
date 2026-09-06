@@ -51,7 +51,7 @@ export class MateriasController {
     return this.materias.actualizar(tenantId, materiaId, quien, body);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Get('materias/:materiaId/promedio')
   @ApiOperation({
     summary:

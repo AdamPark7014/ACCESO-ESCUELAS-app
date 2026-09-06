@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
@@ -50,6 +51,7 @@ export class NotificacionesController {
     return this.preferencias.listar(tenantId, resolverTutorId(quien, tutorIdQuery));
   }
 
+  @Auditar('avisos.preferencias.guardar')
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Put('preferencias/:tipo')
   @ApiOperation({
@@ -70,6 +72,7 @@ export class NotificacionesController {
     );
   }
 
+  @Auditar('avisos.preferencias.restablecer')
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Delete('preferencias/:tipo')
   @ApiOperation({ summary: 'Borra la elección y vuelve a los canales por omisión' })
@@ -91,6 +94,16 @@ export class NotificacionesController {
   @ApiOperation({ summary: 'Estado de la cola de avisos y los últimos que no salieron' })
   cola(@Param('tenantId') tenantId: string) {
     return this.avisos.resumenDeCola(tenantId);
+  }
+
+  @Auditar('avisos.cola.reintentar')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Post('cola/:id/reintentar')
+  @ApiOperation({
+    summary: 'Vuelve a PENDIENTE un FALLIDO sin enviadaEn. Nunca reenvía lo ya entregado.',
+  })
+  reintentar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
+    return this.avisos.reintentarFallido(tenantId, id);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

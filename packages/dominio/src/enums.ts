@@ -102,16 +102,34 @@ export const CanalNotificacion = enumerar(CANALES_NOTIFICACION);
 export const TIPOS_NOTIFICACION = [
   'ENTRADA',
   'SALIDA',
-  'TAREA',
-  'COBRO',
-  'CONSENTIMIENTO',
   'INASISTENCIA',
+  'TAREA',
   'CALIFICACION',
   'BOLETA',
   'REUNION',
+  'COBRO',
+  'CONSENTIMIENTO',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);
+
+export const ESTADOS_AVISO = ['PENDIENTE', 'ENVIADO', 'FALLIDO', 'DESCARTADO'] as const;
+export type EstadoAviso = (typeof ESTADOS_AVISO)[number];
+export const EstadoAviso = enumerar(ESTADOS_AVISO);
+
+export const TIPOS_DIA_NO_LABORABLE = [
+  'FESTIVO_OFICIAL',
+  'VACACIONES',
+  'CONSEJO_TECNICO',
+  'SUSPENSION',
+  'ASUETO_DEL_PLANTEL',
+] as const;
+export type TipoDiaNoLaborable = (typeof TIPOS_DIA_NO_LABORABLE)[number];
+export const TipoDiaNoLaborable = enumerar(TIPOS_DIA_NO_LABORABLE);
+
+export const PAPELES_DOCENTE = ['TITULAR', 'AUXILIAR', 'SUPLENTE'] as const;
+export type PapelDocente = (typeof PAPELES_DOCENTE)[number];
+export const PapelDocente = enumerar(PAPELES_DOCENTE);
 
 export const PROVEEDORES_PAGO = ['STRIPE', 'MERCADOPAGO', 'DEMO'] as const;
 export type ProveedorPago = (typeof PROVEEDORES_PAGO)[number];

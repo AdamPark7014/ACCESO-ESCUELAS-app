@@ -47,7 +47,8 @@ export class JustificantesController {
     return this.justificantes.registrar(tenantId, quien, body);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  // DOCENTE no lista el plantel: el resumen de inasistencia del aula basta.
+  @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Get()
   @ApiOperation({
     summary: 'Justificantes que cubren un rango. Un tutor solo ve los de sus hijos.',

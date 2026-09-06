@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { SentidoPaso } from '@prisma/client';
 import {
   sentidoDesdePuerta,
@@ -73,17 +74,30 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
       ),
     });
 
-    const marcaje = await this.prisma.asistenciaMarcaje.create({
-      data: {
-        tenantId: persona.tenantId,
-        alumnoId: persona.alumno.id,
-        eventoAccesoId: evento.id,
-        ocurrioEn: evento.ocurrioEn,
-        exitoso: evento.exitoso,
-        sentido,
-        clasificacion,
-      },
-    });
+    let marcaje;
+    try {
+      marcaje = await this.prisma.asistenciaMarcaje.create({
+        data: {
+          tenantId: persona.tenantId,
+          alumnoId: persona.alumno.id,
+          eventoAccesoId: evento.id,
+          ocurrioEn: evento.ocurrioEn,
+          exitoso: evento.exitoso,
+          sentido,
+          clasificacion,
+        },
+      });
+    } catch (err) {
+      // Carrera polling+reentrega: el findUnique de arriba no basta. El índice
+      // único en eventoAccesoId es la idempotencia de verdad.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        return false;
+      }
+      throw err;
+    }
 
     try {
       await this.notificaciones.avisarAcceso({

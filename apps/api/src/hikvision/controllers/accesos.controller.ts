@@ -68,7 +68,9 @@ export class AccesosController {
   // RECEPCION está en la caseta, que es literalmente la entrada del
   // colegio: ver quién pasa es su trabajo. Hasta ahora un maestro de
   // aula veía más que quien está en la puerta.
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'DOCENTE', 'SUPER_ADMIN')
+  // DOCENTE fuera: ver el plantel entero con persona incluida es la misma
+  // fuga que se cerró en padrón/boletas. Caseta y dirección sí lo necesitan.
+  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('eventos')
   @ApiOperation({
     summary: 'Eventos ya ingeridos por el worker (rápido, sin gastar cuota)',

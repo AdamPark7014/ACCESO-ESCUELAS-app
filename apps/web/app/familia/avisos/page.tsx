@@ -16,6 +16,10 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
+import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
+import GradeOutlinedIcon from '@mui/icons-material/GradeOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import Link from 'next/link';
@@ -69,6 +73,26 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
     icono: <ShieldOutlinedIcon fontSize="inherit" />,
     que: 'Permisos y privacidad',
     color: 'var(--ae-primario-texto)',
+  },
+  INASISTENCIA: {
+    icono: <PersonOffOutlinedIcon fontSize="inherit" />,
+    que: 'Inasistencia',
+    color: 'var(--ae-acceso-denegado)',
+  },
+  CALIFICACION: {
+    icono: <GradeOutlinedIcon fontSize="inherit" />,
+    que: 'Calificación',
+    color: 'var(--ae-info)',
+  },
+  BOLETA: {
+    icono: <DescriptionOutlinedIcon fontSize="inherit" />,
+    que: 'Boleta',
+    color: 'var(--ae-primario-texto)',
+  },
+  REUNION: {
+    icono: <EventOutlinedIcon fontSize="inherit" />,
+    que: 'Reunión',
+    color: 'var(--ae-aviso)',
   },
 };
 
@@ -130,6 +154,7 @@ function TarjetaAviso({
                 {haceCuanto(aviso.creadoEn)}
                 {aviso.canal === 'WHATSAPP' && ' · también por WhatsApp'}
                 {aviso.canal === 'SMS' && ' · también por mensaje'}
+                {aviso.canal === 'CORREO' && ' · también por correo'}
               </Typography>
             </Box>
           </Stack>

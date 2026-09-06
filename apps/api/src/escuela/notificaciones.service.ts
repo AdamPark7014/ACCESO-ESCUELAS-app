@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { mensajeAccesoAlumno, tipoDesdeSentido } from './mensajeria/plantilla-acceso';
 import type { CanalAviso, TipoAviso } from './mensajeria/puerto';
@@ -244,6 +249,45 @@ export class NotificacionesService {
       })),
       ultimosProblemas: problemas,
     };
+  }
+
+  /**
+   * Un FALLIDO vuelve a la cola. Si ya tiene `enviadaEn`, no se toca: reenviar
+   * un aviso entregado es la forma más rápida de quemar la confianza del papá.
+   */
+  async reintentarFallido(tenantId: string, id: string) {
+    const aviso = await this.prisma.notificacion.findFirst({
+      where: { id, tenantId },
+      select: { id: true, estado: true, enviadaEn: true, intentos: true },
+    });
+    if (!aviso) throw new NotFoundException('Aviso no encontrado');
+    if (aviso.enviadaEn) {
+      throw new BadRequestException(
+        'Ese aviso ya se entregó (tiene enviadaEn). No se reenvía.',
+      );
+    }
+    if (aviso.estado !== 'FALLIDO') {
+      throw new BadRequestException(
+        `Solo se reintentan avisos FALLIDO (este está ${aviso.estado}).`,
+      );
+    }
+    return this.prisma.notificacion.update({
+      where: { id },
+      data: {
+        estado: 'PENDIENTE',
+        intentos: 0,
+        error: null,
+        proximoIntentoEn: new Date(),
+      },
+      select: {
+        id: true,
+        tipo: true,
+        canal: true,
+        estado: true,
+        intentos: true,
+        proximoIntentoEn: true,
+      },
+    });
   }
 }
 

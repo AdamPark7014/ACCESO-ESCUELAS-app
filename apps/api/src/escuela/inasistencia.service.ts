@@ -206,7 +206,16 @@ export class InasistenciaService {
   async trabajoProgramado(): Promise<void> {
     if (String(this.config.get('INASISTENCIA_AUTOMATICA', 'false')) !== 'true') return;
 
-    const tenants = await this.prisma.tenant.findMany({ select: { id: true } });
+    // Allowlist opcional: con INASISTENCIA_TENANTS=id1,id2 solo esos planteles
+    // corren. Vacío = todos (comportamiento previo, aún peligroso en staging).
+    const allow = String(this.config.get('INASISTENCIA_TENANTS', '') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const tenants = await this.prisma.tenant.findMany({
+      where: allow.length > 0 ? { id: { in: allow } } : undefined,
+      select: { id: true },
+    });
     for (const t of tenants) {
       try {
         const r = await this.ejecutar(t.id);

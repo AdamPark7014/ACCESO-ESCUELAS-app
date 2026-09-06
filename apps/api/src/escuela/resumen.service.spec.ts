@@ -6,9 +6,17 @@ function prismaMock() {
   return {
     tutor: { findFirst: jest.fn(), count: jest.fn() },
     relacionTutorAlumno: { findMany: jest.fn() },
-    alumno: { count: jest.fn() },
+    alumno: { count: jest.fn(), findMany: jest.fn() },
     cargoPlataforma: { count: jest.fn() },
     asistenciaMarcaje: { count: jest.fn() },
+  };
+}
+
+function docentesMock(
+  parcial: { grupoIdsVigentes?: jest.Mock } = {},
+) {
+  return {
+    grupoIdsVigentes: parcial.grupoIdsVigentes ?? jest.fn().mockResolvedValue([]),
   };
 }
 
@@ -31,7 +39,7 @@ describe('ResumenService (alcance)', () => {
     prisma.tutor.count.mockResolvedValue(8);
     prisma.cargoPlataforma.count.mockResolvedValue(3);
     prisma.asistenciaMarcaje.count.mockResolvedValue(5);
-    const svc = new ResumenService(prisma as never);
+    const svc = new ResumenService(prisma as never, docentesMock() as never);
 
     const out = await svc.obtener('t1', actor({ id: 'u1', rol: 'ADMIN' }));
 
@@ -53,6 +61,34 @@ describe('ResumenService (alcance)', () => {
     expect(prisma.relacionTutorAlumno.findMany).not.toHaveBeenCalled();
   });
 
+  it('DOCENTE solo cuenta alumnos de sus grupos vigentes', async () => {
+    const prisma = prismaMock();
+    const docentes = docentesMock({
+      grupoIdsVigentes: jest.fn().mockResolvedValue(['g1']),
+    });
+    prisma.alumno.findMany.mockResolvedValue([{ id: 'al-aula' }]);
+    prisma.alumno.count.mockResolvedValue(1);
+    prisma.tutor.count.mockResolvedValue(40);
+    prisma.cargoPlataforma.count.mockResolvedValue(0);
+    prisma.asistenciaMarcaje.count.mockResolvedValue(2);
+    const svc = new ResumenService(prisma as never, docentes as never);
+
+    const out = await svc.obtener('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }));
+
+    expect(out.alumnos).toBe(1);
+    expect(prisma.alumno.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 't1', grupoId: { in: ['g1'] }, activo: true },
+      }),
+    );
+    expect(prisma.alumno.count).toHaveBeenCalledWith({
+      where: { tenantId: 't1', id: { in: ['al-aula'] } },
+    });
+    expect(prisma.cargoPlataforma.count).toHaveBeenCalledWith({
+      where: { tenantId: 't1', estado: 'PENDIENTE', alumnoId: { in: ['al-aula'] } },
+    });
+  });
+
   it('TUTOR solo cuenta hijos, tutores de su familia, cargos y marcajes de esos alumnos', async () => {
     const prisma = prismaMock();
     prisma.tutor.findFirst.mockResolvedValue({ id: 'tut-1', familiaId: 'fam-1', tenantId: 't1' });
@@ -61,7 +97,7 @@ describe('ResumenService (alcance)', () => {
     prisma.tutor.count.mockResolvedValue(2);
     prisma.cargoPlataforma.count.mockResolvedValue(1);
     prisma.asistenciaMarcaje.count.mockResolvedValue(1);
-    const svc = new ResumenService(prisma as never);
+    const svc = new ResumenService(prisma as never, docentesMock() as never);
 
     const out = await svc.obtener(
       't1',
@@ -93,7 +129,7 @@ describe('ResumenService (alcance)', () => {
 
   it('TUTOR sin tutorId recibe 403', async () => {
     const prisma = prismaMock();
-    const svc = new ResumenService(prisma as never);
+    const svc = new ResumenService(prisma as never, docentesMock() as never);
 
     await expect(
       svc.obtener('t1', actor({ id: 'u-tutor', rol: 'TUTOR', tutorId: null })),
@@ -111,7 +147,7 @@ describe('ResumenService (alcance)', () => {
       prisma.tutor.count.mockResolvedValue(150);
       prisma.cargoPlataforma.count.mockResolvedValue(40);
       prisma.asistenciaMarcaje.count.mockResolvedValue(380);
-      const svc = new ResumenService(prisma as never);
+      const svc = new ResumenService(prisma as never, docentesMock() as never);
 
       await svc.obtener('t1', actor({ id: 'u1', rol: 'DIRECTOR' }));
 
@@ -130,7 +166,7 @@ describe('ResumenService (alcance)', () => {
   it('TUTOR de otro tenant no ve conteos', async () => {
     const prisma = prismaMock();
     prisma.tutor.findFirst.mockResolvedValue(null);
-    const svc = new ResumenService(prisma as never);
+    const svc = new ResumenService(prisma as never, docentesMock() as never);
 
     await expect(
       svc.obtener('t1', actor({ id: 'u-tutor', rol: 'TUTOR', tutorId: 'tut-ajeno' })),

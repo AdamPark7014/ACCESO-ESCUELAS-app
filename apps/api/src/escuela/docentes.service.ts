@@ -139,8 +139,16 @@ export class DocentesService {
 
   // ── Alta, baja y cambio de papel ────────────────────────────────────────
 
-  async listarDeCurso(tenantId: string, cursoId: string, ahora: Date = new Date()) {
+  async listarDeCurso(
+    tenantId: string,
+    cursoId: string,
+    quien: UsuarioActual,
+    ahora: Date = new Date(),
+  ) {
     await this.exigirCurso(tenantId, cursoId);
+    if (!(await this.puedeConCurso(tenantId, cursoId, quien, ahora))) {
+      throw new ForbiddenException('No tienes acceso a este curso');
+    }
     const filas = await this.prisma.docenteCurso.findMany({
       where: { tenantId, cursoId },
       include: { usuario: { select: { id: true, nombre: true, email: true, rol: true } } },

@@ -30,8 +30,12 @@ export class DocentesController {
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
   @Get('cursos/:cursoId/docentes')
   @ApiOperation({ summary: 'Quién da el curso, en qué papel y si sigue vigente.' })
-  listar(@Param('tenantId') tenantId: string, @Param('cursoId') cursoId: string) {
-    return this.docentes.listarDeCurso(tenantId, cursoId);
+  listar(
+    @Param('tenantId') tenantId: string,
+    @Param('cursoId') cursoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.docentes.listarDeCurso(tenantId, cursoId, quien);
   }
 
   @Auditar('docentes.asignar')
