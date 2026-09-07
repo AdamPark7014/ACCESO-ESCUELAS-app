@@ -242,17 +242,33 @@ test('un viernes a las seis y media de la tarde no es fin de semana, aunque en U
   assert.equal(estado.tipo === 'sin-paso' && estado.finDeSemana, false);
 });
 
-test('DEFECTO LATENTE: el sábado por la mañana el horario dice que ya se le esperaba', () => {
-  // `esperado` solo compara la hora contra el cierre de la entrada; no mira
-  // `finDeSemana`. Los dos campos viajan en el mismo objeto, así que la
-  // tarjeta PUEDE mirar primero el fin de semana —y hoy lo hace— pero nada la
-  // obliga: la próxima pantalla que lea `horario.esperado` a secas escribirá
-  // «ya cerró la entrada y no ha cruzado» un sábado a las nueve.
-  // `dia-escolar.ts`, rama `sin-paso`: `esperado: minutosAhora > limiteMin`.
+test('el sábado por la mañana no se le espera, y el horario no dice lo contrario', () => {
+  // Esta prueba fijaba `esperado: true` como defecto latente: la comparación
+  // era solo `minutosAhora > limiteMin` y no miraba el día. No se veía porque
+  // `tarjeta-hijo.tsx` comprueba `!estado.finDeSemana` antes de leer el
+  // horario, pero la trampa estaba puesta para la siguiente pantalla que
+  // leyera `horario.esperado` a secas: «ya cerró la entrada y no ha cruzado»
+  // un sábado a las nueve.
   //
-  // Se fija el comportamiento ACTUAL, sin arreglarlo.
+  // La expectativa cambió porque un campo que solo es correcto si quien lo lee
+  // recuerda mirar otro campo del mismo objeto no es correcto. `finDeSemana`
+  // sigue publicándose para poder escribir «el plantel no abre hoy»; lo que ya
+  // no hace falta es consultarlo para no equivocarse con `esperado`.
   const estado = estadoDelDia([], jornadaPreescolar(), SABADO_0900_CDMX);
   assert.equal(estado.tipo === 'sin-paso' && estado.finDeSemana, true);
+  assert.equal(estado.tipo === 'sin-paso' && estado.horario?.esperado, false);
+  assert.equal(
+    estado.tipo === 'sin-paso' && estado.horario?.limite,
+    '8:45 a.m.',
+    'la hora de su nivel se sigue pudiendo enseñar: el sábado no la borra',
+  );
+});
+
+test('entre semana, pasada la hora de cierre, sí se le espera', () => {
+  // El contrapeso del caso de arriba, para que «no mires solo el día» no se
+  // convierta en «no avises nunca».
+  const estado = estadoDelDia([], jornadaPreescolar(), VIERNES_1830_CDMX);
+  assert.equal(estado.tipo === 'sin-paso' && estado.finDeSemana, false);
   assert.equal(estado.tipo === 'sin-paso' && estado.horario?.esperado, true);
 });
 

@@ -33,7 +33,19 @@ export interface AcumuladoDelHijo {
   presentes: number;
   faltas: number;
   faltasJustificadas: number;
+  /**
+   * Días en que llegó tarde según el motor. **Solo pasos del torniquete**: la
+   * hora de un marcaje manual la tecleó una persona y no prueba puntualidad
+   * ninguna. Con `diasSoloConMarcajeManual > 0` esta cifra es un MÍNIMO.
+   */
   retardos: number;
+  /**
+   * Días contados como presentes únicamente por una captura a mano —el
+   * torniquete no lo vio—. No resta nada: sirve para que la pantalla pueda
+   * decir «de sus 42 días presentes, 3 los puso el maestro a mano» en vez de
+   * presentar los dos tipos de dato como si fueran lo mismo.
+   */
+  diasSoloConMarcajeManual: number;
   /**
    * Faltas de lo normal en su salón. `null` = no se compara, y hay dos
    * motivos distintos: el grupo tiene menos de cinco alumnos, o el hijo no
@@ -163,6 +175,15 @@ export class AcumuladoService {
     const inicio = inicioDelDiaEnZona(tramo.desde, zona);
     const finExclusivo = new Date(inicioDelDiaEnZona(tramo.hasta, zona).getTime() + 86_400_000);
 
+    /* T1-DOCENTE — se traen TODOS los orígenes, y `origen` viene en el select.
+       La asimetría es deliberada y es la regla de la casa:
+
+         · ¿VINO?  se cuenta con todos los orígenes. Si el lector murió y el
+           maestro pasó lista a mano, el niño vino: contarlo como falta sería
+           castigarlo por una avería.
+         · ¿A QUÉ HORA? solo con TORNIQUETE. La hora de un marcaje manual es
+           una convención tecleada por una persona; un retardo derivado de ella
+           sería un invento con formato de dato. */
     const marcajes = await this.prisma.asistenciaMarcaje.findMany({
       where: {
         tenantId,
@@ -172,7 +193,7 @@ export class AcumuladoService {
         // sentido puede llegar DESCONOCIDO si la puerta no está configurada.
         sentido: 'ENTRADA',
       },
-      select: { alumnoId: true, ocurrioEn: true, clasificacion: true },
+      select: { alumnoId: true, ocurrioEn: true, clasificacion: true, origen: true },
     });
 
     const justificantes = await this.prisma.justificante.findMany({
@@ -189,12 +210,33 @@ export class AcumuladoService {
 
     const entradasPorAlumno = new Map<string, Set<string>>();
     const retardosPorAlumno = new Map<string, Set<string>>();
+    /* Días que constan SOLO por una captura a mano. No cambian ninguna cifra;
+       existen para poder decirlo en pantalla en vez de callarlo. */
+    const soloManualPorAlumno = new Map<string, Set<string>>();
+    const delTorniquete = new Map<string, Set<string>>();
+    const anota = (mapa: Map<string, Set<string>>, alumnoId: string, dia: string) => {
+      const previo = mapa.get(alumnoId);
+      if (previo) previo.add(dia);
+      else mapa.set(alumnoId, new Set([dia]));
+    };
+
     for (const m of marcajes) {
       const dia = fechaEnZona(m.ocurrioEn, zona);
-      (entradasPorAlumno.get(m.alumnoId) ?? entradasPorAlumno.set(m.alumnoId, new Set()).get(m.alumnoId)!).add(dia);
-      if (m.clasificacion === 'RETARDO') {
-        (retardosPorAlumno.get(m.alumnoId) ?? retardosPorAlumno.set(m.alumnoId, new Set()).get(m.alumnoId)!).add(dia);
+      anota(entradasPorAlumno, m.alumnoId, dia);
+      if (m.origen === 'TORNIQUETE') {
+        anota(delTorniquete, m.alumnoId, dia);
+        // El veredicto del motor solo vale sobre una hora observada. Un
+        // RETARDO colgado de un marcaje que no vio la máquina no se cuenta:
+        // ni aunque una reclasificación vieja se lo haya estampado.
+        if (m.clasificacion === 'RETARDO') anota(retardosPorAlumno, m.alumnoId, dia);
+      } else {
+        anota(soloManualPorAlumno, m.alumnoId, dia);
       }
+    }
+    // «Solo manual» es de verdad solo: si ese día también pasó por el lector,
+    // el día no tiene nada de excepcional y no hay nada que advertir.
+    for (const [alumnoId, dias] of soloManualPorAlumno) {
+      for (const dia of delTorniquete.get(alumnoId) ?? []) dias.delete(dia);
     }
 
     const justificantesPorAlumno = new Map<string, { desde: string; hasta: string }[]>();
@@ -252,6 +294,7 @@ export class AcumuladoService {
         faltasTipicasDelGrupo: a.grupoId
           ? modaDeFaltas(faltasPorGrupo.get(a.grupoId) ?? [])
           : null,
+        diasSoloConMarcajeManual: (soloManualPorAlumno.get(a.id) ?? new Set()).size,
       });
     }
     return porAlumno;

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
   Alert,
   Autocomplete,
@@ -8,6 +9,7 @@ import {
   Card,
   CardContent,
   Chip,
+  Divider,
   Stack,
   TextField,
   Typography,
@@ -17,6 +19,7 @@ import SendIcon from '@mui/icons-material/Send';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import SaveIcon from '@mui/icons-material/Save';
+import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import {
   caseta,
   inasistenciaEscolar,
@@ -33,10 +36,38 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { fechaEscolarDeHoy } from '../../lib/reloj';
+import { nivelLegible, numero } from '../../lib/formato';
+import {
+  descartesLegibles,
+  explicacionesDelServidor,
+  leerCola,
+  ordenarAusentes,
+  situacionDe,
+  titular,
+} from './_piezas/ausentes';
 
 /**
  * Dirección ve el plantel; DOCENTE solo su aula (el API recorta).
  * Encolar es solo ADMIN/DIRECTOR — el botón no se enseña al resto.
+ *
+ * ── T1-DIRECCION: la pantalla enseñaba conteos y el servidor mandaba nombres ──
+ *
+ * `GET /inasistencia/resumen` trae desde siempre un campo `detalle` con **una
+ * fila por alumno ausente** —comentado en el servidor como «lista corta para
+ * que dirección pueda llamar por teléfono»— y el tipo del cliente no lo
+ * declaraba, así que la web lo tiraba y aquí solo se veía «12 ausencias · 7
+ * avisables · 5 retenidas». Con esa pantalla nadie puede coger el teléfono.
+ *
+ * Los nombres viven ahora en «Quién faltó hoy» y el bloque «Por qué no se
+ * avisó» se queda con lo suyo —el motivo, cuántos y las cifras del candado—
+ * **sin repetir la lista**: antes imprimía hasta cincuenta nombres por motivo,
+ * que era el mismo dato dos veces en la misma pantalla y con tope.
+ *
+ * Es una lista nominal de menores: la ruta no admite TUTOR y a un DOCENTE el
+ * servidor le recorta `detalle` a sus grupos vigentes (`resumen()` en
+ * `inasistencia.service.ts`). Aquí no se filtra nada por segunda vez —sería una
+ * segunda opinión sobre un recorte que ya hizo quien manda—, pero tampoco se
+ * ensancha.
  */
 export default function InasistenciaPage() {
   const yo = useUsuario();
@@ -86,6 +117,26 @@ export default function InasistenciaPage() {
   React.useEffect(() => {
     void cargarCandados();
   }, [cargarCandados]);
+
+  /* ── La lista nominal, derivada ───────────────────────────────────────
+     Todo esto sale de `_piezas/ausentes.ts`, que es donde está probado. Aquí
+     solo se memoriza para no reordenar doscientas filas en cada tecleo del
+     selector de fecha. */
+
+  const ausentes = React.useMemo(
+    () => ordenarAusentes(resumen?.detalle ?? []),
+    [resumen?.detalle],
+  );
+  const cuentas = React.useMemo(() => titular(resumen?.detalle ?? []), [resumen?.detalle]);
+  const cola = React.useMemo(() => leerCola(resumen?.cola), [resumen?.cola]);
+  const porQue = React.useMemo(
+    () => explicacionesDelServidor(resumen?.noAvisadas ?? []),
+    [resumen?.noAvisadas],
+  );
+  const descartes = React.useMemo(
+    () => descartesLegibles(resumen?.descartes),
+    [resumen?.descartes],
+  );
 
   const nombrePuerta = React.useCallback(
     (id: string) => inventario.find((p) => p.id === id)?.nombre ?? id,
@@ -198,13 +249,59 @@ export default function InasistenciaPage() {
 
       {resumen ? (
         <Stack spacing={2}>
-          <Alert severity="info" icon={<PersonOffOutlinedIcon />}>
-            {resumen.fecha}: {resumen.ausencias} ausencias · {resumen.avisadas} avisables ·{' '}
-            {resumen.retenidas} retenidas
-            {resumen.alumnos
-              ? ` · ${resumen.alumnos.conMarcaje}/${resumen.alumnos.evaluables} con entrada`
-              : ''}
+          {/* El titular se cuenta sobre la lista nominal y no sobre
+              `avisadas`/`retenidas`: el servidor mete «ya avisado» y «candado
+              que retuvo» en el mismo saco de retenidas, y esa es justo la
+              distinción que decide si alguien tiene que coger el teléfono. */}
+          <Alert
+            severity={cuentas.porLlamar > 0 ? 'warning' : 'info'}
+            icon={<PersonOffOutlinedIcon />}
+          >
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {resumen.fecha}: {numero(cuentas.ausencias)}{' '}
+              {cuentas.ausencias === 1 ? 'ausencia' : 'ausencias'}
+              {cuentas.porLlamar > 0
+                ? ` · ${numero(cuentas.porLlamar)} sin que nadie avise a la familia`
+                : ' · a todas se les avisa'}
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              {numero(cuentas.yaAvisados)} ya con su aviso · {numero(cuentas.porAvisar)} por
+              avisar
+              {resumen.alumnos
+                ? ` · ${numero(resumen.alumnos.conMarcaje)} de ${numero(
+                    resumen.alumnos.evaluables,
+                  )} con entrada registrada`
+                : ''}
+            </Typography>
+            {descartes.length > 0 ? (
+              <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--ae-texto-tenue)' }}>
+                No cuentan como falta: {descartes.map((d) => `${d.cuantos} ${d.texto}`).join(' · ')}.
+              </Typography>
+            ) : null}
           </Alert>
+
+          {/* Lo que SALIÓ de verdad. «Avisables» es una previsión: mientras el
+              cron esté apagado y nadie pulse «Encolar avisos», no ha salido
+              nada. La cola es el único dato que lo dice. */}
+          {cola.total > 0 ? (
+            <Alert
+              severity={cola.conProblema > 0 ? 'warning' : 'success'}
+              icon={<CampaignOutlinedIcon />}
+              action={
+                puedeEncolar ? (
+                  <Button size="small" component={Link} href="/avisos">
+                    Ver la cola
+                  </Button>
+                ) : undefined
+              }
+            >
+              En la cola de este día hay {numero(cola.total)}{' '}
+              {cola.total === 1 ? 'aviso' : 'avisos'}: {cola.texto}.
+              {cola.conProblema > 0
+                ? ' Los fallidos y los descartados no llegaron a la familia.'
+                : ''}
+            </Alert>
+          ) : null}
 
           {puedeEncolar ? (
             <Alert severity="warning">
@@ -266,6 +363,63 @@ export default function InasistenciaPage() {
             </Card>
           ) : null}
 
+          {/* ══ QUIÉN FALTÓ HOY ═══════════════════════════════════════════
+              La pregunta de las 8:30, con nombres. Una fila por alumno, en el
+              orden en que se hacen las llamadas: primero los que se quedan sin
+              aviso, luego por grupo y por nombre.
+
+              Una sola tarjeta con separadores y no una tarjeta por alumno: a
+              375 px, doscientas tarjetas con su sombra son doscientos saltos
+              de scroll para leer una lista. */}
+          <Typography variant="h6" component="h2">
+            Quién faltó hoy
+          </Typography>
+          {ausentes.length === 0 ? (
+            <EstadoVacio
+              titulo="Nadie figura ausente"
+              descripcion="O llegaron todos, o el día no es laborable, o todavía no vence la tolerancia de ningún nivel. El desglose está arriba."
+              icono={<PersonOffOutlinedIcon />}
+            />
+          ) : (
+            <Card component="section">
+              <CardContent>
+                <Stack spacing={1.5} divider={<Divider flexItem />}>
+                  {ausentes.map((a) => {
+                    const s = situacionDe(a);
+                    return (
+                      <Stack key={a.alumnoId} spacing={0.5}>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          alignItems="center"
+                          sx={{ flexWrap: 'wrap', gap: 0.75 }}
+                        >
+                          <Typography sx={{ fontWeight: 700 }}>{a.nombre}</Typography>
+                          <Chip
+                            size="small"
+                            color={s.color}
+                            variant={s.hayQueLlamar ? 'filled' : 'outlined'}
+                            label={s.texto}
+                            title={s.explicacion}
+                          />
+                        </Stack>
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                          {a.grupo ?? 'Sin grupo asignado'} · {nivelLegible(a.nivel)} · sin
+                          entrada a las {a.horaCorte}
+                        </Typography>
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* ══ POR QUÉ NO SE AVISÓ ═══════════════════════════════════════
+              El bloque de siempre, sin los nombres: ahora están arriba, sin
+              tope y con su hora de corte al lado. Aquí se queda lo que este
+              bloque sabe y la lista no: qué clase de candado saltó, a cuántos
+              alcanzó y con qué cifras lo decidió el servidor. */}
           <Typography variant="h6" component="h2">
             Por qué no se avisó
           </Typography>
@@ -276,24 +430,49 @@ export default function InasistenciaPage() {
             />
           ) : (
             <Stack spacing={1.25}>
-              {resumen.noAvisadas.map((b) => (
-                <Card key={b.motivo} component="article">
-                  <CardContent>
-                    <Typography sx={{ fontWeight: 700 }}>
-                      {b.motivo} · {b.cuantos}
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', mt: 0.5 }}>
-                      {b.detalle}
-                    </Typography>
-                    {b.alumnos.length > 0 ? (
-                      <Typography variant="body2" sx={{ mt: 1 }}>
-                        {b.alumnos.join(', ')}
-                        {b.cuantos > b.alumnos.length ? '…' : ''}
+              {resumen.noAvisadas.map((b) => {
+                // El mismo vocabulario que los chips de la lista de arriba: si
+                // aquí se imprimiera la constante del dominio y allí el nombre
+                // en castellano, nadie ataría un bloque con el otro.
+                const s = situacionDe({
+                  alumnoId: '',
+                  nombre: '',
+                  nivel: '',
+                  grupo: null,
+                  horaCorte: '',
+                  avisado: false,
+                  motivoRetencion: b.motivo,
+                });
+                return (
+                  <Card key={b.motivo} component="article">
+                    <CardContent>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        sx={{ flexWrap: 'wrap', gap: 0.75 }}
+                      >
+                        <Chip size="small" color={s.color} label={s.texto} />
+                        <Typography sx={{ fontWeight: 700 }}>
+                          {numero(b.cuantos)} {b.cuantos === 1 ? 'alumno' : 'alumnos'}
+                        </Typography>
+                      </Stack>
+                      <Typography variant="body2" sx={{ mt: 0.75 }}>
+                        {s.explicacion}
                       </Typography>
-                    ) : null}
-                  </CardContent>
-                </Card>
-              ))}
+                      {/* La frase del servidor lleva las cifras del candado
+                          concreto —qué puerta, qué porcentaje, qué umbral—.
+                          Se enseña tal cual, no se reescribe. */}
+                      <Typography
+                        variant="body2"
+                        sx={{ color: 'var(--ae-texto-tenue)', mt: 0.5 }}
+                      >
+                        {porQue.get(b.motivo) ?? b.detalle}
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </Stack>
           )}
         </Stack>

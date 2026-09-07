@@ -19,6 +19,7 @@ import {
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import FaceIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
+import FolderIcon from '@mui/icons-material/FolderSharedOutlined';
 import LinkOffIcon from '@mui/icons-material/LinkOffOutlined';
 import MailIcon from '@mui/icons-material/MailOutline';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
@@ -318,9 +319,20 @@ export function FichaDeAlumno({
               <Button size="small" component={Link} href="/acceso">
                 Ir a Acceso
               </Button>
-              <Button onClick={onCerrar} variant="contained">
-                Cerrar
+              {/* T1-EXPEDIENTE — esta ficha es la vista rápida del control de
+                  acceso: consentimiento, rostro y tutores. Lo demás del niño
+                  —faltas, calificaciones, tareas y colegiatura— vive en su
+                  expediente, que además tiene dirección propia y se puede
+                  pegar en un correo. */}
+              <Button
+                component={Link}
+                href={`/alumnos/${fila.id}`}
+                variant="contained"
+                startIcon={<FolderIcon />}
+              >
+                Ver expediente completo
               </Button>
+              <Button onClick={onCerrar}>Cerrar</Button>
             </Stack>
           </DialogActions>
         </>

@@ -475,19 +475,32 @@ test('dos alumnos sin familia son dos filas, no una bolsa común', () => {
   assert.deepEqual(new Set(familias.map((f) => f.familia)), new Set([SIN_FAMILIA]));
 });
 
-test('DEFECTO: si el primer cargo llega sin nombre de familia, la fila entera se queda «sin identificar»', () => {
-  // El nombre del grupo se toma del PRIMER cargo que entra y no se corrige
-  // después. Con `/cargos` paginado el orden lo decide el servidor, así que la
-  // misma familia puede aparecer con su nombre o sin él según la página.
-  // `dinero.ts:porFamilia` — la asignación `familia: f.familia` al crear la fila.
-  //
-  // Se fija el comportamiento ACTUAL. Cuando se arregle, esta prueba se cae y
-  // hay que cambiar la expectativa a 'Familia Ramírez'.
+test('si el primer cargo llega sin nombre de familia, lo pone el siguiente que sí lo trae', () => {
+  // La expectativa era la contraria y era el defecto: el nombre se tomaba del
+  // PRIMER cargo del grupo y no se corregía después, así que con `/cargos`
+  // paginado —el orden lo elige el servidor— la misma familia salía «sin
+  // identificar» o con su apellido según qué página se hubiera cargado. El
+  // nombre no puede depender del orden de llegada de las filas.
   const filas = aFilas([
     cargo({ familiaId: 'fam-9', familiaNombre: null }),
     cargo({ familiaId: 'fam-9', familiaNombre: 'Familia Ramírez' }),
   ]);
   const [familia] = porFamilia(filas);
-  assert.equal(familia!.familia, SIN_FAMILIA);
+  assert.equal(familia!.familia, 'Familia Ramírez');
   assert.equal(familia!.cargos, 2, 'agrupar por id sí funciona: son dos cargos de una familia');
+});
+
+test('el nombre de la familia no cambia según la página: las dos ordenaciones dan lo mismo', () => {
+  const conNombre = cargo({ familiaId: 'fam-9', familiaNombre: 'Familia Ramírez' });
+  const sinNombre = cargo({ familiaId: 'fam-9', familiaNombre: null });
+  assert.equal(porFamilia(aFilas([sinNombre, conNombre]))[0]!.familia, 'Familia Ramírez');
+  assert.equal(porFamilia(aFilas([conNombre, sinNombre]))[0]!.familia, 'Familia Ramírez');
+});
+
+test('si ningún cargo trae el nombre, la fila lo dice en vez de inventarlo', () => {
+  const filas = aFilas([
+    cargo({ familiaId: 'fam-9', familiaNombre: null }),
+    cargo({ familiaId: 'fam-9', familiaNombre: null }),
+  ]);
+  assert.equal(porFamilia(filas)[0]!.familia, SIN_FAMILIA);
 });

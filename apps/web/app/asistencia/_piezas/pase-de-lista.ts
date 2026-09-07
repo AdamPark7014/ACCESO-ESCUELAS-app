@@ -120,6 +120,15 @@ export interface FilaPase {
 export interface TotalesPase {
   /** Alumnos activos del alcance. El denominador de todo lo demás. */
   esperados: number;
+  /**
+   * Alumnos de los que **consta que estuvieron**: PRESENTE, RETARDO,
+   * SIN_CLASIFICAR y SIN_ENTRADA. Los tres últimos entran porque en los tres
+   * hay un paso que el motor no rechazó —o una salida registrada, que solo se
+   * tiene estando dentro—: lo que se ignora es la HORA, no la presencia.
+   *
+   * `DESCARTADO` no entra, y esa es la diferencia con `esperados - faltas`.
+   * Ver la explicación entera en `totalizar`.
+   */
   presentes: number;
   faltas: number;
   retardos: number;
@@ -147,11 +156,18 @@ export interface FilaGrupo {
   grupo: string;
   nivel: NivelEscolar | null;
   esperados: number;
+  /** Mismo criterio que `TotalesPase.presentes`: los descartados no cuentan. */
   presentes: number;
   faltas: number;
   retardos: number;
   /** Sin veredicto del motor. Con esto > 0, `retardos` es un mínimo. */
   sinClasificar: number;
+  /**
+   * Entradas que el motor vio y descartó. No son presentes ni faltas, y aquí
+   * hacen falta por `gruposMudos`: un grupo con un descartado NO está callado
+   * —el torniquete habló—, aunque su cuenta de presentes sea cero.
+   */
+  descartados: number;
   porcentaje: number | null;
 }
 
@@ -263,10 +279,51 @@ export function construirPase(
   );
 }
 
+/**
+ * Los totales del día — y la decisión que hay detrás de `presentes`.
+ *
+ * Hasta hoy era `esperados - faltas`, o sea «todo el que tenga algún paso».
+ * Con esa cuenta un alumno cuyo único paso fue `DESCARTADO` daba 100 % de
+ * asistencia. Ya no: **`DESCARTADO` no cuenta como presente**, y conviene que
+ * quede escrito por qué, porque el caso es discutible y alguien lo va a
+ * reabrir.
+ *
+ * Los cuatro estados que no son `FALTA` no dicen lo mismo:
+ *
+ *   · `PRESENTE` y `RETARDO` — el motor aceptó su entrada. Consta que entró.
+ *   · `SIN_CLASIFICAR` — hay una entrada aceptada que nadie ha juzgado. Consta
+ *     que entró; se ignora si a tiempo.
+ *   · `SIN_ENTRADA` — su salida está registrada. No se sale de donde no se
+ *     entró: consta que estuvo, se ignora a qué hora llegó.
+ *   · `DESCARTADO` — el motor vio el paso y dijo `NINGUNA`: lector fallido o
+ *     anti-passback. Y como `construirPase` solo cae aquí cuando TODOS sus
+ *     pasos de entrada fueron descartados, no hay ni uno aceptado detrás.
+ *
+ * En los tres primeros lo desconocido es la hora; en el cuarto lo desconocido
+ * es el hecho. Contarlo como presente es afirmar lo que el propio estado
+ * documenta que no consta —«consta que el torniquete habló, no que el alumno
+ * entrara»— y además contradice a la pantalla, que en la fila de ese alumno ya
+ * escribe «Paso descartado» mientras el resumen lo suma a la asistencia. Es la
+ * misma contradicción fila-contra-indicador que se corrigió en el censo.
+ *
+ * La asimetría del error decide el resto: dar por presente a quien quizá no
+ * entró es, en un sistema de control de acceso escolar, el fallo caro —nadie
+ * va a mirar—; dejarlo fuera baja el porcentaje unas décimas y manda a alguien
+ * a comprobarlo, que es exactamente lo que hay que hacer.
+ *
+ * Y se queda en el DENOMINADOR: `esperados` sigue siendo la matrícula activa,
+ * de modo que `presentes / esperados` no cambia de significado ni deja de
+ * cuadrar con el «N de M activos» que enseña la tarjeta. El número de
+ * descartados viaja aparte, en `descartados`, para que ese hueco tenga nombre.
+ *
+ * Lo que NO cambia: `gruposMudos`. Ahí la pregunta es si el lector está vivo,
+ * y un paso descartado prueba que lo está.
+ */
 export function totalizar(filas: readonly FilaPase[], bajas: number): TotalesPase {
   const esperados = filas.length;
   const faltas = filas.filter((f) => f.estado === 'FALTA').length;
-  const presentes = esperados - faltas;
+  const descartados = filas.filter((f) => f.estado === 'DESCARTADO').length;
+  const presentes = esperados - faltas - descartados;
   return {
     esperados,
     presentes,
@@ -275,7 +332,7 @@ export function totalizar(filas: readonly FilaPase[], bajas: number): TotalesPas
     conSalida: filas.filter((f) => f.salidaIso !== null).length,
     sinEntrada: filas.filter((f) => f.estado === 'SIN_ENTRADA').length,
     sinClasificar: filas.filter((f) => f.estado === 'SIN_CLASIFICAR').length,
-    descartados: filas.filter((f) => f.estado === 'DESCARTADO').length,
+    descartados,
     bajas,
     porcentaje: esperados === 0 ? null : (presentes / esperados) * 100,
   };
@@ -297,12 +354,17 @@ export function porGrupo(filas: readonly FilaPase[]): FilaGrupo[] {
         faltas: 0,
         retardos: 0,
         sinClasificar: 0,
+        descartados: 0,
         porcentaje: null,
       };
       mapa.set(id, g);
     }
     g.esperados++;
+    // El mismo reparto que `totalizar`, y por las mismas razones: el
+    // porcentaje del grupo y el del plantel tienen que contar igual o vuelven
+    // a salir dos cifras que se contradicen en la misma pantalla.
     if (f.estado === 'FALTA') g.faltas++;
+    else if (f.estado === 'DESCARTADO') g.descartados++;
     else g.presentes++;
     if (f.estado === 'RETARDO') g.retardos++;
     if (f.estado === 'SIN_CLASIFICAR') g.sinClasificar++;
@@ -329,10 +391,16 @@ export function porGrupo(filas: readonly FilaPase[]): FilaGrupo[] {
  * de tres alumnos para no señalar a un grupo de dos donde faltaron los dos, y
  * se exige que el plantel esté por encima de la mitad para no gritar en un
  * día de puente, que es cuando faltar de verdad es lo normal.
+ *
+ * `descartados === 0` va en la condición desde que los descartados dejaron de
+ * contar como presentes: aquí la pregunta no es quién entró sino si el lector
+ * está vivo, y un paso descartado prueba que habló. Sin esta línea, el arreglo
+ * de `totalizar` habría convertido a un grupo con un solo paso descartado en
+ * un aviso de torniquete muerto.
  */
 export function gruposMudos(grupos: readonly FilaGrupo[], totales: TotalesPase): FilaGrupo[] {
   if (totales.esperados === 0 || totales.porcentaje === null || totales.porcentaje < 50) return [];
-  return grupos.filter((g) => g.presentes === 0 && g.esperados >= 3);
+  return grupos.filter((g) => g.presentes === 0 && g.descartados === 0 && g.esperados >= 3);
 }
 
 /** El texto del porcentaje. Un decimal: «96.4 %». */

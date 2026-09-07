@@ -842,7 +842,12 @@ export function PantallaAsistencia() {
                     ayuda={`de ${numero(totales.esperados)} alumnos activos${alcance}`}
                     tono="permitido"
                     icono={<HowToRegIcon />}
-                    detalle="Cuenta a quien tiene al menos un paso registrado ese día, entrada o salida."
+                    detalle={
+                      'Cuenta a quien tiene un paso que el motor no rechazó, de entrada o de salida: entró, aunque no siempre se sepa a qué hora.' +
+                      (totales.descartados > 0
+                        ? ` No cuenta ${totales.descartados} ${totales.descartados === 1 ? 'alumno cuyo único paso el motor descartó' : 'alumnos cuyos pasos el motor descartó'} (lector fallido o anti-passback): consta que el torniquete habló, no que entraran. Búscalos en la tabla como «Paso descartado».`
+                        : '')
+                    }
                   />
                   <Kpi
                     etiqueta="Faltas"
@@ -887,7 +892,12 @@ export function PantallaAsistencia() {
                     ayuda={`${numero(totales.presentes)} de ${numero(totales.esperados)} activos${alcance}`}
                     tono={tonoAsistencia}
                     icono={<PercentIcon />}
-                    detalle="Un retardo cuenta como asistencia: llegó tarde, pero llegó."
+                    detalle={
+                      'Un retardo cuenta como asistencia: llegó tarde, pero llegó.' +
+                      (totales.descartados > 0
+                        ? ` Un paso descartado no cuenta: son ${totales.descartados} de estos ${numero(totales.esperados)}, y de ellos no consta que entraran.`
+                        : '')
+                    }
                   />
                 </>
               )}

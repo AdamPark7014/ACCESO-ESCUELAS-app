@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ClasificacionPaso, NivelEscolar } from '@prisma/client';
+import type { ClasificacionPaso, NivelEscolar, OrigenMarcaje } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JornadaEscolar } from './dominio/acceso';
 import {
@@ -155,10 +155,22 @@ export class JornadaService {
     const zona = zonaEscolar();
     const porNivel = await this.porNivel(tenantId);
 
+    // T1-DOCENTE — SOLO lo que vio el torniquete.
+    //
+    // `clasificarPasoObservado` contesta «¿a qué hora llegó?» comparando
+    // `ocurrioEn` con la jornada del nivel. Eso solo tiene sentido si
+    // `ocurrioEn` es una observación. En un marcaje MANUAL no lo es: es la
+    // hora a la que un adulto se acordó de teclearlo, muchas veces al final de
+    // la jornada. Reclasificarlo le estamparía un ENTRADA o un RETARDO con
+    // aspecto de veredicto del motor, y de ahí pasaría —callado— al acumulado
+    // del portal y al pase de lista. Justo los días que el lector falló.
+    const criterioOrigen = { origen: 'TORNIQUETE' as const };
+
     const marcajes = await this.prisma.asistenciaMarcaje.findMany({
       where: {
         tenantId,
         ocurrioEn: { gte: inicio, lt: fin },
+        ...criterioOrigen,
         ...(soloSinClasificar ? { clasificacion: null } : {}),
       },
       select: {
@@ -220,6 +232,20 @@ export class JornadaService {
       cambiados[veredicto] = r.count;
     }
 
+    // Nunca se descartan en silencio: el informe dice a cuántos no llegó y por
+    // qué. Sin esta línea, «evaluados: 480» de un día con el lector muerto
+    // parecería el día entero.
+    const otrosOrigenes = await this.prisma.asistenciaMarcaje.groupBy({
+      by: ['origen'],
+      where: {
+        tenantId,
+        ocurrioEn: { gte: inicio, lt: fin },
+        origen: { not: 'TORNIQUETE' },
+        ...(soloSinClasificar ? { clasificacion: null } : {}),
+      },
+      _count: { _all: true },
+    });
+
     return {
       desde: rango.desde,
       hasta: rango.hasta,
@@ -227,6 +253,15 @@ export class JornadaService {
       evaluados: marcajes.length,
       sinCambio,
       cambiados,
+      /**
+       * Marcajes del rango que NO se tocaron por no venir del torniquete.
+       * Vacío casi siempre; con cifras el día que el lector falló.
+       */
+      sinTocarPorOrigen: Object.fromEntries(
+        otrosOrigenes.map((f) => [f.origen, f._count._all]),
+      ) as Partial<Record<OrigenMarcaje, number>>,
+      criterioDeOrigen:
+        'Solo se reclasifica lo que vio el torniquete: la puntualidad de un marcaje manual no existe, porque su hora es una convención y no una observación.',
       // Si se llenó el tope hay más pasado que reclasificar: se avisa en vez
       // de dejar que el operador crea que ya terminó.
       truncado: marcajes.length === limite,
@@ -252,20 +287,42 @@ export class JornadaService {
    * calendario escolar según el veredicto guardado. `sinClasificar` es la
    * cuenta honesta de lo que todavía no ha pasado por el motor: sin ella,
    * un día viejo se vería como un día sin un solo retardo.
+   *
+   * T1-DOCENTE — **esto es un informe de PUNTUALIDAD, así que solo cuenta
+   * TORNIQUETE.** Un marcaje capturado a mano dice que el alumno vino, no a
+   * qué hora: su `ocurrioEn` es una convención. Sumarlo aquí inflaría las
+   * entradas puntuales precisamente el día en que el lector falló, que es el
+   * día en que alguien va a mirar esta pantalla.
+   *
+   * Y no se descartan en silencio: `fueraDePuntualidad` dice cuántos quedaron
+   * fuera y de qué origen. Quien quiera saber quién VINO —con todos los
+   * orígenes— tiene `GET /asistencia` y el motor de inasistencia, que sí los
+   * cuentan todos.
    */
   async resumenDelDia(tenantId: string, fechaIso?: string) {
     const zona = zonaEscolar();
     const dia = fechaIso ?? hoyEnZona({ zona });
     const { inicio, fin } = ventanaDelDia(dia, zona);
 
+    // Una sola consulta para las dos preguntas: el veredicto y de dónde vino.
     const filas = await this.prisma.asistenciaMarcaje.groupBy({
-      by: ['clasificacion'],
+      by: ['clasificacion', 'origen'],
       where: { tenantId, ocurrioEn: { gte: inicio, lt: fin } },
       _count: { _all: true },
     });
 
+    const delTorniquete = filas.filter((f) => f.origen === 'TORNIQUETE');
+    const deOtroOrigen = filas.filter((f) => f.origen !== 'TORNIQUETE');
+
     const cuenta = (c: ClasificacionPaso | null) =>
-      filas.find((f) => f.clasificacion === c)?._count._all ?? 0;
+      delTorniquete
+        .filter((f) => f.clasificacion === c)
+        .reduce((total, f) => total + f._count._all, 0);
+
+    const porOrigen: Partial<Record<OrigenMarcaje, number>> = {};
+    for (const f of deOtroOrigen) {
+      porOrigen[f.origen] = (porOrigen[f.origen] ?? 0) + f._count._all;
+    }
 
     return {
       fecha: dia,
@@ -275,6 +332,17 @@ export class JornadaService {
       salidas: cuenta('SALIDA'),
       ninguna: cuenta('NINGUNA'),
       sinClasificar: cuenta(null),
+      /**
+       * Marcajes de ese día que este informe NO cuenta, por origen. Con
+       * `total > 0` las cifras de arriba son de la parte del día que vio la
+       * máquina, y la pantalla tiene que decirlo.
+       */
+      fueraDePuntualidad: {
+        total: deOtroOrigen.reduce((t, f) => t + f._count._all, 0),
+        porOrigen,
+        motivo:
+          'La puntualidad solo se mide con pasos observados por el torniquete. Un marcaje manual prueba que el alumno vino, no la hora a la que llegó.',
+      },
     };
   }
 

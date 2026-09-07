@@ -17,7 +17,7 @@ import Link from 'next/link';
 
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { fechaCorta, fechaEscolarDeHoy, hora } from '../lib/reloj';
-import { numero } from '../lib/formato';
+import { numero, pesos } from '../lib/formato';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
 import SensorsOffIcon from '@mui/icons-material/SensorsOffOutlined';
 import FaceRetouchingIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
@@ -35,6 +35,9 @@ import GroupsIcon from '@mui/icons-material/Diversity3Outlined';
 import HomeIcon from '@mui/icons-material/HomeOutlined';
 import LockResetIcon from '@mui/icons-material/LockResetOutlined';
 import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
+import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
+import CampaignIcon from '@mui/icons-material/CampaignOutlined';
+import ScienceIcon from '@mui/icons-material/ScienceOutlined';
 
 import type {
   CursoConTareas,
@@ -49,11 +52,29 @@ import type {
 import {
   api,
   arcoAbierta,
+  avisosEscolares,
+  inasistenciaEscolar,
   normalizarError,
+  panelDinero,
   panelPortada,
   type Conexion,
+  type ResumenColaAvisos,
+  type ResumenInasistencia,
   type Sitio,
+  type TotalesDeCobranza,
 } from '../lib/api';
+/*
+ * T1-DIRECCION — el dinero se importa de `/cobranza`, no se vuelve a sumar.
+ *
+ * `desdeSobre` traduce los agregados del servidor y `cobradoDeVerdadCentavos`
+ * hace la resta de lo simulado. Las dos viven en la pantalla de cobranza, están
+ * cubiertas por sus propias pruebas y son la razón de que el panel y `/cobranza`
+ * no puedan discrepar. Es la única importación cruzada entre rutas de este
+ * turno, y es deliberada: la alternativa era una segunda implementación de la
+ * misma aritmética de centavos.
+ */
+import { cobradoDeVerdadCentavos, desdeSobre } from './cobranza/_piezas/dinero';
+import { leerCola, ordenarAusentes, porLlamar, titular } from './inasistencia/_piezas/ausentes';
 import { useUsuario } from '../components/sesion-guard';
 import {
   Cargando,
@@ -139,6 +160,12 @@ interface Datos {
   cursos: Traido<CursoConTareas[]>;
   sitios: Traido<Sitio[]>;
   conexion: Traido<Conexion>;
+  /** T1-DIRECCION — la pregunta de las 8:30, con nombres. */
+  inasistencia: Traido<ResumenInasistencia>;
+  /** T1-DIRECCION — si los avisos salen o se atascan. */
+  colaAvisos: Traido<ResumenColaAvisos>;
+  /** T1-DIRECCION — el dinero en centavos, del mismo sitio que `/cobranza`. */
+  dinero: Traido<TotalesDeCobranza>;
 }
 
 const TODO_CARGANDO: Datos = {
@@ -151,7 +178,13 @@ const TODO_CARGANDO: Datos = {
   cursos: CARGANDO,
   sitios: CARGANDO,
   conexion: CARGANDO,
+  inasistencia: CARGANDO,
+  colaAvisos: CARGANDO,
+  dinero: CARGANDO,
 };
+
+/** Cuántos nombres caben en una alerta antes de dejar de ser una alerta. */
+const NOMBRES_EN_LA_ALERTA = 8;
 
 /** Una fila de la bandeja de pendientes. */
 interface Alerta {
@@ -225,6 +258,9 @@ export default function Panel() {
     puedeDarClase,
     puedeHacerOnboarding,
     puedeVerAsistencia,
+    puedeVerInasistencia,
+    puedeVerColaAvisos,
+    puedeVerCargos,
   } = permisos;
 
   /**
@@ -249,7 +285,12 @@ export default function Panel() {
    * pendientes…» medio segundo y luego el hueco desaparecía.
    */
   const hayFuentesDeAlerta =
-    puedeVerAcceso || puedeVerReenrolamiento || puedeVerPrivacidad || puedeGestionarAlumnos;
+    puedeVerAcceso ||
+    puedeVerReenrolamiento ||
+    puedeVerPrivacidad ||
+    puedeGestionarAlumnos ||
+    puedeVerInasistencia ||
+    puedeVerColaAvisos;
 
   React.useEffect(() => {
     if (!tenantId) return;
@@ -287,8 +328,39 @@ export default function Panel() {
       pedir(esDocentePuro, () => panelPortada.cursos(tenantId)),
       pedir(puedeAbrirPuertas, () => api.sitios()),
       pedir(puedeVerAcceso, () => api.conexion()),
+      /*
+       * T1-DIRECCION — las tres que faltaban.
+       *
+       * `inasistencia` sin fecha: el servidor resuelve «hoy» en la zona del
+       * plantel, que es lo que ya hace bien y lo que el navegador no debe
+       * adivinar. A un DOCENTE la respuesta le llega recortada a sus grupos
+       * vigentes; TUTOR y OPERADOR no están en la ruta y ni se les pide.
+       *
+       * `dinero` lleva las dos condiciones a la vez y no una sola:
+       * `puedeVerCargos` es quién puede pedirlo (`PagosController`: dirección,
+       * OPERADOR y el TUTOR, a quien el servidor recorta a sus hijos), y
+       * `puedeCobrar || esTutor` es quién lo va a ver pintado. A OPERADOR le
+       * dejarían pedirlo y su panel no enseña dinero: sería medio segundo
+       * regalado en la pantalla que más se abre.
+       */
+      pedir(puedeVerInasistencia, () => inasistenciaEscolar.resumen(tenantId)),
+      pedir(puedeVerColaAvisos, () => avisosEscolares.cola(tenantId)),
+      pedir(puedeVerCargos && (puedeCobrar || esTutor), () => panelDinero.totales(tenantId)),
     ]).then(
-      ([resumen, salud, puertas, reenrolamiento, arco, visitas, cursos, sitios, conexion]) => {
+      ([
+        resumen,
+        salud,
+        puertas,
+        reenrolamiento,
+        arco,
+        visitas,
+        cursos,
+        sitios,
+        conexion,
+        inasistencia,
+        colaAvisos,
+        dinero,
+      ]) => {
         if (!vivo) return;
         setDatos({
           resumen,
@@ -300,6 +372,9 @@ export default function Panel() {
           cursos,
           sitios,
           conexion,
+          inasistencia,
+          colaAvisos,
+          dinero,
         });
         setActualizadoEn(new Date());
       },
@@ -318,6 +393,11 @@ export default function Panel() {
     puedeGestionarVisitas,
     esDocentePuro,
     puedeVerReenrolamiento,
+    puedeVerInasistencia,
+    puedeVerColaAvisos,
+    puedeVerCargos,
+    puedeCobrar,
+    esTutor,
   ]);
 
   const cargando = datos.resumen.estado === 'cargando';
@@ -380,6 +460,53 @@ export default function Panel() {
       (v) => Date.parse(v.desde) <= ahora && ahora <= Date.parse(v.hasta),
     ).length;
   }, [visitasHoy]);
+
+  /* ── T1-DIRECCION: quién faltó, a quién se avisó, cuánto se debe ─────── */
+
+  const inasistencia = dato(datos.inasistencia);
+
+  /**
+   * Los cuatro números de la mañana, contados sobre la lista NOMINAL.
+   *
+   * `null` mientras no se pudo leer: el panel distingue «no lo comprobé» de
+   * «no hay nada», y un cero inventado en esta tarjeta le dice al director que
+   * hoy no faltó nadie.
+   */
+  const ausencias = React.useMemo(
+    () => (inasistencia ? titular(inasistencia.detalle) : null),
+    [inasistencia],
+  );
+
+  /**
+   * A quién hay que llamar, en el orden de las llamadas.
+   *
+   * NO es `!avisado`: ver `_piezas/ausentes.ts`. Un `YA_AVISADO` llega con
+   * `avisado: false` y esa familia ya está enterada.
+   */
+  const llamadas = React.useMemo(
+    () => (inasistencia ? ordenarAusentes(porLlamar(inasistencia.detalle)) : []),
+    [inasistencia],
+  );
+
+  /** Los totales de cobranza del servidor, en el tipo de `/cobranza`. */
+  const totalesDinero = React.useMemo(() => {
+    const t = dato(datos.dinero);
+    return t ? desdeSobre(t) : null;
+  }, [datos.dinero]);
+
+  /**
+   * Avisos que NO llegaron a la familia: fallidos y descartados.
+   *
+   * Lo PENDIENTE no cuenta: eso es trabajo en curso, no una avería, y meterlo
+   * aquí dejaría la alerta encendida todo el día en un colegio que funciona.
+   */
+  const avisosPerdidos = React.useMemo(() => {
+    const cola = dato(datos.colaAvisos);
+    if (!cola) return null;
+    return cola.conteos.filter((c) => c.estado === 'FALLIDO' || c.estado === 'DESCARTADO');
+  }, [datos.colaAvisos]);
+
+  const avisosRotos = avisosPerdidos?.reduce((s, c) => s + c.total, 0) ?? 0;
 
   /* ── Bandeja de pendientes ──────────────────────────────────────────── */
 
@@ -526,7 +653,94 @@ export default function Panel() {
       });
     }
 
-    // 5. Advertencias del despliegue (JWT en el valor de ejemplo, etc.). Solo
+    /* 5. T1-DIRECCION — la pregunta de las 8:30, contestada con nombres.
+     *
+     * Va con nombres y no con un conteo porque «12 ausencias» no se puede
+     * atender: se atiende llamando a doce familias, y para eso hacen falta los
+     * doce nombres. El servidor los manda desde siempre.
+     *
+     * `porLlamar` NO es `!avisado`. El motivo de retención más común es
+     * `YA_AVISADO`, que llega con `avisado: false` y significa lo contrario:
+     * esa familia ya tiene su aviso. Meterla aquí manda a dirección a
+     * telefonear para repetir lo ya dicho, y a la tercera vez nadie mira la
+     * tarjeta. Los que sí entran son aquellos a los que el sistema no va a
+     * avisar —expediente sin tutor, o un candado que retuvo el aviso a
+     * propósito—, y el motivo se dice, no se esconde. */
+    if (ausencias && ausencias.ausencias > 0) {
+      const hayQueLlamar = ausencias.porLlamar > 0;
+      const primeros = llamadas.slice(0, NOMBRES_EN_LA_ALERTA);
+      lista.push({
+        clave: 'inasistencia',
+        severidad: hayQueLlamar ? 'warning' : 'info',
+        icono: <PersonOffIcon />,
+        titulo: hayQueLlamar
+          ? `${numero(ausencias.porLlamar)} de ${numero(ausencias.ausencias)} ausentes sin que nadie avise a su familia`
+          : `${numero(ausencias.ausencias)} ${plural(ausencias.ausencias, 'alumno faltó hoy', 'alumnos faltaron hoy')}`,
+        cuerpo: (
+          <Stack spacing={1} sx={{ mt: 0.5 }}>
+            <Typography variant="body2">
+              {numero(ausencias.yaAvisados)} ya tienen su aviso hecho y{' '}
+              {numero(ausencias.porAvisar)} entran en la cola en cuanto se lancen.
+              {hayQueLlamar
+                ? ' Al resto no le va a llegar nada: o el expediente no tiene tutor, o un candado retuvo el aviso a propósito.'
+                : ''}
+            </Typography>
+            {primeros.length > 0 && (
+              <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
+                {primeros.map((a) => (
+                  <Box component="li" key={a.alumnoId}>
+                    <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>
+                      {a.nombre}
+                    </Typography>
+                    <Typography variant="body2" component="span">
+                      {' '}
+                      · {a.grupo ?? 'sin grupo'} · sin entrada a las {a.horaCorte}
+                    </Typography>
+                  </Box>
+                ))}
+                {llamadas.length > primeros.length && (
+                  <Typography component="li" variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    y {numero(llamadas.length - primeros.length)} más.
+                  </Typography>
+                )}
+              </Stack>
+            )}
+          </Stack>
+        ),
+        destino: { href: '/inasistencia', etiqueta: 'Ver quién faltó' },
+      });
+    }
+
+    /* 6. T1-DIRECCION — la cola de avisos atascada.
+     *
+     * Un aviso FALLIDO o DESCARTADO es una familia que no se enteró, y hasta
+     * hoy eso solo se veía entrando a `/avisos`. No se cuenta lo PENDIENTE: eso
+     * es trabajo en curso, no una avería. */
+    if (avisosPerdidos && avisosRotos > 0) {
+      lista.push({
+        clave: 'cola-avisos',
+        severidad: 'warning',
+        icono: <CampaignIcon />,
+        titulo: `${numero(avisosRotos)} ${plural(avisosRotos, 'aviso no llegó a la familia', 'avisos no llegaron a la familia')}`,
+        cuerpo: (
+          <Typography variant="body2">
+            {avisosPerdidos
+              .map(
+                (c) =>
+                  `${numero(c.total)} por ${c.canal.toLowerCase()} ${
+                    c.estado === 'FALLIDO' ? 'fallaron' : 'se descartaron'
+                  }`,
+              )
+              .join(' y ')}
+            . Un fallo se puede reintentar; un descarte se dejó de intentar a propósito —sin
+            canal, sin destinatario o caducado— y hay que resolverlo a mano.
+          </Typography>
+        ),
+        destino: { href: '/avisos', etiqueta: 'Abrir la cola de avisos' },
+      });
+    }
+
+    // 7. Advertencias del despliegue (JWT en el valor de ejemplo, etc.). Solo
     //    para quien puede arreglarlas; a nadie más le sirve la angustia.
     if (salud && salud.advertencias.length > 0 && puedeHacerOnboarding) {
       lista.push({
@@ -547,7 +761,16 @@ export default function Panel() {
     }
 
     return lista;
-  }, [datos, salud, puedeResolverArco, puedeHacerOnboarding]);
+  }, [
+    datos,
+    salud,
+    ausencias,
+    llamadas,
+    avisosPerdidos,
+    avisosRotos,
+    puedeResolverArco,
+    puedeHacerOnboarding,
+  ]);
 
   /**
    * Qué se llegó a revisar de verdad, en palabras.
@@ -563,8 +786,18 @@ export default function Panel() {
     if (datos.puertas.estado === 'listo') l.push('los lectores reportan');
     if (datos.reenrolamiento.estado === 'listo') l.push('no falta ningún rostro por enrolar');
     if (datos.arco.estado === 'listo') l.push('no hay plazos legales encima');
+    // Solo cuando la lista nominal se pudo leer. Si el resumen de inasistencia
+    // falló, «hoy no faltó nadie» sería justo la tranquilidad que no toca dar.
+    if (datos.inasistencia.estado === 'listo') l.push('nadie faltó sin que se avisara');
+    if (datos.colaAvisos.estado === 'listo') l.push('la cola de avisos sale sin errores');
     return l;
-  }, [datos.puertas.estado, datos.reenrolamiento.estado, datos.arco.estado]);
+  }, [
+    datos.puertas.estado,
+    datos.reenrolamiento.estado,
+    datos.arco.estado,
+    datos.inasistencia.estado,
+    datos.colaAvisos.estado,
+  ]);
 
   /** Solo los fallos de verdad. Un `vedado` no es un error. */
   const fallos = React.useMemo(
@@ -602,17 +835,28 @@ export default function Panel() {
           detalle:
             'Cada paso por un torniquete cuenta uno. Un día normal son dos por hijo: entrada y salida.',
         },
+        /*
+         * T1-DIRECCION — el padre veía «Por pagar: 2» y no sabía si eran
+         * seiscientos pesos o seis mil. El importe sale de los mismos
+         * agregados que `/cobranza`, recortados por el servidor a sus hijos.
+         * El conteo de cargos baja a la línea de ayuda, que es su sitio.
+         */
         {
           etiqueta: 'Por pagar',
-          valor:
-            resumen?.cargosPendientes !== undefined ? numero(resumen.cargosPendientes) : '—',
-          ayuda: plural(
-            resumen?.cargosPendientes ?? null,
-            'cargo pendiente de tu familia',
-            'cargos pendientes de tu familia',
-          ),
-          tono: resumen && resumen.cargosPendientes > 0 ? 'aviso' : 'neutro',
+          valor: totalesDinero ? pesos(totalesDinero.porCobrarCentavos) : '—',
+          ayuda: totalesDinero
+            ? `${numero(
+                totalesDinero.porEstado.PENDIENTE + totalesDinero.porEstado.VENCIDO,
+              )} ${plural(
+                totalesDinero.porEstado.PENDIENTE + totalesDinero.porEstado.VENCIDO,
+                'cargo sin pagar',
+                'cargos sin pagar',
+              )}${totalesDinero.vencidoCentavos > 0 ? `, ${pesos(totalesDinero.vencidoCentavos)} fuera de plazo` : ''}`
+            : 'no se pudo leer tu estado de cuenta',
+          tono: totalesDinero && totalesDinero.porCobrarCentavos > 0 ? 'aviso' : 'neutro',
           icono: <PaymentsIcon />,
+          detalle:
+            'Suma lo pendiente y lo vencido: una colegiatura no deja de deberse por pasarse de fecha. Lo vencido no se puede pagar en línea; eso se arregla con la administración.',
         },
       ];
     }
@@ -631,6 +875,34 @@ export default function Panel() {
           'Un marcaje es un paso por un torniquete, no un alumno: un día completo son dos por alumno. El día se corta en la zona horaria del colegio, no en UTC.',
       },
     ];
+
+    /*
+     * T1-DIRECCION — «faltaron hoy» al lado de los pasos.
+     *
+     * Es el número de la mañana y no estaba en ninguna parte del panel. Va en
+     * `comunes` porque lo mira el mismo juego de roles que puede pedir el
+     * resumen de inasistencia: dirección, caseta y el docente, a quien el
+     * servidor le recorta a sus grupos.
+     *
+     * Si la petición no salió, el valor es «—» y la ayuda lo dice: un cero
+     * aquí es «hoy llegaron todos», que es la mentira más cara de esta
+     * pantalla.
+     */
+    if (puedeVerInasistencia) {
+      comunes.push({
+        etiqueta: 'Faltaron hoy',
+        valor: ausencias ? numero(ausencias.ausencias) : '—',
+        ayuda: ausencias
+          ? ausencias.porLlamar > 0
+            ? `${numero(ausencias.porLlamar)} sin avisar a la familia`
+            : 'a todas las familias se les avisa'
+          : 'no se pudo leer la inasistencia de hoy',
+        tono: ausencias && ausencias.porLlamar > 0 ? 'aviso' : 'neutro',
+        icono: <PersonOffIcon />,
+        detalle:
+          'Ausencias detectadas después del corte de cada nivel, que no es la misma hora para todos. Un retardo no es una falta, y el alumno con justificante no cuenta. La lista con nombres está en Inasistencia.',
+      });
+    }
 
     // DOCENTE: lo suyo son sus grupos, no el tablero de dirección.
     if (puedeDarClase && !puedeCobrar) {
@@ -707,16 +979,57 @@ export default function Panel() {
       },
     ];
 
+    /*
+     * T1-DIRECCION — «Cargos pendientes: 77 · sobre 202 alumnos».
+     *
+     * Setenta y siete es un conteo de filas. Un director lee 77 y no sabe si
+     * son veintitrés mil pesos o setecientos setenta mil, que es exactamente
+     * la pregunta con la que abre el panel. Ahora el titular es el importe y
+     * el conteo baja a la ayuda, que es donde un denominador se lee bien.
+     *
+     * Los centavos vienen de `panelDinero`, que pregunta por la MISMA puerta
+     * que `/cobranza` (`GET /cobranza/cargos` con su sobre de totales). No se
+     * suman aquí: ver el bloque T1-DIRECCION de `lib/api.ts`.
+     */
     if (puedeCobrar) {
+      const cargosPorCobrar = totalesDinero
+        ? totalesDinero.porEstado.PENDIENTE + totalesDinero.porEstado.VENCIDO
+        : null;
       tablero.push({
-        etiqueta: 'Cargos pendientes',
-        valor:
-          resumen?.cargosPendientes !== undefined ? numero(resumen.cargosPendientes) : '—',
+        etiqueta: 'Por cobrar',
+        valor: totalesDinero ? pesos(totalesDinero.porCobrarCentavos) : '—',
         ayuda:
-          alumnos !== null ? `sobre ${numero(alumnos)} alumnos` : 'sin pagar todavía',
-        tono: resumen && resumen.cargosPendientes > 0 ? 'aviso' : 'exito',
+          totalesDinero && cargosPorCobrar !== null
+            ? `${numero(cargosPorCobrar)} ${plural(cargosPorCobrar, 'cargo', 'cargos')}${
+                totalesDinero.vencidoCentavos > 0
+                  ? ` · ${pesos(totalesDinero.vencidoCentavos)} ya vencidos`
+                  : ''
+              }`
+            : 'no se pudo leer la cobranza',
+        tono: totalesDinero && totalesDinero.porCobrarCentavos > 0 ? 'aviso' : 'exito',
         icono: <PaymentsIcon />,
+        detalle:
+          'Pendiente más vencido: la deuda no se borra al pasarse de fecha. No cuenta lo condonado, que es dinero al que el colegio renunció. Es la misma cifra que enseña Cobranza, pedida al mismo endpoint.',
       });
+
+      /*
+       * El quinto indicador solo aparece si hay simulación, igual que en
+       * `/cobranza`. Un cargo dado por pagado sin que entrara un peso es
+       * idéntico a un cobro en la base —mismo estado, misma fecha— y por eso
+       * la resta tiene que llegar hasta aquí: si se queda en la pantalla de
+       * cobranza, el panel enseña como caja un dinero que no existe.
+       */
+      if (totalesDinero && totalesDinero.simuladoCargos > 0) {
+        tablero.push({
+          etiqueta: 'En caja de verdad',
+          valor: pesos(cobradoDeVerdadCentavos(totalesDinero)),
+          ayuda: `${pesos(totalesDinero.simuladoCentavos)} de lo «cobrado» no entró`,
+          tono: 'peligro',
+          icono: <ScienceIcon />,
+          detalle:
+            'Un cargo se puede dar por pagado sin cobrarlo: sirve para probar la plataforma, lo firma dirección con su motivo y queda en la bitácora. Mientras esto no sea cero, «cobrado» no es lo que hay en el banco.',
+        });
+      }
     }
 
     if (puedeGestionarAlumnos) {
@@ -757,12 +1070,15 @@ export default function Panel() {
     tareasPorVencer,
     visitasHoy,
     visitasAhora,
+    ausencias,
+    totalesDinero,
     datos.puertas,
     puedeCobrar,
     puedeDarClase,
     puedeGestionarAlumnos,
     puedeGestionarVisitas,
     puedeVerAcceso,
+    puedeVerInasistencia,
   ]);
 
   /* ── Atajos: a dónde va cada rol después de mirar la portada ────────── */
@@ -773,20 +1089,40 @@ export default function Panel() {
         return [{ href: '/familia', etiqueta: 'Ir a mi familia', icono: <HomeIcon /> }];
       }
       const l: Array<{ href: string; etiqueta: string; icono: React.ReactNode }> = [];
+      /*
+       * T1-DIRECCION — `/inasistencia` encabeza, y `/avisos` entra cuando hay
+       * algo roto.
+       *
+       * Ninguno de los dos figuraba aquí, y son las dos pantallas de la
+       * mañana: quién faltó, y si los avisos salieron. El orden de esta lista
+       * es el que decide cuáles sobreviven al tope de cuatro, así que va por
+       * urgencia y no por el orden del menú de la izquierda.
+       *
+       * `/avisos` es condicional a propósito: un atajo permanente a una cola
+       * vacía es un botón que nadie pulsa nunca, y el día que haga falta
+       * tampoco se pulsará. Cuando hay avisos que no llegaron, sube al segundo
+       * puesto y además la alerta de arriba lleva su propio enlace.
+       */
+      if (puedeVerInasistencia) {
+        l.push({ href: '/inasistencia', etiqueta: 'Quién faltó hoy', icono: <PersonOffIcon /> });
+      }
+      if (puedeVerColaAvisos && avisosRotos > 0) {
+        l.push({ href: '/avisos', etiqueta: 'Avisos sin entregar', icono: <CampaignIcon /> });
+      }
       if (permisos.puedeOperarCaseta) {
         l.push({ href: '/caseta', etiqueta: 'Abrir la caseta', icono: <DoorIcon /> });
       }
-      if (puedeVerAsistencia) {
-        l.push({ href: '/asistencia', etiqueta: 'Asistencia de hoy', icono: <FactCheckIcon /> });
-      }
-      if (puedeGestionarVisitas) {
-        l.push({ href: '/visitas', etiqueta: 'Registrar una visita', icono: <BadgeIcon /> });
+      if (puedeCobrar) {
+        l.push({ href: '/cobranza', etiqueta: 'Revisar cobranza', icono: <PaymentsIcon /> });
       }
       if (puedeDarClase) {
         l.push({ href: '/aula', etiqueta: 'Mi aula', icono: <SchoolIcon /> });
       }
-      if (puedeCobrar) {
-        l.push({ href: '/cobranza', etiqueta: 'Revisar cobranza', icono: <PaymentsIcon /> });
+      if (puedeGestionarVisitas) {
+        l.push({ href: '/visitas', etiqueta: 'Registrar una visita', icono: <BadgeIcon /> });
+      }
+      if (puedeVerAsistencia) {
+        l.push({ href: '/asistencia', etiqueta: 'Asistencia de hoy', icono: <FactCheckIcon /> });
       }
       // Cuatro es el tope: una fila de atajos más larga deja de ser un atajo
       // y se convierte en un segundo menú peor que el de la izquierda.
@@ -799,6 +1135,9 @@ export default function Panel() {
       puedeGestionarVisitas,
       puedeDarClase,
       puedeCobrar,
+      puedeVerInasistencia,
+      puedeVerColaAvisos,
+      avisosRotos,
     ],
   );
 

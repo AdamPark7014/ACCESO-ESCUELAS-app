@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
 import { AulaController } from './aula.controller';
 import { DocentesService } from './docentes.service';
@@ -8,16 +8,46 @@ import { PortalFamiliaService } from './portal-familia.service';
 function prismaMock() {
   return {
     grupoEscolar: { findMany: jest.fn().mockResolvedValue([]) },
-    curso: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
+    curso: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn(),
+      create: jest.fn().mockResolvedValue({ id: 'c-nuevo', nombre: 'Historia' }),
+    },
     eventoCalendario: { findMany: jest.fn().mockResolvedValue([]) },
     alumno: { findMany: jest.fn().mockResolvedValue([]) },
-    rubrica: { findMany: jest.fn().mockResolvedValue([]) },
     // S3-ACADEMICO — de aquí sale la vigencia del docente.
     docenteCurso: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'dc-1' }),
     },
+    // T1-CALIFICAR
+    tarea: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    entrega: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+      upsert: jest.fn().mockResolvedValue({}),
+    },
+    usuario: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn() },
+    rubrica: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
+    $transaction: jest.fn(),
   };
+}
+
+/**
+ * `$transaction(cb)` con el mismo mock dentro: lo que se comprueba es que las
+ * dos escrituras del alta de curso van juntas, no la semántica de Postgres.
+ */
+function conTransaccion(prisma: ReturnType<typeof prismaMock>) {
+  prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma));
+  return prisma;
 }
 
 function actor(
@@ -349,5 +379,499 @@ describe('AulaController: quién recibe el recorte', () => {
     await expect(
       ctrl.comentarios('t1', 't-1', actor({ id: 'u-doc', rol: 'DOCENTE' })),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// T1-CALIFICAR
+// ══════════════════════════════════════════════════════════════════════════
+
+const TAREA_BASE = {
+  id: 't-1',
+  titulo: 'Ensayo sobre el agua',
+  venceEn: new Date('2026-09-05T23:59:00.000Z'),
+  curso: {
+    id: 'c-mate-1a',
+    nombre: 'Matemáticas',
+    grupoId: 'g-1o-a',
+    grupo: { id: 'g-1o-a', nombre: '1° A' },
+  },
+  rubrica: null,
+};
+
+function alumnoDe(id: string, nombre: string, extra: Record<string, unknown> = {}) {
+  return { id, activo: true, grupoId: 'g-1o-a', persona: { nombre }, ...extra };
+}
+
+function entregaDe(
+  id: string,
+  alumnoId: string,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id,
+    alumnoId,
+    enviadaEn: new Date('2026-09-01T10:00:00.000Z'),
+    calificacion: null,
+    observacion: null,
+    calificadaEn: null,
+    calificadaPor: null,
+    registradaPor: null,
+    ...extra,
+  };
+}
+
+describe('LmsService: la lista de entregas de una tarea', () => {
+  function conMatricula(prisma: ReturnType<typeof prismaMock>, entregas: unknown[]) {
+    prisma.tarea.findFirst.mockResolvedValue(TAREA_BASE);
+    prisma.entrega.findMany.mockResolvedValue(entregas);
+    prisma.alumno.findMany.mockResolvedValue([
+      alumnoDe('al-1', 'Ana Ruiz'),
+      alumnoDe('al-2', 'Bruno Paz'),
+      alumnoDe('al-3', 'Carla Sol'),
+    ]);
+    return prisma;
+  }
+
+  it('lista a quien NO entregó, que es la pregunta que un contador no contesta', async () => {
+    const prisma = conMatricula(prismaMock(), [
+      entregaDe('e-1', 'al-2', {
+        enviadaEn: new Date('2026-09-04T10:00:00.000Z'),
+        calificacion: 90,
+        observacion: 'Muy bien argumentado.',
+        calificadaEn: new Date('2026-09-06T10:00:00.000Z'),
+        calificadaPor: { id: 'u-doc', nombre: 'Laura', email: 'l@c.mx' },
+      }),
+    ]);
+    const svc = new LmsService(prisma as never);
+
+    const lista = await svc.entregasDeTarea('t1', 't-1');
+
+    expect(lista.filas.map((f) => [f.nombre, f.entrego])).toEqual([
+      ['Ana Ruiz', false],
+      ['Bruno Paz', true],
+      ['Carla Sol', false],
+    ]);
+    expect(lista.resumen).toMatchObject({
+      matriculados: 3,
+      entregadas: 1,
+      sinEntregar: 2,
+      calificadas: 1,
+      porCalificar: 0,
+      promedio: 90,
+    });
+  });
+
+  it('no hace una consulta por alumno: tres consultas y ni una más', async () => {
+    const prisma = conMatricula(prismaMock(), [
+      entregaDe('e-1', 'al-1'),
+      entregaDe('e-2', 'al-2'),
+    ]);
+    const svc = new LmsService(prisma as never);
+
+    await svc.entregasDeTarea('t1', 't-1');
+
+    expect(prisma.tarea.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.entrega.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.alumno.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('quien entregó y ya no está en el grupo sigue en la lista, marcado', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue(TAREA_BASE);
+    prisma.entrega.findMany.mockResolvedValue([
+      entregaDe('e-9', 'al-mudado', { calificacion: 70 }),
+    ]);
+    prisma.alumno.findMany.mockResolvedValue([
+      alumnoDe('al-1', 'Ana Ruiz'),
+      alumnoDe('al-mudado', 'Zoe Vega', { grupoId: 'g-1o-b' }),
+    ]);
+    const svc = new LmsService(prisma as never);
+
+    const lista = await svc.entregasDeTarea('t1', 't-1');
+
+    const zoe = lista.filas.find((f) => f.alumnoId === 'al-mudado');
+    expect(zoe).toMatchObject({ entrego: true, enElGrupo: false, calificacion: 70 });
+    // No cuenta como matriculada, pero su entrega existió y su 70 también.
+    expect(lista.resumen).toMatchObject({ matriculados: 1, entregadas: 1, sinEntregar: 1 });
+    // La consulta pide el grupo Y a quien entregó: sin el OR, Zoe desaparece
+    // de la lista y su nota con ella.
+    expect(prisma.alumno.findMany.mock.calls[0][0].where.OR).toEqual([
+      { grupoId: 'g-1o-a', activo: true },
+      { id: { in: ['al-mudado'] } },
+    ]);
+  });
+
+  it('marca fuera de plazo lo que llegó tarde, y nada si la tarea no vence', async () => {
+    const tarde = entregaDe('e-1', 'al-1', { enviadaEn: new Date('2026-09-06T08:00:00.000Z') });
+
+    const conVencimiento = prismaMock();
+    conVencimiento.tarea.findFirst.mockResolvedValue(TAREA_BASE);
+    conVencimiento.entrega.findMany.mockResolvedValue([tarde]);
+    conVencimiento.alumno.findMany.mockResolvedValue([alumnoDe('al-1', 'Ana Ruiz')]);
+    const conFecha = await new LmsService(conVencimiento as never).entregasDeTarea('t1', 't-1');
+    expect(conFecha.filas[0].fueraDePlazo).toBe(true);
+    expect(conFecha.resumen.fueraDePlazo).toBe(1);
+
+    const sinVencimiento = prismaMock();
+    sinVencimiento.tarea.findFirst.mockResolvedValue({ ...TAREA_BASE, venceEn: null });
+    sinVencimiento.entrega.findMany.mockResolvedValue([tarde]);
+    sinVencimiento.alumno.findMany.mockResolvedValue([alumnoDe('al-1', 'Ana Ruiz')]);
+    const sinFecha = await new LmsService(sinVencimiento as never).entregasDeTarea('t1', 't-1');
+    // `null`, no `false`: una tarea sin fecha no se puede entregar tarde, y
+    // decir «a tiempo» sería afirmar algo que nadie comprobó.
+    expect(sinFecha.filas[0].fueraDePlazo).toBeNull();
+  });
+
+  it('la cola de trabajo es «entregó y sigue sin nota», no «no tiene nota»', async () => {
+    const prisma = conMatricula(prismaMock(), [entregaDe('e-1', 'al-1')]);
+    const svc = new LmsService(prisma as never);
+
+    const lista = await svc.entregasDeTarea('t1', 't-1');
+
+    expect(lista.resumen.porCalificar).toBe(1);
+    expect(lista.resumen.sinEntregar).toBe(2);
+    expect(lista.resumen.promedio).toBeNull();
+  });
+
+  it('una tarea de otro colegio no existe', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue(null);
+    const svc = new LmsService(prisma as never);
+
+    await expect(svc.entregasDeTarea('t1', 't-ajena')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('LmsService: calificar una entrega', () => {
+  function conEntrega(parcial: Record<string, unknown> = {}) {
+    const prisma = prismaMock();
+    prisma.entrega.findFirst.mockResolvedValue({
+      id: 'e-1',
+      calificacion: null,
+      observacion: null,
+      ...parcial,
+    });
+    prisma.entrega.update.mockResolvedValue({ id: 'e-1' });
+    return prisma;
+  }
+
+  function loGuardado(prisma: ReturnType<typeof prismaMock>) {
+    return prisma.entrega.update.mock.calls[0][0].data;
+  }
+
+  it('escribe la nota, el texto y la autoría', async () => {
+    const prisma = conEntrega();
+    const svc = new LmsService(prisma as never);
+
+    await svc.calificarEntrega(
+      't1',
+      't-1',
+      'e-1',
+      { id: 'u-doc' },
+      { calificacion: 88, observacion: '  Buen trabajo, cuida la ortografía.  ' },
+    );
+
+    const data = loGuardado(prisma);
+    expect(data.calificacion).toBe(88);
+    expect(data.observacion).toBe('Buen trabajo, cuida la ortografía.');
+    expect(data.calificadaPorId).toBe('u-doc');
+    expect(data.calificadaEn).toBeInstanceOf(Date);
+  });
+
+  it('una entrega de otra tarea no se califica desde esta', async () => {
+    const prisma = prismaMock();
+    prisma.entrega.findFirst.mockResolvedValue(null);
+    const svc = new LmsService(prisma as never);
+
+    await expect(
+      svc.calificarEntrega('t1', 't-1', 'e-de-otro-curso', { id: 'u-doc' }, { calificacion: 10 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    // El `where` ata la entrega a la tarea Y al colegio: con el permiso del
+    // curso propio, un id de otro curso escribiría en el ajeno.
+    expect(prisma.entrega.findFirst.mock.calls[0][0].where).toMatchObject({
+      id: 'e-de-otro-curso',
+      tareaId: 't-1',
+      tarea: { curso: { tenantId: 't1' } },
+    });
+  });
+
+  it('rechaza lo que está fuera de la escala del colegio', async () => {
+    const svc = new LmsService(conEntrega() as never);
+
+    await expect(
+      svc.calificarEntrega('t1', 't-1', 'e-1', { id: 'u-doc' }, { calificacion: 120 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      svc.calificarEntrega('t1', 't-1', 'e-1', { id: 'u-doc' }, { calificacion: -1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('una petición vacía no borra nada por accidente', async () => {
+    const prisma = conEntrega({ calificacion: 90, observacion: 'Bien' });
+    const svc = new LmsService(prisma as never);
+
+    await expect(
+      svc.calificarEntrega('t1', 't-1', 'e-1', { id: 'u-doc' }, {}),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.entrega.update).not.toHaveBeenCalled();
+  });
+
+  it('guardar solo la nota no borra la retroalimentación que ya estaba', async () => {
+    const prisma = conEntrega({ calificacion: 70, observacion: 'Revisa el punto 3.' });
+    const svc = new LmsService(prisma as never);
+
+    await svc.calificarEntrega('t1', 't-1', 'e-1', { id: 'u-doc' }, { calificacion: 95 });
+
+    expect(loGuardado(prisma)).toMatchObject({
+      calificacion: 95,
+      observacion: 'Revisa el punto 3.',
+    });
+  });
+
+  it('la retroalimentación pasa por el saneado de avisos: la CURP no se guarda en claro', async () => {
+    const prisma = conEntrega();
+    const svc = new LmsService(prisma as never);
+
+    await svc.calificarEntrega(
+      't1',
+      't-1',
+      'e-1',
+      { id: 'u-doc' },
+      { observacion: 'Falta la CURP RUIA100205HDFZZZ01 en la portada.' },
+    );
+
+    expect(loGuardado(prisma).observacion).toBe('Falta la CURP [redactado] en la portada.');
+  });
+
+  it('un texto interminable se rechaza antes de guardarlo', async () => {
+    const prisma = conEntrega();
+    const svc = new LmsService(prisma as never);
+
+    await expect(
+      svc.calificarEntrega(
+        't1',
+        't-1',
+        'e-1',
+        { id: 'u-doc' },
+        { observacion: 'a'.repeat(LmsService.MAX_OBSERVACION + 1) },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.entrega.update).not.toHaveBeenCalled();
+  });
+
+  it('borrar la nota y el texto deja la entrega otra vez sin revisar', async () => {
+    const prisma = conEntrega({ calificacion: 60, observacion: 'Rehacer' });
+    const svc = new LmsService(prisma as never);
+
+    await svc.calificarEntrega(
+      't1',
+      't-1',
+      'e-1',
+      { id: 'u-doc' },
+      { calificacion: null, observacion: '   ' },
+    );
+
+    // Un «revisada el martes» sobre una entrega sin nada es una mentira en la
+    // única columna que contesta «¿ya me la revisaron?».
+    expect(loGuardado(prisma)).toMatchObject({
+      calificacion: null,
+      observacion: null,
+      calificadaEn: null,
+      calificadaPorId: null,
+    });
+  });
+
+  it('un cero es una calificación, no un campo vacío', async () => {
+    const prisma = conEntrega();
+    const svc = new LmsService(prisma as never);
+
+    await svc.calificarEntrega('t1', 't-1', 'e-1', { id: 'u-doc' }, { calificacion: 0 });
+
+    const data = loGuardado(prisma);
+    expect(data.calificacion).toBe(0);
+    expect(data.calificadaEn).toBeInstanceOf(Date);
+    expect(data.calificadaPorId).toBe('u-doc');
+  });
+});
+
+describe('LmsService: quién registró la entrega', () => {
+  it('la entrega anota quién pulsó «entregado», al crear y al reentregar', async () => {
+    const prisma = prismaMock();
+    const svc = new LmsService(prisma as never);
+
+    await svc.entregar('t-1', 'al-1', { usuarioId: 'u-doc', rol: 'DOCENTE' });
+
+    const args = prisma.entrega.upsert.mock.calls[0][0];
+    expect(args.create).toMatchObject({ registradaPorId: 'u-doc' });
+    expect(args.update).toMatchObject({ registradaPorId: 'u-doc' });
+  });
+});
+
+describe('LmsService: un curso no debe nacer sin maestro', () => {
+  it('con docente, el curso y su asignación TITULAR entran juntos o no entran', async () => {
+    const prisma = conTransaccion(prismaMock());
+    prisma.usuario.findFirst.mockResolvedValue({ id: 'u-doc' });
+    const svc = new LmsService(prisma as never);
+
+    await svc.crearCurso('t1', 'g-1o-a', 'Historia', 'u-doc');
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.docenteCurso.create.mock.calls[0][0].data).toMatchObject({
+      cursoId: 'c-nuevo',
+      usuarioId: 'u-doc',
+      papel: 'TITULAR',
+    });
+  });
+
+  it('un docente que no existe no deja un curso mudo detrás', async () => {
+    const prisma = conTransaccion(prismaMock());
+    prisma.usuario.findFirst.mockResolvedValue(null);
+    const svc = new LmsService(prisma as never);
+
+    await expect(svc.crearCurso('t1', 'g-1o-a', 'Historia', 'u-fantasma')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.curso.create).not.toHaveBeenCalled();
+  });
+
+  it('sin docente el curso se crea, pero la respuesta lo dice en voz alta', async () => {
+    const prisma = conTransaccion(prismaMock());
+    const svc = new LmsService(prisma as never);
+
+    const curso = await svc.crearCurso('t1', 'g-1o-a', 'Historia');
+
+    expect(curso.sinDocente).toBe(true);
+    expect(curso.avisoDocente).toContain('sin docente');
+    expect(prisma.docenteCurso.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('LmsService: colgar una rúbrica de una tarea', () => {
+  it('una rúbrica de otro curso no se puede colgar', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ id: 't-1', cursoId: 'c-mate-1a' });
+    prisma.rubrica.findFirst.mockResolvedValue(null);
+    const svc = new LmsService(prisma as never);
+
+    await expect(svc.fijarRubricaDeTarea('t1', 't-1', 'r-de-otro')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    // Vale la del propio curso o la suelta, que es plantilla del plantel.
+    expect(prisma.rubrica.findFirst.mock.calls[0][0].where.OR).toEqual([
+      { cursoId: null },
+      { cursoId: 'c-mate-1a' },
+    ]);
+    expect(prisma.tarea.update).not.toHaveBeenCalled();
+  });
+
+  it('descolgarla no comprueba ninguna rúbrica', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ id: 't-1', cursoId: 'c-mate-1a' });
+    const svc = new LmsService(prisma as never);
+
+    await svc.fijarRubricaDeTarea('t1', 't-1', null);
+
+    expect(prisma.rubrica.findFirst).not.toHaveBeenCalled();
+    expect(prisma.tarea.update.mock.calls[0][0].data).toEqual({ rubricaId: null });
+  });
+});
+
+describe('AulaController: quién puede calificar', () => {
+  function controlador(prisma: ReturnType<typeof prismaMock>) {
+    return new AulaController(
+      new LmsService(prisma as never),
+      prisma as never,
+      familiaReal(),
+      new DocentesService(prisma as never),
+    );
+  }
+
+  it('un DOCENTE que no da el curso no ve la lista de entregas', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-ajeno' });
+    prisma.docenteCurso.findFirst.mockResolvedValue(null);
+
+    await expect(
+      controlador(prisma).entregas('t1', 't-1', actor({ id: 'u-doc', rol: 'DOCENTE' })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.entrega.findMany).not.toHaveBeenCalled();
+  });
+
+  it('un TUTOR no entra a la lista nominal del grupo aunque entre al resto del aula', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
+
+    await expect(
+      controlador(prisma).entregas(
+        't1',
+        't-1',
+        actor({ id: 'u-tut', rol: 'TUTOR', tutorId: 'tut-1' }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('un DOCENTE con la suplencia vencida no puede escribir la nota', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
+    prisma.docenteCurso.findFirst.mockResolvedValue(null);
+
+    await expect(
+      controlador(prisma).calificarEntrega(
+        't1',
+        't-1',
+        'e-1',
+        actor({ id: 'u-suplente', rol: 'DOCENTE' }),
+        { calificacion: 100 },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.entrega.update).not.toHaveBeenCalled();
+  });
+
+  it('dirección califica sin figurar en DocenteCurso', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
+    prisma.entrega.findFirst.mockResolvedValue({
+      id: 'e-1',
+      calificacion: null,
+      observacion: null,
+    });
+    prisma.entrega.update.mockResolvedValue({ id: 'e-1' });
+
+    await controlador(prisma).calificarEntrega(
+      't1',
+      't-1',
+      'e-1',
+      actor({ id: 'u-dir', rol: 'DIRECTOR' }),
+      { calificacion: 75 },
+    );
+
+    expect(prisma.docenteCurso.findFirst).not.toHaveBeenCalled();
+    expect(prisma.entrega.update.mock.calls[0][0].data.calificacion).toBe(75);
+  });
+
+  it('un campo ausente no llega al servicio como «bórralo»', async () => {
+    const prisma = prismaMock();
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
+    prisma.entrega.findFirst.mockResolvedValue({
+      id: 'e-1',
+      calificacion: 50,
+      observacion: 'Lo de siempre',
+    });
+    prisma.entrega.update.mockResolvedValue({ id: 'e-1' });
+
+    // Solo texto: la nota que ya estaba se conserva.
+    await controlador(prisma).calificarEntrega(
+      't1',
+      't-1',
+      'e-1',
+      actor({ id: 'u-dir', rol: 'DIRECTOR' }),
+      { observacion: 'Mejoró mucho.' },
+    );
+
+    expect(prisma.entrega.update.mock.calls[0][0].data).toMatchObject({
+      calificacion: 50,
+      observacion: 'Mejoró mucho.',
+    });
   });
 });

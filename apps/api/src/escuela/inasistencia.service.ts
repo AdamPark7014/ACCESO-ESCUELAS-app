@@ -630,6 +630,13 @@ export class InasistenciaService {
    * Tampoco se exige que el marcaje esté clasificado: un marcaje con
    * `clasificacion` nula es un paso que el motor todavía no evaluó, no un
    * paso que no ocurrió.
+   *
+   * T1-DOCENTE — y **tampoco se filtra por `origen`, a propósito**. Esta es la
+   * pregunta «¿vino?», no «¿a qué hora?», y ahí un marcaje MANUAL vale tanto
+   * como uno del torniquete: si el lector murió y el maestro pasó lista a
+   * mano, avisar a esas familias de que su hijo no llegó sería mentirles con
+   * la lista de clase delante. La puntualidad es la que solo cuenta
+   * TORNIQUETE, y esa vive en `jornada.service.ts` y en `acumulado.service.ts`.
    */
   private async alumnosConMarcaje(
     tenantId: string,

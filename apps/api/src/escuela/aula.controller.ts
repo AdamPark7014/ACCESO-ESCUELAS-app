@@ -5,10 +5,12 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
@@ -105,6 +107,30 @@ export class AulaController {
       return tarea.cursoId;
     }
 
+    return tarea.cursoId;
+  }
+
+  /**
+   * T1-CALIFICAR — la puerta de todo lo que califica.
+   *
+   * `exigirTarea` sirve para leer y comentar, y por eso deja pasar al TUTOR y
+   * a cualquier rol que no sea DOCENTE. Calificar no: la lista de entregas de
+   * un grupo con sus notas es el expediente de treinta menores, y escribir la
+   * nota es un acto que se audita. Aquí solo entran quien da el curso HOY
+   * —`puedeConCurso()`, que resuelve la vigencia en un único sitio— y
+   * dirección.
+   */
+  private async exigirTareaCalificable(
+    tenantId: string,
+    tareaId: string,
+    quien: UsuarioActual,
+  ): Promise<string> {
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId, curso: { tenantId } },
+      select: { cursoId: true },
+    });
+    if (!tarea) throw new NotFoundException('Tarea no encontrada');
+    await this.exigirCurso(tenantId, tarea.cursoId, quien);
     return tarea.cursoId;
   }
 
@@ -362,5 +388,80 @@ export class AulaController {
       usuarioId: quien.id,
       rol: quien.rol,
     });
+  }
+
+  // ── T1-CALIFICAR ────────────────────────────────────────────────────────
+
+  /**
+   * Quién entregó, cuándo, quién no, y qué nota tiene cada uno.
+   *
+   * **El TUTOR no entra aquí**, aunque entre al resto del aula: esto es la
+   * lista nominal del grupo con sus calificaciones, y un padre solo tiene que
+   * ver a su hijo. Lo suyo viaja por el portal de familia.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Get('tareas/:tareaId/entregas')
+  @ApiOperation({
+    summary: 'La matrícula del grupo cruzada con las entregas: quién entregó y quién no.',
+  })
+  async entregas(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirTareaCalificable(tenantId, tareaId, quien);
+    return this.lms.entregasDeTarea(tenantId, tareaId);
+  }
+
+  /**
+   * Poner la nota y escribir la retroalimentación.
+   *
+   * La ruta que faltaba desde el principio: `Entrega.calificacion` existía y
+   * no había un solo endpoint que la escribiera.
+   *
+   * `observacion` es **privada del alumno**, al revés que el comentario de la
+   * tarea, que es público del grupo (`POST /tareas/:id/comentarios`). No son
+   * dos formas de decir lo mismo.
+   */
+  @Auditar('aula.calificar-entrega')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Patch('tareas/:tareaId/entregas/:entregaId')
+  @ApiOperation({ summary: 'Califica una entrega y le escribe retroalimentación al alumno.' })
+  async calificarEntrega(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Param('entregaId') entregaId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { calificacion?: number | null; observacion?: string | null },
+  ) {
+    await this.exigirTareaCalificable(tenantId, tareaId, quien);
+    return this.lms.calificarEntrega(tenantId, tareaId, entregaId, quien, {
+      // `undefined` es «no lo toques»; `null` es «bórralo». Se distinguen a
+      // propósito: sin esto, guardar solo la nota borraría el texto.
+      ...('calificacion' in body ? { calificacion: body.calificacion } : {}),
+      ...('observacion' in body ? { observacion: body.observacion } : {}),
+    });
+  }
+
+  /**
+   * Cuelga una rúbrica de una tarea que ya existe, o se la quita con `null`.
+   *
+   * `POST /cursos/:id/tareas` ya aceptaba `rubricaId`, pero la rúbrica casi
+   * nunca está escrita cuando se publica la tarea. Sin esta ruta, las cuatro
+   * de rúbricas no llegaban a ninguna parte.
+   */
+  @Auditar('aula.fijar-rubrica-tarea')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Patch('tareas/:tareaId/rubrica')
+  @ApiOperation({ summary: 'Asocia (o desasocia) una rúbrica a una tarea existente.' })
+  async fijarRubrica(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { rubricaId: string | null },
+  ) {
+    await this.exigirTareaCalificable(tenantId, tareaId, quien);
+    if (body.rubricaId) await this.exigirRubrica(tenantId, body.rubricaId, quien);
+    return this.lms.fijarRubricaDeTarea(tenantId, tareaId, body.rubricaId ?? null);
   }
 }

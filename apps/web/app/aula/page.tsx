@@ -49,7 +49,9 @@ import {
 import { useUsuario } from '../../components/sesion-guard';
 import {
   aulaEscolar,
+  cursoSinDocenteVigente,
   docentesEscolares,
+  docentesVigentesDelCurso,
   idsDeMisCursos,
   miPapelEnCurso,
   misCursos,
@@ -58,7 +60,9 @@ import {
 } from '../../lib/api';
 import { numero } from '../../lib/formato';
 import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
+import { Entregas } from './_piezas/entregas';
 import { Hilo } from './_piezas/hilo';
+import { Rubricas } from './_piezas/rubricas';
 
 /**
  * Aula — cursos, materiales, tareas y comentarios.
@@ -100,12 +104,29 @@ import { Hilo } from './_piezas/hilo';
  *    (ADR-0005, y el comentario de `agregarMaterial` en `lms.service.ts`). La
  *    pantalla lo dice donde toca en vez de dejar un hueco que parece un bug.
  *
+ * 5. **Calificar ya es una acción, no un dato de fondo.** (T1-CALIFICAR; aquí
+ *    decía que no había ruta que escribiera `Entrega.calificacion` y que por
+ *    eso se enseñaba en modo lectura.) Ahora existe
+ *    `PATCH /tareas/:tareaId/entregas/:entregaId` y la tarea abre la lista
+ *    nominal del grupo —quién entregó, quién no, y con qué nota— en
+ *    `_piezas/entregas.tsx`. Y las rúbricas, que llevaban cuatro endpoints y
+ *    un tipo en el cliente esperando pantalla, están en `_piezas/rubricas.tsx`.
+ *
+ *    Dos cosas que no hay que confundir al tocar esto:
+ *
+ *    - La **conversación** de la tarea es pública del grupo. La
+ *      **retroalimentación** de una entrega es de ese alumno y su familia.
+ *      Son dos campos en dos tablas y no deben acabar en la misma caja.
+ *    - La lista de entregas **no** la ve un TUTOR: es el expediente de treinta
+ *      menores. Al padre le llega lo suyo por el portal de familia.
+ *
  * ── Lo que esta pantalla NO puede hacer ──
  *
- * Calificar una entrega. El campo `Entrega.calificacion` existe en el modelo y
- * viene lleno en cuatro de cada cinco entregas sembradas, pero no hay ninguna
- * ruta que lo escriba. Se enseña en modo lectura y se dice; inventarse un
- * `PATCH` aquí sería inventarse un endpoint.
+ * Asignarle un docente a una materia que nació sin él. Hay endpoint
+ * (`POST /cursos/:id/docentes`) pero su pantalla es de Académico, y
+ * duplicarla aquí sería tener dos sitios donde se cambia lo mismo. Lo que sí
+ * hace es **no callárselo**: una materia sin maestro vigente no aparece en el
+ * aula de nadie, y eso se dice donde se ve.
  */
 
 type Formulario = 'curso' | 'tarea' | 'material' | 'comentario' | 'entrega';
@@ -347,6 +368,19 @@ export default function PantallaAula() {
   const miPapel = miPapelEnCurso(alcance, detalle?.id);
   /** Solo quien da el curso, o dirección, puede dar de alta dentro de él. */
   const puedeEditarCurso = puedeDarClase && (!esDocentePuro || esMiCurso);
+  /**
+   * T1-CALIFICAR — la lista nominal de entregas es de staff, nunca del TUTOR:
+   * son treinta menores con sus notas. Lo suyo le llega por el portal.
+   */
+  const puedeVerEntregas = puedeDarClase;
+  /**
+   * Una materia sin nadie asignado HOY no aparece en el aula de ningún
+   * maestro, porque el alcance del docente se resuelve contra `DocenteCurso`.
+   * Es lo que le pasa a todo curso que crea dirección, y hasta ahora nadie lo
+   * decía en pantalla.
+   */
+  const sinMaestro = cursoSinDocenteVigente(detalle);
+  const susDocentes = docentesVigentesDelCurso(detalle);
   /** Distinguir «mía» de «del colegio» solo tiene sentido si mira alguien que da clase. */
   const distingueMisMaterias = puedeDarClase && (esDocentePuro || mios.size > 0);
 
@@ -372,15 +406,20 @@ export default function PantallaAula() {
          * El único `docenteUsuarioId` que queda en esta pantalla, y se queda a
          * propósito: aquí no decide un permiso, es lo que hace que el permiso
          * exista. `LmsService.crearCurso` lo usa para crear la asignación
-         * TITULAR en `DocenteCurso` (`lms.service.ts:125-134`); sin él el curso
-         * nace sin nadie que lo pueda dar.
+         * TITULAR en `DocenteCurso`; sin él el curso nace sin nadie que lo
+         * pueda dar.
          *
-         * Que hoy valga siempre `undefined` es un hueco conocido, no un olvido:
+         * Que valga `undefined` cuando quien crea no da clase no es un olvido:
          * el alta solo la ve `puedeCrearCursos` (ADMIN/DIRECTOR), y ponerle de
-         * titular a quien lo crea llenaría `DocenteCurso` de direcciones que no
-         * dan clase. Asignar docente es `POST /cursos/:id/docentes`, que existe
-         * y todavía no tiene pantalla (va en T1). Hasta entonces el aviso de
-         * abajo lo dice en voz alta en vez de dejar un curso mudo.
+         * titular a quien la creó llenaría `DocenteCurso` de direcciones que no
+         * pisan un salón. Asignar docente es de Académico, que es donde se
+         * puede elegir persona, papel y vigencia — y donde otro turno está
+         * construyendo esa pantalla; duplicar aquí un selector a medias sería
+         * tener dos sitios donde se cambia lo mismo.
+         *
+         * T1-CALIFICAR — lo que sí cambia es que el agujero deja de ser mudo:
+         * el aviso de abajo lleva a donde se arregla, y la materia queda
+         * marcada en su propia ficha mientras siga sin nadie.
          */
         docenteUsuarioId: esDocentePuro ? yo?.id : undefined,
       });
@@ -388,7 +427,7 @@ export default function PantallaAula() {
       aviso.exito(
         esDocentePuro
           ? `Se creó «${c.nombre}»`
-          : `Se creó «${c.nombre}». Todavía no tiene docente asignado: nadie la verá como suya hasta que se le asigne uno.`,
+          : `Se creó «${c.nombre}», todavía sin maestro: no le aparece a ningún docente hasta que se le asigne uno en Académico.`,
       );
       await cargarCursos();
       setCursoId(c.id);
@@ -706,6 +745,14 @@ export default function PantallaAula() {
                       </Typography>
                       <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                         Grupo {detalle.grupo.nombre}
+                        {susDocentes.length > 0 && (
+                          <>
+                            {' · '}
+                            {susDocentes
+                              .map((d) => d.usuario?.nombre ?? d.usuario?.email ?? 'Sin nombre')
+                              .join(', ')}
+                          </>
+                        )}
                       </Typography>
                     </Box>
                     {distingueMisMaterias && (
@@ -726,6 +773,31 @@ export default function PantallaAula() {
                       />
                     )}
                   </Stack>
+
+                  {/*
+                   * T1-CALIFICAR — una materia sin nadie asignado hoy no sale
+                   * en el aula de ningún maestro: no la ve, no le puede colgar
+                   * una tarea y no puede calificar nada de ella. Es lo que le
+                   * pasa a toda materia que crea dirección, y hasta ahora se
+                   * quedaba callado. Asignar docente es de Académico y no se
+                   * duplica aquí; lo que sí se hace es no esconderlo.
+                   */}
+                  {sinMaestro && puedeDarClase && (
+                    <Alert severity="warning" sx={{ mt: 2 }}>
+                      <AlertTitle>Esta materia no tiene maestro</AlertTitle>
+                      Nadie la tiene asignada ahora mismo, así que no le aparece a ningún docente
+                      en su aula: no se le pueden colgar tareas ni calificar entregas hasta que se
+                      le asigne uno.{' '}
+                      {puedeCrearCursos ? (
+                        <>
+                          Se arregla en{' '}
+                          <MuiLink href="/academico">Académico → docentes del curso</MuiLink>.
+                        </>
+                      ) : (
+                        'Dirección lo arregla asignando a alguien al curso.'
+                      )}
+                    </Alert>
+                  )}
 
                   {esDocentePuro && !esMiCurso && (
                     <Alert severity="info" sx={{ mt: 2 }}>
@@ -929,7 +1001,7 @@ export default function PantallaAula() {
                           variant="outlined"
                           label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
                         />
-                        <Tooltip title="Las calificaciones de las entregas se pueden consultar aquí, pero todavía no se cambian desde el panel: se capturan en Boletas.">
+                        <Tooltip title="La calificación de una entrega es de esa tarea. La que va a la boleta se captura en Boletas, por materia y periodo.">
                           <Chip
                             size="small"
                             variant="outlined"
@@ -944,18 +1016,44 @@ export default function PantallaAula() {
                           />
                         )}
                       </Stack>
-
-                      {puedeEditarCurso && tarea.entregas.length > 0 && (
-                        <Alert severity="info" sx={{ mt: 2 }}>
-                          <AlertTitle>Las entregas todavía no se califican desde aquí</AlertTitle>
-                          El sistema guarda una nota por entrega y la mayoría ya la tiene, pero no
-                          hay todavía forma de escribirla desde el panel: se puede leer y no
-                          cambiar. La calificación que va a la boleta sí se captura, y va en
-                          Boletas.
-                        </Alert>
-                      )}
                     </CardContent>
                   </Card>
+
+                  {/* ── Quién entregó, y qué se le contestó ────────────── */}
+                  {puedeVerEntregas && (
+                    <Seccion
+                      titulo="Entregas del grupo"
+                      descripcion="Quién entregó, quién no, y la nota de cada uno. Lo que escribas para un alumno solo lo lee su familia."
+                    >
+                      <Entregas
+                        tenantId={tenantId}
+                        tareaId={tarea.id}
+                        puedeCalificar={puedeEditarCurso}
+                        alGuardar={() => {
+                          if (cursoId) void cargarDetalle(cursoId);
+                        }}
+                      />
+                    </Seccion>
+                  )}
+
+                  {/* ── Rúbrica ───────────────────────────────────────── */}
+                  {puedeVerEntregas && (
+                    <Seccion
+                      titulo="Rúbrica"
+                      descripcion="Qué se va a mirar y cuánto vale cada cosa. El alumno la puede leer antes de entregar."
+                    >
+                      <Rubricas
+                        tenantId={tenantId}
+                        cursoId={detalle.id}
+                        tareaId={tarea.id}
+                        rubricaDeLaTarea={tarea.rubrica}
+                        puedeEditar={puedeEditarCurso}
+                        alCambiar={() => {
+                          if (cursoId) void cargarDetalle(cursoId);
+                        }}
+                      />
+                    </Seccion>
+                  )}
 
                   {/* ── Hilo ──────────────────────────────────────────── */}
                   <Card>
@@ -1067,6 +1165,14 @@ export default function PantallaAula() {
             >
               <Card>
                 <CardContent>
+                  {!esDocentePuro && (
+                    <Alert severity="info" sx={{ mb: 2 }}>
+                      La materia nace sin maestro y así no la ve ningún docente. En cuanto la
+                      crees, asígnale uno en{' '}
+                      <MuiLink href="/academico">Académico → docentes del curso</MuiLink>: ahí se
+                      elige quién la da, con qué papel y desde cuándo.
+                    </Alert>
+                  )}
                   <Box component="form" onSubmit={(e) => void crearCurso(e)}>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
                       <TextField

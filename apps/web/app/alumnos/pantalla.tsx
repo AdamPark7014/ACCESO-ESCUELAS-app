@@ -377,14 +377,24 @@ export function PantallaAlumnos() {
       flex: 1.4,
       minWidth: 220,
       display: 'flex',
+      /* T1-EXPEDIENTE — el nombre lleva al expediente del alumno.
+         `stopPropagation` porque la fila entera abre la vista rápida: sin
+         él, pulsar el nombre navegaría Y dejaría un diálogo abierto detrás. */
       renderCell: (p) => (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
           <Iniciales nombre={p.row.nombre} tamano={28} />
           <Typography
+            component={Link}
+            href={`/alumnos/${p.row.id}`}
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
             variant="body2"
             noWrap
-            title={p.row.nombre}
-            sx={{ color: p.row.activo ? undefined : 'var(--ae-texto-tenue)' }}
+            title={`Abrir el expediente de ${p.row.nombre}`}
+            sx={{
+              color: p.row.activo ? 'var(--ae-enlace)' : 'var(--ae-texto-tenue)',
+              textDecoration: 'none',
+              '&:hover': { textDecoration: 'underline' },
+            }}
           >
             {p.row.nombre}
           </Typography>
@@ -511,6 +521,8 @@ export function PantallaAlumnos() {
       display: 'flex',
       // Un botón de verdad y no solo el clic en la fila: la rejilla no activa
       // filas con el teclado, y sin esto la ficha sería inalcanzable sin ratón.
+      // Abre la VISTA RÁPIDA —control de acceso y tutores—; el expediente
+      // completo está en el nombre del alumno y dentro de la propia ficha.
       renderCell: (p) => (
         <Button size="small" onClick={() => setFicha(p.row)}>
           Ver

@@ -344,9 +344,9 @@ describe('JornadaService.resumenDelDia', () => {
   it('separa lo que nunca pasó por el motor de lo que sí', async () => {
     const prisma = prismaMock();
     prisma.asistenciaMarcaje.groupBy.mockResolvedValue([
-      { clasificacion: 'ENTRADA', _count: { _all: 120 } },
-      { clasificacion: 'RETARDO', _count: { _all: 26 } },
-      { clasificacion: null, _count: { _all: 900 } },
+      { clasificacion: 'ENTRADA', origen: 'TORNIQUETE', _count: { _all: 120 } },
+      { clasificacion: 'RETARDO', origen: 'TORNIQUETE', _count: { _all: 26 } },
+      { clasificacion: null, origen: 'TORNIQUETE', _count: { _all: 900 } },
     ]);
 
     const r = await svc(prisma).resumenDelDia('t1', '2026-09-03');
@@ -358,5 +358,106 @@ describe('JornadaService.resumenDelDia', () => {
       salidas: 0,
       sinClasificar: 900,
     });
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-DOCENTE — la puntualidad solo se mide con lo que vio la máquina
+
+   Desde que existe el pase de lista a mano (`asistencia-manual.service.ts`)
+   hay filas en `AsistenciaMarcaje` cuya `ocurrioEn` NO es una observación sino
+   una convención: la tecleó una persona, muchas veces al final de la jornada.
+
+   Sumarlas a un informe de puntualidad lo hace mentir, y mentir HACIA ARRIBA
+   justo los días en que el lector falló — que son los días en que alguien va a
+   mirarlo. Estas pruebas fijan las dos mitades de la regla: no se cuentan, y
+   no se descartan en silencio.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('T1-DOCENTE · un marcaje MANUAL no cuenta como puntualidad', () => {
+  it('reclasificar solo mira los pasos del torniquete', async () => {
+    const prisma = prismaMock();
+    await svc(prisma).reclasificar('t1', { desde: '2026-09-03', hasta: '2026-09-03' });
+
+    expect(prisma.asistenciaMarcaje.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ origen: 'TORNIQUETE' }),
+      }),
+    );
+  });
+
+  it('…también cuando se piden pisar los veredictos ya emitidos', async () => {
+    const prisma = prismaMock();
+    await svc(prisma).reclasificar('t1', {
+      desde: '2026-09-03',
+      hasta: '2026-09-03',
+      soloSinClasificar: false,
+    });
+
+    const where = prisma.asistenciaMarcaje.findMany.mock.calls[0][0].where;
+    expect(where.origen).toBe('TORNIQUETE');
+  });
+
+  it('reclasificar dice cuántos dejó fuera y de qué origen', async () => {
+    const prisma = prismaMock();
+    prisma.asistenciaMarcaje.groupBy.mockResolvedValue([
+      { origen: 'MANUAL', _count: { _all: 18 } },
+      { origen: 'IMPORTADO', _count: { _all: 4 } },
+    ]);
+
+    const r = await svc(prisma).reclasificar('t1', { desde: '2026-09-03', hasta: '2026-09-03' });
+
+    expect(r.sinTocarPorOrigen).toEqual({ MANUAL: 18, IMPORTADO: 4 });
+  });
+
+  it('un día normal no tiene nada fuera, y eso también se dice', async () => {
+    const prisma = prismaMock();
+    const r = await svc(prisma).reclasificar('t1', { desde: '2026-09-03', hasta: '2026-09-03' });
+    expect(r.sinTocarPorOrigen).toEqual({});
+  });
+
+  it('el resumen del día no suma los manuales a las entradas puntuales', async () => {
+    const prisma = prismaMock();
+    prisma.asistenciaMarcaje.groupBy.mockResolvedValue([
+      { clasificacion: 'ENTRADA', origen: 'TORNIQUETE', _count: { _all: 30 } },
+      { clasificacion: 'RETARDO', origen: 'TORNIQUETE', _count: { _all: 2 } },
+      // El día que murió el lector: 20 niños marcados a mano. Antes de este
+      // arreglo, una reclasificación los habría sellado como ENTRADA y el
+      // informe habría dicho «50 puntuales» de un día sin torniquete.
+      { clasificacion: null, origen: 'MANUAL', _count: { _all: 20 } },
+    ]);
+
+    const r = await svc(prisma).resumenDelDia('t1', '2026-09-03');
+
+    expect(r.entradas).toBe(30);
+    expect(r.retardos).toBe(2);
+    expect(r.sinClasificar).toBe(0);
+    expect(r.fueraDePuntualidad.total).toBe(20);
+    expect(r.fueraDePuntualidad.porOrigen).toEqual({ MANUAL: 20 });
+  });
+
+  it('ni siquiera si alguien le estampó un veredicto a un manual', async () => {
+    const prisma = prismaMock();
+    prisma.asistenciaMarcaje.groupBy.mockResolvedValue([
+      { clasificacion: 'ENTRADA', origen: 'TORNIQUETE', _count: { _all: 10 } },
+      { clasificacion: 'ENTRADA', origen: 'MANUAL', _count: { _all: 7 } },
+    ]);
+
+    const r = await svc(prisma).resumenDelDia('t1', '2026-09-03');
+
+    expect(r.entradas).toBe(10);
+    expect(r.fueraDePuntualidad.total).toBe(7);
+  });
+
+  it('con el torniquete sano, «fuera de puntualidad» es cero y no estorba', async () => {
+    const prisma = prismaMock();
+    prisma.asistenciaMarcaje.groupBy.mockResolvedValue([
+      { clasificacion: 'ENTRADA', origen: 'TORNIQUETE', _count: { _all: 180 } },
+    ]);
+
+    const r = await svc(prisma).resumenDelDia('t1', '2026-09-03');
+
+    expect(r.entradas).toBe(180);
+    expect(r.fueraDePuntualidad).toMatchObject({ total: 0, porOrigen: {} });
   });
 });

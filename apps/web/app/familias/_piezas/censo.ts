@@ -86,7 +86,18 @@ export interface FilaFamilia {
   /** El primer tutor con cuenta; si ninguno la tiene, el primero de la lista. */
   contacto: TutorDelCenso | null;
   conPortal: number;
+  /**
+   * Adultos de la familia que **no tienen cuenta**. Misma definición que
+   * `contar()` y que `GET /familias/resumen`, que calcula
+   * `tutores - conPortal - portalDesactivado`: una cuenta apagada existe y se
+   * cuenta aparte, en `portalDesactivado`. Hasta hoy esta fila restaba solo
+   * `conPortal` y metía dentro a los desactivados, así que el indicador decía
+   * «Sin cuenta: 0» y la fila de al lado, en la misma pantalla, decía que sí
+   * había pendiente.
+   */
   sinPortal: number;
+  /** Adultos con cuenta creada y apagada. Reactivarla no es crear otra. */
+  portalDesactivado: number;
   sinTutores: boolean;
   sinHijos: boolean;
   /** Hijos de esta familia a los que no se vinculó ningún tutor. */
@@ -110,11 +121,18 @@ export const nivelLegible = (n: NivelEscolar): string => NIVEL_LEGIBLE[n] ?? n;
  * las familias. En ese caso los hijos se pintan con lo que trae `/familias`
  * —nombre y nivel— y las relaciones quedan como desconocidas, que es distinto
  * de inexistentes. Quien llama decide si avisar de la diferencia.
+ *
+ * Ya no recibe un tercer argumento `hayPadron`. Lo tuvo, y hacía lo contrario
+ * de lo que dicen los dos comentarios de arriba: `!hayPadron` daba las
+ * relaciones por CONOCIDAS, de modo que a RECEPCION —la única que se queda sin
+ * padrón— se le afirmaba que a todo hijo sin vínculos embebidos le faltaba
+ * tutor. El dato que de verdad contesta la pregunta viaja en la propia
+ * respuesta de `/familias` (ver abajo), así que la bandera sobraba: un
+ * parámetro que no decide nada es la siguiente contradicción esperando.
  */
 export function aFilas(
   familias: readonly FamiliaListada[],
   padron: readonly AlumnoListado[] = [],
-  hayPadron = true,
 ): FilaFamilia[] {
   const porAlumno = new Map<string, AlumnoListado>();
   for (const a of padron) porAlumno.set(a.id, a);
@@ -123,22 +141,32 @@ export function aFilas(
     .map((f) => {
       const hijos: HijoDelCenso[] = f.alumnos.map((a) => {
         const completo = porAlumno.get(a.id);
-        const desdeFamilia = (a.tutores ?? []).map((r) => ({
-          id: r.tutor.id,
-          nombre: r.tutor.nombre,
-          parentesco: r.parentesco,
-          puedeConsentir: r.puedeConsentir,
-        }));
+        /* AUSENTE y VACÍO no son lo mismo, y confundirlos era el defecto: la
+           lista vacía se leía como «no sé» y «hijos sin tutor» no se afirmaba
+           nunca. `a.tutores === undefined` es una respuesta que no trae los
+           vínculos; `a.tutores === []` es el servidor diciendo con todas las
+           letras que ese alumno no tiene ninguno —el `include` de
+           `familias.service.ts` trae siempre la relación, de modo que la lista
+           llega vacía, no ausente—. Por eso `?.map(...) ?? null` y no
+           `(… ?? []).map(...)`, que borra la diferencia en la primera línea. */
+        const desdeFamilia =
+          a.tutores?.map((r) => ({
+            id: r.tutor.id,
+            nombre: r.tutor.nombre,
+            parentesco: r.parentesco,
+            puedeConsentir: r.puedeConsentir,
+          })) ?? null;
         const relaciones =
-          desdeFamilia.length > 0
-            ? desdeFamilia
-            : (completo?.tutores ?? []).map((r) => ({
-                id: r.tutorId,
-                nombre: r.tutor.nombre,
-                parentesco: r.parentesco,
-                puedeConsentir: r.puedeConsentir,
-              }));
-        const relacionesConocidas = desdeFamilia.length > 0 || !!completo || !hayPadron;
+          desdeFamilia ??
+          (completo?.tutores ?? []).map((r) => ({
+            id: r.tutorId,
+            nombre: r.tutor.nombre,
+            parentesco: r.parentesco,
+            puedeConsentir: r.puedeConsentir,
+          }));
+        // Se sabe quién responde por el niño si lo dijo `/familias` (aunque
+        // dijera «nadie») o si el alumno viene en el padrón de `/alumnos`.
+        const relacionesConocidas = desdeFamilia !== null || completo !== undefined;
         return {
           id: a.id,
           nombre: a.persona.nombre,
@@ -180,6 +208,7 @@ export function aFilas(
       });
 
       const conPortal = tutores.filter((t) => t.conPortal).length;
+      const portalDesactivado = tutores.filter((t) => t.portalDesactivado).length;
 
       return {
         id: f.id,
@@ -188,7 +217,8 @@ export function aFilas(
         hijos,
         contacto: tutores.find((t) => t.conPortal) ?? tutores[0] ?? null,
         conPortal,
-        sinPortal: tutores.length - conPortal,
+        sinPortal: tutores.length - conPortal - portalDesactivado,
+        portalDesactivado,
         sinTutores: tutores.length === 0,
         sinHijos: hijos.length === 0,
         hijosSinTutor: hijos.filter((h) => h.sinTutor).length,
@@ -272,7 +302,18 @@ export function filtrar(filas: readonly FilaFamilia[], c: CriteriosCenso): FilaF
     if (texto !== '' && !f.buscable.includes(texto)) return false;
     switch (c.falta) {
       case 'sin-portal':
-        return f.sinPortal > 0;
+        /* El filtro y el indicador contestan preguntas distintas, y por eso
+           las cuentas no son la misma:
+             · «Sin cuenta» (el KPI) — cuántas hay que crear.
+             · «Sin portal» (este filtro) — quién NO PUEDE ENTRAR, que incluye
+               a quien tiene la cuenta apagada, porque también hay que
+               atenderlo (reactivar, no crear).
+           La segunda es la del servidor: `filtroFamilias` en
+           `familias.service.ts` corta con
+           `OR: [{ usuario: null }, { usuario: { activo: false } }]`. Si aquí
+           se mirara solo `sinPortal`, la lista local dejaría fuera familias
+           que la misma consulta remota sí devuelve. */
+        return f.sinPortal > 0 || f.portalDesactivado > 0;
       case 'sin-tutores':
         return f.sinTutores;
       case 'sin-hijos':
@@ -309,6 +350,11 @@ export function adultosDe(
   // familia con la madre dentro y el padre fuera entra entera en la respuesta,
   // así que aquí hay que volver a filtrar o la lista de pendientes trae gente
   // que ya tiene cuenta.
+  // `!t.conPortal` a propósito, y no `!conPortal && !portalDesactivado`: la
+  // lista de pendientes es «quién no puede entrar», que es la pregunta que
+  // corta `listarTutores(…, { sinPortal })` en el servidor. Un adulto con la
+  // cuenta apagada sigue siendo trabajo de la secretaría —reactivarla—, aunque
+  // no engorde el indicador «Sin cuenta», que cuenta las que hay que crear.
   const visibles = soloSinCuenta ? todos.filter((t) => !t.conPortal) : todos;
   return visibles.sort(
     (a, b) =>

@@ -239,31 +239,31 @@ test('el vínculo embebido manda sobre el del padrón: es el de la respuesta que
 test('con padrón disponible, un hijo que no está en él queda como «no sabemos», no como «sin tutor»', () => {
   // El padrón llegó pero este alumno no viene en la página que se pidió.
   // Afirmar que le falta tutor sería inventar trabajo para la secretaría.
-  const [fila] = aFilas([familia({ hijos: [{ id: 'nino' }] })], [delPadron('otro-nino')], true);
+  const [fila] = aFilas([familia({ hijos: [{ id: 'nino' }] })], [delPadron('otro-nino')]);
   assert.equal(fila!.hijos[0]!.sinTutor, false);
   assert.equal(fila!.hijos[0]!.sinQuienAutorice, false);
   assert.equal(fila!.hijosSinTutor, 0);
 });
 
-test('DISCREPANCIA: sin padrón (RECEPCION) sí se afirma que al hijo le falta tutor', () => {
-  // El encabezado de `censo.ts` dice que cuando `/alumnos` no está disponible
-  // «las relaciones quedan como desconocidas, que es distinto de inexistentes»,
-  // y el comentario de la línea dice «Sin vínculos embebidos ni padrón no se
-  // afirma que falte un tutor». El código hace lo contrario:
+test('sin padrón (RECEPCION) y sin vínculos embebidos no se afirma que al hijo le falte tutor', () => {
+  // Esta prueba fijaba lo contrario, como «DISCREPANCIA»: el código decía
   //
   //   const relacionesConocidas = desdeFamilia.length > 0 || !!completo || !hayPadron;
   //
-  // `!hayPadron` da relaciones CONOCIDAS, así que con RECEPCION —que no puede
-  // leer `/alumnos`— todo hijo sin vínculos embebidos sale marcado «sin tutor».
+  // y ese `!hayPadron` daba las relaciones por CONOCIDAS justo cuando no se
+  // sabía nada de ellas, así que a RECEPCION —la única que no puede leer
+  // `/alumnos`— se le marcaba «sin tutor» todo hijo cuya respuesta no trajera
+  // los vínculos. Contradecía al encabezado del archivo y al comentario de su
+  // propia línea, que dicen lo mismo: sin vínculos y sin padrón no se afirma
+  // la falta.
   //
-  // Puede que la línea sea correcta y los dos comentarios estén viejos: desde
-  // W2-FAMILIA `/familias` embebe los vínculos, y un `tutores: []` embebido sí
-  // significa «no tiene». Pero entonces la rama de `hayPadron` sobra, y hoy el
-  // código y su documentación dicen cosas distintas. No es de este turno
-  // decidir cuál gana. Se fija el comportamiento ACTUAL.
-  const [fila] = aFilas([familia({ hijos: [{ id: 'nino' }] })], [], false);
-  assert.equal(fila!.hijos[0]!.sinTutor, true);
-  assert.equal(fila!.hijosSinTutor, 1);
+  // T1-DEFECTOS resolvió la contradicción a favor de los comentarios y quitó
+  // la bandera, que ya no decidía nada: quien contesta esta pregunta es la
+  // presencia o ausencia del array embebido, no el permiso de quien mira.
+  // «No lo sé» no se pinta como «no hay» ni aquí ni en el resto del panel.
+  const [fila] = aFilas([familia({ hijos: [{ id: 'nino' }] })]);
+  assert.equal(fila!.hijos[0]!.sinTutor, false);
+  assert.equal(fila!.hijosSinTutor, 0);
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -299,26 +299,29 @@ test('en el recuento, una cuenta desactivada tiene casilla propia y no engorda �
   assert.equal(r.conPortal, 0);
 });
 
-test('DEFECTO: la fila de la familia y el indicador no cuentan igual «sin portal»', () => {
-  // `FilaFamilia.sinPortal` es `tutores.length - conPortal`, así que mete
-  // dentro las cuentas DESACTIVADAS. `contar()` las saca a propósito
-  // (`!conPortal && !portalDesactivado`). Los dos números salen en la misma
-  // pantalla:
+test('la fila de la familia y el indicador cuentan igual «sin cuenta»: la desactivada no engorda ninguno', () => {
+  // Antes no cuadraban: la fila hacía `tutores.length - conPortal` —metiendo
+  // dentro las cuentas DESACTIVADAS— y `contar()` las sacaba. En la misma
+  // pantalla el indicador decía «Sin cuenta: 0» y la fila de al lado decía que
+  // había una pendiente. La API zanja cuál de las dos definiciones vale:
+  // `familias.service.ts:resumen` calcula `tutores - conPortal -
+  // portalDesactivado`, así que la fila se alineó con ella.
   //
-  //   · El indicador dice «Sin cuenta: 0».
-  //   · El filtro «sin-portal» —que usa `f.sinPortal > 0`— devuelve la familia.
-  //   · `adultosDe(filas, true)` —que usa `!t.conPortal`— la mete en la lista
-  //     de pendientes de la secretaría.
-  //
-  // O sea: cero pendientes según el KPI y una fila que atender según la tabla.
-  // `censo.ts`, línea `sinPortal: tutores.length - conPortal,` dentro de
-  // `aFilas`, contra `sinPortal:` dentro de `contar`.
-  //
-  // Se fija el comportamiento ACTUAL, sin arreglarlo.
+  // Lo que NO se unificó, porque son dos preguntas y no un descuido:
+  //   · «Sin cuenta» (`sinPortal`) — cuántas cuentas hay que crear.
+  //   · «Sin portal» (el filtro y la lista de adultos) — quién no puede
+  //     entrar, apagados incluidos, que es también lo que corta el servidor
+  //     con `OR: [{ usuario: null }, { usuario: { activo: false } }]`.
+  // Por eso `sinPortal` baja a 0 y el filtro sigue devolviendo la familia.
   const filas = aFilas([familia({ tutores: [{ id: 'apagado', portal: 'desactivada' }] })]);
-  assert.equal(contar(filas).sinPortal, 0, 'el indicador dice que no hay pendientes');
-  assert.equal(filas[0]!.sinPortal, 1, 'la fila dice que sí lo hay');
-  assert.equal(filtrar(filas, { busqueda: '', falta: 'sin-portal' }).length, 1);
+  assert.equal(contar(filas).sinPortal, 0, 'no hay ninguna cuenta que crear');
+  assert.equal(filas[0]!.sinPortal, 0, 'y la fila dice lo mismo que el indicador');
+  assert.equal(filas[0]!.portalDesactivado, 1, 'la apagada se cuenta, en su casilla');
+  assert.equal(
+    filtrar(filas, { busqueda: '', falta: 'sin-portal' }).length,
+    1,
+    'sigue siendo trabajo pendiente: no puede entrar',
+  );
   assert.deepEqual(
     adultosDe(filas, true).map((t) => t.id),
     ['apagado'],
@@ -333,30 +336,27 @@ test('los hijos se cuentan sumando los de cada familia, sin repetir', () => {
   assert.equal(contar(filas).hijos, 3);
 });
 
-test('DEFECTO: «hijos sin tutor» está clavado en cero, porque una lista vacía se lee como «no sé»', () => {
-  // `relacionesConocidas` pregunta `desdeFamilia.length > 0`, así que no
-  // distingue «/familias no mandó los vínculos» de «los mandó y están
-  // vacíos». Y `/familias` SÍ los manda siempre: el `include` de Prisma en
-  // `familias.service.ts` devuelve `tutores: []` para el alumno que no tiene
-  // ninguno.
+test('«hijos sin tutor» sí se afirma cuando /familias manda la lista de vínculos vacía', () => {
+  // Este caso esperaba lo contrario, y era el defecto: `relacionesConocidas`
+  // preguntaba `desdeFamilia.length > 0`, que no distingue «/familias no mandó
+  // los vínculos» de «los mandó y están vacíos». Como `pantalla.tsx` cruza la
+  // página sin padrón, `completo` es siempre `undefined` y `sinTutor` no se
+  // ponía nunca: el indicador enseñaba 0 aunque los hubiera y el filtro local
+  // no encontraba nada, mientras el servidor sí los contaba
+  // (`falta=hijos-sin-tutor`, y `resumen.hijosSinTutor` con
+  // `alumnos.count({ tutores: { none: {} } })`).
   //
-  // La otra mitad: `pantalla.tsx:228` llama `aFilas(lista, [], true)` —padrón
-  // vacío, `hayPadron` en true—, así que `completo` es SIEMPRE `undefined`.
-  // Resultado: `sinTutor` no se pone nunca, el indicador «hijos sin tutor»
-  // enseña 0 aunque los haya, y el filtro local `hijos-sin-tutor` no encuentra
-  // nada. El servidor sí sabe contarlos (`falta=hijos-sin-tutor`), de modo que
-  // el filtro remoto y el indicador local se contradicen.
-  //
-  // `censo.ts`, dentro de `aFilas`:
-  //   const relacionesConocidas = desdeFamilia.length > 0 || !!completo || !hayPadron;
-  //
-  // Se fija el comportamiento ACTUAL, sin arreglarlo. Cuando se corrija, este
-  // caso tiene que pasar a `sinTutor: true` y `hijosSinTutor: 2`.
-  const filas = aFilas([familia({ hijos: [{ vinculos: [] }, { vinculos: [] }] })], [], true);
-  assert.equal(filas[0]!.hijos[0]!.sinTutor, false);
-  assert.equal(filas[0]!.hijosSinTutor, 0);
-  assert.equal(contar(filas).hijosSinTutor, 0);
-  assert.deepEqual(filtrar(filas, { busqueda: '', falta: 'hijos-sin-tutor' }), []);
+  // La expectativa cambió porque el dato SÍ está en la respuesta: el `include`
+  // de `familias.service.ts` trae siempre la relación, de modo que `tutores:
+  // []` es el servidor afirmando que ese alumno no tiene ninguno. Leerlo como
+  // «no sé» era tirar la única afirmación que había. Ahora la ausencia del
+  // array —y solo ella— significa «no sé»; la prueba de arriba, la de
+  // RECEPCION, cubre ese lado.
+  const filas = aFilas([familia({ hijos: [{ vinculos: [] }, { vinculos: [] }] })]);
+  assert.equal(filas[0]!.hijos[0]!.sinTutor, true);
+  assert.equal(filas[0]!.hijosSinTutor, 2);
+  assert.equal(contar(filas).hijosSinTutor, 2);
+  assert.equal(filtrar(filas, { busqueda: '', falta: 'hijos-sin-tutor' }).length, 1);
 });
 
 test('cruzado contra el padrón, el hijo sin tutor sí se detecta', () => {
@@ -456,9 +456,8 @@ test('cada filtro de «qué falta» recoge lo suyo y nada más', () => {
     filtrar(filas, { busqueda: '', falta }).map((f) => f.id);
   assert.deepEqual(ids('sin-tutores'), ['sin-adultos']);
   assert.deepEqual(ids('sin-hijos'), ['sin-hijos']);
-  // Debería salir 'hijo-suelto'. Sale vacío por el defecto que documenta la
-  // prueba «hijos sin tutor está clavado en cero» de más arriba.
-  assert.deepEqual(ids('hijos-sin-tutor'), []);
+  // Salía vacío mientras la lista de vínculos vacía se leía como «no sé».
+  assert.deepEqual(ids('hijos-sin-tutor'), ['hijo-suelto']);
 });
 
 test('el nivel del hijo se escribe en castellano y no se grita', () => {

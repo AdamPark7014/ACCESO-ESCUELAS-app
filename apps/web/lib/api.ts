@@ -1366,11 +1366,13 @@ export function arcoAbierta(estado: ArcoConReloj['estado']): boolean {
       `snapshot` por cada uno. Doscientos dos alumnos son doscientas dos
       boletas de golpe, y una publicada ya la ve el tutor.
 
-   Hueco conocido, anotado y NO inventado aquí: `Entrega.calificacion` existe
-   en el modelo y el 80 % de las 1 629 entregas sembradas la traen puesta, pero
-   **no hay endpoint para calificar una entrega**. Nada en este bloque puede
-   escribirla; hace falta algo tipo `PATCH /tareas/:id/entregas/:id` en otro
-   turno, y hasta entonces la nota de una entrega solo se lee.
+   6. **Calificar una entrega ya no vive aquí.** Este bloque decía que no había
+      endpoint para escribir `Entrega.calificacion` y que la nota solo se
+      podía leer. Dejó de ser cierto: T1-CALIFICAR añadió
+      `PATCH /tareas/:tareaId/entregas/:entregaId` y su pantalla. Lo que hay
+      que saber —que la lista es la matrícula y no las entregas, y que la
+      retroalimentación **no** es el comentario público de la tarea— está en
+      el bloque `T1-CALIFICAR`, al final del archivo.
 
    Los tipos se importan en línea, como hicieron P5-FAMILIA y P2-CASETA, para
    no tocar la cabecera del archivo, que es de todos.
@@ -3678,10 +3680,70 @@ export const avisosEscolares = {
    Inasistencia — previsualizar / resumen / encolar
    ══════════════════════════════════════════════════════════════════════════ */
 
-export type ResumenInasistencia = {
+/* ── T1-DIRECCION: las tres rutas NO devuelven la misma forma ──────────────
+
+   Aquí había un solo tipo para tres respuestas distintas y dos de las tres
+   estaban mal declaradas. Comprobado contra `inasistencia.service.ts`, no
+   deducido:
+
+   · `GET /inasistencia/resumen` → lo agregado para dirección (`resumen()`,
+     líneas 306-390). Es la única de las tres que tiene `ausencias`,
+     `avisadas`, `noAvisadas`, `cola` y `detalle`.
+   · `GET /inasistencia` → el informe CRUDO (`detectar()`, que devuelve
+     `ResultadoInasistencia` del dominio): trae `ausentes`, `avisables` y
+     `bloqueados` como arreglos de objetos, y **ninguno** de los campos de
+     arriba. Estaba tipado como el resumen; nadie lo llama, y por eso no había
+     saltado.
+   · `POST /inasistencia/ejecutar` → ese mismo informe crudo más `encolados` y
+     `duplicadosEvitados`. Estaba declarado como «resumen + dos números», así
+     que el compilador dejaba leer `out.ausencias` de una respuesta que no la
+     tiene.
+
+   Lo único que las tres comparten es la cabecera del cálculo. */
+export type CabeceraInasistencia = {
   fecha: string;
   zona: string;
   toleranciaMin: number;
+};
+
+/**
+ * Una fila de la lista nominal: **un menor ausente, con su nombre**.
+ *
+ * El servidor la manda desde siempre (`inasistencia.service.ts`, comentada
+ * como «lista corta para que dirección pueda llamar por teléfono») y este tipo
+ * no la declaraba, así que la web la tiraba a la basura y dirección se quedaba
+ * con un conteo. Es dato sensible: la ruta no admite TUTOR y a un DOCENTE el
+ * servidor le recorta la lista a sus grupos vigentes.
+ */
+export type AusenteDelDia = {
+  alumnoId: string;
+  nombre: string;
+  /** `NivelEscolar` del dominio del servidor; aquí llega como texto. */
+  nivel: string;
+  /** Nombre del grupo, o `null` si el alumno no está asignado a ninguno. */
+  grupo: string | null;
+  /** Hora local del plantel a la que se le dio por ausente, «HH:MM». */
+  horaCorte: string;
+  /**
+   * **No significa «ya se le avisó»**: significa que esta ausencia pasa los
+   * tres candados y entraría en la cola si alguien pulsa «Encolar avisos» (o
+   * si el cron estuviera encendido, que por omisión no lo está). Lo que de
+   * verdad salió es `cola`.
+   */
+  avisado: boolean;
+  /**
+   * Por qué se retuvo el aviso, cuando se retuvo. `MotivoNoAvisado` del
+   * dominio: `PUERTAS_EN_RIESGO`, `CONCENTRACION_PLANTEL`,
+   * `CONCENTRACION_GRUPO`, `YA_AVISADO` o `SIN_TUTOR`.
+   *
+   * `YA_AVISADO` es el caso que se lee al revés si uno se fía del nombre del
+   * campo de arriba: `avisado: false` + `YA_AVISADO` quiere decir que el aviso
+   * **ya existe** y no se manda dos veces.
+   */
+  motivoRetencion: string | null;
+};
+
+export type ResumenInasistencia = CabeceraInasistencia & {
   ausencias: number;
   avisadas: number;
   retenidas: number;
@@ -3689,9 +3751,26 @@ export type ResumenInasistencia = {
     motivo: string;
     cuantos: number;
     detalle: string;
+    /** Tope de 50 nombres. Para la lista completa, `detalle`. */
     alumnos: string[];
   }>;
-  colaDelDia?: Array<{ estado: string; total: number }>;
+  /**
+   * La cola de avisos de ESE día, contada por estado.
+   *
+   * El cliente declaraba `colaDelDia?: Array<{estado, total}>` y el servidor
+   * manda `cola: { total, porEstado }` —un `Object.fromEntries` de un
+   * `groupBy`—. Ni el nombre ni la forma coincidían, así que el campo era
+   * siempre `undefined` y no se pintaba nunca.
+   */
+  cola: {
+    total: number;
+    /** `EstadoAviso` → cuántos: PENDIENTE, ENVIADO, FALLIDO, DESCARTADO. */
+    porEstado: Record<string, number>;
+  };
+  /** Por qué un alumno no llegó ni a contar como ausente (`MotivoNoAusente`). */
+  descartes: Record<string, number>;
+  /** La lista nominal. Ver `AusenteDelDia`. */
+  detalle: AusenteDelDia[];
   alumnos: {
     evaluados: number;
     evaluables: number;
@@ -3699,7 +3778,19 @@ export type ResumenInasistencia = {
   };
 };
 
-export type ResultadoEjecucionInasistencia = ResumenInasistencia & {
+/**
+ * `GET /inasistencia` — el informe crudo. Se declara solo lo que esta web
+ * consume hoy (nada) más la cabecera, en vez de mentir con la forma del
+ * resumen. Si algún día hace falta `ausentes`/`avisables`/`bloqueados`, se
+ * copian de `apps/api/src/escuela/dominio/inasistencia.ts`.
+ */
+export type InformeInasistenciaCrudo = CabeceraInasistencia & {
+  evaluados: number;
+  evaluables: number;
+  conEntrada: number;
+};
+
+export type ResultadoEjecucionInasistencia = CabeceraInasistencia & {
   encolados: number;
   duplicadosEvitados: number;
 };
@@ -3714,9 +3805,10 @@ export const inasistenciaEscolar = {
     return pedir<ResumenInasistencia>(`/tenants/${tenantId}/inasistencia/resumen${q}`);
   },
 
+  /** Previsualiza sin encolar. Devuelve el informe CRUDO, no el resumen. */
   detectar: (tenantId: string, fecha?: string) => {
     const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
-    return pedir<ResumenInasistencia>(`/tenants/${tenantId}/inasistencia${q}`);
+    return pedir<InformeInasistenciaCrudo>(`/tenants/${tenantId}/inasistencia${q}`);
   },
 
   ejecutar: (tenantId: string, body: { fecha?: string; puertasIgnoradas?: string[] } = {}) =>
@@ -3792,5 +3884,1576 @@ export const justificantesEscolares = {
   quitar: (tenantId: string, id: string) =>
     pedir<QuitarJustificanteResult>(`/tenants/${tenantId}/justificantes/${id}`, {
       method: 'DELETE',
+    }),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-PUESTA-EN-MARCHA — el espinazo académico: materias, periodos y quién da
+   cada curso
+
+   Veinticinco endpoints construidos en S3-ACADEMICO que hasta hoy no llamaba
+   nadie. No se inventa ninguno: cada función de aquí abajo apunta a una ruta
+   que ya existe en `apps/api/src/escuela/{materias,periodos,docentes}.
+   controller.ts`, con los mismos `@Roles` anotados al lado.
+
+   ── Las cuatro cosas que hay que saber antes de tocar esto ──
+
+   1. **`DocenteCurso` es lo que enciende el aula de un maestro.** `alcanceDe()`
+      (`aula.controller.ts`) resuelve lo que ve un DOCENTE leyendo esa tabla, y
+      NO hay respaldo al campo viejo `Curso.docenteUsuarioId`. Cero filas = cero
+      grupos, cero alumnos, cero calificaciones que capturar. Por eso
+      `asignacionDeDocentes` no es un CRUD más: es el interruptor.
+
+   2. **El nombre del periodo es la clave con la que se captura.**
+      `Calificacion.periodo` y `Boleta.periodo` guardan esa cadena tal cual, así
+      que renombrar un periodo con calificaciones dentro devuelve 409. No es un
+      capricho del servidor: es que las filas se quedarían huérfanas.
+
+   3. **Los pesos que no suman 1 no se normalizan solos, y es a propósito.**
+      El servidor avisa en cada lectura (`ponderacion` viaja en toda respuesta)
+      y se niega a calcular la calificación final del ciclo, pero nunca reparte
+      por su cuenta: «se me olvidó el tercer trimestre» no puede convertirse en
+      silencio en «los dos que puse valen la mitad». Normalizar es una acción
+      que alguien pulsa y que queda en bitácora.
+
+   4. **Los tres migradores son reversibles por construcción**, y cada uno lo es
+      porque NO toca el dato viejo: `materias/derivar` no toca `Curso.nombre`,
+      `periodos/migrar` no toca `Boleta.periodo`, `docentes/migrar` no toca
+      `Curso.docenteUsuarioId`. El testigo sigue ahí, así que deshacer devuelve
+      el estado exacto. Los tres tienen `/vista-previa` que no escribe nada:
+      **ninguna pantalla debe ofrecer «aplicar» sin haber podido enseñar antes
+      lo que va a pasar.**
+
+   ── El hueco que este turno NO tapó, dicho en voz alta ──
+
+   No existe ningún endpoint que le dé a un DIRECTOR la lista de maestros del
+   plantel: `GET /tenants/:id/usuarios` es `@Roles('ADMIN')` a secas
+   (`usuarios.controller.ts:15`), y no hay ningún `GET /docentes` que liste
+   personas. Así que para asignar un maestro a un curso hace falta o bien una
+   cuenta de administración, o bien que el maestro ya figure en algún curso.
+   `plantillaDeDocentes()` de abajo hace lo que se puede con lo que hay; lo que
+   falta es un endpoint, y no se inventa aquí.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type NivelDeMateria = import('@escuela/dominio').NivelEscolar;
+type PapelDeDocente = import('@escuela/dominio').PapelDocente;
+
+/* ── Los cursos, vistos desde la puesta en marcha ────────────────────────── */
+
+/**
+ * Un curso con los dos campos que la puesta en marcha necesita y que
+ * `CursoConTareas` no declara: `materiaId` —para saber cuáles están sin
+ * enlazar— y `docenteUsuarioId` —el testigo de migración, que aquí se lee para
+ * explicar de dónde saldría una asignación, y para nada más—.
+ *
+ * Es el MISMO endpoint que `aulaEscolar.cursos`; lo que cambia es la
+ * proyección. El servidor devuelve la fila entera de `Curso` y el tipo del aula
+ * solo declara la parte que el aula usa.
+ */
+export interface CursoDelPlantel {
+  id: string;
+  tenantId: string;
+  grupoId: string;
+  nombre: string;
+  materiaId: string | null;
+  docenteUsuarioId: string | null;
+  grupo: { id: string; nombre: string; nivel: string } | null;
+}
+
+/** GET /tenants/:t/cursos — a un DOCENTE le llega recortado a los suyos. */
+export const listarCursosDelPlantel = (tenantId: string) =>
+  pedir<CursoDelPlantel[]>(`/tenants/${tenantId}/cursos`);
+
+/* ── Materias ────────────────────────────────────────────────────────────── */
+
+/** Un curso tal como lo cuelga el catálogo de su materia. */
+export interface CursoDeLaMateria {
+  id: string;
+  nombre: string;
+  grupo: { id: string; nombre: string; nivel: string } | null;
+}
+
+/** Una fila de `Materia` con lo que `materias.service.ts` le incluye. */
+export interface MateriaDelCatalogo {
+  id: string;
+  tenantId: string;
+  nombre: string;
+  clave: string | null;
+  nivel: NivelDeMateria | null;
+  activa: boolean;
+  _count?: { cursos: number };
+  cursos?: CursoDeLaMateria[];
+}
+
+export interface CatalogoDeMaterias {
+  materias: MateriaDelCatalogo[];
+  /**
+   * Cursos del plantel sin materia enlazada. **A un DOCENTE le llega recortado
+   * a los suyos**, así que no lo pintes como cifra del colegio sin mirar el rol.
+   */
+  cursosSinMateria: number;
+}
+
+/** Una materia que saldría de los nombres de curso, antes de escribir nada. */
+export interface MateriaPropuesta {
+  nombre: string;
+  clave: string;
+  cursos: number;
+  variantes: string[];
+  yaExiste: boolean;
+}
+
+export interface VistaPreviaDeMaterias {
+  cursosLeidos: number;
+  cursosYaEnlazados: number;
+  materiasQueSaldrian: number;
+  materias: MateriaPropuesta[];
+  cursosSinNombre: number;
+  /** Parejas que probablemente son la misma materia escrita distinto. NO se fusionan solas. */
+  sospechosas: unknown[];
+  criterio: string;
+}
+
+export interface ResultadoDerivarMaterias {
+  criterio: string;
+  cursosLeidos: number;
+  materiasCreadas: number;
+  materiasReutilizadas: number;
+  materiasEnCatalogo: number;
+  cursosEnlazados: number;
+  cursosSinMateria: number;
+  cursosSinNombre: number;
+  sospechosas: unknown[];
+  reversible: string;
+}
+
+export interface PromedioDeMateria {
+  materia: { id: string; nombre: string };
+  periodo?: string | null;
+  cursos: number;
+  calificaciones: number;
+  promedio: number | null;
+  porGrupo: Array<{
+    cursoId: string;
+    cursoNombre: string;
+    grupo: string | null;
+    calificaciones: number;
+    promedio: number | null;
+  }>;
+}
+
+export const catalogoDeMaterias = {
+  /** GET /tenants/:t/materias — ADMIN, DIRECTOR, DOCENTE, SUPER_ADMIN. */
+  listar: (tenantId: string, soloActivas = false) =>
+    pedir<CatalogoDeMaterias>(
+      `/tenants/${tenantId}/materias${soloActivas ? '?soloActivas=true' : ''}`,
+    ),
+
+  /**
+   * POST /tenants/:t/materias — ADMIN y DIRECTOR.
+   *
+   * Devuelve 409 cuando el nombre pliega igual que uno del catálogo:
+   * «matematicas» y «Matemáticas» son la misma materia y el servidor lo dice
+   * con el nombre de la que ya existe dentro del mensaje.
+   */
+  crear: (tenantId: string, datos: { nombre: string; clave?: string; nivel?: NivelDeMateria }) =>
+    pedir<MateriaDelCatalogo>(`/tenants/${tenantId}/materias`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** PATCH /materias/:id — `activa: false` la da de baja sin borrarla ni soltar sus cursos. */
+  actualizar: (
+    tenantId: string,
+    materiaId: string,
+    cambios: { nombre?: string; clave?: string; nivel?: NivelDeMateria; activa?: boolean },
+  ) =>
+    pedir<MateriaDelCatalogo>(`/tenants/${tenantId}/materias/${materiaId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /** GET /materias/:id/promedio?periodo= — la pregunta que el texto libre no dejaba hacer. */
+  promedio: (tenantId: string, materiaId: string, periodo?: string) =>
+    pedir<PromedioDeMateria>(
+      `/tenants/${tenantId}/materias/${materiaId}/promedio${
+        periodo ? `?periodo=${encodeURIComponent(periodo)}` : ''
+      }`,
+    ),
+
+  /** PATCH /cursos/:id/materia — `null` desenlaza. `Curso.nombre` no se toca nunca. */
+  enlazarCurso: (tenantId: string, cursoId: string, materiaId: string | null) =>
+    pedir<{ id: string; materiaId: string | null }>(
+      `/tenants/${tenantId}/cursos/${cursoId}/materia`,
+      { method: 'PATCH', body: JSON.stringify({ materiaId }) },
+    ),
+
+  /** GET .../derivar-de-cursos/vista-previa — no escribe nada; se puede pedir mil veces. */
+  vistaPreviaDerivacion: (tenantId: string) =>
+    pedir<VistaPreviaDeMaterias>(`/tenants/${tenantId}/materias/derivar-de-cursos/vista-previa`),
+
+  /** POST .../derivar-de-cursos — crea el catálogo desde los nombres y enlaza los cursos. */
+  derivar: (tenantId: string) =>
+    pedir<ResultadoDerivarMaterias>(`/tenants/${tenantId}/materias/derivar-de-cursos`, {
+      method: 'POST',
+    }),
+
+  /**
+   * POST .../derivar-de-cursos/deshacer — desenlaza TODOS los cursos del plantel
+   * y borra las materias que queden sin uso. Ojo: no distingue las que se
+   * enlazaron a mano de las que salieron del migrador.
+   */
+  deshacerDerivacion: (tenantId: string) =>
+    pedir<{ cursosDesenlazados: number; materiasBorradas: number }>(
+      `/tenants/${tenantId}/materias/derivar-de-cursos/deshacer`,
+      { method: 'POST' },
+    ),
+};
+
+/* ── Periodos de evaluación ──────────────────────────────────────────────── */
+
+/** El veredicto de ponderación que viaja en toda respuesta de periodos. */
+export interface VeredictoDePesos {
+  periodos: number;
+  suma: number;
+  cuadra: boolean;
+  /** Lo que falta (positivo) o lo que sobra (negativo) para llegar a 1. */
+  faltante: number;
+  tolerancia: number;
+  /** Pesos fuera de [0,1]. Eso nunca es redondeo: es un dato mal capturado. */
+  invalidos: Array<{ id: string; nombre: string; peso: number }>;
+}
+
+export interface PeriodoDelCiclo {
+  id: string;
+  nombre: string;
+  orden: number;
+  inicia: string;
+  termina: string;
+  peso: number;
+  /** Con fecha, la captura de calificaciones está cerrada. */
+  cerradoEn: string | null;
+  /** `2026-T1` y compañía. Falso no es un error: es un nombre libre. */
+  claveCanonica: boolean;
+  boletas: number;
+}
+
+export interface PeriodosDelCiclo {
+  cicloId: string;
+  periodos: PeriodoDelCiclo[];
+  ponderacion: VeredictoDePesos;
+}
+
+export interface PeriodoGuardado {
+  periodo: PeriodoDelCiclo;
+  ponderacion: VeredictoDePesos;
+  /** Ya redactado por el servidor cuando los pesos no cuadran. `null` si cuadran. */
+  aviso: string | null;
+}
+
+export interface PeriodoCerrado {
+  periodo: PeriodoDelCiclo;
+  cerradoPor: { id: string; email: string; rol: string };
+  motivo: string | null;
+}
+
+export interface PeriodoReabierto {
+  periodo: PeriodoDelCiclo;
+  cerradoAntesEn: string | null;
+  reabiertoPor: { id: string; email: string; rol: string };
+  motivo: string;
+  /** Boletas ya publicadas de ese periodo: si se recapturan, hay que republicar. */
+  boletasPublicadasAfectadas: number;
+  aviso: string | null;
+}
+
+export interface PesosNormalizados {
+  cicloId: string;
+  antes: VeredictoDePesos;
+  periodos: PeriodoDelCiclo[];
+  ponderacion: VeredictoDePesos;
+  normalizadoPor: { id: string; email: string; rol: string };
+}
+
+export interface VistaPreviaDePeriodos {
+  cicloId: string;
+  ciclo: { nombre: string; inicia: string; termina: string };
+  criterio: string;
+  periodos: Array<{
+    nombre: string;
+    orden: number;
+    yaExiste: boolean;
+    claveCanonica: boolean;
+    inicia: string;
+    termina: string;
+    boletasQueEmpareja: number;
+    calificacionesQueCubre: number;
+  }>;
+  boletasQueQuedaranSinPeriodo: number;
+  supuestos: string[];
+}
+
+export interface ResultadoMigrarPeriodos {
+  cicloId: string;
+  criterio: string;
+  periodosCreados: number;
+  periodosTotales: number;
+  boletasEnlazadas: number;
+  boletasTotales: number;
+  boletasSinPeriodo: number;
+  ponderacion: VeredictoDePesos;
+  periodos: PeriodoDelCiclo[];
+  reversible: string;
+}
+
+/** Lo que exige `ReabrirPeriodoDto`: sin motivo la bitácora no sirve para auditar. */
+export const MINIMO_MOTIVO_REABRIR = 10;
+
+export const periodosDelCiclo = {
+  /** GET /ciclos/:c/periodos — ADMIN, DIRECTOR, DOCENTE, SUPER_ADMIN. */
+  listar: (tenantId: string, cicloId: string) =>
+    pedir<PeriodosDelCiclo>(`/tenants/${tenantId}/ciclos/${cicloId}/periodos`),
+
+  /**
+   * POST /ciclos/:c/periodos — ADMIN y DIRECTOR.
+   * `nombre` es la clave de captura y `orden` es único dentro del ciclo: los
+   * dos devuelven 409 si chocan, con el nombre del que ya lo ocupa.
+   */
+  crear: (
+    tenantId: string,
+    cicloId: string,
+    datos: { nombre: string; orden: number; inicia: string; termina: string; peso?: number },
+  ) =>
+    pedir<PeriodoGuardado & { ciclo: { id: string; nombre: string } }>(
+      `/tenants/${tenantId}/ciclos/${cicloId}/periodos`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
+
+  /** PATCH /periodos/:id — renombrar da 409 si ya hay calificaciones con esa clave. */
+  actualizar: (
+    tenantId: string,
+    periodoId: string,
+    cambios: { nombre?: string; orden?: number; inicia?: string; termina?: string; peso?: number },
+  ) =>
+    pedir<PeriodoGuardado>(`/tenants/${tenantId}/periodos/${periodoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /** POST /periodos/:id/cerrar — deja de aceptar calificaciones. No publica boletas. */
+  cerrar: (tenantId: string, periodoId: string, motivo?: string) =>
+    pedir<PeriodoCerrado>(`/tenants/${tenantId}/periodos/${periodoId}/cerrar`, {
+      method: 'POST',
+      body: JSON.stringify(motivo ? { motivo } : {}),
+    }),
+
+  /** POST /periodos/:id/reabrir — **el motivo es obligatorio** y va a la bitácora. */
+  reabrir: (tenantId: string, periodoId: string, motivo: string) =>
+    pedir<PeriodoReabierto>(`/tenants/${tenantId}/periodos/${periodoId}/reabrir`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    }),
+
+  /** POST /ciclos/:c/periodos/normalizar-pesos — reparto a partes iguales que suma 1 exacto. */
+  normalizarPesos: (tenantId: string, cicloId: string) =>
+    pedir<PesosNormalizados>(`/tenants/${tenantId}/ciclos/${cicloId}/periodos/normalizar-pesos`, {
+      method: 'POST',
+    }),
+
+  /** GET /ciclos/:c/periodos/migrar/vista-previa — no escribe nada. */
+  vistaPreviaMigracion: (tenantId: string, cicloId: string) =>
+    pedir<VistaPreviaDePeriodos>(
+      `/tenants/${tenantId}/ciclos/${cicloId}/periodos/migrar/vista-previa`,
+    ),
+
+  /** POST /ciclos/:c/periodos/migrar — `pesoEquitativo` reparte; por omisión quedan en 0. */
+  migrar: (tenantId: string, cicloId: string, pesoEquitativo = false) =>
+    pedir<ResultadoMigrarPeriodos>(`/tenants/${tenantId}/ciclos/${cicloId}/periodos/migrar`, {
+      method: 'POST',
+      body: JSON.stringify({ pesoEquitativo }),
+    }),
+
+  /**
+   * POST /ciclos/:c/periodos/migrar/deshacer — desenlaza las boletas y borra los
+   * periodos que queden vacíos. Los cerrados a mano se conservan: eso es
+   * trabajo humano, no residuo del migrador.
+   */
+  deshacerMigracion: (tenantId: string, cicloId: string) =>
+    pedir<{
+      cicloId: string;
+      boletasDesenlazadas: number;
+      periodosBorrados: number;
+      periodosConservados: number;
+    }>(`/tenants/${tenantId}/ciclos/${cicloId}/periodos/migrar/deshacer`, { method: 'POST' }),
+};
+
+/* ── Quién da cada curso ─────────────────────────────────────────────────── */
+
+/** Una fila de `DocenteCurso` con el usuario resuelto y el veredicto de vigencia. */
+export interface AsignacionDeCurso {
+  id: string;
+  usuario: { id: string; nombre: string | null; email: string; rol?: Rol } | null;
+  papel: PapelDeDocente;
+  desde: string;
+  /** `null` = sigue dándolo. Con fecha, ese día deja de ver el curso. */
+  hasta: string | null;
+  vigente: boolean;
+}
+
+export interface DocentesDelCurso {
+  cursoId: string;
+  vigenteAl: string;
+  docentes: AsignacionDeCurso[];
+}
+
+export interface VistaPreviaDeDocentes {
+  cursosTotales: number;
+  cursosConDocente: number;
+  cursosSinDocente: number;
+  yaMigrados: number;
+  /** Cursos con maestro anotado en el campo viejo que hoy NO pueden entrar al aula. */
+  seCrearian: number;
+  docenteInexistente: Array<{ cursoId: string; nombre: string; docenteUsuarioId: string | null }>;
+  criterio: string;
+}
+
+export interface ResultadoMigrarDocentes {
+  cursosConDocente: number;
+  asignacionesCreadas: number;
+  yaExistian: number;
+  omitidos: Array<{ cursoId: string; motivo: string }>;
+  asignacionesTotales: number;
+  reversible: string;
+}
+
+export const asignacionDeDocentes = {
+  /** GET /cursos/:id/docentes — ADMIN, DIRECTOR, DOCENTE (solo en los suyos). */
+  deCurso: (tenantId: string, cursoId: string) =>
+    pedir<DocentesDelCurso>(`/tenants/${tenantId}/cursos/${cursoId}/docentes`),
+
+  /**
+   * POST /cursos/:id/docentes — ADMIN y DIRECTOR.
+   *
+   * Esta es la llamada que enciende el aula de un maestro. Sin una fila aquí,
+   * `alcanceDe()` le devuelve `{grupoIds: [], cursoIds: []}` y no ve nada.
+   *
+   * 409 si ya tiene ese MISMO papel en ese curso (`@@unique(cursoId, usuarioId,
+   * papel)`): la respuesta dice desde cuándo, para poder editar en vez de
+   * duplicar. Y trae `aviso` cuando la persona no tiene rol DOCENTE.
+   */
+  asignar: (
+    tenantId: string,
+    cursoId: string,
+    datos: { usuarioId: string; papel?: PapelDeDocente; desde?: string; hasta?: string | null },
+  ) =>
+    pedir<AsignacionDeCurso & { aviso: string | null }>(
+      `/tenants/${tenantId}/cursos/${cursoId}/docentes`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
+
+  /** PATCH /docentes/asignaciones/:id — papel o vigencia. `hasta: null` la revive. */
+  actualizar: (
+    tenantId: string,
+    asignacionId: string,
+    cambios: { papel?: PapelDeDocente; desde?: string; hasta?: string | null },
+  ) =>
+    pedir<AsignacionDeCurso>(`/tenants/${tenantId}/docentes/asignaciones/${asignacionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /**
+   * POST /docentes/asignaciones/:id/terminar — le pone `hasta`. **La fila NO se
+   * borra**: el curso tiene que poder recordar quién lo daba en marzo cuando
+   * alguien pregunte quién capturó una calificación.
+   */
+  terminar: (tenantId: string, asignacionId: string, hasta?: string) =>
+    pedir<AsignacionDeCurso & { nota: string }>(
+      `/tenants/${tenantId}/docentes/asignaciones/${asignacionId}/terminar`,
+      { method: 'POST', body: JSON.stringify(hasta ? { hasta } : {}) },
+    ),
+
+  /** GET /docentes/migrar/vista-previa — no escribe nada. */
+  vistaPreviaMigracion: (tenantId: string) =>
+    pedir<VistaPreviaDeDocentes>(`/tenants/${tenantId}/docentes/migrar/vista-previa`),
+
+  /** POST /docentes/migrar — pasa `Curso.docenteUsuarioId` a `DocenteCurso` como TITULAR. */
+  migrar: (tenantId: string) =>
+    pedir<ResultadoMigrarDocentes>(`/tenants/${tenantId}/docentes/migrar`, { method: 'POST' }),
+
+  /** POST /docentes/migrar/deshacer — borra solo las TITULAR que salieron de ahí. */
+  deshacerMigracion: (tenantId: string) =>
+    pedir<{ asignacionesBorradas: number; asignacionesQueQuedan: number; nota: string }>(
+      `/tenants/${tenantId}/docentes/migrar/deshacer`,
+      { method: 'POST' },
+    ),
+};
+
+/** Lo que se sabe de un curso después de preguntar quién lo da. */
+export interface CursoConSusDocentes {
+  cursoId: string;
+  docentes: AsignacionDeCurso[];
+  /** El curso no se pudo consultar. **No es lo mismo que «no tiene maestro».** */
+  error?: string;
+}
+
+/**
+ * Quién da cada curso, curso por curso.
+ *
+ * No hay endpoint que conteste esto de una vez: `GET /cursos` no incluye
+ * `docentes` y `GET /cursos/:id/docentes` es de uno en uno. Así que se
+ * pregunta en tandas de seis, igual que `guardarCalificaciones` y por el mismo
+ * motivo: el techo es de 120 peticiones por minuto y por IP, y la caseta
+ * comparte IP con dirección.
+ *
+ * Nunca lanza. Un curso que falla vuelve con `error` puesto, porque «no se
+ * pudo preguntar» y «no tiene maestro» son cosas distintas, y una pantalla que
+ * las confunda le va a decir a un director que su colegio está roto cuando lo
+ * que se cayó fue la red.
+ */
+export async function censoDeAsignaciones(
+  tenantId: string,
+  cursoIds: readonly string[],
+  alAvanzar?: (hechos: number, total: number) => void,
+): Promise<CursoConSusDocentes[]> {
+  const TANDA = 6;
+  const censo: CursoConSusDocentes[] = [];
+
+  for (let i = 0; i < cursoIds.length; i += TANDA) {
+    const tanda = cursoIds.slice(i, i + TANDA);
+    const hechos = await Promise.all(
+      tanda.map(async (cursoId): Promise<CursoConSusDocentes> => {
+        try {
+          const r = await asignacionDeDocentes.deCurso(tenantId, cursoId);
+          return { cursoId, docentes: r.docentes };
+        } catch (e) {
+          return { cursoId, docentes: [], error: normalizarError(e).mensaje };
+        }
+      }),
+    );
+    censo.push(...hechos);
+    alAvanzar?.(censo.length, cursoIds.length);
+  }
+
+  return censo;
+}
+
+/** Una persona a la que se le puede dar un curso. */
+export interface PersonaAsignable {
+  id: string;
+  nombre: string;
+  email: string;
+  /** Si no tiene rol DOCENTE, la asignación se guarda pero el aula filtra por rol. */
+  esDocente: boolean;
+}
+
+/**
+ * La lista de personas a las que se puede asignar un curso.
+ *
+ * `GET /tenants/:id/usuarios` es `@Roles('ADMIN')`, así que un DIRECTOR —que sí
+ * puede asignar— no puede leerla. En ese caso se arma con quien ya figura en
+ * algún curso del censo, que es lo único que el servidor le deja ver.
+ *
+ * Devuelve también `completa`, y no es un detalle: con `completa: false` la
+ * pantalla tiene que decir en voz alta que la lista puede estar corta, en vez
+ * de dejar creer que el maestro que falta no existe.
+ */
+export function plantillaDeDocentes(
+  usuarios: readonly UsuarioDelPanel[] | null,
+  censo: readonly CursoConSusDocentes[],
+): { personas: PersonaAsignable[]; completa: boolean } {
+  const por = new Map<string, PersonaAsignable>();
+
+  for (const c of censo) {
+    for (const d of c.docentes) {
+      if (!d.usuario) continue;
+      por.set(d.usuario.id, {
+        id: d.usuario.id,
+        nombre: d.usuario.nombre?.trim() || d.usuario.email,
+        email: d.usuario.email,
+        esDocente: d.usuario.rol === 'DOCENTE',
+      });
+    }
+  }
+
+  if (usuarios) {
+    for (const u of usuarios) {
+      // Las cuentas apagadas no se ofrecen: asignarle un curso a quien no puede
+      // entrar deja el curso igual de huérfano, pero con una fila que dice que no.
+      if (!u.activo) continue;
+      por.set(u.id, {
+        id: u.id,
+        nombre: u.nombre?.trim() || u.email,
+        email: u.email,
+        esDocente: u.rol === 'DOCENTE',
+      });
+    }
+  }
+
+  return {
+    personas: [...por.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    completa: usuarios !== null,
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-DIRECCION — el dinero del panel, en pesos y sin reimplementarlo
+   Solo se AÑADE al final: ni una línea de arriba cambia.
+
+   ── El problema ──
+
+   El panel enseñaba «Cargos pendientes: 77 · sobre 202 alumnos». Setenta y
+   siete es un CONTEO DE FILAS: un director no sabe si son veintitrés mil pesos
+   o setecientos setenta mil, y esa es justo la pregunta que abre el panel para
+   contestar. `GET /tenants/:id/resumen` (`ResumenTenant`) son cuatro enteros y
+   `cargosPendientes` es un `count()`; no hay ni un centavo en esa respuesta.
+
+   ── Por qué el importe se pide aquí y no se añade a `/resumen` ──
+
+   El importe ya está calculado, y bien, en `GET /cobranza/cargos` cuando se le
+   pide paginación: el sobre trae `totales`, que el servidor agrega sobre el
+   alcance COMPLETO de quien pregunta (`totalesDeCargos` en `pagos.service.ts`)
+   e ignora a propósito los filtros de la tabla. Y trae la distinción que hace
+   falta para no mentir: `simuladoCentavos`, lo que figura pagado sin que
+   entrara un peso.
+
+   Esa cifra se decide con un `OR` —`pagoSimulado` o un intento DEMO pagado—
+   que tiene que coincidir EXACTAMENTE con `esSimulado()` fila a fila, o la
+   tabla de cobranza y el panel se contradicen. Sumar centavos otra vez en
+   `ResumenService` sería una segunda opinión sobre el mismo hecho, y el día que
+   una de las dos mitades se quedara atrás el descuadre solo se notaría contando
+   a mano. Así que el panel pregunta por la MISMA puerta que `/cobranza`, y las
+   dos pantallas no pueden discrepar por construcción.
+
+   ── El truco de `porPagina: 1` ──
+
+   `totales` no depende de la página: se calcula sobre el alcance entero. Pedir
+   una sola fila trae los agregados del plantel con una fila de lastre en vez de
+   con quinientas, que es lo que pide `/cobranza` porque allí SÍ necesita la
+   colección para buscar por nombre. El panel no busca nada.
+
+   ── Roles ──
+
+   `GET /cobranza/cargos` es ADMIN, DIRECTOR, SUPER_ADMIN, OPERADOR y TUTOR
+   (`PagosController`), o sea `permisos.puedeVerCargos`. Al TUTOR el servidor le
+   recorta a sus hijos, así que el mismo indicador le contesta «cuánto debo yo».
+   DOCENTE y RECEPCION reciben 403: el panel no lo pide y lo dice.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Los agregados de cobranza del alcance de quien pregunta, sin traerse la
+ * colección. Devuelve el mismo `TotalesDeCobranza` que consume
+ * `app/cobranza/_piezas/dinero.ts` con `desdeSobre()`.
+ */
+export const panelDinero = {
+  totales: (tenantId: string) =>
+    cobranzaPaginada
+      .cargos(tenantId, { pagina: 1, porPagina: 1 })
+      .then((sobre) => sobre.totales),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-PORTAL — lo que el padre ya pagó y no ve
+   Solo se AÑADE: nada de lo de arriba cambia.
+
+   Todo lo que hay aquí abajo llama a rutas que YA EXISTEN y que YA admiten al
+   TUTOR. No se inventó un endpoint. Lo que faltaba era el cable.
+
+   ── Las cuatro cosas que hay que saber antes de tocar este bloque ──
+
+   1. **El TUTOR no puede pedir `GET /ciclos`** (`calificaciones.controller.ts`
+      declara ADMIN/DIRECTOR/SUPER_ADMIN y nada más), pero `GET /ciclos/:c/
+      alumnos/:a/promedios` sí lo admite. O sea: el padre puede pedir el
+      promedio ponderado de un ciclo **pero no puede preguntar qué ciclos hay**.
+      El `cicloId` sale de un dato que ya vino por otra puerta: la boleta
+      (`boleta.cicloId`) o el cargo (`cargo.cicloId`). Si no hay ni boleta ni
+      cargo, no hay promedio ponderado y la pantalla lo dice en vez de fingir.
+
+   2. **`Notificacion.alumnoId` existe en la base y el tipo del dominio lo
+      omite.** `notificaciones.service.ts → listarDeTutor` devuelve la fila
+      entera de Prisma, así que el campo VIAJA; simplemente nadie lo declaró.
+      `packages/dominio` no es de este agente, así que se declara aquí. Sin él
+      una familia de tres hijos recibe una bandeja donde no se sabe de quién es
+      cada aviso.
+
+   3. **Si el hijo entregó una tarea solo se sabe abriendo su curso.** No hay
+      ruta que devuelva las entregas de un alumno: `GET /cursos` trae
+      `_count.entregas`, que es del GRUPO —publicarlo como del alumno le diría
+      a una madre que su hijo entregó cuando entregaron sus compañeros—, y
+      `GET /cursos/:id` trae `entregas` de verdad, con `alumnoId`, pero de
+      **un** curso. Con tres hijos de secundaria eso son muchas peticiones, y
+      por eso están las tandas y el tope de abajo. El servidor ya sabe cruzarlo
+      —`digest-semanal.service.ts` lo hace para el correo semanal— y el día que
+      exponga esa cuenta por alumno, esto se borra y se llama a esa ruta.
+
+   4. **El techo sigue siendo 120 peticiones por minuto y por IP.** La portada
+      del portal cuesta ONCE peticiones fijas —no una más por hijo, que era el
+      defecto— más como mucho `MAX_CURSOS_ENTREGAS` para saber quién entregó.
+      La pantalla de un hijo cuesta lo suyo y solo cuando se abre. Nada de esto
+      sondea: todo se pide una vez al entrar.
+
+   Los tipos se importan en línea, como hicieron P5, P2 y P3, para no tocar la
+   cabecera del archivo, que es de todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type AvisoDelTutor = import('@escuela/dominio').Notificacion;
+type BoletaConCiclo = import('@escuela/dominio').BoletaConSnapshot;
+type CursoDelHijoDetalle = import('@escuela/dominio').CursoDetalle;
+type TipoDeDiaSinClases = import('@escuela/dominio').TipoDiaNoLaborable;
+// `NivelDelPlantel` ya lo declaró el bloque de gobierno más arriba; este es el
+// mío, con otro nombre, para no chocar en un archivo que es de varias manos.
+type NivelDelHijo = import('@escuela/dominio').NivelEscolar;
+type PapelEnElCurso = import('@escuela/dominio').PapelDocente;
+
+/**
+ * Un aviso del portal con el hijo al que se refiere.
+ *
+ * `alumnoId` es `null` en los avisos que son de la familia entera —un cobro
+ * del ciclo, un comunicado— y eso no es un fallo: hay avisos que no son de
+ * ningún hijo en concreto. La bandeja los agrupa aparte, no los reparte.
+ */
+export interface AvisoDelPortal extends AvisoDelTutor {
+  alumnoId: string | null;
+}
+
+/**
+ * Una boleta publicada, con lo que el servidor deriva al leerla.
+ *
+ * `promedio` NO está guardado en ninguna columna: `calificaciones.service.ts →
+ * conPromedio` lo calcula del `snapshot` en cada lectura, para que no pueda
+ * quedarse viejo. `null` = la boleta se publicó sin ninguna materia dentro.
+ *
+ * Y `periodo` es la cadena del tramo: el promedio de esta boleta es el de ESE
+ * periodo, no el de la vida escolar. Enseñarlo sin decir de qué periodo es, es
+ * el error que ya se corrigió una vez en el digest semanal.
+ */
+export interface BoletaDelPortal extends BoletaConCiclo {
+  promedio: number | null;
+  materias: number;
+  aprobado: boolean | null;
+  periodoEval: { id: string; nombre: string; orden: number } | null;
+}
+
+/** Un maestro del curso, tal como lo manda `lms.service.ts → curso()`. */
+export interface MaestroDelCurso {
+  id: string;
+  usuarioId: string;
+  papel: PapelEnElCurso;
+  desde: string;
+  /** Con fecha pasada ya no lo da. El servidor manda la fila entera. */
+  hasta: string | null;
+  usuario: { id: string; nombre: string | null; email: string } | null;
+}
+
+/**
+ * `GET /cursos/:id` visto desde el portal.
+ *
+ * El tipo del dominio (`CursoDetalle`) no declara `docentes` ni `materia`, y el
+ * servidor los incluye desde S3-ACADEMICO. Aquí se declaran porque son
+ * exactamente las dos cosas que el padre no podía ver: cómo se llama la materia
+ * y quién se la da.
+ *
+ * **Ojo con `tareas[].entregas`**: viene con las entregas de TODO el grupo, con
+ * el `alumnoId` de cada compañero. El portal filtra por el hijo y no enseña ni
+ * cuenta las de los demás.
+ */
+export interface CursoDelPortal extends CursoDelHijoDetalle {
+  materia: { id: string; nombre: string } | null;
+  docentes: MaestroDelCurso[];
+}
+
+/** Un día en que el plantel no abre. `nivel` a `null` = todo el colegio. */
+export interface DiaSinClases {
+  id: string;
+  /** «YYYY-MM-DD», día de calendario del colegio. */
+  fecha: string;
+  tipo: TipoDeDiaSinClases;
+  motivo: string;
+  nivel: NivelDelHijo | null;
+}
+
+/** Un periodo del ciclo con lo que el alumno lleva en él. */
+export interface PromedioDePeriodo {
+  periodoId: string;
+  nombre: string;
+  orden: number;
+  peso: number;
+  cerrado: boolean;
+  materias: number;
+  /** `null` = todavía no le han capturado ninguna calificación en ese tramo. */
+  promedio: number | null;
+}
+
+/**
+ * `GET /ciclos/:c/alumnos/:a/promedios` — el promedio del ciclo, ponderado.
+ *
+ * El campo que importa y que nadie enseñaba es `final.valor`: no es la media de
+ * los promedios, es la media **pesada** por el peso de cada periodo. Y cuando
+ * los pesos del plantel no suman 1, el servidor se niega a calcularlo y dice
+ * por qué en `final.motivo` en vez de inventar un número.
+ */
+export interface PromediosDelCiclo {
+  alumnoId: string;
+  cicloId: string;
+  periodos: PromedioDePeriodo[];
+  ponderacion: { cuadra: boolean; suma: number };
+  final: { valor: number | null; motivo?: string | null };
+  parcial: { valor: number | null };
+}
+
+/**
+ * Cuántos cursos como mucho se abren para saber si el hijo entregó.
+ *
+ * Seis, y no «los que hagan falta». Con tres hijos de secundaria y la ventana
+ * de tres semanas, «los que hagan falta» pasan de veinte, y el portal se
+ * autolimitaría igual que se autolimitaba la pantalla de enrolamiento cuando
+ * pedía el veredicto de los 202 alumnos: la API corta en la 120 y el resto
+ * aparece como si nada, que es peor que no enseñarlo.
+ *
+ * Lo que queda fuera del tope NO se pinta como «no entregada»: se queda sin
+ * decir. Un `false` inventado aquí es una madre regañando a un niño que sí
+ * entregó.
+ */
+export const MAX_CURSOS_ENTREGAS = 6;
+
+/** De cuántos en cuántos se piden. Mismo criterio que `guardarCalificaciones`. */
+const TANDA_PORTAL = 3;
+
+/** Lo que se sabe de las entregas tras consultar unos cuantos cursos. */
+export interface EntregasConsultadas {
+  /** Cursos que sí se abrieron. Fuera de aquí no se afirma nada. */
+  cursosConsultados: ReadonlySet<string>;
+  /** Claves «alumnoId:tareaId» con `Entrega`. Igual que el digest semanal. */
+  entregadas: ReadonlySet<string>;
+}
+
+export const portalDelHijo = {
+  /**
+   * GET /familia/notificaciones — igual que `portalFamilia.avisos`, con el
+   * `alumnoId` declarado. Ver la nota 2 de la cabecera.
+   */
+  avisos: (tenantId: string) =>
+    pedir<AvisoDelPortal[]>(`/tenants/${tenantId}/familia/notificaciones`),
+
+  /** GET /boletas — al TUTOR solo las publicadas, de todos sus hijos de una vez. */
+  boletas: (tenantId: string, alumnoId?: string) =>
+    pedir<BoletaDelPortal[]>(
+      `/tenants/${tenantId}/boletas${alumnoId ? `?alumnoId=${encodeURIComponent(alumnoId)}` : ''}`,
+    ),
+
+  /** GET /cursos/:id — con la materia, los maestros y las entregas del grupo. */
+  curso: (tenantId: string, cursoId: string) =>
+    pedir<CursoDelPortal>(`/tenants/${tenantId}/cursos/${cursoId}`),
+
+  /**
+   * GET /inasistencia/calendario — los días que el plantel no abre.
+   * ADMIN, DIRECTOR, DOCENTE, RECEPCION, **TUTOR** y SUPER_ADMIN.
+   */
+  diasSinClases: (tenantId: string, desde?: string, hasta?: string) => {
+    const q = new URLSearchParams();
+    if (desde) q.set('desde', desde);
+    if (hasta) q.set('hasta', hasta);
+    const qs = q.toString();
+    return pedir<DiaSinClases[]>(
+      `/tenants/${tenantId}/inasistencia/calendario${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  /** GET /ciclos/:c/alumnos/:a/promedios — ver la nota 1 de la cabecera. */
+  promedios: (tenantId: string, cicloId: string, alumnoId: string) =>
+    pedir<PromediosDelCiclo>(
+      `/tenants/${tenantId}/ciclos/${cicloId}/alumnos/${alumnoId}/promedios`,
+    ),
+};
+
+/**
+ * Abre unos cuantos cursos para saber qué entregó cada hijo.
+ *
+ * Nunca lanza y nunca miente: un curso que falla se queda fuera de
+ * `cursosConsultados`, así que la pantalla no afirma nada sobre sus tareas. Es
+ * la diferencia entre «no lo sé» y «no la entregó», y con una tarea de por
+ * medio esa diferencia es una discusión en casa.
+ *
+ * `cursoIds` viene ya ordenado por urgencia desde la pantalla; aquí solo se
+ * corta por el tope y se pide en tandas.
+ */
+export async function consultarEntregas(
+  tenantId: string,
+  cursoIds: readonly string[],
+  alumnoIds: readonly string[],
+  tope = MAX_CURSOS_ENTREGAS,
+): Promise<EntregasConsultadas> {
+  const consultados = new Set<string>();
+  const entregadas = new Set<string>();
+  const deInteres = new Set(alumnoIds);
+  const objetivo = [...new Set(cursoIds)].slice(0, tope);
+
+  for (let i = 0; i < objetivo.length; i += TANDA_PORTAL) {
+    const tanda = objetivo.slice(i, i + TANDA_PORTAL);
+    const respuestas = await Promise.allSettled(
+      tanda.map((id) => portalDelHijo.curso(tenantId, id)),
+    );
+    respuestas.forEach((r, j) => {
+      if (r.status !== 'fulfilled') return;
+      consultados.add(tanda[j]!);
+      for (const tarea of r.value.tareas ?? []) {
+        for (const e of tarea.entregas ?? []) {
+          // Las entregas de los compañeros llegan en la misma respuesta y aquí
+          // se tiran: el portal no cuenta ni enseña lo de otros niños.
+          if (deInteres.has(e.alumnoId)) entregadas.add(`${e.alumnoId}:${tarea.id}`);
+        }
+      }
+    });
+  }
+
+  return { cursosConsultados: consultados, entregadas };
+}
+
+/** Cómo fue el «marcar todos como leídos». */
+export interface ResultadoLoteAvisos {
+  leidos: number;
+  fallidos: number;
+}
+
+/**
+ * Marca varios avisos como leídos.
+ *
+ * **No hay ruta de lote** —`PATCH /familia/notificaciones/:id/leer` es de uno
+ * en uno— y la respuesta trae hasta 100 avisos, así que un `Promise.all` sobre
+ * la bandeja entera son 100 peticiones simultáneas contra un techo de 120 por
+ * minuto: la propia pantalla se gana el 429 y el papá ve la mitad marcados sin
+ * saber cuáles. Va en tandas y cuenta los que fallaron en vez de tirarlo todo:
+ * marcar 97 de 100 es mejor resultado que un error rojo.
+ */
+export async function marcarAvisosLeidos(
+  tenantId: string,
+  ids: readonly string[],
+  alAvanzar?: (hechos: number, total: number) => void,
+): Promise<ResultadoLoteAvisos> {
+  let leidos = 0;
+  let fallidos = 0;
+
+  for (let i = 0; i < ids.length; i += TANDA_PORTAL) {
+    const tanda = ids.slice(i, i + TANDA_PORTAL);
+    const r = await Promise.allSettled(
+      tanda.map((id) => portalFamilia.marcarAvisoLeido(tenantId, id)),
+    );
+    for (const uno of r) {
+      if (uno.status === 'fulfilled') leidos += 1;
+      else fallidos += 1;
+    }
+    alAvanzar?.(leidos + fallidos, ids.length);
+  }
+
+  return { leidos, fallidos };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-EXPEDIENTE — el expediente del alumno, tipado
+   Solo se AÑADE al final: nada de lo de arriba cambia.
+
+   Un endpoint, no ocho. Antes había que llamar a `/alumnos/:id/calificaciones`,
+   `/boletas`, `/consentimiento-facial` y `/ciclos/:c/alumnos/:a/promedios`, y
+   ninguno contestaba «¿debe dinero?» ni «¿entregó la tarea?».
+
+   Tres cosas que hay que saber para tocar esto:
+
+   1. **Las fechas llegan como cadena ISO.** No hay un solo `Date` en la
+      respuesta; convertir es trabajo de la pantalla.
+   2. **Apartados que pueden venir `null`.** `dinero` y `privacidad` no los ve
+      un DOCENTE, y no es un fallo de carga: el porqué viaja escrito en
+      `quienPregunta.omitido`, listo para pintar.
+   3. **Aquí no hay biométricos ni CURP** (ADR-0005). El servidor no los manda.
+      Si algún día aparecen en esta respuesta, es un defecto.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Hasta dónde llega quien abre el expediente. Lo decide el servidor. */
+export type AlcanceDelExpediente = 'PLANTEL' | 'MIS_GRUPOS' | 'MIS_HIJOS';
+
+export interface TutorDelExpediente {
+  id: string;
+  nombre: string;
+  email: string;
+  telefono: string | null;
+  parentesco: string;
+  /** Solo quien tiene facultad para firmar por el menor. */
+  puedeConsentir: boolean;
+}
+
+export interface MateriaDelExpediente {
+  cursoId: string;
+  curso: string;
+  /** Del catálogo del plantel. `null` = el curso no está enlazado a ninguna. */
+  materia: string | null;
+  valor: number;
+  aprobatoria: boolean;
+  comentario: string;
+}
+
+export interface TareaDelExpediente {
+  id: string;
+  titulo: string;
+  curso: string;
+  materia: string | null;
+  venceEn: string | null;
+  entregada: boolean;
+  enviadaEn: string | null;
+  /** `null` con `entregada: true` = entregada y todavía sin revisar. */
+  calificacion: number | null;
+  observacion: string | null;
+  calificadaEn: string | null;
+  vencidaSinEntregar: boolean;
+}
+
+export interface CargoDelExpediente {
+  id: string;
+  ciclo: string;
+  estado: 'PENDIENTE' | 'PAGADO' | 'CONDONADO' | 'VENCIDO';
+  quienPaga: 'ESCUELA' | 'FAMILIA';
+  montoCentavos: number;
+  moneda: string;
+  pagadoEn: string | null;
+  condonadoEn: string | null;
+  motivoCondonacion: string | null;
+  /** Se dio por pagado sin que entrara dinero. */
+  pagoSimulado: boolean;
+}
+
+export interface ConsentimientoDelExpediente {
+  id: string;
+  proposito: import('@escuela/dominio').PropositoConsentimiento;
+  estado: 'OTORGADO' | 'REVOCADO';
+  medio: MedioDelConsentimiento;
+  otorgadoEn: string;
+  revocadoEn: string | null;
+  tutor: { id: string; nombre: string };
+  avisoVersion: string;
+}
+
+export interface ExpedienteDelAlumno {
+  alumno: {
+    id: string;
+    nombre: string;
+    nivel: import('@escuela/dominio').NivelEscolar;
+    activo: boolean;
+    credencialAlterna: boolean;
+    grupo: { id: string; nombre: string } | null;
+    ciclo: { id: string; nombre: string } | null;
+    inscritoEn: string;
+  };
+  quienPregunta: {
+    rol: Rol;
+    alcance: AlcanceDelExpediente;
+    /** Por qué falta un apartado, en una frase que se puede pintar tal cual. */
+    omitido: { dinero: string | null; privacidad: string | null };
+  };
+  /** El tramo al que se refieren las faltas Y el promedio. Es el mismo. */
+  periodo: { nombre: string; clave: string | null; desde: string; hasta: string };
+  asistencia: {
+    diasHabiles: number;
+    presentes: number;
+    faltas: number;
+    faltasJustificadas: number;
+    /** Un retardo NO es una falta. Nunca los sumes. */
+    retardos: number;
+    /** `null` = no se compara (salón de menos de cinco, o sin grupo). Jamás cero. */
+    faltasTipicasDelGrupo: number | null;
+    /** Días presentes que solo constan por una captura a mano. */
+    diasSoloConMarcajeManual: number;
+    justificantes: Array<{ id: string; desde: string; hasta: string; motivo: string }>;
+  };
+  academico: {
+    promedioDelPeriodo: number | null;
+    materias: MateriaDelExpediente[];
+    porPeriodo: Array<{ periodo: string; materias: number; promedio: number | null }>;
+    boletas: Array<{
+      id: string;
+      periodo: string;
+      publicada: boolean;
+      publicadaEn: string | null;
+      promedio: number | null;
+      materias: number;
+    }>;
+  };
+  tareas: {
+    total: number;
+    entregadas: number;
+    sinEntregar: number;
+    vencidasSinEntregar: number;
+    sinCalificar: number;
+    /** Cuántas de las `total` viajan en `lista`. */
+    listadas: number;
+    lista: TareaDelExpediente[];
+  };
+  dinero: {
+    saldoPendienteCentavos: number;
+    moneda: string;
+    pendientes: number;
+    pagados: number;
+    cargos: CargoDelExpediente[];
+  } | null;
+  familia: {
+    id: string;
+    nombre: string;
+    tutores: TutorDelExpediente[];
+    sinTutor: boolean;
+    sinQuienAutorice: boolean;
+  };
+  privacidad: {
+    autorizacionRegistrada: boolean;
+    veredictoFacial: VeredictoFacial;
+    consentimientos: ConsentimientoDelExpediente[];
+    /** `true` para un TUTOR: solo constan sus firmas, no las del otro adulto. */
+    soloLosTuyos: boolean;
+  } | null;
+}
+
+export const expedienteDelAlumno = {
+  /**
+   * GET /tenants/:t/alumnos/:a/expediente
+   *
+   * ADMIN, DIRECTOR, DOCENTE (sus grupos vigentes), TUTOR (sus hijos) y
+   * SUPER_ADMIN. OPERADOR y RECEPCION reciben 403 del guard.
+   */
+  leer: (tenantId: string, alumnoId: string) =>
+    pedir<ExpedienteDelAlumno>(
+      `/tenants/${tenantId}/alumnos/${encodeURIComponent(alumnoId)}/expediente`,
+    ),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-CALIFICAR — calificar una entrega, y las rúbricas que llevaban meses
+   construidas y sin puerta
+
+   Lo que había: `Entrega.calificacion` en el modelo, 1 316 de 1 640 entregas
+   con nota puesta por el sembrado, y **ni un solo endpoint que la escribiera**.
+   El aula enseñaba dos contadores —«N entregas», «N con calificación»— y un
+   aviso que le confesaba al maestro que desde ahí no se podía hacer nada.
+
+   Cuatro cosas que hay que saber antes de tocar este bloque:
+
+   1. **La lista es la matrícula, no las entregas.** `GET /tareas/:id/entregas`
+      devuelve una fila por alumno del grupo, entregara o no. La pregunta del
+      maestro es «¿quién NO me entregó?», y un contador no la contesta. Trae
+      también a quien entregó y ya no está en el grupo, marcado con
+      `enElGrupo: false`: un alumno que cambió de grupo en marzo dejó su
+      entrega de febrero y su nota sigue siendo suya.
+
+   2. **La retroalimentación NO es el comentario de la tarea.** Son dos campos
+      distintos en dos tablas distintas, a propósito:
+
+      | | quién lo lee | dónde vive |
+      |---|---|---|
+      | Comentario de tarea | el docente y **todas** las familias del grupo | `ComentarioTarea` |
+      | Retroalimentación | ese alumno y su familia | `Entrega.observacion` |
+
+      Confundirlos es publicarle a treinta familias lo que se le dijo a un
+      niño. La pantalla los enseña separados y lo dice en los dos sitios.
+
+   3. **El fallo normal es parcial.** Treinta alumnos son treinta peticiones:
+      el API guarda una entrega por llamada. `guardarEntregas` las manda en
+      tandas de seis —el mismo techo de 120 peticiones/minuto por IP que
+      obligó a `guardarCalificaciones` a hacerlo— y **nunca lanza**: devuelve
+      una fila por alumno con lo que pasó. Un `throw` con veintiocho guardadas
+      y dos rechazadas haría perder el saldo de las veintiocho, y el maestro
+      no sabría cuáles repetir.
+
+   4. **A quien no entregó hay que registrarle la entrega antes.** No es un
+      apaño: es lo que pasa de verdad cuando el trabajo se entrega en mano y
+      el maestro lo califica sobre el papel. `guardarEntregas` hace el
+      `POST /tareas/:id/entregas` y luego el `PATCH`, y el servidor anota en
+      `registradaPorId` que fue el maestro quien lo registró, no la familia.
+
+   Permisos, que aquí no son los del resto del aula: **el TUTOR recibe 403** en
+   todo este bloque. La lista nominal de un grupo con sus notas es el
+   expediente de treinta menores. Un docente solo entra en los cursos que da
+   HOY (`puedeConCurso()`, que resuelve la vigencia); dirección, en todos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Quién puso la nota. Sin esto una calificación no se puede defender ante un padre. */
+export interface AutorDeLaNota {
+  id: string;
+  nombre: string | null;
+  email: string;
+}
+
+/** Una fila de `GET /tareas/:tareaId/entregas`: un alumno del grupo. */
+export interface FilaDeEntrega {
+  alumnoId: string;
+  nombre: string;
+  /** Falso = entregó y ya no está en el grupo (cambio de grupo o baja). */
+  enElGrupo: boolean;
+  /** `null` = no ha entregado. Sin esto no hay nada que calificar todavía. */
+  entregaId: string | null;
+  entrego: boolean;
+  enviadaEn: string | null;
+  /** `null` = la tarea no vence, así que nadie puede llegar tarde. */
+  fueraDePlazo: boolean | null;
+  calificacion: number | null;
+  /** Privada del alumno. No es el comentario del hilo. */
+  observacion: string | null;
+  calificadaEn: string | null;
+  calificadaPor: AutorDeLaNota | null;
+  registradaPor: (AutorDeLaNota & { rol: string }) | null;
+}
+
+export interface ResumenDeEntregas {
+  /** Los que están HOY en el grupo. Los de fuera se listan pero no se cuentan. */
+  matriculados: number;
+  entregadas: number;
+  sinEntregar: number;
+  calificadas: number;
+  /** Entregó y sigue sin nota: la cola de trabajo del maestro. */
+  porCalificar: number;
+  fueraDePlazo: number;
+  promedio: number | null;
+}
+
+export interface EntregasDeTarea {
+  tareaId: string;
+  titulo: string;
+  venceEn: string | null;
+  curso: {
+    id: string;
+    nombre: string;
+    grupoId: string;
+    grupo: { id: string; nombre: string } | null;
+  };
+  rubrica: RubricaDelCurso | null;
+  resumen: ResumenDeEntregas;
+  filas: FilaDeEntrega[];
+}
+
+/** Lo que hay que escribir en una entrega. Ausente = no lo toques; `null` = bórralo. */
+export interface CalificacionDeEntrega {
+  calificacion?: number | null;
+  observacion?: string | null;
+}
+
+export const calificarEntregas = {
+  /**
+   * GET /tenants/:t/tareas/:tareaId/entregas — ADMIN, DIRECTOR, DOCENTE.
+   * El TUTOR recibe 403: no lo llames desde una pantalla que abren los padres.
+   */
+  lista: (tenantId: string, tareaId: string) =>
+    pedir<EntregasDeTarea>(`/tenants/${tenantId}/tareas/${tareaId}/entregas`),
+
+  /**
+   * PATCH /tenants/:t/tareas/:tareaId/entregas/:entregaId.
+   *
+   * Manda solo lo que cambia: un campo ausente se conserva y un `null`
+   * explícito lo borra. Si al final no queda ni nota ni texto, el servidor
+   * devuelve la entrega a «sin revisar» y borra la autoría con ella.
+   */
+  calificar: (
+    tenantId: string,
+    tareaId: string,
+    entregaId: string,
+    datos: CalificacionDeEntrega,
+  ) =>
+    pedir<FilaDeEntrega & { id: string }>(
+      `/tenants/${tenantId}/tareas/${tareaId}/entregas/${entregaId}`,
+      { method: 'PATCH', body: JSON.stringify(datos) },
+    ),
+
+  /** POST /tenants/:t/rubricas — `cursoId` la ata a la materia; sin él es plantilla del plantel. */
+  crearRubrica: (tenantId: string, nombre: string, cursoId?: string) =>
+    pedir<RubricaDelCurso>(`/tenants/${tenantId}/rubricas`, {
+      method: 'POST',
+      body: JSON.stringify({ nombre, cursoId }),
+    }),
+
+  /** POST /tenants/:t/rubricas/:id/criterios — devuelve el criterio y el total de puntos. */
+  agregarCriterio: (tenantId: string, rubricaId: string, nombre: string, maxPuntos: number) =>
+    pedir<{
+      criterio: { id: string; rubricaId: string; nombre: string; maxPuntos: number };
+      puntosMaximos: number;
+    }>(`/tenants/${tenantId}/rubricas/${rubricaId}/criterios`, {
+      method: 'POST',
+      body: JSON.stringify({ nombre, maxPuntos }),
+    }),
+
+  /**
+   * PATCH /tenants/:t/tareas/:tareaId/rubrica — cuelga la rúbrica de una tarea
+   * que ya existe, o se la quita con `null`.
+   *
+   * `POST /cursos/:id/tareas` acepta `rubricaId` desde siempre, pero la
+   * rúbrica casi nunca está escrita cuando se publica la tarea: se escribe
+   * después, mirando los trabajos.
+   */
+  fijarRubrica: (tenantId: string, tareaId: string, rubricaId: string | null) =>
+    pedir<{ id: string; rubricaId: string | null; rubrica: RubricaDelCurso | null }>(
+      `/tenants/${tenantId}/tareas/${tareaId}/rubrica`,
+      { method: 'PATCH', body: JSON.stringify({ rubricaId }) },
+    ),
+};
+
+/** Cómo le fue a una fila de la captura por grupo. */
+export interface ResultadoEntrega {
+  alumnoId: string;
+  ok: boolean;
+  /** Solo si `ok` es falso. Ya normalizado: se puede enseñar tal cual. */
+  error?: string;
+  /** El id que se acaba de crear, cuando la fila no tenía entrega. */
+  entregaId?: string;
+}
+
+/**
+ * Calificar un grupo entero contra un API que solo sabe de una entrega.
+ *
+ * Tandas de seis, igual que `guardarCalificaciones` y por lo mismo: el techo
+ * es de 120 peticiones por minuto y por IP, y la caseta comparte IP con
+ * dirección. Un grupo de treinta lanzado en paralelo se come una cuarta parte
+ * del presupuesto de quien está abriendo la puerta.
+ *
+ * **Nunca lanza.** Devuelve una fila por alumno, porque el fallo normal aquí
+ * es parcial y el maestro tiene que saber cuáles se guardaron y cuáles no.
+ *
+ * A quien no había entregado se le registra la entrega primero: es lo que pasa
+ * cuando el trabajo se entrega en mano. Si ese primer paso falla, la fila se
+ * devuelve fallada y no se intenta el segundo.
+ */
+export async function guardarEntregas(
+  tenantId: string,
+  tareaId: string,
+  filas: ReadonlyArray<{ alumnoId: string; entregaId: string | null } & CalificacionDeEntrega>,
+  alAvanzar?: (hechas: number, total: number) => void,
+): Promise<ResultadoEntrega[]> {
+  const TANDA = 6;
+  const resultados: ResultadoEntrega[] = [];
+
+  for (let i = 0; i < filas.length; i += TANDA) {
+    const tanda = filas.slice(i, i + TANDA);
+    const hechas = await Promise.all(
+      tanda.map(async (f): Promise<ResultadoEntrega> => {
+        try {
+          let entregaId = f.entregaId;
+          if (!entregaId) {
+            const creada = await aulaEscolar.entregar(tenantId, tareaId, f.alumnoId);
+            entregaId = creada.id;
+          }
+          await calificarEntregas.calificar(tenantId, tareaId, entregaId, {
+            ...('calificacion' in f ? { calificacion: f.calificacion } : {}),
+            ...('observacion' in f ? { observacion: f.observacion } : {}),
+          });
+          return { alumnoId: f.alumnoId, ok: true, entregaId };
+        } catch (e) {
+          return { alumnoId: f.alumnoId, ok: false, error: normalizarError(e).mensaje };
+        }
+      }),
+    );
+    resultados.push(...hechas);
+    alAvanzar?.(resultados.length, filas.length);
+  }
+
+  return resultados;
+}
+
+/**
+ * ¿Este curso lo da alguien HOY?
+ *
+ * Un curso sin fila vigente en `DocenteCurso` no aparece en el aula de ningún
+ * maestro: `alcanceDe()` recorta por esa tabla y no hay respaldo al campo
+ * viejo. Es el agujero que deja el alta de curso cuando quien la hace no da
+ * clase, y hasta ahora nadie lo decía en pantalla.
+ *
+ * Se pregunta con las asignaciones que ya vienen en el detalle del curso, no
+ * con `docenteUsuarioId`: ese campo guarda un titular congelado que puede
+ * llevar dos años sin dar la materia.
+ */
+export function cursoSinDocenteVigente(
+  curso: { id: string; docentes?: readonly AsignacionDocente[] } | null | undefined,
+  ahora: Date = new Date(),
+): boolean {
+  // Sin la lista no se afirma la falta: «no sé» no es «no tiene». Es la misma
+  // regla que `elAlcanceDecide` en el aula, y por el mismo motivo.
+  if (!curso?.docentes) return false;
+  return !curso.docentes.some((d) => asignacionVigente(d, ahora));
+}
+
+/**
+ * Quiénes dan el curso HOY, para poder decir su nombre en pantalla.
+ *
+ * `GET /cursos/:id` manda `docentes` con su `usuario` resuelto, pero
+ * `CursoDetalle` de `@escuela/dominio` no lo declara —el tipo compartido se
+ * quedó corto y no es de este turno arreglarlo—, así que la forma se acepta
+ * como opcional en vez de mentir con un `as`.
+ */
+export function docentesVigentesDelCurso(
+  curso: { id: string; docentes?: readonly AsignacionDocente[] } | null | undefined,
+  ahora: Date = new Date(),
+): AsignacionDocente[] {
+  return (curso?.docentes ?? []).filter((d) => asignacionVigente(d, ahora));
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   T1-DOCENTE — la jornada del maestro, y el pase de lista a mano
+
+   Tres cosas que no estaban y que la portada del docente necesita. Ninguna
+   inventa un endpoint: las dos primeras apuntan a rutas que ya existían y no
+   llamaba nadie, y la tercera es la única que nace en este turno.
+
+   ── 1. `GET /inasistencia/calendario` no tenía cliente ──
+
+   La ruta admite DOCENTE y TUTOR (`inasistencia.controller.ts`) y en la base
+   sembrada tiene 40 días cargados. Nadie la llamaba, así que un maestro abría
+   el panel un día de consejo técnico y veía «cero pasos» sin saber que el
+   colegio no había abierto.
+
+   ── 2. El marcaje viaja con `origen` y el tipo del cliente no lo declaraba ──
+
+   `AsistenciaMarcaje` de `@escuela/dominio` (`entidades.ts`) se quedó en la
+   forma anterior a la migración `20260907120000`: no tiene `origen`,
+   `registradoPorId` ni `motivo`, aunque el servidor los manda en cada fila —
+   `asistencia.service.ts` devuelve la fila entera, sin `select`—. Aquí se
+   ensancha el tipo en lugar de tocar el paquete compartido; lo que falta es
+   que esos tres campos suban a `entidades.ts`, y eso lo hará quien sea dueño
+   de ese archivo.
+
+   **Por qué importa leer el origen en el navegador:** porque `clasificacion`
+   es `null` tanto en un paso que el motor no ha juzgado como en un marcaje
+   manual, y no son lo mismo. Sin `origen`, la pantalla no puede distinguir
+   «nadie ha mirado este paso» de «el maestro escribió que sí vino», y acabaría
+   contando lo segundo como puntualidad desconocida en vez de como lo que es.
+
+   ── 3. `POST /asistencia/manual` ──
+
+   Es el segundo —y único otro— escritor de `AsistenciaMarcaje`. La regla que
+   lo gobierna está escrita en el esquema, en el «No tocar» del RELEVO y en
+   `asistencia-manual.service.ts`, y se repite aquí porque quien llame a esto
+   desde una pantalla nueva tiene que leerla:
+
+   > Un marcaje MANUAL **no** cuenta como puntualidad de torniquete. La
+   > asistencia (¿vino?) se cuenta con todos los orígenes; la puntualidad (¿a
+   > qué hora?) solo con TORNIQUETE, y el informe dice cuántos dejó fuera.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type OrigenDelMarcaje = import('@escuela/dominio').OrigenMarcaje;
+type MarcajeDelDia = import('@escuela/dominio').MarcajeAsistencia;
+
+/**
+ * El marcaje tal como lo manda hoy el servidor, con las tres columnas que la
+ * migración `20260907120000` añadió y `@escuela/dominio` todavía no declara.
+ *
+ * Opcionales a propósito: una respuesta de un servidor anterior a la migración
+ * no las trae, y `origen` ausente hay que leerlo como TORNIQUETE —que es el
+ * valor por omisión de la columna y lo que son las 22 802 filas sembradas—.
+ * Para eso está `origenDelMarcaje()`: no repartas ese `?? 'TORNIQUETE'` por
+ * las pantallas.
+ */
+export type MarcajeConOrigen = MarcajeDelDia & {
+  origen?: OrigenDelMarcaje;
+  registradoPorId?: string | null;
+  motivo?: string | null;
+};
+
+/** El origen de un marcaje, con el valor por omisión de la columna resuelto. */
+export function origenDelMarcaje(m: { origen?: OrigenDelMarcaje | null }): OrigenDelMarcaje {
+  return m.origen ?? 'TORNIQUETE';
+}
+
+/**
+ * ¿Este paso sirve para medir puntualidad?
+ *
+ * La única función del cliente que debe contestar esa pregunta. Se escribe una
+ * vez aquí para que ninguna pantalla vuelva a decidirlo por su cuenta — que es
+ * exactamente cómo el retardo acabó calculándose en el navegador la vez
+ * anterior.
+ */
+export function midePuntualidad(m: { origen?: OrigenDelMarcaje | null }): boolean {
+  return origenDelMarcaje(m) === 'TORNIQUETE';
+}
+
+/* ── El calendario de días no laborables ─────────────────────────────────── */
+
+export type TipoDiaNoLaborable =
+  | 'FESTIVO_OFICIAL'
+  | 'VACACIONES'
+  | 'CONSEJO_TECNICO'
+  | 'SUSPENSION'
+  | 'ASUETO_DEL_PLANTEL';
+
+export interface DiaNoLaborable {
+  id: string;
+  /** «YYYY-MM-DD». */
+  fecha: string;
+  tipo: TipoDiaNoLaborable;
+  motivo: string | null;
+  /** `null` = el plantel no abre para nadie. Con nivel, solo cierra ese. */
+  nivel: import('@escuela/dominio').NivelEscolar | null;
+}
+
+export const calendarioEscolar = {
+  /**
+   * GET /tenants/:t/inasistencia/calendario — ADMIN, DIRECTOR, DOCENTE,
+   * RECEPCION, TUTOR, SUPER_ADMIN. No lleva nombres de alumnos, de ahí que la
+   * pueda ver hasta un padre.
+   */
+  dias: (tenantId: string, rango: { desde?: string; hasta?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (rango.desde) q.set('desde', rango.desde);
+    if (rango.hasta) q.set('hasta', rango.hasta);
+    const qs = q.toString();
+    return pedir<DiaNoLaborable[]>(
+      `/tenants/${tenantId}/inasistencia/calendario${qs ? `?${qs}` : ''}`,
+    );
+  },
+};
+
+/* ── El pase de lista a mano ─────────────────────────────────────────────── */
+
+export interface PaseDeListaManual {
+  alumnoIds: string[];
+  /** «YYYY-MM-DD». Por omisión hoy; ni futuro ni más de 30 días atrás. */
+  fecha?: string;
+  sentido?: 'ENTRADA' | 'SALIDA';
+  /** Obligatorio y con al menos 3 caracteres. El servidor lo exige. */
+  motivo: string;
+}
+
+export interface ResultadoPaseManual {
+  fecha: string;
+  zona: string;
+  sentido: 'ENTRADA' | 'SALIDA';
+  origen: 'MANUAL';
+  motivo: string;
+  registradoPor: { id: string; email: string };
+  /** La hora que se guardó. **Es una convención**, no una observación. */
+  ocurrioEn: string;
+  horaEsConvencion: true;
+  creados: number;
+  marcajes: Array<{ id: string; alumnoId: string; alumno: string }>;
+  /** Idempotencia: quién ya tenía un paso ese día, y de qué origen era. */
+  yaTenianPaso: Array<{
+    alumnoId: string;
+    alumno: string;
+    origen: OrigenDelMarcaje;
+    ocurrioEn: string;
+  }>;
+  bajasOmitidas: Array<{ alumnoId: string; alumno: string }>;
+  advertencia: string;
+}
+
+/** El mínimo que exige `PaseDeListaManualDto`. La pantalla no debe ir más floja. */
+export const MINIMO_MOTIVO_MARCAJE = 3;
+/** Tope por llamada del servidor. Un grupo, no el plantel. */
+export const MAXIMO_ALUMNOS_POR_PASE = 200;
+
+export const asistenciaManual = {
+  /**
+   * POST /tenants/:t/asistencia/manual — ADMIN, DIRECTOR, DOCENTE, SUPER_ADMIN.
+   *
+   * Un DOCENTE solo puede marcar en los grupos que da HOY (`DocenteCurso`
+   * vigente); si cuela un alumno ajeno, la petición ENTERA se rechaza con 403 y
+   * no se escribe nada — no se guardan «los que sí».
+   *
+   * Idempotente por alumno, día y sentido: pulsar dos veces no duplica, y a
+   * quien el torniquete ya vio no se le añade una segunda fila. Lo que no se
+   * creó vuelve en `yaTenianPaso`, con su origen, para poder decirlo.
+   */
+  registrar: (tenantId: string, datos: PaseDeListaManual) =>
+    pedir<ResultadoPaseManual>(`/tenants/${tenantId}/asistencia/manual`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
     }),
 };

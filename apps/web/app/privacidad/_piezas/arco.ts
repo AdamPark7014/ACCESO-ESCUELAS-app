@@ -181,6 +181,10 @@ export interface SituacionDelPlazo {
  * que se concede corre el de ejecución (15 días hábiles). Un expediente
  * negado o ya ejecutado no corre ninguno, y por eso `enRiesgo` del servidor no
  * basta por sí solo para pintar en rojo.
+ *
+ * Y no se vuelve atrás: una CONCEDIDA nunca regresa al plazo de responder,
+ * aunque falte la fecha del de ejecución. Se puede no saber cuándo vence un
+ * plazo; lo que no se puede es enseñar el plazo equivocado y encima vencido.
  */
 export function situacionDelPlazo(s: {
   estado: EstadoArco;
@@ -200,16 +204,32 @@ export function situacionDelPlazo(s: {
     };
   }
 
-  const enEjecucion = s.estado === 'CONCEDIDA' && s.reloj.venceEjecucion !== null;
-  const fecha = enEjecucion ? s.reloj.venceEjecucion! : s.reloj.venceRespuesta;
-  const vencido = fecha < s.hoy;
+  /* Qué plazo corre lo decide el ESTADO, no el hecho de que el servidor haya
+     publicado la fecha. La condición llevaba pegado un
+     `&& s.reloj.venceEjecucion !== null` y ese cabo suelto devolvía la
+     CONCEDIDA al plazo de respuesta: como para conceder hay que haber
+     respondido, ese vencimiento casi siempre está en el pasado, y la pantalla
+     pintaba en rojo «Plazo para responder al tutor» sobre un trámite ya
+     respondido. Mandaba a la coordinadora a contestar lo que no hay que
+     contestar, y de paso contaba el expediente entre los vencidos del
+     tablero. */
+  const enEjecucion = s.estado === 'CONCEDIDA';
+  const fecha = enEjecucion ? s.reloj.venceEjecucion : s.reloj.venceRespuesta;
+  /* `venceEjecucion` viene en null cuando el expediente está concedido sin
+     `respondidaEn` —`relojArco` no puede fechar los quince días hábiles sin
+     saber desde cuándo—. Sin fecha no se afirma vencimiento ni riesgo: se dice
+     qué plazo corre y que falta el dato, que es lo único cierto. */
+  const vencido = fecha !== null && fecha < s.hoy;
+  const enRiesgo = fecha !== null && s.reloj.enRiesgo;
 
   return {
-    gravedad: vencido ? 'vencido' : s.reloj.enRiesgo ? 'en-riesgo' : 'holgado',
+    gravedad: vencido ? 'vencido' : enRiesgo ? 'en-riesgo' : 'holgado',
     titulo: enEjecucion ? 'Plazo para ejecutar lo concedido' : 'Plazo para responder al tutor',
     cuando: fecha,
     fundamento: enEjecucion
-      ? 'Quince días hábiles desde la resolución (art. 32 LFPDPPP).'
+      ? fecha === null
+        ? 'Quince días hábiles desde la resolución (art. 32 LFPDPPP). El expediente no registra la fecha de la respuesta, así que el vencimiento no se puede fechar.'
+        : 'Quince días hábiles desde la resolución (art. 32 LFPDPPP).'
       : s.prorrogaUsada
         ? 'Veinte días hábiles ampliados una vez por un periodo igual (art. 31 LFPDPPP).'
         : 'Veinte días hábiles desde que se recibió (art. 31 LFPDPPP).',

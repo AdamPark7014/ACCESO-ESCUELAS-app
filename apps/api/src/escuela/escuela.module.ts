@@ -3,6 +3,10 @@ import { HikvisionModule } from '../hikvision/hikvision.module';
 import { AlumnosService } from './alumnos.service';
 import { AsistenciaService } from './asistencia.service';
 import { AsistenciaSinkModule } from './asistencia-sink.module';
+// T1-DOCENTE — pase de lista a mano: el segundo (y único otro) escritor de
+// AsistenciaMarcaje, con origen MANUAL, autor y motivo.
+import { AsistenciaManualController } from './asistencia-manual.controller';
+import { AsistenciaManualService } from './asistencia-manual.service';
 import { AulaController } from './aula.controller';
 import { CalificacionesController } from './calificaciones.controller';
 import { CalificacionesService } from './calificaciones.service';
@@ -10,6 +14,9 @@ import { CobranzaService } from './cobranza.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { EscuelaController } from './escuela.controller';
+// T1-EXPEDIENTE — el expediente del alumno en una sola respuesta.
+import { ExpedienteController } from './expediente.controller';
+import { ExpedienteService } from './expediente.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
@@ -68,6 +75,8 @@ import { PeriodosService } from './periodos.service';
     DocentesController, // S3-ACADEMICO
     InasistenciaController, // S2-INASISTENCIA
     JustificantesController, // S2-INASISTENCIA
+    ExpedienteController, // T1-EXPEDIENTE
+    AsistenciaManualController, // T1-DOCENTE
   ],
   providers: [
     AlumnosService,
@@ -95,6 +104,8 @@ import { PeriodosService } from './periodos.service';
     JustificantesService, // S2-INASISTENCIA
     AcumuladoService, // acumulado del portal del tutor
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
+    ExpedienteService, // T1-EXPEDIENTE
+    AsistenciaManualService, // T1-DOCENTE
   ],
 })
 export class EscuelaModule {}

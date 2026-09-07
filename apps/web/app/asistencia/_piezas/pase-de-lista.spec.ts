@@ -284,21 +284,63 @@ test('la salida registrada se cuenta aparte de la presencia', () => {
   assert.equal(t.conSalida, 1);
 });
 
-test('DEFECTO: un paso que el motor descartó suma como presente en el porcentaje de asistencia', () => {
-  // `totalizar` calcula `presentes = esperados - faltas`, así que TODO lo que
-  // no sea FALTA cuenta como asistencia: SIN_CLASIFICAR, SIN_ENTRADA y también
-  // DESCARTADO. Para los dos primeros es defendible —hubo un paso—, pero
-  // `DESCARTADO` está documentado como «consta que el torniquete habló, no que
-  // el alumno entrara», y aquí acaba en un 100 % de asistencia.
-  // `pase-de-lista.ts:totalizar`, línea `const presentes = esperados - faltas;`
+test('un paso que el motor descartó no suma como presente en el porcentaje de asistencia', () => {
+  // La expectativa era la contraria —`presentes = esperados - faltas` metía
+  // dentro al descartado y daba 100 %— y se dio la vuelta porque el estado
+  // dice literalmente lo que NO consta: «consta que el torniquete habló, no
+  // que el alumno entrara». Un alumno cuyos pasos de entrada fueron todos
+  // `NINGUNA` no tiene ni uno aceptado detrás; no es como SIN_CLASIFICAR o
+  // SIN_ENTRADA, donde lo que se ignora es la hora y no el hecho.
   //
-  // Se fija el comportamiento ACTUAL, sin arreglarlo: la corrección afecta al
-  // porcentaje que ya se enseña en producción y no es de este turno.
+  // Pesa además que la pantalla ya se contradecía sola: en la fila de ese
+  // alumno escribe «Paso descartado» y en el resumen lo contaba como
+  // asistencia. Y pesa la asimetría: dar por presente a quien quizá no entró
+  // es el error caro en un control de acceso escolar —nadie va a mirar—;
+  // dejarlo fuera baja unas décimas y manda a comprobarlo.
   const filas = construirPase([alumno('a1')], [paso('a1', '2026-09-30T13:45:00Z', 'ENTRADA', 'NINGUNA')]);
   const t = totalizar(filas, 0);
   assert.equal(t.descartados, 1);
-  assert.equal(t.presentes, 1);
+  assert.equal(t.presentes, 0);
+  assert.equal(t.faltas, 0, 'tampoco es una falta: hubo un paso, y eso hay que ir a mirarlo');
+  assert.equal(t.porcentaje, 0);
+});
+
+test('lo que se ignora es la hora y no el hecho sí cuenta como asistencia', () => {
+  // La otra mitad de la misma decisión, escrita aparte para que no se
+  // «arregle» de más: SIN_CLASIFICAR tiene una entrada que el motor no
+  // rechazó, y SIN_ENTRADA tiene una salida registrada —no se sale de donde no
+  // se entró—. Los dos son presentes de hora desconocida, no ausencias.
+  const filas = construirPase(
+    [alumno('a1'), alumno('a2')],
+    [
+      paso('a1', '2026-09-30T13:45:00Z', 'ENTRADA', null),
+      paso('a2', '2026-09-30T20:00:00Z', 'SALIDA'),
+    ],
+  );
+  const t = totalizar(filas, 0);
+  assert.equal(t.sinClasificar, 1);
+  assert.equal(t.sinEntrada, 1);
+  assert.equal(t.presentes, 2);
   assert.equal(t.porcentaje, 100);
+});
+
+test('el grupo cuenta la asistencia igual que el plantel: el descartado no es presente ni falta', () => {
+  const filas = construirPase(
+    [
+      alumno('a1', { grupoId: 'g-1', grupo: '3o B' }),
+      alumno('a2', { grupoId: 'g-1', grupo: '3o B' }),
+    ],
+    [
+      paso('a1', '2026-09-30T13:45:00Z', 'ENTRADA', 'ENTRADA'),
+      paso('a2', '2026-09-30T13:45:00Z', 'ENTRADA', 'NINGUNA'),
+    ],
+  );
+  const [g] = porGrupo(filas);
+  assert.equal(g!.presentes, 1);
+  assert.equal(g!.faltas, 0);
+  assert.equal(g!.descartados, 1);
+  assert.equal(g!.porcentaje, 50);
+  assert.equal(g!.porcentaje, totalizar(filas, 0).porcentaje, 'las dos cifras no se contradicen');
 });
 
 /* ══════════════════════════════════════════════════════════════════════════

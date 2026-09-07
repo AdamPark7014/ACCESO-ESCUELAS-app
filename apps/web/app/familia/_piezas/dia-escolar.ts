@@ -71,7 +71,12 @@ export type Puntualidad = 'puntual' | 'retardo' | 'sin-juzgar';
 
 /** Lo que hay que saber del horario del nivel cuando el niño no ha cruzado. */
 export interface HorarioDelNivel {
-  /** `false` mientras su entrada sigue abierta: no es para preocuparse. */
+  /**
+   * `false` mientras su entrada sigue abierta: no es para preocuparse. Y
+   * `false` también en fin de semana, que es un día en el que no se le espera
+   * a ninguna hora: se puede leer a secas, sin acordarse de mirar
+   * `finDeSemana` primero.
+   */
   esperado: boolean;
   /** «8:45 a.m.» — la hora a la que cierra SU entrada. */
   limite: string;
@@ -143,13 +148,23 @@ export function estadoDelDia(
     // los cuatro niveles.
     const limiteMin = jornada ? minutosDeHhMm(jornada.entradaHasta) : null;
     const minutosAhora = minutosDelDia(ahora.toISOString());
+    const finDeSemana = esFinDeSemana(ahora);
     return {
       tipo: 'sin-paso',
-      finDeSemana: esFinDeSemana(ahora),
+      finDeSemana,
       horario:
         jornada && limiteMin !== null
           ? {
-              esperado: minutosAhora > limiteMin,
+              /* El sábado no se le espera a ninguna hora, así que `esperado`
+                 tiene que mirar también el día. Antes solo comparaba la hora
+                 contra el cierre de la entrada, y salía `true` un sábado a las
+                 nueve. No se veía porque `tarjeta-hijo.tsx` comprueba
+                 `!estado.finDeSemana` antes de leer el horario, pero eso es una
+                 trampa esperando: los dos campos viajan en el mismo objeto y
+                 nada obliga a la siguiente pantalla a hacer la comprobación de
+                 fuera. Un dato que solo es correcto si quien lo lee recuerda
+                 mirar otro es un dato incorrecto. */
+              esperado: !finDeSemana && minutosAhora > limiteMin,
               limite: hhmmLegible(jornada.entradaHasta),
               ventana: ventanaLegible(jornada),
             }

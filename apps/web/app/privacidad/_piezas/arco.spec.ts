@@ -179,17 +179,20 @@ test('lo vencido manda sobre lo «en riesgo»: no se rebaja a ámbar un plazo pa
   assert.equal(s.gravedad, 'vencido');
 });
 
-test('DEFECTO: una concedida sin fecha de ejecución vuelve al plazo de responder, y lo pinta vencido', () => {
-  // `enEjecucion` exige `venceEjecucion !== null`; si el servidor concede sin
-  // publicar la fecha de ejecución, el expediente cae a la rama de respuesta.
-  // Como ya se respondió —para conceder hay que responder—, ese vencimiento
-  // suele estar en el pasado: la pantalla enseña en rojo «Plazo para responder
-  // al tutor» de un trámite que ya se respondió, y manda a la coordinadora a
-  // contestar algo que no hay que contestar.
-  // `arco.ts:situacionDelPlazo`, línea
-  //   `const enEjecucion = s.estado === 'CONCEDIDA' && s.reloj.venceEjecucion !== null;`
+test('una concedida sin fecha de ejecución sigue en el plazo de ejecutar, y sin fecha no se pinta vencida', () => {
+  // Esta prueba fijaba lo contrario, como defecto: `enEjecucion` exigía
+  // `venceEjecucion !== null`, así que la concedida a la que le falta la fecha
+  // caía a la rama de respuesta. Y como para conceder hay que haber respondido,
+  // ese vencimiento está casi siempre en el pasado: la pantalla enseñaba en
+  // rojo «Plazo para responder al tutor» sobre un expediente ya respondido, lo
+  // contaba entre los vencidos del tablero y lo colaba en la vista «en riesgo o
+  // vencidas».
   //
-  // Se fija el comportamiento ACTUAL, sin arreglarlo.
+  // La expectativa cambió porque el plazo que corre lo decide el estado, no la
+  // disponibilidad del dato: a una CONCEDIDA le queda el de ejecución (quince
+  // días hábiles, art. 32). Que falte la fecha —`relojArco` no la calcula sin
+  // `respondidaEn`— se dice sin fecha y en gris; inventar un vencimiento rojo
+  // con el reloj del plazo anterior era peor que no saberlo.
   const s = situacionDelPlazo(
     solicitud({
       estado: 'CONCEDIDA',
@@ -198,8 +201,27 @@ test('DEFECTO: una concedida sin fecha de ejecución vuelve al plazo de responde
       hoy: '2026-09-30',
     }),
   );
-  assert.equal(s.titulo, 'Plazo para responder al tutor');
-  assert.equal(s.gravedad, 'vencido');
+  assert.equal(s.titulo, 'Plazo para ejecutar lo concedido');
+  assert.equal(s.cuando, null, 'sin fecha que enseñar: la pantalla pinta solo el título');
+  assert.notEqual(s.gravedad, 'vencido');
+  assert.match(s.fundamento, /art\. 32/);
+});
+
+test('una concedida sin fecha de ejecución tampoco se pinta en riesgo por el reloj de la respuesta', () => {
+  // `relojArco` calcula `enRiesgo` contra `venceRespuesta` cuando no hay
+  // `respondidaEn`. Ese aviso es del plazo anterior y aquí no aplica: sin fecha
+  // de ejecución no hay cuenta atrás que enseñar, ni en rojo ni en ámbar.
+  const s = situacionDelPlazo(
+    solicitud({
+      estado: 'CONCEDIDA',
+      venceEjecucion: null,
+      enRiesgo: true,
+      venceRespuesta: '2026-10-02',
+      hoy: '2026-09-30',
+    }),
+  );
+  assert.equal(s.gravedad, 'holgado');
+  assert.match(s.fundamento, /no se puede fechar/);
 });
 
 /* ══════════════════════════════════════════════════════════════════════════

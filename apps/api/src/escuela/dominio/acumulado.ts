@@ -48,9 +48,22 @@ export interface AlumnoParaAcumular {
   alumnoId: string;
   nivel: NivelEscolar;
   grupoId: string | null;
-  /** Días «YYYY-MM-DD» con al menos un paso de entrada. Puede traer repetidos. */
+  /**
+   * Días «YYYY-MM-DD» con al menos un paso de entrada. Puede traer repetidos.
+   *
+   * **Todos los orígenes cuentan**, torniquete y captura a mano: la pregunta
+   * es «¿vino?», y un lector averiado no puede convertir a un niño que vino en
+   * una falta.
+   */
   diasConEntrada: readonly string[];
-  /** Días cuya entrada el motor selló como RETARDO. */
+  /**
+   * Días cuya entrada el motor selló como RETARDO.
+   *
+   * **Solo pasos del torniquete.** Quien llene esta lista tiene que filtrar por
+   * origen antes: un RETARDO deducido de la hora que tecleó un adulto no es un
+   * retardo, es una suposición con formato de dato. El filtro vive en
+   * `AcumuladoService.calcular`, que es quien habla con la base.
+   */
   diasConRetardo: readonly string[];
   justificantes: readonly RangoJustificado[];
 }

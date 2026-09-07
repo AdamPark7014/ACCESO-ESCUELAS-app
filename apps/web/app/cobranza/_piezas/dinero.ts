@@ -436,6 +436,13 @@ export function porFamilia(filas: readonly FilaCargo[]): FilaFamilia[] {
       };
       mapa.set(clave, fila);
     }
+    /* El nombre lo pone el primer cargo que llegue con uno de verdad, no el
+       primero a secas. `/cargos` viaja paginado y el orden lo elige el
+       servidor: si el cargo que abría el grupo venía sin `alumno.familia`, la
+       familia entera se quedaba «sin identificar» —y con otra página, con su
+       nombre—. El mismo hogar salía llamado de dos maneras según por dónde se
+       hubiera entrado, y una lista de llamadas no se puede leer así. */
+    if (fila.familia === SIN_FAMILIA && f.familia !== SIN_FAMILIA) fila.familia = f.familia;
     fila.cargos += 1;
     fila.alumnosVistos.add(f.alumnoId);
     if (f.estado === 'PAGADO') fila.cobradoCentavos += f.montoCentavos;

@@ -290,11 +290,17 @@ export function FichaDeFamilia({
                   </Stack>
                 )}
 
-                {familia.sinPortal > 0 && (
+                {/* «No tiene acceso» es sin cuenta MÁS con la cuenta apagada:
+                    los dos se resuelven con el mismo botón de la tarjeta —«Dar
+                    acceso» o «Volver a dar acceso»— y los dos se quedan sin
+                    avisos mientras tanto. `familia.sinPortal` por sí solo son
+                    ya únicamente los que no tienen cuenta, que es lo que cuenta
+                    el indicador del censo. */}
+                {familia.sinPortal + familia.portalDesactivado > 0 && (
                   <Alert severity="warning" sx={{ mt: 1.5 }}>
-                    {familia.sinPortal === 1
+                    {familia.sinPortal + familia.portalDesactivado === 1
                       ? 'Un adulto de esta familia no tiene acceso al portal:'
-                      : `${familia.sinPortal} adultos de esta familia no tienen acceso al portal:`}{' '}
+                      : `${familia.sinPortal + familia.portalDesactivado} adultos de esta familia no tienen acceso al portal:`}{' '}
                     no reciben los avisos del colegio, no pueden autorizar el uso del rostro desde
                     casa y no pueden pagar en línea.{' '}
                     {puedeDarPortal

@@ -225,7 +225,7 @@ export function PantallaFamilias() {
 
   /** La página del servidor ya trae vínculos; no hace falta el padrón entero. */
   const deLaPagina = React.useMemo(
-    () => aFilas(paginaCenso?.lista ?? [], [], true),
+    () => aFilas(paginaCenso?.lista ?? []),
     [paginaCenso],
   );
   const filas = deLaPagina;
@@ -353,6 +353,7 @@ export function PantallaFamilias() {
       contacto: delAdulto.find((t) => t.conPortal) ?? delAdulto[0] ?? null,
       conPortal: delAdulto.filter((t) => t.conPortal).length,
       sinPortal: delAdulto.filter((t) => !t.conPortal && !t.portalDesactivado).length,
+      portalDesactivado: delAdulto.filter((t) => t.portalDesactivado).length,
       sinTutores: false,
       sinHijos: hijos.length === 0,
       hijosSinTutor: hijos.filter((h) => h.sinTutor).length,
