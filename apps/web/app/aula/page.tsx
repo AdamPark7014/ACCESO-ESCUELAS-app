@@ -47,7 +47,15 @@ import {
   usePermisos,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { aulaEscolar, misCursos, portalFamilia } from '../../lib/api';
+import {
+  aulaEscolar,
+  docentesEscolares,
+  idsDeMisCursos,
+  miPapelEnCurso,
+  misCursos,
+  portalFamilia,
+  type AlcanceDocente,
+} from '../../lib/api';
 import { numero } from '../../lib/formato';
 import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
 import { Hilo } from './_piezas/hilo';
@@ -68,11 +76,24 @@ import { Hilo } from './_piezas/hilo';
  * 2. **Los comentarios eran un hilo plano sin cara.** Ahora llevan `Iniciales`
  *    y una etiqueta de quién habla — ver `_piezas/hilo.tsx`.
  *
- * 3. **`GET /cursos` devuelve el plantel entero al docente.** El `alcance` de
- *    `lms.service.ts` solo recorta al TUTOR. Un docente pedía «sus» cursos y
- *    recibía los treinta y nueve del colegio, con la etiqueta «Cursos» encima
- *    y sin forma de saberlo. El recorte se hace aquí, con `misCursos`, y es
- *    visible: hay un selector que dice si estás viendo lo tuyo o todo.
+ * 3. **Quién da una materia lo dice `DocenteCurso`, no `Curso.docenteUsuarioId`.**
+ *    (T0-DOCENTE-ALCANCE; aquí decía que `GET /cursos` devolvía el plantel
+ *    entero al docente y que por eso se filtraba en el cliente por
+ *    `docenteUsuarioId`.) Las dos mitades de esa frase dejaron de ser ciertas
+ *    en S3-ACADEMICO:
+ *
+ *    - `alcanceDe()` de `aula.controller.ts` recorta al DOCENTE con
+ *      `cursoIdsVigentes()`. Lo que llega ya son sus materias.
+ *    - `docenteUsuarioId` es **un** titular congelado, sin papel ni vigencia.
+ *      Filtrar por él le borraba la pantalla al auxiliar, al suplente y al
+ *      co-titular: «Mis materias (0)», el aviso «De otro docente» sobre su
+ *      propia materia, y ni tarea ni material que dar de alta en ella.
+ *
+ *    Ahora la pertenencia la contesta `GET /docentes/mis-cursos`, que además
+ *    trae el papel: la tarjeta dice «Tu materia · Suplente» cuando toca. El
+ *    selector «mías / todo el plantel» se queda, pero solo aparece cuando de
+ *    verdad hay dos cosas distintas que mirar — el caso de dirección, que sí
+ *    recibe el plantel entero y puede además dar clase.
  *
  * 4. **Los materiales son solo URL, y es a propósito.** No es una carencia
  *    pendiente de resolver: no se suben binarios de menores a este API
@@ -120,8 +141,20 @@ export default function PantallaAula() {
   const [tareaId, setTareaId] = React.useState<string | null>(null);
   const [comentarios, setComentarios] = React.useState<ComentarioConAutor[] | null>(null);
 
+  /**
+   * Qué materias da quien mira, según `DocenteCurso`. `null` = todavía no se
+   * sabe (cargando, o la petición falló). Ver `elAlcanceDecide`, más abajo.
+   */
+  const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
+  const [alcanceResuelto, setAlcanceResuelto] = React.useState(false);
+
   // ── Interfaz ─────────────────────────────────────────────────────────────
-  const [ambito, setAmbito] = React.useState<Ambito>('mias');
+  /**
+   * `null` = nadie ha tocado el selector todavía, así que manda el rol: el
+   * docente aterriza en lo suyo y dirección en el plantel, que es lo que cada
+   * uno viene a ver. Antes el estado arrancaba en `'mias'` para todos.
+   */
+  const [ambito, setAmbito] = React.useState<Ambito | null>(null);
   const [busqueda, setBusqueda] = React.useState('');
 
   /**
@@ -153,6 +186,37 @@ export default function PantallaAula() {
   React.useEffect(() => {
     void cargarCursos();
   }, [cargarCursos]);
+
+  /**
+   * Cuáles de estas materias son mías. **El TUTOR no puede preguntarlo**
+   * (`DocentesController` no lo incluye: sería un 403 seguro), y tampoco le
+   * hace falta: el aula ya le contesta con las de sus hijos.
+   */
+  React.useEffect(() => {
+    if (!tenantId || !puedeDarClase) {
+      setAlcanceResuelto(true);
+      return;
+    }
+    let cancelado = false;
+    setAlcanceResuelto(false);
+    docentesEscolares
+      .misCursos(tenantId)
+      .then((a) => {
+        if (!cancelado) setAlcance(a);
+      })
+      .catch(() => {
+        // Sin alcance no se degrada a «no tienes nada»: eso es exactamente el
+        // defecto que esta pantalla venía arrastrando. Se degrada a lo que ya
+        // garantiza el servidor — ver `elAlcanceDecide`.
+        if (!cancelado) setAlcance(null);
+      })
+      .finally(() => {
+        if (!cancelado) setAlcanceResuelto(true);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [tenantId, puedeDarClase]);
 
   React.useEffect(() => {
     if (!tenantId || !puedeCrearCursos) return;
@@ -223,27 +287,48 @@ export default function PantallaAula() {
 
   // ── Derivados ────────────────────────────────────────────────────────────
 
+  const esDocentePuro = permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin;
+
+  /** Los ids de las materias que doy, tal cual los mandó `DocenteCurso`. */
+  const mios = React.useMemo(() => idsDeMisCursos(alcance), [alcance]);
+
   /**
-   * El recorte que el servidor no hace.
+   * ¿Se puede confiar en `mios` para decir «esta materia no es tuya»?
+   *
+   * Solo cuando la respuesta llegó. Mientras carga —o si falló— un conjunto
+   * vacío significa «no sé», no «ninguna», y tratarlo como «ninguna» es
+   * literalmente el defecto que se vino a arreglar, con otra excusa.
+   *
+   * Cuando no se puede confiar, la respuesta segura NO es esconderlo todo: es
+   * lo que el servidor ya garantiza por su cuenta. A un DOCENTE `GET /cursos`
+   * le manda solo lo suyo, y a dirección le deja tocar el plantel entero. Así
+   * que en la duda, la materia abierta se trata como propia; si aun así no lo
+   * fuera, el 403 del servidor sigue estando ahí y es quien manda.
+   */
+  const elAlcanceDecide = alcanceResuelto && alcance != null;
+
+  /**
+   * Las materias que doy, de las que esta pantalla tiene delante.
    *
    * A un TUTOR el API ya le manda solo los cursos de los grupos de sus hijos,
    * así que para él «mías» y «todas» son lo mismo y el selector no aparece.
-   * A ADMIN y DIRECTOR el plantel entero SÍ es la respuesta correcta. El único
-   * que necesita esto es el docente.
+   * A ADMIN y DIRECTOR el plantel entero SÍ es la respuesta correcta, y ahora
+   * pueden además separar sus propias materias de las del colegio: antes ese
+   * corte no existía para ellos porque `docenteUsuarioId` no lo sabía decir.
    */
-  const propios = React.useMemo(() => misCursos(cursos ?? [], yo?.id), [cursos, yo?.id]);
-  const esDocentePuro = permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin;
-  const ofreceAmbito = esDocentePuro && (cursos ?? []).length > propios.length;
+  const propios = React.useMemo(() => misCursos(cursos ?? [], mios), [cursos, mios]);
+  const ofreceAmbito = elAlcanceDecide && mios.size > 0 && (cursos ?? []).length > propios.length;
+  const ambitoActual: Ambito = ambito ?? (esDocentePuro ? 'mias' : 'todas');
 
   const listados = React.useMemo(() => {
-    const base = ofreceAmbito && ambito === 'mias' ? propios : (cursos ?? []);
+    const base = ofreceAmbito && ambitoActual === 'mias' ? propios : (cursos ?? []);
     const texto = busqueda.trim().toLowerCase();
     if (!texto) return base;
     return base.filter(
       (c) =>
         c.nombre.toLowerCase().includes(texto) || c.grupo.nombre.toLowerCase().includes(texto),
     );
-  }, [ofreceAmbito, ambito, propios, cursos, busqueda]);
+  }, [ofreceAmbito, ambitoActual, propios, cursos, busqueda]);
 
   // El primer curso de la lista, para no aterrizar en un detalle vacío.
   React.useEffect(() => {
@@ -252,18 +337,27 @@ export default function PantallaAula() {
   }, [listados]);
 
   const tarea = detalle?.tareas.find((t) => t.id === tareaId) ?? null;
-  const esMiCurso = detalle != null && detalle.docenteUsuarioId === yo?.id;
-  /** Solo el docente del curso o dirección pueden dar de alta dentro de él. */
+  /**
+   * `detalle.docenteUsuarioId === yo.id` era lo que había aquí, y con eso un
+   * auxiliar veía «De otro docente» encima de su propia materia y se quedaba
+   * sin poder publicar una tarea en ella.
+   */
+  const esMiCurso = detalle != null && (elAlcanceDecide ? mios.has(detalle.id) : true);
+  /** TITULAR, AUXILIAR o SUPLENTE. Solo para la etiqueta; el permiso es `esMiCurso`. */
+  const miPapel = miPapelEnCurso(alcance, detalle?.id);
+  /** Solo quien da el curso, o dirección, puede dar de alta dentro de él. */
   const puedeEditarCurso = puedeDarClase && (!esDocentePuro || esMiCurso);
+  /** Distinguir «mía» de «del colegio» solo tiene sentido si mira alguien que da clase. */
+  const distingueMisMaterias = puedeDarClase && (esDocentePuro || mios.size > 0);
 
   const totales = React.useMemo(() => {
-    const base = ofreceAmbito && ambito === 'mias' ? propios : (cursos ?? []);
+    const base = ofreceAmbito && ambitoActual === 'mias' ? propios : (cursos ?? []);
     return {
       cursos: base.length,
       tareas: base.reduce((n, c) => n + c._count.tareas, 0),
       materiales: base.reduce((n, c) => n + c._count.materiales, 0),
     };
-  }, [ofreceAmbito, ambito, propios, cursos]);
+  }, [ofreceAmbito, ambitoActual, propios, cursos]);
 
   // ── Altas ────────────────────────────────────────────────────────────────
   async function crearCurso(e: React.FormEvent) {
@@ -274,12 +368,28 @@ export default function PantallaAula() {
       const c = await aulaEscolar.crearCurso(tenantId, {
         nombre: nuevoCurso.nombre.trim(),
         grupoId: nuevoCurso.grupoId,
-        // Sin esto el curso nace sin dueño y su propio creador recibe 403 al
-        // intentar capturar calificaciones en él (`calificaciones.service.ts`).
+        /*
+         * El único `docenteUsuarioId` que queda en esta pantalla, y se queda a
+         * propósito: aquí no decide un permiso, es lo que hace que el permiso
+         * exista. `LmsService.crearCurso` lo usa para crear la asignación
+         * TITULAR en `DocenteCurso` (`lms.service.ts:125-134`); sin él el curso
+         * nace sin nadie que lo pueda dar.
+         *
+         * Que hoy valga siempre `undefined` es un hueco conocido, no un olvido:
+         * el alta solo la ve `puedeCrearCursos` (ADMIN/DIRECTOR), y ponerle de
+         * titular a quien lo crea llenaría `DocenteCurso` de direcciones que no
+         * dan clase. Asignar docente es `POST /cursos/:id/docentes`, que existe
+         * y todavía no tiene pantalla (va en T1). Hasta entonces el aviso de
+         * abajo lo dice en voz alta en vez de dejar un curso mudo.
+         */
         docenteUsuarioId: esDocentePuro ? yo?.id : undefined,
       });
       setNuevoCurso({ nombre: '', grupoId: '' });
-      aviso.exito(`Se creó «${c.nombre}»`);
+      aviso.exito(
+        esDocentePuro
+          ? `Se creó «${c.nombre}»`
+          : `Se creó «${c.nombre}». Todavía no tiene docente asignado: nadie la verá como suya hasta que se le asigne uno.`,
+      );
       await cargarCursos();
       setCursoId(c.id);
     } catch (err) {
@@ -407,11 +517,13 @@ export default function PantallaAula() {
               etiqueta="Materias"
               valor={numero(totales.cursos)}
               ayuda={
-                ofreceAmbito && ambito === 'mias'
+                ofreceAmbito && ambitoActual === 'mias'
                   ? `tuyas, de ${numero((cursos ?? []).length)} del plantel`
                   : permisos.esTutor
                     ? 'de los grupos de tus hijos'
-                    : 'en todo el plantel'
+                    : esDocentePuro
+                      ? 'las que das ahora mismo'
+                      : 'en todo el plantel'
               }
               icono={<ClassIcon />}
             />
@@ -450,15 +562,16 @@ export default function PantallaAula() {
                   size="small"
                   label="Mostrar"
                   fullWidth
-                  value={ambito}
+                  value={ambitoActual}
                   onChange={(e) => setAmbito(e.target.value as Ambito)}
-                  // El servidor manda el plantel entero (ver la cabecera): sin
-                  // este selector, «Cursos» significaba treinta y nueve cosas
-                  // que en su mayoría no son de quien mira.
+                  // Solo aparece cuando hay dos cosas distintas que mirar: que
+                  // quien mira dé alguna materia y además reciba más de las
+                  // suyas. A un DOCENTE eso ya no le pasa —el servidor le manda
+                  // solo lo suyo—, así que en la práctica es de dirección.
                   helperText={
-                    ambito === 'mias'
-                      ? 'Las materias donde figuras como docente.'
-                      : 'Todo el plantel. Solo puedes editar las tuyas.'
+                    ambitoActual === 'mias'
+                      ? 'Las materias que das tú, según las asignaciones vigentes.'
+                      : 'Todo el plantel.'
                   }
                 >
                   <MenuItem value="mias">Mis materias ({propios.length})</MenuItem>
@@ -486,16 +599,21 @@ export default function PantallaAula() {
                   titulo={
                     busqueda
                       ? 'Ninguna materia coincide'
-                      : ambito === 'mias'
+                      : (ofreceAmbito && ambitoActual === 'mias') || esDocentePuro
                         ? 'No tienes materias asignadas'
                         : 'Todavía no hay materias'
                   }
                   descripcion={
                     busqueda
                       ? 'Prueba con otro trozo del nombre o con el nombre del grupo.'
-                      : ambito === 'mias'
-                        ? 'No figuras como docente en ninguna. Cambia a «Todo el plantel» para ver las del colegio.'
-                        : 'Las materias las da de alta el docente o la dirección desde esta misma pantalla.'
+                      : ofreceAmbito && ambitoActual === 'mias'
+                        ? 'No das ninguna materia ahora mismo. Cambia a «Todo el plantel» para ver las del colegio.'
+                        : esDocentePuro
+                          ? // El servidor ya recortó: si no llegó nada, es que
+                            // no tiene asignaciones vigentes en `DocenteCurso`,
+                            // no que la pantalla se las esté escondiendo.
+                            'Nadie te ha asignado una materia todavía, o tu asignación ya venció. Dirección lo arregla desde la ficha del curso.'
+                          : 'Las materias las da de alta el docente o la dirección desde esta misma pantalla.'
                   }
                 />
               ) : (
@@ -590,21 +708,31 @@ export default function PantallaAula() {
                         Grupo {detalle.grupo.nombre}
                       </Typography>
                     </Box>
-                    {esDocentePuro && (
+                    {distingueMisMaterias && (
                       <Chip
                         size="small"
                         variant="outlined"
                         color={esMiCurso ? 'primary' : 'default'}
-                        label={esMiCurso ? 'Tu materia' : 'De otro docente'}
+                        // El papel sale de `DocenteCurso`. Antes esto decía «De
+                        // otro docente» a un auxiliar sobre su propia materia,
+                        // porque miraba el titular congelado de `Curso`.
+                        label={
+                          !esMiCurso
+                            ? 'De otro docente'
+                            : miPapel && miPapel !== 'TITULAR'
+                              ? `Tu materia · ${miPapel === 'AUXILIAR' ? 'Auxiliar' : 'Suplente'}`
+                              : 'Tu materia'
+                        }
                       />
                     )}
                   </Stack>
 
                   {esDocentePuro && !esMiCurso && (
                     <Alert severity="info" sx={{ mt: 2 }}>
-                      Puedes leerla, pero no dar de alta nada aquí. El colegio deja que cualquier
-                      docente cuelgue tareas y material, pero solo el titular califica; para no
-                      dejarte a medias, esta pantalla no ofrece ninguna de las dos cosas.
+                      Puedes leerla, pero no dar de alta nada aquí: no figuras entre sus docentes
+                      vigentes. Si deberías darla —una suplencia que empieza hoy, un curso que te
+                      acaban de pasar—, dirección lo arregla asignándote al curso; no es algo que
+                      se resuelva desde esta pantalla.
                     </Alert>
                   )}
                 </CardContent>

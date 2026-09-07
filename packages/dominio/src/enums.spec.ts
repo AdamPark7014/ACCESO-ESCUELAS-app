@@ -25,6 +25,7 @@ import {
   MEDIOS_CONSENTIMIENTO,
   MOTIVOS_BLOQUEO,
   NIVELES_ESCOLARES,
+  ORIGENES_MARCAJE,
   PAPELES_DOCENTE,
   POLITICAS_COBRO,
   PROPOSITOS_CONSENTIMIENTO,
@@ -66,6 +67,10 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   // Prisma: `AsistenciaMarcaje.clasificacion` la guarda. Los dos lados tienen
   // que decir lo mismo, que es de lo que se encarga esta prueba.
   ['ClasificacionPaso', CLASIFICACIONES_PASO],
+  // El hermano de `ClasificacionPaso`: uno dice cómo cuenta el paso y el otro
+  // quién lo produjo. Los dos existen para no mezclar cosas de distinta
+  // naturaleza en el mismo informe.
+  ['OrigenMarcaje', ORIGENES_MARCAJE],
   ['TipoArco', TIPOS_ARCO],
   ['EstadoArco', ESTADOS_ARCO],
   ['PropositoConsentimiento', PROPOSITOS_CONSENTIMIENTO],

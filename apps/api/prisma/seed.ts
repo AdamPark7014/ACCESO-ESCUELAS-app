@@ -339,6 +339,32 @@ async function main() {
     },
   });
 
+  // Quién da el curso demo. Es UNA fila y sin ella la cuenta con la que se
+  // entra a la demo —docente@acceso-escuelas.mx— ve cero grupos y cero
+  // alumnos: `alcanceDe()` resuelve el alcance de un DOCENTE contra
+  // `DocenteCurso` y no tiene respaldo al campo `Curso.docenteUsuarioId`, que
+  // se queda puesto solo como testigo de la migración.
+  await prisma.docenteCurso.upsert({
+    where: { id: 'seed-docentecurso-matematicas-1o' },
+    update: {
+      cursoId: curso.id,
+      usuarioId: usuarioDocente.id,
+      papel: 'TITULAR',
+      hasta: null,
+    },
+    create: {
+      id: 'seed-docentecurso-matematicas-1o',
+      tenantId: tenant.id,
+      cursoId: curso.id,
+      usuarioId: usuarioDocente.id,
+      papel: 'TITULAR',
+      // Desde que empezó el ciclo, no desde ahora: con `now()` cualquier
+      // consulta con fecha anterior lo vería como que no daba el curso.
+      desde: ciclo.inicia,
+      hasta: null,
+    },
+  });
+
   await prisma.tarea.upsert({
     where: { id: 'seed-tarea-matematicas-1' },
     update: {
@@ -725,6 +751,13 @@ async function main() {
   fila('cargos / intentos de pago', `${escala.cargos} / ${escala.intentosPago}`);
   fila('cursos / tareas / entregas', `${escala.cursos} / ${escala.tareas} / ${escala.entregas}`);
   fila('calificaciones / boletas', `${escala.calificaciones} / ${escala.boletas}`);
+  fila('materias (cursos enlazados)', `${escala.materias} (${escala.cursosConMateria})`);
+  fila('periodos · suma de pesos', `${escala.periodos} · ${escala.pesoTotal}`);
+  fila(
+    'asignaciones docente (vigentes)',
+    `${escala.asignacionesDocente} (${escala.asignacionesVigentes})`,
+  );
+  fila('días no laborables del ciclo', escala.diasNoLaborables);
   fila('días hábiles sembrados', escala.diasHabiles);
   fila('eventos de acceso', escala.eventos);
   fila('marcajes de asistencia', escala.marcajes);
@@ -739,6 +772,14 @@ async function main() {
   console.log(`  TUTOR     ${EMAIL_TUTOR} / ${passwordDemo}`);
   console.log(`  DOCENTE   ${EMAIL_DOCENTE} / ${passwordDemo}`);
   console.log(`  RECEPCION recepcion@acceso-escuelas.mx / ${passwordDemo}`);
+  console.log('');
+  console.log('=== Dónde comprobar los papeles de docente ===');
+  console.log('  (mismo password que las demás cuentas demo)');
+  console.log(`  AUXILIAR en curso ajeno .......... ${escala.cuentasDeMuestra.auxiliar}`);
+  console.log(`  SUPLENTE vigente, con fin puesto . ${escala.cuentasDeMuestra.suplenteVigente}`);
+  console.log(
+    `  SUPLENCIA VENCIDA (ya no lo ve) .. ${escala.cuentasDeMuestra.suplenteVencida}`,
+  );
   console.log('');
   console.log('Probar el login:');
   console.log(

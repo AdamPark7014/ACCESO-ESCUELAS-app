@@ -34,6 +34,12 @@ import {
   JORNADA_POR_OMISION,
   minutosDeHhMm,
 } from '../src/escuela/jornada.dominio';
+import {
+  claveDePeriodo,
+  pesosEquitativos,
+  tramosDelCiclo,
+} from '../src/escuela/dominio/boleta';
+import { calendarioOficial2026_2027 } from '../src/escuela/inasistencia.calendario';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Azar con semilla: mulberry32. No es criptografía, es reproducibilidad.
@@ -124,9 +130,85 @@ const MATERIAS: Record<Nivel, string[]> = {
   PREPARATORIA: ['Literatura', 'Cálculo Diferencial', 'Química', 'Ética y Ciudadanía'],
 };
 
+/**
+ * La clave con la que el colegio conoce cada materia en sus papeles.
+ * `Materia.clave` es opcional; se siembra porque una boleta sin claves obliga
+ * a leer nombres de cuarenta caracteres en una tabla estrecha. Lo que no esté
+ * en este mapa se crea sin clave, que también es un estado válido.
+ */
+const CLAVES_MATERIA: Record<string, string> = {
+  'Lenguaje y comunicación': 'LYC',
+  'Pensamiento matemático': 'PMAT',
+  'Exploración del mundo': 'EXM',
+  Español: 'ESP',
+  Matemáticas: 'MAT',
+  'Ciencias Naturales': 'CN',
+  'Formación Cívica y Ética': 'FCE',
+  'Español II': 'ESP2',
+  'Matemáticas II': 'MAT2',
+  Biología: 'BIO',
+  'Historia de México': 'HMX',
+  Literatura: 'LIT',
+  'Cálculo Diferencial': 'CALD',
+  Química: 'QUI',
+  'Ética y Ciudadanía': 'ETC',
+  Inglés: 'ING',
+  'Educación Física': 'EF',
+  Artes: 'ART',
+  'Educación Socioemocional': 'ESOC',
+  'Educación Artística': 'EART',
+};
+
+/**
+ * Materias del mapa curricular a las que este sembrado NO les pone curso.
+ *
+ * No es un descuido. Un catálogo real siempre tiene materias sin grupo
+ * asignado todavía —el inglés que da un externo, la educación física que
+ * comparten los cuatro niveles—, y la pantalla de materias tiene que saber
+ * pintar esa fila sin parecer rota.
+ *
+ * `Educación Artística` va inactiva a propósito: la SEP la renombró a `Artes`
+ * en el plan vigente. Una materia retirada es exactamente lo que hay que poder
+ * archivar sin borrar las calificaciones que se pusieron bajo su nombre.
+ */
+const MATERIAS_SIN_CURSO: Array<{ nombre: string; nivel: Nivel | null; activa: boolean }> = [
+  { nombre: 'Inglés', nivel: null, activa: true },
+  { nombre: 'Educación Física', nivel: null, activa: true },
+  { nombre: 'Artes', nivel: null, activa: true },
+  { nombre: 'Educación Socioemocional', nivel: null, activa: true },
+  { nombre: 'Educación Artística', nivel: null, activa: false },
+];
+
+/**
+ * Cursos cuyo nombre no es el del catálogo. Hoy solo el del seed base:
+ * «Matemáticas 1o» es la Matemáticas de primaria con el grado pegado detrás.
+ * Sin este alias el curso demo se quedaría sin materia y la portada del
+ * docente demo enseñaría un curso huérfano.
+ */
+const ALIAS_DE_CURSO: Record<string, string> = {
+  'Matemáticas 1o': 'Matemáticas',
+};
+
+/** `Español II` → `sd-materia-espanolii`. Determinista, para poder resembrar. */
+function idDeMateria(nombre: string): string {
+  return `sd-materia-${sinAcentos(nombre)}`;
+}
+
 const TOTAL_ALUMNOS = 200;
 const DIAS_HISTORIA = 90;
-const PERIODOS = ['2026-T1', '2026-T2'] as const;
+
+/**
+ * El ciclo son TRES trimestres, aunque solo dos tengan calificaciones.
+ *
+ * El tercero se siembra vacío y abierto a propósito: es el «te falta capturar
+ * antes de que cierre» que la portada del docente tiene que saber enseñar, y
+ * es además el único modo de que los pesos sumen 1 sin mentir — dos tercios
+ * de un ciclo de tres no valen un ciclo entero.
+ */
+const PERIODOS_DEL_CICLO = [1, 2, 3].map((n) => claveDePeriodo(2026, 'T', n));
+
+/** Los periodos en los que este sembrado captura calificaciones y boletas. */
+const PERIODOS = PERIODOS_DEL_CICLO.slice(0, 2);
 
 /** Inserta en trozos: un `createMany` de 25 000 filas ahoga el parámetro máximo. */
 async function porLotes<T>(filas: T[], tamano: number, fn: (lote: T[]) => Promise<unknown>) {
@@ -179,6 +261,26 @@ export interface ResumenSembrado {
   diasHabiles: number;
   arco: number;
   puertasNuevas: number;
+  // ── El espinazo académico ────────────────────────────────────────────────
+  materias: number;
+  cursosConMateria: number;
+  periodos: number;
+  /** Suma de los pesos. Tiene que dar 1 exacto o la boleta final se niega. */
+  pesoTotal: number;
+  asignacionesDocente: number;
+  /** De las anteriores, las que están vigentes HOY. */
+  asignacionesVigentes: number;
+  diasNoLaborables: number;
+  /**
+   * Con qué cuenta se comprueba cada caso raro de `DocenteCurso`. Se devuelve
+   * porque un dato sembrado que nadie sabe dónde mirar es un dato que no
+   * existe: el turno siguiente tiene que poder entrar y verlo.
+   */
+  cuentasDeMuestra: {
+    auxiliar: string;
+    suplenteVigente: string;
+    suplenteVencida: string;
+  };
 }
 
 export async function sembrarEscala(
@@ -617,6 +719,239 @@ export async function sembrarEscala(
     prisma.materialCurso.createMany({ data: lote as never, skipDuplicates: true }),
   );
 
+  // ═════════════════════════════════════════════════════════════════════════
+  // EL ESPINAZO ACADÉMICO: materias, periodos, quién da qué y qué días no hay
+  // clase.
+  //
+  // Por qué está aquí y no detrás de un migrador que alguien pulse:
+  // `DocenteCurso` es la autoridad desde S3-ACADEMICO. `alcanceDe()` resuelve
+  // con ella el alcance de un DOCENTE y NO tiene respaldo al campo viejo
+  // `Curso.docenteUsuarioId`, así que una base sembrada sin estas filas le
+  // devuelve `{ grupoIds: [], cursoIds: [] }` a TODO maestro: cero grupos,
+  // cero cursos, cero alumnos, cero tareas. Un aula vacía no es un estado
+  // vacío que haya que saber pintar; es el producto apagado.
+  //
+  // Los migradores (`POST /docentes/migrar`, `/materias/derivar-de-cursos`)
+  // siguen existiendo y siguen siendo los que arreglan un colegio que ya está
+  // en marcha. Esto es lo que hace que una base recién sembrada nazca sana.
+  // ═════════════════════════════════════════════════════════════════════════
+  const ciclo = await prisma.cicloEscolar.findUnique({ where: { id: ctx.cicloId } });
+  if (!ciclo) {
+    throw new Error(`El ciclo ${ctx.cicloId} no existe; el seed base tiene que crearlo antes.`);
+  }
+  const DIA = 86_400_000;
+
+  // ── Materias ─────────────────────────────────────────────────────────────
+  // El catálogo sale de `MATERIAS`, que es lo mismo que da nombre a los
+  // cursos: así el catálogo y el aula no pueden divergir. `Curso.nombre` no se
+  // toca — el texto libre se queda como está y `materiaId` es lo que agrupa.
+  const materiasPlan: Array<{ nombre: string; nivel: Nivel | null; activa: boolean }> = [];
+  for (const [nivel, nombres] of Object.entries(MATERIAS) as Array<[Nivel, string[]]>) {
+    for (const nombre of nombres) materiasPlan.push({ nombre, nivel, activa: true });
+  }
+  materiasPlan.push(...MATERIAS_SIN_CURSO);
+
+  await prisma.materia.createMany({
+    data: materiasPlan.map((m) => ({
+      id: idDeMateria(m.nombre),
+      tenantId: ctx.tenantId,
+      nombre: m.nombre,
+      clave: CLAVES_MATERIA[m.nombre] ?? null,
+      nivel: m.nivel,
+      activa: m.activa,
+    })) as never,
+    skipDuplicates: true,
+  });
+
+  // Enlace curso→materia por nombre. El filtro lleva `materiaId: null` a
+  // propósito: si dirección ya reasignó un curso a mano, una resiembra no se
+  // lo pisa.
+  for (const m of materiasPlan) {
+    const nombresDeCurso = [
+      m.nombre,
+      ...Object.keys(ALIAS_DE_CURSO).filter((alias) => ALIAS_DE_CURSO[alias] === m.nombre),
+    ];
+    await prisma.curso.updateMany({
+      where: { tenantId: ctx.tenantId, nombre: { in: nombresDeCurso }, materiaId: null },
+      data: { materiaId: idDeMateria(m.nombre) },
+    });
+  }
+
+  // ── Periodos de evaluación ───────────────────────────────────────────────
+  // Las fechas se trocean con `tramosDelCiclo`, la misma función que usa el
+  // generador del servidor, y los pesos con `pesosEquitativos`, que reparte
+  // 0.333 / 0.333 / 0.334 para que sumen 1 EXACTO con tres decimales — que es
+  // lo que admite `Decimal(4,3)` y lo que `promedioFinalPonderado` exige antes
+  // de dar una calificación final.
+  //
+  // T1 queda cerrado y T2 y T3 abiertos, que es lo que cuentan los datos que
+  // ya hay: la boleta de T1 está publicada, la de T2 capturada sin publicar y
+  // T3 no tiene nada. La interfaz necesita los dos casos —un periodo donde no
+  // se puede capturar y uno donde sí— y aquí los tiene.
+  //
+  // El `cerradoEn` se recorta a HOY si el tramo aún no ha terminado. No es un
+  // capricho: el ciclo va del 17-ago-2026 al 10-jul-2027, pero el resto de
+  // este sembrado cuelga del reloj (la boleta de T1 se publicó «hace 45
+  // días»), así que los dos calendarios no coinciden. Entre poner una fecha
+  // de cierre en el futuro —que es un imposible: cerrar es pretérito— y
+  // recortarla a hoy, se recorta.
+  const tramos = tramosDelCiclo(ciclo.inicia, ciclo.termina, PERIODOS_DEL_CICLO.length);
+  const pesos = pesosEquitativos(PERIODOS_DEL_CICLO.length);
+  const periodosPlan = PERIODOS_DEL_CICLO.map((nombre, i) => ({
+    id: `sd-periodo-${nombre}`,
+    tenantId: ctx.tenantId,
+    cicloId: ctx.cicloId,
+    nombre,
+    orden: i + 1,
+    inicia: tramos[i].inicia,
+    termina: tramos[i].termina,
+    peso: pesos[i],
+    cerradoEn:
+      i === 0 ? new Date(Math.min(tramos[i].termina.getTime(), ahora.getTime())) : null,
+  }));
+  await prisma.periodoEvaluacion.createMany({
+    data: periodosPlan as never,
+    skipDuplicates: true,
+  });
+
+  // ── Quién da qué curso, en qué papel y hasta cuándo ──────────────────────
+  const titularDeCurso = new Map(cursos.map((c, i) => [c.id, docentes[i % docentes.length].id]));
+  const primerCursoDe = (grupoIdx: number) => {
+    const c = cursos.find((x) => x.grupoIdx === grupoIdx);
+    if (!c) throw new Error(`El grupo ${grupoIdx} no tiene cursos que asignar.`);
+    return c;
+  };
+  /**
+   * Un docente que HOY no es titular de nada en ese grupo: el caso «curso
+   * ajeno». Se calcula en vez de teclear un índice para que siga siendo
+   * correcto si mañana cambian los grupos o las materias.
+   */
+  const ajenoAlGrupo = (grupoIdx: number, preferirDistintosDe: string[] = []) => {
+    const ocupados = new Set(
+      cursos.filter((c) => c.grupoIdx === grupoIdx).map((c) => titularDeCurso.get(c.id)),
+    );
+    const libres = docentes.filter((d) => !ocupados.has(d.id));
+    if (libres.length === 0) {
+      throw new Error(`Todos los docentes son titulares en el grupo ${grupoIdx}.`);
+    }
+    return libres.find((d) => !preferirDistintosDe.includes(d.id)) ?? libres[0];
+  };
+
+  const asignaciones: Array<Record<string, unknown>> = [];
+
+  // 1. El TITULAR de cada curso, derivado del campo legado. `desde` es el
+  //    arranque del ciclo y no `now()`, igual que hace `POST /docentes/migrar`:
+  //    el titular lleva dando el curso desde que empezó el año, y con `now()`
+  //    cualquier consulta con fecha anterior lo vería como que no lo daba.
+  for (const c of cursos) {
+    asignaciones.push({
+      id: `sd-dc-tit-${c.id}`,
+      tenantId: ctx.tenantId,
+      cursoId: c.id,
+      usuarioId: titularDeCurso.get(c.id),
+      papel: 'TITULAR',
+      desde: ciclo.inicia,
+      hasta: null,
+    });
+  }
+
+  // 2. Un AUXILIAR en curso ajeno: el maestro de apoyo, que existe en todo
+  //    colegio y que con `Curso.docenteUsuarioId` era literalmente
+  //    inexpresable — el campo admite uno.
+  const cursoAuxiliar = primerCursoDe(2); // 1o Primaria A
+  const docenteAuxiliar = ajenoAlGrupo(2);
+  asignaciones.push({
+    id: `sd-dc-aux-${cursoAuxiliar.id}`,
+    tenantId: ctx.tenantId,
+    cursoId: cursoAuxiliar.id,
+    usuarioId: docenteAuxiliar.id,
+    papel: 'AUXILIAR',
+    desde: ciclo.inicia,
+    hasta: null,
+  });
+
+  // 3. Una SUPLENTE vigente con fin previsto: cubre una incapacidad y el
+  //    `hasta` ya está puesto. Hoy ve el grupo; el día que venza deja de
+  //    verlo sin que nadie tenga que acordarse de quitárselo.
+  const cursoSuplente = primerCursoDe(6); // 1o Secundaria A
+  const docenteSuplente = ajenoAlGrupo(6, [docenteAuxiliar.id]);
+  asignaciones.push({
+    id: `sd-dc-sup-${cursoSuplente.id}`,
+    tenantId: ctx.tenantId,
+    cursoId: cursoSuplente.id,
+    usuarioId: docenteSuplente.id,
+    papel: 'SUPLENTE',
+    desde: new Date(ahora.getTime() - 30 * DIA),
+    hasta: new Date(ahora.getTime() + 45 * DIA),
+  });
+
+  // 4. Una suplencia YA TERMINADA. Es la fila que prueba lo único que un campo
+  //    suelto no podía hacer: que un maestro DEJE de ver un grupo. Cae en un
+  //    grupo donde ese docente no tiene ninguna otra asignación, porque si
+  //    tuviera otra seguiría viendo el grupo y la prueba no probaría nada.
+  const cursoVencido = primerCursoDe(8); // 2o Semestre A
+  const docenteVencido = ajenoAlGrupo(8, [docenteAuxiliar.id, docenteSuplente.id]);
+  asignaciones.push({
+    id: `sd-dc-venc-${cursoVencido.id}`,
+    tenantId: ctx.tenantId,
+    cursoId: cursoVencido.id,
+    usuarioId: docenteVencido.id,
+    papel: 'SUPLENTE',
+    desde: new Date(ahora.getTime() - 120 * DIA),
+    hasta: new Date(ahora.getTime() - 20 * DIA),
+  });
+
+  await porLotes(asignaciones, 500, (lote) =>
+    prisma.docenteCurso.createMany({ data: lote as never, skipDuplicates: true }),
+  );
+
+  // ── Días sin clase ───────────────────────────────────────────────────────
+  // El calendario oficial sale de `inasistencia.calendario.ts`, donde ya vive
+  // calculado a partir de las reglas que lo generan (LFT art. 74, último
+  // viernes del mes para el consejo técnico, Pascua para la semana santa).
+  // Copiarlo aquí sería un segundo calendario que el día que la SEP mueva una
+  // fecha diría otra cosa.
+  //
+  // Los ids fijos NO son cosmética: la unicidad del esquema es
+  // `(tenantId, fecha, nivel)` y en Postgres dos NULL no chocan, así que
+  // `skipDuplicates` por sí solo NO impide duplicar los días de plantel
+  // completo. El choque tiene que ir por la llave primaria.
+  const diasNoLaborables: Array<Record<string, unknown>> = calendarioOficial2026_2027().map(
+    (d) => ({
+      id: `sd-dnl-${d.fecha}`,
+      tenantId: ctx.tenantId,
+      fecha: new Date(`${d.fecha}T00:00:00.000Z`),
+      tipo: d.tipo,
+      motivo: d.motivo,
+      nivel: null,
+    }),
+  );
+  // Los dos tipos que ningún calendario oficial puede saber, porque los decide
+  // el plantel. Sin ellos, `TipoDiaNoLaborable` tiene dos valores que ninguna
+  // pantalla ha visto nunca.
+  diasNoLaborables.push(
+    {
+      id: 'sd-dnl-aniversario-plantel',
+      tenantId: ctx.tenantId,
+      fecha: new Date('2026-10-12T00:00:00.000Z'),
+      tipo: 'ASUETO_DEL_PLANTEL',
+      motivo: 'Aniversario de la fundación del colegio. Lo decide el plantel, no la SEP.',
+      nivel: null,
+    },
+    {
+      id: 'sd-dnl-fumigacion-preescolar',
+      tenantId: ctx.tenantId,
+      fecha: new Date('2027-02-19T00:00:00.000Z'),
+      tipo: 'SUSPENSION',
+      motivo:
+        'Fumigación del edificio de preescolar. Solo preescolar: el resto del plantel tiene clases.',
+      nivel: 'PREESCOLAR',
+    },
+  );
+  await porLotes(diasNoLaborables, 500, (lote) =>
+    prisma.diaNoLaborable.createMany({ data: lote as never, skipDuplicates: true }),
+  );
+
   // Los alumnos demo se suman a partir de aquí: comparten aula, asistencia y
   // boletas con los 200 generados, pero su familia, tutores, consentimientos y
   // cargo los crea el seed base y aquí no se tocan.
@@ -934,6 +1269,24 @@ export async function sembrarEscala(
   // ── ARCO en cuatro puntos del reloj ──────────────────────────────────────
   const arco = await sembrarArco(prisma, ctx, alumnos, tutoresPorFamilia, ahora);
 
+  // Los conteos del espinazo se leen de la base, no del plan: en la segunda
+  // corrida el plan inserta cero y lo que hay que enseñar es lo que quedó.
+  const [materiasEnBase, cursosConMateria, periodosEnBase, asignacionesTotales, asignacionesVigentes, diasEnBase] =
+    await Promise.all([
+      prisma.materia.count({ where: { tenantId: ctx.tenantId } }),
+      prisma.curso.count({ where: { tenantId: ctx.tenantId, materiaId: { not: null } } }),
+      prisma.periodoEvaluacion.count({ where: { tenantId: ctx.tenantId, cicloId: ctx.cicloId } }),
+      prisma.docenteCurso.count({ where: { tenantId: ctx.tenantId } }),
+      prisma.docenteCurso.count({
+        where: {
+          tenantId: ctx.tenantId,
+          desde: { lte: ahora },
+          OR: [{ hasta: null }, { hasta: { gt: ahora } }],
+        },
+      }),
+      prisma.diaNoLaborable.count({ where: { tenantId: ctx.tenantId } }),
+    ]);
+
   return {
     grupos: GRUPOS.length,
     alumnos: todos.length,
@@ -952,6 +1305,18 @@ export async function sembrarEscala(
     diasHabiles,
     arco,
     puertasNuevas: 2,
+    materias: materiasEnBase,
+    cursosConMateria,
+    periodos: periodosEnBase,
+    pesoTotal: pesos.reduce((t, p) => t + p, 0),
+    asignacionesDocente: asignacionesTotales,
+    asignacionesVigentes,
+    diasNoLaborables: diasEnBase,
+    cuentasDeMuestra: {
+      auxiliar: docenteAuxiliar.email,
+      suplenteVigente: docenteSuplente.email,
+      suplenteVencida: docenteVencido.email,
+    },
   };
 }
 

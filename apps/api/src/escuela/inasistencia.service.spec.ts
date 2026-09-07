@@ -472,8 +472,64 @@ describe('siembra del calendario', () => {
 
     expect(prisma.diaNoLaborable.createMany.mock.calls[0][0].skipDuplicates).toBe(true);
     expect(r.insertados).toBe(30);
-    expect(r.yaExistian).toBe(r.propuestos - 30);
+    // Base vacía: no había nada que ya existiera. Antes esto afirmaba
+    // `propuestos - insertados`, que sobre una base vacía daba 8 «ya existían»
+    // salidos de la nada — la resta contaba como «ya estaba» todo lo que el
+    // insert no metiera. Ahora `yaExistian` lo dice la lectura previa.
+    expect(r.yaExistian).toBe(0);
     expect(r.porOrigen.LEY).toBe(7);
     expect(r.porConfirmar.every((d: { origen: string }) => d.origen !== 'LEY')).toBe(true);
+  });
+
+  /* ────────────────────────────────────────────────────────────────────────
+     La idempotencia de esta siembra NO la daba `skipDuplicates`, aunque el
+     docstring lo prometía y la prueba de arriba lo comprobaba.
+
+     El índice es `(tenantId, fecha, nivel)` y el calendario oficial entero va
+     con `nivel: null`, porque un festivo de ley no es de un nivel. En Postgres
+     dos NULL no son iguales: no hay conflicto que saltarse. Comprobado contra
+     la base, no deducido — con `nivel` nulo quedan dos filas del mismo día;
+     con `nivel` puesto, una.
+
+     Duele tarde: `DiaNoLaborable` decide qué día cuenta como falta, así que un
+     calendario duplicado no se ve el día que se duplica, se ve semanas después
+     en el informe de un niño.
+     ──────────────────────────────────────────────────────────────────────── */
+  it('no vuelve a sembrar los días que ya están, aunque su nivel sea nulo', async () => {
+    // Las fechas que se dan por ya cargadas se toman de la propuesta real, no
+    // a mano: si mañana cambia el calendario oficial, la prueba sigue midiendo
+    // lo que dice medir en vez de pasar sola porque inyectó dos días que ya no
+    // se proponen. El fallo silencioso es el enemigo aquí.
+    const primeraPasada = prismaMock();
+    await armar(primeraPasada).svc.sembrarCalendario(TENANT);
+    const propuesta: Array<{ fecha: Date }> =
+      primeraPasada.diaNoLaborable.createMany.mock.calls[0][0].data;
+    const yaCargadas = [propuesta[0].fecha, propuesta[propuesta.length - 1].fecha];
+
+    const prisma = prismaMock({
+      diaNoLaborable: {
+        findMany: jest.fn().mockResolvedValue(yaCargadas.map((fecha) => ({ fecha }))),
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+    const r = await armar(prisma).svc.sembrarCalendario(TENANT);
+
+    const enviados: Array<{ fecha: Date }> = prisma.diaNoLaborable.createMany.mock.calls[0][0].data;
+    const fechas = enviados.map((d) => d.fecha.toISOString().slice(0, 10));
+
+    for (const f of yaCargadas) expect(fechas).not.toContain(f.toISOString().slice(0, 10));
+    expect(enviados).toHaveLength(r.propuestos - 2);
+    expect(r.yaExistian).toBe(2);
+  });
+
+  it('pregunta solo por los días sin nivel: una suspensión de preescolar no tapa el festivo', async () => {
+    const prisma = prismaMock();
+    const { svc } = armar(prisma);
+    await svc.sembrarCalendario(TENANT);
+
+    // Si el `where` no acotara `nivel: null`, una suspensión que el colegio
+    // cargó para un solo nivel contaría como «ese día ya está» y el festivo
+    // nacional no llegaría a sembrarse nunca.
+    expect(prisma.diaNoLaborable.findMany.mock.calls[0][0].where.nivel).toBeNull();
   });
 });

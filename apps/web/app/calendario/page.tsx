@@ -32,7 +32,13 @@ import {
   usePermisos,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { aulaEscolar, calendarioEscolar, misCursos } from '../../lib/api';
+import {
+  aulaEscolar,
+  calendarioEscolar,
+  docentesEscolares,
+  idsDeMisCursos,
+  type AlcanceDocente,
+} from '../../lib/api';
 
 import {
   DIAS_SEMANA,
@@ -69,9 +75,12 @@ import { fechaEscolarDeHoy, instanteEscolar } from '../../lib/reloj';
  * - El día de un evento es su día LOCAL, no los diez primeros caracteres del
  *   ISO. Está explicado en `_piezas/mes.ts` y es la clase de error que solo se
  *   ve en las juntas de las seis de la tarde.
- * - `GET /cursos` devuelve el plantel entero al docente (el `alcance` del
- *   servidor solo recorta al tutor), así que el filtro «solo mis materias» se
- *   hace aquí con `misCursos`.
+ * - El filtro «solo mis materias» pregunta a `GET /docentes/mis-cursos`, que es
+ *   quien sabe de verdad qué materias da uno: `DocenteCurso`, con papel y
+ *   vigencia. Aquí decía que `GET /cursos` devolvía el plantel entero al
+ *   docente y se filtraba por `Curso.docenteUsuarioId`; dejó de ser cierto en
+ *   S3-ACADEMICO, y mientras tanto un auxiliar o un suplente veía su propio
+ *   ámbito «mías» vacío y sus eventos sin resaltar. (T0-DOCENTE-ALCANCE.)
  */
 
 /** Cuántos eventos caben en una casilla antes de resumir. */
@@ -96,6 +105,8 @@ export default function PantallaCalendario() {
   const [error, setError] = React.useState<unknown>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[]>([]);
   const [ambito, setAmbito] = React.useState<Ambito>('todo');
+  /** Qué materias da quien mira, según `DocenteCurso`. `null` = todavía no se sabe. */
+  const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
 
   // ── Alta ─────────────────────────────────────────────────────────────────
   const [abriendoAlta, setAbriendoAlta] = React.useState(false);
@@ -133,11 +144,27 @@ export default function PantallaCalendario() {
       .catch(() => setCursos([]));
   }, [tenantId, puedeCrear]);
 
-  /** Los cursos del docente que pregunta. Ver la nota de la cabecera. */
-  const idsMisCursos = React.useMemo(
-    () => new Set(misCursos(cursos, yo?.id).map((c) => c.id)),
-    [cursos, yo?.id],
-  );
+  React.useEffect(() => {
+    // Mismo gesto que arriba: `puedeCrear` es ADMIN/DIRECTOR/DOCENTE, que son
+    // justo los roles que `DocentesController` deja preguntar. Al TUTOR le
+    // devolvería un 403.
+    if (!tenantId || !puedeCrear) return;
+    let cancelado = false;
+    docentesEscolares
+      .misCursos(tenantId)
+      .then((a) => {
+        if (!cancelado) setAlcance(a);
+      })
+      .catch(() => {
+        if (!cancelado) setAlcance(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [tenantId, puedeCrear]);
+
+  /** Los cursos que da quien pregunta. Ver la nota de la cabecera. */
+  const idsMisCursos = React.useMemo(() => idsDeMisCursos(alcance), [alcance]);
 
   const visibles = React.useMemo(() => {
     const lista = eventos ?? [];
@@ -264,9 +291,11 @@ export default function PantallaCalendario() {
                 <MenuItem value="mias">Solo mis materias</MenuItem>
               </TextField>
               <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                {ambito === 'mias'
-                  ? `Tienes ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia asignada' : 'materias asignadas'}. Se está ocultando el resto del calendario del plantel; para verlo entero, elige «Todo el calendario».`
-                  : `${enElMes} ${enElMes === 1 ? 'evento' : 'eventos'} en ${mesYAnio(ancla)}.`}
+                {ambito !== 'mias'
+                  ? `${enElMes} ${enElMes === 1 ? 'evento' : 'eventos'} en ${mesYAnio(ancla)}.`
+                  : alcance === null
+                    ? 'Preguntando qué materias das…'
+                    : `Das ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia' : 'materias'} ahora mismo. Se está ocultando el resto del calendario del plantel; para verlo entero, elige «Todo el calendario».`}
               </Typography>
             </Stack>
           </CardContent>

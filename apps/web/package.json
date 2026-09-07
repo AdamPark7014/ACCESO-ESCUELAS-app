@@ -6,7 +6,8 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"app/**/*.spec.ts\" \"lib/**/*.spec.ts\""
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

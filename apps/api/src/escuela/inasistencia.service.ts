@@ -394,9 +394,31 @@ export class InasistenciaService {
   /**
    * Siembra el calendario del ciclo 2026-2027 en `DiaNoLaborable`.
    *
-   * Idempotente: `skipDuplicates` sobre `(tenantId, fecha, nivel)`. Nunca pisa
-   * lo que el colegio ya cargó — si dirección corrigió una fecha estimada, la
-   * corrección gana y una resiembra no la deshace.
+   * Nunca pisa lo que el colegio ya cargó — si dirección corrigió una fecha
+   * estimada, la corrección gana y una resiembra no la deshace.
+   *
+   * ── Por qué esto NO se apoya en `skipDuplicates`, aunque lo parezca ──
+   *
+   * Durante un tiempo se apoyaba, y no funcionaba. El índice es
+   * `@@unique([tenantId, fecha, nivel])` y el calendario oficial entero se
+   * siembra con `nivel: null`, porque un festivo de ley no es de un nivel: es
+   * del país. **En Postgres dos NULL no son iguales**, así que dos filas del
+   * mismo día con `nivel` nulo no chocan, `ON CONFLICT DO NOTHING` no tiene
+   * nada que evitar y la segunda corrida metía los 38 días otra vez.
+   * Comprobado en la base, no deducido:
+   *
+   *     nivel = NULL          → 2 filas para el mismo día
+   *     nivel = 'PREESCOLAR'  → 1 fila
+   *
+   * Y esto no es cosmético: `DiaNoLaborable` es la tabla que decide qué día
+   * cuenta como falta. Un calendario duplicado no rompe nada visible el día
+   * que se duplica; se nota semanas después, en el informe de un niño.
+   *
+   * La idempotencia se resuelve donde sí hay igualdad: se leen las fechas que
+   * ya existen y se siembra solo lo que falta. El índice queda como red de
+   * seguridad para la carrera improbable de dos siembras a la vez, y ahí sí
+   * `skipDuplicates` hace su trabajo, porque para entonces la fila que compite
+   * ya tiene su `nivel` decidido.
    */
   async sembrarCalendario(
     tenantId: string,
@@ -405,8 +427,23 @@ export class InasistenciaService {
     await this.exigirPlantel(tenantId);
     const dias = calendarioOficial2026_2027(opciones);
 
+    // Solo las del plantel, y solo las que no distinguen nivel: son las que
+    // este sembrado produce y por tanto las únicas con las que puede chocar.
+    // Una suspensión que el colegio cargó solo para preescolar no bloquea el
+    // festivo nacional del mismo día, que es lo correcto.
+    const yaCargadas = await this.prisma.diaNoLaborable.findMany({
+      where: {
+        tenantId,
+        nivel: null,
+        fecha: { in: dias.map((d) => new Date(`${d.fecha}T00:00:00.000Z`)) },
+      },
+      select: { fecha: true },
+    });
+    const ocupadas = new Set(yaCargadas.map((f) => f.fecha.toISOString().slice(0, 10)));
+    const porSembrar = dias.filter((d) => !ocupadas.has(d.fecha));
+
     const { count } = await this.prisma.diaNoLaborable.createMany({
-      data: dias.map((d) => ({
+      data: porSembrar.map((d) => ({
         tenantId,
         fecha: new Date(`${d.fecha}T00:00:00.000Z`),
         tipo: d.tipo as TipoDiaNoLaborable,
@@ -425,7 +462,19 @@ export class InasistenciaService {
       ciclo: CICLO_SEMBRADO,
       propuestos: dias.length,
       insertados: count,
-      yaExistian: dias.length - count,
+      /**
+       * Los que ya estaban, contados por la lectura y no restados del insert.
+       *
+       * Antes era `dias.length - count`, que da el número correcto solo si
+       * todo lo que no se insertó fue porque ya existía. Si dos siembras
+       * corren a la vez y `skipDuplicates` descarta alguna, esa resta la
+       * apuntaría como «ya existía» y las tres cifras cuadrarían igual: el
+       * informe saldría redondo justo en el caso en que algo salió raro.
+       *
+       * Así, `insertados + yaExistian < propuestos` es visible cuando pasa,
+       * que es lo que uno quiere de un informe.
+       */
+      yaExistian: dias.length - porSembrar.length,
       porOrigen,
       /** Los que dirección TIENE que confirmar. Se dicen, no se esconden. */
       porConfirmar: dias

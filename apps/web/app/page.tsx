@@ -327,13 +327,30 @@ export default function Panel() {
   const resumen = dato(datos.resumen);
   const salud = dato(datos.salud);
 
-  /** Los cursos que imparte QUIEN mira, no los 39 del plantel. */
+  /**
+   * Los cursos que imparte QUIEN mira.
+   *
+   * T0-DOCENTE-ALCANCE — aquí había un `filter(c => c.docenteUsuarioId === yo)`
+   * y era lo que dejaba la portada del maestro en «Mis grupos: 0 · Mis cursos:
+   * 0 · Tareas abiertas: 0». Dos motivos, y basta con uno:
+   *
+   * 1. Ese campo guarda **un** titular congelado. El auxiliar, el suplente y el
+   *    co-titular no aparecen en él nunca, así que el filtro les vaciaba la
+   *    portada aunque tuvieran seis grupos.
+   * 2. Ya no hace falta filtrar nada: esta petición solo se hace cuando quien
+   *    mira es un DOCENTE puro, y a un DOCENTE `alcanceDe()` de
+   *    `aula.controller.ts` le recorta la respuesta con `DocenteCurso` y su
+   *    vigencia. Lo que llega YA son sus cursos.
+   *
+   * Por eso no se pide `GET /docentes/mis-cursos` aquí: contestaría lo mismo y
+   * sin las tareas, que es lo que esta pantalla necesita contar. En el aula, en
+   * boletas y en el calendario sí se pide, porque allí dirección ve el plantel
+   * entero y hay que distinguir lo propio de lo ajeno.
+   */
   const misCursos = React.useMemo(() => {
     const todos = dato(datos.cursos);
     if (!todos || !usuario) return null;
-    // `GET /cursos` devuelve el plantel entero salvo al TUTOR: el recorte por
-    // docente hay que hacerlo aquí o la etiqueta «mis cursos» miente.
-    return todos.filter((c) => c.docenteUsuarioId === usuario.id);
+    return todos;
   }, [datos.cursos, usuario]);
 
   const misGrupos = React.useMemo(
@@ -617,7 +634,6 @@ export default function Panel() {
 
     // DOCENTE: lo suyo son sus grupos, no el tablero de dirección.
     if (puedeDarClase && !puedeCobrar) {
-      const totalCursos = dato(datos.cursos)?.length ?? null;
       return [
         ...comunes,
         {
@@ -629,8 +645,12 @@ export default function Panel() {
         {
           etiqueta: 'Mis cursos',
           valor: misCursos !== null ? numero(misCursos.length) : '—',
-          ayuda:
-            totalCursos !== null ? `de ${numero(totalCursos)} en el plantel` : 'a tu cargo',
+          // Decía «de 39 en el plantel», y salía de contar la misma lista: el
+          // servidor solo manda los del docente, así que era «de N de N». Lo
+          // que sí es cierto y sirve es de cuándo vale el número.
+          ayuda: 'materias que das ahora mismo',
+          detalle:
+            'Cuenta las materias en las que figuras hoy como docente —titular, auxiliar o suplente—. Una suplencia con fecha de fin deja de contar el día que vence.',
           icono: <SchoolIcon />,
         },
         {
@@ -737,7 +757,6 @@ export default function Panel() {
     tareasPorVencer,
     visitasHoy,
     visitasAhora,
-    datos.cursos,
     datos.puertas,
     puedeCobrar,
     puedeDarClase,

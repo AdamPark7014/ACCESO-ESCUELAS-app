@@ -1294,10 +1294,17 @@ export const panelPortada = {
   /**
    * GET /tenants/:id/cursos — ADMIN, DIRECTOR, DOCENTE, TUTOR.
    *
-   * Devuelve los cursos del PLANTEL entero, no los del docente que pregunta:
-   * el `alcance` del servicio solo recorta al TUTOR. Si vas a escribir «mis
-   * cursos», filtra por `docenteUsuarioId` en el cliente o estarás enseñando
-   * los treinta y nueve del colegio con la etiqueta equivocada.
+   * T0-DOCENTE-ALCANCE — **ya viene recortado**. Esto decía lo contrario y era
+   * verdad hasta S3-ACADEMICO; desde entonces `alcanceDe()` de
+   * `aula.controller.ts` recorta también al DOCENTE, con `DocenteCurso` y su
+   * vigencia. A un DOCENTE esta ruta le devuelve exactamente los cursos que da
+   * hoy; al TUTOR, los de los grupos de sus hijos; a dirección, el plantel.
+   *
+   * O sea: **no vuelvas a filtrar por `docenteUsuarioId` aquí**. Ese campo
+   * admite un solo titular congelado, así que el filtro le borraba sus cursos
+   * al auxiliar, al suplente y al co-titular. Si necesitas saber cuáles das tú
+   * teniendo además el plantel delante (el caso de dirección), pregúntaselo a
+   * `docentesEscolares.misCursos`, más abajo.
    */
   cursos: (tenantId: string) => pedir<CursoDelPlantel[]>(`/tenants/${tenantId}/cursos`),
 };
@@ -1320,11 +1327,20 @@ export function arcoAbierta(estado: ArcoConReloj['estado']): boolean {
    `AulaController` y `CalificacionesController`, así que comparten también
    las cinco trampas que hay que conocer antes de tocarlas:
 
-   1. **`GET /cursos` devuelve el PLANTEL entero al docente.** El `alcance` de
-      `lms.service.ts` solo recorta cuando quien pregunta es TUTOR. Un docente
-      recibe los treinta y nueve cursos del colegio, no los suyos. Quien quiera
-      escribir «mis cursos» filtra por `docenteUsuarioId` en el cliente
-      (`misCursos`, más abajo) o estará mintiendo en la etiqueta.
+   1. **`GET /cursos` ya viene recortado por docente.** (Corregido por
+      T0-DOCENTE-ALCANCE; antes decía justo lo contrario y mandaba filtrar en
+      el cliente por `docenteUsuarioId`.) Desde S3-ACADEMICO `alcanceDe()` de
+      `aula.controller.ts:52-68` resuelve el alcance de un DOCENTE con
+      `cursoIdsVigentes()`, que lee `DocenteCurso` con su `desde`/`hasta`. Un
+      docente recibe SUS cursos, no los treinta y nueve del colegio. Dirección
+      sí recibe el plantel entero, a propósito.
+
+      Quien necesite distinguir «mías» de «del plantel» —el caso de dirección,
+      o el de un docente que además dirige— llama a
+      `docentesEscolares.misCursos` y cruza por id con `misCursos()`. **Nunca
+      por `docenteUsuarioId`**: ese campo guarda un solo titular congelado, así
+      que el auxiliar, el suplente y el co-titular salían con cero cursos y sin
+      poder escribir en su propia materia.
 
    2. **`POST /calificaciones` guarda UNA calificación.** Un alumno, un curso,
       un periodo. No hay ruta para capturar un grupo entero, así que capturar
@@ -1338,9 +1354,12 @@ export function arcoAbierta(estado: ArcoConReloj['estado']): boolean {
       grupo tiene 85: la única defensa es la de la pantalla.
 
    4. **El docente solo captura en SUS cursos.** `calificaciones.service.ts`
-      compara `curso.docenteUsuarioId` con el id del usuario y devuelve 403 si
-      no coincide; ADMIN y DIRECTOR pasan libres. Se sabe antes de llamar, así
-      que la pantalla no debe ofrecer la captura de un curso ajeno.
+      pregunta a `DocentesService.puedeConCurso()` —`DocenteCurso` vigente, no
+      `docenteUsuarioId`, que es lo que comparaba antes de S3-ACADEMICO— y
+      devuelve 403 si el curso no es suyo hoy; ADMIN y DIRECTOR pasan libres.
+      Se sabe antes de llamar, así que la pantalla no debe ofrecer la captura
+      de un curso ajeno. La misma pregunta, en el cliente, es
+      `misCursos(cursos, idsDeMisCursos(alcance))`.
 
    5. **Publicar es del CICLO, no de un alumno.** `POST /ciclos/:id/boletas/
       publicar` recorre a todos los alumnos con grupo en ese ciclo y congela un
@@ -1393,6 +1412,17 @@ export const aulaEscolar = {
   /** GET /tenants/:id/grupos — al TUTOR solo los grupos de sus hijos. */
   grupos: (tenantId: string) => pedir<GrupoDelAula[]>(`/tenants/${tenantId}/grupos`),
 
+  /**
+   * POST /tenants/:id/cursos — ADMIN y DIRECTOR.
+   *
+   * `docenteUsuarioId` es el único sitio del cliente donde ese campo sigue
+   * teniendo sentido, y no como criterio: `LmsService.crearCurso`
+   * (`lms.service.ts:110-134`) lo usa para crear de paso la asignación TITULAR
+   * en `DocenteCurso`, que es lo que de verdad da el acceso. Sin él el curso
+   * nace y nadie puede darlo. Para añadir un segundo docente, cambiarle el
+   * papel o ponerle fin está `POST /cursos/:id/docentes`, que todavía no tiene
+   * pantalla.
+   */
   crearCurso: (
     tenantId: string,
     datos: { grupoId: string; nombre: string; docenteUsuarioId?: string },
@@ -1455,18 +1485,179 @@ export const aulaEscolar = {
     ),
 };
 
+/* ══════════════════════════════════════════════════════════════════════════
+   T0-DOCENTE-ALCANCE — quién da un curso lo dice `DocenteCurso`
+
+   Aquí vivía un filtro por `Curso.docenteUsuarioId`. Se escribió cuando era
+   verdad que el servidor no recortaba, y dejó de serlo en S3-ACADEMICO sin que
+   nadie bajara a borrarlo. Lo que hacía, en la práctica:
+
+   - `docenteUsuarioId` (`schema.prisma:675`) admite UN titular y para siempre.
+     No tiene papel ni vigencia. Es el testigo contra el que se comprueba la
+     migración a `DocenteCurso`, y **ya no decide ningún acceso en el servidor**
+     (`docentes.service.ts`, cabecera).
+   - Un AUXILIAR, un SUPLENTE o un co-titular no figuran nunca en ese campo, así
+     que el filtro les devolvía cero: portada con «Mis cursos: 0», aula con «Mis
+     materias (0)» y el aviso «De otro docente» sobre su propia materia, boletas
+     con «No tienes ninguna materia asignada en este grupo», y sin poder crear
+     una tarea ni capturar una calificación en su propio curso.
+   - El servidor ya le había mandado sus cursos. El navegador los tiraba.
+
+   La autoridad es `GET /tenants/:id/docentes/mis-cursos` (`docentes.controller.
+   ts:22`, ADMIN/DIRECTOR/DOCENTE/SUPER_ADMIN), que responde con los cursos que
+   ese usuario da HOY según `DocenteCurso` y su `desde`/`hasta`.
+
+   Regla para quien venga detrás: **la pertenencia la contesta el servidor**.
+   Estas funciones solo cruzan ids y leen el papel para etiquetar. Ninguna
+   vuelve a decidir por su cuenta quién da qué.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+type PapelDelDocente = import('@escuela/dominio').PapelDocente;
+
+/** Una fila de `DocenteCurso` tal como la manda `docentes.service.ts`. */
+export interface AsignacionDocente {
+  id: string;
+  usuarioId: string;
+  papel: PapelDelDocente;
+  desde: string;
+  /** `null` = sigue dándolo. Con fecha, deja de verlo ese día. */
+  hasta: string | null;
+  usuario?: { id: string; nombre: string | null; email: string } | null;
+}
+
+/** Un curso de `GET /docentes/mis-cursos`, con su grupo, su materia y sus docentes. */
+export interface CursoQueDoy {
+  id: string;
+  tenantId: string;
+  grupoId: string;
+  nombre: string;
+  /** Legado. Está en la respuesta porque es una fila de `Curso`; no lo leas para decidir nada. */
+  docenteUsuarioId: string | null;
+  materiaId: string | null;
+  grupo: { id: string; nombre: string; nivel: string } | null;
+  materia: { id: string; nombre: string } | null;
+  docentes: AsignacionDocente[];
+}
+
+/** La respuesta entera de `GET /docentes/mis-cursos`. */
+export interface AlcanceDocente {
+  usuarioId: string;
+  vigenteAl: string;
+  cursos: CursoQueDoy[];
+  total: number;
+}
+
+export const docentesEscolares = {
+  /**
+   * GET /tenants/:id/docentes/mis-cursos — ADMIN, DIRECTOR, DOCENTE, SUPER_ADMIN.
+   *
+   * **El TUTOR recibe 403**: no lo pidas desde una pantalla que también abren
+   * los padres sin comprobar el rol antes.
+   *
+   * A dirección le contesta lo que dirección da de clase, que puede ser nada:
+   * es la única forma de distinguir «mi materia» de «materia del colegio» en
+   * una pantalla que enseña el plantel entero.
+   */
+  misCursos: (tenantId: string) =>
+    pedir<AlcanceDocente>(`/tenants/${tenantId}/docentes/mis-cursos`),
+};
+
+/** De más a menos mando, para cuando alguien figura dos veces en el mismo curso. */
+const ORDEN_PAPEL: readonly PapelDelDocente[] = ['TITULAR', 'AUXILIAR', 'SUPLENTE'];
+
 /**
- * Los cursos de quien pregunta, de verdad.
+ * ¿Esta asignación está viva a esta hora?
  *
- * El servidor no lo hace (trampa 1), así que se hace aquí y en un solo sitio
- * para que aula, boletas y calendario recorten igual.
+ * Mismo criterio, palabra por palabra, que `docenteVigente()` de
+ * `apps/api/src/escuela/dominio/lms.ts` y que el `where` de
+ * `DocentesService.cursoIdsVigentes`: `desde <= ahora AND (hasta IS NULL OR
+ * hasta > ahora)`. Si allá cambia, aquí también.
+ *
+ * Hace falta en el cliente porque el `include` de `docentes` en la respuesta
+ * del servidor solo descarta las vencidas, no las que todavía no empiezan: una
+ * suplencia dada de alta para mayo llega en la respuesta de marzo. El curso sí
+ * viene bien recortado; lo que puede venir de más es la lista de colegas.
+ *
+ * Una fecha ilegible se trata como NO vigente. Un maestro que sigue viendo un
+ * grupo que ya no da es una fuga de datos de menores; quedarse fuera un rato
+ * de un grupo que sí da, no.
  */
-export function misCursos<T extends { docenteUsuarioId: string | null }>(
-  cursos: readonly T[],
+export function asignacionVigente(
+  asignacion: { desde: string | Date; hasta: string | Date | null },
+  ahora: Date = new Date(),
+): boolean {
+  const t = ahora.getTime();
+  const desde = new Date(asignacion.desde).getTime();
+  if (Number.isNaN(desde) || desde > t) return false;
+  if (asignacion.hasta == null) return true;
+  const hasta = new Date(asignacion.hasta).getTime();
+  return !Number.isNaN(hasta) && hasta > t;
+}
+
+/**
+ * Con qué papel da este usuario este curso HOY, o `null` si hoy no lo da.
+ *
+ * Es para la ETIQUETA, no para el permiso: quién da qué ya lo contestó el
+ * servidor con la lista de cursos. Aquí solo se elige qué decir en la tarjeta
+ * cuando alguien es titular de una y suplente de otra.
+ */
+export function papelEnCurso(
+  curso: { docentes?: readonly AsignacionDocente[] },
   usuarioId: string | undefined,
+  ahora: Date = new Date(),
+): PapelDelDocente | null {
+  if (!usuarioId) return null;
+  const mias = (curso.docentes ?? []).filter(
+    (d) => d.usuarioId === usuarioId && asignacionVigente(d, ahora),
+  );
+  if (mias.length === 0) return null;
+  return mias.reduce((mejor, d) =>
+    ORDEN_PAPEL.indexOf(d.papel) < ORDEN_PAPEL.indexOf(mejor.papel) ? d : mejor,
+  ).papel;
+}
+
+/**
+ * Los ids de los cursos que da quien preguntó, según el servidor.
+ *
+ * Sin alcance —todavía cargando, o la petición falló— devuelve un conjunto
+ * vacío. **Vacío significa «no sé», no «ninguno»**: la pantalla que lo use
+ * tiene que mirar si el alcance llegó antes de escribir un cero, o repetirá el
+ * defecto que este bloque viene a matar con otra excusa.
+ *
+ * Deliberadamente NO se vuelve a filtrar por vigencia: `cursoIdsVigentes()` ya
+ * lo hizo en SQL. Recortar otra vez aquí sería volver a la costumbre de que el
+ * navegador tire lo que el servidor le mandó.
+ */
+export function idsDeMisCursos(alcance: AlcanceDocente | null | undefined): Set<string> {
+  return new Set((alcance?.cursos ?? []).map((c) => c.id));
+}
+
+/** El papel con el que doy ESE curso, buscándolo en el alcance. `null` si no es mío. */
+export function miPapelEnCurso(
+  alcance: AlcanceDocente | null | undefined,
+  cursoId: string | null | undefined,
+  ahora: Date = new Date(),
+): PapelDelDocente | null {
+  if (!alcance || !cursoId) return null;
+  const curso = alcance.cursos.find((c) => c.id === cursoId);
+  if (!curso) return null;
+  // Es suyo porque el servidor lo mandó; si el papel no se puede leer, TITULAR
+  // es el valor por defecto de la columna (`schema.prisma:1032`).
+  return papelEnCurso(curso, alcance.usuarioId, ahora) ?? 'TITULAR';
+}
+
+/**
+ * Recorta una lista de cursos a los que da quien pregunta.
+ *
+ * `mios` sale de `idsDeMisCursos`. Se cruza por `id` y nada más: ni
+ * `docenteUsuarioId`, ni nombres, ni el rol de quien mira.
+ */
+export function misCursos<T extends { id: string }>(
+  cursos: readonly T[],
+  mios: ReadonlySet<string>,
 ): T[] {
-  if (!usuarioId) return [];
-  return cursos.filter((c) => c.docenteUsuarioId === usuarioId);
+  if (mios.size === 0) return [];
+  return cursos.filter((c) => mios.has(c.id));
 }
 
 export const boletasEscolares = {
@@ -1474,7 +1665,12 @@ export const boletasEscolares = {
   alumnos: (tenantId: string) => pedir<AlumnoDeLaLista[]>(`/tenants/${tenantId}/alumnos`),
 
   /**
-   * GET /tenants/:id/ciclos — sin `@Roles` propio, hereda el del controlador.
+   * GET /tenants/:id/ciclos — ADMIN, DIRECTOR y SUPER_ADMIN, y nadie más:
+   * `escuela.controller.ts:317` declara su propio `@Roles`, más estrecho que
+   * el de la clase. **Un DOCENTE recibe 403 aquí.** El comentario anterior
+   * decía que heredaba del controlador y no era cierto; la pantalla de boletas
+   * no se rompe de milagro, porque solo lo pide tras `puedePublicar`.
+   *
    * Es lo que sustituye al campo «ID ciclo escolar» que se tecleaba a mano.
    */
   ciclos: (tenantId: string) => pedir<CicloDelPlantel[]>(`/tenants/${tenantId}/ciclos`),

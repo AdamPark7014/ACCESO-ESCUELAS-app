@@ -56,11 +56,14 @@ import {
   asistenciaEscolar,
   aulaEscolar,
   boletasEscolares,
+  docentesEscolares,
   gobiernoPadron,
   guardarCalificaciones,
+  idsDeMisCursos,
   listasPaginadas,
   misCursos,
   portalFamilia,
+  type AlcanceDocente,
 } from '../../lib/api';
 import { numero } from '../../lib/formato';
 
@@ -147,6 +150,9 @@ export default function PantallaBoletas() {
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
+  /** Qué materias da quien captura, según `DocenteCurso`. `null` = todavía no se sabe. */
+  const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
+  const [alcanceResuelto, setAlcanceResuelto] = React.useState(false);
 
   /**
    * Calificaciones ya guardadas, indexadas por alumno.
@@ -268,6 +274,36 @@ export default function PantallaBoletas() {
       .catch(() => setCursos([]));
   }, [tenantId, puedeCapturar]);
 
+  /**
+   * Qué materias puede calificar quien mira.
+   *
+   * Mismos roles que la captura (ADMIN, DIRECTOR, DOCENTE), y **el TUTOR queda
+   * fuera** igual que en `/cursos`. La respuesta es la misma pregunta que se
+   * hace `calificaciones.service.ts` antes de aceptar o rechazar con un 403.
+   */
+  React.useEffect(() => {
+    if (!tenantId || !puedeCapturar || permisos.esTutor) {
+      setAlcanceResuelto(true);
+      return;
+    }
+    let cancelado = false;
+    setAlcanceResuelto(false);
+    docentesEscolares
+      .misCursos(tenantId)
+      .then((a) => {
+        if (!cancelado) setAlcance(a);
+      })
+      .catch(() => {
+        if (!cancelado) setAlcance(null);
+      })
+      .finally(() => {
+        if (!cancelado) setAlcanceResuelto(true);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [tenantId, puedeCapturar, permisos.esTutor]);
+
   React.useEffect(() => {
     if (!tenantId || !puedePublicar) return;
     boletasEscolares
@@ -298,20 +334,36 @@ export default function PantallaBoletas() {
     return m;
   }, [alumnos, hijos, grupoDeRoster]);
 
+  /** Las materias que doy, según `DocenteCurso`. Vacío también significa «aún no se sabe». */
+  const mios = React.useMemo(() => idsDeMisCursos(alcance), [alcance]);
+
   /**
    * Los cursos que este usuario puede calificar en el grupo elegido.
    *
    * Dos recortes distintos y los dos hacen falta: el del grupo, porque un curso
    * de otro grupo no tiene a estos alumnos; y el del docente, porque
-   * `calificaciones.service.ts` compara `curso.docenteUsuarioId` con quien
-   * pregunta y devuelve 403 si no coincide. Ofrecer un curso ajeno sería
+   * `calificaciones.service.ts` pregunta a `DocentesService.puedeConCurso()` y
+   * devuelve 403 si el curso no es suyo hoy. Ofrecer un curso ajeno sería
    * ofrecer treinta rechazos.
+   *
+   * T0-DOCENTE-ALCANCE — el recorte del docente comparaba
+   * `curso.docenteUsuarioId` con el id del usuario, que es lo que el servidor
+   * dejó de hacer en S3-ACADEMICO. Con eso, un AUXILIAR o un co-titular veía
+   * «No tienes ninguna materia asignada en este grupo» y no podía capturar nada
+   * en su propia materia, aunque el servidor le hubiera aceptado la nota.
+   *
+   * Mientras el alcance no ha llegado no se recorta: la lista que ya tiene
+   * delante viene recortada por el servidor para un DOCENTE, así que en la duda
+   * es mejor ofrecer de más —y que el 403 mande, si lo hay— que borrarle la
+   * pantalla a quien sí puede capturar. Dirección no pasa por aquí: ve el grupo
+   * entero a propósito.
    */
   const cursosDelGrupo = React.useMemo(() => {
     const delGrupo = (cursos ?? []).filter((c) => c.grupoId === grupoId);
-    if (permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin) return misCursos(delGrupo, yo?.id);
+    const esDocentePuro = permisos.rol === 'DOCENTE' && !permisos.esSuperAdmin;
+    if (esDocentePuro && alcanceResuelto && alcance != null) return misCursos(delGrupo, mios);
     return delGrupo;
-  }, [cursos, grupoId, permisos.rol, permisos.esSuperAdmin, yo?.id]);
+  }, [cursos, grupoId, permisos.rol, permisos.esSuperAdmin, alcance, alcanceResuelto, mios]);
 
   const alumnosDelGrupo = React.useMemo(
     () => (alumnos ?? []).filter((a) => a.activo),
@@ -758,7 +810,7 @@ export default function PantallaBoletas() {
                   helperText={
                     cursosDelGrupo.length === 0
                       ? permisos.rol === 'DOCENTE'
-                        ? 'No tienes ninguna materia asignada en este grupo.'
+                        ? 'No das ninguna materia de este grupo ahora mismo. Cuenta la asignación vigente, no quién figure como titular histórico.'
                         : 'Este grupo no tiene materias dadas de alta.'
                       : ' '
                   }

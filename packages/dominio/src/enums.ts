@@ -215,6 +215,20 @@ export type ClasificacionPaso = (typeof CLASIFICACIONES_PASO)[number];
 export const ClasificacionPaso = enumerar(CLASIFICACIONES_PASO);
 
 /**
+ * De dónde salió un marcaje de asistencia.
+ * Origen: `AsistenciaMarcaje.origen` en `schema.prisma`.
+ *
+ * La regla que hay que respetar al pintarlo: la asistencia (¿vino?) se cuenta
+ * con todos los orígenes; la puntualidad (¿a qué hora?) solo con TORNIQUETE.
+ * Un marcaje MANUAL lo tecleó una persona a la hora que recuerda, y sumarlo a
+ * un informe de puntualidad lo hace mentir justo los días en que el lector
+ * falló — que son los días en que alguien va a mirarlo.
+ */
+export const ORIGENES_MARCAJE = ['TORNIQUETE', 'MANUAL', 'IMPORTADO'] as const;
+export type OrigenMarcaje = (typeof ORIGENES_MARCAJE)[number];
+export const OrigenMarcaje = enumerar(ORIGENES_MARCAJE);
+
+/**
  * Por qué un tutor no puede entregar una tarea.
  * Origen: `apps/api/src/escuela/dominio/lms.ts`.
  */

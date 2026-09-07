@@ -127,6 +127,9 @@ model Usuario {
   condonaciones CargoPlataforma[] @relation("CondonadoPor")
   pagosRegistrados CargoPlataforma[] @relation("PagoRegistradoPor")
   cursosQueDa      DocenteCurso[]    @relation("DocenteDeCurso")
+  entregasCalificadas Entrega[]           @relation("EntregaCalificadaPor")
+  entregasRegistradas Entrega[]           @relation("EntregaRegistradaPor")
+  marcajesRegistrados AsistenciaMarcaje[] @relation("MarcajeRegistradoPor")
 
   @@index([tenantId])
 }
@@ -355,6 +358,23 @@ enum ClasificacionPaso {
   RETARDO
   SALIDA
   NINGUNA
+}
+
+/// De dónde salió un marcaje de asistencia.
+///
+/// Existe por la misma razón que `ClasificacionPaso` distingue NULL de
+/// ENTRADA: mezclar dos cosas de distinta naturaleza hace que el informe
+/// mienta. Un paso por el torniquete lo observó una máquina a una hora
+/// exacta; un marcaje MANUAL lo tecleó una persona a la hora que se acordó,
+/// muchas veces horas después. Sirven para lo mismo —saber quién vino— y no
+/// valen lo mismo para medir puntualidad.
+enum OrigenMarcaje {
+  /// Lo proyectó `asistencia-proyeccion` desde un evento de acceso real.
+  TORNIQUETE
+  /// Lo capturó un adulto a mano, normalmente porque el lector murió.
+  MANUAL
+  /// Llegó de una carga masiva o de la migración de otro sistema.
+  IMPORTADO
 }
 
 model CicloEscolar {
@@ -659,12 +679,40 @@ model AsistenciaMarcaje {
   /// son lo mismo, y un informe de puntualidad que los confunda miente.
   clasificacion  ClasificacionPaso?
 
+  /// Quién produjo este marcaje: la máquina o una persona.
+  ///
+  /// **Un marcaje MANUAL no cuenta como puntualidad de torniquete.** Es el
+  /// mismo principio que `clasificacion` unas líneas más arriba: «no sabemos»
+  /// y «llegó puntual» no son lo mismo. Aquí: «una máquina lo vio pasar a las
+  /// 07:42» y «el maestro escribió que sí vino» tampoco lo son. El segundo se
+  /// tecleó a la hora que alguien recuerda, a veces al final de la jornada, y
+  /// su `ocurrioEn` es una convención, no una observación. Un informe de
+  /// puntualidad que los sume miente, y miente hacia arriba justo los días en
+  /// que el lector falló — que son los días en que alguien va a mirarlo.
+  ///
+  /// Regla para quien lea esta tabla: la asistencia (¿vino?) se cuenta con
+  /// todos los orígenes; la puntualidad (¿a qué hora?) solo con TORNIQUETE, y
+  /// el informe dice cuántos dejó fuera. Nunca se descartan en silencio.
+  ///
+  /// El valor por omisión hace que las filas anteriores a esta columna —todas
+  /// proyectadas desde el torniquete— queden correctas sin tocarlas.
+  origen         OrigenMarcaje @default(TORNIQUETE)
+  /// Quién lo capturó, cuando lo capturó una persona. NULL en los del
+  /// torniquete: ahí no hay autor, hay un lector.
+  registradoPorId String?
+  /// Por qué se marcó a mano: «lector fuera de servicio», «llegó por la
+  /// puerta de servicio», «cambio de turno». Sin esto, un marcaje manual es
+  /// indistinguible de un favor.
+  motivo         String?
+
   tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   alumno         Alumno        @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
   evento         EventoAcceso? @relation(fields: [eventoAccesoId], references: [id], onDelete: SetNull)
+  registradoPor  Usuario?      @relation("MarcajeRegistradoPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, ocurrioEn])
   @@index([alumnoId, ocurrioEn])
+  @@index([tenantId, origen, ocurrioEn])
 }
 
 model Curso {
@@ -704,17 +752,39 @@ model Tarea {
   materiales  MaterialCurso[]
 }
 
+/// Lo que un alumno entregó de una tarea, y lo que el maestro le respondió.
+///
+/// `calificacion` existía desde el principio y no había un solo endpoint que
+/// la escribiera: el sembrado la ponía y nadie podía cambiarla. Lo que sigue
+/// es lo que faltaba para que calificar sea una acción y no un dato de fondo.
 model Entrega {
   id            String    @id @default(cuid())
   tareaId       String
   alumnoId      String
   enviadaEn     DateTime  @default(now())
   calificacion  Float?
+  /// La retroalimentación escrita al alumno. Es la mitad que importa: un 72
+  /// sin una frase no le dice a nadie qué hacer distinto la próxima vez.
+  observacion   String?
+  /// Cuándo se puso la nota. Distinto de `enviadaEn`: entre las dos hay
+  /// días, y la diferencia es la que contesta «¿ya me la revisaron?».
+  calificadaEn  DateTime?
+  /// Quién la puso. Sin esto no se puede auditar una nota, y una nota que no
+  /// se puede auditar es una nota que no se puede defender ante un padre.
+  calificadaPorId String?
+  /// Quién pulsó «entregado». No es lo mismo que el alumno lo suba a que lo
+  /// registre su madre desde el portal o el maestro desde el aula, y hoy esa
+  /// diferencia solo se podía reconstruir yendo a `Bitacora`.
+  /// NULL = entrega sin autor registrado (las anteriores a esta columna).
+  registradaPorId String?
 
   tarea         Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno        Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  calificadaPor Usuario?  @relation("EntregaCalificadaPor", fields: [calificadaPorId], references: [id], onDelete: SetNull)
+  registradaPor Usuario?  @relation("EntregaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
 
   @@unique([tareaId, alumnoId])
+  @@index([tareaId, calificadaEn])
 }
 
 enum CanalNotificacion {
