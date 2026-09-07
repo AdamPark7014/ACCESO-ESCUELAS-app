@@ -9,6 +9,8 @@ import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
 import { nombreDeNivel } from '../../../lib/jornada';
 import { nivelLegible } from '../../../lib/formato';
 import type { EstadoDelDia, Puntualidad } from './dia-escolar';
+import { AcumuladoDelPeriodo } from './acumulado';
+import type { AcumuladoDelHijo } from '../../../lib/api';
 
 /**
  * La tarjeta que contesta la pregunta por la que un papá abre esto.
@@ -222,9 +224,12 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
 export function TarjetaHijo({
   hijo,
   estado,
+  acumulado,
 }: {
   hijo: HijoPortalFamilia;
   estado: EstadoDelDia;
+  /** Lo que lleva en el periodo. `null` mientras no llega o si falló. */
+  acumulado?: AcumuladoDelHijo | null;
 }) {
   const nombre = hijo.persona.nombre;
   // El parentesco solo se escribe cuando dice algo. La escuela graba
@@ -252,6 +257,7 @@ export function TarjetaHijo({
             </Box>
           </Stack>
           <Estado estado={estado} nivel={hijo.nivel} />
+          <AcumuladoDelPeriodo acumulado={acumulado ?? null} />
         </Stack>
       </CardContent>
     </Card>

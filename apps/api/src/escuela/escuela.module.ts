@@ -33,6 +33,7 @@ import { InasistenciaController } from './inasistencia.controller';
 import { InasistenciaService } from './inasistencia.service';
 import { JustificantesController } from './justificantes.controller';
 import { JustificantesService } from './justificantes.service';
+import { AcumuladoService } from './acumulado.service';
 // S1-AVISOS — cola de avisos: despachador, preferencia de canal y correo.
 import { DespachadorAvisosService } from './avisos/despachador.service';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
@@ -91,6 +92,7 @@ import { PeriodosService } from './periodos.service';
     DocentesService, // S3-ACADEMICO
     InasistenciaService, // S2-INASISTENCIA
     JustificantesService, // S2-INASISTENCIA
+    AcumuladoService, // acumulado del portal del tutor
   ],
 })
 export class EscuelaModule {}

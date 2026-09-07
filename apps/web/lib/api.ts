@@ -902,7 +902,35 @@ type PropositoDominio = import('@escuela/dominio').PropositoConsentimiento;
 const conTutor = (base: string, tutorId?: string | null) =>
   tutorId ? `${base}${base.includes('?') ? '&' : '?'}tutorId=${encodeURIComponent(tutorId)}` : base;
 
+/**
+ * GET /familia/acumulado — lo que lleva cada hijo en el periodo.
+ *
+ * La cifra que de verdad mueve algo, y no es la de hoy. Ver
+ * `apps/api/src/escuela/dominio/acumulado.ts` para las fuentes.
+ *
+ * `faltasTipicasDelGrupo` puede ser `null` y hay que respetarlo: significa
+ * «no se compara» —grupo de menos de cinco, o hijo sin grupo—, nunca cero.
+ */
+export interface AcumuladoDelHijo {
+  alumnoId: string;
+  nombre: string;
+  nivel: import('@escuela/dominio').NivelEscolar;
+  grupoId: string | null;
+  grupoNombre: string | null;
+  periodo: { nombre: string; desde: string; hasta: string };
+  diasHabiles: number;
+  presentes: number;
+  faltas: number;
+  faltasJustificadas: number;
+  retardos: number;
+  faltasTipicasDelGrupo: number | null;
+}
+
 export const portalFamilia = {
+  /** GET /familia/acumulado — solo el tutor de la sesión; no admite `?tutorId=`. */
+  acumulado: (tenantId: string) =>
+    pedir<AcumuladoDelHijo[]>(`/tenants/${tenantId}/familia/acumulado`),
+
   /** GET /familia/hijos — `tutores` viene filtrado al tutor que pregunta. */
   hijos: (tenantId: string, tutorId?: string | null) =>
     pedir<HijoPortal[]>(conTutor(`/tenants/${tenantId}/familia/hijos`, tutorId)),

@@ -5,6 +5,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import type { Proposito } from './dominio/consentimiento';
 import { PortalFamiliaService } from './portal-familia.service';
+import { AcumuladoService } from './acumulado.service';
 
 /**
  * Portal del tutor. Vive fuera de EscuelaController porque el @Roles de clase
@@ -14,7 +15,34 @@ import { PortalFamiliaService } from './portal-familia.service';
 @Roles('TUTOR', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
 @Controller('tenants/:tenantId/familia')
 export class PortalFamiliaController {
-  constructor(private readonly portal: PortalFamiliaService) {}
+  constructor(
+    private readonly portal: PortalFamiliaService,
+    private readonly acumulado: AcumuladoService,
+  ) {}
+
+  /**
+   * Cuántas faltas lleva cada hijo en el periodo, y cuántas lleva su grupo.
+   *
+   * El portal contestaba «¿llegó hoy?» y nada más. Lo que cambia el
+   * comportamiento del alumno es el acumulado, y decirlo comparado con el
+   * grupo funciona mejor que decirlo solo — las cifras y las fuentes están en
+   * `dominio/acumulado.ts`.
+   *
+   * **Solo el tutor de la sesión.** A diferencia de `hijos`, aquí NO se admite
+   * `?tutorId=` para que el staff mire el de otro: esta ruta cruza a los
+   * compañeros de grupo para calcular la referencia, y una puerta de staff
+   * sobre ese cruce es una forma cómoda de sacar el acumulado del plantel
+   * entero. Dirección tiene su propia pantalla de inasistencia.
+   */
+  @Roles('TUTOR')
+  @Get('acumulado')
+  @ApiOperation({ summary: 'Faltas del periodo por hijo, con la referencia de su grupo' })
+  acumuladoDelPeriodo(
+    @Param('tenantId') tenantId: string,
+    @Usuario() usuario: UsuarioActual,
+  ) {
+    return this.acumulado.delTutor(tenantId, usuario.tutorId);
+  }
 
   @Get('hijos')
   @ApiOperation({ summary: 'Alumnos vinculados al tutor (o ?tutorId= para staff)' })

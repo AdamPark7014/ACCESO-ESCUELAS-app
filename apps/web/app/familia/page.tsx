@@ -41,6 +41,7 @@ import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasProximas } from './_piezas/tareas';
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
 import { useJornada } from '../../lib/jornada';
+import type { AcumuladoDelHijo } from '../../lib/api';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -96,6 +97,12 @@ export default function PortalFamiliaPage() {
   const [consentimientos, setConsentimientos] = React.useState<ConsentimientoDelPortal[] | null>(
     null,
   );
+  /* El acumulado de faltas del periodo. Va en la fase 2 a propósito: la
+     pregunta que trae al papá —«¿llegó?»— se contesta con la fase 1, y esta
+     consulta cruza a los compañeros de grupo para sacar la referencia, así que
+     es la más cara de la pantalla. Si falla, la tarjeta simplemente no enseña
+     el renglón; no se avisa de nada, porque no es lo que vino a ver. */
+  const [acumulado, setAcumulado] = React.useState<AcumuladoDelHijo[] | null>(null);
 
   const cargarHoy = React.useCallback(async () => {
     if (!tenantId || !tieneExpediente) return;
@@ -126,14 +133,16 @@ export default function PortalFamiliaPage() {
 
   const cargarResto = React.useCallback(async () => {
     if (!tenantId || !tieneExpediente) return;
-    const [av, ca, cu] = await Promise.allSettled([
+    const [av, ca, cu, ac] = await Promise.allSettled([
       portalFamilia.avisos(tenantId),
       portalFamilia.cargos(tenantId),
       portalFamilia.cursos(tenantId),
+      portalFamilia.acumulado(tenantId),
     ]);
     if (av.status === 'fulfilled') setAvisos(av.value);
     if (ca.status === 'fulfilled') setCargos(ca.value);
     if (cu.status === 'fulfilled') setCursos(cu.value);
+    if (ac.status === 'fulfilled') setAcumulado(ac.value);
     await cargarConsentimientos();
   }, [tenantId, tieneExpediente, cargarConsentimientos]);
 
@@ -143,6 +152,11 @@ export default function PortalFamiliaPage() {
   }, [cargarHoy, cargarResto]);
 
   const porAlumno = React.useMemo(() => marcajesPorAlumno(marcajes), [marcajes]);
+  const acumuladoPorAlumno = React.useMemo(() => {
+    const mapa = new Map<string, AcumuladoDelHijo>();
+    for (const a of acumulado ?? []) mapa.set(a.alumnoId, a);
+    return mapa;
+  }, [acumulado]);
   // La jornada por nivel: a qué hora cierra la entrada de CADA hijo. Va aparte
   // del `Promise.all` de arriba y su fallo no se enseña, a propósito: la
   // pregunta de esta pantalla —«¿llegó mi hijo, y a qué hora?»— se contesta
@@ -225,6 +239,7 @@ export default function PortalFamiliaPage() {
                     porAlumno.get(hijo.id) ?? [],
                     porNivel.get(hijo.nivel) ?? null,
                   )}
+                  acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
                 />
               ))}
             </Box>
