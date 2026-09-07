@@ -737,6 +737,8 @@ enum TipoNotificacion {
   REUNION
   COBRO
   CONSENTIMIENTO
+  /// Resumen semanal Bergman/Chan: faltas + califs + entregas. Un aviso, no goteo.
+  DIGEST_SEMANAL
 }
 
 /// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que

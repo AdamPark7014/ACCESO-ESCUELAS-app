@@ -33,6 +33,7 @@ import { InasistenciaController } from './inasistencia.controller';
 import { InasistenciaService } from './inasistencia.service';
 import { JustificantesController } from './justificantes.controller';
 import { JustificantesService } from './justificantes.service';
+import { DigestSemanalService } from './digest-semanal.service';
 import { AcumuladoService } from './acumulado.service';
 // S1-AVISOS — cola de avisos: despachador, preferencia de canal y correo.
 import { DespachadorAvisosService } from './avisos/despachador.service';
@@ -93,6 +94,7 @@ import { PeriodosService } from './periodos.service';
     InasistenciaService, // S2-INASISTENCIA
     JustificantesService, // S2-INASISTENCIA
     AcumuladoService, // acumulado del portal del tutor
+    DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
   ],
 })
 export class EscuelaModule {}

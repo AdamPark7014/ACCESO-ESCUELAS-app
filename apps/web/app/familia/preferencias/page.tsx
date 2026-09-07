@@ -35,6 +35,7 @@ const ETIQUETA_TIPO: Record<TipoNotificacion, string> = {
   REUNION: 'Reunión',
   COBRO: 'Pagos',
   CONSENTIMIENTO: 'Permisos y privacidad',
+  DIGEST_SEMANAL: 'Resumen semanal',
 };
 
 const ETIQUETA_CANAL: Record<CanalNotificacion, string> = {

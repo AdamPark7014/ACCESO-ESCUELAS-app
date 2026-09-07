@@ -26,7 +26,8 @@ import type {
   MarcajeAsistencia,
   Notificacion,
 } from '@escuela/dominio';
-import { portalFamilia } from '../../lib/api';
+import { boletasEscolares, portalFamilia } from '../../lib/api';
+import type { AcumuladoDelHijo } from '../../lib/api';
 import {
   EstadoError,
   EstadoVacio,
@@ -41,7 +42,6 @@ import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasProximas } from './_piezas/tareas';
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
 import { useJornada } from '../../lib/jornada';
-import type { AcumuladoDelHijo } from '../../lib/api';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -103,6 +103,8 @@ export default function PortalFamiliaPage() {
      es la más cara de la pantalla. Si falla, la tarjeta simplemente no enseña
      el renglón; no se avisa de nada, porque no es lo que vino a ver. */
   const [acumulado, setAcumulado] = React.useState<AcumuladoDelHijo[] | null>(null);
+  /** Promedio 0–100 por hijo; `null` en el mapa = aún sin calificaciones. */
+  const [promedios, setPromedios] = React.useState<Map<string, number | null> | null>(null);
 
   const cargarHoy = React.useCallback(async () => {
     if (!tenantId || !tieneExpediente) return;
@@ -150,6 +152,31 @@ export default function PortalFamiliaPage() {
     void cargarHoy();
     void cargarResto();
   }, [cargarHoy, cargarResto]);
+
+  /* Calificaciones: una petición por hijo (AuthZ por alumno). Va aparte para
+     no alargar la fase 2 si el colegio aún no captura notas. */
+  React.useEffect(() => {
+    if (!tenantId || !hijos?.length) return;
+    let vivo = true;
+    void Promise.all(
+      hijos.map(async (h) => {
+        try {
+          const califs = await boletasEscolares.calificaciones(tenantId, h.id);
+          if (califs.length === 0) return [h.id, null] as const;
+          const suma = califs.reduce((s, c) => s + c.valor, 0);
+          return [h.id, suma / califs.length] as const;
+        } catch {
+          return [h.id, null] as const;
+        }
+      }),
+    ).then((pares) => {
+      if (!vivo) return;
+      setPromedios(new Map(pares));
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [tenantId, hijos]);
 
   const porAlumno = React.useMemo(() => marcajesPorAlumno(marcajes), [marcajes]);
   const acumuladoPorAlumno = React.useMemo(() => {
@@ -228,7 +255,8 @@ export default function PortalFamiliaPage() {
               sx={{
                 display: 'grid',
                 gap: 2,
-                gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                // 375 px primero: dos columnas solo en pantallas anchas de verdad.
+                gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
               }}
             >
               {hijos.map((hijo) => (
@@ -351,7 +379,12 @@ export default function PortalFamiliaPage() {
                   component={Link}
                   href="/familia/avisos"
                   variant="contained"
-                  sx={{ alignSelf: 'flex-start' }}
+                  fullWidth
+                  sx={{
+                    alignSelf: 'stretch',
+                    minHeight: 'var(--ae-tactil-min, 48px)',
+                    maxWidth: { sm: 320 },
+                  }}
                 >
                   {sinLeer.length > 3
                     ? `Leer los ${sinLeer.length} avisos`
@@ -445,7 +478,12 @@ export default function PortalFamiliaPage() {
                   href="/cobranza"
                   variant="contained"
                   startIcon={<PaymentsOutlinedIcon />}
-                  sx={{ alignSelf: 'flex-start' }}
+                  fullWidth
+                  sx={{
+                    alignSelf: 'stretch',
+                    minHeight: 'var(--ae-tactil-min, 48px)',
+                    maxWidth: { sm: 280 },
+                  }}
                 >
                   Pagar
                 </Button>
@@ -460,16 +498,7 @@ export default function PortalFamiliaPage() {
       </Seccion>
 
       {/* ══ 4. TAREAS ════════════════════════════════════════════════════ */}
-      <Seccion
-        titulo="Próximas entregas"
-        acciones={
-          proximas.length > 0 ? (
-            <Button component={Link} href="/aula" size="small" endIcon={<ChevronRightIcon />}>
-              Ver el aula
-            </Button>
-          ) : undefined
-        }
-      >
+      <Seccion titulo="Próximas entregas">
         <Card>
           <CardContent>
             {cursos === null ? (
@@ -519,6 +548,60 @@ export default function PortalFamiliaPage() {
           </CardContent>
         </Card>
       </Seccion>
+
+      {/* ══ 4b. CALIFICACIONES ══════════════════════════════════════════ */}
+      {hijos !== null && hijos.length > 0 && (
+        <Seccion titulo="Calificaciones">
+          <Card>
+            <CardContent>
+              {promedios === null ? (
+                <Typography
+                  variant="body2"
+                  role="status"
+                  aria-busy
+                  sx={{ color: 'var(--ae-texto-suave)' }}
+                >
+                  Consultando calificaciones…
+                </Typography>
+              ) : (
+                <Stack spacing={1.25} divider={<Divider flexItem />}>
+                  {hijos.map((h) => {
+                    const p = promedios.get(h.id);
+                    return (
+                      <Stack
+                        key={h.id}
+                        direction="row"
+                        spacing={2}
+                        justifyContent="space-between"
+                        alignItems="baseline"
+                      >
+                        <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
+                          {h.persona.nombre.split(/\s+/)[0]}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          className="ae-cifras"
+                          sx={{
+                            fontWeight: 700,
+                            color:
+                              p === null || p === undefined
+                                ? 'var(--ae-texto-tenue)'
+                                : 'var(--ae-texto)',
+                          }}
+                        >
+                          {p === null || p === undefined
+                            ? 'Sin notas aún'
+                            : `Promedio ${Math.round(p)}`}
+                        </Typography>
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
+        </Seccion>
+      )}
 
       {/* ══ 5. PERMISOS ══════════════════════════════════════════════════ */}
       <Seccion

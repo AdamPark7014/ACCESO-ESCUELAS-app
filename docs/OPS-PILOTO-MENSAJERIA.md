@@ -48,10 +48,23 @@ Meta rechaza parámetros con saltos de línea, tabuladores o cuatro espacios seg
 | `acceso_escuelas_cobro` | COBRO | Aviso de {{1}}: hay un cargo pendiente de {{2}}. {{3}} Consulta el detalle en el portal familia. |
 | `acceso_escuelas_consentimiento` | CONSENTIMIENTO | Aviso de {{1}}: falta tu autorización para {{2}}. {{3}} Puedes firmarla en el portal familia. |
 | `acceso_escuelas_reunion` | REUNION | Aviso de {{1}}: hay una reunión relacionada con {{2}}. {{3}} Consulta el detalle en el portal familia. |
+| `acceso_escuelas_digest_semanal` | DIGEST_SEMANAL | Aviso de {{1}}: resumen semanal de {{2}}. {{3}} Consulta el detalle en el portal familia. |
 
 ### Tipos sin plantilla (no van por WhatsApp)
 
 `TAREA`, `CALIFICACION`, `BOLETA` → `null` en el catálogo. La API rechaza guardar preferencia con WhatsApp para esos tipos; la cola marca `FALLIDO` permanente si se intentara.
+
+### Digest semanal (Bergman & Chan)
+
+Un aviso por tutor y semana con faltas del periodo, promedio y entregas pendientes. **Apagado por omisión.**
+
+| Variable / ruta | Uso |
+|-----------------|-----|
+| `DIGEST_SEMANAL_ACTIVO=true` | Enciende el cron (lunes ~13:00 UTC). |
+| `DIGEST_SEMANAL_TENANTS=id1,id2` | Allowlist opcional; vacío = todos los tenants (peligroso en staging). |
+| `POST /tenants/:id/avisos/digest-semanal` | Disparo manual (ADMIN/DIRECTOR/SUPER_ADMIN). |
+
+Dar de alta la plantilla en Meta **antes** de encender el flag en prod.
 
 ### Canales por omisión (sin preferencia del tutor)
 
@@ -60,8 +73,9 @@ Definidos en `apps/api/src/escuela/avisos/politica-canal.ts`:
 | Tipo | Canales por omisión |
 |------|---------------------|
 | INASISTENCIA | INAPP, WHATSAPP, CORREO |
-| ENTRADA, SALIDA, TAREA, CALIFICACION | INAPP |
+| DIGEST_SEMANAL | INAPP, WHATSAPP, CORREO |
 | BOLETA, REUNION, COBRO, CONSENTIMIENTO | INAPP, CORREO |
+| ENTRADA, SALIDA, TAREA, CALIFICACION | INAPP |
 
 ENTRADA y SALIDA tienen plantilla en Meta pero **no** salen por WhatsApp salvo que el tutor lo pida explícitamente (costo: ~2 mensajes/día/alumno).
 

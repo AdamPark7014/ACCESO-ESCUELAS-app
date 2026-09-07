@@ -18,6 +18,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { DespachadorAvisosService } from './avisos/despachador.service';
 import { GuardarPreferenciaDto } from './avisos/preferencias.dto';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
+import { DigestSemanalService } from './digest-semanal.service';
 import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
 
@@ -36,6 +37,7 @@ export class NotificacionesController {
     private readonly preferencias: PreferenciasAvisoService,
     private readonly despachador: DespachadorAvisosService,
     private readonly avisos: NotificacionesService,
+    private readonly digest: DigestSemanalService,
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
@@ -115,6 +117,19 @@ export class NotificacionesController {
     // Sin tenantId: el despachador trabaja la cola completa bajo su candado.
     // Forzarlo por plantel abriría la puerta a dos pasadas simultáneas.
     return this.despachador.despachar();
+  }
+
+  /**
+   * Encola el digest semanal de este plantel (Bergman & Chan).
+   * El cron solo corre con `DIGEST_SEMANAL_ACTIVO=true`; esta ruta es el
+   * disparo manual del piloto, igual que inasistencia.
+   */
+  @Auditar('avisos.digest.ejecutar')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Post('digest-semanal')
+  @ApiOperation({ summary: 'Encola el resumen semanal (faltas + califs + entregas) a cada tutor' })
+  ejecutarDigest(@Param('tenantId') tenantId: string) {
+    return this.digest.ejecutar(tenantId);
   }
 }
 

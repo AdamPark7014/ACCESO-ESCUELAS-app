@@ -19,6 +19,7 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import GradeOutlinedIcon from '@mui/icons-material/GradeOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
@@ -93,6 +94,11 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
     icono: <EventOutlinedIcon fontSize="inherit" />,
     que: 'Reunión',
     color: 'var(--ae-aviso)',
+  },
+  DIGEST_SEMANAL: {
+    icono: <SummarizeOutlinedIcon fontSize="inherit" />,
+    que: 'Resumen semanal',
+    color: 'var(--ae-primario-texto)',
   },
 };
 

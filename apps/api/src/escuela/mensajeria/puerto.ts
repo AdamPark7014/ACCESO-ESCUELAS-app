@@ -33,6 +33,7 @@ export const TIPOS_AVISO = [
   'REUNION',
   'COBRO',
   'CONSENTIMIENTO',
+  'DIGEST_SEMANAL',
 ] as const;
 export type TipoAviso = (typeof TIPOS_AVISO)[number];
 

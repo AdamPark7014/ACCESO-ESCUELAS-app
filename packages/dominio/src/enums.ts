@@ -109,6 +109,7 @@ export const TIPOS_NOTIFICACION = [
   'REUNION',
   'COBRO',
   'CONSENTIMIENTO',
+  'DIGEST_SEMANAL',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);
