@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { NivelEscolar } from '@escuela/dominio';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   acumularAlumno,
@@ -17,8 +18,17 @@ export interface AcumuladoDelHijo {
   nivel: NivelEscolar;
   grupoId: string | null;
   grupoNombre: string | null;
-  /** Qué tramo se está contando, para poder escribirlo en pantalla. */
-  periodo: { nombre: string; desde: string; hasta: string };
+  /**
+   * Qué tramo se está contando, para poder escribirlo en pantalla.
+   *
+   * `clave` es el `PeriodoEvaluacion.nombre`, que es **la cadena con la que se
+   * guardan las calificaciones y las boletas** (ver `periodos.dto.ts`). Va
+   * aparte de `nombre` porque cuando el plantel no tiene catálogo de periodos
+   * el tramo sigue teniendo nombre —el ciclo, o «Últimos 30 días»— pero ya no
+   * es una clave con la que se pueda filtrar nada. `null` significa
+   * exactamente eso: no preguntes por este valor en otra tabla.
+   */
+  periodo: { nombre: string; clave: string | null; desde: string; hasta: string };
   diasHabiles: number;
   presentes: number;
   faltas: number;
@@ -60,25 +70,66 @@ export interface AcumuladoDelHijo {
 export class AcumuladoService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * El acumulado de los hijos de UN tutor. Es lo que pide el portal.
+   *
+   * El alcance se queda corto a propósito: los hijos y sus compañeros de
+   * grupo, nadie más. Una petición del papá no tiene por qué recorrer el
+   * plantel entero, ni siquiera para leerlo.
+   */
   async delTutor(tenantId: string, tutorId: string | null | undefined): Promise<AcumuladoDelHijo[]> {
     if (!tutorId) {
       throw new ForbiddenException('Tu cuenta de tutor no está vinculada a una familia');
     }
-    const zona = zonaEscolar();
-    const hoy = hoyEnZona({ zona });
 
     const hijos = await this.prisma.alumno.findMany({
       where: { tenantId, activo: true, tutores: { some: { tutorId } } },
-      select: {
-        id: true,
-        nivel: true,
-        grupoId: true,
-        persona: { select: { nombre: true } },
-        grupo: { select: { id: true, nombre: true } },
-      },
+      select: { id: true, grupoId: true },
     });
     if (hijos.length === 0) return [];
 
+    const grupoIds = [...new Set(hijos.map((h) => h.grupoId).filter((g): g is string => !!g))];
+    const porAlumno = await this.calcular(tenantId, {
+      tenantId,
+      activo: true,
+      OR: [
+        { tutores: { some: { tutorId } } },
+        ...(grupoIds.length ? [{ grupoId: { in: grupoIds } }] : []),
+      ],
+    });
+
+    return hijos
+      .map((h) => porAlumno.get(h.id))
+      .filter((a): a is AcumuladoDelHijo => a !== undefined);
+  }
+
+  /**
+   * El acumulado de TODO el plantel, en una sola pasada.
+   *
+   * Existe por el digest semanal, que antes llamaba a `delTutor` una vez por
+   * tutor: con 231 tutores eso eran más de mil consultas y los marcajes de
+   * cada grupo se releían una vez por cada padre de ese grupo. El mismo
+   * cálculo, hecho una vez, es el que ya estaba resolviendo el resto del
+   * proyecto —«no bajar el plantel entero» es precisamente lo que no hay que
+   * hacer una vez por fila—.
+   */
+  async deTodoElPlantel(tenantId: string): Promise<Map<string, AcumuladoDelHijo>> {
+    return this.calcular(tenantId, { tenantId, activo: true });
+  }
+
+  /**
+   * El cálculo, con el universo de alumnos que se le pase.
+   *
+   * Ese universo es a la vez lo que se devuelve y la base de la comparación:
+   * la moda del grupo sale de los alumnos que entren aquí, así que quien
+   * llame tiene que incluir a los compañeros si quiere comparar.
+   */
+  private async calcular(
+    tenantId: string,
+    alcance: Prisma.AlumnoWhereInput,
+  ): Promise<Map<string, AcumuladoDelHijo>> {
+    const zona = zonaEscolar();
+    const hoy = hoyEnZona({ zona });
     const tramo = await this.tramo(tenantId, hoy, zona);
 
     // Los días que el plantel no abrió. Se piden una vez para todo el rango y
@@ -95,22 +146,17 @@ export class AcumuladoService {
       nivel: d.nivel,
     }));
 
-    /* El universo a contar: los hijos y sus compañeros de grupo. Los
-       compañeros hacen falta para la comparación y solo para eso — de ellos
-       nunca sale un nombre, solo una moda. */
-    const grupoIds = [...new Set(hijos.map((h) => h.grupoId).filter((g): g is string => !!g))];
-    const alcance = {
-      tenantId,
-      activo: true,
-      OR: [
-        { tutores: { some: { tutorId } } },
-        ...(grupoIds.length ? [{ grupoId: { in: grupoIds } }] : []),
-      ],
-    };
-
+    /* Los compañeros de grupo entran en el universo porque de ellos sale la
+       comparación — y solo eso: nunca un nombre, solo una moda. */
     const delUniverso = await this.prisma.alumno.findMany({
       where: alcance,
-      select: { id: true, nivel: true, grupoId: true },
+      select: {
+        id: true,
+        nivel: true,
+        grupoId: true,
+        persona: { select: { nombre: true } },
+        grupo: { select: { nombre: true } },
+      },
     });
     const ids = delUniverso.map((a) => a.id);
 
@@ -188,25 +234,27 @@ export class AcumuladoService {
       faltasPorGrupo.set(a.grupoId, lista);
     }
 
-    return hijos.map((h) => {
-      const r = acumularAlumno(paraAcumular({ id: h.id, nivel: h.nivel, grupoId: h.grupoId }), habilesDe(h.nivel));
-      return {
-        alumnoId: h.id,
-        nombre: h.persona.nombre,
-        nivel: h.nivel,
-        grupoId: h.grupoId,
-        grupoNombre: h.grupo?.nombre ?? null,
+    const porAlumno = new Map<string, AcumuladoDelHijo>();
+    for (const a of delUniverso) {
+      const r = acumularAlumno(paraAcumular(a), habilesDe(a.nivel));
+      porAlumno.set(a.id, {
+        alumnoId: a.id,
+        nombre: a.persona.nombre,
+        nivel: a.nivel,
+        grupoId: a.grupoId,
+        grupoNombre: a.grupo?.nombre ?? null,
         periodo: tramo,
         diasHabiles: r.diasHabiles,
         presentes: r.presentes,
         faltas: r.faltas,
         faltasJustificadas: r.faltasJustificadas,
         retardos: r.retardos,
-        faltasTipicasDelGrupo: h.grupoId
-          ? modaDeFaltas(faltasPorGrupo.get(h.grupoId) ?? [])
+        faltasTipicasDelGrupo: a.grupoId
+          ? modaDeFaltas(faltasPorGrupo.get(a.grupoId) ?? [])
           : null,
-      };
-    });
+      });
+    }
+    return porAlumno;
   }
 
   /**
@@ -226,7 +274,7 @@ export class AcumuladoService {
     tenantId: string,
     hoy: string,
     zona: string,
-  ): Promise<{ nombre: string; desde: string; hasta: string }> {
+  ): Promise<{ nombre: string; clave: string | null; desde: string; hasta: string }> {
     const ahora = inicioDelDiaEnZona(hoy, zona);
 
     const periodo = await this.prisma.periodoEvaluacion.findFirst({
@@ -237,6 +285,8 @@ export class AcumuladoService {
     if (periodo) {
       return {
         nombre: periodo.nombre,
+        // La clave con la que se guardan calificaciones y boletas.
+        clave: periodo.nombre,
         desde: fechaEnZona(periodo.inicia, zona),
         // Nunca se cuenta hacia el futuro: los días que faltan del periodo no
         // son faltas, y meterlos daría un número que crece solo.
@@ -249,10 +299,10 @@ export class AcumuladoService {
       select: { nombre: true, inicia: true },
     });
     if (ciclo) {
-      return { nombre: ciclo.nombre, desde: fechaEnZona(ciclo.inicia, zona), hasta: hoy };
+      return { nombre: ciclo.nombre, clave: null, desde: fechaEnZona(ciclo.inicia, zona), hasta: hoy };
     }
 
     const hace30 = new Date(ahora.getTime() - 30 * 86_400_000);
-    return { nombre: 'Últimos 30 días', desde: fechaEnZona(hace30, zona), hasta: hoy };
+    return { nombre: 'Últimos 30 días', clave: null, desde: fechaEnZona(hace30, zona), hasta: hoy };
   }
 }

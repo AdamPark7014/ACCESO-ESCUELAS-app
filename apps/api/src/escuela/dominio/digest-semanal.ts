@@ -45,12 +45,21 @@ export function claveDigest(tutorId: string, hoy: string): string {
 function fraseFaltas(h: HijoParaDigest): string {
   const base =
     h.faltas === 0 ? 'sin faltas' : `${h.faltas} falta${h.faltas === 1 ? '' : 's'}`;
-  if (h.faltasTipicasDelGrupo === null) return base;
-  return `${base} (salón ${h.faltasTipicasDelGrupo})`;
+  const tipico = h.faltasTipicasDelGrupo;
+  if (tipico === null) return base;
+  // La comparación solo se escribe cuando dice algo. «Sin faltas (salón 0)»
+  // es ruido: ya se dijo que va bien, y repetirlo con un paréntesis le quita
+  // sitio a lo que sí importa en un mensaje que se lee de un vistazo.
+  if (h.faltas === tipico) return base;
+  return `${base} (en su salón, ${tipico})`;
 }
 
 function frasePromedio(h: HijoParaDigest): string {
-  if (h.promedio === null) return 'sin califs aún';
+  // «sin califs» no. Esto lo lee una madre en su teléfono y lo manda el
+  // colegio: la abreviatura de oficina ahí suena a que el mensaje no era
+  // para ella. El resto de la plataforma escribe en español entero y este
+  // texto es el que más gente va a leer de todos.
+  if (h.promedio === null) return 'todavía sin calificaciones';
   return `promedio ${Math.round(h.promedio)}`;
 }
 

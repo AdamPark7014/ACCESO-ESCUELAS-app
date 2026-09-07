@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
-import { AcumuladoService } from './acumulado.service';
+import { AcumuladoService, type AcumuladoDelHijo } from './acumulado.service';
 import { NotificacionesService } from './notificaciones.service';
 import {
   armarDigestSemanal,
@@ -77,11 +77,19 @@ export class DigestSemanalService {
       porTutor.set(v.tutorId, lista);
     }
 
+    /* El acumulado del plantel entero, UNA vez.
+       Antes esto llamaba a `acumulado.delTutor` dentro del bucle: con 231
+       tutores eran más de mil consultas, y los marcajes de un grupo se releían
+       una vez por cada padre de ese grupo. Es el mismo problema que el resto
+       del proyecto lleva semanas quitando, y aquí entraba por la puerta de
+       atrás porque el bucle parece inocente. */
+    const acumuladoDelPlantel = await this.acumulado.deTodoElPlantel(tenantId);
+
     let encolados = 0;
     let omitidos = 0;
 
     for (const [tutorId, alumnoIds] of porTutor) {
-      const hijos = await this.datosDelTutor(tenantId, tutorId, alumnoIds, hoy, zona);
+      const hijos = await this.datosDelTutor(acumuladoDelPlantel, tenantId, alumnoIds, hoy, zona);
       const armado = armarDigestSemanal(hijos);
       if (!armado) {
         omitidos++;
@@ -106,16 +114,47 @@ export class DigestSemanalService {
   }
 
   private async datosDelTutor(
+    acumuladoDelPlantel: Map<string, AcumuladoDelHijo>,
     tenantId: string,
-    tutorId: string,
     alumnoIds: string[],
     hoy: string,
     zona: string,
   ): Promise<HijoParaDigest[]> {
-    const [acums, califs, pendientes] = await Promise.all([
-      this.acumulado.delTutor(tenantId, tutorId),
+    const acums = alumnoIds
+      .map((id) => acumuladoDelPlantel.get(id))
+      .filter((a): a is AcumuladoDelHijo => a !== undefined);
+    if (acums.length === 0) return [];
+
+    /* ── Por qué el promedio se acota, y a qué ──────────────────────────
+     *
+     * Esta consulta traía **todas** las calificaciones del alumno, de todos
+     * los periodos y de todos los ciclos. El mensaje quedaba diciendo «3
+     * faltas este bimestre; promedio 82», con las faltas del bimestre y el
+     * promedio de su vida escolar entera: dos ventanas distintas en la misma
+     * frase, y el papá no tiene cómo notarlo.
+     *
+     * Se acota por dos vías porque hacen falta las dos:
+     *
+     * - **El ciclo vigente**, vía `curso.grupo.ciclo`. Un alumno repite grupo
+     *   cada año y las calificaciones viejas siguen ahí; sin esto, el
+     *   promedio arrastra el ciclo anterior aunque el periodo coincida de
+     *   nombre.
+     * - **La clave del periodo**, cuando la hay. `Calificacion.periodo` guarda
+     *   exactamente el `PeriodoEvaluacion.nombre` (ver `periodos.dto.ts`). Si
+     *   el plantel no tiene catálogo de periodos, `clave` viene `null` y no se
+     *   filtra por él: se queda el promedio del ciclo, que ya es una ventana
+     *   honesta, en vez de un número vacío.
+     */
+    const clavePeriodo = acums[0]!.periodo.clave;
+
+    const [califs, pendientes] = await Promise.all([
       this.prisma.calificacion.findMany({
-        where: { tenantId, alumnoId: { in: alumnoIds } },
+        where: {
+          tenantId,
+          alumnoId: { in: alumnoIds },
+          ...(clavePeriodo ? { periodo: clavePeriodo } : {}),
+          curso: { grupo: { ciclo: { vigente: true } } },
+        },
         select: { alumnoId: true, valor: true },
       }),
       this.pendientesPorAlumno(tenantId, alumnoIds, hoy, zona),

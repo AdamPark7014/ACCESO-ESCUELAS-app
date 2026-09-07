@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { TIPOS_NOTIFICACION } from '@escuela/dominio';
 import { PreferenciasAvisoService } from './preferencias.service';
 
 function prismaMock(guardadas: { tipo: string; canales: string[] }[] = []) {
@@ -13,12 +14,19 @@ function prismaMock(guardadas: { tipo: string; canales: string[] }[] = []) {
 }
 
 describe('PreferenciasAvisoService', () => {
-  it('un tutor sin nada guardado recibe las omisiones de los nueve tipos', async () => {
+  /* El número sale del enum, no de una constante escrita a mano.
+     Estaba clavado en 9 y al añadir `DIGEST_SEMANAL` la prueba se cayó sin que
+     nada estuviera mal: lo que verifica —que el tutor recibe UNA preferencia
+     por cada tipo, todas de omisión— seguía cumpliéndose. Una prueba que hay
+     que editar cada vez que crece un catálogo enseña a editar pruebas en vez
+     de a leerlas, y la próxima vez el rojo de verdad pasa por trámite. */
+  it('un tutor sin nada guardado recibe las omisiones de todos los tipos', async () => {
     const prisma = prismaMock();
     const svc = new PreferenciasAvisoService(prisma as never);
 
     const todas = await svc.listar('t1', 'tu1');
-    expect(todas).toHaveLength(9);
+    expect(todas).toHaveLength(TIPOS_NOTIFICACION.length);
+    expect(todas.map((p) => p.tipo).sort()).toEqual([...TIPOS_NOTIFICACION].sort());
     for (const p of todas) {
       expect(p.origen).toBe('omision');
       expect(p.bajaVoluntaria).toBe(false);
