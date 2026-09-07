@@ -473,6 +473,40 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
    Chasis
    ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Las pestañas de la barra inferior, con la etiqueta atada a un solo renglón.
+ *
+ * Tenía puesto `--ae-texto-2xs`, pero MUI vuelve a fijar el tamaño en el
+ * estado seleccionado con una regla más específica
+ * (`.MuiBottomNavigationAction-label.Mui-selected`), así que la pestaña activa
+ * crecía a 14 px. Con eso «Mi familia» —la etiqueta más larga, y la del
+ * portal, que es la pantalla que se abre en el teléfono— se partía en tres
+ * renglones y **se salía 6 px por debajo de la barra**: medido a 375 px, la
+ * anchura de la pestaña es 75 px y la etiqueta ocupaba 48 de alto contra los
+ * 17 de las demás.
+ *
+ * Se fija el tamaño también en `Mui-selected` y se prohíbe el salto de línea.
+ * Una etiqueta que no cabe se recorta, que es incómodo; una que desborda la
+ * barra tapa el contenido y no se lee, que es peor.
+ *
+ * Va fuera del render por lo de siempre: un `sx={{…}}` en el JSX es un objeto
+ * nuevo por repintado, y esto lo pintan las veinticuatro pantallas.
+ */
+const ESTILO_PESTANA = {
+  minWidth: 0,
+  px: 0.5,
+  '& .MuiBottomNavigationAction-label': {
+    fontSize: 'var(--ae-texto-2xs)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    maxWidth: '100%',
+  },
+  '& .MuiBottomNavigationAction-label.Mui-selected': {
+    fontSize: 'var(--ae-texto-2xs)',
+  },
+} as const;
+
 export function Chasis({ children }: { children: React.ReactNode }) {
   const tema = useTheme();
   const usuario = useUsuario();
@@ -657,7 +691,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
                 label={d.etiqueta}
                 icon={d.icono}
                 aria-current={estaActivo(d.href, ruta) ? 'page' : undefined}
-                sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: 'var(--ae-texto-2xs)' } }}
+                sx={ESTILO_PESTANA}
               />
             ))}
             <BottomNavigationAction
@@ -674,7 +708,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
               onClick={() => setCajon(true)}
               aria-label="Ver el resto del menú"
               aria-expanded={cajon}
-              sx={{ minWidth: 0, px: 0.5, '& .MuiBottomNavigationAction-label': { fontSize: 'var(--ae-texto-2xs)' } }}
+              sx={ESTILO_PESTANA}
             />
           </BottomNavigation>
         </Box>

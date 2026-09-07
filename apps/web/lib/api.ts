@@ -917,7 +917,12 @@ export interface AcumuladoDelHijo {
   nivel: import('@escuela/dominio').NivelEscolar;
   grupoId: string | null;
   grupoNombre: string | null;
-  periodo: { nombre: string; desde: string; hasta: string };
+  /**
+   * `clave` es el `PeriodoEvaluacion.nombre`, que es la cadena con la que se
+   * guardan `Calificacion.periodo` y `Boleta.periodo`. `null` = el plantel no
+   * tiene catálogo de periodos, así que no se puede filtrar nada con esto.
+   */
+  periodo: { nombre: string; clave: string | null; desde: string; hasta: string };
   diasHabiles: number;
   presentes: number;
   faltas: number;

@@ -46,7 +46,13 @@ function frasePrincipal(a: AcumuladoDelHijo): string {
  * justificado, luego los retardos.
  */
 function detalle(a: AcumuladoDelHijo): string {
-  const partes = [`en ${a.periodo.nombre.toLowerCase()}`];
+  /* El nombre del periodo va tal cual, sin minusculizar y sin preposición.
+     Decía «en ${nombre.toLowerCase()}» y en pantalla salía «Sin faltas en
+     primer bimestre», que cojea; y con los planteles que nombran el periodo
+     por clave —«2026-T1», que es lo que el catálogo admite— habría salido
+     «en 2026-t1». Un nombre propio no se declina ni se baja de caja: se
+     enseña. La separación por puntos ya lo lee bien. */
+  const partes = [a.periodo.nombre];
   if (a.faltasJustificadas > 0) {
     partes.push(
       `${a.faltasJustificadas} justificada${a.faltasJustificadas === 1 ? '' : 's'} aparte`,
@@ -70,18 +76,18 @@ function comparacion(a: AcumuladoDelHijo): { texto: string; tono: 'bien' | 'avis
   const tipico = a.faltasTipicasDelGrupo;
   if (tipico === null) return null;
 
-  if (a.faltas > tipico) {
-    return {
-      texto:
-        tipico === 0
-          ? 'En su salón lo normal es no faltar.'
-          : `En su salón lo normal son ${tipico}.`,
-      tono: 'aviso',
-    };
-  }
-  if (a.faltas < tipico) {
-    return { texto: `En su salón lo normal son ${tipico}.`, tono: 'bien' };
-  }
+  /* «lo normal son 1» estaba mal y solo se vio en pantalla: el número manda
+     sobre el verbo. Con cero se dice de otra forma, porque «lo normal es 0
+     faltas» se lee como una cifra y no como lo que significa. */
+  const loNormal =
+    tipico === 0
+      ? 'En su salón lo normal es no faltar.'
+      : tipico === 1
+        ? 'En su salón lo normal es 1 falta.'
+        : `En su salón lo normal son ${tipico} faltas.`;
+
+  if (a.faltas > tipico) return { texto: loNormal, tono: 'aviso' };
+  if (a.faltas < tipico) return { texto: loNormal, tono: 'bien' };
   return { texto: 'Va como lo normal en su salón.', tono: 'neutro' };
 }
 

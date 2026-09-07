@@ -153,8 +153,29 @@ export default function PortalFamiliaPage() {
     void cargarResto();
   }, [cargarHoy, cargarResto]);
 
+  const acumuladoPorAlumno = React.useMemo(() => {
+    const mapa = new Map<string, AcumuladoDelHijo>();
+    for (const a of acumulado ?? []) mapa.set(a.alumnoId, a);
+    return mapa;
+  }, [acumulado]);
+
   /* Calificaciones: una petición por hijo (AuthZ por alumno). Va aparte para
-     no alargar la fase 2 si el colegio aún no captura notas. */
+     no alargar la fase 2 si el colegio aún no captura notas.
+
+     ── El promedio se acota al periodo, y hay que hacerlo aquí ──
+
+     `GET /alumnos/:id/calificaciones` devuelve **todas** las del alumno, de
+     todos los periodos y de todos los ciclos —así está hecho, y para la
+     pantalla de boletas es lo correcto—. Promediarlas enteras deja al portal
+     diciendo «3 faltas este bimestre» al lado de «promedio 82» calculado sobre
+     su vida escolar completa: dos ventanas distintas pegadas, y el papá no
+     tiene cómo notarlo. El mismo error estaba en el digest semanal y se
+     corrigió allí en el servidor.
+
+     `periodo.clave` viene del acumulado y es la cadena con la que se guardan
+     las calificaciones. Cuando el plantel no tiene catálogo de periodos llega
+     `null`; entonces se promedia lo que hay, que es lo único honesto que se
+     puede hacer sin inventar un tramo. */
   React.useEffect(() => {
     if (!tenantId || !hijos?.length) return;
     let vivo = true;
@@ -162,9 +183,11 @@ export default function PortalFamiliaPage() {
       hijos.map(async (h) => {
         try {
           const califs = await boletasEscolares.calificaciones(tenantId, h.id);
-          if (califs.length === 0) return [h.id, null] as const;
-          const suma = califs.reduce((s, c) => s + c.valor, 0);
-          return [h.id, suma / califs.length] as const;
+          const clave = acumuladoPorAlumno.get(h.id)?.periodo.clave ?? null;
+          const delTramo = clave ? califs.filter((c) => c.periodo === clave) : califs;
+          if (delTramo.length === 0) return [h.id, null] as const;
+          const suma = delTramo.reduce((s, c) => s + c.valor, 0);
+          return [h.id, suma / delTramo.length] as const;
         } catch {
           return [h.id, null] as const;
         }
@@ -176,14 +199,9 @@ export default function PortalFamiliaPage() {
     return () => {
       vivo = false;
     };
-  }, [tenantId, hijos]);
+  }, [tenantId, hijos, acumuladoPorAlumno]);
 
   const porAlumno = React.useMemo(() => marcajesPorAlumno(marcajes), [marcajes]);
-  const acumuladoPorAlumno = React.useMemo(() => {
-    const mapa = new Map<string, AcumuladoDelHijo>();
-    for (const a of acumulado ?? []) mapa.set(a.alumnoId, a);
-    return mapa;
-  }, [acumulado]);
   // La jornada por nivel: a qué hora cierra la entrada de CADA hijo. Va aparte
   // del `Promise.all` de arriba y su fallo no se enseña, a propósito: la
   // pregunta de esta pantalla —«¿llegó mi hijo, y a qué hora?»— se contesta
