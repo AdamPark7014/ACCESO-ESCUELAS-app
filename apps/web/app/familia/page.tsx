@@ -26,8 +26,8 @@ import type {
   MarcajeAsistencia,
   Notificacion,
 } from '@escuela/dominio';
-import { boletasEscolares, portalFamilia } from '../../lib/api';
-import type { AcumuladoDelHijo } from '../../lib/api';
+import { boletasEscolares, calendarioEscolar, portalDelHijo, portalFamilia } from '../../lib/api';
+import type { AcumuladoDelHijo, DiaSinClases } from '../../lib/api';
 import {
   EstadoError,
   EstadoVacio,
@@ -40,6 +40,36 @@ import { TarjetaHijo, TarjetaHijoEsqueleto } from './_piezas/tarjeta-hijo';
 import { Consentimientos } from './_piezas/consentimientos';
 import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasProximas } from './_piezas/tareas';
+import { materiasDelTramo, promedioDelTramo, type MateriaDelHijo } from './_piezas/academico';
+import { ordenarHijos } from './_piezas/orden-hijos';
+import { deudaPorHijo } from './_piezas/cargos';
+import {
+  cuandoEnPalabras,
+  diasSinClasesProximos,
+  eventosProximos,
+} from './_piezas/calendario';
+
+/** Lo que devuelve `GET /calendario`, ya recortado a los grupos de sus hijos. */
+type EventoDelCalendarioPortal = Awaited<
+  ReturnType<typeof calendarioEscolar.eventos>
+>[number];
+
+/**
+ * «YYYY-MM-DD» más N días, anclado a mediodía UTC.
+ *
+ * A mediodía y no a medianoche a propósito: es la única hora del día que
+ * sobrevive a cualquier huso sin cambiar de fecha, y este cálculo alimenta una
+ * consulta al servidor. Pedir un día de más o de menos aquí es enseñarle al
+ * papá un calendario corrido.
+ */
+function sumarDiasIso(iso: string, dias: number): string {
+  return new Date(Date.parse(`${iso}T12:00:00.000Z`) + dias * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** Una entrada del mapa de calificaciones: el hijo y lo suyo del tramo. */
+type NotaDeHijo = [string, { materias: MateriaDelHijo[]; promedio: number | null }];
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
 import { useJornada } from '../../lib/jornada';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
@@ -103,8 +133,17 @@ export default function PortalFamiliaPage() {
      es la más cara de la pantalla. Si falla, la tarjeta simplemente no enseña
      el renglón; no se avisa de nada, porque no es lo que vino a ver. */
   const [acumulado, setAcumulado] = React.useState<AcumuladoDelHijo[] | null>(null);
-  /** Promedio 0–100 por hijo; `null` en el mapa = aún sin calificaciones. */
-  const [promedios, setPromedios] = React.useState<Map<string, number | null> | null>(null);
+  /* Lo que viene: eventos del calendario y días en que el colegio no abre.
+     Los dos estaban servidos por la API y abiertos al TUTOR desde hace meses,
+     y el portal no enseñaba ninguno: un papá no tenía forma de saber desde
+     aquí si mañana hay clases. Van en la fase 2 y su fallo no se avisa. */
+  const [eventos, setEventos] = React.useState<EventoDelCalendarioPortal[] | null>(null);
+  const [sinClases, setSinClases] = React.useState<DiaSinClases[] | null>(null);
+  /** Por hijo: sus materias del tramo y el promedio de ese mismo tramo. */
+  const [promedios, setPromedios] = React.useState<Map<
+    string,
+    { materias: MateriaDelHijo[]; promedio: number | null }
+  > | null>(null);
 
   const cargarHoy = React.useCallback(async () => {
     if (!tenantId || !tieneExpediente) return;
@@ -116,7 +155,12 @@ export default function PortalFamiliaPage() {
         // un papá de viaje pediría el día equivocado. Ver `lib/reloj`.
         portalFamilia.asistenciaDelDia(tenantId, fechaEscolarDeHoy()),
       ]);
-      setHijos(h);
+      /* Orden estable, y no el que venga.
+         El servidor los devuelve por `creadoEn desc` —fecha de alta—, que para
+         un papá es orden arbitrario: no significa nada y **cambia** si
+         administración rehace un expediente. Con un hijo daba igual; con tres,
+         las tarjetas se le reordenan solas de un día para otro. */
+      setHijos(ordenarHijos(h));
       setMarcajes(a);
     } catch (e) {
       setError(e);
@@ -135,16 +179,22 @@ export default function PortalFamiliaPage() {
 
   const cargarResto = React.useCallback(async () => {
     if (!tenantId || !tieneExpediente) return;
-    const [av, ca, cu, ac] = await Promise.allSettled([
+    const hoy = fechaEscolarDeHoy();
+    const [av, ca, cu, ac, ev, sc] = await Promise.allSettled([
       portalFamilia.avisos(tenantId),
       portalFamilia.cargos(tenantId),
       portalFamilia.cursos(tenantId),
       portalFamilia.acumulado(tenantId),
+      // El servidor recorta el calendario a los grupos de sus hijos.
+      calendarioEscolar.eventos(tenantId, hoy, sumarDiasIso(hoy, 30)),
+      portalDelHijo.diasSinClases(tenantId, hoy, sumarDiasIso(hoy, 30)),
     ]);
     if (av.status === 'fulfilled') setAvisos(av.value);
     if (ca.status === 'fulfilled') setCargos(ca.value);
     if (cu.status === 'fulfilled') setCursos(cu.value);
     if (ac.status === 'fulfilled') setAcumulado(ac.value);
+    if (ev.status === 'fulfilled') setEventos(ev.value);
+    if (sc.status === 'fulfilled') setSinClases(sc.value);
     await cargarConsentimientos();
   }, [tenantId, tieneExpediente, cargarConsentimientos]);
 
@@ -184,12 +234,18 @@ export default function PortalFamiliaPage() {
         try {
           const califs = await boletasEscolares.calificaciones(tenantId, h.id);
           const clave = acumuladoPorAlumno.get(h.id)?.periodo.clave ?? null;
-          const delTramo = clave ? califs.filter((c) => c.periodo === clave) : califs;
-          if (delTramo.length === 0) return [h.id, null] as const;
-          const suma = delTramo.reduce((s, c) => s + c.valor, 0);
-          return [h.id, suma / delTramo.length] as const;
+          /* La aritmética ya no se hace aquí a mano: `materiasDelTramo` y
+             `promedioDelTramo` son las mismas dos líneas, pero probadas, y
+             sobre todo devuelven **el desglose**. Un «Promedio 82» no le dice
+             a una madre qué hacer; «Matemáticas 55, el resto por encima de 80»
+             sí. Cuando no hay catálogo de periodos, `clave` llega `null` y
+             estas funciones devuelven vacío en vez de promediar la vida
+             escolar entera —que es lo que hay que evitar al ponerlo al lado
+             de las faltas del bimestre—. */
+          const materias = materiasDelTramo(califs, clave);
+          return [h.id, { materias, promedio: promedioDelTramo(califs, clave) }] as NotaDeHijo;
         } catch {
-          return [h.id, null] as const;
+          return [h.id, { materias: [], promedio: null }] as NotaDeHijo;
         }
       }),
     ).then((pares) => {
@@ -200,6 +256,19 @@ export default function PortalFamiliaPage() {
       vivo = false;
     };
   }, [tenantId, hijos, acumuladoPorAlumno]);
+
+  /* Lo que viene, ya recortado por las piezas: los eventos que aún no han
+     pasado y los días sin clases que le tocan a ESTA familia. Un consejo
+     técnico de secundaria no se le enseña a la madre de un niño de preescolar:
+     no le sirve y la hace dudar de si mañana lleva al suyo. */
+  const proximos = React.useMemo(() => eventosProximos(eventos ?? []), [eventos]);
+  const cierres = React.useMemo(
+    () =>
+      diasSinClasesProximos(sinClases ?? [], [...new Set((hijos ?? []).map((h) => h.nivel))], {
+        hoy: fechaEscolarDeHoy(),
+      }),
+    [sinClases, hijos],
+  );
 
   const porAlumno = React.useMemo(() => marcajesPorAlumno(marcajes), [marcajes]);
   // La jornada por nivel: a qué hora cierra la entrada de CADA hijo. Va aparte
@@ -218,10 +287,16 @@ export default function PortalFamiliaPage() {
     [cargos],
   );
   const totalPorCobrar = porCobrar.reduce((suma, c) => suma + c.montoCentavos, 0);
-  // El desglose se recorta: una familia normal tiene dos o tres cargos, pero
-  // el total sí es el total y la lista no debe empujar lo demás fuera de la
-  // pantalla si algún día hay doce.
-  const DESGLOSE_VISIBLE = 4;
+  /* El desglose va POR HIJO, no como lista plana de cargos.
+     Antes se recortaba a los cuatro primeros cargos del montón: con tres hijos
+     y dos ciclos, la lista se truncaba antes de nombrar al tercero y su madre
+     no tenía forma de saber cuánto debía por cada uno. El recorte ahora es de
+     tres cargos **dentro de cada hijo**, así que ningún hijo desaparece por
+     culpa de los cargos de sus hermanos. El total sigue siendo el total. */
+  const deuda = React.useMemo(
+    () => deudaPorHijo(porCobrar, hijos ?? []),
+    [porCobrar, hijos],
+  );
   const proximas = React.useMemo(
     () => (cursos && hijos ? tareasProximas(cursos, hijos) : []),
     [cursos, hijos],
@@ -458,37 +533,56 @@ export default function PortalFamiliaPage() {
                   </Typography>
                 </Box>
 
-                <Stack spacing={0.75}>
-                  {porCobrar.slice(0, DESGLOSE_VISIBLE).map((c) => (
-                    <Stack
-                      key={c.id}
-                      direction="row"
-                      spacing={1}
-                      justifyContent="space-between"
-                      alignItems="baseline"
-                    >
-                      <Typography variant="body2" sx={{ minWidth: 0 }}>
-                        {c.alumno?.persona?.nombre ?? 'Alumno'}
-                        <Typography
-                          component="span"
-                          variant="caption"
-                          sx={{ color: 'var(--ae-texto-tenue)', display: 'block' }}
-                        >
-                          Ciclo {c.ciclo?.nombre ?? '—'}
-                          {c.estado === 'VENCIDO' && ' · vencido'}
+                <Stack spacing={1.25} divider={<Divider flexItem />}>
+                  {deuda.porHijo.map((d) => (
+                    <Stack key={d.hijoId ?? 'sin-hijo'} spacing={0.4}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        justifyContent="space-between"
+                        alignItems="baseline"
+                      >
+                        <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
+                          {d.hijo}
                         </Typography>
-                      </Typography>
-                      <Typography variant="body2" className="ae-cifras" sx={{ fontWeight: 700 }}>
-                        {pesos(c.montoCentavos)}
-                      </Typography>
+                        <Typography
+                          variant="body2"
+                          className="ae-cifras"
+                          sx={{
+                            fontWeight: 700,
+                            // Ámbar solo cuando de verdad hay algo vencido. Un
+                            // cargo al corriente no se pinta como un problema.
+                            color: d.hayVencido ? 'var(--ae-aviso)' : 'var(--ae-texto)',
+                          }}
+                        >
+                          {pesos(d.totalCentavos)}
+                        </Typography>
+                      </Stack>
+                      {d.visibles.map((c) => (
+                        <Stack
+                          key={c.id}
+                          direction="row"
+                          spacing={1}
+                          justifyContent="space-between"
+                          alignItems="baseline"
+                        >
+                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                            Ciclo {c.ciclo ?? '—'}
+                            {c.vencido && ' · vencido'}
+                          </Typography>
+                          <Typography variant="caption" className="ae-cifras">
+                            {pesos(c.montoCentavos)}
+                          </Typography>
+                        </Stack>
+                      ))}
+                      {d.ocultos > 0 && (
+                        <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                          y {d.ocultos} cargo{d.ocultos === 1 ? '' : 's'} más suyo
+                          {d.ocultos === 1 ? '' : 's'}.
+                        </Typography>
+                      )}
                     </Stack>
                   ))}
-                  {porCobrar.length > DESGLOSE_VISIBLE && (
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                      y {porCobrar.length - DESGLOSE_VISIBLE} cargo
-                      {porCobrar.length - DESGLOSE_VISIBLE === 1 ? '' : 's'} más.
-                    </Typography>
-                  )}
                 </Stack>
 
                 <Button
@@ -582,40 +676,131 @@ export default function PortalFamiliaPage() {
                   Consultando calificaciones…
                 </Typography>
               ) : (
-                <Stack spacing={1.25} divider={<Divider flexItem />}>
+                <Stack spacing={1.75} divider={<Divider flexItem />}>
                   {hijos.map((h) => {
-                    const p = promedios.get(h.id);
+                    const notas = promedios.get(h.id);
+                    const p = notas?.promedio ?? null;
                     return (
-                      <Stack
-                        key={h.id}
-                        direction="row"
-                        spacing={2}
-                        justifyContent="space-between"
-                        alignItems="baseline"
-                      >
-                        <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
-                          {h.persona.nombre.split(/\s+/)[0]}
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          className="ae-cifras"
-                          sx={{
-                            fontWeight: 700,
-                            color:
-                              p === null || p === undefined
-                                ? 'var(--ae-texto-tenue)'
-                                : 'var(--ae-texto)',
-                          }}
+                      <Stack key={h.id} spacing={0.75}>
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          justifyContent="space-between"
+                          alignItems="baseline"
                         >
-                          {p === null || p === undefined
-                            ? 'Sin notas aún'
-                            : `Promedio ${Math.round(p)}`}
-                        </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
+                            {h.persona.nombre.split(/\s+/)[0]}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            className="ae-cifras"
+                            sx={{
+                              fontWeight: 700,
+                              color: p === null ? 'var(--ae-texto-tenue)' : 'var(--ae-texto)',
+                            }}
+                          >
+                            {p === null ? 'Sin notas todavía' : `Promedio ${Math.round(p)}`}
+                          </Typography>
+                        </Stack>
+
+                        {/* El desglose por materia. Es lo que convierte un
+                            número en algo sobre lo que se puede hacer algo.
+                            Las que van por debajo de la mínima se marcan, pero
+                            **sin color de semáforo de acceso**: verde, ámbar y
+                            rojo están reservados a permitido / retardo /
+                            denegado y no se prestan para otra cosa. */}
+                        {notas && notas.materias.length > 0 && (
+                          <Stack
+                            direction="row"
+                            spacing={0.75}
+                            flexWrap="wrap"
+                            useFlexGap
+                            component="ul"
+                            sx={{ listStyle: 'none', p: 0, m: 0 }}
+                          >
+                            {notas.materias.map((m) => (
+                              <Typography
+                                key={m.cursoId}
+                                component="li"
+                                variant="caption"
+                                sx={{
+                                  color: m.aprobada
+                                    ? 'var(--ae-texto-suave)'
+                                    : 'var(--ae-texto)',
+                                  fontWeight: m.aprobada ? 400 : 700,
+                                }}
+                              >
+                                {m.materia} <span className="ae-cifras">{Math.round(m.valor)}</span>
+                              </Typography>
+                            ))}
+                          </Stack>
+                        )}
                       </Stack>
                     );
                   })}
                 </Stack>
               )}
+            </CardContent>
+          </Card>
+        </Seccion>
+      )}
+
+      {/* ══ 4c. LO QUE VIENE ═════════════════════════════════════════════ */}
+      {hijos !== null && hijos.length > 0 && (proximos.length > 0 || cierres.length > 0) && (
+        <Seccion titulo="Lo que viene">
+          <Card>
+            <CardContent>
+              <Stack spacing={1.5}>
+                {/* Los días sin clases van ARRIBA de los eventos, y no al
+                    revés: «mañana no hay clases» cambia lo que un padre hace
+                    esta noche; «excursión el día 20» no. */}
+                {cierres.map((d) => (
+                  <Stack key={d.id} spacing={0.25}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {cuandoEnPalabras(d.enDias) === null
+                        ? `El ${fechaLarga(d.fecha, { conAno: false })} no hay clases`
+                        : `${cuandoEnPalabras(d.enDias) === 'hoy' ? 'Hoy' : 'Mañana'} no hay clases`}
+                      {d.nivel && ` en ${d.nivel.toLowerCase()}`}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      {d.motivo}
+                    </Typography>
+                  </Stack>
+                ))}
+
+                {cierres.length > 0 && proximos.length > 0 && <Divider flexItem />}
+
+                {proximos.map((e) => (
+                  <Stack
+                    key={e.id}
+                    direction="row"
+                    spacing={2}
+                    justifyContent="space-between"
+                    alignItems="baseline"
+                  >
+                    <Typography variant="body2" sx={{ minWidth: 0 }}>
+                      {e.titulo}
+                      {e.curso && (
+                        <Typography
+                          component="span"
+                          variant="caption"
+                          sx={{ color: 'var(--ae-texto-suave)' }}
+                        >
+                          {' · '}
+                          {e.curso}
+                        </Typography>
+                      )}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      className="ae-cifras"
+                      sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap' }}
+                    >
+                      {fechaLarga(e.inicia.slice(0, 10), { conAno: false })}
+                    </Typography>
+                  </Stack>
+                ))}
+              </Stack>
             </CardContent>
           </Card>
         </Seccion>

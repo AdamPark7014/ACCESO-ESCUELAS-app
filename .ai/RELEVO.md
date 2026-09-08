@@ -64,6 +64,29 @@ compilando, en verde y —lo que importa— **alcanzable**.
 - Migración `20260907120000`: `Entrega.observacion/calificadaEn/calificadaPorId/
   registradaPorId` y `AsistenciaMarcaje.origen/registradoPorId/motivo`.
 
+### 4. El portal del padre, cableado (segunda mitad del turno)
+
+Las cuatro piezas que T1-PORTAL dejó escritas y sin importar ya están en
+`familia/page.tsx`. **Cero piezas muertas en toda la web.**
+
+- **`ordenarHijos`** — el servidor los manda por `creadoEn desc`, o sea fecha
+  de alta: orden arbitrario para un papá, y que **cambia** si administración
+  rehace un expediente. Con un hijo daba igual; con tres, las tarjetas se le
+  reordenaban solas.
+- **Calificación por materia.** Antes: «Promedio 82». Ahora el desglose, con
+  las reprobadas en negrita —**no en rojo**: verde, ámbar y rojo están
+  reservados al semáforo de acceso—. La aritmética a mano se sustituyó por
+  `materiasDelTramo`/`promedioDelTramo`, que hacen lo mismo pero probadas y
+  siguen acotando al periodo.
+- **«Lo que viene».** Sección nueva: eventos del calendario y días sin clases,
+  los dos servidos por la API y abiertos al TUTOR desde hace meses y que el
+  portal no enseñaba. Los días sin clases van **arriba** de los eventos:
+  «mañana no hay clases» cambia lo que un padre hace esta noche. Un consejo
+  técnico de secundaria no se le enseña a la madre de un niño de preescolar.
+- **Cargos por hijo.** El desglose se recortaba a los cuatro primeros cargos
+  del montón: con tres hijos y dos ciclos truncaba antes de nombrar al tercero.
+  Ahora el recorte es de tres cargos **dentro de cada hijo**.
+
 **Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **1 225
 pruebas** (781 Jest en 58 suites + 444 `node:test`), cero fallos.
 
@@ -73,24 +96,18 @@ curso.
 
 ## Siguiente paso
 
-1. **Cuatro piezas del portal de familia siguen muertas** — nadie las importa
-   porque T1-PORTAL murió antes de cablearlas en `familia/page.tsx`:
-   `_piezas/academico.ts` (209), `calendario.ts` (130), `cargos.ts` (152) y
-   `orden-hijos.ts` (72). Son lo que le falta al padre: calificación por
-   materia, el calendario del hijo, el desglose de cargos y que con tres hijos
-   el portal no se degrade. **Es el trabajo de mayor valor pendiente.**
-2. Los agentes muertos dejaron cosas a medias que no se han revisado una por
+1. Los agentes muertos dejaron cosas a medias que no se han revisado una por
    una: `expediente.*` en la API con su `/alumnos/[alumnoId]` (esa sí completa),
    `asistencia-manual.*`, `aula/_piezas/{entregas,rubricas}` y
    `inasistencia/_piezas/ausentes`. Compilan y están importadas, pero **nadie
    las ha recorrido en pantalla con datos**.
-3. La portada del docente **no calcula qué calificaciones faltan por capturar**,
+2. La portada del docente **no calcula qué calificaciones faltan por capturar**,
    a propósito: `capturaDelCurso` necesita las calificaciones alumno por alumno
    y no hay ruta por curso. Serían ~180 peticiones contra un techo de 120/min.
    Falta `GET /cursos/:id/calificaciones`.
-4. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
+3. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
    T1-DEFECTOS, con sus pruebas dadas la vuelta.
-5. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
+4. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
    la raíz). Añadirlo obliga a `npm install`.
 
 ## No tocar
