@@ -52,6 +52,8 @@ import MenuIcon from '@mui/icons-material/Menu';
 import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import TuneIcon from '@mui/icons-material/TuneOutlined';
+import FoundationIcon from '@mui/icons-material/FoundationOutlined';
+import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
 import AccountIcon from '@mui/icons-material/AccountCircleOutlined';
 
 import { api, sesion } from '../lib/api';
@@ -88,6 +90,17 @@ const DESTINOS: Destino[] = [
   // ── Principal ───────────────────────────────────────────────────────
   { href: '/', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
   { href: '/familia', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
+  // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
+  // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
+  // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».
+  {
+    href: '/docente',
+    etiqueta: 'Mi jornada',
+    icono: <HowToRegIcon />,
+    ve: (p) => p.puedeDarClase,
+    grupo: 'principal',
+    prioridad: 98,
+  },
   {
     href: '/caseta',
     etiqueta: 'Caseta',
@@ -139,6 +152,17 @@ const DESTINOS: Destino[] = [
   { href: '/aula', etiqueta: 'Aula', icono: <SchoolIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 75 },
   { href: '/calendario', etiqueta: 'Calendario', icono: <CalendarIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 50 },
   { href: '/boletas', etiqueta: 'Boletas', icono: <GradeIcon />, ve: (p) => p.puedeVerBoletas, grupo: 'escuela', prioridad: 55 },
+  // T1-PUESTA-EN-MARCHA — materias, periodos y quién da cada curso. Va en
+  // «escuela» y no en «gobierno» porque es trabajo académico, no de sistema, y
+  // con prioridad baja porque se toca al montar el colegio y luego casi nunca.
+  {
+    href: '/academico',
+    etiqueta: 'Puesta en marcha',
+    icono: <FoundationIcon />,
+    ve: (p) => p.puedeVerCatalogoMaterias,
+    grupo: 'escuela',
+    prioridad: 15,
+  },
   {
     href: '/cobranza',
     etiqueta: 'Cobranza',

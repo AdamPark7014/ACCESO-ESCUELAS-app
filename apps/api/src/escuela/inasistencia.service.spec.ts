@@ -532,4 +532,50 @@ describe('siembra del calendario', () => {
     // nacional no llegaría a sembrarse nunca.
     expect(prisma.diaNoLaborable.findMany.mock.calls[0][0].where.nivel).toBeNull();
   });
+
+  /* ────────────────────────────────────────────────────────────────────────
+     La lectura previa arregla la resiembra, pero deja una ventana: dos
+     siembras a la vez leen las dos «no está» y las dos insertan. El índice no
+     las salva —van con `nivel` nulo, y dos NULL no chocan— y con `cuid()`
+     tampoco chocarían por la primaria, porque cada corrida traería el suyo.
+
+     Comprobado en la base contra un día que ya estaba cargado:
+
+         ids `cuid()` distintos  → 3 filas
+         id determinista         → 2 filas
+
+     De ahí que la prueba mire el `id` y no el `skipDuplicates`: la bandera ya
+     estaba puesta cuando el defecto existía, así que no distingue nada.
+     ──────────────────────────────────────────────────────────────────────── */
+  it('da a cada día un id determinista, para que dos siembras a la vez choquen por la primaria', async () => {
+    const primera = prismaMock();
+    await armar(primera).svc.sembrarCalendario(TENANT);
+    const segunda = prismaMock();
+    await armar(segunda).svc.sembrarCalendario(TENANT);
+
+    const ids = (fake: ReturnType<typeof prismaMock>): string[] =>
+      fake.diaNoLaborable.createMany.mock.calls[0][0].data.map((d: { id: string }) => d.id);
+
+    // Mismo día, mismo id: es lo único que hace chocar a las dos corridas.
+    expect(ids(segunda)).toEqual(ids(primera));
+    // Y ninguno se quedó sin él, que sería volver al `cuid()` en silencio.
+    expect(ids(primera).every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
+    // Dentro de una corrida tampoco se repiten: si el id colapsara dos días
+    // distintos, `skipDuplicates` se comería el segundo y el calendario
+    // saldría corto en vez de duplicado.
+    expect(new Set(ids(primera)).size).toBe(ids(primera).length);
+  });
+
+  it('mete el tenant en el id: dos colegios no se pisan el mismo festivo', async () => {
+    const prisma = prismaMock();
+    await armar(prisma).svc.sembrarCalendario(TENANT);
+    const ids: string[] = prisma.diaNoLaborable.createMany.mock.calls[0][0].data.map(
+      (d: { id: string }) => d.id,
+    );
+
+    // Sin el tenant, el id sería global y la siembra del segundo colegio
+    // chocaría con la del primero: se quedaría sin calendario y el informe
+    // diría que ya lo tenía.
+    expect(ids.every((id) => id.includes(TENANT))).toBe(true);
+  });
 });

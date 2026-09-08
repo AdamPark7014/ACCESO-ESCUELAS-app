@@ -36,7 +36,7 @@ import { nivelLegible } from '../../../lib/formato';
 import {
   catalogoDeMaterias,
   type CatalogoDeMaterias,
-  type CursoDelPlantel,
+  type CursoDeLaPuestaEnMarcha,
   type MateriaDelCatalogo,
   type PromedioDeMateria,
   type VistaPreviaDeMaterias,
@@ -85,7 +85,7 @@ export function PanelMaterias({
 }: {
   tenantId: string;
   catalogo: CatalogoDeMaterias | null;
-  cursos: CursoDelPlantel[] | null;
+  cursos: CursoDeLaPuestaEnMarcha[] | null;
   /** Nombres de periodo, para poder acotar el promedio del plantel. */
   periodos: string[];
   cargando: boolean;
@@ -175,7 +175,7 @@ export function PanelMaterias({
     }
   }
 
-  async function enlazar(curso: CursoDelPlantel, materiaId: string) {
+  async function enlazar(curso: CursoDeLaPuestaEnMarcha, materiaId: string) {
     setGuardando(true);
     try {
       await catalogoDeMaterias.enlazarCurso(tenantId, curso.id, materiaId);
@@ -491,7 +491,7 @@ function FilaCursoSinMateria({
   guardando,
   onEnlazar,
 }: {
-  curso: CursoDelPlantel;
+  curso: CursoDeLaPuestaEnMarcha;
   materias: MateriaDelCatalogo[];
   guardando: boolean;
   onEnlazar: (materiaId: string) => void;

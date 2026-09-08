@@ -3949,8 +3949,13 @@ type PapelDeDocente = import('@escuela/dominio').PapelDocente;
  * Es el MISMO endpoint que `aulaEscolar.cursos`; lo que cambia es la
  * proyección. El servidor devuelve la fila entera de `Curso` y el tipo del aula
  * solo declara la parte que el aula usa.
+ *
+ * El nombre lleva a quién sirve y no a lo que es, como el resto del archivo
+ * (`CursoDelHijo`, `CursoDelPlantel`), porque `CursoDelPlantel` ya está tomado
+ * unas tres mil líneas más arriba por el alias del panel y son proyecciones
+ * distintas del mismo endpoint.
  */
-export interface CursoDelPlantel {
+export interface CursoDeLaPuestaEnMarcha {
   id: string;
   tenantId: string;
   grupoId: string;
@@ -3962,7 +3967,7 @@ export interface CursoDelPlantel {
 
 /** GET /tenants/:t/cursos — a un DOCENTE le llega recortado a los suyos. */
 export const listarCursosDelPlantel = (tenantId: string) =>
-  pedir<CursoDelPlantel[]>(`/tenants/${tenantId}/cursos`);
+  pedir<CursoDeLaPuestaEnMarcha[]>(`/tenants/${tenantId}/cursos`);
 
 /* ── Materias ────────────────────────────────────────────────────────────── */
 
@@ -5329,7 +5334,8 @@ export function docentesVigentesDelCurso(
    ══════════════════════════════════════════════════════════════════════════ */
 
 type OrigenDelMarcaje = import('@escuela/dominio').OrigenMarcaje;
-type MarcajeDelDia = import('@escuela/dominio').MarcajeAsistencia;
+// `MarcajeDelDia` ya está declarado arriba, en el bloque del portal de familia:
+// es el mismo alias a `MarcajeAsistencia` y este archivo tiene un solo ámbito.
 
 /**
  * El marcaje tal como lo manda hoy el servidor, con las tres columnas que la
@@ -5383,7 +5389,18 @@ export interface DiaNoLaborable {
   nivel: import('@escuela/dominio').NivelEscolar | null;
 }
 
-export const calendarioEscolar = {
+/**
+ * Los días que el colegio NO abre.
+ *
+ * No se llama `calendarioEscolar` —que ya existe más arriba— porque no son lo
+ * mismo y confundirlos sale caro: aquel sirve `/calendario`, que son los
+ * eventos que alguien programó (juntas, exámenes, ceremonias); esto sirve
+ * `/inasistencia/calendario`, que es `DiaNoLaborable`, **la tabla que decide
+ * qué día cuenta como falta**. Un evento de más es un renglón de más en la
+ * rejilla; un día no laborable de menos son doscientos avisos de «su hijo no
+ * llegó» un día de consejo técnico.
+ */
+export const diasNoLaborablesEscolares = {
   /**
    * GET /tenants/:t/inasistencia/calendario — ADMIN, DIRECTOR, DOCENTE,
    * RECEPCION, TUTOR, SUPER_ADMIN. No lleva nombres de alumnos, de ahí que la

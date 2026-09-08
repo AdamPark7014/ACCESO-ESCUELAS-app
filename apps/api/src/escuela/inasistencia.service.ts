@@ -414,11 +414,27 @@ export class InasistenciaService {
    * cuenta como falta. Un calendario duplicado no rompe nada visible el día
    * que se duplica; se nota semanas después, en el informe de un niño.
    *
-   * La idempotencia se resuelve donde sí hay igualdad: se leen las fechas que
-   * ya existen y se siembra solo lo que falta. El índice queda como red de
-   * seguridad para la carrera improbable de dos siembras a la vez, y ahí sí
-   * `skipDuplicates` hace su trabajo, porque para entonces la fila que compite
-   * ya tiene su `nivel` decidido.
+   * La idempotencia se resuelve en dos sitios, porque hacen falta los dos:
+   *
+   * 1. **La lectura previa.** Se leen las fechas que ya existen y se siembra
+   *    solo lo que falta. Esto cubre el caso normal —resembrar sobre un
+   *    calendario ya cargado— y es lo que hace que `yaExistian` sea un dato
+   *    y no una resta.
+   * 2. **El `id` determinista.** La lectura previa deja una ventana abierta:
+   *    dos siembras a la vez leen las dos «no está» y las dos insertan. Ahí
+   *    el índice no ayuda, por lo mismo de arriba —las dos filas van con
+   *    `nivel` nulo, así que tampoco chocan entre ellas—, y sin `id` propio
+   *    cada una traería su `cuid()`, que nunca choca con nada. Dándoles un
+   *    `id` derivado de `(tenantId, fecha, nivel)`, el choque va por la llave
+   *    primaria, donde no hay NULL que valga, y ahí sí `skipDuplicates` hace
+   *    su trabajo. Es la misma razón por la que `prisma/seed-escala.ts` los
+   *    crea como `sd-dnl-<fecha>` en vez de dejar el `cuid()`.
+   *
+   * Comprobado en la base, no deducido — dos inserciones del mismo día sobre
+   * un calendario que ya lo tenía:
+   *
+   *     ids `cuid()` distintos  → 3 filas
+   *     id determinista         → 2 filas (la segunda no entra)
    */
   async sembrarCalendario(
     tenantId: string,
@@ -442,13 +458,22 @@ export class InasistenciaService {
     const ocupadas = new Set(yaCargadas.map((f) => f.fecha.toISOString().slice(0, 10)));
     const porSembrar = dias.filter((d) => !ocupadas.has(d.fecha));
 
+    // El calendario oficial es de plantel completo. Se nombra una sola vez
+    // para que la columna y el `id` no puedan divergir el día que alguien
+    // siembre por nivel: si se separan, el `id` deja de ser único donde dice
+    // serlo y la protección de la carrera se cae sin hacer ruido.
+    const nivel: NivelEscolar | null = null;
+
     const { count } = await this.prisma.diaNoLaborable.createMany({
       data: porSembrar.map((d) => ({
+        // Determinista a propósito, no `cuid()`. Ver el porqué en el docstring:
+        // es lo único que hace chocar dos siembras simultáneas.
+        id: `dnl-${tenantId}-${d.fecha}-${nivel ?? 'todos'}`,
         tenantId,
         fecha: new Date(`${d.fecha}T00:00:00.000Z`),
         tipo: d.tipo as TipoDiaNoLaborable,
         motivo: d.motivo,
-        nivel: null,
+        nivel,
       })),
       skipDuplicates: true,
     });

@@ -1,0 +1,531 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import {
+  Alert,
+  AlertTitle,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  Chip,
+  Stack,
+  Typography,
+} from '@mui/material';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
+
+import {
+  asistenciaEscolar,
+  asistenciaManual,
+  boletasEscolares,
+  diasNoLaborablesEscolares,
+  docentesEscolares,
+  periodosDelCiclo,
+  type AlcanceDocente,
+} from '../../lib/api';
+import {
+  Cargando,
+  EstadoError,
+  EstadoVacio,
+  Pagina,
+  useAviso,
+  useConfirmar,
+  usePermisos,
+} from '../../components/ui';
+import { useUsuario } from '../../components/sesion-guard';
+import { fechaEscolarDeHoy } from '../../lib/reloj';
+import {
+  ETIQUETA_ESTADO,
+  ETIQUETA_TIPO_DIA,
+  construirPaseDocente,
+  diaDelDocente,
+  periodoParaCapturar,
+  resumirGrupo,
+  sospechaDeLector,
+  tareasQueVencen,
+  type AlumnoDelGrupo,
+  type DiaDelDocente,
+  type FilaDelPase,
+  type PeriodoDelDocente,
+  type ResumenDelGrupo,
+  type TareaQueVence,
+  type VeredictoLector,
+} from './_piezas/mi-jornada';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LA PORTADA DEL MAESTRO
+
+   Hasta ahora un docente aterrizaba en el panel genérico, cuyo primer
+   indicador es «Pasos de hoy» del plantel entero y cuya sección principal
+   —«Requiere atención»— se le oculta entera por falta de permisos. Es decir:
+   una pantalla que no contesta ninguna de sus preguntas.
+
+   Las suyas son cuatro, y están en este orden porque es el de la mañana:
+   qué día es, quién vino, qué me falta capturar antes de que cierre el
+   periodo, y qué vence esta semana.
+
+   ── El pase de lista a mano ──
+
+   El único escritor de `AsistenciaMarcaje` en producción era la proyección de
+   eventos del torniquete. Si el lector moría, un maestro no podía marcar
+   presente a nadie —ni pedir la reproyección, que es de dirección—: su única
+   acción posible era avisar por teléfono.
+
+   Lo que se escribe aquí va con `origen: MANUAL`, y eso NO es un detalle de
+   auditoría:
+
+   > La asistencia (¿vino?) se cuenta con todos los orígenes; la puntualidad
+   > (¿a qué hora?) solo con TORNIQUETE, y el informe dice cuántos dejó fuera.
+
+   Un paso por el torniquete lo observó una máquina a una hora exacta. Un
+   marcaje manual lo tecleó una persona a la hora que recuerda, muchas veces al
+   final de la jornada. Por eso la fila de un alumno marcado a mano dice
+   «marcado a mano» y no «presente», y por eso no se imprime su hora como si
+   fuera una observación: `FilaDelPase.horaObservada` existe justo para eso.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** El color de cada estado del día. El semáforo de acceso no se negocia. */
+const TONO_ESTADO: Record<string, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
+  PRESENTE: 'success',
+  RETARDO: 'warning',
+  FALTA: 'error',
+  MARCADO_A_MANO: 'info',
+  SIN_CLASIFICAR: 'default',
+  DESCARTADO: 'default',
+  SIN_ENTRADA: 'default',
+};
+
+export default function DocentePage() {
+  const yo = useUsuario();
+  const permisos = usePermisos();
+  const aviso = useAviso();
+  const confirmar = useConfirmar();
+  const tenantId = yo?.tenantId;
+  const hoy = fechaEscolarDeHoy();
+
+  const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
+  const [pase, setPase] = React.useState<FilaDelPase[]>([]);
+  const [grupos, setGrupos] = React.useState<ResumenDelGrupo[]>([]);
+  const [dia, setDia] = React.useState<DiaDelDocente | null>(null);
+  const [periodo, setPeriodo] = React.useState<PeriodoDelDocente | null>(null);
+  const [vencen, setVencen] = React.useState<TareaQueVence[]>([]);
+
+  const [cargando, setCargando] = React.useState(true);
+  const [error, setError] = React.useState<unknown>(null);
+  const [marcando, setMarcando] = React.useState(false);
+  const [elegidos, setElegidos] = React.useState<ReadonlySet<string>>(new Set());
+
+  const cargar = React.useCallback(async () => {
+    if (!tenantId) return;
+    setCargando(true);
+    setError(null);
+    try {
+      const mio = await docentesEscolares.misCursos(tenantId);
+      setAlcance(mio);
+
+      const gruposIds = [...new Set(mio.cursos.map((c) => c.grupoId))];
+      const niveles = [
+        ...new Set(
+          mio.cursos
+            .map((c) => c.grupo?.nivel)
+            .filter((n): n is string => typeof n === 'string'),
+        ),
+      ];
+
+      // Una petición por grupo, no por alumno. Con seis grupos son seis.
+      const porGrupo = await Promise.all(
+        gruposIds.map(async (gid) => {
+          const [roster, marcajes] = await Promise.all([
+            asistenciaEscolar.roster(tenantId, gid),
+            asistenciaEscolar.delDia(tenantId, hoy, gid),
+          ]);
+          const alumnos: AlumnoDelGrupo[] = roster.map((a) => ({
+            id: a.id,
+            nombre: a.persona?.nombre ?? 'Sin nombre',
+            activo: a.activo,
+            grupoId: a.grupoId,
+            grupo: a.grupo?.nombre ?? 'Sin grupo',
+          }));
+          const filas = construirPaseDocente(alumnos, marcajes as never);
+          return {
+            gid,
+            alumnos,
+            filas,
+            resumen: resumirGrupo(gid, alumnos[0]?.grupo ?? 'Sin grupo', filas),
+          };
+        }),
+      );
+
+      setPase(porGrupo.flatMap((g) => g.filas));
+      setGrupos(porGrupo.map((g) => g.resumen));
+
+      // El día no laborable y el periodo abierto: dos consultas, y las dos
+      // pueden fallar sin tumbar la pantalla. Un maestro con la lista delante
+      // no se queda sin pase porque el calendario no cargó.
+      const [dias, ciclos] = await Promise.all([
+        diasNoLaborablesEscolares.dias(tenantId, { desde: hoy, hasta: hoy }).catch(() => []),
+        boletasEscolares.ciclos(tenantId).catch(() => []),
+      ]);
+      setDia(diaDelDocente(hoy, dias, niveles as never));
+
+      const ciclo = ciclos.find((c) => c.vigente) ?? ciclos[0] ?? null;
+      if (ciclo) {
+        const p = await periodosDelCiclo.listar(tenantId, ciclo.id).catch(() => null);
+        setPeriodo(p ? periodoParaCapturar(p.periodos, hoy) : null);
+      }
+
+      /* Aquí NO se calcula qué calificaciones faltan por capturar, y no es un
+         olvido: `capturaDelCurso` necesita las calificaciones de cada alumno y
+         **no hay ruta que las dé por curso** —solo `GET /alumnos/:id/
+         calificaciones`, una por alumno—. Con seis grupos de treinta serían
+         ciento ochenta peticiones al abrir la portada, contra un techo de 120
+         por minuto: la pantalla se autolimitaría y enseñaría ceros.
+
+         Lo dice la propia pieza en su comentario: se pide «solo cuando el
+         maestro abre ese curso». Mientras no exista esa ruta, la portada dice
+         qué periodo está abierto y cuándo cierra —que es la mitad que sí se
+         puede afirmar barato— y la captura sigue viviendo en /boletas. */
+
+      setVencen(tareasQueVencen(mio.cursos as never, hoy));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setCargando(false);
+    }
+  }, [tenantId, hoy]);
+
+  React.useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const marcables = React.useMemo(() => pase.filter((f) => f.marcable), [pase]);
+  const lector: VeredictoLector = React.useMemo(() => sospechaDeLector(grupos), [grupos]);
+
+  async function marcarPresentes() {
+    if (!tenantId || elegidos.size === 0) return;
+    const r = await confirmar({
+      titulo: `Marcar ${elegidos.size === 1 ? 'a un alumno' : `a ${elegidos.size} alumnos`} como presentes`,
+      descripcion:
+        'Queda registrado que vinieron, con tu nombre y el motivo. La hora que se guarda es una convención, no una observación: no cuenta como puntualidad.',
+      textoConfirmar: 'Marcar',
+      exigeMotivo: true,
+      etiquetaMotivo: 'Por qué se marca a mano',
+      minimoMotivo: 3,
+    });
+    if (!r.confirmado) return;
+
+    setMarcando(true);
+    try {
+      const res = await asistenciaManual.registrar(tenantId, {
+        alumnoIds: [...elegidos],
+        fecha: hoy,
+        sentido: 'ENTRADA',
+        motivo: r.motivo,
+      });
+      const yaEstaban = res.yaTenianPaso.length;
+      aviso.exito(
+        yaEstaban === 0
+          ? `${res.creados} marcados como presentes.`
+          : `${res.creados} marcados. ${yaEstaban} ya tenían paso registrado y no se duplicaron.`,
+      );
+      setElegidos(new Set());
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setMarcando(false);
+    }
+  }
+
+  if (!permisos.puedeDarClase) {
+    return (
+      <Pagina titulo="Mi jornada">
+        <Alert severity="info">
+          Esta pantalla es la del maestro. Si das clase y ves esto, es que todavía no tienes ningún
+          curso asignado: pídeselo a dirección.
+        </Alert>
+      </Pagina>
+    );
+  }
+
+  if (error) {
+    return (
+      <Pagina titulo="Mi jornada">
+        <EstadoError error={error} onReintentar={() => void cargar()} />
+      </Pagina>
+    );
+  }
+
+  return (
+    <Pagina
+      titulo="Mi jornada"
+      descripcion={
+        alcance
+          ? `${alcance.total === 1 ? '1 curso' : `${alcance.total} cursos`} · ${grupos.length === 1 ? '1 grupo' : `${grupos.length} grupos`}`
+          : undefined
+      }
+      acciones={
+        <Button
+          variant="outlined"
+          startIcon={<RefreshIcon />}
+          onClick={() => void cargar()}
+          disabled={cargando}
+        >
+          Actualizar
+        </Button>
+      }
+    >
+      {cargando && !alcance ? (
+        <Cargando />
+      ) : alcance && alcance.total === 0 ? (
+        <EstadoVacio
+          titulo="Todavía no tienes cursos asignados"
+          descripcion="Mientras no haya una asignación vigente a tu nombre, el sistema no puede enseñarte ni tus grupos ni tus alumnos. No es un error tuyo: lo resuelve dirección desde «Puesta en marcha»."
+        />
+      ) : (
+        <Stack spacing={3}>
+          {dia?.noLaborable && (
+            <Alert severity="info">
+              <AlertTitle>Hoy no hay clases</AlertTitle>
+              {ETIQUETA_TIPO_DIA[dia.noLaborable.tipo] ?? dia.noLaborable.tipo}
+              {dia.noLaborable.motivo ? ` · ${dia.noLaborable.motivo}` : ''}
+              {dia.noLaborable.nivel ? ` (solo ${dia.noLaborable.nivel.toLowerCase()})` : ''}
+            </Alert>
+          )}
+
+          {lector.tipo !== 'TODO_NORMAL' && (
+            <Alert severity="warning">
+              <AlertTitle>
+                {lector.tipo === 'SIN_SEÑAL'
+                  ? 'Ningún grupo tuyo tiene pasos hoy'
+                  : 'Un grupo tuyo está sin pasos y el resto sí'}
+              </AlertTitle>
+              <Typography variant="body2">
+                Antes de dar por faltado a nadie, comprueba el lector de esa puerta. Si el
+                torniquete no está leyendo, la lista de abajo dice «falta» de alumnos que están
+                sentados en el aula.
+              </Typography>
+            </Alert>
+          )}
+
+          {periodo && (
+            <Alert severity={periodo.urgente ? 'warning' : 'info'}>
+              <AlertTitle>
+                {periodo.cerrado
+                  ? `El periodo ${periodo.periodo.nombre} está cerrado`
+                  : `Capturas en ${periodo.periodo.nombre}`}
+              </AlertTitle>
+              <Typography variant="body2">
+                {periodo.cerrado
+                  ? 'No se pueden capturar más calificaciones en él. Si hace falta corregir una, dirección puede reabrirlo.'
+                  : periodo.diasParaCerrar >= 0
+                    ? `Cierra ${periodo.diasParaCerrar === 0 ? 'hoy' : `en ${periodo.diasParaCerrar} días`}.`
+                    : 'Su fecha de cierre ya pasó, pero sigue abierto.'}
+              </Typography>
+              {!periodo.cerrado && (
+                <Box sx={{ mt: 1 }}>
+                  <Button size="small" component={Link} href="/boletas">
+                    Ir a capturar
+                  </Button>
+                </Box>
+              )}
+            </Alert>
+          )}
+
+          <PaseDeHoy
+            filas={pase}
+            grupos={grupos}
+            marcables={marcables}
+            elegidos={elegidos}
+            onElegir={setElegidos}
+            onMarcar={() => void marcarPresentes()}
+            marcando={marcando}
+            noLaborable={Boolean(dia?.noLaborable) || Boolean(dia?.finDeSemana)}
+          />
+
+          {vencen.length > 0 && (
+            <Card component="section">
+              <CardContent>
+                <Stack spacing={1}>
+                  <Typography variant="h3" component="h2">
+                    Vence esta semana
+                  </Typography>
+                  {vencen.map((t) => (
+                    <Stack
+                      key={t.id}
+                      direction="row"
+                      spacing={1}
+                      justifyContent="space-between"
+                      alignItems="center"
+                    >
+                      <Typography variant="body2" sx={{ minWidth: 0 }}>
+                        <strong>{t.titulo}</strong> · {t.curso}
+                        {t.grupo ? ` · ${t.grupo}` : ''}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        color={t.diasParaVencer <= 1 ? 'warning' : 'default'}
+                        label={
+                          t.diasParaVencer === 0
+                            ? 'Hoy'
+                            : t.diasParaVencer === 1
+                              ? 'Mañana'
+                              : `En ${t.diasParaVencer} días`
+                        }
+                      />
+                    </Stack>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Stack>
+      )}
+    </Pagina>
+  );
+}
+
+/** El pase del día, agrupado, con la casilla de marcar a mano. */
+function PaseDeHoy({
+  filas,
+  grupos,
+  marcables,
+  elegidos,
+  onElegir,
+  onMarcar,
+  marcando,
+  noLaborable,
+}: {
+  filas: readonly FilaDelPase[];
+  grupos: readonly ResumenDelGrupo[];
+  marcables: readonly FilaDelPase[];
+  elegidos: ReadonlySet<string>;
+  onElegir: (s: ReadonlySet<string>) => void;
+  onMarcar: () => void;
+  marcando: boolean;
+  noLaborable: boolean;
+}) {
+  function alternar(alumnoId: string) {
+    const copia = new Set(elegidos);
+    if (copia.has(alumnoId)) copia.delete(alumnoId);
+    else copia.add(alumnoId);
+    onElegir(copia);
+  }
+
+  return (
+    <Card component="section">
+      <CardContent>
+        <Stack spacing={2}>
+          <Box>
+            <Typography variant="h3" component="h2">
+              Quién vino hoy
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Sale del torniquete. Lo que marques a mano queda como asistencia, no como hora de
+              llegada.
+            </Typography>
+          </Box>
+
+          {grupos.map((g) => (
+            <Stack key={g.grupoId} direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {g.grupo}
+              </Typography>
+              <Typography variant="body2" className="ae-cifras">
+                {g.presentes} de {g.esperados}
+              </Typography>
+              {g.descartados > 0 && (
+                <Chip size="small" label={`${g.descartados} con paso descartado`} />
+              )}
+            </Stack>
+          ))}
+
+          {filas.length === 0 ? (
+            <EstadoVacio
+              titulo="No hay matrícula que mostrar"
+              descripcion="Tus grupos no devolvieron alumnos. Si acabas de recibir el curso, puede que la asignación sea de hoy."
+            />
+          ) : (
+            <Stack spacing={0.5}>
+              {[...filas]
+                .sort((a, b) => a.ordenEstado - b.ordenEstado || a.alumno.localeCompare(b.alumno))
+                .map((f) => (
+                  <Stack
+                    key={f.alumnoId}
+                    direction="row"
+                    spacing={1}
+                    alignItems="center"
+                    sx={{ minWidth: 0 }}
+                  >
+                    <Checkbox
+                      size="small"
+                      checked={elegidos.has(f.alumnoId)}
+                      disabled={!f.marcable || marcando}
+                      onChange={() => alternar(f.alumnoId)}
+                      inputProps={{ 'aria-label': `Marcar presente a ${f.alumno}` }}
+                    />
+                    <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+                      {f.alumno}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                      {f.grupo}
+                    </Typography>
+                    {/* La hora solo se imprime cuando alguien la observó de
+                        verdad. En un marcaje manual es la hora en que se
+                        tecleó, y enseñarla sería afirmar algo que nadie vio. */}
+                    {f.entradaIso && f.horaObservada && (
+                      <Typography variant="caption" className="ae-cifras">
+                        {new Date(f.entradaIso).toLocaleTimeString('es-MX', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </Typography>
+                    )}
+                    <Chip
+                      size="small"
+                      color={TONO_ESTADO[f.estado] ?? 'default'}
+                      label={ETIQUETA_ESTADO[f.estado]}
+                    />
+                  </Stack>
+                ))}
+            </Stack>
+          )}
+
+          {marcables.length > 0 && (
+            <Stack spacing={1}>
+              {noLaborable && (
+                <Alert severity="info">
+                  Hoy no es día de clases. Marcar asistencia en un día no laborable casi nunca es lo
+                  que se quiere.
+                </Alert>
+              )}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
+                <Button
+                  variant="contained"
+                  startIcon={<HowToRegIcon />}
+                  disabled={elegidos.size === 0 || marcando}
+                  onClick={onMarcar}
+                  fullWidth={false}
+                >
+                  {elegidos.size === 0
+                    ? 'Marcar presentes'
+                    : `Marcar ${elegidos.size} como presentes`}
+                </Button>
+                <Button
+                  size="small"
+                  disabled={marcando}
+                  onClick={() => onElegir(new Set(marcables.map((f) => f.alumnoId)))}
+                >
+                  Elegir a los {marcables.length} sin paso
+                </Button>
+              </Stack>
+            </Stack>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}

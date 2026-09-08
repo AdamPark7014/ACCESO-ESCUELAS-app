@@ -1,110 +1,97 @@
 # RELEVO
 
 > Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-07 (oleada «sistema conectado», tanda 0 / claude-code)
+> Última actualización: 2026-09-07 (oleada «sistema conectado», tanda 1 rescatada / claude-code)
 
 ## Hecho en este turno
 
-Plan nuevo en `docs/PLAN-SISTEMA-CONECTADO.md`, escrito sobre evidencia medida,
-no leída. Continúa `PLAN-PLATAFORMA-COMPLETA.md`. **Tanda 0 entregada; la
-tanda 1 (siete agentes) todavía no ha empezado.**
+Plan en `docs/PLAN-SISTEMA-CONECTADO.md`. La **tanda 0 cerró completa** en
+`a16f28e` (ver abajo). De la **tanda 1, siete agentes, seis murieron a media
+escritura** por el límite de sesión de las 17:00. Su trabajo estaba en disco sin
+commitear: se rescató en `09aaa42` antes de tocar nada, y este turno lo dejó
+compilando, en verde y —lo que importa— **alcanzable**.
 
-### 1. El aula estaba apagada para TODOS los maestros, y nadie lo sabía
+### Lo que estaba roto al recoger
 
-Medido en `acceso_verify`: `DocenteCurso` **0 filas**, `Materia` **0**,
-`PeriodoEvaluacion` **0**, con 39 cursos y 7 usuarios DOCENTE.
+1. **`lib/api.ts` no compilaba**: tres choques de nombre entre agentes que
+   editaron el archivo compartido a la vez.
+   - `MarcajeDelDia` declarado dos veces (mismo alias) → se quitó el segundo.
+   - `CursoDelPlantel`: un alias viejo y una interfaz nueva **con forma
+     distinta** → la nueva pasa a `CursoDeLaPuestaEnMarcha`.
+   - `calendarioEscolar` dos veces, y **no eran lo mismo**: uno sirve
+     `/calendario` (eventos que alguien programó), el otro
+     `/inasistencia/calendario` (`DiaNoLaborable`, la tabla que decide qué día
+     cuenta como falta). El segundo pasa a `diasNoLaborablesEscolares`. No
+     tenía consumidores todavía, así que el cambio no arrastró nada.
 
-Desde S3-ACADEMICO, `alcanceDe()` (`aula.controller.ts:52-68`) resuelve lo que
-ve un docente leyendo `DocenteCurso`, y **no hay respaldo al campo legado**.
-Tabla vacía = `{grupoIds: [], cursoIds: []}` = cero grupos, cero alumnos, cero
-tareas, cero calificaciones que capturar. Y estaba vacía en toda base sembrada
-porque **ningún seed la poblaba**: solo se llena creando el curso por la API o
-corriendo `POST /docentes/migrar`, que no tiene botón en ninguna parte.
+2. **Dos secciones enteras eran código muerto**: `app/academico/_piezas/`
+   (2 792 líneas) y `app/docente/_piezas/` (516) tenían sus piezas terminadas y
+   **ninguna `page.tsx`**, así que la ruta no existía. Escritas en este turno:
+   - `app/academico/page.tsx` — el diagnóstico del espinazo («tu colegio tiene
+     N cursos sin materia, 0 periodos, 0 asignaciones; mientras no haya
+     asignaciones **ningún maestro ve su aula**»), los paneles de materias y
+     periodos, y el migrador de docentes con simulacro y deshacer.
+   - `app/docente/page.tsx` — la portada del maestro: el día no laborable,
+     quién vino hoy, sospecha de lector muerto, el periodo abierto y lo que
+     vence. Y el **pase de lista a mano**, que es lo que faltaba cuando el
+     torniquete se cae.
+   - Entradas de menú para las dos, que tampoco existían.
 
-No se vio antes porque el recorte por docente se probó con simulacros, y un
-simulacro devuelve las filas que le pides.
+3. **`sembrarCalendario` prometía idempotencia y duplicaba el calendario.**
+   `@@unique([tenantId, fecha, nivel])` con `nivel: null` en todo el calendario
+   oficial: en Postgres dos NULL no son iguales, así que `skipDuplicates` no
+   tenía nada que evitar. Reproducido en la base:
 
-**Arreglado sembrando el espinazo** (`seed-escala.ts`, `seed.ts`), idempotente
-—tres corridas, MD5 fila a fila idéntico—: 42 `DocenteCurso`, 20 `Materia`,
-39/39 cursos con materia, 3 `PeriodoEvaluacion` con pesos que suman `1.000`
-exacto en `Decimal(4,3)`, 40 `DiaNoLaborable` del calendario oficial. Los 7
-docentes pasan de 0 a entre 1 y 7 cursos.
+       nivel = NULL          -> 2 filas del mismo día
+       nivel = 'PREESCOLAR'  -> 1 fila
 
-### 2. El cliente volvía a filtrar por el campo legado
+   Arreglado con lectura previa **y** `id` determinista (lo segundo lo añadió
+   otra sesión encima, y cierra la carrera que la lectura sola deja abierta).
+   `yaExistian` ya no sale de restar `propuestos - insertados`, que daba un
+   informe cuadrado justo cuando algo había salido raro.
 
-`misCursos` (`lib/api.ts`) filtraba por `Curso.docenteUsuarioId`, que solo
-admite **un titular congelado**. Un AUXILIAR o SUPLENTE veía «Mis grupos: 0»,
-«De otro docente» sobre su propia materia, y no podía crear tarea ni capturar
-calificaciones. El servidor ya le había mandado sus cursos.
+### Lo que trajo la tanda 0 (`a16f28e`)
 
-Sustituido por `GET /docentes/mis-cursos`, que existía sin usar. Con el caso
-delicado cuidado: alcance sin resolver **no** se degrada a «no tienes nada»
-—eso es el mismo defecto con otra excusa— sino a lo que el servidor garantiza,
-y el 403 sigue mandando. 26 pruebas, incluida una que afirma que los dos
-criterios divergen (el typecheck no lo ve: los dos son `T[] -> T[]`).
+- **El aula estaba apagada para todos los maestros.** `DocenteCurso` con 0
+  filas en toda base sembrada; `alcanceDe()` la lee y **no hay respaldo al
+  campo legado**, así que el servidor contestaba `{grupoIds: [], cursoIds: []}`.
+  Sembrado el espinazo: 42 `DocenteCurso`, 20 `Materia`, 39/39 cursos con
+  materia, 3 `PeriodoEvaluacion` con pesos `1.000` exacto, 40 `DiaNoLaborable`.
+- **El cliente volvía a filtrar por `docenteUsuarioId`**, que solo admite un
+  titular congelado: un auxiliar o suplente veía ceros. Sustituido por
+  `GET /docentes/mis-cursos`.
+- **La web pasó de 0 pruebas a 252.**
+- Migración `20260907120000`: `Entrega.observacion/calificadaEn/calificadaPorId/
+  registradaPorId` y `AsistenciaMarcaje.origen/registradoPorId/motivo`.
 
-El sembrado deja los tres casos vivos para poder probarlo:
-`docente4@` AUXILIAR vigente · `docente2@` SUPLENTE con `hasta` futuro ·
-`docente5@` SUPLENTE con `hasta` vencido, que ya no ve el curso.
+**Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **1 225
+pruebas** (781 Jest en 58 suites + 444 `node:test`), cero fallos.
 
-### 3. `sembrarCalendario` prometía idempotencia y duplicaba el calendario
-
-`@@unique([tenantId, fecha, nivel])` y el calendario oficial entero se siembra
-con `nivel: null`. **En Postgres dos NULL no son iguales**, así que
-`skipDuplicates` no tenía nada que evitar. Reproducido en la base:
-
-    nivel = NULL          -> 2 filas para el mismo día
-    nivel = 'PREESCOLAR'  -> 1 fila
-
-Correr el endpoint dos veces metía los 38 días otra vez, y `DiaNoLaborable` es
-la tabla que decide qué día cuenta como falta: no se ve el día que se duplica,
-se ve semanas después en el informe de un niño. Ahora se leen las fechas ya
-cargadas y se siembra solo lo que falta. De paso, `yaExistian` lo dice la
-lectura previa y no la resta `propuestos - insertados`, que daba un informe
-redondo justo cuando algo había salido raro.
-
-### 4. La web pasa de CERO pruebas a 252
-
-Corredor `tsx --test` copiado del patrón de `packages/*`, encadenado al `test`
-de la raíz. Ocho suites sobre la lógica pura donde salieron los últimos
-defectos reales: dinero, pase de lista, censo, ARCO, día escolar, padrón,
-tareas, jornada.
-
-### 5. Esquema (única migración de la oleada)
-
-`20260907120000_calificar_entrega_y_marcaje_manual`, +70 líneas, 0 borradas,
-todo nulable o con omisión. `Entrega`: `observacion`, `calificadaEn`,
-`calificadaPorId`, `registradaPorId`. `AsistenciaMarcaje`: enum `OrigenMarcaje`,
-`origen @default(TORNIQUETE)`, `registradoPorId`, `motivo`. Las 22 758 filas de
-marcaje y las 1 640 entregas quedaron correctas sin un solo UPDATE.
-
-**Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **998 pruebas**
-(674 Jest + 324 `node:test`), cero fallos. Sembrado verificado con SQL contra
-`acceso_b1`.
+Cuentas de prueba del sembrado: `docente4@` AUXILIAR vigente · `docente2@`
+SUPLENTE con `hasta` futuro · `docente5@` SUPLENTE vencida, que ya no ve el
+curso.
 
 ## Siguiente paso
 
-1. **Lanzar la tanda 1** — siete agentes, repartidos en
-   `docs/PLAN-SISTEMA-CONECTADO.md` §2: expediente del alumno (`/alumnos/[id]`),
-   puesta en marcha (materias/periodos/asignación docente + los tres
-   migradores), portada del docente con pase de lista manual, calificar
-   entregas, portal de familia completo, panel de dirección con nombres, y los
-   seis defectos de abajo.
-2. **Los seis defectos que encontró T0-PRUEBAS-WEB**, cada uno ya con su prueba
-   fijando el comportamiento actual y diciendo qué expectativa cambiar:
-   - `censo.ts:141` — «hijos sin tutor» clavado en cero; el código contradice a
-     sus dos comentarios (dicen que sin padrón no se afirma la falta).
-   - `censo.ts:191` vs `:227` — dos «sin portal» que no cuadran entre el KPI y
-     el filtro. La API le da la razón a `contar()`.
-   - `arco.ts:203` — una CONCEDIDA sin fecha de ejecución vuelve al plazo de
-     responder, que suele estar en el pasado: rojo falso sobre un plazo legal.
-   - `dinero.ts:428` — el nombre de la familia sale del primer cargo; con
-     `/cargos` paginado cambia según la página.
-   - `pase-de-lista.ts:269` — `DESCARTADO` suma como presente.
-   - `dia-escolar.ts:152` — latente: `esperado` no mira `finDeSemana`.
-3. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
-   la raíz). Añadirlo obliga a `npm install`; hacerlo en un turno tranquilo.
-4. Ops: plantilla digest en Meta; no encender flags automáticos sin allowlist.
+1. **Cuatro piezas del portal de familia siguen muertas** — nadie las importa
+   porque T1-PORTAL murió antes de cablearlas en `familia/page.tsx`:
+   `_piezas/academico.ts` (209), `calendario.ts` (130), `cargos.ts` (152) y
+   `orden-hijos.ts` (72). Son lo que le falta al padre: calificación por
+   materia, el calendario del hijo, el desglose de cargos y que con tres hijos
+   el portal no se degrade. **Es el trabajo de mayor valor pendiente.**
+2. Los agentes muertos dejaron cosas a medias que no se han revisado una por
+   una: `expediente.*` en la API con su `/alumnos/[alumnoId]` (esa sí completa),
+   `asistencia-manual.*`, `aula/_piezas/{entregas,rubricas}` y
+   `inasistencia/_piezas/ausentes`. Compilan y están importadas, pero **nadie
+   las ha recorrido en pantalla con datos**.
+3. La portada del docente **no calcula qué calificaciones faltan por capturar**,
+   a propósito: `capturaDelCurso` necesita las calificaciones alumno por alumno
+   y no hay ruta por curso. Serían ~180 peticiones contra un techo de 120/min.
+   Falta `GET /cursos/:id/calificaciones`.
+4. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
+   T1-DEFECTOS, con sus pruebas dadas la vuelta.
+5. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
+   la raíz). Añadirlo obliga a `npm install`.
 
 ## No tocar
 
@@ -124,14 +111,18 @@ marcaje y las 1 640 entregas quedaron correctas sin un solo UPDATE.
 - **Al auditar horas con SQL:** doble `AT TIME ZONE` (UTC → CDMX).
 - **Un marcaje `MANUAL` no cuenta como puntualidad de torniquete.** La
   asistencia (¿vino?) se cuenta con todos los orígenes; la puntualidad (¿a qué
-  hora?) solo con `TORNIQUETE`, y el informe dice cuántos dejó fuera. Nunca se
-  descartan en silencio.
+  hora?) solo con `TORNIQUETE`, y el informe dice cuántos dejó fuera.
 - **`DocenteCurso` es la autoridad sobre quién da un curso.**
   `Curso.docenteUsuarioId` es un testigo de migración y no decide nada. Si
-  vuelve a aparecer un filtro por ese campo en la web, es el defecto de arriba
-  volviendo.
+  vuelve a aparecer un filtro por ese campo en la web, es el defecto volviendo.
 - **Un índice único con una columna nulable no impide duplicados.** Dos NULL no
   son iguales en Postgres. Si el `skipDuplicates` de un `createMany` depende de
   una columna que va siempre en `null`, no está haciendo nada.
+- **`calendarioEscolar` y `diasNoLaborablesEscolares` no son lo mismo.** Un
+  evento de más es un renglón en la rejilla; un día no laborable de menos son
+  doscientos avisos de «su hijo no llegó» un día de consejo técnico.
+- **Varios agentes sobre `lib/api.ts` chocan por nombre, no por línea.** El
+  typecheck lo caza, pero solo al final: si vuelves a repartir ese archivo,
+  reparte también los prefijos de nombre.
 - **El clúster de agentes vive en el puerto 55444** (rol `hik`), una base por
   agente. Compilar la API a `dist-<agente>`, nunca a `dist/`.
