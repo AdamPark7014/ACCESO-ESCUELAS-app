@@ -183,6 +183,9 @@ dependencies {
     implementation(libs.androidx.security.crypto)
 
     testImplementation(libs.junit)
+    // Sin esto, `org.json` en una prueba unitaria lanza
+    // "Method ... not mocked": Android lo da como stub vacio.
+    testImplementation(libs.json.real)
     testImplementation(libs.kotlinx.coroutines.test)
 }
 

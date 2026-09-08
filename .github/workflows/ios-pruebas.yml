@@ -1,0 +1,74 @@
+# Compila iOS y corre sus pruebas en un Mac alquilado por minutos.
+#
+# ── Por qué existe este archivo ──
+#
+# El equipo desarrolla en Windows y no hay Xcode. Sin esto, todo el Swift de
+# `apps/movil-nativo/ios` es código que nadie ha compilado nunca: no se sabe si
+# tiene un error de tipo, y sus pruebas de paridad —las que impiden que el
+# espejo de iOS se separe del de Android— no se ejecutan jamás.
+#
+# Es exactamente lo que le pasa a NEXARA: 180 archivos, ~45 000 líneas de Swift
+# y **cero pruebas corriendo**, con ~1 170 líneas de política copiadas a mano
+# desde Kotlin y nada que las compare. Su propia auditoría lo marca como riesgo
+# vivo.
+#
+# ── Por qué NO lleva `push:` ni `pull_request:` ──
+#
+# Este trabajo no firma nada todavía, pero el que suba a TestFlight sí lo hará,
+# y va a vivir al lado. Si aquel se dispara con `pull_request`, cualquiera puede
+# abrir un PR desde una bifurcación con un paso que imprima el certificado de
+# distribución. La costumbre se establece aquí: **manual, y punto**. Es la misma
+# decisión que NEXARA dejó escrita en su flujo, y por el mismo motivo.
+#
+# Para publicar hace falta además el alta en el Apple Developer Program
+# (99 USD/año). Ver `docs/MOVIL-IOS.md`.
+
+name: iOS — compilar y probar
+
+on:
+  workflow_dispatch:
+    inputs:
+      url_api:
+        description: Dirección de la API que se empaqueta (con /api al final)
+        required: false
+        default: https://api.sin-definir.invalid/api
+
+jobs:
+  probar:
+    # Los runners de macOS son los únicos con la cadena de Xcode. Se pagan por
+    # minuto en repositorios privados: de ahí que esto no corra en cada empujón.
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      # `MiColegio.xcodeproj` NO está en git a propósito: `project.yml` es la
+      # única definición. Ver el comentario de ese archivo.
+      - name: Generar el proyecto
+        working-directory: apps/movil-nativo/ios
+        run: xcodegen generate
+
+      - name: Compilar y correr las pruebas
+        working-directory: apps/movil-nativo/ios
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MiColegio.xcodeproj \
+            -scheme MiColegio \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            API_BASE_URL='${{ inputs.url_api }}' \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify
+
+      # La prueba de paridad lee `scripts/paridad/casos-dia-del-hijo.json` desde
+      # el árbol del repositorio, así que el `checkout` de arriba es lo único
+      # que necesita. Si un día se ejecutara fuera del repositorio, esa prueba
+      # falla en vez de saltarse: está escrito en su propio comentario.
+      - name: Verificador de paridad entre los tres espejos
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/paridad-movil.mjs

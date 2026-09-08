@@ -2,92 +2,105 @@
 
 > Protocolo: `C:\dev\scripts
 elevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-08 (app Android nativa + rescate de la oleada de remates / claude-code)
+> Última actualización: 2026-09-08 (paridad móvil: iOS, guardián y menú del servidor / claude-code)
 
 ## Hecho en este turno
 
-Plan en `docs/PLAN-MOVIL-Y-REMATES.md`. Se lanzaron **seis agentes en tres
-vías** y **los seis murieron a media escritura** por el límite de sesión (mismo
-patrón que el 07-09). Su trabajo se rescató en `72cf33f` antes de tocar nada, y
-este turno lo dejó compilando y en verde.
+### 1. El ciclo del papá en Android, comprobado de punta a punta
 
-### 1. La app Android nativa arranca y corre
+Lo que ayer quedó sin verificar ya está: resucité el clúster del 55444 —seguía
+en disco, solo parado—, apliqué la migración, levanté la API contra los 202
+alumnos sembrados y entré desde la app con una cuenta de tutor real. Ve a sus
+dos hijos con su grupo y con la hora de corte **de su nivel** (8:45 preescolar,
+8:00 primaria), que viene del servidor.
 
-`apps/movil-nativo/android` — Kotlin + Jetpack Compose, **sin WebView ni
-Capacitor**, siguiendo la partición de `NEXARA-app/apps/mobile-native`.
+**Y salió la mejor prueba del turno, por accidente:** el emulador estaba en GMT
+(12:30) y la máquina en hora de México (6:30). La app dijo «todavía no ha
+cruzado, la entrada cierra a las 8:45» —correcto, en hora del colegio son las
+6:30—. Con la zona del aparato habría dicho «ya cerró» a las dos familias. Es
+justo el defecto que `RelojEscolar` existe para evitar, demostrado en vivo.
 
-El agente dejó el esqueleto de Gradle entero y **un solo archivo Kotlin**, así
-que la app no compilaba: no había Activity. Escrito en este turno:
+### 2. iOS existe y es espejo de Android
 
-- `dominio/DiaDelHijo.kt` — la lógica pura que contesta «¿llegó mi hijo?», con
-  las tres reglas que la web pagó caras: puntualidad de **tres** estados,
-  retardo ≠ falta, y sin hora de corte **nunca** se afirma «no llegó».
-- `datos/` — `AlmacenSesion` (cifrado con degradación a claro si el Keystore
-  del fabricante está roto), `ClienteApi` (**token por lambda**, no por valor),
-  `ApiEscuela`, `RepositorioPortal`.
-- `ui/` — `Tema` (el semáforo de acceso FUERA del `ColorScheme`, para que un
-  cambio de marca no lo arrastre), `ModeloPortal` (inyección por constructor y
-  reloj inyectado, para que la decisión se pueda probar) y `ActividadPrincipal`.
-- Se añadió **KSP + codegen de Moshi**: es la deuda que el propio informe de
-  NEXARA señala en su §7.4 (reflexión ⇒ reglas `-keep` a mano y fallos que solo
-  aparecen en producción).
+`apps/movil-nativo/ios/MiColegio` — Swift + SwiftUI, **cero dependencias
+externas** a propósito: cada una es una resolución que puede fallar en el
+runner y que no se puede reproducir desde Windows.
 
-**Comprobado de verdad**, no afirmado: `assembleDebug` produce un APK de
-12,7 MB · `testDebugUnitTest` pasa **17 pruebas** · la app se instala en el
-emulador, arranca sin excepciones y pinta la pantalla de acceso (captura en el
-turno).
+El agente dejó dominio, datos, sesión y modelo de estado; escribí las pantallas,
+el punto de entrada, `project.yml` de XcodeGen, la prueba de paridad y el flujo
+de CI. **Nada de esto está compilado** —no hay Xcode en Windows— y por eso
+existe `.github/workflows/ios-pruebas.yml`: manual (`workflow_dispatch`), que
+es la costumbre que hay que establecer antes de que el flujo de publicación
+maneje certificados.
 
-**NO comprobado:** el ciclo completo de entrar con un tutor real y ver a sus
-hijos. El clúster de Postgres del puerto 55444 estaba caído y Docker parado, así
-que no hubo contra qué autenticar. **Es lo primero que hay que hacer.**
+### 3. El guardián de paridad, que es la pieza que a NEXARA le falta
 
-### 2. Lo que dejaron los otros cinco agentes
+`scripts/paridad/casos-dia-del-hijo.json` — 16 casos neutros, 5 de ellos
+nacidos de un defecto que llegó a producción. Los tres espejos los leen:
+`npm run paridad:movil` **ejecuta** la web, y Kotlin y Swift tienen cada uno su
+prueba que carga la misma tabla.
 
-Todo compila y está en verde, pero **solo A1 quedó completo**:
+Comprobé que **sabe fallar**: rompí a propósito la regla del marcaje manual en
+Kotlin y la prueba dijo «manual-clasificado-sigue-sin-juzgar: la tabla dice
+SIN_JUZGAR y Kotlin dice PUNTUAL». Restaurado y en verde.
 
-| Vía | Estado |
-|---|---|
-| **A1-DOCENTES** | **Listo.** `panel-docentes.tsx` + `docentes.ts` + spec, montado en `/academico`. Cierra el hueco que impedía dar de alta un auxiliar o una suplencia. |
-| **A2-EXPEDIENTE** | Parcial. `@Auditar` sobre la lectura del expediente y el teléfono del tutor en la lista de ausentes. |
-| **A3-REMATES** | Parcial. Pruebas de `mi-jornada.ts`, entregas, `permisos.ts`, tarjeta del hijo. |
-| **B1-NAVEGACION** | **A medias.** `packages/dominio/src/acceso.ts` (687 líneas, la matriz compartida) está escrito; **el endpoint `GET /me/navegacion` NO existe.** |
-| **B2-PUSH** | **A medias.** Migración `20260908120000` con `DispositivoPush`, `SesionUsuario` y `CanalNotificacion.PUSH`; `puerto.ts` extendido. **No hay controlador, ni servicio, ni adaptador de envío.** |
+**Encontró cinco divergencias reales de la web**, todas registradas con causa y
+dueño. Dos merecen subir aquí:
 
-### 3. Dos contratos rotos que arreglé al recoger
+- **`MarcajeAsistencia` no expone `origen`** (`packages/dominio/src/entidades.ts`)
+  aunque la columna existe en Prisma. Consecuencia viva: **el portal del padre
+  enseña un marcaje capturado a mano como «puntual», con la hora del tecleo**.
+  La app dice SIN_JUZGAR para el mismo dato.
+- **`apps/web/lib/reloj.ts` fija `America/Mexico_City` en el módulo** y no
+  admite la zona del plantel, aunque `GET /jornada` ya la publica. Para un
+  colegio de Tijuana son 60 minutos al día en que la web y la app están en
+  días distintos.
 
-- `CanalNotificacion.PUSH` entró en el enum y la pantalla de preferencias del
-  padre no compilaba: le faltaba la etiqueta. Se llama **«En el teléfono»** y no
-  «Push»: una madre no tiene por qué saber esa palabra.
-- `situacionDe()` de `/inasistencia` pedía un `AusenteDelDia` entero y el bloque
-  «Por qué no se avisó» le fabricaba uno de mentira, así que cada campo nuevo de
-  la fila rompía esa llamada —pasó con el teléfono—. Ahora pide un
-  `Pick<...>` de los dos campos que de verdad lee.
+### 4. `GET /me/navegacion`, y dos divergencias más
 
-**Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **1 330
-pruebas** (790 Jest en 59 suites + 540 `node:test`), cero fallos. Más 17 en
-Android.
+El endpoint que impide copiar `permisos.ts` al teléfono. Sin consultas: todo lo
+que necesita ya lo revalidó el guard, así que el menú sigue en pie con Postgres
+caído. Su prueba de contrato **importa y ejecuta** el `permisosDe()` real de la
+web y compara los 7 roles.
+
+Encontró dos divergencias, y la segunda era grave: **`puedeVerExpediente` no
+existía en `acceso.ts`**. El servidor habría servido la capacidad ausente y
+Kotlin/Swift la habrían leído como falsa → enlace al expediente escondido al
+TUTOR, sin un solo error.
+
+**Comprobado:** typecheck limpio en los 7 espacios · `npm test` = **1 437
+pruebas** (822 Jest en 60 suites + 615 `node:test`), cero fallos · Android
+`assembleDebug` + **18 pruebas** en verde · `npm run paridad:movil` en orden.
 
 ## Siguiente paso
 
-1. **Levantar una base y probar el ciclo del papá en la app.** Entrar con un
-   tutor sembrado y comprobar que ve a sus hijos y su hora de llegada. Es lo
-   único de la app que no está verificado. El clúster del 55444 está caído y
-   Docker parado (`Start-Service com.docker.service` pide elevación).
-2. **Rematar B1**: `packages/dominio/src/acceso.ts` está escrito y no lo usa
-   nadie. Falta `GET /me/navegacion` y su prueba de contrato. **Va antes de
-   escribir más pantallas en Kotlin**: es lo que impide copiar `permisos.ts` al
-   teléfono, que es el error que a NEXARA le costó dos incidentes.
-3. **Rematar B2**: el esquema de push está puesto y no hay endpoint de alta de
-   dispositivo, ni adaptador de envío, ni política de canal. Hoy `PUSH` es un
-   valor de enum que nada produce — la misma enfermedad que `REUNION`.
-4. La portada del docente **no calcula qué calificaciones faltan por capturar**,
-   a propósito: `capturaDelCurso` necesita las calificaciones alumno por alumno
-   y no hay ruta por curso. Serían ~180 peticiones contra un techo de 120/min.
-   Falta `GET /cursos/:id/calificaciones`.
-5. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
-   T1-DEFECTOS, con sus pruebas dadas la vuelta.
-6. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
-   la raíz). Añadirlo obliga a `npm install`.
+1. **Las dos divergencias de la web que encontró el guardián**, por este orden:
+   exponer `origen` en `MarcajeAsistencia` (API + `packages/dominio`, luego la
+   web) —hoy el portal del padre miente sobre un marcaje a mano— y que
+   `lib/reloj.ts` acepte la zona del plantel. Las cinco están detalladas en
+   `scripts/paridad/deuda-registrada.json`, con quién las arregla.
+2. **Migrar la web a `GET /me/navegacion`** en vez de `permisos.ts`, y que
+   Android e iOS lo llamen en lugar de resolver nada en el cliente. Hasta que
+   eso pase, la matriz sigue existiendo dos veces aunque ahora haya una prueba
+   que las compare.
+3. **Compilar iOS por primera vez**: `.github/workflows/ios-pruebas.yml`, a
+   mano desde la pestaña de acciones. **Nada del Swift está compilado**; lo más
+   probable que falle a la primera son los nombres de SwiftUI de las pantallas.
+   Para publicar hace falta además el alta en el Apple Developer Program
+   (99 USD/año) — NEXARA ya tiene la suya en trámite y el procedimiento está en
+   `NEXARA-app/apps/mobile-native/ios/PUBLICAR-SIN-MAC.md`.
+4. **La puerta del TUTOR al expediente sigue sin existir en la web.** El
+   endpoint ya le concede `puedeVerExpediente`, pero el único camino sería
+   `apps/web/app/familia/_piezas/tarjeta-hijo.tsx`, y ese enlace no está puesto.
+5. **B2-PUSH sigue a medias**: el esquema está (`DispositivoPush`,
+   `SesionUsuario`, `CanalNotificacion.PUSH`) y no hay endpoint de alta, ni
+   adaptador de envío, ni política de canal. `PUSH` es hoy un valor de enum que
+   nada produce.
+6. La portada del docente **no calcula qué calificaciones faltan por capturar**,
+   a propósito: falta `GET /cursos/:id/calificaciones` y serían ~180 peticiones
+   contra un techo de 120/min.
+7. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
+   la raíz).
 
 ## No tocar
 
@@ -129,7 +142,16 @@ Android.
 - **En Kotlin, el token entra en el cliente HTTP como lambda, no como valor.**
   Con el valor, el cliente queda construido con el token de ese instante y
   sigue mandando el viejo después de renovar.
-- **No escribir un espejo de `permisos.ts` en Kotlin.** Ver el punto 2 de
-  «Siguiente paso».
+- **No escribir un espejo de `permisos.ts` en Kotlin ni en Swift.** Existe
+  `GET /me/navegacion` justo para eso. Ver el punto 2 de «Siguiente paso».
+- **La tabla de paridad tiene un solo dueño**: `scripts/paridad/casos-dia-del-hijo.json`.
+  Los tres espejos la leen; copiar sus casos a una plataforma es reproducir un
+  nivel más abajo el problema que la tabla viene a evitar.
+- **Una capacidad que falta en `acceso.ts` no da error: da `undefined`**, que es
+  falso, que es una pantalla escondida en silencio. Si añades una capacidad a la
+  web, añádela también ahí — la prueba de contrato lo caza, pero solo si existe.
+- **El flujo de iOS es `workflow_dispatch` y nada más.** Con `pull_request`,
+  cualquiera desde una bifurcación podría abrir un PR que imprima el certificado
+  de distribución el día que ese flujo firme algo.
 - **El clúster de agentes vive en el puerto 55444** (rol `hik`), una base por
   agente. Compilar la API a `dist-<agente>`, nunca a `dist/`.

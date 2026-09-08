@@ -35,6 +35,9 @@ coroutines = "1.9.0"
 # probó. Ver `DiaEscolar.kt`.
 desugarJdkLibs = "2.1.4"
 junit = "4.13.2"
+# `org.json` es un stub vacio en el JVM de las pruebas unitarias de Android:
+# sus metodos lanzan si no se anade la implementacion real.
+jsonReal = "20240303"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -60,6 +63,7 @@ moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "mosh
 moshi-codegen = { module = "com.squareup.moshi:moshi-kotlin-codegen", version.ref = "moshi" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 junit = { module = "junit:junit", version.ref = "junit" }
+json-real = { module = "org.json:json", version.ref = "jsonReal" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

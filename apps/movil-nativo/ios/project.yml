@@ -1,0 +1,86 @@
+name: MiColegio
+
+# La ÚNICA definición del proyecto de Xcode.
+#
+# `MiColegio.xcodeproj` **no se versiona**: lo genera `xcodegen generate` dentro
+# del runner de macOS. Versionarlo serían dos definiciones del mismo proyecto y
+# una acabaría mintiendo — es la razón que da NEXARA en su propio `.gitignore` y
+# vale igual aquí.
+#
+# Todo lo que en Xcode se hace con el ratón —firmar, capacidades, versión— está
+# declarado aquí para que la compilación no necesite que nadie se siente delante
+# de un Mac.
+
+options:
+  bundleIdPrefix: mx.accesoescuelas
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    # La versión real la inyecta el flujo de trabajo por línea de órdenes.
+    # Estos valores solo sirven para compilar en local.
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+# Sin paquetes externos, a propósito. Cada dependencia es una resolución que
+# puede fallar en el runner y un fallo más que no se puede reproducir desde
+# Windows. Todo lo que usa la app está en Foundation y SwiftUI.
+
+targets:
+  MiColegio:
+    type: application
+    platform: iOS
+    sources:
+      - path: MiColegio
+    info:
+      # `GENERATE_INFOPLIST_FILE` se queda en su valor por omisión porque aquí
+      # no hay ninguna API que exija cadena de permiso: la app no pide cámara,
+      # ni ubicación, ni contactos. El día que pida notificaciones habrá que
+      # añadir la suya, y Apple rechaza el binario si falta.
+      path: MiColegio/Info.plist
+      properties:
+        CFBundleDisplayName: Mi colegio
+        UILaunchScreen: {}
+        # La clave del plist se llama `URLBaseApi` porque es la que lee
+        # `Configuracion.textoDeLaUrlBase`. El ajuste de compilación sí se
+        # llama `API_BASE_URL`, igual que en Android, y `$(...)` lo sustituye
+        # al generar el plist. Sin esto la app sale sin saber a qué colegio
+        # hablar, y `Configuracion` lo dice en voz alta en vez de disfrazarlo
+        # de error de red.
+        URLBaseApi: $(API_BASE_URL)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil
+        # Se pasa con `-xcconfig` o `xcodebuild API_BASE_URL=...` desde el
+        # flujo de trabajo. Vacío en local: la app lo detecta y avisa.
+        API_BASE_URL: ""
+
+  MiColegioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: MiColegio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil.tests
+
+schemes:
+  MiColegio:
+    build:
+      targets:
+        MiColegio: all
+        MiColegioTests: [test]
+    test:
+      targets:
+        - MiColegioTests
+      gatherCoverageData: false

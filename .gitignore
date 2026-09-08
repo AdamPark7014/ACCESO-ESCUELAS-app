@@ -49,3 +49,20 @@ local.properties
 # Perfiles y salidas del emulador/Gradle que no son de nadie.
 .cxx/
 captures/
+
+# ── iOS ─────────────────────────────────────────────────────────────────────
+# El proyecto lo genera XcodeGen desde `project.yml`, que es la única
+# definición. Versionarlo serían dos definiciones del mismo proyecto y una
+# acabaría mintiendo.
+*.xcodeproj/
+*.xcworkspace/
+apps/movil-nativo/ios/**/Info.plist
+
+# Material de firma. El `.gitignore` protege los archivos que esperas, no los
+# formatos que no esperas: NEXARA acabó con su clave de Google Maps publicada
+# dentro de un manifiesto binario de bundletool que nadie miró.
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+AuthKey_*
