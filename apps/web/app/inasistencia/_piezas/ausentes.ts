@@ -108,7 +108,16 @@ const POR_MOTIVO: Record<string, Situacion> = {
  * bloqueado siempre llega con `avisado: false` y el motivo es lo único que
  * distingue «ya se le dijo» de «nadie se lo va a decir».
  */
-export function situacionDe(fila: AusenteDelDia): Situacion {
+export function situacionDe(
+  /* Solo los dos campos que de verdad se leen, y no la fila entera.
+     El bloque «Por qué no se avisó» de la pantalla llama a esta función con un
+     motivo suelto —no tiene una fila, tiene un recuento por motivo— y con la
+     firma anterior tenía que fabricar un `AusenteDelDia` completo de mentira.
+     Cada campo que se le añada a la fila rompía esa llamada y obligaba a
+     inventarse un valor más: así pasó con el teléfono del tutor. Pedir lo que
+     se usa hace que las dos llamadas sean honestas. */
+  fila: Pick<AusenteDelDia, 'avisado' | 'motivoRetencion'>,
+): Situacion {
   if (fila.motivoRetencion) {
     return (
       POR_MOTIVO[fila.motivoRetencion] ??

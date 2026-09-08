@@ -1,0 +1,319 @@
+package mx.accesoescuelas.movil.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import mx.accesoescuelas.movil.R
+import mx.accesoescuelas.movil.datos.AlmacenSesion
+import mx.accesoescuelas.movil.datos.AvisosDeSesion
+import mx.accesoescuelas.movil.datos.HijoConSuDia
+import mx.accesoescuelas.movil.datos.RepositorioPortal
+import mx.accesoescuelas.movil.dominio.DiaDelHijo
+import mx.accesoescuelas.movil.dominio.EstadoDelDia
+import mx.accesoescuelas.movil.dominio.Puntualidad
+import mx.accesoescuelas.movil.dominio.RelojEscolar
+import java.time.Instant
+import kotlin.math.absoluteValue
+
+class ActividadPrincipal : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val almacen = AlmacenSesion(applicationContext)
+        val repo = RepositorioPortal(almacen)
+        setContent {
+            TemaColegio {
+                val modelo: ModeloPortal = viewModel(
+                    factory = ModeloPortal.Fabrica(repo, almacen),
+                )
+                Portal(modelo)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Portal(modelo: ModeloPortal) {
+    val estado by modelo.estado.collectAsState()
+
+    // Un 401 en cualquier petición cierra la sesión una sola vez.
+    LaunchedEffect(Unit) {
+        AvisosDeSesion.expirada.collect { modelo.sesionExpirada() }
+    }
+    // Al abrir con sesión guardada, se pide el día sin que nadie pulse nada.
+    LaunchedEffect(estado.sesion?.token) {
+        if (estado.sesion != null && estado.dia == null) modelo.refrescar()
+    }
+
+    if (estado.sesion == null) PantallaAcceso(estado, modelo) else PantallaHoy(estado, modelo)
+}
+
+@Composable
+private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
+    var correo by rememberSaveable { mutableStateOf("") }
+    var contrasena by rememberSaveable { mutableStateOf("") }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringRes(R.string.acceso_titulo),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringRes(R.string.acceso_subtitulo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(24.dp))
+
+            OutlinedTextField(
+                value = correo,
+                onValueChange = { correo = it },
+                label = { Text(stringRes(R.string.acceso_correo)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = contrasena,
+                onValueChange = { contrasena = it },
+                label = { Text(stringRes(R.string.acceso_contrasena)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            estado.error?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = { modelo.entrar(correo, contrasena) },
+                enabled = !estado.cargando,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 48 dp es el mínimo táctil. Esta pantalla se usa de pie.
+                    .height(52.dp),
+            ) {
+                Text(
+                    stringRes(
+                        if (estado.cargando) R.string.acceso_entrando else R.string.acceso_entrar,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringRes(R.string.hijos_titulo)) },
+                actions = {
+                    TextButton(onClick = { modelo.salir() }) {
+                        Text(stringRes(R.string.hijos_salir))
+                    }
+                },
+            )
+        },
+    ) { relleno ->
+        Column(
+            Modifier
+                .padding(relleno)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            val dia = estado.dia
+            if (dia == null && estado.cargando) {
+                Spacer(Modifier.height(48.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            estado.error?.let {
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { modelo.refrescar() }) {
+                            Text(stringRes(R.string.hijos_reintentar))
+                        }
+                    }
+                }
+            }
+
+            if (dia != null && dia.hijos.isEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                Text(stringRes(R.string.hijos_sin_hijos))
+            }
+
+            dia?.hijos?.forEach { hijo ->
+                Spacer(Modifier.height(12.dp))
+                TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now())
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Text(
+                stringRes(R.string.hijos_sin_foto),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant) {
+    val zona = RelojEscolar.zonaOSuplente(zonaId)
+    val estado = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
+
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Iniciales(hijo.nombre)
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                Text(hijo.nombre, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    hijo.grupo ?: stringRes(R.string.hijos_sin_grupo),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                )
+                Spacer(Modifier.height(8.dp))
+                Renglon(estado)
+            }
+        }
+    }
+}
+
+/** La frase que contesta la pregunta, y su color. */
+@Composable
+private fun Renglon(estado: EstadoDelDia) {
+    val (texto, color) = when (estado) {
+        is EstadoDelDia.FinDeSemana ->
+            "Hoy no hay clases." to Acceso.SinJuzgar
+
+        is EstadoDelDia.Esperando ->
+            (estado.cierraALas?.let { "Todavía no ha cruzado. La entrada cierra a las $it." }
+                ?: "Todavía no ha cruzado.") to Acceso.SinJuzgar
+
+        is EstadoDelDia.NoLlego ->
+            "No ha cruzado y la entrada ya cerró." to Acceso.Denegado
+
+        is EstadoDelDia.Llego -> when (estado.puntualidad) {
+            // El semáforo NO se pinta por la marca del colegio. Ver `Tema.kt`.
+            Puntualidad.PUNTUAL -> "Llegó a las ${estado.hora}." to Acceso.Permitido
+            Puntualidad.RETARDO -> "Llegó a las ${estado.hora}, con retardo." to Acceso.Retardo
+            // Sin hora cuando la puso una persona: decir «llegó a las 10:35»
+            // sobre un marcaje a mano es afirmar lo que nadie observó.
+            Puntualidad.SIN_JUZGAR ->
+                (if (estado.horaObservada) "Cruzó a las ${estado.hora}."
+                else "El colegio confirmó que vino.") to Acceso.SinJuzgar
+        }
+    }
+
+    Text(
+        texto,
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+    )
+}
+
+/**
+ * El círculo con las iniciales.
+ *
+ * No hay fotografía y no es una carencia: esta plataforma **nunca** guarda la
+ * cara de un menor (ADR-0005). La foto del enrolamiento viaja al proveedor y se
+ * descarta; aquí no hay nada que pintar y el aviso de abajo lo dice en voz alta.
+ */
+@Composable
+private fun Iniciales(nombre: String) {
+    val letras = nombre.trim().split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercase() }
+        .ifBlank { "?" }
+
+    // Color derivado del nombre: estable entre arranques y entre hermanos.
+    val tono = PALETA[(nombre.hashCode().absoluteValue) % PALETA.size]
+
+    Box(
+        Modifier.size(48.dp).background(tono, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(letras, color = Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+private val PALETA = listOf(
+    Color(0xFF1B4965),
+    Color(0xFF5A6672),
+    Color(0xFF4A6D7C),
+    Color(0xFF6B4F71),
+    Color(0xFF2F6D5B),
+)
+
+@Composable
+private fun stringRes(id: Int): String =
+    androidx.compose.ui.res.stringResource(id)

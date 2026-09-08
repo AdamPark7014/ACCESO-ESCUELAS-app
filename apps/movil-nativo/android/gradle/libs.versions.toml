@@ -25,6 +25,8 @@ navigationCompose = "2.8.5"
 okhttp = "4.12.0"
 retrofit = "2.11.0"
 moshi = "1.15.2"
+# KSP va atado a la version de Kotlin: el sufijo es la del procesador.
+ksp = "2.1.10-1.0.31"
 securityCrypto = "1.1.0-alpha06"
 coroutines = "1.9.0"
 # Azúcar de biblioteca: `java.time` en minSdk 24. Sin esto, `ZoneId.of(...)`
@@ -55,6 +57,7 @@ okhttp-logging = { module = "com.squareup.okhttp3:logging-interceptor", version.
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 retrofit-converter-moshi = { module = "com.squareup.retrofit2:converter-moshi", version.ref = "retrofit" }
 moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshi" }
+moshi-codegen = { module = "com.squareup.moshi:moshi-kotlin-codegen", version.ref = "moshi" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
@@ -62,3 +65,4 @@ junit = { module = "junit:junit", version.ref = "junit" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

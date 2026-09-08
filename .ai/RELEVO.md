@@ -1,113 +1,92 @@
 # RELEVO
 
-> Protocolo: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
-> Última actualización: 2026-09-07 (oleada «sistema conectado», tanda 1 rescatada / claude-code)
+> Protocolo: `C:\dev\scripts
+elevo\PROTOCOLO-RELEVO.md`
+> Última actualización: 2026-09-08 (app Android nativa + rescate de la oleada de remates / claude-code)
 
 ## Hecho en este turno
 
-Plan en `docs/PLAN-SISTEMA-CONECTADO.md`. La **tanda 0 cerró completa** en
-`a16f28e` (ver abajo). De la **tanda 1, siete agentes, seis murieron a media
-escritura** por el límite de sesión de las 17:00. Su trabajo estaba en disco sin
-commitear: se rescató en `09aaa42` antes de tocar nada, y este turno lo dejó
-compilando, en verde y —lo que importa— **alcanzable**.
+Plan en `docs/PLAN-MOVIL-Y-REMATES.md`. Se lanzaron **seis agentes en tres
+vías** y **los seis murieron a media escritura** por el límite de sesión (mismo
+patrón que el 07-09). Su trabajo se rescató en `72cf33f` antes de tocar nada, y
+este turno lo dejó compilando y en verde.
 
-### Lo que estaba roto al recoger
+### 1. La app Android nativa arranca y corre
 
-1. **`lib/api.ts` no compilaba**: tres choques de nombre entre agentes que
-   editaron el archivo compartido a la vez.
-   - `MarcajeDelDia` declarado dos veces (mismo alias) → se quitó el segundo.
-   - `CursoDelPlantel`: un alias viejo y una interfaz nueva **con forma
-     distinta** → la nueva pasa a `CursoDeLaPuestaEnMarcha`.
-   - `calendarioEscolar` dos veces, y **no eran lo mismo**: uno sirve
-     `/calendario` (eventos que alguien programó), el otro
-     `/inasistencia/calendario` (`DiaNoLaborable`, la tabla que decide qué día
-     cuenta como falta). El segundo pasa a `diasNoLaborablesEscolares`. No
-     tenía consumidores todavía, así que el cambio no arrastró nada.
+`apps/movil-nativo/android` — Kotlin + Jetpack Compose, **sin WebView ni
+Capacitor**, siguiendo la partición de `NEXARA-app/apps/mobile-native`.
 
-2. **Dos secciones enteras eran código muerto**: `app/academico/_piezas/`
-   (2 792 líneas) y `app/docente/_piezas/` (516) tenían sus piezas terminadas y
-   **ninguna `page.tsx`**, así que la ruta no existía. Escritas en este turno:
-   - `app/academico/page.tsx` — el diagnóstico del espinazo («tu colegio tiene
-     N cursos sin materia, 0 periodos, 0 asignaciones; mientras no haya
-     asignaciones **ningún maestro ve su aula**»), los paneles de materias y
-     periodos, y el migrador de docentes con simulacro y deshacer.
-   - `app/docente/page.tsx` — la portada del maestro: el día no laborable,
-     quién vino hoy, sospecha de lector muerto, el periodo abierto y lo que
-     vence. Y el **pase de lista a mano**, que es lo que faltaba cuando el
-     torniquete se cae.
-   - Entradas de menú para las dos, que tampoco existían.
+El agente dejó el esqueleto de Gradle entero y **un solo archivo Kotlin**, así
+que la app no compilaba: no había Activity. Escrito en este turno:
 
-3. **`sembrarCalendario` prometía idempotencia y duplicaba el calendario.**
-   `@@unique([tenantId, fecha, nivel])` con `nivel: null` en todo el calendario
-   oficial: en Postgres dos NULL no son iguales, así que `skipDuplicates` no
-   tenía nada que evitar. Reproducido en la base:
+- `dominio/DiaDelHijo.kt` — la lógica pura que contesta «¿llegó mi hijo?», con
+  las tres reglas que la web pagó caras: puntualidad de **tres** estados,
+  retardo ≠ falta, y sin hora de corte **nunca** se afirma «no llegó».
+- `datos/` — `AlmacenSesion` (cifrado con degradación a claro si el Keystore
+  del fabricante está roto), `ClienteApi` (**token por lambda**, no por valor),
+  `ApiEscuela`, `RepositorioPortal`.
+- `ui/` — `Tema` (el semáforo de acceso FUERA del `ColorScheme`, para que un
+  cambio de marca no lo arrastre), `ModeloPortal` (inyección por constructor y
+  reloj inyectado, para que la decisión se pueda probar) y `ActividadPrincipal`.
+- Se añadió **KSP + codegen de Moshi**: es la deuda que el propio informe de
+  NEXARA señala en su §7.4 (reflexión ⇒ reglas `-keep` a mano y fallos que solo
+  aparecen en producción).
 
-       nivel = NULL          -> 2 filas del mismo día
-       nivel = 'PREESCOLAR'  -> 1 fila
+**Comprobado de verdad**, no afirmado: `assembleDebug` produce un APK de
+12,7 MB · `testDebugUnitTest` pasa **17 pruebas** · la app se instala en el
+emulador, arranca sin excepciones y pinta la pantalla de acceso (captura en el
+turno).
 
-   Arreglado con lectura previa **y** `id` determinista (lo segundo lo añadió
-   otra sesión encima, y cierra la carrera que la lectura sola deja abierta).
-   `yaExistian` ya no sale de restar `propuestos - insertados`, que daba un
-   informe cuadrado justo cuando algo había salido raro.
+**NO comprobado:** el ciclo completo de entrar con un tutor real y ver a sus
+hijos. El clúster de Postgres del puerto 55444 estaba caído y Docker parado, así
+que no hubo contra qué autenticar. **Es lo primero que hay que hacer.**
 
-### Lo que trajo la tanda 0 (`a16f28e`)
+### 2. Lo que dejaron los otros cinco agentes
 
-- **El aula estaba apagada para todos los maestros.** `DocenteCurso` con 0
-  filas en toda base sembrada; `alcanceDe()` la lee y **no hay respaldo al
-  campo legado**, así que el servidor contestaba `{grupoIds: [], cursoIds: []}`.
-  Sembrado el espinazo: 42 `DocenteCurso`, 20 `Materia`, 39/39 cursos con
-  materia, 3 `PeriodoEvaluacion` con pesos `1.000` exacto, 40 `DiaNoLaborable`.
-- **El cliente volvía a filtrar por `docenteUsuarioId`**, que solo admite un
-  titular congelado: un auxiliar o suplente veía ceros. Sustituido por
-  `GET /docentes/mis-cursos`.
-- **La web pasó de 0 pruebas a 252.**
-- Migración `20260907120000`: `Entrega.observacion/calificadaEn/calificadaPorId/
-  registradaPorId` y `AsistenciaMarcaje.origen/registradoPorId/motivo`.
+Todo compila y está en verde, pero **solo A1 quedó completo**:
 
-### 4. El portal del padre, cableado (segunda mitad del turno)
+| Vía | Estado |
+|---|---|
+| **A1-DOCENTES** | **Listo.** `panel-docentes.tsx` + `docentes.ts` + spec, montado en `/academico`. Cierra el hueco que impedía dar de alta un auxiliar o una suplencia. |
+| **A2-EXPEDIENTE** | Parcial. `@Auditar` sobre la lectura del expediente y el teléfono del tutor en la lista de ausentes. |
+| **A3-REMATES** | Parcial. Pruebas de `mi-jornada.ts`, entregas, `permisos.ts`, tarjeta del hijo. |
+| **B1-NAVEGACION** | **A medias.** `packages/dominio/src/acceso.ts` (687 líneas, la matriz compartida) está escrito; **el endpoint `GET /me/navegacion` NO existe.** |
+| **B2-PUSH** | **A medias.** Migración `20260908120000` con `DispositivoPush`, `SesionUsuario` y `CanalNotificacion.PUSH`; `puerto.ts` extendido. **No hay controlador, ni servicio, ni adaptador de envío.** |
 
-Las cuatro piezas que T1-PORTAL dejó escritas y sin importar ya están en
-`familia/page.tsx`. **Cero piezas muertas en toda la web.**
+### 3. Dos contratos rotos que arreglé al recoger
 
-- **`ordenarHijos`** — el servidor los manda por `creadoEn desc`, o sea fecha
-  de alta: orden arbitrario para un papá, y que **cambia** si administración
-  rehace un expediente. Con un hijo daba igual; con tres, las tarjetas se le
-  reordenaban solas.
-- **Calificación por materia.** Antes: «Promedio 82». Ahora el desglose, con
-  las reprobadas en negrita —**no en rojo**: verde, ámbar y rojo están
-  reservados al semáforo de acceso—. La aritmética a mano se sustituyó por
-  `materiasDelTramo`/`promedioDelTramo`, que hacen lo mismo pero probadas y
-  siguen acotando al periodo.
-- **«Lo que viene».** Sección nueva: eventos del calendario y días sin clases,
-  los dos servidos por la API y abiertos al TUTOR desde hace meses y que el
-  portal no enseñaba. Los días sin clases van **arriba** de los eventos:
-  «mañana no hay clases» cambia lo que un padre hace esta noche. Un consejo
-  técnico de secundaria no se le enseña a la madre de un niño de preescolar.
-- **Cargos por hijo.** El desglose se recortaba a los cuatro primeros cargos
-  del montón: con tres hijos y dos ciclos truncaba antes de nombrar al tercero.
-  Ahora el recorte es de tres cargos **dentro de cada hijo**.
+- `CanalNotificacion.PUSH` entró en el enum y la pantalla de preferencias del
+  padre no compilaba: le faltaba la etiqueta. Se llama **«En el teléfono»** y no
+  «Push»: una madre no tiene por qué saber esa palabra.
+- `situacionDe()` de `/inasistencia` pedía un `AusenteDelDia` entero y el bloque
+  «Por qué no se avisó» le fabricaba uno de mentira, así que cada campo nuevo de
+  la fila rompía esa llamada —pasó con el teléfono—. Ahora pide un
+  `Pick<...>` de los dos campos que de verdad lee.
 
-**Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **1 225
-pruebas** (781 Jest en 58 suites + 444 `node:test`), cero fallos.
-
-Cuentas de prueba del sembrado: `docente4@` AUXILIAR vigente · `docente2@`
-SUPLENTE con `hasta` futuro · `docente5@` SUPLENTE vencida, que ya no ve el
-curso.
+**Comprobado:** typecheck limpio en los 7 espacios. `npm test` = **1 330
+pruebas** (790 Jest en 59 suites + 540 `node:test`), cero fallos. Más 17 en
+Android.
 
 ## Siguiente paso
 
-1. Los agentes muertos dejaron cosas a medias que no se han revisado una por
-   una: `expediente.*` en la API con su `/alumnos/[alumnoId]` (esa sí completa),
-   `asistencia-manual.*`, `aula/_piezas/{entregas,rubricas}` y
-   `inasistencia/_piezas/ausentes`. Compilan y están importadas, pero **nadie
-   las ha recorrido en pantalla con datos**.
-2. La portada del docente **no calcula qué calificaciones faltan por capturar**,
+1. **Levantar una base y probar el ciclo del papá en la app.** Entrar con un
+   tutor sembrado y comprobar que ve a sus hijos y su hora de llegada. Es lo
+   único de la app que no está verificado. El clúster del 55444 está caído y
+   Docker parado (`Start-Service com.docker.service` pide elevación).
+2. **Rematar B1**: `packages/dominio/src/acceso.ts` está escrito y no lo usa
+   nadie. Falta `GET /me/navegacion` y su prueba de contrato. **Va antes de
+   escribir más pantallas en Kotlin**: es lo que impide copiar `permisos.ts` al
+   teléfono, que es el error que a NEXARA le costó dos incidentes.
+3. **Rematar B2**: el esquema de push está puesto y no hay endpoint de alta de
+   dispositivo, ni adaptador de envío, ni política de canal. Hoy `PUSH` es un
+   valor de enum que nada produce — la misma enfermedad que `REUNION`.
+4. La portada del docente **no calcula qué calificaciones faltan por capturar**,
    a propósito: `capturaDelCurso` necesita las calificaciones alumno por alumno
    y no hay ruta por curso. Serían ~180 peticiones contra un techo de 120/min.
    Falta `GET /cursos/:id/calificaciones`.
-3. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
+5. Los seis defectos que cazó T0-PRUEBAS-WEB **ya están corregidos** por
    T1-DEFECTOS, con sus pruebas dadas la vuelta.
-4. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
+6. `tsx` no está declarado en `apps/web/devDependencies` (funciona izado desde
    la raíz). Añadirlo obliga a `npm install`.
 
 ## No tocar
@@ -141,5 +120,16 @@ curso.
 - **Varios agentes sobre `lib/api.ts` chocan por nombre, no por línea.** El
   typecheck lo caza, pero solo al final: si vuelves a repartir ese archivo,
   reparte también los prefijos de nombre.
+- **En la app, el día se calcula con la zona del COLEGIO.** `RelojEscolar` no
+  llama nunca a `ZoneId.systemDefault()`. Un papá de viaje pediría la
+  asistencia de mañana y leería que su hijo no llegó.
+- **El semáforo de acceso vive fuera del `ColorScheme` de Material.** Si
+  estuviera dentro, un colegio que cambie su marca arrastraría el verde de
+  «entró». Ver `ui/Tema.kt`.
+- **En Kotlin, el token entra en el cliente HTTP como lambda, no como valor.**
+  Con el valor, el cliente queda construido con el token de ese instante y
+  sigue mandando el viejo después de renovar.
+- **No escribir un espejo de `permisos.ts` en Kotlin.** Ver el punto 2 de
+  «Siguiente paso».
 - **El clúster de agentes vive en el puerto 55444** (rol `hik`), una base por
   agente. Compilar la API a `dist-<agente>`, nunca a `dist/`.

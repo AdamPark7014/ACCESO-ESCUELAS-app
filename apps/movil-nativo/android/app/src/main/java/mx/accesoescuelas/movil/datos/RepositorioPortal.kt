@@ -1,0 +1,116 @@
+package mx.accesoescuelas.movil.datos
+
+import mx.accesoescuelas.movil.dominio.MarcajeDelDia
+import mx.accesoescuelas.movil.dominio.RelojEscolar
+import java.time.Instant
+import java.time.ZoneId
+
+/** Un hijo con lo que hoy se sabe de él. */
+data class HijoConSuDia(
+    val alumnoId: String,
+    val nombre: String,
+    val grupo: String?,
+    val nivel: String,
+    val marcajes: List<MarcajeDelDia>,
+    /** Hora de cierre de entrada de SU nivel, «HH:MM». `null` = sin configurar. */
+    val cierre: String?,
+)
+
+/** Lo que la pantalla necesita para pintar el día entero. */
+data class DiaDeLaFamilia(
+    val zona: ZoneId,
+    val hijos: List<HijoConSuDia>,
+)
+
+/**
+ * De dónde salen los datos del portal.
+ *
+ * Se inyecta por constructor —no se construye desde `getApplication()`— para
+ * que el modelo de vista se pueda probar sin levantar Android. En NEXARA los
+ * repositorios se crean dentro del ViewModel y el resultado son 94 000 líneas
+ * sin una sola prueba de estado; aquí se paga la ceremonia de una interfaz a
+ * cambio de poder probar la decisión.
+ */
+interface FuenteDelPortal {
+    suspend fun entrar(correo: String, contrasena: String): Sesion
+    suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
+}
+
+class RepositorioPortal(
+    private val almacen: AlmacenSesion,
+    private val acceso: ApiAcceso = ClienteApi.acceso,
+    familia: ApiFamilia? = null,
+) : FuenteDelPortal {
+
+    /* El cliente autenticado se arma aquí y no en el valor por omisión del
+       parámetro, porque necesita leer del almacén y el almacén llega por
+       constructor. `{ almacen.token() }` es una lambda: se evalúa en cada
+       petición, así que después de renovar o de cambiar de cuenta manda el
+       token nuevo. Pasarle `almacen.token()` —el valor— habría congelado el
+       primero para toda la vida del proceso. */
+    private val familia: ApiFamilia = familia ?: ClienteApi.familia { almacen.token() }
+
+    override suspend fun entrar(correo: String, contrasena: String): Sesion {
+        val r = acceso.entrar(PeticionAcceso(correo.trim().lowercase(), contrasena))
+        val sesion = Sesion(
+            token = r.accessToken,
+            usuarioId = r.usuario.id,
+            correo = r.usuario.email,
+            nombre = r.usuario.nombre,
+            rol = r.usuario.rol,
+            tenantId = r.usuario.tenantId,
+            tutorId = r.usuario.tutorId,
+        )
+        almacen.guardar(sesion)
+        return sesion
+    }
+
+    /**
+     * Los hijos, su jornada y sus pasos de hoy.
+     *
+     * El orden importa: **primero la jornada**, porque de ahí sale la zona del
+     * colegio, y sin la zona no se puede saber qué día pedir. Preguntar la
+     * asistencia con el día del teléfono es el defecto que `RelojEscolar`
+     * existe para evitar.
+     *
+     * Si la jornada falla se sigue con la zona de respaldo y sin hora de
+     * cierre: la pantalla entonces nunca dirá «no llegó», que es la única
+     * degradación honesta —sin hora de corte no hay forma de saber si ya es
+     * tarde—.
+     */
+    override suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia {
+        val jornada = runCatching { familia.jornada(tenantId) }.getOrNull()
+        val zona = RelojEscolar.zonaOSuplente(jornada?.zona)
+        val cierrePorNivel = jornada?.niveles.orEmpty()
+            .mapNotNull { n -> n.entradaHasta?.let { n.nivel to it } }
+            .toMap()
+
+        val hoy = RelojEscolar.fechaEscolarDeHoy(zona, ahora)
+        val hijos = familia.hijos(tenantId).filter { it.activo }
+        val marcajes = familia.asistenciaDelDia(tenantId, hoy)
+
+        val porAlumno = marcajes.groupBy { it.alumnoId }
+
+        return DiaDeLaFamilia(
+            zona = zona,
+            hijos = hijos.map { h ->
+                HijoConSuDia(
+                    alumnoId = h.id,
+                    nombre = h.persona.nombre,
+                    grupo = h.grupo?.nombre,
+                    nivel = h.nivel,
+                    marcajes = porAlumno[h.id].orEmpty().map {
+                        MarcajeDelDia(
+                            alumnoId = it.alumnoId,
+                            ocurrioEn = it.ocurrioEn,
+                            sentido = it.sentido,
+                            clasificacion = it.clasificacion,
+                            origen = it.origen,
+                        )
+                    },
+                    cierre = cierrePorNivel[h.nivel],
+                )
+            },
+        )
+    }
+}

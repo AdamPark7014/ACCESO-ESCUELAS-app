@@ -467,15 +467,7 @@ export default function InasistenciaPage() {
                 // El mismo vocabulario que los chips de la lista de arriba: si
                 // aquí se imprimiera la constante del dominio y allí el nombre
                 // en castellano, nadie ataría un bloque con el otro.
-                const s = situacionDe({
-                  alumnoId: '',
-                  nombre: '',
-                  nivel: '',
-                  grupo: null,
-                  horaCorte: '',
-                  avisado: false,
-                  motivoRetencion: b.motivo,
-                });
+                const s = situacionDe({ avisado: false, motivoRetencion: b.motivo });
                 return (
                   <Card key={b.motivo} component="article">
                     <CardContent>
