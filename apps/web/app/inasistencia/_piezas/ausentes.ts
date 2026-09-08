@@ -287,3 +287,80 @@ export function titular(detalle: readonly AusenteDelDia[]): TitularDeAusencias {
   }
   return { ausencias: detalle.length, yaAvisados, porAvisar, porLlamar: llamadas };
 }
+
+/* ── A quién se llama ──────────────────────────────────────────────────── */
+
+export interface Llamada {
+  /**
+   * Qué pintar. `null` significa **no pintar nada**: el chip de la fila ya lo
+   * dijo, y repetirlo es el defecto que esta pantalla ya corrigió una vez
+   * cuando el bloque de motivos imprimía los mismos nombres que la lista.
+   */
+  clase: 'NUMERO' | 'SIN_NUMERO' | 'SIN_TUTOR' | null;
+  /** A quién se llama, cuando hay alguien. */
+  nombre: string | null;
+  /** El número tal y como lo capturó la escuela, para leerlo. */
+  telefono: string | null;
+  /**
+   * El mismo número listo para `tel:`, sin espacios, guiones ni paréntesis.
+   *
+   * Se limpia porque un `tel:+52 222 111 2233` con espacios lo marcan bien los
+   * teléfonos pero no todos los marcadores de escritorio, y esta lista se usa
+   * desde el ordenador de dirección tanto como desde un móvil. El `+` se
+   * respeta: quitarlo convierte un número internacional en uno local.
+   */
+  marcar: string | null;
+}
+
+const NADA: Llamada = { clase: null, nombre: null, telefono: null, marcar: null };
+
+/** Deja el número como lo quiere un `tel:`, conservando el prefijo `+`. */
+export function paraMarcar(telefono: string): string {
+  const limpio = telefono.replace(/[^\d+]/g, '');
+  // Un `+` que no encabeza no es un prefijo internacional, es basura de
+  // captura: «222+111» no se marca, se deja para que alguien lo arregle.
+  return limpio.startsWith('+') ? `+${limpio.slice(1).replace(/\+/g, '')}` : limpio.replace(/\+/g, '');
+}
+
+/**
+ * A quién hay que llamar por este ausente, y con qué número.
+ *
+ * El campo `detalle` del servidor existe —dicho por él— como «lista corta para
+ * que dirección pueda llamar por teléfono», y hasta ahora no traía ningún
+ * teléfono: la fila decía nombre, grupo, nivel y hora de corte, y ahí se
+ * acababa. Quien tenía que llamar abría el expediente de cada niño para sacar
+ * un número.
+ *
+ * Los dos nulos NO son el mismo problema y por eso no se dicen igual:
+ *
+ *  - **Sin tutor** es un expediente incompleto: no hay a quién avisar de nada,
+ *    ni por teléfono ni por la cola. Cuando además es el motivo de retención,
+ *    el chip ya lo está diciendo con todas sus letras y aquí se calla.
+ *  - **Sin número** es un contacto a medias: hay un adulto responsable, y lo
+ *    que falta es un dato que alguien puede capturar hoy mismo. Se enseña el
+ *    nombre igual, porque saber a quién se busca ya es la mitad.
+ */
+export function aQuienLlamar(fila: AusenteDelDia): Llamada {
+  const tutor = fila.tutor;
+  if (!tutor) {
+    // El chip «Sin tutor a quien avisar» ya ocupa la fila. Dos veces lo mismo
+    // en dos renglones seguidos es ruido, no énfasis.
+    if (situacionDe(fila).clave === 'SIN_TUTOR') return NADA;
+    return { clase: 'SIN_TUTOR', nombre: null, telefono: null, marcar: null };
+  }
+
+  const telefono = tutor.telefono?.trim() ?? '';
+  if (!telefono) {
+    return { clase: 'SIN_NUMERO', nombre: tutor.nombre, telefono: null, marcar: null };
+  }
+
+  const marcar = paraMarcar(telefono);
+  // Un campo con texto pero sin un solo dígito —«pendiente», «no tiene»— es
+  // basura de captura: se enseña tal cual para que se vea y se arregle, pero
+  // no se convierte en un enlace que no va a marcar nada.
+  if (!/\d/.test(marcar)) {
+    return { clase: 'SIN_NUMERO', nombre: tutor.nombre, telefono, marcar: null };
+  }
+
+  return { clase: 'NUMERO', nombre: tutor.nombre, telefono, marcar };
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
   Alert,
   AlertTitle,
@@ -20,7 +21,7 @@ import {
 import EditNoteIcon from '@mui/icons-material/EditNoteOutlined';
 import LockIcon from '@mui/icons-material/LockOutlined';
 
-import { Cargando, EstadoError, EstadoVacio, Iniciales } from '../../../components/ui';
+import { Cargando, EstadoError, EstadoVacio, Iniciales, usePermisos } from '../../../components/ui';
 import {
   CALIFICACION_MAXIMA,
   CALIFICACION_MINIMA,
@@ -101,7 +102,93 @@ function estadoDeFila(f: FilaDeEntrega): { texto: string; color: 'default' | 'su
   return { texto: 'Entregó', color: 'success' };
 }
 
+/**
+ * La rúbrica, delante de la caja de calificar.
+ *
+ * `GET /tareas/:id/entregas` la manda desde siempre en `datos.rubrica` y esta
+ * pantalla la tiraba: el maestro ponía la nota sin la rúbrica delante, que es
+ * exactamente para lo que sirve una rúbrica. Va **arriba de la lista**, que es
+ * donde están las cajas: en un teléfono «al lado» es «antes».
+ *
+ * Se dice en voz alta lo que NO hace, igual que en `rubricas.tsx`: el sistema
+ * no guarda cuántos puntos sacó cada alumno en cada criterio —no hay tabla—.
+ * La rúbrica es la regla del examen y la nota es una sola. Callarlo dejaría al
+ * maestro buscando una casilla por criterio que no existe.
+ */
+function RubricaDelante({ rubrica }: { rubrica: NonNullable<EntregasDeTarea['rubrica']> }) {
+  const [abierta, setAbierta] = React.useState(true);
+  const criterios = rubrica.criterios ?? [];
+  const puntos = criterios.reduce((s, c) => s + c.maxPuntos, 0);
+
+  return (
+    <Box
+      sx={{
+        border: '1px solid var(--ae-borde)',
+        borderRadius: 'var(--ae-radio)',
+        bgcolor: 'var(--ae-superficie-hundida)',
+        p: 1.5,
+      }}
+    >
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ flexWrap: 'wrap', gap: 1 }}
+      >
+        <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 0 }}>
+          {rubrica.nombre}
+        </Typography>
+        <Stack direction="row" spacing={1} alignItems="center">
+          {criterios.length > 0 && (
+            <Chip size="small" variant="outlined" label={`${puntos} puntos en total`} />
+          )}
+          <Button size="small" variant="text" onClick={() => setAbierta((v) => !v)}>
+            {abierta ? 'Ocultar la rúbrica' : 'Ver la rúbrica'}
+          </Button>
+        </Stack>
+      </Stack>
+
+      <Collapse in={abierta}>
+        {criterios.length === 0 ? (
+          <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'var(--ae-texto-suave)' }}>
+            Esta rúbrica todavía no tiene criterios escritos, así que no dice nada que se pueda
+            usar para calificar. Se le añaden abajo, en Rúbricas.
+          </Typography>
+        ) : (
+          <Stack component="ul" spacing={0.5} sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+            {criterios.map((c) => (
+              <Stack
+                component="li"
+                key={c.id}
+                direction="row"
+                spacing={1}
+                justifyContent="space-between"
+                alignItems="baseline"
+                sx={{ minWidth: 0 }}
+              >
+                <Typography variant="body2" sx={{ minWidth: 0 }}>
+                  {c.nombre}
+                </Typography>
+                <Typography variant="body2" className="ae-cifras" sx={{ whiteSpace: 'nowrap' }}>
+                  {c.maxPuntos} pts
+                </Typography>
+              </Stack>
+            ))}
+          </Stack>
+        )}
+        <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'var(--ae-texto-tenue)' }}>
+          La rúbrica es la regla del trabajo: se lee para poner la nota, pero el sistema no guarda
+          los puntos criterio por criterio. La calificación que se escribe abajo es una sola, sobre{' '}
+          {CALIFICACION_MAXIMA}.
+        </Typography>
+      </Collapse>
+    </Box>
+  );
+}
+
 export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: PropsEntregas) {
+  const permisos = usePermisos();
   const [datos, setDatos] = React.useState<EntregasDeTarea | null>(null);
   const [error, setError] = React.useState<unknown>(null);
   const [borradores, setBorradores] = React.useState<Record<string, Borrador>>({});
@@ -269,6 +356,8 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
             )}
           </Stack>
 
+          {datos.rubrica && <RubricaDelante rubrica={datos.rubrica} />}
+
           {filas.length > 8 && (
             <TextField
               select
@@ -321,9 +410,37 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                       <Stack direction="row" spacing={1.5} sx={{ minWidth: 0 }}>
                         <Iniciales nombre={f.nombre} tamano={32} sx={{ mt: 0.25 }} />
                         <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                            {f.nombre}
-                          </Typography>
+                          {/* Aquí se tiene el `alumnoId` en la mano y no
+                              llevaba a ninguna parte. «Entregó tarde otra vez»
+                              es media pregunta: la otra mitad —cómo va en el
+                              resto, si está viniendo— vive en el expediente, y
+                              hasta ahora había que ir a buscarlo al padrón por
+                              su nombre.
+
+                              `puedeVerExpediente`, no `puedeVerAlumnos`: el
+                              expediente admite TUTOR y deja fuera a OPERADOR,
+                              y son dos listas distintas. */}
+                          {permisos.puedeVerExpediente ? (
+                            <Typography
+                              component={Link}
+                              href={`/alumnos/${f.alumnoId}`}
+                              variant="body2"
+                              title={`Abrir el expediente de ${f.nombre}`}
+                              sx={{
+                                display: 'inline-block',
+                                fontWeight: 700,
+                                color: 'var(--ae-enlace)',
+                                textDecoration: 'none',
+                                '&:hover': { textDecoration: 'underline' },
+                              }}
+                            >
+                              {f.nombre}
+                            </Typography>
+                          ) : (
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                              {f.nombre}
+                            </Typography>
+                          )}
                           <Stack
                             direction="row"
                             spacing={0.75}

@@ -57,6 +57,18 @@ export interface Permisos {
   // ── Escuela ──────────────────────────────────────────────────────────
   /** GET /tenants/:id/alumnos → ADMIN, DIRECTOR, DOCENTE, OPERADOR. */
   puedeVerAlumnos: boolean;
+  /**
+   * Abrir el expediente de un alumno, `/alumnos/:alumnoId`.
+   *
+   * `ExpedienteController` lleva `@Roles('ADMIN','DIRECTOR','DOCENTE','TUTOR',
+   * 'SUPER_ADMIN')`, y **no coincide con `puedeVerAlumnos` por los dos
+   * extremos**: sí al TUTOR —ve el de sus hijos, y el suyo es el único camino
+   * que tiene— y no a OPERADOR, que abre puertas y no lee notas, deuda ni
+   * teléfonos de las familias. Usar `puedeVerAlumnos` para enlazar aquí
+   * ofrecería el enlace a quien recibe 403 y se lo negaría a quien la pantalla
+   * está escrita para atender.
+   */
+  puedeVerExpediente: boolean;
   /** POST alumnos/familias → ADMIN, DIRECTOR (+ OPERADOR en familias). */
   puedeGestionarAlumnos: boolean;
   /** FamiliasController GET → ADMIN, DIRECTOR, OPERADOR, RECEPCION. */
@@ -97,7 +109,25 @@ export interface Permisos {
    * académico que operación no necesita para cobrar ni abrir puertas.
    */
   puedeCapturarCalificaciones: boolean;
-  /** GET /materias → catálogo del plantel. Sin OPERADOR. */
+  /**
+   * Abrir «Puesta en marcha» (`/academico`): el catálogo de materias, los
+   * periodos con sus pesos y los migradores del espinazo. **ADMIN y DIRECTOR.**
+   *
+   * El DOCENTE estuvo dentro y había que sacarlo, porque esa pantalla le
+   * mentía. `GET /materias` sí lo admite —de ahí salió este permiso—, pero el
+   * diagnóstico que la pantalla enseña se alimenta además de:
+   *
+   *   - `GET /cursos`, que **al docente se lo recorta el servidor a los
+   *     suyos**: leía «tu colegio tiene 3 cursos» sobre un plantel de 39;
+   *   - `vistaPreviaMigracion` de docentes y de periodos, ADMIN/DIRECTOR, que
+   *     le devolvían 403 y le dejaban tres tarjetas en gris.
+   *
+   * Un diagnóstico que miente es peor que no tenerlo: el maestro no puede
+   * arreglar nada de ahí —las altas son de dirección— y se lleva una idea
+   * falsa del estado del colegio. No hace falta partirlo en dos capacidades:
+   * esta gobierna la entrada del menú y el guard de la pantalla, y nada más
+   * (`components/navegacion.tsx`, `app/academico/page.tsx`).
+   */
   puedeVerCatalogoMaterias: boolean;
   /** GET /cursos/:cursoId/docentes → ADMIN, DIRECTOR, DOCENTE. Sin OPERADOR. */
   puedeVerDocentesDeCurso: boolean;
@@ -211,6 +241,7 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
 
     puedeVerAlumnos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
+    puedeVerExpediente: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeGestionarAlumnos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeGestionarFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
@@ -221,7 +252,8 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeCrearCursos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeCapturarCalificaciones: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
-    puedeVerCatalogoMaterias: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
+    // Sin DOCENTE a propósito: ver el porqué en la declaración de arriba.
+    puedeVerCatalogoMaterias: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerDocentesDeCurso: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
     puedeVerBoletasNoPublicadas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),

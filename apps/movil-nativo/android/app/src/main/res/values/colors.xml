@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo los colores que necesita el arranque (ventana e icono). La paleta de la
+  app está en `ui/Tema.kt`, con los mismos papeles que `packages/diseno` usa en
+  la web: permitido / retardo / aviso / suave.
+-->
+<resources>
+    <color name="fondo">#FFF7F8FA</color>
+    <color name="marca">#FF1B4965</color>
+</resources>

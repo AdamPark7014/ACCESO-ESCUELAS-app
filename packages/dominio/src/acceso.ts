@@ -1,0 +1,687 @@
+/**
+ * La política de acceso del producto, en **un solo sitio**.
+ *
+ * ── Por qué existe este archivo ──
+ *
+ * En NEXARA la misma política está escrita cuatro veces —web en TypeScript,
+ * API, Android en Kotlin, iOS en Swift—: unas 1 170 líneas copiadas a mano y
+ * nada que las sincronice. La factura llegó dos veces en producción: un rol
+ * entero se quedó **sin ningún panel** (pantalla muerta, sin más salida que
+ * cerrar sesión), y el grupo más numeroso de empleados perdió media aplicación
+ * teniendo el permiso, porque una normalización de rutas se quedó corta en uno
+ * de los cuatro sitios. Su propia auditoría lo resume: «el problema no es que
+ * la lista esté mal escrita: es que existe en Kotlin».
+ *
+ * Aquí vamos a tener web, Android y —cuando haya macOS en CI— iOS. Así que la
+ * matriz se escribe una vez, en el paquete que comparten el servidor y la web,
+ * y el servidor la sirve **ya resuelta** por `GET /tenants/:id/me/navegacion`.
+ * Un cliente no vuelve a saber qué es un rol: recibe capacidades y destinos.
+ *
+ * ── Qué NO es ──
+ *
+ * No es la autoridad. La autoridad sigue siendo `RolesGuard` con sus
+ * `@Roles(...)` en cada handler de `apps/api`, y ahí se queda. Esto es el
+ * espejo que evita ofrecer botones que ya sabemos que van a rebotar con 403.
+ * Un espejo mal puesto enseña una puerta que no abre; un guard mal puesto
+ * abre una puerta de verdad. No son el mismo problema y no se mezclan.
+ *
+ * ── Cómo se mantiene ──
+ *
+ * Las capacidades se nombran por lo que la persona PUEDE HACER, no por la
+ * pantalla: `puedeCobrar` sobrevive a que Cobranza se llame otra cosa. Cada
+ * entrada lleva el endpoint del que sale. Si cambias un `@Roles` en la API,
+ * se cambia aquí, y `acceso.spec.ts` avisa si la web se queda atrás.
+ */
+
+import type { RolUsuario } from './enums';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CAPACIDADES
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * El catálogo cerrado. El orden es el de la matriz de abajo y el de la
+ * respuesta; sirve para leerlas juntas, nada más.
+ */
+export const CAPACIDADES = [
+  // Acceso físico
+  'puedeAbrirPuertas',
+  'puedeVerAcceso',
+  'puedeVerEventos',
+  'puedeConfigurarPuertas',
+  'puedeOperarCaseta',
+  // Escuela
+  'puedeVerAlumnos',
+  'puedeGestionarAlumnos',
+  'puedeVerFamilias',
+  'puedeGestionarFamilias',
+  'puedeDarAccesoAlPortal',
+  'puedeBorrarTutor',
+  'puedeVerAsistencia',
+  'puedeVerAula',
+  'puedeDarClase',
+  'puedeCrearCursos',
+  'puedeCapturarCalificaciones',
+  'puedeVerCatalogoMaterias',
+  'puedeVerDocentesDeCurso',
+  'puedeVerBoletas',
+  'puedeVerBoletasNoPublicadas',
+  'puedeVerInasistencia',
+  'puedeVerJustificantes',
+  'puedeJustificarAusencia',
+  'puedePublicarBoletas',
+  'puedeProyectarPasos',
+  'puedeVerResumenJornada',
+  'puedeConfigurarJornada',
+  'puedeVerColaAvisos',
+  // Dinero
+  'puedeCobrar',
+  'puedeVerCargos',
+  'puedeListarCiclos',
+  'puedeCondonar',
+  'puedePagar',
+  // Visitas
+  'puedeGestionarVisitas',
+  // Privacidad y gobierno
+  'puedeVerPrivacidad',
+  'puedeResolverArco',
+  'puedeVerBitacora',
+  'puedeGestionarUsuarios',
+  'puedeHacerOnboarding',
+  'puedeVerGuiaDeEstilo',
+] as const;
+
+export type Capacidad = (typeof CAPACIDADES)[number];
+
+/**
+ * Todas las capacidades con su sí o su no, siempre las mismas claves.
+ *
+ * Va como objeto completo y no como lista de las concedidas a propósito: si
+ * mañana alguien borra una capacidad de la matriz, un cliente que pregunta
+ * `capacidades.puedeCobrar` recibe `undefined` —falsy, botón escondido, nadie
+ * se entera— mientras que la prueba de contrato, que compara los juegos de
+ * claves, falla en CI. Un `false` explícito es información; una clave ausente
+ * es un silencio.
+ */
+export type Capacidades = Record<Capacidad, boolean>;
+
+/**
+ * Qué roles tienen cada capacidad. Es el espejo de los `@Roles(...)`.
+ *
+ * `SUPER_ADMIN` **no se escribe**: `RolesGuard` lo deja pasar por todos los
+ * handlers (`roles.guard.ts`), así que se concede aquí por comodín. La única
+ * excepción está en `CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`, abajo.
+ */
+export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[]>> =
+  Object.freeze({
+    // ── Acceso físico ──────────────────────────────────────────────────
+    /** POST /accesos/abrir → accesos.controller.ts */
+    puedeAbrirPuertas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    /** GET /plataforma/sitios → DOCENTE fuera: el inventario es del plantel. */
+    puedeVerAcceso: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    /** GET /accesos/eventos → los mismos que sitios; sin DOCENTE (PII plantel). */
+    puedeVerEventos: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    /** PATCH /plataforma/puertas/:id y espejar niveles. */
+    puedeConfigurarPuertas: ['ADMIN', 'DIRECTOR'],
+    /** La pantalla de caseta: quien está físicamente en la entrada. */
+    puedeOperarCaseta: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+
+    // ── Escuela ────────────────────────────────────────────────────────
+    /** GET /tenants/:id/alumnos → escuela.controller.ts (clase). */
+    puedeVerAlumnos: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'],
+    puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
+    /** FamiliasController (clase). */
+    puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    /**
+     * Crear y corregir familias, tutores y vínculos.
+     *
+     * **Ver no es gestionar.** Antes la pantalla no los distinguía: un DOCENTE
+     * y una RECEPCION entraban a Familias y veían los botones de alta, que el
+     * servidor les contestaba con 403.
+     */
+    puedeGestionarFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    /** `POST familias/:id/tutores` ya abre cuenta de portal. */
+    puedeDarAccesoAlPortal: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    /**
+     * Única mutación de Familias que OPERADOR no tiene, y no es un descuido:
+     * borrar un expediente no se deshace, corregirlo sí.
+     */
+    puedeBorrarTutor: ['ADMIN', 'DIRECTOR'],
+    /** GET asistencia → todos menos RECEPCION. */
+    puedeVerAsistencia: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'],
+    /** AulaController (clase). Ni OPERADOR ni RECEPCION. */
+    puedeVerAula: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /** Enseñar: tareas, materiales, rúbricas, calendario por curso. */
+    puedeDarClase: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** POST /cursos. El docente opera cursos ya dados de alta. */
+    puedeCrearCursos: ['ADMIN', 'DIRECTOR'],
+    /** GET/POST calificaciones. OPERADOR fuera: PII académico. */
+    puedeCapturarCalificaciones: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** GET /materias → catálogo del plantel. */
+    puedeVerCatalogoMaterias: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** GET /cursos/:cursoId/docentes. */
+    puedeVerDocentesDeCurso: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** GET boletas / calificaciones. OPERADOR fuera. */
+    puedeVerBoletas: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /** Borradores sin publicar: la familia solo ve publicadas. */
+    puedeVerBoletasNoPublicadas: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** GET inasistencia/resumen (el DOCENTE, acotado en el servicio). */
+    puedeVerInasistencia: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'],
+    /** La ventanilla de justificantes. El TUTOR usa el portal de familia. */
+    puedeVerJustificantes: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
+    /**
+     * Registrar o quitar un justificante desde el portal de familia.
+     *
+     * Es la única entrada sin comodín de SUPER_ADMIN: exige `tutorId`, y un
+     * superadministrador no tiene expediente de familia. Ver abajo.
+     */
+    puedeJustificarAusencia: ['TUTOR'],
+    /** POST ciclos/:id/boletas/publicar. */
+    puedePublicarBoletas: ['ADMIN', 'DIRECTOR'],
+    /**
+     * POST /asistencia/proyectar.
+     *
+     * Ojo: NO coincide con `puedeVerAsistencia`, que sí incluye al TUTOR. Ver
+     * es de la familia, proyectar es del plantel.
+     */
+    puedeProyectarPasos: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    /** GET /jornada/resumen → caseta y dirección; DOCENTE fuera. */
+    puedeVerResumenJornada: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    /** PATCH jornada / reclasificar. */
+    puedeConfigurarJornada: ['ADMIN', 'DIRECTOR'],
+    /** GET/POST …/avisos/cola. */
+    puedeVerColaAvisos: ['ADMIN', 'DIRECTOR'],
+
+    // ── Dinero ─────────────────────────────────────────────────────────
+    /** GET cobranza/resumen. El DOCENTE recibe 403 aquí. */
+    puedeCobrar: ['ADMIN', 'DIRECTOR'],
+    /** GET cobranza/cargos (el tutor solo los suyos). */
+    puedeVerCargos: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
+    /** GET /ciclos: emitir cargos, publicar boletas. */
+    puedeListarCiclos: ['ADMIN', 'DIRECTOR'],
+    /** POST cargos/:id/condonar. Exige motivo escrito. */
+    puedeCondonar: ['ADMIN', 'DIRECTOR'],
+    /** POST cargos/:id/checkout. */
+    puedePagar: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
+
+    // ── Visitas ────────────────────────────────────────────────────────
+    /** VisitasController. OJO: DIRECTOR no está, y no es una errata. */
+    puedeGestionarVisitas: ['ADMIN', 'OPERADOR', 'RECEPCION'],
+
+    // ── Privacidad y gobierno ──────────────────────────────────────────
+    /** La pantalla de ARCO: GET privacidad/arco. */
+    puedeVerPrivacidad: ['ADMIN', 'DIRECTOR', 'TUTOR'],
+    /** Resolver / ejecutar una solicitud ARCO. */
+    puedeResolverArco: ['ADMIN', 'DIRECTOR'],
+    /** BitacoraController → @Roles('ADMIN'). */
+    puedeVerBitacora: ['ADMIN'],
+    /** UsuariosController → @Roles('ADMIN'). */
+    puedeGestionarUsuarios: ['ADMIN'],
+    /** Onboarding y sincronización inicial. */
+    puedeHacerOnboarding: ['ADMIN', 'DIRECTOR'],
+    /** La guía de estilo. No toca la API; es herramienta de quien configura. */
+    puedeVerGuiaDeEstilo: ['ADMIN'],
+  });
+
+/**
+ * Las capacidades que NO heredan el comodín de `SUPER_ADMIN`.
+ *
+ * `RolesGuard` deja pasar a SUPER_ADMIN por cualquier handler, así que por
+ * defecto aquí también. Pero `puedeJustificarAusencia` mueve el portal de
+ * familia, que necesita un `tutorId`: un superadministrador entraría al
+ * formulario y el servicio le contestaría que no tiene hijos. Ofrecer ese
+ * botón sería enseñar una puerta que no abre, que es justo lo que este
+ * archivo viene a evitar.
+ */
+export const CAPACIDADES_SIN_COMODIN_SUPER_ADMIN: readonly Capacidad[] = Object.freeze([
+  'puedeJustificarAusencia',
+]);
+
+/**
+ * Resuelve las capacidades de un rol.
+ *
+ * Los roles se comparan **por igualdad exacta**. Nunca por `includes` sobre el
+ * nombre visible ni por prefijo: en NEXARA un `startsWith` sobre la etiqueta
+ * del rol fue el segundo defecto que llegó a producción.
+ */
+export function capacidadesDe(rol: RolUsuario | undefined): Capacidades {
+  const salida = {} as Capacidades;
+  for (const capacidad of CAPACIDADES) {
+    salida[capacidad] = tiene(rol, capacidad);
+  }
+  return salida;
+}
+
+function tiene(rol: RolUsuario | undefined, capacidad: Capacidad): boolean {
+  if (rol === undefined) return false;
+  if (rol === 'SUPER_ADMIN' && !CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes(capacidad)) {
+    return true;
+  }
+  return MATRIZ_CAPACIDADES[capacidad].includes(rol);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   IDENTIDAD
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Cómo se llama cada rol en pantalla.
+ *
+ * Viaja resuelto porque un cliente tonto no tiene por qué traducir enums: la
+ * ficha del menú pintaba `ADMIN` y `TUTOR` en mayúsculas de enum, que es el
+ * mismo defecto que se quitó de la bitácora. Un rol es una palabra, no una
+ * constante.
+ */
+export const ETIQUETA_ROL: Readonly<Record<RolUsuario, string>> = Object.freeze({
+  SUPER_ADMIN: 'Superadministrador',
+  ADMIN: 'Administración',
+  DIRECTOR: 'Dirección',
+  DOCENTE: 'Docente',
+  OPERADOR: 'Operación',
+  RECEPCION: 'Recepción',
+  TUTOR: 'Familia',
+});
+
+/** La etiqueta, tolerando un rol que aún no se conoce. */
+export const rolLegible = (rol: RolUsuario | undefined): string =>
+  rol ? (ETIQUETA_ROL[rol] ?? rol) : '';
+
+/**
+ * Las tres banderas de audiencia. No son capacidades —no dicen qué puede
+ * hacer nadie— pero deciden a qué mitad del producto pertenece la persona, y
+ * eso lo necesitan tanto la respuesta como los predicados de los destinos.
+ *
+ * `esStaff` mira `undefined` aparte a propósito: sin rol no eres personal del
+ * colegio, eres nadie.
+ */
+export interface BanderasRol {
+  esTutor: boolean;
+  esStaff: boolean;
+  esSuperAdmin: boolean;
+}
+
+export function banderasDe(rol: RolUsuario | undefined): BanderasRol {
+  return {
+    esTutor: rol === 'TUTOR',
+    esStaff: rol !== undefined && rol !== 'TUTOR',
+    esSuperAdmin: rol === 'SUPER_ADMIN',
+  };
+}
+
+/** Quién pregunta. Sale del token, no del cuerpo de la petición. */
+export interface QuienNavega {
+  id: string;
+  email: string;
+  nombre?: string | null;
+  rol: RolUsuario;
+  tenantId?: string | null;
+  tutorId?: string | null;
+}
+
+/** Quién es, ya masticado: sin enums crudos y sin banderas que deducir. */
+export interface IdentidadNavegacion {
+  id: string;
+  email: string;
+  nombre: string | null;
+  rol: RolUsuario;
+  /** «Docente», no `DOCENTE`. */
+  rolEtiqueta: string;
+  /** `null` solo para SUPER_ADMIN. */
+  tenantId: string | null;
+  /** Expediente de familia; `null` si no hay vínculo. */
+  tutorId: string | null;
+  esTutor: boolean;
+  esStaff: boolean;
+  esSuperAdmin: boolean;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DESTINOS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export const GRUPOS_NAVEGACION = ['principal', 'escuela', 'gobierno'] as const;
+export type GrupoNavegacion = (typeof GRUPOS_NAVEGACION)[number];
+
+export const ETIQUETA_GRUPO: Readonly<Record<GrupoNavegacion, string>> = Object.freeze({
+  principal: 'Día a día',
+  escuela: 'Escuela',
+  gobierno: 'Administración',
+});
+
+/**
+ * Un sitio al que esta persona puede ir.
+ *
+ * **El icono no viaja.** Viaja la `clave`, y cada cliente pone el suyo: la web
+ * un `<SchoolIcon />` de MUI, Android un vector de su carpeta `drawable`.
+ * Mandar el nombre de un icono de MUI obligaría a que Kotlin conociera MUI,
+ * que es la misma trampa —la política del cliente escrita en otro lenguaje—
+ * un piso más abajo.
+ *
+ * `ruta` es el camino de la web. Un cliente nativo enruta por `clave` y usa
+ * `ruta` solo si abre un WebView o comparte un enlace.
+ */
+export interface DestinoNavegacion {
+  /** Identificador estable. No cambia aunque cambien la ruta y la etiqueta. */
+  clave: string;
+  ruta: string;
+  etiqueta: string;
+  grupo: GrupoNavegacion;
+  /** Peso para elegir los pocos que caben en una barra inferior. */
+  prioridad: number;
+}
+
+interface ReglaDestino extends DestinoNavegacion {
+  /**
+   * Qué hace falta para verlo. Recibe las capacidades ya resueltas y las dos
+   * banderas de identidad, porque hay destinos que no son una capacidad sino
+   * una audiencia (`/familia` es del tutor, `/` es de todos los demás).
+   */
+  visible: (c: Capacidades, quien: { esTutor: boolean }) => boolean;
+}
+
+/**
+ * La lista, en el orden en que se pinta dentro de cada grupo.
+ *
+ * Es la traducción de `DESTINOS` de `apps/web/components/navegacion.tsx`, y
+ * `acceso.spec.ts` ejecuta los predicados `ve:` de aquel archivo contra esta
+ * lista para que no se separen sin que CI lo grite.
+ */
+const DESTINOS: readonly ReglaDestino[] = Object.freeze([
+  // ── Día a día ────────────────────────────────────────────────────────
+  {
+    clave: 'panel',
+    ruta: '/',
+    etiqueta: 'Panel',
+    grupo: 'principal',
+    prioridad: 100,
+    visible: (_c, q) => !q.esTutor,
+  },
+  {
+    clave: 'mi-familia',
+    ruta: '/familia',
+    etiqueta: 'Mi familia',
+    grupo: 'principal',
+    prioridad: 100,
+    visible: (_c, q) => q.esTutor,
+  },
+  {
+    clave: 'mi-jornada',
+    ruta: '/docente',
+    etiqueta: 'Mi jornada',
+    grupo: 'principal',
+    prioridad: 98,
+    visible: (c) => c.puedeDarClase,
+  },
+  {
+    clave: 'caseta',
+    ruta: '/caseta',
+    etiqueta: 'Caseta',
+    grupo: 'principal',
+    prioridad: 95,
+    visible: (c) => c.puedeOperarCaseta,
+  },
+  {
+    clave: 'acceso',
+    ruta: '/acceso',
+    etiqueta: 'Acceso',
+    grupo: 'principal',
+    prioridad: 90,
+    visible: (c) => c.puedeVerAcceso,
+  },
+  {
+    clave: 'asistencia',
+    ruta: '/asistencia',
+    etiqueta: 'Asistencia',
+    grupo: 'principal',
+    prioridad: 85,
+    visible: (c) => c.puedeVerAsistencia,
+  },
+  {
+    clave: 'inasistencia',
+    ruta: '/inasistencia',
+    etiqueta: 'Inasistencia',
+    grupo: 'principal',
+    prioridad: 82,
+    visible: (c) => c.puedeVerInasistencia,
+  },
+  {
+    clave: 'justificantes',
+    ruta: '/justificantes',
+    etiqueta: 'Justificantes',
+    grupo: 'principal',
+    prioridad: 80,
+    visible: (c) => c.puedeVerJustificantes,
+  },
+
+  // ── Escuela ──────────────────────────────────────────────────────────
+  {
+    clave: 'alumnos',
+    ruta: '/alumnos',
+    etiqueta: 'Alumnos',
+    grupo: 'escuela',
+    prioridad: 70,
+    visible: (c) => c.puedeVerAlumnos,
+  },
+  {
+    clave: 'familias',
+    ruta: '/familias',
+    etiqueta: 'Familias',
+    grupo: 'escuela',
+    prioridad: 60,
+    visible: (c) => c.puedeVerFamilias,
+  },
+  {
+    clave: 'aula',
+    ruta: '/aula',
+    etiqueta: 'Aula',
+    grupo: 'escuela',
+    prioridad: 75,
+    visible: (c) => c.puedeVerAula,
+  },
+  {
+    clave: 'calendario',
+    ruta: '/calendario',
+    etiqueta: 'Calendario',
+    grupo: 'escuela',
+    prioridad: 50,
+    visible: (c) => c.puedeVerAula,
+  },
+  {
+    clave: 'boletas',
+    ruta: '/boletas',
+    etiqueta: 'Boletas',
+    grupo: 'escuela',
+    prioridad: 55,
+    visible: (c) => c.puedeVerBoletas,
+  },
+  {
+    clave: 'puesta-en-marcha',
+    ruta: '/academico',
+    etiqueta: 'Puesta en marcha',
+    grupo: 'escuela',
+    prioridad: 15,
+    visible: (c) => c.puedeVerCatalogoMaterias,
+  },
+  {
+    clave: 'cobranza',
+    ruta: '/cobranza',
+    etiqueta: 'Cobranza',
+    grupo: 'escuela',
+    prioridad: 65,
+    // Dirección ve el resumen; OPERADOR cobra en ventanilla; el tutor paga lo
+    // suyo. El DOCENTE no entra por ninguna de las tres.
+    visible: (c, q) => c.puedeCobrar || c.puedeVerCargos || q.esTutor,
+  },
+  {
+    clave: 'visitas',
+    ruta: '/visitas',
+    etiqueta: 'Visitas',
+    grupo: 'escuela',
+    prioridad: 45,
+    visible: (c) => c.puedeGestionarVisitas,
+  },
+
+  // ── Administración ───────────────────────────────────────────────────
+  {
+    clave: 'avisos',
+    ruta: '/avisos',
+    etiqueta: 'Cola de avisos',
+    grupo: 'gobierno',
+    prioridad: 45,
+    visible: (c) => c.puedeVerColaAvisos,
+  },
+  {
+    clave: 'privacidad',
+    ruta: '/privacidad',
+    etiqueta: 'Privacidad',
+    grupo: 'gobierno',
+    prioridad: 40,
+    visible: (c) => c.puedeVerPrivacidad,
+  },
+  {
+    clave: 'onboarding',
+    ruta: '/onboarding',
+    etiqueta: 'Onboarding',
+    grupo: 'gobierno',
+    prioridad: 30,
+    visible: (c) => c.puedeHacerOnboarding,
+  },
+  {
+    clave: 'usuarios',
+    ruta: '/usuarios',
+    etiqueta: 'Usuarios',
+    grupo: 'gobierno',
+    prioridad: 25,
+    visible: (c) => c.puedeGestionarUsuarios,
+  },
+  {
+    clave: 'bitacora',
+    ruta: '/bitacora',
+    etiqueta: 'Bitácora',
+    grupo: 'gobierno',
+    prioridad: 20,
+    visible: (c) => c.puedeVerBitacora,
+  },
+  {
+    clave: 'estilo',
+    ruta: '/estilo',
+    etiqueta: 'Guía de estilo',
+    grupo: 'gobierno',
+    prioridad: 10,
+    visible: (c) => c.puedeVerGuiaDeEstilo,
+  },
+]);
+
+/** La lista completa sin resolver, para quien la necesite (pruebas, catálogo). */
+export const DESTINOS_NAVEGACION: readonly DestinoNavegacion[] = Object.freeze(
+  DESTINOS.map(sinPredicado),
+);
+
+/**
+ * El destino que nadie pierde nunca.
+ *
+ * En NEXARA un rol entero se quedó sin ningún panel: la pantalla se montaba
+ * vacía y la única salida era cerrar sesión. Con sesión válida siempre hay al
+ * menos un sitio a donde ir, y no depende de que la matriz de arriba esté
+ * bien: si el filtro devolviera cero, `destinosDe` mete este a la fuerza.
+ */
+function destinoBase(esTutor: boolean): ReglaDestino {
+  const clave = esTutor ? 'mi-familia' : 'panel';
+  const base = DESTINOS.find((d) => d.clave === clave);
+  // No puede faltar: `DESTINOS` es una constante de este archivo. Si alguien
+  // borra una de las dos entradas, que reviente aquí y no en el teléfono.
+  if (!base) throw new Error(`El destino base «${clave}» ya no existe en DESTINOS`);
+  return base;
+}
+
+function sinPredicado(d: ReglaDestino): DestinoNavegacion {
+  return {
+    clave: d.clave,
+    ruta: d.ruta,
+    etiqueta: d.etiqueta,
+    grupo: d.grupo,
+    prioridad: d.prioridad,
+  };
+}
+
+/**
+ * Los destinos de un rol, en el orden en que se pintan: por grupo, y dentro
+ * del grupo en el orden de `DESTINOS`.
+ *
+ * El orden de declaración **no** es el de prioridad, y es a propósito: Aula
+ * (75) va después de Familias (60) en el menú lateral porque así se lee, pero
+ * gana en la barra inferior del móvil, donde solo caben cuatro.
+ */
+export function destinosDe(rol: RolUsuario | undefined): DestinoNavegacion[] {
+  const capacidades = capacidadesDe(rol);
+  const esTutor = rol === 'TUTOR';
+  const quien = { esTutor };
+
+  const visibles = DESTINOS.filter((d) => d.visible(capacidades, quien));
+  const elegidos = visibles.length > 0 ? visibles : [destinoBase(esTutor)];
+
+  return GRUPOS_NAVEGACION.flatMap((grupo) =>
+    elegidos.filter((d) => d.grupo === grupo).map(sinPredicado),
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LA RESPUESTA
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Cuántos destinos caben en la barra inferior de un teléfono de 375 px. */
+export const DESTACADOS_EN_BARRA = 4;
+
+/**
+ * Todo lo que un cliente necesita para pintar su navegación sin saber qué es
+ * un rol. Es lo que devuelve `GET /tenants/:tenantId/me/navegacion`.
+ */
+export interface Navegacion {
+  usuario: IdentidadNavegacion;
+  capacidades: Capacidades;
+  /** En orden de pintado. **Nunca vacío.** */
+  destinos: DestinoNavegacion[];
+  /** Los grupos que hoy tienen algo, con su título y en su orden. */
+  grupos: { clave: GrupoNavegacion; etiqueta: string }[];
+  /** Clave del destino al que mandar a esta persona al entrar. */
+  inicio: string;
+  /**
+   * Claves de los pocos que caben en una barra inferior, los de más peso
+   * primero. Va resuelto para que el teléfono no tenga que reordenar ni saber
+   * que el número es cuatro.
+   */
+  destacados: string[];
+}
+
+/** Arma la respuesta entera a partir de quién pregunta. Función pura. */
+export function resolverNavegacion(quien: QuienNavega): Navegacion {
+  const { rol } = quien;
+  const esTutor = rol === 'TUTOR';
+  const destinos = destinosDe(rol);
+
+  return {
+    usuario: {
+      id: quien.id,
+      email: quien.email,
+      nombre: quien.nombre ?? null,
+      rol,
+      rolEtiqueta: rolLegible(rol),
+      tenantId: quien.tenantId ?? null,
+      tutorId: quien.tutorId ?? null,
+      esTutor,
+      esStaff: !esTutor,
+      esSuperAdmin: rol === 'SUPER_ADMIN',
+    },
+    capacidades: capacidadesDe(rol),
+    destinos,
+    grupos: GRUPOS_NAVEGACION.filter((g) => destinos.some((d) => d.grupo === g)).map((g) => ({
+      clave: g,
+      etiqueta: ETIQUETA_GRUPO[g],
+    })),
+    inicio: (destinos.find((d) => d.clave === destinoBase(esTutor).clave) ?? destinos[0]).clave,
+    destacados: [...destinos]
+      .sort((a, b) => b.prioridad - a.prioridad)
+      .slice(0, DESTACADOS_EN_BARRA)
+      .map((d) => d.clave),
+  };
+}

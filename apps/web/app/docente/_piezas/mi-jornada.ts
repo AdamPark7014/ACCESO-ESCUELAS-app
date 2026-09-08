@@ -249,10 +249,19 @@ export type VeredictoLector =
  */
 export function sospechaDeLector(grupos: readonly ResumenDelGrupo[]): VeredictoLector {
   const conAlumnos = grupos.filter((g) => g.esperados >= MINIMO_PARA_SOSPECHAR);
-  const callados = conAlumnos.filter((g) => g.presentes === 0);
+  /* `presentes === 0` NO es «callado», y confundirlos era un defecto de aquí:
+     un grupo donde el motor descartó todos los pasos —una puerta que los marca
+     fallidos, un anti-passback mal puesto— tiene cero presentes y sin embargo
+     el torniquete habló. Mandar al maestro a mirar un lector que funciona es
+     el ruido que enseña a ignorar este aviso.
+
+     `app/asistencia/_piezas/pase-de-lista.ts:403` (`gruposMudos`) ya lo tenía
+     resuelto así para dirección, con el mismo comentario. Aquí faltaba. */
+  const hablo = (g: ResumenDelGrupo) => g.presentes > 0 || g.descartados > 0;
+  const callados = conAlumnos.filter((g) => !hablo(g));
   if (callados.length === 0) return { tipo: 'TODO_NORMAL' };
 
-  const resto = conAlumnos.filter((g) => g.presentes > 0);
+  const resto = conAlumnos.filter(hablo);
   if (resto.length === 0) {
     return {
       tipo: 'SIN_SEÑAL',

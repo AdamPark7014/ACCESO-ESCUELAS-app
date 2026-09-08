@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Todo el texto de pantalla, en español y en un solo sitio.
+
+  Los que llevan formato usan %1$s numerado y no %s a secas: el día que haya
+  que traducir esto, el orden de las palabras cambia y el de los argumentos no
+  tiene por qué.
+-->
+<resources>
+    <string name="nombre_app">Mi colegio</string>
+
+    <!-- Acceso -->
+    <string name="acceso_titulo">Entra con tu cuenta</string>
+    <string name="acceso_subtitulo">La misma que usas en el portal del colegio.</string>
+    <string name="acceso_correo">Correo</string>
+    <string name="acceso_contrasena">Contraseña</string>
+    <string name="acceso_entrar">Entrar</string>
+    <string name="acceso_entrando">Entrando…</string>
+
+    <!-- Hijos -->
+    <string name="hijos_titulo">Hoy</string>
+    <string name="hijos_salir">Salir</string>
+    <string name="hijos_reintentar">Reintentar</string>
+    <string name="hijos_sin_hijos">No hay ningún alumno asociado a tu cuenta. Habla con la dirección del colegio.</string>
+    <string name="hijos_sin_grupo">Sin grupo asignado</string>
+    <string name="hijos_sin_foto">Este colegio no guarda fotografías de menores. El círculo con las iniciales es la decisión, no una carencia.</string>
+    <string name="hijos_actualizado">Actualizado a las %1$s</string>
+</resources>

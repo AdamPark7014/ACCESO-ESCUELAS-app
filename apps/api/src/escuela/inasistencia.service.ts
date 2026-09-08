@@ -353,6 +353,10 @@ export class InasistenciaService {
       porMotivoFiltrado.set(b.motivo, acc);
     }
 
+    // A2-EXPEDIENTE — se pide DESPUÉS del recorte, sobre `ausentes` y nunca
+    // sobre `informe.ausentes`. Ver `tutoresParaLlamar`.
+    const tutores = await this.tutoresParaLlamar(tenantId, ausentes);
+
     return {
       fecha: informe.fecha,
       zona: informe.zona,
@@ -385,6 +389,13 @@ export class InasistenciaService {
         avisado: avisables.some((x) => x.alumnoId === a.alumnoId),
         motivoRetencion:
           bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
+        /**
+         * A quién se llama y a qué número. `null` cuando el expediente no
+         * tiene tutor —el mismo caso que el motivo `SIN_TUTOR`— y `telefono`
+         * nulo cuando lo tiene pero nadie capturó el número: son dos averías
+         * distintas del expediente y la pantalla las dice distinto.
+         */
+        tutor: a.tutorId ? tutores.get(a.tutorId) ?? null : null,
       })),
     };
   }
@@ -753,6 +764,55 @@ export class InasistenciaService {
     tutores: { tutorId: string; puedeConsentir: boolean }[],
   ): string | null {
     return tutores[0]?.tutorId ?? null;
+  }
+
+  /**
+   * A quién hay que llamar por cada ausente, indexado por `tutorId`.
+   *
+   * ── Por qué el teléfono se pide AQUÍ y no en `detectar()` ──
+   *
+   * `detectar()` alimenta al cron y a `ejecutar()`, y ninguno de los dos
+   * necesita un número: el aviso se deja en la cola y S1 elige el canal según
+   * la preferencia de la familia. Cargarlo allí sería pasear el teléfono del
+   * plantel entero por un camino que no lo usa —y por el cron, cada diez
+   * minutos—. `resumen()` es la única salida que existe para llamar a mano,
+   * así que el dato personal se lee solo cuando alguien abre esa pantalla.
+   *
+   * ── Por qué se llama DESPUÉS del recorte del docente ──
+   *
+   * Recibe `ausentes` **ya filtrado** por `grupoIdsVigentes()`. Esa es toda la
+   * protección y por eso el orden no es cosmético: un docente no puede
+   * recibir el teléfono de una familia que no le toca porque ese alumno no
+   * llega hasta esta consulta. Si algún día alguien mueve esta línea encima
+   * del `if (quien?.rol === 'DOCENTE')`, el recorte se afloja en silencio —el
+   * informe seguiría enseñando los nombres correctos y mandaría de más los
+   * teléfonos—. Hay una prueba que lo sujeta.
+   *
+   * ── Por qué el DOCENTE sí recibe el teléfono ──
+   *
+   * No es información nueva para él: el expediente del alumno ya le entrega
+   * `familia.tutores` **con `telefono`** para los alumnos de sus grupos
+   * vigentes (`expediente.service.ts`; al docente se le omiten el dinero y las
+   * firmas, no los contactos). El recorte de esta lista es el mismo
+   * `grupoIdsVigentes()` que el del expediente, así que darlo aquí no ensancha
+   * nada: ahorra que el maestro abra un expediente por niño para conseguir un
+   * número que ya puede ver. Y es lo que la pantalla existe para hacer —cuando
+   * el aviso queda retenido, quien llama es quien tiene al grupo delante—.
+   */
+  private async tutoresParaLlamar(
+    tenantId: string,
+    ausentes: readonly { tutorId: string | null }[],
+  ): Promise<Map<string, { id: string; nombre: string; telefono: string | null }>> {
+    const ids = [...new Set(ausentes.map((a) => a.tutorId).filter((id): id is string => !!id))];
+    if (ids.length === 0) return new Map();
+
+    // `tenantId` en el `where` aunque el id ya sea único: un tutor de otro
+    // plantel jamás debe resolverse por un id que llegue de donde sea.
+    const filas = await this.prisma.tutor.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, nombre: true, telefono: true },
+    });
+    return new Map(filas.map((t) => [t.id, t]));
   }
 
   /**

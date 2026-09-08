@@ -31,3 +31,21 @@ dist-b2/
 .next-perf2/
 .next-perf-*/
 dist-*/
+
+# ── App móvil nativa (apps/movil-nativo) ────────────────────────────────────
+# Va ANTES del primer archivo del módulo a propósito. En NEXARA la clave de
+# Google Maps acabó publicada en GitHub dentro de un artefacto binario que
+# nadie miró, con todo el aparato de placeholders funcionando: el escaneo de
+# fugas del CI solo leía texto. El .gitignore protege los ARCHIVOS que esperas,
+# no los FORMATOS que no esperas — por eso aquí están también los .apk/.aab.
+key.properties
+**/*.jks
+**/*.keystore
+local.properties
+**/build/
+.gradle/
+**/*.apk
+**/*.aab
+# Perfiles y salidas del emulador/Gradle que no son de nadie.
+.cxx/
+captures/

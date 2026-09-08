@@ -95,7 +95,11 @@ export const MEDIOS_CONSENTIMIENTO = [
 export type MedioConsentimiento = (typeof MEDIOS_CONSENTIMIENTO)[number];
 export const MedioConsentimiento = enumerar(MEDIOS_CONSENTIMIENTO);
 
-export const CANALES_NOTIFICACION = ['INAPP', 'WHATSAPP', 'SMS', 'CORREO'] as const;
+// `PUSH` va al final porque el orden de esta copia tiene que ser el mismo que
+// el del enum de Prisma, y en Postgres un valor de enum solo se puede agregar
+// al final sin reescribir el tipo. Este arreglo NO es el orden de entrega: ese
+// lo decide `avisos/politica-canal.ts`.
+export const CANALES_NOTIFICACION = ['INAPP', 'WHATSAPP', 'SMS', 'CORREO', 'PUSH'] as const;
 export type CanalNotificacion = (typeof CANALES_NOTIFICACION)[number];
 export const CanalNotificacion = enumerar(CANALES_NOTIFICACION);
 

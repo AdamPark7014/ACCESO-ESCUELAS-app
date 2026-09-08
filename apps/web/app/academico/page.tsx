@@ -37,6 +37,7 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { Migrador, CifraDePrevia } from './_piezas/migrador';
+import { PanelDocentes } from './_piezas/panel-docentes';
 import { PanelMaterias } from './_piezas/panel-materias';
 import { PanelPeriodos } from './_piezas/panel-periodos';
 import {
@@ -213,6 +214,23 @@ export default function AcademicoPage() {
     }
   }
 
+  /**
+   * Una fila del censo recién preguntada, después de asignar o terminar.
+   *
+   * Se reemplaza solo esa y no se rehace el censo entero: son 39 peticiones
+   * contra un techo de 120 por minuto, y aquí solo cambió un curso. El efecto
+   * secundario es el que importa: el diagnóstico de arriba lee `censo`, así que
+   * asignar a un maestro mueve el cimiento a la vista, sin recargar nada.
+   */
+  const actualizarCursoDelCenso = React.useCallback((fresca: CursoConSusDocentes) => {
+    setCenso((previo) => {
+      if (previo === null) return [fresca];
+      return previo.some((c) => c.cursoId === fresca.cursoId)
+        ? previo.map((c) => (c.cursoId === fresca.cursoId ? fresca : c))
+        : [...previo, fresca];
+    });
+  }, []);
+
   const cimientos: Cimiento[] = React.useMemo(
     () =>
       medirEspinazo({
@@ -281,7 +299,7 @@ export default function AcademicoPage() {
           {puedeGestionar && (
             <Card component="section">
               <CardContent>
-                <Stack spacing={2}>
+                <Stack spacing={3}>
                   <Box>
                     <Typography variant="h3" component="h2">
                       Quién da cada curso
@@ -291,6 +309,16 @@ export default function AcademicoPage() {
                       ve ni sus grupos ni sus alumnos.
                     </Typography>
                   </Box>
+
+                  <PanelDocentes
+                    tenantId={tenantId!}
+                    cursos={cursos}
+                    censo={censo}
+                    censando={censando}
+                    puedeGestionar={puedeGestionar}
+                    onCensar={() => void contarDeVerdad()}
+                    onCursoActualizado={actualizarCursoDelCenso}
+                  />
 
                   <Migrador<VistaPreviaDeDocentes>
                     titulo="Pasar los titulares a la tabla que el servidor lee"

@@ -39,6 +39,13 @@ function ausente(parcial: Partial<AusenteDelDia> = {}): AusenteDelDia {
     horaCorte: parcial.horaCorte ?? '08:15',
     avisado: parcial.avisado ?? false,
     motivoRetencion: parcial.motivoRetencion ?? null,
+    // `=== undefined` y no `??`: `tutor: null` es un caso real —el expediente
+    // sin ningún adulto— y con `??` la fábrica lo repondría al de por omisión,
+    // que es justo la prueba que no se podría escribir.
+    tutor:
+      parcial.tutor === undefined
+        ? { id: 'tu-1', nombre: 'Marisol Ramírez', telefono: '+52 222 111 2233' }
+        : parcial.tutor,
   };
 }
 

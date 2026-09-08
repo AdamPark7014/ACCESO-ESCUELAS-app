@@ -1,0 +1,16 @@
+# Copia este archivo a `key.properties` y rellénalo. El original NO se
+# versiona: `key.properties`, `*.jks` y `*.keystore` están en el .gitignore de
+# la raíz desde antes de que existiera el primer archivo de este módulo.
+#
+# Para generar el keystore de subida (una sola vez en la vida del producto —
+# si se pierde, Play no acepta más actualizaciones de esta app):
+#
+#   keytool -genkeypair -v -keystore acceso-escuelas-upload.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias subida
+#
+# El .jks se guarda FUERA del repositorio y se respalda aparte.
+
+storeFile=../acceso-escuelas-upload.jks
+storePassword=CAMBIA-ESTO
+keyAlias=subida
+keyPassword=CAMBIA-ESTO

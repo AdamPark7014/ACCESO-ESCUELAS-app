@@ -100,6 +100,7 @@ model Tenant {
   diasNoLaborables DiaNoLaborable[]
   justificantes    Justificante[]
   preferenciasDeAviso PreferenciaDeAviso[]
+  dispositivosPush    DispositivoPush[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -130,6 +131,8 @@ model Usuario {
   entregasCalificadas Entrega[]           @relation("EntregaCalificadaPor")
   entregasRegistradas Entrega[]           @relation("EntregaRegistradaPor")
   marcajesRegistrados AsistenciaMarcaje[] @relation("MarcajeRegistradoPor")
+  dispositivosPush    DispositivoPush[]
+  sesiones            SesionUsuario[]
 
   @@index([tenantId])
 }
@@ -793,6 +796,11 @@ enum CanalNotificacion {
   SMS
   /// El barato y el único que no depende de un tercero que apruebe plantillas.
   CORREO
+  /// Notificación a la app nativa (FCM / APNs). Instantáneo y gratis, pero
+  /// solo llega si la familia instaló la app y no revocó el permiso: por eso
+  /// nunca es el único canal de un aviso que importa. Ver
+  /// `avisos/politica-canal.ts`.
+  PUSH
 }
 
 enum TipoNotificacion {
@@ -1175,4 +1183,106 @@ model PreferenciaDeAviso {
 
   @@unique([tutorId, tipo])
   @@index([tenantId, tutorId])
+}
+
+/// Un teléfono dado de alta para recibir avisos push.
+///
+/// ── Por qué el token es único y no la pareja (usuario, token) ─────────────
+/// Un teléfono cambia de dueño: se hereda, se vende, o en una casa la madre y
+/// el padre entran con la misma cuenta y luego cada quien con la suya. Si el
+/// token pudiera existir dos veces, el siguiente aviso de la familia A
+/// llegaría al teléfono que ya usa la familia B. Con `token` único, iniciar
+/// sesión **reasigna** el renglón —cambia `usuarioId`— en vez de duplicarlo,
+/// y el dispositivo solo pertenece a quien entró la última vez.
+///
+/// ── Por qué se retira y no se borra ───────────────────────────────────────
+/// `retiradoEn` + `motivoRetiro` dejan escrito por qué dejó de recibir: cerró
+/// sesión, el sistema operativo revocó el token (`UNREGISTERED` de FCM) o
+/// administración lo dio de baja. Borrar la fila deja esa pregunta sin
+/// respuesta cuando una madre llame diciendo «ya no me llegan los avisos».
+///
+/// El token es un identificador de dispositivo: NO se escribe en la bitácora
+/// —`auditoria/redact.ts` lo oculta— y no viaja nunca en la URL.
+model DispositivoPush {
+  id        String @id @default(cuid())
+  tenantId  String
+  /// Dueño actual. Es el Usuario y no el Tutor: quien inicia sesión es quien
+  /// responde por el teléfono, y un DOCENTE también va a usar la app.
+  usuarioId String
+
+  /// Token de registro de FCM/APNs. Único en toda la plataforma.
+  token      String  @unique
+  /// ANDROID | IOS | WEB. Texto y no enum a propósito: solo sirve para
+  /// diagnosticar («esto solo le pasa a los iPhone»), y dar de alta una
+  /// plataforma nueva no debería costar una migración de tipo en Postgres.
+  plataforma String  @default("DESCONOCIDA")
+  /// Modelo declarado por el teléfono. Diagnóstico, nunca identificación.
+  modelo     String?
+  /// Versión de la app que registró el token, para cazar fallos por versión.
+  appVersion String?
+
+  activo       Boolean   @default(true)
+  /// Última vez que se le entregó —o se intentó entregar— algo. Con esto se
+  /// limpian los muertos: activos que llevan meses sin usarse.
+  ultimoUsoEn  DateTime?
+  retiradoEn   DateTime?
+  motivoRetiro String?
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, activo])
+  @@index([tenantId, activo])
+  @@index([activo, ultimoUsoEn])
+}
+
+/// Sesión larga de un teléfono: el renglón que hace revocable un refresh token.
+///
+/// ── Por qué la tabla, y no un JWT más largo ───────────────────────────────
+/// Un JWT de 60 días sin nada detrás no se puede cortar: perder el teléfono
+/// sería regalar dos meses de acceso al expediente de un menor. Aquí el
+/// refresh token es **opaco** y de la base solo sale su SHA-256, así que
+/// revocar es un UPDATE y filtrar esta tabla no permite entrar a nadie.
+///
+/// ── Rotación y familia ────────────────────────────────────────────────────
+/// Cada refresh entrega un token nuevo y revoca el anterior (`rotacion`).
+/// Todas las rotaciones de un mismo inicio de sesión comparten `familiaId`:
+/// si reaparece un token ya rotado, o lo copiaron o lo robaron, y se corta esa
+/// familia entera —no las demás sesiones del usuario, que son otros teléfonos.
+model SesionUsuario {
+  id String @id @default(cuid())
+
+  /// Null solo para SUPER_ADMIN, igual que en `Usuario`.
+  tenantId  String?
+  usuarioId String
+
+  /// SHA-256 en hexadecimal del refresh token. El token en claro solo existe
+  /// en el teléfono.
+  tokenHash String  @unique
+  /// Todas las rotaciones de un mismo login. Es lo que se revoca de golpe
+  /// cuando se detecta reutilización.
+  familiaId String
+
+  creadaEn    DateTime  @default(now())
+  expiraEn    DateTime
+  ultimoUsoEn DateTime?
+
+  revocadaEn       DateTime?
+  /// `cierre-de-sesion`, `rotacion`, `reutilizacion`, `revocada-por-el-usuario`.
+  motivoRevocacion String?
+
+  /// Con qué entró: para que la pantalla de «mis sesiones» diga algo más útil
+  /// que un cuid cuando alguien busque el teléfono que perdió.
+  plataforma String?
+  ip         String?
+  userAgent  String?
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, revocadaEn])
+  @@index([familiaId])
+  @@index([expiraEn])
 }

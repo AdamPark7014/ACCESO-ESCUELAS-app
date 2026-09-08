@@ -1,9 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Card, CardContent, Skeleton, Stack, Typography } from '@mui/material';
+import Link from 'next/link';
+import { Box, Button, Card, CardContent, Skeleton, Stack, Typography } from '@mui/material';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { HijoPortalFamilia, NivelEscolar } from '@escuela/dominio';
 import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
 import { nombreDeNivel } from '../../../lib/jornada';
@@ -258,9 +260,62 @@ export function TarjetaHijo({
           </Stack>
           <Estado estado={estado} nivel={hijo.nivel} />
           <AcumuladoDelPeriodo acumulado={acumulado ?? null} />
+          <VerloTodo alumnoId={hijo.id} nombre={nombre} />
         </Stack>
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * La única puerta que un padre tiene al expediente de su hijo.
+ *
+ * `/alumnos/:alumnoId` está escrito **para él**: la API le abre esa ruta
+ * (`ExpedienteController` lleva TUTOR), la pantalla tiene copia propia
+ * —`soloLosTuyos`, migas a «Mi familia», textos de vacío suyos— y hasta la
+ * decisión de mandarlo de vuelta a `/familia` en vez de al padrón. Y era
+ * inalcanzable: el único enlace que llevaba ahí estaba dentro de `/alumnos`,
+ * que `puedeVerAlumnos` no le concede. Todo ese trabajo solo se podía abrir
+ * tecleando la URL.
+ *
+ * ── Por qué no dice «expediente» ──
+ *
+ * Porque un padre no abre un expediente, mira cómo va su hijo. «Expediente»
+ * es la palabra de quien administra el colegio, y en el portal de la familia
+ * suena a trámite —a algo que hay que pedir, no a algo que ya es suyo—. Se
+ * nombra por lo que va a encontrar dentro y con el nombre del niño delante,
+ * que es lo que distingue una tarjeta de otra cuando hay tres.
+ *
+ * Va al final de la tarjeta, después de la hora y del acumulado: primero se
+ * contesta la pregunta por la que abrió esto, y solo después se ofrece seguir.
+ * A ancho completo y con el objetivo táctil del portal, porque esto se pulsa
+ * con el pulgar en la fila de la salida.
+ */
+function VerloTodo({ alumnoId, nombre }: { alumnoId: string; nombre: string }) {
+  const nombrePila = nombre.trim().split(/\s+/)[0] ?? nombre;
+  return (
+    <Box>
+      <Button
+        component={Link}
+        href={`/alumnos/${alumnoId}`}
+        variant="outlined"
+        fullWidth
+        endIcon={<ChevronRightIcon />}
+        sx={{
+          justifyContent: 'space-between',
+          minHeight: 'var(--ae-tactil-min, 48px)',
+          textAlign: 'left',
+        }}
+      >
+        Ver cómo va {nombrePila}
+      </Button>
+      <Typography
+        variant="caption"
+        sx={{ display: 'block', mt: 0.5, color: 'var(--ae-texto-tenue)' }}
+      >
+        Sus calificaciones por materia, lo que tiene que entregar y sus faltas del periodo.
+      </Typography>
+    </Box>
   );
 }
 

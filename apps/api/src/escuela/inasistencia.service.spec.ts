@@ -31,6 +31,10 @@ function prismaMock(over: Record<string, any> = {}) {
       update: jest.fn().mockResolvedValue({ id: TENANT }),
     },
     alumno: { findMany: jest.fn().mockResolvedValue([]) },
+    // A2-EXPEDIENTE — `resumen()` resuelve aquí a quién llamar. Va en el mock
+    // base y no solo en `over` para que el tipo lo tenga y las pruebas puedan
+    // mirar CON QUÉ se llamó, que es donde vive el recorte del docente.
+    tutor: { findMany: jest.fn().mockResolvedValue([]) },
     asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]) },
     justificante: { findMany: jest.fn().mockResolvedValue([]) },
     diaNoLaborable: {
@@ -577,5 +581,151 @@ describe('siembra del calendario', () => {
     // chocaría con la del primero: se quedaría sin calendario y el informe
     // diría que ya lo tenía.
     expect(ids.every((id) => id.includes(TENANT))).toBe(true);
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   A2-EXPEDIENTE — el teléfono de la lista de llamadas
+
+   `detalle` existe, dicho por el propio servidor, como «lista corta para que
+   dirección pueda llamar por teléfono», y durante meses no llevó ningún
+   teléfono: nombre, grupo, nivel y hora de corte. Ahora lo lleva, y con eso
+   `resumen()` pasa a servir un dato personal de un adulto.
+
+   Lo que estas pruebas sujetan, por orden de gravedad:
+
+   1. **Que el recorte del docente siga apretado.** El teléfono se consulta
+      DESPUÉS de filtrar por `grupoIdsVigentes()`. Es una cuestión de orden de
+      líneas, no de tipos, así que el typecheck no la ve: si alguien mueve la
+      consulta encima del filtro, el informe seguiría enseñando los nombres
+      correctos —el `detalle` se arma sobre la lista recortada— y en cambio
+      habría pedido a la base los teléfonos del plantel entero. La prueba mira
+      lo que se le pidió a Prisma, no lo que salió por la respuesta.
+   2. **Que «sin tutor» y «sin número» no se confundan.** Son dos averías
+      distintas del expediente y la pantalla las dice distinto.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const DIRECTORA = { id: 'u-dir', email: 'dir@x.mx', rol: 'DIRECTOR' as const, tenantId: TENANT };
+const MAESTRA = { id: 'u-doc', email: 'doc@x.mx', rol: 'DOCENTE' as const, tenantId: TENANT };
+
+const tutorFila = (over: Record<string, any> = {}) => ({
+  id: 'tu1',
+  nombre: 'Marisol Salgado',
+  telefono: '+52 222 111 2233',
+  ...over,
+});
+
+/** Un plantel con dos ausentes de dos grupos distintos, cada uno con su tutor. */
+function prismaConDosAusentes(tutores: any[] = [tutorFila(), tutorFila({ id: 'tu2', nombre: 'Óscar Bermúdez', telefono: '+52 222 999 8877' })]) {
+  return prismaMock({
+    alumno: {
+      findMany: jest.fn().mockResolvedValue([
+        alumnoFila(),
+        alumnoFila({
+          id: 'a2',
+          grupoId: 'g2',
+          persona: { nombre: 'Ismael Cortés' },
+          grupo: { nombre: '5o Primaria A' },
+          tutores: [{ tutorId: 'tu2', puedeConsentir: true }],
+        }),
+      ]),
+    },
+    puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+    tutor: { findMany: jest.fn().mockResolvedValue(tutores) },
+  });
+}
+
+describe('InasistenciaService.resumen — el teléfono del tutor', () => {
+  it('cada ausente llega con a quién llamar y a qué número', async () => {
+    const prisma = prismaConDosAusentes();
+    const { svc } = armar(prisma);
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, DIRECTORA);
+
+    expect(r.detalle).toHaveLength(2);
+    const renata = r.detalle.find((d) => d.alumnoId === 'a1');
+    expect(renata?.tutor).toEqual({
+      id: 'tu1',
+      nombre: 'Marisol Salgado',
+      telefono: '+52 222 111 2233',
+    });
+  });
+
+  it('EL LÍMITE: al docente solo se le piden los teléfonos de sus grupos vigentes', async () => {
+    const prisma = prismaConDosAusentes();
+    const { svc } = armar(prisma, {
+      // Da g1 y no g2: Ismael no es alumno suyo.
+      docentes: { grupoIdsVigentes: jest.fn().mockResolvedValue(['g1']) },
+    });
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, MAESTRA);
+
+    // La lista se recortó, como siempre.
+    expect(r.detalle.map((d) => d.alumnoId)).toEqual(['a1']);
+
+    // Y —esto es lo que se rompe si alguien sube la consulta por encima del
+    // filtro— el id del tutor de la otra familia no llegó ni a pedirse. Sin
+    // esta comprobación la fuga sería invisible: el `detalle` saldría igual.
+    expect(prisma.tutor.findMany).toHaveBeenCalledTimes(1);
+    const where = prisma.tutor.findMany.mock.calls[0][0].where;
+    expect(where.id.in).toEqual(['tu1']);
+    expect(where.id.in).not.toContain('tu2');
+    // Y nunca fuera de su plantel, aunque el id ya sea único.
+    expect(where.tenantId).toBe(TENANT);
+  });
+
+  it('al docente sí se le da el teléfono de SUS alumnos: el expediente ya se lo daba', async () => {
+    // No es información nueva para él —`expediente.service.ts` le entrega
+    // `familia.tutores` con teléfono para los alumnos de sus grupos vigentes,
+    // y le omite el dinero y las firmas, no los contactos—. El recorte es el
+    // mismo `grupoIdsVigentes()` en los dos sitios.
+    const prisma = prismaConDosAusentes();
+    const { svc } = armar(prisma, {
+      docentes: { grupoIdsVigentes: jest.fn().mockResolvedValue(['g1']) },
+    });
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, MAESTRA);
+
+    expect(r.detalle[0].tutor?.telefono).toBe('+52 222 111 2233');
+  });
+
+  it('un alumno sin ningún tutor llega con `tutor: null`, no con un teléfono vacío', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila({ tutores: [] })]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+      tutor: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, DIRECTORA);
+
+    expect(r.detalle[0].tutor).toBeNull();
+    // Sin ids que resolver no se va a la base a por nada.
+    expect(prisma.tutor.findMany).not.toHaveBeenCalled();
+  });
+
+  it('un tutor sin número capturado no es lo mismo que un alumno sin tutor', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+      tutor: { findMany: jest.fn().mockResolvedValue([tutorFila({ telefono: null })]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, DIRECTORA);
+
+    // Hay a quién llamar y consta su nombre; lo que falta es el número, que se
+    // arregla en el expediente y no dejando la fila muda.
+    expect(r.detalle[0].tutor?.nombre).toBe('Marisol Salgado');
+    expect(r.detalle[0].tutor?.telefono).toBeNull();
+  });
+
+  it('un día sin ausentes no consulta ningún teléfono', async () => {
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+      tutor: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, DIRECTORA);
+
+    expect(r.detalle).toHaveLength(0);
+    expect(prisma.tutor.findMany).not.toHaveBeenCalled();
   });
 });

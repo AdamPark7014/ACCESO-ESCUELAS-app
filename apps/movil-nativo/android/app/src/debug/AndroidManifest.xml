@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo la compilación de DEBUG habla en claro, y solo con la máquina de quien
+  desarrolla. Este archivo no existe en `main/`: si la política de red de
+  desarrollo estuviera en el manifiesto principal, el APK de la tienda saldría
+  aceptando http:// y nadie lo notaría hasta que un token viajara por un wifi
+  de cafetería.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:networkSecurityConfig="@xml/config_red_depuracion" />
+
+</manifest>

@@ -37,8 +37,12 @@ export const TIPOS_AVISO = [
 ] as const;
 export type TipoAviso = (typeof TIPOS_AVISO)[number];
 
-/** Debe coincidir con el enum `CanalNotificacion` de `prisma/schema.prisma`. */
-export const CANALES_AVISO = ['INAPP', 'WHATSAPP', 'SMS', 'CORREO'] as const;
+/**
+ * Debe coincidir con el enum `CanalNotificacion` de `prisma/schema.prisma`.
+ * El orden es el del enum, no el de entrega: el de entrega lo pone
+ * `avisos/politica-canal.ts`.
+ */
+export const CANALES_AVISO = ['INAPP', 'WHATSAPP', 'SMS', 'CORREO', 'PUSH'] as const;
 export type CanalAviso = (typeof CANALES_AVISO)[number];
 
 export function esTipoAviso(v: unknown): v is TipoAviso {
@@ -49,6 +53,20 @@ export function esCanalAviso(v: unknown): v is CanalAviso {
   return typeof v === 'string' && (CANALES_AVISO as readonly string[]).includes(v);
 }
 
+/**
+ * Un teléfono del tutor, tal como lo necesita el adaptador de push.
+ *
+ * Lleva el `id` del renglón y no solo el token porque un token muerto hay que
+ * poder retirarlo, y retirarlo por `id` no obliga a que el adaptador toque la
+ * base ni a que el token vuelva a viajar de regreso.
+ */
+export type DispositivoDestino = {
+  id: string;
+  token: string;
+  /** ANDROID | IOS | WEB. Solo para diagnosticar. */
+  plataforma?: string | null;
+};
+
 export type DestinoAviso = {
   tutorId: string;
   telefono?: string | null;
@@ -56,6 +74,11 @@ export type DestinoAviso = {
   correo?: string | null;
   /** Nombre del tutor, solo para el saludo del correo. Nunca va a WhatsApp. */
   nombre?: string | null;
+  /**
+   * Teléfonos activos de la cuenta del tutor. Vacío o ausente = la familia no
+   * instaló la app; el canal PUSH devuelve `skipped` y se prueba el siguiente.
+   */
+  dispositivos?: readonly DispositivoDestino[];
 };
 
 export type MensajeAviso = {
@@ -83,6 +106,16 @@ export type ResultadoEnvio = {
   error?: string;
   /** `true` = reintentar no sirve de nada. Ver el comentario de arriba. */
   permanente?: boolean;
+  /**
+   * Ids de `DispositivoPush` que el proveedor declaró muertos —el
+   * `UNREGISTERED` de FCM: la app se desinstaló o el sistema operativo revocó
+   * el token—. Quien despacha los retira; el adaptador no toca la base.
+   *
+   * Va aquí y no en `error` porque un token muerto es un hecho que hay que
+   * escribir, no un texto que leer: si no se retira, cada aviso vuelve a
+   * intentarlo contra un teléfono que ya no existe.
+   */
+  dispositivosMuertos?: readonly string[];
 };
 
 export interface Enviador {

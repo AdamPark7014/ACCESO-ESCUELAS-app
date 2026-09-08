@@ -20,9 +20,11 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import SaveIcon from '@mui/icons-material/Save';
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import {
   caseta,
   inasistenciaEscolar,
+  type AusenteDelDia,
   type Puerta,
   type ResumenInasistencia,
 } from '../../lib/api';
@@ -38,6 +40,7 @@ import { useUsuario } from '../../components/sesion-guard';
 import { fechaEscolarDeHoy } from '../../lib/reloj';
 import { nivelLegible, numero } from '../../lib/formato';
 import {
+  aQuienLlamar,
   descartesLegibles,
   explicacionesDelServidor,
   leerCola,
@@ -394,7 +397,36 @@ export default function InasistenciaPage() {
                           alignItems="center"
                           sx={{ flexWrap: 'wrap', gap: 0.75 }}
                         >
-                          <Typography sx={{ fontWeight: 700 }}>{a.nombre}</Typography>
+                          {/* A2-EXPEDIENTE — el nombre lleva al expediente.
+                              Esta pantalla tiene el `alumnoId` en la mano desde
+                              siempre y no lo usaba: quien mira una ausencia
+                              quiere saber si es la primera del mes o la sexta,
+                              y eso está a un clic.
+
+                              Gateado, y no por adorno: `/inasistencia` la abren
+                              ADMIN, DIRECTOR, DOCENTE y RECEPCION, pero el
+                              expediente NO admite RECEPCION —ni OPERADOR—, así
+                              que un enlace suelto mandaría a la recepcionista
+                              contra un 403. `puedeVerAlumnos` deja fuera
+                              justamente a RECEPCION, y el OPERADOR que también
+                              incluye no llega nunca a esta pantalla. */}
+                          {permisos.puedeVerAlumnos ? (
+                            <Typography
+                              component={Link}
+                              href={`/alumnos/${a.alumnoId}`}
+                              title={`Abrir el expediente de ${a.nombre}`}
+                              sx={{
+                                fontWeight: 700,
+                                color: 'var(--ae-enlace)',
+                                textDecoration: 'none',
+                                '&:hover': { textDecoration: 'underline' },
+                              }}
+                            >
+                              {a.nombre}
+                            </Typography>
+                          ) : (
+                            <Typography sx={{ fontWeight: 700 }}>{a.nombre}</Typography>
+                          )}
                           <Chip
                             size="small"
                             color={s.color}
@@ -407,6 +439,7 @@ export default function InasistenciaPage() {
                           {a.grupo ?? 'Sin grupo asignado'} · {nivelLegible(a.nivel)} · sin
                           entrada a las {a.horaCorte}
                         </Typography>
+                        <AQuienLlamar ausente={a} hayQueLlamar={s.hayQueLlamar} />
                       </Stack>
                     );
                   })}
@@ -478,5 +511,56 @@ export default function InasistenciaPage() {
         </Stack>
       ) : null}
     </Pagina>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   A QUIÉN LLAMAR
+
+   El renglón que le faltaba a la lista de llamadas. La decisión —qué decir,
+   cuándo callarse, qué número es marcable— vive en `_piezas/ausentes.ts` y se
+   prueba sola; aquí solo se pinta.
+
+   El objetivo táctil es de 44 px por lo mismo que en el expediente: esto se
+   toca desde un teléfono, a las 8:30, con prisa.
+   ══════════════════════════════════════════════════════════════════════════ */
+function AQuienLlamar({
+  ausente,
+  hayQueLlamar,
+}: {
+  ausente: AusenteDelDia;
+  hayQueLlamar: boolean;
+}) {
+  const llamada = aQuienLlamar(ausente);
+  if (llamada.clase === null) return null;
+
+  if (llamada.clase === 'NUMERO') {
+    return (
+      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+        <Button
+          size="small"
+          startIcon={<PhoneOutlinedIcon />}
+          href={`tel:${llamada.marcar}`}
+          /* Relleno solo cuando de verdad hay que llamar. Con el chip «Ya
+             avisado» al lado, un botón llamativo invita a telefonear a una
+             familia que ya está enterada. */
+          variant={hayQueLlamar ? 'outlined' : 'text'}
+          sx={{ minHeight: 44, justifyContent: 'flex-start' }}
+        >
+          {llamada.telefono}
+          <Typography component="span" variant="caption" sx={{ ml: 1, color: 'var(--ae-texto-suave)' }}>
+            {llamada.nombre}
+          </Typography>
+        </Button>
+      </Stack>
+    );
+  }
+
+  return (
+    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+      {llamada.clase === 'SIN_TUTOR'
+        ? 'Sin nadie a quien llamar: su expediente no tiene ningún adulto vinculado.'
+        : `${llamada.nombre}${llamada.telefono ? ` · «${llamada.telefono}» no es un número marcable` : ' · sin teléfono capturado'}. Se arregla en su expediente.`}
+    </Typography>
   );
 }

@@ -3741,6 +3741,23 @@ export type AusenteDelDia = {
    * **ya existe** y no se manda dos veces.
    */
   motivoRetencion: string | null;
+  /**
+   * A2-EXPEDIENTE — a quién llamar y a qué número.
+   *
+   * Es el dato para el que existe esta lista («lista corta para que dirección
+   * pueda llamar por teléfono», dicho en el servidor) y que durante meses no
+   * viajaba. **Es dato personal de un adulto**, y llega con el mismo recorte
+   * que el resto de la fila: `resumen()` resuelve los teléfonos DESPUÉS de
+   * filtrar por `grupoIdsVigentes()`, así que un docente solo recibe los de
+   * las familias de sus grupos —los mismos que su expediente ya le enseña—.
+   *
+   * Dos nulos distintos, y la pantalla los dice distinto:
+   *  - `tutor: null` → el expediente del niño no tiene ningún adulto. Es el
+   *    mismo caso que `motivoRetencion: 'SIN_TUTOR'`.
+   *  - `tutor.telefono: null` → hay a quién llamar, pero nadie capturó el
+   *    número.
+   */
+  tutor: { id: string; nombre: string; telefono: string | null } | null;
 };
 
 export type ResumenInasistencia = CabeceraInasistencia & {
