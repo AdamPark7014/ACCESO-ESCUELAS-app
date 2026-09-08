@@ -1,0 +1,64 @@
+{
+  "$comentario": [
+    "LO QUE HOY NO CUADRA Y SE SABE.",
+    "",
+    "Cada línea de aquí es un espejo que contesta distinto a la tabla, con el",
+    "valor exacto que contesta hoy. El verificador la usa como trinquete:",
+    "",
+    "  · el espejo dice lo que aquí pone  ⇒  aviso ruidoso, no rompe el `npm test`",
+    "  · el espejo dice una TERCERA cosa  ⇒  rompe: la divergencia se movió",
+    "  · el espejo ya cuadra con la tabla ⇒  rompe: borra esta línea, está saldada",
+    "",
+    "Es decir: esta lista solo puede encoger. No se le añaden líneas para callar",
+    "un fallo nuevo — para eso está el `porQue`, y si no se puede escribir uno",
+    "honesto es que la línea no debería existir.",
+    "",
+    "Las cinco de hoy son todas del mismo sitio: `apps/web` se escribió antes de",
+    "que existieran `origen` y el móvil, y ninguna de las dos partes sabe que la",
+    "otra decide lo mismo. Es exactamente el agujero por el que se cuela lo que",
+    "este verificador viene a impedir."
+  ],
+
+  "deudas": [
+    {
+      "espejo": "web",
+      "caso": "manual-cuenta-como-llegada-pero-sin-hora",
+      "dice": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": true },
+      "porQue": "`MarcajeAsistencia` (packages/dominio/src/entidades.ts) no expone `origen`, aunque la columna existe en Prisma con `@default(TORNIQUETE)` y el enum `OrigenMarcaje` ya está en `packages/dominio/src/enums.ts`. La web no puede distinguir un marcaje tecleado por un maestro de un paso del torniquete, así que imprime la hora del tecleo como si fuera la de la llegada.",
+      "duenio": "apps/api + packages/dominio (exponer `origen`), luego apps/web",
+      "registradaEn": "2026-09-08"
+    },
+    {
+      "espejo": "web",
+      "caso": "manual-clasificado-sigue-sin-juzgar",
+      "dice": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true },
+      "porQue": "Misma causa que la anterior, y es la cara cara: sin `origen`, un marcaje que un maestro capturó como ENTRADA sale «puntual» en el portal de la madre. La app Android dice SIN_JUZGAR para el mismo dato.",
+      "duenio": "apps/api + packages/dominio (exponer `origen`), luego apps/web",
+      "registradaEn": "2026-09-08"
+    },
+    {
+      "espejo": "web",
+      "caso": "un-paso-descartado-por-el-motor-no-es-una-llegada",
+      "dice": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": true },
+      "porQue": "`estadoDelDia` busca la primera entrada con `orden.find(m => m.sentido === 'ENTRADA')` y no descarta `clasificacion === 'NINGUNA'`. `NINGUNA` es el motor diciendo que ese paso no cuenta —intento fallido, o segundo paso comido por el anti-passback—, así que la web da por llegado a quien no entró. Kotlin sí lo filtra en `entradaDelDia`.",
+      "duenio": "apps/web",
+      "registradaEn": "2026-09-08"
+    },
+    {
+      "espejo": "web",
+      "caso": "una-salida-sola-no-cuenta-como-que-llego",
+      "dice": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": false },
+      "porQue": "Con solo una SALIDA la web devuelve `{tipo:'salio', entrada:null}`, que en el vocabulario de la familia es «estuvo». Kotlin lo trata como que no consta la entrada. Las dos posturas son defendibles y nadie ha decidido cuál vale: mientras tanto queda anotado que no dicen lo mismo. Al menos coinciden en no inventar una hora.",
+      "duenio": "sin decidir — hace falta que producto elija una de las dos",
+      "registradaEn": "2026-09-08"
+    },
+    {
+      "espejo": "web",
+      "caso": "el-dia-es-el-del-colegio-no-el-de-la-capital",
+      "dice": { "estado": "FIN_DE_SEMANA", "puntualidad": "NO_APLICA", "muestraHora": false },
+      "porQue": "`apps/web/lib/reloj.ts` fija `ZONA_ESCOLAR = 'America/Mexico_City'` en el módulo y no admite la zona del plantel; su propio encabezado lo tiene apuntado como PENDIENTE. `GET /tenants/:id/jornada` ya publica `zona` y el móvil la recibe por parámetro. Para un colegio de Tijuana en septiembre eso son sesenta minutos al día en que la web y la app están en días distintos.",
+      "duenio": "apps/web (lib/reloj.ts)",
+      "registradaEn": "2026-09-08"
+    }
+  ]
+}

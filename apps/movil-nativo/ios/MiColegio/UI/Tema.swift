@@ -1,0 +1,91 @@
+import SwiftUI
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LOS COLORES
+
+   Dos familias, y no se mezclan. Espejo de `ui/Tema.kt`.
+
+   1. **La marca.** Barra, botones, acentos. Un colegio la cambia por la suya.
+   2. **El semáforo de acceso.** Permitido es verde, retardo es ámbar y
+      denegado es rojo, **aunque el colegio sea rojo**. Es el mismo principio
+      que rige la web (`docs/PLAN.md`): una señal de seguridad no depende del
+      gusto del cliente, y un padre que aprendió que el verde significa «entró»
+      no puede encontrarse con que en otro colegio significa otra cosa.
+
+   En Compose eso se garantiza dejando los tres del semáforo FUERA del
+   `ColorScheme` de Material. SwiftUI no tiene un `ColorScheme` que herede
+   nadie, así que la garantía aquí es otra: la marca se aplica **solo** con
+   `.tint(Marca.azul)` en la raíz, y `Acceso` no deriva ni un valor de `Marca`
+   ni del `accentColor` del sistema. Si alguna vez ves `Color.accentColor` en
+   un renglón de llegada, es el defecto volviendo.
+
+   Los componentes se escriben con decimales explícitos (`27.0 / 255.0`) y no
+   con enteros: `Color(red:green:blue:)` toma `Double`, pero un `27 / 255`
+   escrito así se lee mal y a la primera distracción alguien lo copia a un
+   contexto entero, donde vale 0.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/// La marca del colegio. Cambiable.
+enum Marca {
+    /// 0xFF1B4965
+    static let azul = Color(red: 27.0 / 255.0, green: 73.0 / 255.0, blue: 101.0 / 255.0)
+    /// 0xFF5FA8D3
+    static let claro = Color(red: 95.0 / 255.0, green: 168.0 / 255.0, blue: 211.0 / 255.0)
+    /// 0xFFF7F8FA
+    static let fondo = Color(red: 247.0 / 255.0, green: 248.0 / 255.0, blue: 250.0 / 255.0)
+    /// 0xFFFFFFFF
+    static let superficie = Color.white
+    /// 0xFF11202B
+    static let tinta = Color(red: 17.0 / 255.0, green: 32.0 / 255.0, blue: 43.0 / 255.0)
+}
+
+/// El semáforo. Fuera de la marca a propósito.
+enum Acceso {
+    /// 0xFF1B7F4B
+    static let permitido = Color(red: 27.0 / 255.0, green: 127.0 / 255.0, blue: 75.0 / 255.0)
+    /// 0xFFB26A00
+    static let retardo = Color(red: 178.0 / 255.0, green: 106.0 / 255.0, blue: 0.0 / 255.0)
+    /// 0xFFB3261E
+    static let denegado = Color(red: 179.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0)
+    /// Ni permitido ni denegado: nadie lo ha juzgado. Gris, nunca verde.
+    /// 0xFF5A6672
+    static let sinJuzgar = Color(red: 90.0 / 255.0, green: 102.0 / 255.0, blue: 114.0 / 255.0)
+}
+
+/// Los cinco tonos del círculo de iniciales. Espejo de `PALETA` del Kotlin.
+enum PaletaIniciales {
+    static let tonos: [Color] = [
+        Color(red: 27.0 / 255.0, green: 73.0 / 255.0, blue: 101.0 / 255.0),
+        Color(red: 90.0 / 255.0, green: 102.0 / 255.0, blue: 114.0 / 255.0),
+        Color(red: 74.0 / 255.0, green: 109.0 / 255.0, blue: 124.0 / 255.0),
+        Color(red: 107.0 / 255.0, green: 79.0 / 255.0, blue: 113.0 / 255.0),
+        Color(red: 47.0 / 255.0, green: 109.0 / 255.0, blue: 91.0 / 255.0),
+    ]
+}
+
+/// La tipografía. Lo único que se toca del sistema es el cuerpo del renglón que
+/// contesta la pregunta: se lee de un vistazo, con el teléfono a la altura de la
+/// cadera y el pulgar en la puerta del coche.
+///
+/// El resto son estilos dinámicos de iOS sin tocar, que es lo que respeta el
+/// tamaño de letra que el usuario configuró en el sistema. Fijar puntos a mano
+/// —como hace el Kotlin con sus 17.sp— aquí rompería esa accesibilidad.
+enum Tipografia {
+    static let respuesta = Font.body.weight(.semibold)
+    static let titulo = Font.headline
+}
+
+/// Envuelve la raíz. Es lo poco que en SwiftUI equivale a `TemaColegio`.
+struct TemaColegio<Contenido: View>: View {
+    private let contenido: Contenido
+
+    init(@ViewBuilder contenido: () -> Contenido) {
+        self.contenido = contenido()
+    }
+
+    var body: some View {
+        contenido
+            .tint(Marca.azul)
+            .background(Marca.fondo)
+    }
+}

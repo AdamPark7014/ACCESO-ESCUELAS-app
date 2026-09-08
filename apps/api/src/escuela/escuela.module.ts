@@ -25,6 +25,9 @@ import { JornadaController } from './jornada.controller';
 import { LmsService } from './lms.service';
 import { MarcaController } from './marca.controller';
 import { MarcaService } from './marca.service';
+// B1-NAVEGACION — el menú resuelto por el servidor, desde la matriz compartida.
+import { NavegacionController } from './navegacion.controller';
+import { NavegacionService } from './navegacion.service';
 import { NivelesService } from './niveles.service';
 import { PagosController } from './pagos.controller';
 import { PagosWebhookController } from './pagos-webhook.controller';
@@ -77,6 +80,7 @@ import { PeriodosService } from './periodos.service';
     JustificantesController, // S2-INASISTENCIA
     ExpedienteController, // T1-EXPEDIENTE
     AsistenciaManualController, // T1-DOCENTE
+    NavegacionController, // B1-NAVEGACION
   ],
   providers: [
     AlumnosService,
@@ -106,6 +110,7 @@ import { PeriodosService } from './periodos.service';
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
     ExpedienteService, // T1-EXPEDIENTE
     AsistenciaManualService, // T1-DOCENTE
+    NavegacionService, // B1-NAVEGACION
   ],
 })
 export class EscuelaModule {}

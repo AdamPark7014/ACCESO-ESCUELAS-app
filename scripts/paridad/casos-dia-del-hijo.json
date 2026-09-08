@@ -1,0 +1,257 @@
+{
+  "$comentario": [
+    "LA TABLA. El contrato de «¿llegó mi hijo hoy?», en un archivo que no es de",
+    "nadie: ni de la web, ni de Kotlin, ni de Swift.",
+    "",
+    "Esto NO es documentación. Es lo que ejecuta `scripts/paridad-movil.mjs`, y",
+    "es lo que las pruebas nativas de Android y de iOS tienen que leer para que",
+    "el verificador las dé por enganchadas. Un caso que se añada aquí aparece",
+    "automáticamente en las tres plataformas; un caso que se cambie aquí las",
+    "rompe a las tres a la vez. Ese es todo el mecanismo.",
+    "",
+    "── El vocabulario ──",
+    "",
+    "Cada plataforma modela el día a su manera —la web distingue «dentro» de",
+    "«salió», el móvil no— así que la tabla no habla el idioma de ninguna.",
+    "Habla el de la familia, que es la intersección y es lo que se pinta:",
+    "",
+    "  estado       LLEGO | ESPERANDO | NO_LLEGO | FIN_DE_SEMANA",
+    "  puntualidad  PUNTUAL | RETARDO | SIN_JUZGAR | NO_APLICA",
+    "  muestraHora  true si a la familia se le enseña una hora de reloj de esa",
+    "               llegada; false si consta la llegada pero sin hora.",
+    "",
+    "`NO_APLICA` es solo para los estados en los que no hay llegada que juzgar.",
+    "No es un cuarto valor de puntualidad: es la ausencia de la pregunta.",
+    "",
+    "── De dónde salen los casos ──",
+    "",
+    "De `DiaDelHijoTest.kt`, que ya los tenía destilados. Los marcados con",
+    "`defectoReal: true` nacieron de un fallo que llegó a producción: no se",
+    "tocan sin entender qué pasó, y la razón está escrita en `porQueImporta`."
+  ],
+
+  "version": 1,
+
+  "vocabulario": {
+    "estado": ["LLEGO", "ESPERANDO", "NO_LLEGO", "FIN_DE_SEMANA"],
+    "puntualidad": ["PUNTUAL", "RETARDO", "SIN_JUZGAR", "NO_APLICA"]
+  },
+
+  "casos": [
+    {
+      "id": "entrada-sellada-es-puntual",
+      "porQueImporta": "El caso normal. Si esto falla no hay portal.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "ENTRADA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+    },
+
+    {
+      "id": "entrada-sellada-como-retardo",
+      "porQueImporta": "Un retardo se dice, y se dice como retardo, no como falta.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "RETARDO", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "RETARDO", "muestraHora": true }
+    },
+
+    {
+      "id": "sin-clasificar-no-es-puntual",
+      "defectoReal": true,
+      "porQueImporta": "`clasificacion: null` es «nadie ha mirado este paso», no «llegó a tiempo». Tratar la puntualidad como booleano puso retardo a 1.868 de 2.440 entradas de preescolar en el portal web. El tipo era correcto antes y después: ningún compilador dijo nada.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": null, "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": true }
+    },
+
+    {
+      "id": "manual-cuenta-como-llegada-pero-sin-hora",
+      "defectoReal": true,
+      "porQueImporta": "Un marcaje MANUAL es la hora a la que un maestro lo tecleó, a veces al final de la jornada. Consta la asistencia; imprimir «llegó a las 10:35» es afirmar lo que nadie observó.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T16:35:00Z", "sentido": "ENTRADA", "clasificacion": null, "origen": "MANUAL" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T16:40:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
+    },
+
+    {
+      "id": "manual-clasificado-sigue-sin-juzgar",
+      "defectoReal": true,
+      "porQueImporta": "El origen manda sobre la clasificación. Un marcaje a mano nunca cuenta como puntualidad, ni aunque llegue sellado: el sello lo puso quien lo tecleó.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "ENTRADA", "origen": "MANUAL" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
+    },
+
+    {
+      "id": "sin-origen-declarado-se-lee-como-torniquete",
+      "porQueImporta": "TORNIQUETE es el valor por omisión de la columna y es lo que son las 22.802 filas anteriores a la migración. Leer la ausencia como «manual» las descartaría todas.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "ENTRADA", "origen": null }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+    },
+
+    {
+      "id": "antes-del-cierre-no-se-alarma-a-nadie",
+      "porQueImporta": "A las 7:50 medio colegio no ha llegado y eso es normal.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "ESPERANDO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "pasado-el-cierre-y-sin-cruzar-si-se-dice-que-no-llego",
+      "porQueImporta": "A las 9:30 sí es una llamada al colegio. Es el único caso en que la pantalla sugiere hacer algo.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T15:30:00Z"
+      },
+      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "sin-hora-de-corte-nunca-se-dice-no-llego",
+      "defectoReal": true,
+      "porQueImporta": "Un colegio que no configuró la jornada no puede hacer que la app le diga a doscientas familias que su hijo no llegó. Sin hora de corte no hay forma honesta de saber si ya es tarde.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": null,
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T15:30:00Z"
+      },
+      "esperado": { "estado": "ESPERANDO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "en-el-minuto-exacto-del-cierre-todavia-se-espera",
+      "porQueImporta": "El corte es «pasado», no «alcanzado». 08:00 en punto no es tarde. Un `>=` aquí acusa a quien llegó a la hora.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T14:00:00Z"
+      },
+      "esperado": { "estado": "ESPERANDO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "un-sabado-no-es-un-dia-en-que-el-nino-no-llego",
+      "porQueImporta": "El plantel no abre. Decir «no llegó» un sábado es alarmar por nada.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-12T15:00:00Z"
+      },
+      "esperado": { "estado": "FIN_DE_SEMANA", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "viernes-por-la-tarde-todavia-no-es-fin-de-semana",
+      "defectoReal": true,
+      "porQueImporta": "Viernes 18:30 en México ya es sábado en UTC. Calcular el día con el reloj del aparato —o en UTC— hacía desaparecer la jornada entera de la pantalla a partir de las seis de la tarde.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-12T00:30:00Z"
+      },
+      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "el-dia-es-el-del-colegio-no-el-de-la-capital",
+      "porQueImporta": "Tijuana es zona fronteriza y en septiembre va en UTC−7, mientras la capital se quedó fija en UTC−6. Durante esa hora los dos planteles están en días distintos, y a un colegio de Tijuana la hora de la capital le miente.",
+      "entrada": {
+        "marcajes": [],
+        "cierreHhMm": "08:00",
+        "zona": "America/Tijuana",
+        "ahora": "2026-09-12T06:30:00Z"
+      },
+      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "un-paso-descartado-por-el-motor-no-es-una-llegada",
+      "porQueImporta": "`NINGUNA` es el motor diciendo con todas las letras que ese paso no cuenta: intento fallido, o segundo paso comido por el anti-passback. Contarlo como llegada es dar por presente a quien no entró.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "NINGUNA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "ESPERANDO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+
+    {
+      "id": "entre-dos-entradas-vale-la-primera",
+      "porQueImporta": "Si el niño vuelve a pasar el rostro a las 10, su hora de llegada sigue siendo la de las 7:43 — y su puntualidad, la de ese paso.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T14:20:00Z", "sentido": "ENTRADA", "clasificacion": "RETARDO", "origen": "TORNIQUETE" },
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "ENTRADA", "clasificacion": "ENTRADA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T14:30:00Z"
+      },
+      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+    },
+
+    {
+      "id": "una-salida-sola-no-cuenta-como-que-llego",
+      "porQueImporta": "No significa que no viniera —de donde no se entra no se sale—: significa que el lector de entrada se comió el paso. Se trata como «sin entrada», no como una llegada con hora inventada.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "SALIDA", "clasificacion": "ENTRADA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "ESPERANDO", "puntualidad": "NO_APLICA", "muestraHora": false }
+    }
+  ]
+}

@@ -1,0 +1,639 @@
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { describe, it } from 'node:test';
+
+import {
+  CAPACIDADES,
+  CAPACIDADES_SIN_COMODIN_SUPER_ADMIN,
+  DESTACADOS_EN_BARRA,
+  DESTINOS_NAVEGACION,
+  ETIQUETA_GRUPO,
+  ETIQUETA_ROL,
+  GRUPOS_NAVEGACION,
+  MATRIZ_CAPACIDADES,
+  banderasDe,
+  capacidadesDe,
+  destinosDe,
+  resolverNavegacion,
+  rolLegible,
+  type Capacidad,
+} from './acceso';
+import { ROLES_USUARIO, type RolUsuario } from './enums';
+
+// El navegador de la web, ejecutado de verdad —no leído, no imitado—. Es la
+// mitad del contrato: si alguien toca `permisosDe()` y no toca la matriz de
+// aquí, esta prueba se pone roja en CI y no un padre en su teléfono.
+import { permisosDe } from '../../../apps/web/components/ui/permisos';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   B1-NAVEGACION — la prueba de contrato entre la web y el endpoint
+
+   ── Qué se está protegiendo ──
+
+   `GET /tenants/:tenantId/me/navegacion` sirve el menú ya resuelto para que
+   Android y iOS no vuelvan a copiar `components/ui/permisos.ts` a mano. Eso
+   solo vale mientras las dos listas digan lo mismo: el día que se separen, el
+   servidor le dirá al teléfono una cosa y el navegador enseñará otra, y nadie
+   se enterará hasta que un usuario se choque con un 403 —o peor, con una
+   pantalla vacía—.
+
+   En NEXARA esa misma política existe cuatro veces, ~1 170 líneas copiadas a
+   mano, y la factura llegó dos veces en producción: un rol entero sin ningún
+   panel, y el grupo más numeroso de empleados sin media aplicación teniendo el
+   permiso. Su propia auditoría lo resume: «el problema no es que la lista esté
+   mal escrita: es que existe en Kotlin».
+
+   ── Por qué se ejecuta el código de la web y no se compara texto ──
+
+   `permisosDe()` se importa y se llama. Comparar el archivo como cadena
+   pasaría por bueno un refactor que cambiara el comportamiento sin cambiar las
+   líneas que el parser mira. Se importa el módulo entero —arrastra React y MUI
+   por `sesion-guard`— y aun así carga en Node sin tocar el DOM, porque
+   `permisosDe` es una función pura fuera del hook.
+
+   Los DESTINOS sí se leen del fuente de `navegacion.tsx`: no están exportados
+   y no se puede editar `apps/web` en este turno. Pero no se comparan como
+   texto: los predicados `ve:` se **evalúan** contra los permisos reales de
+   cada rol. Si el fuente cambia de forma y la extracción falla, la prueba
+   revienta en vez de callarse. Es el fallo que se quiere.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Lo que `permisosDe()` devuelve además de las capacidades. */
+const NO_SON_CAPACIDADES = ['rol', 'esTutor', 'esStaff', 'esSuperAdmin'] as const;
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const NAVEGACION_TSX = resolve(AQUI, '../../../apps/web/components/navegacion.tsx');
+
+/* ─── Extracción de los DESTINOS de la web ──────────────────────────────── */
+
+interface DestinoWeb {
+  href: string;
+  etiqueta: string;
+  grupo: string;
+  prioridad: number;
+  /** El cuerpo del predicado `ve:`, ya evaluable. */
+  ve: (p: Record<string, unknown>) => boolean;
+}
+
+/**
+ * Quita los comentarios `//` sin destrozar las cadenas.
+ *
+ * Un `//` dentro de comillas seguiría siendo código; se detecta contando las
+ * comillas simples que hay antes en la misma línea. Hoy ningún `href` lleva
+ * `//`, pero el día que alguien meta una URL absoluta esto no se lo come.
+ */
+function sinComentarios(fuente: string): string {
+  return fuente
+    .split('\n')
+    .map((linea) => {
+      const i = linea.indexOf('//');
+      if (i < 0) return linea;
+      const comillasAntes = (linea.slice(0, i).match(/'/g) ?? []).length;
+      return comillasAntes % 2 === 0 ? linea.slice(0, i) : linea;
+    })
+    .join('\n');
+}
+
+/** Los objetos de primer nivel de un literal de array, por conteo de llaves. */
+function objetosDelArray(cuerpo: string): string[] {
+  const salida: string[] = [];
+  let profundidad = 0;
+  let inicio = -1;
+  for (let i = 0; i < cuerpo.length; i += 1) {
+    const c = cuerpo[i];
+    if (c === '{') {
+      if (profundidad === 0) inicio = i;
+      profundidad += 1;
+    } else if (c === '}') {
+      profundidad -= 1;
+      if (profundidad === 0 && inicio >= 0) {
+        salida.push(cuerpo.slice(inicio, i + 1));
+        inicio = -1;
+      }
+    }
+  }
+  assert.equal(profundidad, 0, 'Las llaves de DESTINOS no cierran: revisa navegacion.tsx');
+  return salida;
+}
+
+function exigir(texto: string, patron: RegExp, campo: string): string {
+  const m = texto.match(patron);
+  // Sin `assert` aquí la prueba se quedaría callada ante un refactor del menú,
+  // que es justo el momento en que hace falta que grite.
+  assert.ok(
+    m,
+    `No se pudo leer «${campo}» de una entrada de DESTINOS en navegacion.tsx.\n` +
+      `Si el menú de la web cambió de forma, actualiza esta extracción —y de paso ` +
+      `comprueba que packages/dominio/src/acceso.ts se movió con él.\n\nEntrada:\n${texto}`,
+  );
+  return m[1];
+}
+
+function leerDestinosDeLaWeb(): DestinoWeb[] {
+  const fuente = sinComentarios(readFileSync(NAVEGACION_TSX, 'utf8'));
+  const desde = fuente.indexOf('const DESTINOS: Destino[] = [');
+  assert.ok(desde >= 0, 'No se encontró `const DESTINOS: Destino[] = [` en navegacion.tsx');
+  const hasta = fuente.indexOf('\n];', desde);
+  assert.ok(hasta > desde, 'No se encontró el cierre del array DESTINOS en navegacion.tsx');
+
+  const objetos = objetosDelArray(fuente.slice(desde, hasta));
+  assert.ok(objetos.length > 0, 'DESTINOS de la web salió vacío: la extracción está rota');
+
+  return objetos.map((texto) => {
+    const cuerpoVe = exigir(texto, /ve:\s*\(p\)\s*=>\s*([^,\n]+)/, 've');
+    return {
+      href: exigir(texto, /href:\s*'([^']*)'/, 'href'),
+      etiqueta: exigir(texto, /etiqueta:\s*'([^']*)'/, 'etiqueta'),
+      grupo: exigir(texto, /grupo:\s*'([^']*)'/, 'grupo'),
+      prioridad: Number(exigir(texto, /prioridad:\s*(\d+)/, 'prioridad')),
+      ve: new Function('p', `return (${cuerpoVe});`) as DestinoWeb['ve'],
+    };
+  });
+}
+
+const DESTINOS_WEB = leerDestinosDeLaWeb();
+
+/** La ruta de cada clave del paquete, para poder comparar por `href`. */
+const RUTA_DE_CLAVE = new Map(DESTINOS_NAVEGACION.map((d) => [d.clave, d.ruta]));
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. Las capacidades: la web y el paquete, rol por rol
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('contrato con la web — capacidades', () => {
+  it('los dos hablan de las mismas capacidades, ni una más ni una menos', () => {
+    const enLaWeb = Object.keys(permisosDe('ADMIN'))
+      .filter((k) => !(NO_SON_CAPACIDADES as readonly string[]).includes(k))
+      .sort();
+    const enElPaquete = [...CAPACIDADES].sort();
+
+    // Se comparan los JUEGOS DE CLAVES y no solo los valores a propósito: una
+    // capacidad que existe en la web y no aquí llega al cliente como
+    // `undefined` —falsy, botón escondido, nadie se entera—, y una que existe
+    // aquí y no en la web es una promesa que el navegador no cumple.
+    assert.deepEqual(
+      enElPaquete,
+      enLaWeb,
+      'La matriz del paquete y `permisosDe()` de la web ya no cubren las mismas ' +
+        'capacidades. Una de las dos se quedó atrás.',
+    );
+  });
+
+  for (const rol of ROLES_USUARIO) {
+    it(`${rol}: la web y el servidor conceden exactamente lo mismo`, () => {
+      const web = permisosDe(rol) as unknown as Record<string, boolean>;
+      const servidor = capacidadesDe(rol);
+
+      const divergentes = CAPACIDADES.filter((c) => servidor[c] !== web[c]).map(
+        (c) => `${c}: servidor=${servidor[c]} web=${web[c]}`,
+      );
+
+      assert.deepEqual(
+        divergentes,
+        [],
+        `Divergen para ${rol}:\n  ${divergentes.join('\n  ')}\n\n` +
+          'Uno de los dos cambió sin el otro. Arregla el que esté mal; no relajes ' +
+          'esta prueba.',
+      );
+    });
+  }
+
+  it('las tres banderas de audiencia también coinciden', () => {
+    for (const rol of ROLES_USUARIO) {
+      const web = permisosDe(rol);
+      assert.deepEqual(
+        banderasDe(rol),
+        { esTutor: web.esTutor, esStaff: web.esStaff, esSuperAdmin: web.esSuperAdmin },
+        `Las banderas de ${rol} no coinciden con las de la web`,
+      );
+    }
+  });
+
+  it('las etiquetas de rol son las mismas en los dos sitios', () => {
+    // No es cosmético: la ficha del menú del teléfono va a pintar
+    // `rolEtiqueta` tal cual, y si aquí dijera «Tutor» y en la web «Familia»,
+    // el mismo usuario se llamaría de dos formas según el aparato.
+    for (const rol of ROLES_USUARIO) {
+      assert.equal(rolLegible(rol), permisosDe(rol) && ETIQUETA_ROL[rol], `Etiqueta de ${rol}`);
+    }
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. Los destinos: el menú de la web y el que sirve el endpoint
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('contrato con la web — destinos', () => {
+  it('el menú de la web y el catálogo del paquete son el mismo, en el mismo orden', () => {
+    assert.deepEqual(
+      DESTINOS_NAVEGACION.map((d) => d.ruta),
+      DESTINOS_WEB.map((d) => d.href),
+      'Alguien añadió, quitó o movió una entrada del menú en un solo sitio.',
+    );
+  });
+
+  it('cada destino lleva la misma etiqueta, el mismo grupo y la misma prioridad', () => {
+    const diferencias: string[] = [];
+    for (const [i, web] of DESTINOS_WEB.entries()) {
+      const paquete = DESTINOS_NAVEGACION[i];
+      if (paquete.etiqueta !== web.etiqueta) {
+        diferencias.push(`${web.href} etiqueta: paquete=«${paquete.etiqueta}» web=«${web.etiqueta}»`);
+      }
+      if (paquete.grupo !== web.grupo) {
+        diferencias.push(`${web.href} grupo: paquete=${paquete.grupo} web=${web.grupo}`);
+      }
+      if (paquete.prioridad !== web.prioridad) {
+        // La prioridad decide qué cabe en la barra inferior del teléfono. Si
+        // se separan, el móvil y el navegador destacan cosas distintas.
+        diferencias.push(
+          `${web.href} prioridad: paquete=${paquete.prioridad} web=${web.prioridad}`,
+        );
+      }
+    }
+    assert.deepEqual(diferencias, [], `Destinos divergentes:\n  ${diferencias.join('\n  ')}`);
+  });
+
+  for (const rol of ROLES_USUARIO) {
+    it(`${rol}: ve los mismos destinos en la web que los que le sirve el endpoint`, () => {
+      const permisos = permisosDe(rol) as unknown as Record<string, unknown>;
+      const enLaWeb = DESTINOS_WEB.filter((d) => d.ve(permisos)).map((d) => d.href);
+      const enElServidor = destinosDe(rol).map((d) => d.ruta);
+
+      assert.deepEqual(
+        enElServidor,
+        enLaWeb,
+        `El menú de ${rol} no es el mismo.\n  web:      ${enLaWeb.join(', ')}\n` +
+          `  servidor: ${enElServidor.join(', ')}`,
+      );
+    });
+  }
+
+  for (const rol of ROLES_USUARIO) {
+    it(`${rol}: los destacados de la barra inferior son los mismos`, () => {
+      const permisos = permisosDe(rol) as unknown as Record<string, unknown>;
+      // Mismo algoritmo que `navegacion.tsx`: ordenar por prioridad
+      // descendente y quedarse con los primeros. `sort` es estable, así que
+      // los empates —Panel y Mi familia van los dos a 100— los rompe el orden
+      // de declaración, y por eso la lista de arriba tiene que estar en el
+      // mismo orden en los dos sitios.
+      const enLaWeb = [...DESTINOS_WEB.filter((d) => d.ve(permisos))]
+        .sort((a, b) => b.prioridad - a.prioridad)
+        .slice(0, DESTACADOS_EN_BARRA)
+        .map((d) => d.href);
+
+      const enElServidor = resolverNavegacion(quien(rol)).destacados.map(
+        (clave) => RUTA_DE_CLAVE.get(clave) ?? `¿${clave}?`,
+      );
+
+      assert.deepEqual(enElServidor, enLaWeb, `Los destacados de ${rol} no coinciden`);
+    });
+  }
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. Nadie con sesión válida se queda sin ningún sitio a donde ir
+
+   El primero de los dos incidentes de NEXARA: un rol entero se quedó sin
+   ningún panel. La pantalla se montaba vacía —«no hay paneles disponibles
+   para tu cuenta»— y la única salida era cerrar sesión.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function quien(rol: RolUsuario) {
+  return {
+    id: 'u1',
+    email: 'alguien@colegio.mx',
+    nombre: 'Alguien',
+    rol,
+    tenantId: rol === 'SUPER_ADMIN' ? null : 't1',
+    tutorId: rol === 'TUTOR' ? 'tut1' : null,
+  };
+}
+
+describe('nadie sale con cero destinos', () => {
+  for (const rol of ROLES_USUARIO) {
+    it(`${rol} tiene al menos un sitio a donde ir`, () => {
+      const nav = resolverNavegacion(quien(rol));
+      assert.ok(nav.destinos.length > 0, `${rol} se quedó sin destinos: pantalla muerta`);
+      assert.ok(nav.grupos.length > 0, `${rol} se quedó sin grupos`);
+    });
+
+    it(`${rol}: el destino de entrada existe entre sus destinos`, () => {
+      const nav = resolverNavegacion(quien(rol));
+      // Si `inicio` apuntara a algo que no está en la lista, el cliente
+      // arrancaría en una pantalla que su propio menú no ofrece.
+      assert.ok(
+        nav.destinos.some((d) => d.clave === nav.inicio),
+        `El inicio de ${rol} («${nav.inicio}») no está entre sus destinos`,
+      );
+    });
+  }
+
+  it('el tutor entra por su familia; el personal, por el panel', () => {
+    assert.equal(resolverNavegacion(quien('TUTOR')).inicio, 'mi-familia');
+    for (const rol of ROLES_USUARIO.filter((r) => r !== 'TUTOR')) {
+      assert.equal(resolverNavegacion(quien(rol)).inicio, 'panel', `Inicio de ${rol}`);
+    }
+  });
+
+  it('los dos destinos base siguen existiendo', () => {
+    // `destinosDe` los mete a la fuerza si el filtro devolviera cero. Si
+    // alguien borra una de las dos entradas, el respaldo deja de existir y la
+    // garantía de arriba se cae en silencio.
+    for (const clave of ['panel', 'mi-familia']) {
+      assert.ok(
+        DESTINOS_NAVEGACION.some((d) => d.clave === clave),
+        `Falta el destino base «${clave}»`,
+      );
+    }
+  });
+
+  it('un rol que no existe todavía no deja la pantalla muerta', () => {
+    // Un token viejo, un rol recién añadido al enum y no a la matriz, un
+    // despliegue a medias. Sale con cero capacidades —que es lo prudente— pero
+    // con un sitio a donde ir, no con una pantalla vacía sin salida.
+    const nav = resolverNavegacion({ ...quien('ADMIN'), rol: 'ROL_DEL_FUTURO' as RolUsuario });
+    assert.ok(nav.destinos.length > 0, 'Un rol desconocido se quedó sin destinos');
+    assert.deepEqual(
+      CAPACIDADES.filter((c) => nav.capacidades[c]),
+      [],
+      'Un rol desconocido recibió capacidades',
+    );
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. Los roles se comparan por igualdad exacta, nunca por subcadena
+
+   El segundo incidente de NEXARA: un `contains("rh")` sobre el nombre visible
+   dejaba fuera a «Recursos Humanos», el grupo más numeroso de empleados, que
+   perdió media aplicación teniendo el permiso.
+
+   Aquí el par peligroso es `ADMIN` ⊂ `SUPER_ADMIN`: cualquier `includes` sobre
+   el nombre del rol repartiría permisos por accidente.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('igualdad exacta de roles', () => {
+  const IMPOSTORES = [
+    'ADMINISTRADOR', // contiene 'ADMIN'
+    'SUPER_ADMINISTRADOR', // contiene 'SUPER_ADMIN' y 'ADMIN'
+    'admin', // solo cambia la caja
+    'Admin',
+    'ADMIN ', // un espacio de más al pegar de una hoja de cálculo
+    ' ADMIN',
+    'DOCENTE_SUPLENTE', // contiene 'DOCENTE'
+    'EX_TUTOR', // contiene 'TUTOR'
+    'TUTORIA',
+    'RECEPCIONISTA', // contiene 'RECEPCION'
+    'OPERADORA', // contiene 'OPERADOR'
+    'DIRECTORA', // contiene 'DIRECTOR'
+  ];
+
+  for (const impostor of IMPOSTORES) {
+    it(`«${impostor}» no hereda nada de un rol de verdad`, () => {
+      const capacidades = capacidadesDe(impostor as RolUsuario);
+      const concedidas = CAPACIDADES.filter((c) => capacidades[c]);
+      assert.deepEqual(
+        concedidas,
+        [],
+        `«${impostor}» se llevó ${concedidas.join(', ')}. Alguien cambió la ` +
+          'comparación exacta por un `includes`, un `startsWith` o un `toLowerCase`.',
+      );
+    });
+  }
+
+  it('sin rol no se concede nada, y `esStaff` tampoco se regala', () => {
+    const capacidades = capacidadesDe(undefined);
+    assert.deepEqual(
+      CAPACIDADES.filter((c) => capacidades[c]),
+      [],
+    );
+    // Sin rol no eres personal del colegio: eres nadie.
+    assert.deepEqual(banderasDe(undefined), {
+      esTutor: false,
+      esStaff: false,
+      esSuperAdmin: false,
+    });
+  });
+
+  it('cada rol recibe exactamente lo que la matriz le concede', () => {
+    for (const rol of ROLES_USUARIO) {
+      const capacidades = capacidadesDe(rol);
+      for (const capacidad of CAPACIDADES) {
+        const enLaMatriz = (MATRIZ_CAPACIDADES[capacidad] as readonly string[]).includes(rol);
+        const comodin =
+          rol === 'SUPER_ADMIN' && !CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes(capacidad);
+        assert.equal(capacidades[capacidad], enLaMatriz || comodin, `${rol}.${capacidad}`);
+      }
+    }
+  });
+
+  it('SUPER_ADMIN pasa todos los guards menos el portal de familia', () => {
+    const superAdmin = capacidadesDe('SUPER_ADMIN');
+    // `puedeJustificarAusencia` exige un `tutorId` y un superadministrador no
+    // tiene expediente de familia: ofrecerle ese botón sería enseñar una
+    // puerta que no abre, que es lo que este archivo viene a evitar.
+    assert.equal(superAdmin.puedeJustificarAusencia, false);
+    assert.equal(capacidadesDe('TUTOR').puedeJustificarAusencia, true);
+
+    const resto = CAPACIDADES.filter((c) => !CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes(c));
+    assert.deepEqual(
+      resto.filter((c) => !superAdmin[c]),
+      [],
+      'SUPER_ADMIN perdió una capacidad que el guard sí le deja pasar',
+    );
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. El TUTOR — el usuario de la app del padre
+
+   Es el rol que va a estrenar el endpoint, y el que peor se lleva con la
+   matriz: la lista `/alumnos` no es suya, pero el expediente de sus hijos sí.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('el tutor', () => {
+  const tutor = capacidadesDe('TUTOR');
+
+  it('no ve el padrón de alumnos pero sí el expediente de sus hijos', () => {
+    // `EscuelaController` (la lista) no lo admite; `ExpedienteController` sí,
+    // con `@Roles('ADMIN','DIRECTOR','DOCENTE','TUTOR','SUPER_ADMIN')`. Son
+    // dos capacidades y no una porque no coinciden por los dos extremos: el
+    // TUTOR entra al expediente y no a la lista; OPERADOR, al revés.
+    assert.equal(tutor.puedeVerAlumnos, false);
+    assert.equal(tutor.puedeVerExpediente, true);
+    assert.equal(capacidadesDe('OPERADOR').puedeVerAlumnos, true);
+    assert.equal(capacidadesDe('OPERADOR').puedeVerExpediente, false);
+  });
+
+  it('el expediente no es un destino de menú, y por eso no basta con la capacidad', () => {
+    // `/alumnos/:alumnoId` cuelga de un alumno concreto: no hay entrada de
+    // menú que llevar al teléfono. Que `puedeVerExpediente` viaje entre las
+    // capacidades es justo lo que permite al cliente pintar el enlace desde la
+    // tarjeta del hijo sin saber qué es un rol.
+    assert.ok(!DESTINOS_NAVEGACION.some((d) => d.ruta.startsWith('/alumnos/')));
+    assert.ok(destinosDe('TUTOR').every((d) => d.ruta !== '/alumnos'));
+  });
+
+  it('tiene su portada, su aula, sus boletas, su cobranza y su privacidad', () => {
+    const rutas = destinosDe('TUTOR').map((d) => d.ruta);
+    assert.deepEqual(rutas, [
+      '/familia',
+      '/asistencia',
+      '/aula',
+      '/calendario',
+      '/boletas',
+      '/cobranza',
+      '/privacidad',
+    ]);
+  });
+
+  it('su identidad llega masticada: etiqueta legible y su expediente de familia', () => {
+    const nav = resolverNavegacion(quien('TUTOR'));
+    assert.equal(nav.usuario.rolEtiqueta, 'Familia');
+    assert.equal(nav.usuario.tutorId, 'tut1');
+    assert.equal(nav.usuario.esTutor, true);
+    assert.equal(nav.usuario.esStaff, false);
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. La forma de la respuesta — lo que un cliente tonto da por hecho
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('la respuesta del endpoint', () => {
+  it('las capacidades van completas, con su `false` explícito', () => {
+    // Como objeto entero y no como lista de concedidas: una clave ausente es
+    // un silencio —`undefined` es falsy y el botón se esconde sin que nadie se
+    // entere—; un `false` explícito es información.
+    for (const rol of ROLES_USUARIO) {
+      const capacidades = resolverNavegacion(quien(rol)).capacidades;
+      assert.deepEqual(Object.keys(capacidades).sort(), [...CAPACIDADES].sort(), `Claves de ${rol}`);
+      for (const c of CAPACIDADES) {
+        assert.equal(typeof capacidades[c], 'boolean', `${rol}.${c} no es booleano`);
+      }
+    }
+  });
+
+  it('solo viajan los grupos que hoy tienen algo, en su orden y con su título', () => {
+    for (const rol of ROLES_USUARIO) {
+      const nav = resolverNavegacion(quien(rol));
+      const conDestinos = GRUPOS_NAVEGACION.filter((g) => nav.destinos.some((d) => d.grupo === g));
+      assert.deepEqual(
+        nav.grupos,
+        conDestinos.map((g) => ({ clave: g, etiqueta: ETIQUETA_GRUPO[g] })),
+        `Grupos de ${rol}`,
+      );
+    }
+  });
+
+  it('los destinos vienen agrupados: nunca un grupo partido en dos tramos', () => {
+    // El cliente pinta la lista de corrido con un subtítulo por grupo. Si un
+    // grupo apareciera dos veces, pintaría el subtítulo dos veces.
+    for (const rol of ROLES_USUARIO) {
+      const grupos = resolverNavegacion(quien(rol)).destinos.map((d) => d.grupo);
+      const tramos = grupos.filter((g, i) => g !== grupos[i - 1]);
+      assert.deepEqual(tramos, [...new Set(tramos)], `El menú de ${rol} tiene un grupo partido`);
+    }
+  });
+
+  it('los destacados son pocos, existen y no se repiten', () => {
+    for (const rol of ROLES_USUARIO) {
+      const nav = resolverNavegacion(quien(rol));
+      assert.ok(nav.destacados.length <= DESTACADOS_EN_BARRA, `Destacados de ${rol}`);
+      assert.ok(nav.destacados.length > 0, `${rol} sin destacados`);
+      assert.deepEqual([...new Set(nav.destacados)], nav.destacados, `Destacados repetidos (${rol})`);
+      for (const clave of nav.destacados) {
+        assert.ok(
+          nav.destinos.some((d) => d.clave === clave),
+          `El destacado «${clave}» de ${rol} no está entre sus destinos`,
+        );
+      }
+    }
+  });
+
+  it('el icono no viaja: eso obligaría a Kotlin a conocer MUI', () => {
+    // La clave viaja, el icono lo pone cada cliente. Mandar el nombre de un
+    // icono de MUI sería la misma trampa —la política del cliente escrita en
+    // otro lenguaje— un piso más abajo.
+    for (const destino of DESTINOS_NAVEGACION) {
+      assert.deepEqual(
+        Object.keys(destino).sort(),
+        ['clave', 'etiqueta', 'grupo', 'prioridad', 'ruta'],
+        `El destino «${destino.clave}» lleva campos de más`,
+      );
+    }
+  });
+
+  it('la respuesta es serializable tal cual: nada de funciones coladas', () => {
+    // `DESTINOS` guarda predicados. Si `sinPredicado()` dejara de limpiarlos,
+    // `JSON.stringify` los tiraría en silencio y el cliente recibiría un
+    // destino sin la mitad de sus campos.
+    for (const rol of ROLES_USUARIO) {
+      const nav = resolverNavegacion(quien(rol));
+      assert.deepEqual(JSON.parse(JSON.stringify(nav)), nav, `La navegación de ${rol} no es JSON`);
+    }
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. Higiene de la propia matriz
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('higiene de la matriz', () => {
+  it('cada capacidad del catálogo tiene su fila, y ninguna fila sobra', () => {
+    assert.deepEqual(Object.keys(MATRIZ_CAPACIDADES).sort(), [...CAPACIDADES].sort());
+  });
+
+  it('no hay capacidades repetidas en el catálogo', () => {
+    assert.deepEqual([...new Set(CAPACIDADES)], [...CAPACIDADES]);
+  });
+
+  it('toda fila concede a roles que existen, y sin repetir', () => {
+    for (const [capacidad, roles] of Object.entries(MATRIZ_CAPACIDADES)) {
+      assert.deepEqual([...new Set(roles)], [...roles], `${capacidad} repite un rol`);
+      for (const rol of roles) {
+        assert.ok(
+          (ROLES_USUARIO as readonly string[]).includes(rol),
+          `${capacidad} concede a «${rol}», que no es un rol`,
+        );
+        // SUPER_ADMIN entra por comodín; escribirlo aquí haría creer que
+        // quitarlo de la lista se lo quita, y no es verdad.
+        assert.notEqual(rol, 'SUPER_ADMIN', `${capacidad} escribe SUPER_ADMIN; sobra`);
+      }
+    }
+  });
+
+  it('ninguna capacidad se queda sin nadie que la tenga', () => {
+    // Una fila vacía es una pantalla que nadie puede abrir: o falta un rol o
+    // sobra la capacidad. Las dos cosas hay que mirarlas a mano.
+    const huerfanas = CAPACIDADES.filter(
+      (c) => MATRIZ_CAPACIDADES[c].length === 0,
+    ) as readonly Capacidad[];
+    assert.deepEqual(huerfanas, [], `Capacidades que no tiene nadie: ${huerfanas.join(', ')}`);
+  });
+
+  it('las claves de destino son únicas y las rutas también', () => {
+    const claves = DESTINOS_NAVEGACION.map((d) => d.clave);
+    const rutas = DESTINOS_NAVEGACION.map((d) => d.ruta);
+    assert.deepEqual([...new Set(claves)], claves, 'Hay una clave de destino repetida');
+    assert.deepEqual([...new Set(rutas)], rutas, 'Hay una ruta de destino repetida');
+  });
+
+  it('todo destino cae en un grupo conocido y con etiqueta', () => {
+    for (const d of DESTINOS_NAVEGACION) {
+      assert.ok(GRUPOS_NAVEGACION.includes(d.grupo), `Grupo desconocido en «${d.clave}»`);
+      assert.ok(ETIQUETA_GRUPO[d.grupo], `El grupo ${d.grupo} no tiene título`);
+      assert.ok(d.etiqueta.length > 0, `El destino «${d.clave}» no tiene etiqueta`);
+      assert.ok(d.ruta.startsWith('/'), `La ruta de «${d.clave}» no es un camino`);
+    }
+  });
+
+  it('todos los roles del enum tienen etiqueta en pantalla', () => {
+    for (const rol of ROLES_USUARIO) {
+      assert.ok(ETIQUETA_ROL[rol], `${rol} no tiene etiqueta`);
+      assert.notEqual(ETIQUETA_ROL[rol], rol, `${rol} se pinta como constante de enum`);
+    }
+  });
+});

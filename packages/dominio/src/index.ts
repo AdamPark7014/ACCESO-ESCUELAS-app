@@ -14,3 +14,12 @@
 export * from './enums';
 export * from './entidades';
 export * from './respuestas';
+/**
+ * La política de acceso: capacidades por rol y los destinos ya resueltos.
+ *
+ * Se exporta desde aquí —y no se copia a cada cliente— porque es la lección
+ * que NEXARA pagó dos veces: allí la misma matriz existe en web, API, Kotlin y
+ * Swift, ~1 170 líneas a mano, y nada que las sincronice. El servidor la sirve
+ * masticada por `GET /tenants/:tenantId/me/navegacion`.
+ */
+export * from './acceso';

@@ -254,7 +254,9 @@ private fun Renglon(estado: EstadoDelDia) {
             "Hoy no hay clases." to Acceso.SinJuzgar
 
         is EstadoDelDia.Esperando ->
-            (estado.cierraALas?.let { "Todavía no ha cruzado. La entrada cierra a las $it." }
+            // Sin punto final tras la hora: `hhmmLegible` ya devuelve «8:45
+            // a.m.» con el suyo, y concatenar otro daba «8:45 a.m..».
+            (estado.cierraALas?.let { "Todavía no ha cruzado. La entrada cierra a las $it" }
                 ?: "Todavía no ha cruzado.") to Acceso.SinJuzgar
 
         is EstadoDelDia.NoLlego ->

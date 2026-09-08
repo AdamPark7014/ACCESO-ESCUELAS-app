@@ -1,0 +1,123 @@
+import Foundation
+
+/// Un hijo con lo que hoy se sabe de él.
+struct HijoConSuDia: Equatable {
+    let alumnoId: String
+    let nombre: String
+    let grupo: String?
+    let nivel: String
+    let marcajes: [MarcajeDelDia]
+    /// Hora de cierre de entrada de SU nivel, «HH:MM». `nil` = sin configurar.
+    let cierre: String?
+}
+
+/// Lo que la pantalla necesita para pintar el día entero.
+struct DiaDeLaFamilia: Equatable {
+    let zona: TimeZone
+    let hijos: [HijoConSuDia]
+}
+
+/// De dónde salen los datos del portal.
+///
+/// Se inyecta por constructor —no se construye desde dentro del modelo de
+/// estado— para que ese modelo se pueda probar sin red y sin llavero. En NEXARA
+/// los repositorios son singletons (`ApiClient.shared`) que las vistas usan
+/// directamente, y el resultado son ~45 000 líneas de Swift sin una sola
+/// prueba; aquí se paga la ceremonia de un protocolo a cambio de poder probar
+/// la decisión.
+protocol FuenteDelPortal {
+    func entrar(correo: String, contrasena: String) async throws -> Sesion
+    func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
+}
+
+final class RepositorioPortal: FuenteDelPortal {
+
+    private let almacen: AlmacenDeSesion
+    private let acceso: ApiAcceso
+    private let familia: ApiFamilia
+
+    init(almacen: AlmacenDeSesion, acceso: ApiAcceso = ApiAcceso(), familia: ApiFamilia? = nil) {
+        self.almacen = almacen
+        self.acceso = acceso
+        /* El cliente autenticado se arma aquí y no en el valor por omisión del
+           parámetro, porque necesita leer del almacén y el almacén llega por
+           constructor. `{ almacen.token() }` es una función: se evalúa en cada
+           petición, así que después de renovar o de cambiar de cuenta manda el
+           token nuevo. Pasarle `almacen.token()` —el valor— habría congelado el
+           primero para toda la vida del proceso. */
+        self.familia = familia ?? ApiFamilia(
+            cliente: ClienteApi(proveedorDeToken: { almacen.token() })
+        )
+    }
+
+    func entrar(correo: String, contrasena: String) async throws -> Sesion {
+        let r = try await acceso.entrar(
+            PeticionAcceso(
+                email: correo.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                password: contrasena
+            )
+        )
+        let sesion = Sesion(
+            token: r.accessToken,
+            usuarioId: r.usuario.id,
+            correo: r.usuario.email,
+            nombre: r.usuario.nombre,
+            rol: r.usuario.rol,
+            tenantId: r.usuario.tenantId,
+            tutorId: r.usuario.tutorId
+        )
+        almacen.guardar(sesion)
+        return sesion
+    }
+
+    /// Los hijos, su jornada y sus pasos de hoy.
+    ///
+    /// El orden importa: **primero la jornada**, porque de ahí sale la zona del
+    /// colegio, y sin la zona no se puede saber qué día pedir. Preguntar la
+    /// asistencia con el día del teléfono es el defecto que `RelojEscolar`
+    /// existe para evitar.
+    ///
+    /// Si la jornada falla se sigue con la zona de respaldo y sin hora de
+    /// cierre: la pantalla entonces nunca dirá «no llegó», que es la única
+    /// degradación honesta —sin hora de corte no hay forma de saber si ya es
+    /// tarde—.
+    func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia {
+        let jornada = try? await familia.jornada(tenantId: tenantId)
+        let zona = RelojEscolar.zonaOSuplente(jornada?.zona)
+
+        var cierrePorNivel: [String: String] = [:]
+        for nivel in jornada?.niveles ?? [] {
+            if let hasta = nivel.entradaHasta {
+                cierrePorNivel[nivel.nivel] = hasta
+            }
+        }
+
+        let hoy = RelojEscolar.fechaEscolarDeHoy(zona: zona, ahora: ahora)
+        let hijos = try await familia.hijos(tenantId: tenantId).filter { $0.activo }
+        let marcajes = try await familia.asistenciaDelDia(tenantId: tenantId, fecha: hoy)
+
+        let porAlumno = Dictionary(grouping: marcajes, by: { $0.alumnoId })
+
+        return DiaDeLaFamilia(
+            zona: zona,
+            hijos: hijos.map { hijo in
+                HijoConSuDia(
+                    alumnoId: hijo.id,
+                    nombre: hijo.persona.nombre,
+                    grupo: hijo.grupo?.nombre,
+                    nivel: hijo.nivel,
+                    marcajes: (porAlumno[hijo.id] ?? []).map {
+                        MarcajeDelDia(
+                            alumnoId: $0.alumnoId,
+                            ocurrioEn: $0.ocurrioEn,
+                            sentido: $0.sentido,
+                            clasificacion: $0.clasificacion,
+                            origen: $0.origen
+                        )
+                    },
+                    cierre: cierrePorNivel[hijo.nivel]
+                )
+            }
+        )
+    }
+}

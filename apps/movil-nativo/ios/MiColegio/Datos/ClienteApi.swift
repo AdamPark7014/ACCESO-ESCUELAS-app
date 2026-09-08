@@ -1,0 +1,153 @@
+import Foundation
+import UIKit
+
+/// Que la sesión se murió.
+///
+/// En Android es un `MutableSharedFlow` con buffer de uno, para que tres 401
+/// simultáneos cierren la sesión una sola vez. Aquí es `NotificationCenter`,
+/// que es el mecanismo equivalente de la plataforma y no necesita traer una
+/// biblioteca. La diferencia es que **sí** llegan tres avisos, así que la
+/// idempotencia se resuelve en el que escucha: `ModeloPortal.sesionExpirada()`
+/// no hace nada si la sesión ya está cerrada.
+enum AvisosDeSesion {
+    static let expirada = Notification.Name("mx.accesoescuelas.movil.sesionExpirada")
+
+    static func expiro() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: expirada, object: nil)
+        }
+    }
+}
+
+enum ErrorApi: Error {
+    /// El paquete salió sin `API_BASE_URL`. Ver `Configuracion`.
+    case sinConfigurar
+    case url
+    case http(Int, String?)
+    case transporte(Error)
+    case decodificacion(Error)
+}
+
+/// El único sitio donde se construye HTTP. Espejo de `datos/ClienteApi.kt`.
+///
+/// ── El token se lee en CADA petición ──
+///
+/// `proveedorDeToken` es una función, y el cliente la llama al construir cada
+/// `URLRequest`. Si recibiera la cadena, el cliente quedaría construido con el
+/// token que hubiera en ese instante y seguiría mandando el viejo después de
+/// renovar o de cambiar de cuenta. Es la regla que está escrita en
+/// `ClienteApi.kt` y vale igual aquí.
+///
+/// ── La identidad del aparato va SIEMPRE ──
+///
+/// También en el acceso, cuando todavía no hay token. En NEXARA no mandarla
+/// hizo que el servidor clasificara todos los fichajes del móvil como
+/// «Escritorio · PC» y no hubiera forma de auditarlos. Aquí la bitácora guarda
+/// `userAgent` en cada entrada, así que sin esto un acceso desde la app y otro
+/// desde el navegador serían indistinguibles.
+final class ClienteApi {
+
+    private let proveedorDeToken: (() -> String?)?
+    private let sesionUrl: URLSession
+    private let agente: String
+    private let aparato: String
+
+    /// - Parameter proveedorDeToken: `nil` en el cliente del acceso, que todavía
+    ///   no tiene sesión que ofrecer.
+    init(proveedorDeToken: (() -> String?)? = nil, sesionUrl: URLSession? = nil) {
+        self.proveedorDeToken = proveedorDeToken
+
+        if let sesionUrl = sesionUrl {
+            self.sesionUrl = sesionUrl
+        } else {
+            let cfg = URLSessionConfiguration.default
+            cfg.timeoutIntervalForRequest = 15
+            cfg.timeoutIntervalForResource = 30
+            // La respuesta de asistencia tiene que ser la de ahora, no la de
+            // hace diez minutos guardada por el sistema.
+            cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+            self.sesionUrl = URLSession(configuration: cfg)
+        }
+
+        // Se calcula una vez, en el arranque y en el hilo principal: `UIDevice`
+        // no está pensado para consultarse desde el fondo, y esto lo leería
+        // cada petición.
+        let dispositivo = UIDevice.current
+        self.aparato = dispositivo.model
+        self.agente = "MiColegio/\(Configuracion.version) (iOS \(dispositivo.systemVersion); "
+            + "\(dispositivo.model))"
+    }
+
+    func obtener(_ ruta: String, consulta: [String: String] = [:]) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: consulta, metodo: "GET")
+        peticion.setValue("application/json", forHTTPHeaderField: "Accept")
+        return try await ejecutar(peticion)
+    }
+
+    func publicar<C: Encodable>(_ ruta: String, cuerpo: C) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: [:], metodo: "POST")
+        peticion.setValue("application/json", forHTTPHeaderField: "Accept")
+        peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            peticion.httpBody = try JSONEncoder().encode(cuerpo)
+        } catch {
+            throw ErrorApi.decodificacion(error)
+        }
+        return try await ejecutar(peticion)
+    }
+
+    // MARK: - Cocina interna
+
+    private func construir(
+        ruta: String,
+        consulta: [String: String],
+        metodo: String
+    ) throws -> URLRequest {
+        guard let base = Configuracion.urlBase() else { throw ErrorApi.sinConfigurar }
+
+        let rutaRelativa = ruta.hasPrefix("/") ? String(ruta.dropFirst()) : ruta
+        guard var componentes = URLComponents(string: base.absoluteString + rutaRelativa) else {
+            throw ErrorApi.url
+        }
+        if !consulta.isEmpty {
+            componentes.queryItems = consulta
+                .sorted { $0.key < $1.key }
+                .map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        guard let url = componentes.url else { throw ErrorApi.url }
+
+        var peticion = URLRequest(url: url)
+        peticion.httpMethod = metodo
+        peticion.setValue(agente, forHTTPHeaderField: "User-Agent")
+        peticion.setValue(aparato, forHTTPHeaderField: "X-Aparato")
+
+        // Aquí, y no en el constructor: en cada petición se pregunta por el
+        // token de ahora.
+        if let token = proveedorDeToken?(), !token.isEmpty {
+            peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return peticion
+    }
+
+    private func ejecutar(_ peticion: URLRequest) async throws -> Data {
+        let datos: Data
+        let respuesta: URLResponse
+        do {
+            (datos, respuesta) = try await sesionUrl.data(for: peticion)
+        } catch {
+            throw ErrorApi.transporte(error)
+        }
+
+        guard let http = respuesta as? HTTPURLResponse else { return datos }
+
+        if (200...299).contains(http.statusCode) { return datos }
+
+        // 401 con token puesto = la sesión ya no vale. Sin token puesto es el
+        // acceso que falló, y eso lo cuenta la pantalla, no un aviso global.
+        let llevabaToken = peticion.value(forHTTPHeaderField: "Authorization") != nil
+        if http.statusCode == 401 && llevabaToken {
+            AvisosDeSesion.expiro()
+        }
+        throw ErrorApi.http(http.statusCode, String(data: datos, encoding: .utf8))
+    }
+}

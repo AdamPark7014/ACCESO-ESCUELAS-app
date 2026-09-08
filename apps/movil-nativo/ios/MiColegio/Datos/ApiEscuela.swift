@@ -1,0 +1,162 @@
+import Foundation
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EL CONTRATO CON EL SERVIDOR
+
+   Espejo de `datos/ApiEscuela.kt`. Una estructura por dominio, y los DTO justo
+   al lado de quien los usa. Estos tipos son un espejo a mano de
+   `packages/dominio/src/respuestas.ts`: no hay generación desde OpenAPI, así
+   que la única cosa que los mantiene sincronizados es que alguien lea el otro
+   lado antes de tocar este. Cuando el espejo se desincronice, `JSONDecoder` lo
+   dirá en tiempo de ejecución y no en compilación — de ahí que todo lo que no
+   sea estrictamente necesario venga como opcional.
+
+   Se declara SOLO lo que la pantalla usa. El servidor manda bastante más en
+   cada fila; modelar campos que nadie lee es una superficie más de ruptura.
+
+   ── Un opcional de Swift no es un `= null` de Kotlin ──
+
+   Moshi, con un `val x: String? = null`, tolera que la clave falte. El
+   `Decodable` sintetizado de Swift **también** tolera la ausencia, pero solo
+   si el tipo es opcional: un `String` no opcional cuya clave no venga tumba la
+   decodificación entera, no solo ese campo. Por eso aquí es opcional todo lo
+   que en el Kotlin lleva `= null`, y solo lo que allí es obligatorio se deja
+   obligatorio: así los dos fallan en los mismos casos.
+
+   Las fechas viajan como texto y se quedan como texto. No hay
+   `dateDecodingStrategy`: `RelojEscolar` es quien las interpreta, con la zona
+   del colegio, y ese es justo el paso que no se puede delegar.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+struct PeticionAcceso: Encodable {
+    let email: String
+    let password: String
+}
+
+struct UsuarioDeLaSesion: Decodable {
+    let id: String
+    let email: String
+    let nombre: String
+    let rol: String
+    let tenantId: String?
+    let tutorId: String?
+}
+
+struct RespuestaAcceso: Decodable {
+    let accessToken: String
+    let usuario: UsuarioDeLaSesion
+}
+
+struct PersonaDto: Decodable {
+    let id: String
+    let nombre: String
+}
+
+struct GrupoDto: Decodable {
+    let id: String
+    let nombre: String
+    let nivel: String?
+}
+
+/// `GET /tenants/:id/familia/hijos`.
+struct HijoDto: Decodable {
+    let id: String
+    let nivel: String
+    let activo: Bool
+    let persona: PersonaDto
+    let grupo: GrupoDto?
+}
+
+/// Un alumno tal como viaja dentro de un marcaje.
+struct AlumnoDeMarcajeDto: Decodable {
+    let id: String
+    let persona: PersonaDto?
+    let grupo: GrupoDto?
+}
+
+/// `GET /tenants/:id/asistencia?fecha=` — al TUTOR le llegan solo los de sus hijos.
+struct MarcajeDto: Decodable {
+    let id: String
+    let alumnoId: String
+    let ocurrioEn: String
+    let sentido: String
+    let clasificacion: String?
+    /// Nace en la migración `20260907120000`. Ausente = TORNIQUETE.
+    let origen: String?
+    let alumno: AlumnoDeMarcajeDto?
+}
+
+/// Una fila de `GET /tenants/:id/jornada`: la hora de entrada de un nivel.
+struct NivelDeJornadaDto: Decodable {
+    let nivel: String
+    let entradaDesde: String?
+    let entradaHasta: String?
+    let configurada: Bool?
+}
+
+struct JornadaDto: Decodable {
+    /// Zona horaria del plantel. **Esta es la buena**, no la del teléfono.
+    let zona: String?
+    /// Opcional aunque en Kotlin sea `emptyList()`: si la clave no viniera, un
+    /// array no opcional se llevaría por delante toda la respuesta.
+    let niveles: [NivelDeJornadaDto]?
+}
+
+// MARK: - Los dos clientes
+
+/// Sin token: solo el acceso.
+struct ApiAcceso {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi = ClienteApi()) { self.cliente = cliente }
+
+    func entrar(_ cuerpo: PeticionAcceso) async throws -> RespuestaAcceso {
+        let datos = try await cliente.publicar("auth/login", cuerpo: cuerpo)
+        return try decodificar(RespuestaAcceso.self, datos)
+    }
+}
+
+/// Con token vigente en cada petición.
+struct ApiFamilia {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func hijos(tenantId: String) async throws -> [HijoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/hijos")
+        return try decodificar([HijoDto].self, datos)
+    }
+
+    /// `fecha` es día de calendario **del colegio**, no ISO con hora, y se
+    /// calcula con `RelojEscolar` contra la zona del plantel. Mandar aquí el día
+    /// del aparato es cómo un papá de viaje acaba pidiendo la asistencia de
+    /// mañana y leyendo que su hijo no ha llegado.
+    func asistenciaDelDia(tenantId: String, fecha: String) async throws -> [MarcajeDto] {
+        let datos = try await cliente.obtener(
+            "tenants/\(segmento(tenantId))/asistencia",
+            consulta: ["fecha": fecha]
+        )
+        return try decodificar([MarcajeDto].self, datos)
+    }
+
+    func jornada(tenantId: String) async throws -> JornadaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/jornada")
+        return try decodificar(JornadaDto.self, datos)
+    }
+}
+
+// MARK: - Cocina compartida
+
+/// El identificador de plantel entra en la ruta, así que se codifica. Hoy son
+/// cuid y no lo necesitan; el día que sea otra cosa, esto ya está puesto.
+private func segmento(_ valor: String) -> String {
+    valor.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? valor
+}
+
+private func decodificar<T: Decodable>(_ tipo: T.Type, _ datos: Data) throws -> T {
+    do {
+        return try JSONDecoder().decode(tipo, from: datos)
+    } catch {
+        throw ErrorApi.decodificacion(error)
+    }
+}

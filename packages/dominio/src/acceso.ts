@@ -52,6 +52,7 @@ export const CAPACIDADES = [
   'puedeOperarCaseta',
   // Escuela
   'puedeVerAlumnos',
+  'puedeVerExpediente',
   'puedeGestionarAlumnos',
   'puedeVerFamilias',
   'puedeGestionarFamilias',
@@ -129,6 +130,25 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     // ── Escuela ────────────────────────────────────────────────────────
     /** GET /tenants/:id/alumnos → escuela.controller.ts (clase). */
     puedeVerAlumnos: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'],
+    /**
+     * Abrir el expediente de un alumno, `/alumnos/:alumnoId`.
+     *
+     * `ExpedienteController` lleva `@Roles('ADMIN','DIRECTOR','DOCENTE',
+     * 'TUTOR','SUPER_ADMIN')`, y **no coincide con `puedeVerAlumnos` por los
+     * dos extremos**: sí al TUTOR —ve el de sus hijos, y ese expediente es el
+     * único sitio del producto escrito para él— y no a OPERADOR, que abre
+     * puertas y no lee notas, deuda ni teléfonos de las familias.
+     *
+     * Enlazar el expediente con `puedeVerAlumnos` lo ofrecería a quien recibe
+     * 403 y se lo negaría a quien la pantalla atiende. Es exactamente el
+     * defecto que este archivo viene a evitar, y por eso son dos capacidades.
+     *
+     * **No es un destino de menú**: `/alumnos/:alumnoId` cuelga de un alumno
+     * concreto, no de una entrada del navegador. Viaja como capacidad para que
+     * el teléfono sepa si puede pintar el enlace desde la tarjeta del hijo o
+     * desde la lista de una clase.
+     */
+    puedeVerExpediente: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
     puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
@@ -157,8 +177,25 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeCrearCursos: ['ADMIN', 'DIRECTOR'],
     /** GET/POST calificaciones. OPERADOR fuera: PII académico. */
     puedeCapturarCalificaciones: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
-    /** GET /materias → catálogo del plantel. */
-    puedeVerCatalogoMaterias: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /**
+     * Abrir «Puesta en marcha» (`/academico`). **ADMIN y DIRECTOR.**
+     *
+     * Es la única entrada de esta matriz **más estrecha** que el `@Roles` de
+     * la que sale, y es a propósito. `GET /materias` sí admite al DOCENTE
+     * (`materias.controller.ts:21`), pero esta capacidad no gobierna esa
+     * lectura: gobierna la pantalla entera, y esa pantalla al docente **le
+     * miente**. El diagnóstico que enseña se alimenta además de `GET /cursos`
+     * —que el servidor le recorta a los suyos: leía «tu colegio tiene 3
+     * cursos» sobre un plantel de 39— y de dos vistas previas de migración
+     * que son ADMIN/DIRECTOR y le devolvían 403, dejándole tres tarjetas en
+     * gris. Un diagnóstico falso es peor que no tenerlo: el maestro no puede
+     * arreglar nada de ahí —las altas son de dirección— y se lleva una idea
+     * equivocada del estado del colegio.
+     *
+     * Si algún día hace falta ofrecerle el catálogo de materias a secas,
+     * **eso es otra capacidad**, no ensanchar ésta.
+     */
+    puedeVerCatalogoMaterias: ['ADMIN', 'DIRECTOR'],
     /** GET /cursos/:cursoId/docentes. */
     puedeVerDocentesDeCurso: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** GET boletas / calificaciones. OPERADOR fuera. */
@@ -614,7 +651,9 @@ function sinPredicado(d: ReglaDestino): DestinoNavegacion {
  */
 export function destinosDe(rol: RolUsuario | undefined): DestinoNavegacion[] {
   const capacidades = capacidadesDe(rol);
-  const esTutor = rol === 'TUTOR';
+  // Por `banderasDe` y no por un `rol === 'TUTOR'` suelto: el archivo entero
+  // existe para que una comparación de rol se escriba UNA vez.
+  const { esTutor } = banderasDe(rol);
   const quien = { esTutor };
 
   const visibles = DESTINOS.filter((d) => d.visible(capacidades, quien));
@@ -656,7 +695,7 @@ export interface Navegacion {
 /** Arma la respuesta entera a partir de quién pregunta. Función pura. */
 export function resolverNavegacion(quien: QuienNavega): Navegacion {
   const { rol } = quien;
-  const esTutor = rol === 'TUTOR';
+  const banderas = banderasDe(rol);
   const destinos = destinosDe(rol);
 
   return {
@@ -668,9 +707,7 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       rolEtiqueta: rolLegible(rol),
       tenantId: quien.tenantId ?? null,
       tutorId: quien.tutorId ?? null,
-      esTutor,
-      esStaff: !esTutor,
-      esSuperAdmin: rol === 'SUPER_ADMIN',
+      ...banderas,
     },
     capacidades: capacidadesDe(rol),
     destinos,
@@ -678,7 +715,8 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       clave: g,
       etiqueta: ETIQUETA_GRUPO[g],
     })),
-    inicio: (destinos.find((d) => d.clave === destinoBase(esTutor).clave) ?? destinos[0]).clave,
+    inicio: (destinos.find((d) => d.clave === destinoBase(banderas.esTutor).clave) ?? destinos[0])
+      .clave,
     destacados: [...destinos]
       .sort((a, b) => b.prioridad - a.prioridad)
       .slice(0, DESTACADOS_EN_BARRA)
