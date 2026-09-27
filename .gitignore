@@ -66,3 +66,4 @@ apps/movil-nativo/ios/**/Info.plist
 *.cer
 *.mobileprovision
 AuthKey_*
+.ai/index/

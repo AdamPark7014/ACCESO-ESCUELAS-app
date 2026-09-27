@@ -1,0 +1,682 @@
+{
+  "$comentario": [
+    "LAS PRÓXIMAS ENTREGAS. El contrato de «¿qué tiene que entregar cada uno de",
+    "mis hijos esta semana?», en un archivo que no es de nadie.",
+    "",
+    "Los casos salen de `apps/web/app/familia/_piezas/tareas.spec.ts` (485",
+    "líneas), que ya los tenía destilados y con su motivo escrito. No se han",
+    "inventado: se han traducido a un vocabulario que las tres plataformas",
+    "puedan hablar.",
+    "",
+    "── Las tres funciones ──",
+    "",
+    "  tareasPorHijo       lo que se pinta: un renglón por hijo, ya recortado",
+    "  tareasProximas      la lista entera de la ventana, sin recortar",
+    "  cursosPorConsultar  qué cursos vale la pena abrir para saber si entregó",
+    "",
+    "── El defecto que sostiene media tabla ──",
+    "",
+    "Antes esto devolvía las cinco tareas más urgentes de TODA la familia. Con",
+    "un hijo funciona. Con tres —y uno en secundaria con seis materias que ponen",
+    "tarea cada semana— el mayor se comía la lista entera y los otros dos",
+    "desaparecían de la pantalla sin que nada lo dijera. El papá no veía una",
+    "lista incompleta: veía una lista donde su hija de primaria no tenía nada",
+    "que entregar, que es una afirmación falsa que el portal nunca hizo en voz",
+    "alta. El recorte es ahora por hijo, y lo que no cabe SE CUENTA.",
+    "",
+    "── Y el tercer valor de `entregada` ──",
+    "",
+    "`true` entregada, `false` pendiente, `null` NO SE SABE. El `null` no es un",
+    "descuido: `tarea._count.entregas` es el contador del GRUPO y usarlo sería",
+    "decirle a una familia que su hijo entregó cuando entregaron sus compañeros.",
+    "El dato bueno sale de abrir el curso, y abrirlos todos no cabe en el",
+    "presupuesto de peticiones. Un `false` de más es una madre regañando a un",
+    "niño que sí entregó.",
+    "",
+    "── Sobre las fechas ──",
+    "",
+    "Todas son ISO absolutas y `ahora` también, para que ningún espejo tenga que",
+    "calcular desplazamientos. `ahora` es siempre 2026-09-30T15:00:00Z y la",
+    "ventana por omisión son 21 días."
+  ],
+
+  "version": 1,
+
+  "vocabulario": {
+    "funcion": ["tareasPorHijo", "tareasProximas", "cursosPorConsultar"],
+    "entrega": ["entregada (true)", "pendiente (false)", "no se sabe (null)"]
+  },
+
+  "casos": [
+    {
+      "id": "el-caso-normal-una-tarea-de-un-hijo",
+      "funcion": "tareasPorHijo",
+      "porQueImporta": "Si esto falla no hay sección. Un hijo, un curso, una tarea dentro de la ventana, y todavía no se sabe si la entregó.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          {
+            "id": "cur-mate",
+            "nombre": "Matemáticas",
+            "grupoId": "g-1",
+            "tareas": [{ "id": "t1", "venceEn": "2026-10-02T15:00:00Z" }]
+          }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [{ "id": "t1", "curso": "Matemáticas", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "una-tarea-sin-fecha-de-entrega-no-se-cuela-como-si-venciera-hoy",
+      "funcion": "tareasProximas",
+      "porQueImporta": "`venceEn: null` es una tarea sin plazo, no una tarea para hoy. Un espejo que la ordene por fecha con un valor por omisión la pone la primera de la lista, y el papá cree que vence ya.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": null }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "lista": [] }
+    },
+
+    {
+      "id": "una-tarea-que-vencio-ayer-ya-no-es-lo-que-viene",
+      "funcion": "tareasProximas",
+      "porQueImporta": "La sección se llama «lo que viene». Arrastrar lo vencido convierte la lista en un historial de deberes, que es otra pantalla y otra conversación.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-09-29T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "lista": [] }
+    },
+
+    {
+      "id": "la-que-vence-en-este-mismo-instante-todavia-cuenta",
+      "funcion": "tareasProximas",
+      "porQueImporta": "La frontera de abajo. `>` en vez de `>=` hace desaparecer justo la tarea del día, que es la única que ya no tiene margen.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-09-30T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "lista": [{ "id": "t1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }]
+      }
+    },
+
+    {
+      "id": "la-que-vence-en-el-ultimo-dia-de-la-ventana-si-entra",
+      "funcion": "tareasProximas",
+      "porQueImporta": "La frontera de arriba, exacta a los 21 días. Un `<` en vez de `<=` deja fuera precisamente la tarea que más margen necesita: la que se ve venir de lejos.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-10-21T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "lista": [{ "id": "t1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }]
+      }
+    },
+
+    {
+      "id": "un-minuto-despues-de-la-ventana-se-queda-fuera",
+      "funcion": "tareasProximas",
+      "porQueImporta": "La otra cara de la frontera. Sin este caso, un espejo que redondee la ventana a días enteros pasa el anterior y aun así no está diciendo lo mismo.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-10-21T15:01:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "lista": [] }
+    },
+
+    {
+      "id": "la-de-dentro-de-un-mes-no-llena-la-lista-de-esta-semana",
+      "funcion": "tareasProximas",
+      "porQueImporta": "La ventana existe para que el temario del bimestre no tape lo de esta semana. Un papá abre esto de pie, con una mano.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-10-30T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "lista": [] }
+    },
+
+    {
+      "id": "la-ventana-se-puede-estrechar-a-una-semana",
+      "funcion": "tareasProximas",
+      "porQueImporta": "`dias` es un parámetro y no una constante escondida. Si un espejo lo fija en el código, la pantalla que quiera enseñar solo esta semana no se puede escribir sin duplicar la regla.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "dias": 7,
+        "cursos": [
+          {
+            "id": "cur-1",
+            "nombre": "Historia",
+            "grupoId": "g-1",
+            "tareas": [
+              { "id": "cerca", "venceEn": "2026-10-03T15:00:00Z" },
+              { "id": "lejos", "venceEn": "2026-10-14T15:00:00Z" }
+            ]
+          }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "lista": [{ "id": "cerca", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }]
+      }
+    },
+
+    {
+      "id": "lo-que-vence-antes-se-ensenia-antes-aunque-sea-de-otro-curso",
+      "funcion": "tareasProximas",
+      "porQueImporta": "El orden es por fecha y no por curso. Agrupar por materia parece más ordenado y es exactamente lo contrario de lo que se necesita: lo urgente se dispersa.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "cur-h", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "tarde", "venceEn": "2026-10-10T15:00:00Z" }] },
+          { "id": "cur-m", "nombre": "Matemáticas", "grupoId": "g-1", "tareas": [{ "id": "pronto", "venceEn": "2026-10-02T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "lista": [
+          { "id": "pronto", "curso": "Matemáticas", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null },
+          { "id": "tarde", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }
+        ]
+      }
+    },
+
+    {
+      "id": "el-de-secundaria-ya-no-se-come-la-lista-de-sus-hermanas",
+      "defectoReal": true,
+      "porQueImporta": "El defecto entero, en un caso. Con el recorte viejo de cinco para toda la familia, las seis tareas de Mateo llenaban la pantalla y ni Sofía ni Ana aparecían: el papá leía que sus otras dos hijas no tenían nada que entregar. El recorte es POR HIJO, y cada uno cuenta lo suyo.",
+      "funcion": "tareasPorHijo",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          {
+            "id": "c-sec",
+            "nombre": "Álgebra",
+            "grupoId": "g-sec",
+            "tareas": [
+              { "id": "sec0", "venceEn": "2026-10-01T15:00:00Z" },
+              { "id": "sec1", "venceEn": "2026-10-02T15:00:00Z" },
+              { "id": "sec2", "venceEn": "2026-10-03T15:00:00Z" },
+              { "id": "sec3", "venceEn": "2026-10-04T15:00:00Z" },
+              { "id": "sec4", "venceEn": "2026-10-05T15:00:00Z" },
+              { "id": "sec5", "venceEn": "2026-10-06T15:00:00Z" }
+            ]
+          },
+          { "id": "c-pri", "nombre": "Lectura", "grupoId": "g-pri", "tareas": [{ "id": "pri0", "venceEn": "2026-10-09T15:00:00Z" }] },
+          { "id": "c-pre", "nombre": "Exploración", "grupoId": "g-pre", "tareas": [{ "id": "pre0", "venceEn": "2026-10-10T15:00:00Z" }] }
+        ],
+        "hijos": [
+          { "id": "alu-mateo", "nombre": "Mateo", "grupoId": "g-sec" },
+          { "id": "alu-sofia", "nombre": "Sofía", "grupoId": "g-pri" },
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-pre" }
+        ]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Mateo",
+            "hijoId": "alu-mateo",
+            "visibles": [
+              { "id": "sec0", "curso": "Álgebra", "entregada": null },
+              { "id": "sec1", "curso": "Álgebra", "entregada": null },
+              { "id": "sec2", "curso": "Álgebra", "entregada": null },
+              { "id": "sec3", "curso": "Álgebra", "entregada": null }
+            ],
+            "ocultas": 2,
+            "total": 6,
+            "pendientes": 0
+          },
+          {
+            "hijo": "Sofía",
+            "hijoId": "alu-sofia",
+            "visibles": [{ "id": "pri0", "curso": "Lectura", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          },
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [{ "id": "pre0", "curso": "Exploración", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "lo-que-no-cabe-se-cuenta",
+      "defectoReal": true,
+      "porQueImporta": "La otra mitad del arreglo, y la que se olvida: un recorte callado es el mismo fallo con otra cara. Si el espejo corta a cuatro y no dice «y 5 más», el papá sigue sin poder distinguir «no tiene nada» de «no cabe».",
+      "funcion": "tareasPorHijo",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          {
+            "id": "cur-1",
+            "nombre": "Historia",
+            "grupoId": "g-1",
+            "tareas": [
+              { "id": "t0", "venceEn": "2026-10-01T15:00:00Z" },
+              { "id": "t1", "venceEn": "2026-10-02T15:00:00Z" },
+              { "id": "t2", "venceEn": "2026-10-03T15:00:00Z" },
+              { "id": "t3", "venceEn": "2026-10-04T15:00:00Z" },
+              { "id": "t4", "venceEn": "2026-10-05T15:00:00Z" },
+              { "id": "t5", "venceEn": "2026-10-06T15:00:00Z" },
+              { "id": "t6", "venceEn": "2026-10-07T15:00:00Z" },
+              { "id": "t7", "venceEn": "2026-10-08T15:00:00Z" },
+              { "id": "t8", "venceEn": "2026-10-09T15:00:00Z" }
+            ]
+          }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [
+              { "id": "t0", "curso": "Historia", "entregada": null },
+              { "id": "t1", "curso": "Historia", "entregada": null },
+              { "id": "t2", "curso": "Historia", "entregada": null },
+              { "id": "t3", "curso": "Historia", "entregada": null }
+            ],
+            "ocultas": 5,
+            "total": 9,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "el-hijo-sin-nada-que-entregar-aparece-igual-con-la-lista-vacia",
+      "defectoReal": true,
+      "porQueImporta": "«Sofía no tiene nada esta semana» es información, y es la mitad de las veces. Esconder al hijo sin tareas deja al papá sin saber si es que no tiene o si el portal se la comió — que es literalmente el defecto que esta pieza vino a cerrar. Aquí SÍ se enseña el renglón vacío; en cargos, al revés. La asimetría es deliberada.",
+      "funcion": "tareasPorHijo",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" },
+          { "id": "alu-sofia", "nombre": "Sofía", "grupoId": "g-2" }
+        ]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [{ "id": "t1", "curso": "Historia", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          },
+          { "hijo": "Sofía", "hijoId": "alu-sofia", "visibles": [], "ocultas": 0, "total": 0, "pendientes": 0 }
+        ]
+      }
+    },
+
+    {
+      "id": "los-hijos-salen-en-el-orden-en-que-se-los-dan",
+      "funcion": "tareasPorHijo",
+      "porQueImporta": "Y no en el de la tarea más urgente. Un papá que abre el portal dos días seguidos no debería encontrarse a sus hijos cambiados de sitio porque el de en medio tenga un examen antes. El orden estable lo decide `orden-hijos.ts`, aguas arriba.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "c-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "tarde", "venceEn": "2026-10-10T15:00:00Z" }] },
+          { "id": "c-2", "nombre": "Lectura", "grupoId": "g-2", "tareas": [{ "id": "pronto", "venceEn": "2026-10-01T15:00:00Z" }] }
+        ],
+        "hijos": [
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" },
+          { "id": "alu-beto", "nombre": "Beto", "grupoId": "g-2" }
+        ]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [{ "id": "tarde", "curso": "Historia", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          },
+          {
+            "hijo": "Beto",
+            "hijoId": "alu-beto",
+            "visibles": [{ "id": "pronto", "curso": "Lectura", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "con-gemelos-la-tarea-sale-en-el-renglon-de-cada-uno",
+      "defectoReal": true,
+      "porQueImporta": "Antes esto se consideraba un duplicado y se quitaba. Es al revés: Ana puede haber entregado y Luis no, y una sola fila obliga a elegir a cuál de los dos mentirle. El renglón de Luis saldría vacío, como si no tuviera nada que hacer.",
+      "funcion": "tareasProximas",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "tar-1", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" },
+          { "id": "alu-luis", "nombre": "Luis", "grupoId": "g-1" }
+        ]
+      },
+      "esperado": {
+        "lista": [
+          { "id": "tar-1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null },
+          { "id": "tar-1", "curso": "Historia", "hijo": "Luis", "hijoId": "alu-luis", "entregada": null }
+        ]
+      }
+    },
+
+    {
+      "id": "si-el-grupo-no-es-de-ningun-hijo-se-nombra-el-grupo",
+      "funcion": "tareasProximas",
+      "porQueImporta": "No debería pasar —el servidor recorta a los grupos de sus hijos— pero un alumno recién cambiado de salón lo produce. Se nombra el grupo y no se inventa un niño, y sobre todo no se le adjudica al primero de la lista.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "cur-1", "nombre": "Historia", "grupoId": "g-ajeno", "grupoNombre": "5o Primaria A", "tareas": [{ "id": "t1", "venceEn": "2026-10-01T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía", "grupoId": "g-mayor" }]
+      },
+      "esperado": {
+        "lista": [{ "id": "t1", "curso": "Historia", "hijo": "5o Primaria A", "hijoId": null, "entregada": null }]
+      }
+    },
+
+    {
+      "id": "las-de-un-grupo-ajeno-van-a-su-propio-renglon-al-final",
+      "funcion": "tareasPorHijo",
+      "porQueImporta": "Ni se tiran ni se cuelan en el renglón de un hijo. Van aparte y detrás, que es donde no confunden.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "c-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "mia", "venceEn": "2026-10-02T15:00:00Z" }] },
+          { "id": "c-2", "nombre": "Lectura", "grupoId": "g-ajeno", "grupoNombre": "5o A", "tareas": [{ "id": "ajena", "venceEn": "2026-10-01T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [{ "id": "mia", "curso": "Historia", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          },
+          {
+            "hijo": "5o A",
+            "hijoId": null,
+            "visibles": [{ "id": "ajena", "curso": "Lectura", "entregada": null }],
+            "ocultas": 0,
+            "total": 1,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "un-hijo-sin-grupo-asignado-no-rompe-la-lista-de-los-demas",
+      "funcion": "tareasProximas",
+      "porQueImporta": "Un alumno recién inscrito y todavía sin salón existe en el expediente. Que su hermana siga viendo sus tareas no es opcional.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "t1", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [
+          { "id": "alu-nuevo", "nombre": "Sin grupo", "grupoId": null },
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }
+        ]
+      },
+      "esperado": {
+        "lista": [{ "id": "t1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }]
+      }
+    },
+
+    {
+      "id": "sin-abrir-el-curso-no-se-afirma-nada-de-la-entrega",
+      "defectoReal": true,
+      "porQueImporta": "El estado por omisión es «no lo sé», no «no la entregó». Un espejo que arranque en `false` acusa a todos los niños de la lista antes de haber consultado nada.",
+      "funcion": "tareasProximas",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "tar-1", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "lista": [{ "id": "tar-1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }]
+      }
+    },
+
+    {
+      "id": "la-entrega-del-companiero-no-es-la-de-mi-hijo",
+      "defectoReal": true,
+      "porQueImporta": "El dato bueno lleva el `alumnoId` dentro. El día que un espejo mire la entrega de otro niño —o el contador del grupo— le estará diciendo a la madre de Luis que su hijo entregó. Ana entregó; Luis no.",
+      "funcion": "tareasProximas",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "cur-1", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "tar-1", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" },
+          { "id": "alu-luis", "nombre": "Luis", "grupoId": "g-1" }
+        ],
+        "entregas": { "cursosConsultados": ["cur-1"], "entregadas": ["alu-ana:tar-1"] }
+      },
+      "esperado": {
+        "lista": [
+          { "id": "tar-1", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": true },
+          { "id": "tar-1", "curso": "Historia", "hijo": "Luis", "hijoId": "alu-luis", "entregada": false }
+        ]
+      }
+    },
+
+    {
+      "id": "el-curso-que-no-se-abrio-queda-en-no-lo-se-nunca-en-no-entregada",
+      "defectoReal": true,
+      "porQueImporta": "La diferencia entre `null` y `false` es una discusión en casa: la primera no dice nada, la segunda acusa. Si el curso no se consultó —falló, o cayó fuera del tope de peticiones— la respuesta correcta es callarse.",
+      "funcion": "tareasProximas",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "abierto", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "ta", "venceEn": "2026-10-01T15:00:00Z" }] },
+          { "id": "cerrado", "nombre": "Lectura", "grupoId": "g-1", "tareas": [{ "id": "tb", "venceEn": "2026-10-02T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }],
+        "entregas": { "cursosConsultados": ["abierto"], "entregadas": [] }
+      },
+      "esperado": {
+        "lista": [
+          { "id": "ta", "curso": "Historia", "hijo": "Ana", "hijoId": "alu-ana", "entregada": false },
+          { "id": "tb", "curso": "Lectura", "hijo": "Ana", "hijoId": "alu-ana", "entregada": null }
+        ]
+      }
+    },
+
+    {
+      "id": "una-tarea-de-grupo-ajeno-no-puede-tener-veredicto-de-entrega",
+      "funcion": "tareasProximas",
+      "porQueImporta": "Sin `hijoId` no hay a quién mirarle la entrega, y la clave «null:tar» no existe en ningún sitio. Se queda en «no lo sé» aunque el curso sí se haya abierto.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "cur-1", "nombre": "Historia", "grupoId": "g-ajeno", "grupoNombre": "5o A", "tareas": [{ "id": "tar-1", "venceEn": "2026-10-01T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }],
+        "entregas": { "cursosConsultados": ["cur-1"], "entregadas": [] }
+      },
+      "esperado": {
+        "lista": [{ "id": "tar-1", "curso": "Historia", "hijo": "5o A", "hijoId": null, "entregada": null }]
+      }
+    },
+
+    {
+      "id": "las-pendientes-no-cuentan-los-no-lo-se",
+      "defectoReal": true,
+      "porQueImporta": "El número que se pinta en el renglón del hijo. Contar `!entregada` mete los `null` en el mismo saco y convierte «no consulté ese curso» en «tu hijo debe una tarea».",
+      "funcion": "tareasPorHijo",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "abierto", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "ta", "venceEn": "2026-10-01T15:00:00Z" }] },
+          { "id": "cerrado", "nombre": "Lectura", "grupoId": "g-1", "tareas": [{ "id": "tb", "venceEn": "2026-10-02T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }],
+        "entregas": { "cursosConsultados": ["abierto"], "entregadas": [] }
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [
+              { "id": "ta", "curso": "Historia", "entregada": false },
+              { "id": "tb", "curso": "Lectura", "entregada": null }
+            ],
+            "ocultas": 0,
+            "total": 2,
+            "pendientes": 1
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "el-limite-se-puede-subir-cuando-hay-sitio-en-pantalla",
+      "funcion": "tareasPorHijo",
+      "porQueImporta": "`limite` es un parámetro de la pantalla, no una constante del dominio. Una tableta cabe más que un teléfono, y la regla de recortar es la misma.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "limite": 8,
+        "cursos": [
+          {
+            "id": "cur-1",
+            "nombre": "Historia",
+            "grupoId": "g-1",
+            "tareas": [
+              { "id": "t0", "venceEn": "2026-10-01T15:00:00Z" },
+              { "id": "t1", "venceEn": "2026-10-02T15:00:00Z" },
+              { "id": "t2", "venceEn": "2026-10-03T15:00:00Z" },
+              { "id": "t3", "venceEn": "2026-10-04T15:00:00Z" },
+              { "id": "t4", "venceEn": "2026-10-05T15:00:00Z" },
+              { "id": "t5", "venceEn": "2026-10-06T15:00:00Z" }
+            ]
+          }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": {
+        "porHijo": [
+          {
+            "hijo": "Ana",
+            "hijoId": "alu-ana",
+            "visibles": [
+              { "id": "t0", "curso": "Historia", "entregada": null },
+              { "id": "t1", "curso": "Historia", "entregada": null },
+              { "id": "t2", "curso": "Historia", "entregada": null },
+              { "id": "t3", "curso": "Historia", "entregada": null },
+              { "id": "t4", "curso": "Historia", "entregada": null },
+              { "id": "t5", "curso": "Historia", "entregada": null }
+            ],
+            "ocultas": 0,
+            "total": 6,
+            "pendientes": 0
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "solo-se-abren-los-cursos-de-lo-que-vence-esta-semana",
+      "funcion": "cursosPorConsultar",
+      "porQueImporta": "La lista enseña tres semanas porque el papá quiere ver lo que viene; «¿la entregó?» solo importa de lo que vence ya. Sin este recorte, el tope de peticiones se gasta en un trabajo de dentro de quince días y las de mañana se quedan sin veredicto.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          { "id": "esta-semana", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "ta", "venceEn": "2026-10-02T15:00:00Z" }] },
+          { "id": "en-tres", "nombre": "Lectura", "grupoId": "g-1", "tareas": [{ "id": "tb", "venceEn": "2026-10-18T15:00:00Z" }] }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "cursos": ["esta-semana"] }
+    },
+
+    {
+      "id": "un-curso-con-dos-tareas-se-abre-una-sola-vez",
+      "funcion": "cursosPorConsultar",
+      "porQueImporta": "El tope son seis cursos, no seis peticiones desperdiciadas. Repetir el mismo curso es cómo se llega al techo de 120 por minuto con tres hijos.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [
+          {
+            "id": "uno",
+            "nombre": "Historia",
+            "grupoId": "g-1",
+            "tareas": [
+              { "id": "ta", "venceEn": "2026-10-01T15:00:00Z" },
+              { "id": "tb", "venceEn": "2026-10-03T15:00:00Z" }
+            ]
+          }
+        ],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "cursos": ["uno"] }
+    },
+
+    {
+      "id": "con-gemelos-el-curso-compartido-tampoco-se-abre-dos-veces",
+      "funcion": "cursosPorConsultar",
+      "porQueImporta": "Dos renglones en pantalla, una sola petición. Es donde se ve que la duplicación por hijo es de presentación y no de datos.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "uno", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "ta", "venceEn": "2026-10-01T15:00:00Z" }] }],
+        "hijos": [
+          { "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" },
+          { "id": "alu-luis", "nombre": "Luis", "grupoId": "g-1" }
+        ]
+      },
+      "esperado": { "cursos": ["uno"] }
+    },
+
+    {
+      "id": "sin-nada-que-venza-pronto-no-se-abre-ningun-curso",
+      "funcion": "cursosPorConsultar",
+      "porQueImporta": "Cero peticiones es una respuesta válida. Un espejo que abra «por si acaso» gasta el presupuesto del papá que sí tiene algo que entregar mañana.",
+      "entrada": {
+        "ahora": "2026-09-30T15:00:00Z",
+        "cursos": [{ "id": "lejos", "nombre": "Historia", "grupoId": "g-1", "tareas": [{ "id": "ta", "venceEn": "2026-10-15T15:00:00Z" }] }],
+        "hijos": [{ "id": "alu-ana", "nombre": "Ana", "grupoId": "g-1" }]
+      },
+      "esperado": { "cursos": [] }
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+{
+  "$comentario": [
+    "LA BANDEJA DE AVISOS. El contrato de «¿de cuál de mis hijos es este aviso?»,",
+    "en un archivo que no es de la web, ni de Kotlin, ni de Swift.",
+    "",
+    "Los casos NO están inventados: salen uno por uno de",
+    "`apps/web/app/familia/_piezas/avisos.spec.ts`, que ya los tenía destilados.",
+    "Cada uno conserva el porqué que llevaba allí.",
+    "",
+    "── Lo que decide esta pieza ──",
+    "",
+    "Tres preguntas, tres funciones, y cada caso dice cuál ejercita en `funcion`:",
+    "",
+    "  etiquetarAvisos   ¿de qué hijo es cada aviso?",
+    "  conteoPorHijo     ¿cuántos tiene cada uno, y cuántos sin leer?",
+    "  filtrarAvisos     ¿qué queda al tocar un filtro?",
+    "",
+    "── Los dos casos de omisión, que son los que se rompen ──",
+    "",
+    "Un aviso SIN `alumnoId` es de la familia entera —un cobro del ciclo, un",
+    "resumen semanal—. Ni se reparte entre los hijos (saldría tres veces) ni se",
+    "esconde (son justo los de dinero).",
+    "",
+    "Un aviso de un alumno que YA NO ESTÁ en el expediente —baja, cambio de",
+    "colegio, vínculo corregido— sigue en la bandeja, sin etiqueta. Borrar de la",
+    "vista algo que la escuela mandó es peor que enseñarlo sin nombre.",
+    "",
+    "── Una trampa de JSON ──",
+    "",
+    "En `filtrarAvisos`, `hijoId` ausente significa «todos los hijos» y",
+    "`hijoId: null` significa «solo los que no son de ningún hijo». JSON no sabe",
+    "escribir `undefined`, así que la convención es: LA CLAVE AUSENTE es",
+    "`undefined`. Es la distinción que un `hijoId?: string` a secas no puede",
+    "expresar, y sin ella el filtro de familia no se puede escribir."
+  ],
+
+  "version": 1,
+
+  "vocabulario": {
+    "funcion": ["etiquetarAvisos", "conteoPorHijo", "filtrarAvisos"]
+  },
+
+  "casos": [
+    {
+      "id": "sin-avisos-la-bandeja-esta-vacia",
+      "funcion": "etiquetarAvisos",
+      "porQueImporta": "El caso feliz de media familia. Una bandeja vacía es una bandeja vacía, no un error ni una pantalla en blanco.",
+      "entrada": {
+        "avisos": [],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": { "etiquetados": [] }
+    },
+
+    {
+      "id": "el-aviso-de-un-hijo-lleva-su-nombre-de-pila",
+      "funcion": "etiquetarAvisos",
+      "porQueImporta": "El nombre completo no cabe en una etiqueta de móvil, y en una familia el apellido es el mismo para los tres: no distingue nada.",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": "alu-sofia" }],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ]
+      },
+      "esperado": { "etiquetados": [{ "id": "a", "hijoId": "alu-sofia", "hijo": "Sofía" }] }
+    },
+
+    {
+      "id": "tres-entradas-al-plantel-dejan-de-ser-indistinguibles",
+      "defectoReal": true,
+      "porQueImporta": "El defecto entero. `Notificacion.alumnoId` existía en la base y viajaba en cada respuesta; el tipo del dominio no lo declaraba y la pantalla no lo miraba. Una madre con tres hijos abría «14 avisos sin leer» y leía «Entrada al plantel» tres veces seguidas sin saber cuál de sus hijos entró.",
+      "funcion": "etiquetarAvisos",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo" },
+          { "id": "c", "alumnoId": "alu-sofia" }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ]
+      },
+      "esperado": {
+        "etiquetados": [
+          { "id": "a", "hijoId": "alu-sofia", "hijo": "Sofía" },
+          { "id": "b", "hijoId": "alu-mateo", "hijo": "Mateo" },
+          { "id": "c", "hijoId": "alu-sofia", "hijo": "Sofía" }
+        ]
+      }
+    },
+
+    {
+      "id": "el-aviso-sin-alumno-es-de-la-familia-y-no-se-reparte",
+      "defectoReal": true,
+      "porQueImporta": "Un cobro del ciclo o un resumen semanal llegan con `alumnoId: null` y eso NO es un dato roto: son de la familia entera. Repartirlos entre los hijos enseñaría el mismo cobro tres veces; esconderlos dejaría fuera precisamente los de dinero.",
+      "funcion": "etiquetarAvisos",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": null }],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ]
+      },
+      "esperado": { "etiquetados": [{ "id": "a", "hijoId": null, "hijo": null }] }
+    },
+
+    {
+      "id": "el-aviso-de-un-hijo-que-ya-no-esta-se-queda-sin-etiqueta",
+      "defectoReal": true,
+      "porQueImporta": "Baja, cambio de colegio o corrección del vínculo: un aviso puede nombrar a un alumno que hoy no sale en `GET /familia/hijos`. El aviso sigue siendo suyo y se queda en la bandeja sin nombre que ponerle. Tirarlo es borrar de la vista algo que la escuela mandó, y el filtrado silencioso es cómo desaparece un aviso de cobro.",
+      "funcion": "etiquetarAvisos",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": "alu-fantasma" }],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": { "etiquetados": [{ "id": "a", "hijoId": null, "hijo": null }] }
+    },
+
+    {
+      "id": "etiquetar-no-es-reordenar",
+      "funcion": "etiquetarAvisos",
+      "porQueImporta": "La bandeja llega ordenada por fecha desde el servidor y así se queda. Un espejo que aproveche el paso para agrupar por hijo cambia el orden de lectura sin que nadie lo haya pedido, y el aviso de esta mañana deja de estar arriba.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": null },
+          { "id": "b", "alumnoId": null },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": {
+        "etiquetados": [
+          { "id": "a", "hijoId": null, "hijo": null },
+          { "id": "b", "hijoId": null, "hijo": null },
+          { "id": "c", "hijoId": null, "hijo": null }
+        ]
+      }
+    },
+
+    {
+      "id": "cada-hijo-con-su-cuenta-de-sin-leer-y-de-total",
+      "funcion": "conteoPorHijo",
+      "porQueImporta": "Son dos números distintos y los dos hacen falta: el total dice cuánto hay, el de sin leer dice a cuál entrar. Un solo contador obliga a abrir los tres.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-sofia", "leido": true },
+          { "id": "c", "alumnoId": "alu-mateo" }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ]
+      },
+      "esperado": {
+        "conteo": [
+          { "hijoId": "alu-sofia", "hijo": "Sofía", "sinLeer": 1, "total": 2 },
+          { "hijoId": "alu-mateo", "hijo": "Mateo", "sinLeer": 1, "total": 1 }
+        ]
+      }
+    },
+
+    {
+      "id": "el-hijo-sin-un-solo-aviso-sale-igual-con-cero",
+      "funcion": "conteoPorHijo",
+      "porQueImporta": "Un filtro que aparece y desaparece según el día es un filtro que no se aprende a usar. Y su ausencia se lee como «no tengo ese hijo dado de alta», que es peor que un cero.",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": "alu-sofia" }],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ]
+      },
+      "esperado": {
+        "conteo": [
+          { "hijoId": "alu-sofia", "hijo": "Sofía", "sinLeer": 1, "total": 1 },
+          { "hijoId": "alu-mateo", "hijo": "Mateo", "sinLeer": 0, "total": 0 }
+        ]
+      }
+    },
+
+    {
+      "id": "la-fila-de-la-familia-solo-sale-si-hay-avisos-de-la-familia",
+      "funcion": "conteoPorHijo",
+      "porQueImporta": "Al revés que los hijos: un botón que siempre dice «(0)» ocupa una línea de un móvil para nada. La asimetría es deliberada y es justo la clase de detalle que dos espejos escritos por separado resuelven distinto.",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": "alu-sofia" }],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": {
+        "conteo": [{ "hijoId": "alu-sofia", "hijo": "Sofía", "sinLeer": 1, "total": 1 }]
+      }
+    },
+
+    {
+      "id": "con-un-aviso-de-la-familia-la-fila-aparece-al-final",
+      "funcion": "conteoPorHijo",
+      "porQueImporta": "La otra mitad del caso anterior. El orden es el de los hijos y la familia va al final, no primero: lo que un papá busca es el nombre de su hijo.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": null }
+        ],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": {
+        "conteo": [
+          { "hijoId": "alu-sofia", "hijo": "Sofía", "sinLeer": 1, "total": 1 },
+          { "hijoId": null, "hijo": "De la familia", "sinLeer": 1, "total": 1 }
+        ]
+      }
+    },
+
+    {
+      "id": "el-aviso-del-hijo-desaparecido-se-cuenta-con-los-de-la-familia",
+      "funcion": "conteoPorHijo",
+      "porQueImporta": "No se pierde de la cuenta. Si el conteo total de la bandeja y la suma de los filtros no cuadran, el papá cree que le faltan avisos — y en este caso tendría razón.",
+      "entrada": {
+        "avisos": [{ "id": "a", "alumnoId": "alu-fantasma" }],
+        "hijos": [{ "id": "alu-sofia", "nombre": "Sofía Ramírez López" }]
+      },
+      "esperado": {
+        "conteo": [
+          { "hijoId": "alu-sofia", "hijo": "Sofía", "sinLeer": 0, "total": 0 },
+          { "hijoId": null, "hijo": "De la familia", "sinLeer": 1, "total": 1 }
+        ]
+      }
+    },
+
+    {
+      "id": "sin-filtro-se-ensenian-todos",
+      "funcion": "filtrarAvisos",
+      "porQueImporta": "El estado de partida de la bandeja. `filtro` sin la clave `hijoId` es «todos», y este caso es lo que fija esa lectura.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo", "leido": true },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ],
+        "filtro": {}
+      },
+      "esperado": { "ids": ["a", "b", "c"] }
+    },
+
+    {
+      "id": "filtrar-por-un-hijo-deja-solo-los-suyos",
+      "funcion": "filtrarAvisos",
+      "porQueImporta": "Lo que hace el botón con el nombre del hijo. Sin esto la etiqueta es decorativa.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo", "leido": true },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ],
+        "filtro": { "hijoId": "alu-sofia" }
+      },
+      "esperado": { "ids": ["a"] }
+    },
+
+    {
+      "id": "filtrar-por-la-familia-no-es-lo-mismo-que-no-filtrar",
+      "defectoReal": true,
+      "porQueImporta": "La distinción que el tipo tiene que sostener: ausente es «todos» y `null` es «los que no son de ningún hijo». Un `hijoId?: string` a secas no puede expresar la segunda, y el filtro de familia se queda sin escribir — que es como los avisos de dinero acaban sin puerta propia. En Kotlin y en Swift el riesgo es el mismo con otra cara: un `String?` colapsa los dos.",
+      "funcion": "filtrarAvisos",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo", "leido": true },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ],
+        "filtro": { "hijoId": null }
+      },
+      "esperado": { "ids": ["c"] }
+    },
+
+    {
+      "id": "solo-sin-leer-deja-los-de-todos-los-hijos",
+      "funcion": "filtrarAvisos",
+      "porQueImporta": "El filtro que más se usa. Cruza los dos ejes: no es «los sin leer de un hijo», es «los sin leer, vengan de donde vengan».",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo", "leido": true },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ],
+        "filtro": { "soloSinLeer": true }
+      },
+      "esperado": { "ids": ["a", "c"] }
+    },
+
+    {
+      "id": "los-dos-filtros-se-aplican-a-la-vez",
+      "funcion": "filtrarAvisos",
+      "porQueImporta": "Y el resultado vacío es un resultado: «Mateo no tiene nada sin leer» es lo que el papá vino a saber. Un espejo que trate el vacío como «no filtres» le enseñaría la bandeja entera.",
+      "entrada": {
+        "avisos": [
+          { "id": "a", "alumnoId": "alu-sofia" },
+          { "id": "b", "alumnoId": "alu-mateo", "leido": true },
+          { "id": "c", "alumnoId": null }
+        ],
+        "hijos": [
+          { "id": "alu-sofia", "nombre": "Sofía Ramírez López" },
+          { "id": "alu-mateo", "nombre": "Mateo Ramírez López" }
+        ],
+        "filtro": { "hijoId": "alu-mateo", "soloSinLeer": true }
+      },
+      "esperado": { "ids": [] }
+    }
+  ]
+}
