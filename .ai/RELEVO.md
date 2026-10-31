@@ -155,3 +155,6 @@ pruebas** (822 Jest en 60 suites + 615 `node:test`), cero fallos · Android
   de distribución el día que ese flujo firme algo.
 - **El clúster de agentes vive en el puerto 55444** (rol `hik`), una base por
   agente. Compilar la API a `dist-<agente>`, nunca a `dist/`.
+
+## Ajuste de reglas compartidas — Codex, 2026-10-31
+Se alinearon instrucciones genericas de Cursor con AGENT-POLICY y LOCAL-DELEGATION: instructores autonomos, main y un escritor por archivo; sin handoff automatico ni worktrees. Solo documentos de reglas; sin cambios de codigo. Se conservan A medias/Siguiente/No tocar anteriores. Verificacion: diff de reglas y comprobacion de rama.
