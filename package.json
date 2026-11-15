@@ -32,12 +32,19 @@
   },
   "devDependencies": {
     "turbo": "^1.13.4",
-    "typescript": "^5.7.2",
+    "typescript": "^5.9.3",
     "prisma": "^5.22.0",
     "ts-node": "^10.9.2",
-    "@types/node": "^20.17.10"
+    "@types/node": "^20.19.43"
   },
   "prisma": {
     "seed": "ts-node -T --compiler-options {\"module\":\"commonjs\"} apps/api/prisma/seed.ts"
+  },
+  "allowScripts": {
+    "@nestjs/core": true,
+    "@prisma/client": true,
+    "@prisma/engines": true,
+    "esbuild": true,
+    "prisma": true
   }
 }

@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-11-15 (claude-code) — Dependencias al día con Node 26.13.1 / npm 12.2.2 (solo parches y menores). NO desplegado.**
+  - 35 especificadores de api, web y paquetes (Nest, Prisma, next, typescript y herramientas, sin mayores).
+  - npm 12 bloquea los scripts de instalación: `package.json` lleva `allowScripts` (Prisma, esbuild, @nestjs/core).
+    Docker (`node:22-alpine`, `npm install --omit=optional`) no cambia.
+  - Verificado con Node 26: `prisma:generate`, `typecheck`, `test` (todas las suites del script) y `build` en verde.
+  - Mayores pendientes y su costo: `C:\dev\.ai\dependencias-2026-11.md`.
+
 - **2026-11-14 (claude-code) — Limpieza de documentación (Adam: «quita documentación y unifica»).** Borrados 7 documentos obsoletos sin referencias (auditorías, planes y prompts viejos; están en el historial de git). Índice único del repo: `docs/INDICE.md`; índice de todos los proyectos: `C:\dev\DOCS.md`; memoria compartida de Codex/Claude/Cursor/Grok: `C:\dev\.ai\memoria`.
 
 > Protocolo: `C:\dev\scripts
