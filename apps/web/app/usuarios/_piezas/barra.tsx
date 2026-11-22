@@ -1,0 +1,179 @@
+'use client';
+
+import * as React from 'react';
+import {
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  IconButton,
+  InputAdornment,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import CloseIcon from '@mui/icons-material/Close';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import type { Rol } from '../../../lib/api';
+import { ROL } from './roles';
+import { FILTRO_INICIAL, hayFiltro, type EstadoCuenta, type FiltroUsuarios } from './filtro';
+
+const ESTADOS: Array<{ id: EstadoCuenta; etiqueta: string }> = [
+  { id: 'todas', etiqueta: 'Todas' },
+  { id: 'activas', etiqueta: 'Con acceso' },
+  { id: 'sin-estrenar', etiqueta: 'Sin estrenar' },
+  { id: 'sin-acceso', etiqueta: 'Sin acceso' },
+];
+
+/**
+ * Buscar, acotar y exportar las cuentas. `/` lleva el foco a la búsqueda,
+ * como en cualquier herramienta de oficina seria; `Esc` la vacía.
+ */
+export function BarraUsuarios({
+  filtro,
+  onCambio,
+  roles,
+  conteoEstado,
+  mostrando,
+  total,
+  onExportar,
+}: {
+  filtro: FiltroUsuarios;
+  onCambio: (f: FiltroUsuarios) => void;
+  roles: Array<[Rol, number]>;
+  conteoEstado: Record<EstadoCuenta, number>;
+  mostrando: number;
+  total: number;
+  onExportar: () => void;
+}) {
+  const busqueda = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      busqueda.current?.focus();
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, []);
+
+  return (
+    <Card>
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+            <TextField
+              inputRef={busqueda}
+              value={filtro.texto}
+              onChange={(e) => onCambio({ ...filtro, texto: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && filtro.texto) onCambio({ ...filtro, texto: '' });
+              }}
+              placeholder="Buscar por nombre o correo"
+              size="small"
+              fullWidth
+              inputProps={{ 'aria-label': 'Buscar cuentas por nombre o correo', type: 'search' }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+                endAdornment: filtro.texto ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      aria-label="Vaciar la búsqueda"
+                      onClick={() => onCambio({ ...filtro, texto: '' })}
+                    >
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : (
+                  <InputAdornment position="end">
+                    <Typography
+                      component="kbd"
+                      aria-hidden
+                      sx={{
+                        fontSize: 'var(--ae-texto-xs)',
+                        px: 0.75,
+                        border: '1px solid var(--ae-borde)',
+                        borderRadius: 'var(--ae-radio-sm)',
+                        color: 'var(--ae-texto-tenue)',
+                        display: { xs: 'none', md: 'inline' },
+                      }}
+                    >
+                      /
+                    </Typography>
+                  </InputAdornment>
+                ),
+              }}
+            />
+            <TextField
+              select
+              size="small"
+              label="Rol"
+              value={filtro.rol}
+              onChange={(e) => onCambio({ ...filtro, rol: e.target.value as Rol | 'todos' })}
+              sx={{ minWidth: { md: 220 } }}
+            >
+              <MenuItem value="todos">Todos los roles</MenuItem>
+              {roles.map(([rol, n]) => (
+                <MenuItem key={rol} value={rol}>
+                  {ROL[rol].etiqueta} ({n})
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button
+              variant="outlined"
+              startIcon={<FileDownloadOutlinedIcon />}
+              onClick={onExportar}
+              disabled={mostrando === 0}
+              sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+            >
+              Exportar CSV
+            </Button>
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            useFlexGap
+            sx={{ flexWrap: 'wrap', rowGap: 1 }}
+            role="group"
+            aria-label="Estado de la cuenta"
+          >
+            {ESTADOS.map((e) => (
+              <Chip
+                key={e.id}
+                label={`${e.etiqueta} · ${conteoEstado[e.id]}`}
+                color={filtro.estado === e.id ? 'primary' : 'default'}
+                variant={filtro.estado === e.id ? 'filled' : 'outlined'}
+                onClick={() => onCambio({ ...filtro, estado: e.id })}
+                aria-pressed={filtro.estado === e.id}
+              />
+            ))}
+            <Typography
+              variant="caption"
+              role="status"
+              sx={{ color: 'var(--ae-texto-suave)', ml: { sm: 'auto' } }}
+            >
+              {mostrando === total ? `${total} cuentas` : `${mostrando} de ${total} cuentas`}
+            </Typography>
+            {hayFiltro(filtro) && (
+              <Button size="small" onClick={() => onCambio(FILTRO_INICIAL)}>
+                Quitar filtros
+              </Button>
+            )}
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}

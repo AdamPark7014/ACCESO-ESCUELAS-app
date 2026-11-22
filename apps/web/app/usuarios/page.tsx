@@ -11,6 +11,7 @@ import {
   Switch,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
 import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1';
 import EditIcon from '@mui/icons-material/Edit';
@@ -39,6 +40,19 @@ import { gobiernoUsuarios, puedeUsuario, type Rol, type UsuarioDelPanel } from '
 
 import { ROL, ultimoAccesoLegible } from './_piezas/roles';
 import { DialogoAlta, DialogoEditar, DialogoPassword } from './_piezas/dialogos';
+import { BarraUsuarios } from './_piezas/barra';
+import { TarjetasUsuarios } from './_piezas/tarjetas';
+import {
+  FILTRO_INICIAL,
+  cumpleEstado,
+  filtrarUsuarios,
+  hayFiltro,
+  rolesPresentes,
+  type EstadoCuenta,
+  type FiltroUsuarios,
+} from './_piezas/filtro';
+import { aCsv, descargarCsv, nombreDeArchivo, type ColumnaCsv } from '../alumnos/_piezas/csv';
+import { fechaEscolarDeHoy } from '../../lib/reloj';
 
 /**
  * Usuarios — quién entra al panel y con qué alcance.
@@ -98,6 +112,36 @@ export default function UsuariosPage() {
     () => ({ id: yo?.id ?? '', rol: (yo?.rol ?? 'OPERADOR') as Rol }),
     [yo?.id, yo?.rol],
   );
+
+  /* En el teléfono la tabla se desplazaba de lado y escondía el interruptor
+     de acceso y los botones. Ahí va una tarjeta por persona. */
+  const esTelefono = useMediaQuery('(max-width:599.95px)');
+  const [filtro, setFiltro] = React.useState<FiltroUsuarios>(FILTRO_INICIAL);
+  const filtrados = React.useMemo(() => filtrarUsuarios(todos, filtro), [todos, filtro]);
+  const roles = React.useMemo(() => rolesPresentes(todos), [todos]);
+  const conteoEstado = React.useMemo(() => {
+    const c = {} as Record<EstadoCuenta, number>;
+    for (const e of ['todas', 'activas', 'sin-estrenar', 'sin-acceso'] as EstadoCuenta[]) {
+      c[e] = todos.filter((u) => cumpleEstado(u, e)).length;
+    }
+    return c;
+  }, [todos]);
+
+  /* Lo que se ve, tal cual, sin contraseñas (la API nunca las devuelve). */
+  function exportar() {
+    const columnasCsv: ColumnaCsv<UsuarioDelPanel>[] = [
+      { titulo: 'Nombre', valor: (u) => u.nombre },
+      { titulo: 'Correo', valor: (u) => u.email },
+      { titulo: 'Rol', valor: (u) => ROL[u.rol].etiqueta },
+      { titulo: 'Acceso', valor: (u) => (u.activo ? 'Activa' : 'Desactivada') },
+      { titulo: 'Última entrada', valor: (u) => u.ultimoAcceso ?? 'Nunca' },
+      { titulo: 'Alta', valor: (u) => u.creadoEn },
+    ];
+    descargarCsv(
+      nombreDeArchivo('usuarios-del-panel', fechaEscolarDeHoy()),
+      aCsv(columnasCsv, filtrados),
+    );
+  }
 
   const conteos = React.useMemo(() => {
     const activos = todos.filter((u) => u.activo);
@@ -195,6 +239,57 @@ export default function UsuariosPage() {
 
   /* ── Columnas ──────────────────────────────────────────────────────────── */
 
+  /* El interruptor de acceso y los botones de gestión, una sola vez: los usa
+     la tabla de escritorio y las tarjetas del teléfono. */
+  function controlAcceso(u: UsuarioDelPanel) {
+    const reglas = puedeUsuario(u, quien, todos);
+    // Reactivar nunca está prohibido; lo que las reglas frenan es apagar.
+    const bloqueado = u.activo && !reglas.desactivar;
+    const control = (
+      <Switch
+        size="small"
+        checked={u.activo}
+        disabled={bloqueado || guardando}
+        onChange={(e) => void cambiarActivo(u, e.target.checked)}
+        inputProps={{ 'aria-label': `Acceso de ${u.nombre}` }}
+      />
+    );
+    return bloqueado ? (
+      <Tooltip title={reglas.porQueNo ?? ''}>
+        {/* El `span` hace falta: un control deshabilitado no emite los
+            eventos que el Tooltip necesita para aparecer. */}
+        <span>{control}</span>
+      </Tooltip>
+    ) : (
+      control
+    );
+  }
+
+  function accionesDe(u: UsuarioDelPanel) {
+    const reglas = puedeUsuario(u, quien, todos);
+    return (
+      <Stack direction="row" spacing={0.5}>
+        <Tooltip title="Cambiar el nombre o el rol">
+          <IconButton size="small" onClick={() => setEditando(u)} aria-label={`Editar a ${u.nombre}`}>
+            <EditIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title={reglas.restablecer ? 'Restablecer la contraseña' : (reglas.porQueNo ?? '')}>
+          <span>
+            <IconButton
+              size="small"
+              disabled={!reglas.restablecer}
+              onClick={() => setCambiandoPassword(u)}
+              aria-label={`Restablecer la contraseña de ${u.nombre}`}
+            >
+              <KeyIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </Stack>
+    );
+  }
+
   const columnas: GridColDef<UsuarioDelPanel>[] = [
     {
       field: 'nombre',
@@ -248,29 +343,7 @@ export default function UsuariosPage() {
       headerName: 'Acceso',
       width: 120,
       sortable: true,
-      renderCell: (p) => {
-        const reglas = puedeUsuario(p.row, quien, todos);
-        // Reactivar nunca está prohibido; lo que las reglas frenan es apagar.
-        const bloqueado = p.row.activo && !reglas.desactivar;
-        const control = (
-          <Switch
-            size="small"
-            checked={p.row.activo}
-            disabled={bloqueado || guardando}
-            onChange={(e) => void cambiarActivo(p.row, e.target.checked)}
-            inputProps={{ 'aria-label': `Acceso de ${p.row.nombre}` }}
-          />
-        );
-        return bloqueado ? (
-          <Tooltip title={reglas.porQueNo ?? ''}>
-            {/* El `span` hace falta: un control deshabilitado no emite los
-                eventos que el Tooltip necesita para aparecer. */}
-            <span>{control}</span>
-          </Tooltip>
-        ) : (
-          control
-        );
-      },
+      renderCell: (p) => controlAcceso(p.row),
     },
     {
       field: 'acciones',
@@ -279,30 +352,7 @@ export default function UsuariosPage() {
       sortable: false,
       align: 'right',
       headerAlign: 'right',
-      renderCell: (p) => {
-        const reglas = puedeUsuario(p.row, quien, todos);
-        return (
-          <Stack direction="row" spacing={0.5}>
-            <Tooltip title="Cambiar el nombre o el rol">
-              <IconButton size="small" onClick={() => setEditando(p.row)} aria-label={`Editar a ${p.row.nombre}`}>
-                <EditIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={reglas.restablecer ? 'Restablecer la contraseña' : (reglas.porQueNo ?? '')}>
-              <span>
-                <IconButton
-                  size="small"
-                  disabled={!reglas.restablecer}
-                  onClick={() => setCambiandoPassword(p.row)}
-                  aria-label={`Restablecer la contraseña de ${p.row.nombre}`}
-                >
-                  <KeyIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-        );
-      },
+      renderCell: (p) => accionesDe(p.row),
     },
   ];
 
@@ -384,17 +434,58 @@ export default function UsuariosPage() {
         </Alert>
       )}
 
+      {!cargando && todos.length > 0 && (
+        <BarraUsuarios
+          filtro={filtro}
+          onCambio={setFiltro}
+          roles={roles}
+          conteoEstado={conteoEstado}
+          mostrando={filtrados.length}
+          total={todos.length}
+          onExportar={exportar}
+        />
+      )}
+
+      {esTelefono && !cargando ? (
+        <TarjetasUsuarios
+          filas={filtrados}
+          yoId={yo?.id ?? null}
+          controlAcceso={controlAcceso}
+          acciones={accionesDe}
+          vacio={
+            hayFiltro(filtro) && todos.length > 0
+              ? 'Ninguna cuenta coincide. Prueba con otra palabra o quita los filtros.'
+              : 'Aquí aparecerán las personas del plantel que entran al panel.'
+          }
+        />
+      ) : (
       <Tabla
-        filas={todos}
+        filas={filtrados}
         columnas={columnas}
         cargando={cargando}
         etiqueta="Cuentas del panel"
         porPagina={25}
-        vacio={{
-          titulo: 'Ninguna cuenta todavía',
-          descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
-        }}
+        /* Dos renglones por persona (nombre y correo): a 40 px se encimaban. */
+        alto={56 + Math.min(Math.max(filtrados.length, cargando ? 5 : 1), 25) * 58 + 52}
+        extra={{ density: 'standard', rowHeight: 58 }}
+        vacio={
+          hayFiltro(filtro) && todos.length > 0
+            ? {
+                titulo: 'Ninguna cuenta coincide',
+                descripcion: 'Prueba con otra palabra o quita los filtros.',
+                accion: (
+                  <Button size="small" onClick={() => setFiltro(FILTRO_INICIAL)}>
+                    Quitar filtros
+                  </Button>
+                ),
+              }
+            : {
+                titulo: 'Ninguna cuenta todavía',
+                descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
+              }
+        }
       />
+      )}
 
       <DialogoAlta
         abierto={alta}
