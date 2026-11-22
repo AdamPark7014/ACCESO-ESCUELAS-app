@@ -18,9 +18,11 @@ import {
   Switch,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import type { EntradaBitacora } from '@escuela/dominio';
 
 import {
@@ -30,12 +32,26 @@ import {
   Pagina,
   Tabla,
   rolLegible,
+  useAviso,
   usePermisos,
   type GridColDef,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { gobiernoBitacora, gobiernoUsuarios, type Rol, type UsuarioDelPanel } from '../../lib/api';
+import {
+  MAX_POR_PAGINA_BITACORA,
+  gobiernoBitacora,
+  gobiernoUsuarios,
+  type Rol,
+  type UsuarioDelPanel,
+} from '../../lib/api';
 import { numero } from '../../lib/formato';
+import { fechaEscolarDeHoy } from '../../lib/reloj';
+import { aCsv, descargarCsv, nombreDeArchivo, type ColumnaCsv } from '../alumnos/_piezas/csv';
+import { ListaMovilBitacora } from './_piezas/lista-movil';
+import { RANGOS, rangoActivo, rangoDe, rangoInvalido } from './_piezas/rangos';
+
+/** Tope de la exportación: diez páginas del máximo del servidor. */
+const TOPE_EXPORTAR = 5000;
 
 import {
   COLOR_GRAVEDAD,
@@ -116,7 +132,20 @@ export default function BitacoraPage() {
       .catch(() => setPersonas([]));
   }, [tenantId]);
 
+  const aviso = useAviso();
+  const esTelefono = useMediaQuery('(max-width:599.95px)');
+  const [exportando, setExportando] = React.useState(false);
+  const hoy = fechaEscolarDeHoy();
+  const fechasMal = rangoInvalido(filtros.desde, filtros.hasta);
+
   const consultar = React.useCallback(async () => {
+    /* Un rango al revés no se manda: el servidor contestaría «nada» y la
+       pantalla lo pintaría como bitácora vacía. El campo ya dice qué pasa. */
+    if (rangoInvalido(filtros.desde, filtros.hasta)) {
+      setCargando(false);
+      setDatos({ total: 0, lista: [] });
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -141,6 +170,64 @@ export default function BitacoraPage() {
   React.useEffect(() => {
     void consultar();
   }, [consultar]);
+
+  /**
+   * Exporta TODO lo que cumple los filtros, no solo la página a la vista: va
+   * pidiendo páginas de 500 (el tope del servidor) hasta `TOPE_EXPORTAR`. El
+   * detalle ya viene redactado por el servidor (`redact.ts`); aquí no se
+   * agrega nada que la pantalla no enseñe.
+   */
+  async function exportar() {
+    if (fechasMal) return;
+    setExportando(true);
+    try {
+      const filas: EntradaBitacora[] = [];
+      let total = Infinity;
+      for (let p = 1; filas.length < Math.min(total, TOPE_EXPORTAR); p++) {
+        const r = await gobiernoBitacora.consultar({
+          accion: filtros.accion || undefined,
+          usuarioId: filtros.usuarioId || undefined,
+          desde: filtros.desde ? aIsoConOffset(filtros.desde, 'inicio') : undefined,
+          hasta: filtros.hasta ? aIsoConOffset(filtros.hasta, 'fin') : undefined,
+          soloFallos: filtros.soloFallos || undefined,
+          pagina: p,
+          porPagina: MAX_POR_PAGINA_BITACORA,
+        });
+        total = r.total;
+        filas.push(...r.lista);
+        if (r.lista.length === 0) break;
+      }
+      const recorte = filas.slice(0, TOPE_EXPORTAR);
+      const columnasCsv: ColumnaCsv<EntradaBitacora>[] = [
+        { titulo: 'Cuándo', valor: (e) => cuandoCompleto(e.ocurrioEn) },
+        { titulo: 'Instante (ISO)', valor: (e) => e.ocurrioEn },
+        { titulo: 'Qué se hizo', valor: (e) => accionLegible(e.accion) },
+        { titulo: 'Acción (clave)', valor: (e) => e.accion },
+        { titulo: 'Quién', valor: (e) => e.usuarioEmail ?? 'Sin sesión' },
+        { titulo: 'Rol', valor: (e) => e.usuarioRol ?? '' },
+        { titulo: 'Resultado', valor: (e) => resultadoLegible(e.codigo, e.exito) },
+        { titulo: 'Código', valor: (e) => e.codigo },
+        { titulo: 'Tardó (ms)', valor: (e) => e.duracionMs },
+        { titulo: 'Método', valor: (e) => e.metodo },
+        { titulo: 'Ruta', valor: (e) => e.ruta },
+      ];
+      descargarCsv(
+        nombreDeArchivo('bitacora', filtros.desde || null, filtros.hasta || hoy),
+        aCsv(columnasCsv, recorte),
+      );
+      if (total > TOPE_EXPORTAR) {
+        aviso.info(
+          `Se exportaron los ${numero(TOPE_EXPORTAR)} registros más recientes de ${numero(total)}. Acota las fechas para bajar el resto.`,
+        );
+      } else {
+        aviso.exito(`Listo: ${numero(recorte.length)} registros en el archivo.`);
+      }
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setExportando(false);
+    }
+  }
 
   function fijar(cambio: Partial<Filtros>) {
     // Cualquier cambio de filtro vuelve a la primera página: quedarse en la
@@ -313,6 +400,9 @@ export default function BitacoraPage() {
               value={filtros.desde}
               onChange={(e) => fijar({ desde: e.target.value })}
               InputLabelProps={{ shrink: true }}
+              inputProps={{ max: filtros.hasta || hoy }}
+              error={fechasMal}
+              helperText={fechasMal ? 'Tiene que ser antes de «Hasta»' : ' '}
             />
 
             <TextField
@@ -322,9 +412,34 @@ export default function BitacoraPage() {
               value={filtros.hasta}
               onChange={(e) => fijar({ hasta: e.target.value })}
               InputLabelProps={{ shrink: true }}
+              inputProps={{ min: filtros.desde || undefined, max: hoy }}
               helperText="Incluye el día entero"
             />
           </Box>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: 'wrap', rowGap: 1, mt: 1.5 }}
+            role="group"
+            aria-label="Rango rápido de fechas"
+          >
+            {RANGOS.map((r) => {
+              const activo = rangoActivo(filtros.desde, filtros.hasta, hoy) === r.id;
+              return (
+                <Chip
+                  key={r.id}
+                  label={r.etiqueta}
+                  size="small"
+                  color={activo ? 'primary' : 'default'}
+                  variant={activo ? 'filled' : 'outlined'}
+                  aria-pressed={activo}
+                  onClick={() => fijar(activo ? { desde: '', hasta: '' } : rangoDe(r.id, hoy))}
+                />
+              );
+            })}
+          </Stack>
 
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -348,6 +463,15 @@ export default function BitacoraPage() {
                   ? 'Contando…'
                   : `${numero(total)} ${total === 1 ? 'registro' : 'registros'}${hayFiltros ? ' con estos filtros' : ''}`}
               </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<FileDownloadOutlinedIcon />}
+                onClick={() => void exportar()}
+                disabled={exportando || cargando || total === 0 || fechasMal}
+              >
+                {exportando ? 'Preparando…' : 'Exportar CSV'}
+              </Button>
               {hayFiltros && (
                 <Button
                   size="small"
@@ -365,6 +489,34 @@ export default function BitacoraPage() {
         </CardContent>
       </Card>
 
+      {esTelefono ? (
+        <ListaMovilBitacora
+          filas={datos?.lista ?? []}
+          cargando={cargando}
+          total={total}
+          pagina={pagina}
+          porPagina={porPagina}
+          onPagina={setPagina}
+          onAbrir={setAbierta}
+          vacio={
+            <EstadoVacio
+              titulo={hayFiltros ? 'Nada con estos filtros' : 'La bitácora está vacía'}
+              descripcion={
+                hayFiltros
+                  ? 'Prueba a ampliar el rango de fechas o a quitar el filtro de persona.'
+                  : 'Todavía no se ha hecho nada desde el panel que merezca quedar registrado.'
+              }
+              accion={
+                hayFiltros ? (
+                  <Button variant="outlined" onClick={() => fijar(SIN_FILTROS)}>
+                    Quitar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+      ) : (
       <Tabla
         filas={datos?.lista ?? []}
         columnas={columnas}
@@ -397,6 +549,7 @@ export default function BitacoraPage() {
           pageSizeOptions: [25, 50, 100],
         }}
       />
+      )}
 
       <Detalle entrada={abierta} onCerrar={() => setAbierta(null)} />
     </Pagina>
