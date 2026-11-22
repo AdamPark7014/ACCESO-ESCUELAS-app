@@ -166,7 +166,7 @@ function minutos(hhmm: string | null): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
 
 const NOMBRE_TIPO: Record<TipoPersonaRegla, string> = {
   ALUMNO: 'alumnos',
@@ -205,10 +205,10 @@ export function motivoDeNoAplicar(regla: ReglaAcceso, paso: PasoParaOrquestar): 
     return `Dejó de regir el ${regla.vigenteHasta}.`;
   }
   if (regla.calendario === 'SOLO_LABORABLES' && paso.diaNoLaborable) {
-    return 'Solo aplica en días de clase y hoy no hay clases.';
+    return 'Solo aplica en días de clase y ese día no hay clases.';
   }
   if (regla.calendario === 'SOLO_NO_LABORABLES' && !paso.diaNoLaborable) {
-    return 'Solo aplica en días sin clases y hoy sí hay clases.';
+    return 'Solo aplica en días sin clases y ese día sí hay clases.';
   }
   if (regla.diasSemana.length > 0 && !regla.diasSemana.includes(paso.diaSemana)) {
     return `No aplica los ${DIAS[paso.diaSemana] ?? 'días así'}.`;

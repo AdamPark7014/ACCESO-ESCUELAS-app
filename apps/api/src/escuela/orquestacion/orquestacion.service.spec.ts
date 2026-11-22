@@ -119,6 +119,26 @@ describe('OrquestacionService', () => {
     expect(paso).toMatchObject({ fecha: '2026-11-24', hora: '08:30', diaSemana: 2, minutosTarde: 30 });
   });
 
+  it('sábado y domingo cuentan como días sin clases aunque no estén en el calendario', async () => {
+    const svc = new OrquestacionService(prismaBase() as never);
+    const base = {
+      tenantId: 't1',
+      personaId: 'p1',
+      tipoPersona: 'ALUMNO' as const,
+      nivel: 'PRIMARIA' as const,
+      grupoId: null,
+      puertaId: null,
+      sentido: 'ENTRADA' as const,
+      clasificacionBase: 'ENTRADA' as const,
+      entradaHasta: '08:00',
+    };
+    // Sábado 28 nov 2026, 10:00 en el plantel.
+    const sabado = await svc.construirPaso({ ...base, ocurrioEn: new Date('2026-11-28T16:00:00Z') });
+    expect(sabado).toMatchObject({ diaSemana: 6, diaNoLaborable: true });
+    const martes = await svc.construirPaso({ ...base, ocurrioEn: T_1030_LOCAL });
+    expect(martes).toMatchObject({ diaSemana: 2, diaNoLaborable: false });
+  });
+
   it('una alerta reentregada no se duplica ni rompe', async () => {
     const prisma = prismaBase();
     prisma.alertaAcceso.create.mockRejectedValue(

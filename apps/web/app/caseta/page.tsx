@@ -42,6 +42,7 @@ import { crearTema } from '../../components/tema';
 import { caseta, asistenciaEscolar, type PasoPorLaPuerta } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
 import { useSegundosDesde, useSondeo } from './sondeo';
+import { PanelAlertas } from './_alertas/panel-alertas';
 import {
   AnuncioDeUltimoPaso,
   FilaPaso,
@@ -592,6 +593,7 @@ function Caseta() {
               Aquí, arriba de la lista de eventos, se monta el panel de alertas
               del motor de reglas de acceso (app/caseta/_alertas/, del hilo
               coordinador). No mover sin avisar. */}
+          <PanelAlertas modo="caseta" />
 
           {primeraCarga ? (
             <FilasEsqueleto n={1} alto={148} />

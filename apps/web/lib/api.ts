@@ -1088,6 +1088,176 @@ export const caseta = {
     }),
 };
 
+/* ══════════════════════════════════════════════════════════════════════════
+   ORQUESTACIÓN DE ACCESO (ADR-0011) — reglas del plantel y alertas de puerta.
+   El evaluador vive en el servidor; aquí solo se configura, se simula y se
+   atiende. Ninguna regla cierra una salida: lo más fuerte es una alerta.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type EfectoRegla =
+  | 'TOLERANCIA_ENTRADA'
+  | 'EXIMIR_RETARDO'
+  | 'ALERTA_SALIDA'
+  | 'AUTORIZAR_SALIDA'
+  | 'ALERTA_PASO'
+  | 'SILENCIAR_AVISO_TUTOR';
+export type SeveridadAlerta = 'INFO' | 'ATENCION' | 'URGENTE';
+export type TipoPersonaRegla = 'ALUMNO' | 'DOCENTE' | 'STAFF';
+export type NivelRegla = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
+
+export interface CamposRegla {
+  nombre: string;
+  descripcion?: string | null;
+  activa: boolean;
+  prioridad: number;
+  efecto: EfectoRegla;
+  tiposPersona: TipoPersonaRegla[];
+  niveles: NivelRegla[];
+  grupoIds: string[];
+  personaIds: string[];
+  puertaIds: string[];
+  sentido: 'ENTRADA' | 'SALIDA' | 'CUALQUIERA';
+  diasSemana: number[];
+  horaDesde: string | null;
+  horaHasta: string | null;
+  vigenteDesde: string | null;
+  vigenteHasta: string | null;
+  calendario: 'SIEMPRE' | 'SOLO_LABORABLES' | 'SOLO_NO_LABORABLES';
+  toleranciaMin: number | null;
+  severidad: SeveridadAlerta;
+  mensaje: string | null;
+}
+
+export interface ReglaGuardada extends CamposRegla {
+  id: string;
+  plantilla: string | null;
+  creadoEn: string;
+  actualizadoEn: string;
+  alertasAbiertas: number;
+}
+
+export interface PlantillaRegla {
+  clave: string;
+  titulo: string;
+  explicacion: string;
+  yaUsada: boolean;
+  regla: Omit<CamposRegla, 'activa'>;
+}
+
+export interface TrazaRegla {
+  reglaId: string;
+  reglaNombre: string;
+  efecto: EfectoRegla;
+  aplico: boolean;
+  motivo: string;
+}
+
+export interface ResultadoSimulacion {
+  paso: {
+    fecha: string;
+    hora: string;
+    diaSemana: number;
+    diaNoLaborable: boolean;
+    clasificacionBase: 'ENTRADA' | 'RETARDO' | 'SALIDA' | 'NINGUNA' | null;
+    minutosTarde: number | null;
+    personaNombre: string | null;
+    tipoPersona: TipoPersonaRegla;
+  };
+  dictamen: {
+    clasificacion: 'ENTRADA' | 'RETARDO' | 'SALIDA' | 'NINGUNA' | null;
+    clasificacionAjustada: boolean;
+    avisarTutor: boolean;
+    alertas: Array<{ reglaId: string; reglaNombre: string; severidad: SeveridadAlerta; codigo: string; mensaje: string }>;
+    reglasAplicadas: string[];
+    traza: TrazaRegla[];
+  };
+}
+
+export interface PasoASimular {
+  tipoPersona: TipoPersonaRegla;
+  personaId?: string;
+  nivel?: NivelRegla;
+  grupoId?: string;
+  puertaId?: string;
+  sentido: 'ENTRADA' | 'SALIDA';
+  fecha: string;
+  hora: string;
+  incluirInactivas?: boolean;
+  borrador?: Partial<CamposRegla>;
+}
+
+export interface AlertaDePuerta {
+  id: string;
+  personaId: string | null;
+  personaNombre: string | null;
+  puertaNombre: string | null;
+  reglaId: string | null;
+  reglaNombre: string;
+  codigo: 'SALIDA_NO_AUTORIZADA' | 'PASO_VIGILADO' | string;
+  severidad: SeveridadAlerta;
+  mensaje: string;
+  ocurrioEn: string;
+  estado: 'ABIERTA' | 'ATENDIDA' | 'DESCARTADA';
+  atendidaEn: string | null;
+  atendidaPorNombre: string | null;
+  nota: string | null;
+}
+
+export interface ResumenAlertas {
+  abiertas: Record<SeveridadAlerta, number>;
+  totalAbiertas: number;
+  hoy: number;
+}
+
+export const reglasDeAcceso = {
+  listar: (tenantId: string) => pedir<ReglaGuardada[]>(`/tenants/${tenantId}/reglas-acceso`),
+  plantillas: (tenantId: string) =>
+    pedir<PlantillaRegla[]>(`/tenants/${tenantId}/reglas-acceso/plantillas`),
+  desdePlantilla: (tenantId: string, clave: string) =>
+    pedir<ReglaGuardada>(`/tenants/${tenantId}/reglas-acceso/plantillas/${encodeURIComponent(clave)}`, {
+      method: 'POST',
+    }),
+  crear: (tenantId: string, regla: Partial<CamposRegla>) =>
+    pedir<ReglaGuardada>(`/tenants/${tenantId}/reglas-acceso`, {
+      method: 'POST',
+      body: JSON.stringify(regla),
+    }),
+  actualizar: (tenantId: string, id: string, cambios: Partial<CamposRegla>) =>
+    pedir<ReglaGuardada>(`/tenants/${tenantId}/reglas-acceso/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+  eliminar: (tenantId: string, id: string) =>
+    pedir<{ ok: true }>(`/tenants/${tenantId}/reglas-acceso/${id}`, { method: 'DELETE' }),
+  simular: (tenantId: string, paso: PasoASimular) =>
+    pedir<ResultadoSimulacion>(`/tenants/${tenantId}/reglas-acceso/simular`, {
+      method: 'POST',
+      body: JSON.stringify(paso),
+    }),
+};
+
+export const alertasDePuerta = {
+  listar: (
+    tenantId: string,
+    f: { estado?: 'ABIERTA' | 'ATENDIDA' | 'DESCARTADA' | 'TODAS'; severidad?: SeveridadAlerta; desde?: string; hasta?: string; limite?: number } = {},
+  ) => {
+    const q = new URLSearchParams(
+      Object.entries(f)
+        .filter(([, v]) => v !== undefined && v !== '')
+        .map(([k, v]) => [k, String(v)]),
+    ).toString();
+    return pedir<{ alertas: AlertaDePuerta[]; total: number }>(
+      `/tenants/${tenantId}/alertas-acceso${q ? `?${q}` : ''}`,
+    );
+  },
+  resumen: (tenantId: string) => pedir<ResumenAlertas>(`/tenants/${tenantId}/alertas-acceso/resumen`),
+  atender: (tenantId: string, id: string, estado: 'ATENDIDA' | 'DESCARTADA', nota?: string) =>
+    pedir<AlertaDePuerta>(`/tenants/${tenantId}/alertas-acceso/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado, ...(nota ? { nota } : {}) }),
+    }),
+};
+
 /**
  * Lo que devuelve crear una visita: la fila guardada MÁS el QR.
  *

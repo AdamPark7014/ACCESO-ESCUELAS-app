@@ -36,6 +36,7 @@ import HomeIcon from '@mui/icons-material/HomeOutlined';
 import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import FoundationIcon from '@mui/icons-material/FoundationOutlined';
 import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
+import RuleIcon from '@mui/icons-material/RuleOutlined';
 
 import type { Permisos } from './ui';
 
@@ -165,22 +166,16 @@ export const DESTINOS: Destino[] = [
     prioridad: 45,
   },
 
-  // ── Hueco para «Reglas de acceso» (/reglas) ─────────────────────────────
-  // La pantalla la crea el hilo de puertas. Para colgarla del menú basta con
-  // descomentar esta entrada (o escribir otra igual) cuando la ruta exista:
-  // el chasis, la barra inferior del móvil y la paleta de comandos la toman
-  // solos de esta lista. Prioridad 58: entre Boletas y Familias, fuera de la
-  // barra inferior del móvil, que se reserva para el día a día.
-  //
-  // { href: '/reglas', etiqueta: 'Reglas de acceso', icono: <RuleIcon />,
-  //   palabras: 'horarios permisos puertas grupos salidas autorizadas',
-  //   ve: (p) => p.puedeConfigurarPuertas, grupo: 'escuela', prioridad: 58 },
-  //
-  // `RuleIcon` sale de '@mui/icons-material/RuleOutlined'. Si hace falta un
-  // contador (alertas de puerta sin atender), usa el campo `insignia`.
-  // OJO: cada destino tiene su espejo en `packages/dominio/src/acceso.ts`
-  // (`DESTINOS_NAVEGACION`, el menú que se sirve a la app móvil), y
-  // `acceso.spec.ts` exige que coincidan en ruta, etiqueta, grupo y prioridad.
+  {
+    href: '/reglas', palabras: 'horarios permisos puertas grupos salidas autorizadas alertas tolerancia orquestacion',
+    etiqueta: 'Reglas de acceso',
+    icono: <RuleIcon />,
+    // ADR-0011. Ver y simular: dirección y caseta; editar solo dirección (en la pantalla).
+    // Su espejo vive en `packages/dominio/src/acceso.ts` (`DESTINOS_NAVEGACION`).
+    ve: (p) => p.puedeVerReglas,
+    grupo: 'escuela',
+    prioridad: 58,
+  },
 
   // ── Gobierno ────────────────────────────────────────────────────────
   { href: '/avisos', palabras: 'notificaciones mensajes correo cola', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },

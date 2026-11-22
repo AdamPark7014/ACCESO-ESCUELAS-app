@@ -567,6 +567,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     prioridad: 45,
     visible: (c) => c.puedeGestionarVisitas,
   },
+  {
+    // ADR-0011 — reglas de acceso del plantel y alertas de puerta.
+    clave: 'reglas-acceso',
+    ruta: '/reglas',
+    etiqueta: 'Reglas de acceso',
+    grupo: 'escuela',
+    prioridad: 58,
+    visible: (c) => c.puedeVerReglas,
+  },
 
   // ── Administración ───────────────────────────────────────────────────
   {

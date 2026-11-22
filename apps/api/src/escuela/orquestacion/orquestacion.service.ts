@@ -220,7 +220,9 @@ export function armarPaso(
     fecha,
     hora,
     diaSemana: diaSemanaIso(fecha),
-    diaNoLaborable,
+    // Sábado y domingo no tienen clases aunque nadie los dé de alta como
+    // `DiaNoLaborable`: el calendario solo registra las excepciones entre semana.
+    diaNoLaborable: diaNoLaborable || diaSemanaIso(fecha) >= 6,
     clasificacionBase: p.clasificacionBase,
     minutosTarde,
   };
