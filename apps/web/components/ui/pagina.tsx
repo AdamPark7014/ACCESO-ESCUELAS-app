@@ -103,12 +103,14 @@ export function Seccion({
        * botones aquí dentro. Se tapó en esa pantalla; la causa era esta línea,
        * y con ella cualquier pantalla futura repetía el desbordamiento.
        */}
+      {/* `gap` y no `spacing`: con `spacing`, MUI pone un margen izquierdo a
+          cada hijo menos el primero, y cuando las acciones bajan de renglón
+          en el móvil se quedan sangradas 16 px sin motivo. */}
       <Stack
         direction="row"
-        spacing={2}
         alignItems="baseline"
         justifyContent="space-between"
-        sx={{ flexWrap: 'wrap' }}
+        sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 1 }}
       >
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4" component="h2">

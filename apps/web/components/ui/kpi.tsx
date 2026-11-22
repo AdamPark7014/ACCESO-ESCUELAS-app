@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Card, CardContent, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Card, CardActionArea, CardContent, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
+import Link from 'next/link';
+import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 
 /**
@@ -60,6 +62,14 @@ export interface PropsKpi {
   /** Explicación larga, la del icono de interrogación. Para reglas de negocio. */
   detalle?: string;
   cargando?: boolean;
+  /**
+   * A dónde lleva el número. Un «194 faltaron hoy» que no se puede pulsar
+   * obliga a buscar la lista en el menú; con `href` la tarjeta entera es el
+   * enlace y el director llega a los nombres en un toque.
+   */
+  href?: string;
+  /** Texto del enlace para el lector de pantalla. Por omisión: «Ver detalle». */
+  etiquetaEnlace?: string;
 }
 
 export function Kpi({
@@ -70,10 +80,21 @@ export function Kpi({
   icono,
   detalle,
   cargando = false,
+  href,
+  etiquetaEnlace = 'Ver detalle',
 }: PropsKpi) {
   return (
-    <Card>
-      <CardContent>
+    <Card
+      sx={{
+        height: '100%',
+        position: 'relative',
+        transition: 'border-color var(--ae-dur-rapida) var(--ae-curva), box-shadow var(--ae-dur-normal) var(--ae-curva)',
+        ...(href && !cargando
+          ? { '&:hover': { borderColor: 'var(--ae-borde-fuerte)', boxShadow: 'var(--ae-sombra-md)' } }
+          : null),
+      }}
+    >
+      <CardContent sx={{ p: { xs: 1.75, sm: 2 }, '&:last-child': { pb: { xs: 1.75, sm: 2 } } }}>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
           {icono && (
             <Box sx={{ display: 'flex', color: COLOR[tono] }} aria-hidden>
@@ -132,6 +153,9 @@ export function Kpi({
                   color: 'var(--ae-texto-tenue)',
                   cursor: 'help',
                   borderRadius: 'var(--ae-radio-sm)',
+                  // Por encima del enlace que cubre la tarjeta.
+                  position: 'relative',
+                  zIndex: 1,
                 }}
               >
                 <InfoOutlinedIcon fontSize="inherit" aria-hidden />
@@ -150,7 +174,13 @@ export function Kpi({
             variant="h2"
             component="p"
             className="ae-cifras"
-            sx={{ color: COLOR[tono], lineHeight: 'var(--ae-interlinea-apretada)' }}
+            sx={{
+              color: COLOR[tono],
+              lineHeight: 'var(--ae-interlinea-apretada)',
+              // En media columna de teléfono, «$30,300.00» a 28 px no cabe.
+              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
+              overflowWrap: 'anywhere',
+            }}
           >
             {valor}
           </Typography>
@@ -160,6 +190,39 @@ export function Kpi({
           <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', display: 'block', mt: 0.5 }}>
             {cargando ? <Skeleton variant="text" width="80%" /> : ayuda}
           </Typography>
+        )}
+
+        {href && !cargando && (
+          /**
+           * El enlace cubre la tarjeta con un `::after` en vez de envolverla
+           * entera en un `<a>`: así el botón de ayuda (`detalle`) sigue siendo
+           * un botón propio y no queda anidado dentro de un enlace, que es
+           * HTML inválido y confunde al lector de pantalla.
+           */
+          <CardActionArea
+            component={Link}
+            href={href}
+            aria-label={`${etiqueta}: ${etiquetaEnlace}`}
+            disableRipple
+            sx={{
+              mt: 1,
+              width: 'auto',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.5,
+              fontSize: 'var(--ae-texto-xs)',
+              fontWeight: 600,
+              color: 'var(--ae-enlace)',
+              borderRadius: 'var(--ae-radio-sm)',
+              position: 'static',
+              '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 0 },
+              '& .MuiCardActionArea-focusHighlight': { display: 'none' },
+              '&:hover': { textDecoration: 'underline' },
+            }}
+          >
+            {etiquetaEnlace}
+            <ArrowIcon sx={{ fontSize: 14 }} aria-hidden />
+          </CardActionArea>
         )}
       </CardContent>
     </Card>
@@ -176,11 +239,16 @@ export function FilaKpis({ children }: { children: React.ReactNode }) {
     <Box
       sx={{
         display: 'grid',
-        gap: 2,
+        gap: { xs: 1.5, sm: 2 },
         gridTemplateColumns: {
-          xs: '1fr',
-          sm: 'repeat(2, minmax(0, 1fr))',
-          lg: 'repeat(4, minmax(0, 1fr))',
+          // Dos por fila también en el teléfono: a una por fila, cinco
+          // indicadores medían tres pantallas de alto a 390 px y el director
+          // no veía nunca dos números juntos para compararlos.
+          xs: 'repeat(2, minmax(0, 1fr))',
+          // `auto-fit` y no cuatro fijas: con cinco indicadores la quinta
+          // tarjeta caía sola a una segunda fila, que se lee como «aparte».
+          // Con un mínimo de 13rem caben cinco en un portátil de 1366 px.
+          lg: 'repeat(auto-fit, minmax(13rem, 1fr))',
         },
       }}
     >

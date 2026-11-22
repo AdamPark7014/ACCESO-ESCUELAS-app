@@ -9,6 +9,7 @@ import {
   Card,
   CardContent,
   Chip,
+  Collapse,
   Divider,
   Stack,
   Typography,
@@ -16,7 +17,7 @@ import {
 import Link from 'next/link';
 
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { fechaCorta, fechaEscolarDeHoy, hora } from '../lib/reloj';
+import { esFinDeSemana, fechaCorta, fechaEscolarDeHoy, fechaLarga, hora } from '../lib/reloj';
 import { numero, pesos } from '../lib/formato';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
 import SensorsOffIcon from '@mui/icons-material/SensorsOffOutlined';
@@ -38,6 +39,8 @@ import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import ScienceIcon from '@mui/icons-material/ScienceOutlined';
+import ExpandIcon from '@mui/icons-material/ExpandMoreOutlined';
+import EventIcon from '@mui/icons-material/EventOutlined';
 
 import type {
   CursoConTareas,
@@ -194,8 +197,73 @@ interface Alerta {
   icono: React.ReactNode;
   titulo: string;
   cuerpo: React.ReactNode;
+  /**
+   * La lista larga (nombres, puertas), plegada por omisión. La alerta dice
+   * qué pasa en dos líneas; quien quiere los nombres los despliega. Antes la
+   * lista iba abierta y una mañana con 194 ausentes y tres lectores mudos
+   * empujaba los indicadores a la tercera pantalla del móvil.
+   */
+  lista?: { etiqueta: string; contenido: React.ReactNode };
   destino?: { href: string; etiqueta: string };
 }
+
+/** Orden de la bandeja: lo legal y de seguridad primero, lo informativo al final. */
+const PESO_SEVERIDAD: Record<Alerta['severidad'], number> = { error: 0, warning: 1, info: 2 };
+
+/**
+ * Una alerta de la bandeja, con su lista plegable.
+ *
+ * El enlace va DEBAJO, no en la ranura `action` de MUI: esa ranura es una
+ * columna a la derecha y en 375 px parte «Revisar el acceso» en tres líneas
+ * al lado del título.
+ */
+function AlertaDelPanel({ a }: { a: Alerta }) {
+  const [abierta, setAbierta] = React.useState(false);
+  const idLista = React.useId();
+  return (
+    <Alert severity={a.severidad} icon={a.icono} sx={{ '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
+      <AlertTitle sx={{ fontWeight: 700 }}>{a.titulo}</AlertTitle>
+      {a.cuerpo}
+      {a.lista && (
+        <Collapse in={abierta} id={idLista}>
+          <Box sx={{ mt: 1 }}>{a.lista.contenido}</Box>
+        </Collapse>
+      )}
+      {(a.destino || a.lista) && (
+        <Stack direction="row" sx={{ mt: 1, ml: -1, flexWrap: 'wrap', gap: 0.5 }}>
+          {a.destino && (
+            <Button size="small" component={Link} href={a.destino.href} endIcon={<ArrowIcon />}>
+              {a.destino.etiqueta}
+            </Button>
+          )}
+          {a.lista && (
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => setAbierta((v) => !v)}
+              aria-expanded={abierta}
+              aria-controls={idLista}
+              endIcon={
+                <ExpandIcon
+                  sx={{
+                    transform: abierta ? 'rotate(180deg)' : 'none',
+                    transition: 'transform var(--ae-dur-normal) var(--ae-curva)',
+                  }}
+                />
+              }
+              sx={{ color: 'var(--ae-texto-suave)' }}
+            >
+              {abierta ? 'Ocultar' : a.lista.etiqueta}
+            </Button>
+          )}
+        </Stack>
+      )}
+    </Alert>
+  );
+}
+
+/** Cada cuánto se refrescan solos los datos con la pestaña a la vista. */
+const REFRESCO_MS = 5 * 60 * 1000;
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL PANEL LEÍA LA HORA DEL PORTÁTIL, NO LA DEL COLEGIO
@@ -245,6 +313,33 @@ export default function Panel() {
   const [actualizadoEn, setActualizadoEn] = React.useState<Date | null>(null);
   const [intento, setIntento] = React.useState(0);
   const [abriendo, setAbriendo] = React.useState<string | null>(null);
+  const [refrescando, setRefrescando] = React.useState(false);
+  const hayDatosRef = React.useRef(false);
+
+  /*
+   * Refresco solo: cada cinco minutos con la pestaña a la vista, y al volver
+   * a ella si los datos ya tienen más de cinco minutos. El panel se deja
+   * abierto toda la mañana en la computadora de dirección; un «0 pasos» de
+   * las 7:10 todavía en pantalla a las 9:00 es un dato falso.
+   */
+  const actualizadoRef = React.useRef<Date | null>(null);
+  actualizadoRef.current = actualizadoEn;
+  React.useEffect(() => {
+    const refrescar = () => setIntento((n) => n + 1);
+    const viejo = () =>
+      !actualizadoRef.current || Date.now() - actualizadoRef.current.getTime() > REFRESCO_MS;
+    const reloj = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refrescar();
+    }, REFRESCO_MS);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible' && viejo()) refrescar();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      window.clearInterval(reloj);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, []);
 
   const {
     esTutor,
@@ -295,7 +390,14 @@ export default function Panel() {
   React.useEffect(() => {
     if (!tenantId) return;
     let vivo = true;
-    setDatos(TODO_CARGANDO);
+    /*
+     * Solo la primera carga vacía la pantalla. Un refresco —el botón o el
+     * automático de cada cinco minutos— deja los datos viejos a la vista
+     * hasta que llegan los nuevos: si no, el panel parpadea a esqueletos
+     * delante del director cada vez que se actualiza solo.
+     */
+    if (!hayDatosRef.current) setDatos(TODO_CARGANDO);
+    else setRefrescando(true);
 
     /**
      * Pide solo si el rol puede. No basta con envolver la llamada en un
@@ -377,6 +479,8 @@ export default function Panel() {
           dinero,
         });
         setActualizadoEn(new Date());
+        setRefrescando(false);
+        hayDatosRef.current = true;
       },
     );
 
@@ -528,11 +632,18 @@ export default function Panel() {
               ? 'Un lector lleva rato sin registrar pasos'
               : `${dudosas.length} lectores llevan rato sin registrar pasos`,
           cuerpo: (
-            <Stack spacing={1} sx={{ mt: 0.5 }}>
-              <Typography variant="body2">
-                Puede ser una avería y puede ser normal — un torniquete de salida no marca
-                nada hasta la hora de salida. Esto es lo que se sabe de cada uno:
-              </Typography>
+            <Typography variant="body2">
+              Puede ser una avería y puede ser normal — un torniquete de salida no marca nada
+              hasta la hora de salida.{' '}
+              <Box component="span" sx={{ fontWeight: 600 }}>
+                {dudosas.map((p) => p.nombre).join(', ')}
+              </Box>
+              .
+            </Typography>
+          ),
+          lista: {
+            etiqueta: dudosas.length === 1 ? 'Ver lo que se sabe' : 'Ver lo que se sabe de cada uno',
+            contenido: (
               <Stack component="ul" spacing={0.75} sx={{ m: 0, pl: 2.5 }}>
                 {dudosas.map((p) => (
                   <Box component="li" key={p.puertaId}>
@@ -554,8 +665,8 @@ export default function Panel() {
                   </Box>
                 ))}
               </Stack>
-            </Stack>
-          ),
+            ),
+          },
           destino: { href: '/acceso', etiqueta: 'Revisar el acceso' },
         });
       }
@@ -640,7 +751,7 @@ export default function Panel() {
           </Typography>
         ),
         destino: puedeHacerOnboarding
-          ? { href: '/onboarding', etiqueta: 'Ir a onboarding' }
+          ? { href: '/onboarding', etiqueta: 'Ir al alta del colegio' }
           : undefined,
       });
     } else if (falloConexion && falloConexion.causa !== 'permiso') {
@@ -677,15 +788,19 @@ export default function Panel() {
           ? `${numero(ausencias.porLlamar)} de ${numero(ausencias.ausencias)} ausentes sin que nadie avise a su familia`
           : `${numero(ausencias.ausencias)} ${plural(ausencias.ausencias, 'alumno faltó hoy', 'alumnos faltaron hoy')}`,
         cuerpo: (
-          <Stack spacing={1} sx={{ mt: 0.5 }}>
-            <Typography variant="body2">
-              {numero(ausencias.yaAvisados)} ya tienen su aviso hecho y{' '}
-              {numero(ausencias.porAvisar)} entran en la cola en cuanto se lancen.
-              {hayQueLlamar
-                ? ' Al resto no le va a llegar nada: o el expediente no tiene tutor, o un candado retuvo el aviso a propósito.'
-                : ''}
-            </Typography>
-            {primeros.length > 0 && (
+          <Typography variant="body2">
+            {numero(ausencias.yaAvisados)} ya tienen su aviso hecho y{' '}
+            {numero(ausencias.porAvisar)} entran en la cola en cuanto se lancen.
+            {hayQueLlamar
+              ? ' Al resto no le va a llegar nada: o el expediente no tiene tutor, o un candado retuvo el aviso a propósito.'
+              : ''}
+          </Typography>
+        ),
+        lista:
+          primeros.length > 0
+            ? {
+                etiqueta: `Ver a quién llamar primero (${numero(primeros.length)})`,
+                contenido: (
               <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
                 {primeros.map((a) => (
                   <Box component="li" key={a.alumnoId}>
@@ -704,9 +819,9 @@ export default function Panel() {
                   </Typography>
                 )}
               </Stack>
-            )}
-          </Stack>
-        ),
+                ),
+              }
+            : undefined,
         destino: { href: '/inasistencia', etiqueta: 'Ver quién faltó' },
       });
     }
@@ -760,7 +875,11 @@ export default function Panel() {
       });
     }
 
-    return lista;
+    // Estable: dentro de cada severidad se respeta el orden de arriba.
+    return lista
+      .map((a, i) => [a, i] as const)
+      .sort(([x, i], [y, j]) => PESO_SEVERIDAD[x.severidad] - PESO_SEVERIDAD[y.severidad] || i - j)
+      .map(([a]) => a);
   }, [
     datos,
     salud,
@@ -825,6 +944,8 @@ export default function Panel() {
             'inscritos en el colegio',
           ),
           icono: <PeopleIcon />,
+          href: '/familia',
+          etiquetaEnlace: 'Ver a mis hijos',
         },
         {
           etiqueta: 'Sus pasos de hoy',
@@ -855,6 +976,8 @@ export default function Panel() {
             : 'no se pudo leer tu estado de cuenta',
           tono: totalesDinero && totalesDinero.porCobrarCentavos > 0 ? 'aviso' : 'neutro',
           icono: <PaymentsIcon />,
+          href: '/cobranza',
+          etiquetaEnlace: 'Ver mi estado de cuenta',
           detalle:
             'Suma lo pendiente y lo vencido: una colegiatura no deja de deberse por pasarse de fecha. Lo vencido no se puede pagar en línea; eso se arregla con la administración.',
         },
@@ -871,6 +994,8 @@ export default function Panel() {
             : 'entradas y salidas registradas hoy',
         tono: 'permitido',
         icono: <DoorIcon />,
+        href: permisos.puedeVerAsistencia ? '/asistencia' : undefined,
+        etiquetaEnlace: 'Ver la asistencia',
         detalle:
           'Un marcaje es un paso por un torniquete, no un alumno: un día completo son dos por alumno. El día se corta en la zona horaria del colegio, no en UTC.',
       },
@@ -899,6 +1024,8 @@ export default function Panel() {
           : 'no se pudo leer la inasistencia de hoy',
         tono: ausencias && ausencias.porLlamar > 0 ? 'aviso' : 'neutro',
         icono: <PersonOffIcon />,
+        href: '/inasistencia',
+        etiquetaEnlace: 'Ver quién faltó',
         detalle:
           'Ausencias detectadas después del corte de cada nivel, que no es la misma hora para todos. Un retardo no es una falta, y el alumno con justificante no cuenta. La lista con nombres está en Inasistencia.',
       });
@@ -913,6 +1040,8 @@ export default function Panel() {
           valor: misGrupos !== null ? numero(misGrupos) : '—',
           ayuda: plural(misGrupos, 'grupo en el que das clase', 'grupos en los que das clase'),
           icono: <GroupsIcon />,
+          href: permisos.puedeVerAula ? '/aula' : undefined,
+          etiquetaEnlace: 'Ir a mi aula',
         },
         {
           etiqueta: 'Mis cursos',
@@ -947,6 +1076,8 @@ export default function Panel() {
             'pases programados para hoy',
           ),
           icono: <BadgeIcon />,
+          href: '/visitas',
+          etiquetaEnlace: 'Ver las visitas',
         },
         {
           etiqueta: 'Dentro ahora',
@@ -976,6 +1107,8 @@ export default function Panel() {
             ? `y ${numero(resumen.tutores)} tutores dados de alta`
             : 'inscritos en el plantel',
         icono: <PeopleIcon />,
+        href: permisos.puedeVerAlumnos ? '/alumnos' : undefined,
+        etiquetaEnlace: 'Ver el padrón',
       },
     ];
 
@@ -1008,6 +1141,8 @@ export default function Panel() {
             : 'no se pudo leer la cobranza',
         tono: totalesDinero && totalesDinero.porCobrarCentavos > 0 ? 'aviso' : 'exito',
         icono: <PaymentsIcon />,
+        href: '/cobranza',
+        etiquetaEnlace: 'Abrir cobranza',
         detalle:
           'Pendiente más vencido: la deuda no se borra al pasarse de fecha. No cuenta lo condonado, que es dinero al que el colegio renunció. Es la misma cifra que enseña Cobranza, pedida al mismo endpoint.',
       });
@@ -1043,6 +1178,8 @@ export default function Panel() {
             : 'sin consentimiento del tutor',
         tono: sinRostro ? 'aviso' : 'exito',
         icono: <FaceRetouchingIcon />,
+        href: '/alumnos',
+        etiquetaEnlace: 'Ver a quién le falta',
         detalle:
           'No se puede tratar el rostro de un menor sin consentimiento escrito de su tutor (LFPDPPP). Estos alumnos no están bloqueados: entran con credencial alterna.',
       });
@@ -1057,6 +1194,8 @@ export default function Panel() {
         ayuda: 'puertas que registraron pasos hace poco',
         tono: puertas && activas === puertas.length ? 'exito' : 'aviso',
         icono: <FactCheckIcon />,
+        href: '/acceso',
+        etiquetaEnlace: 'Revisar los lectores',
       });
     }
 
@@ -1079,6 +1218,9 @@ export default function Panel() {
     puedeGestionarVisitas,
     puedeVerAcceso,
     puedeVerInasistencia,
+    permisos.puedeVerAsistencia,
+    permisos.puedeVerAula,
+    permisos.puedeVerAlumnos,
   ]);
 
   /* ── Atajos: a dónde va cada rol después de mirar la portada ────────── */
@@ -1173,88 +1315,69 @@ export default function Panel() {
   /* ── Pintura ────────────────────────────────────────────────────────── */
 
   const saludo = usuario?.nombre?.trim().split(' ')[0];
+  const hoy = fechaLarga(new Date(), { conAno: false });
+  const finDeSemana = esFinDeSemana();
   const descripcion = esTutor
     ? `${saludo ? `Hola, ${saludo}. ` : ''}Todo lo de abajo es de tu familia, no del colegio entero.`
-    : `${saludo ? `Hola, ${saludo}. ` : ''}Lo que hay que atender hoy, y cómo va el plantel.`;
+    : `${saludo ? `Hola, ${saludo}. ` : ''}Cómo va el plantel y lo que hay que atender hoy.`;
+
+  /** Para el resumen junto al título de «Requiere atención». */
+  const urgentes = alertas.filter((a) => a.severidad === 'error').length;
+  const porRevisar = alertas.length - urgentes;
 
   return (
     <Pagina
       titulo="Panel"
-      descripcion={descripcion}
+      descripcion={
+        <>
+          <Box
+            component="span"
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              mb: 0.25,
+              color: 'var(--ae-texto)',
+              fontWeight: 600,
+              '&::first-letter': { textTransform: 'uppercase' },
+            }}
+          >
+            <EventIcon sx={{ fontSize: 16, color: 'var(--ae-texto-tenue)' }} aria-hidden />
+            {hoy}
+            {finDeSemana && !esTutor ? ' · fin de semana' : ''}
+          </Box>
+          {descripcion}
+        </>
+      }
       acciones={
         <Stack direction="row" spacing={1} alignItems="center">
           {actualizadoEn && (
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Datos de las {hora(actualizadoEn.toISOString())}
+            <Typography
+              variant="caption"
+              sx={{ color: 'var(--ae-texto-tenue)' }}
+              role="status"
+              aria-live="polite"
+            >
+              {refrescando ? 'Actualizando…' : `Datos de las ${hora(actualizadoEn.toISOString())}`}
             </Typography>
           )}
           <Button
             variant="outlined"
             startIcon={<RefreshIcon />}
             onClick={() => setIntento((n) => n + 1)}
-            disabled={cargando}
+            disabled={cargando || refrescando}
           >
             Actualizar
           </Button>
         </Stack>
       }
     >
-      {/* ══ 1. LO QUE HAY QUE ATENDER ═══════════════════════════════════
-          Si el rol no puede consultar NINGUNA de las fuentes de alerta —el
-          caso del docente y el de recepción— la sección entera desaparece.
-          Una cabecera «Requiere atención» permanentemente vacía enseña a no
-          mirarla, y el día que traiga algo tampoco se mirará. */}
-      {(hayFuentesDeAlerta || fallos.length > 0) && (
-        <Seccion
-          titulo="Requiere atención"
-          descripcion="Lo que no se ve solo: lectores callados, rostros caducados y plazos legales."
-        >
-          {cargando && <Cargando etiqueta="Buscando pendientes…" alto={80} />}
-
-          {!cargando && alertas.length === 0 && revisado.length > 0 && (
-            <Alert severity="success" icon={<CheckCircleIcon />}>
-              <AlertTitle>Nada pendiente ahora mismo</AlertTitle>
-              {/* Solo se afirma lo que se comprobó. */}
-              {frase(revisado)}
-            </Alert>
-          )}
-
-          {!cargando &&
-            alertas.map((a) => (
-              <Alert key={a.clave} severity={a.severidad} icon={a.icono}>
-                <AlertTitle>{a.titulo}</AlertTitle>
-                {a.cuerpo}
-                {/* El enlace va DEBAJO, no en la ranura `action` de MUI: esa
-                    ranura es una columna a la derecha y en 375 px parte
-                    «Revisar el acceso» en tres líneas al lado del título. */}
-                {a.destino && (
-                  <Button
-                    size="small"
-                    component={Link}
-                    href={a.destino.href}
-                    endIcon={<ArrowIcon />}
-                    sx={{ mt: 1, ml: -1 }}
-                  >
-                    {a.destino.etiqueta}
-                  </Button>
-                )}
-              </Alert>
-            ))}
-
-          {/* Un fallo de red en una tarjeta no debe tumbar la portada, pero
-              tampoco puede desaparecer: quien mira tiene que saber que ese
-              número está viejo. */}
-          {fallos.map((f) => (
-            <EstadoError
-              key={f.clave}
-              error={f.error}
-              onReintentar={() => setIntento((n) => n + 1)}
-            />
-          ))}
-        </Seccion>
-      )}
-
-      {/* ══ 2. CÓMO VA EL DÍA ═══════════════════════════════════════════ */}
+      {/* ══ 1. CÓMO VA EL DÍA ═══════════════════════════════════════════
+          Los indicadores van primero. Son una sola fila en escritorio y no
+          tapan nada: la bandeja de pendientes queda justo debajo, a la vista
+          sin bajar. Antes iban después de las alertas, y una mañana con
+          lectores mudos y ausentes dejaba los números a tres pantallas de
+          distancia en el móvil — que es justo cuando el director los busca. */}
       <Seccion
         titulo={esTutor ? 'Tu familia hoy' : 'El plantel hoy'}
         descripcion={
@@ -1272,7 +1395,7 @@ export default function Panel() {
         </FilaKpis>
       </Seccion>
 
-      {/* ══ 3. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
+      {/* ══ 2. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
       {atajos.length > 0 && (
         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
           {atajos.map((a, i) => (
@@ -1287,6 +1410,61 @@ export default function Panel() {
             </Button>
           ))}
         </Stack>
+      )}
+
+      {/* ══ 3. LO QUE HAY QUE ATENDER ═══════════════════════════════════
+          Si el rol no puede consultar NINGUNA de las fuentes de alerta —el
+          caso del docente y el de recepción— la sección entera desaparece.
+          Una cabecera «Requiere atención» permanentemente vacía enseña a no
+          mirarla, y el día que traiga algo tampoco se mirará. */}
+      {(hayFuentesDeAlerta || fallos.length > 0) && (
+        <Seccion
+          titulo="Requiere atención"
+          descripcion="Lo que no se ve solo: lectores callados, rostros caducados y plazos legales."
+          acciones={
+            !cargando && alertas.length > 0 ? (
+              <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+                {urgentes > 0 && (
+                  <Chip
+                    size="small"
+                    color="error"
+                    label={`${urgentes} ${plural(urgentes, 'urgente', 'urgentes')}`}
+                  />
+                )}
+                {porRevisar > 0 && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`${porRevisar} por revisar`}
+                  />
+                )}
+              </Stack>
+            ) : undefined
+          }
+        >
+          {cargando && <Cargando etiqueta="Buscando pendientes…" alto={80} />}
+
+          {!cargando && alertas.length === 0 && revisado.length > 0 && (
+            <Alert severity="success" icon={<CheckCircleIcon />}>
+              <AlertTitle>Nada pendiente ahora mismo</AlertTitle>
+              {/* Solo se afirma lo que se comprobó. */}
+              {frase(revisado)}
+            </Alert>
+          )}
+
+          {!cargando && alertas.map((a) => <AlertaDelPanel key={a.clave} a={a} />)}
+
+          {/* Un fallo de red en una tarjeta no debe tumbar la portada, pero
+              tampoco puede desaparecer: quien mira tiene que saber que ese
+              número está viejo. */}
+          {fallos.map((f) => (
+            <EstadoError
+              key={f.clave}
+              error={f.error}
+              onReintentar={() => setIntento((n) => n + 1)}
+            />
+          ))}
+        </Seccion>
       )}
 
       {/* ══ 4. PUERTAS: SECUNDARIO, A PROPÓSITO ═════════════════════════ */}
