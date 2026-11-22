@@ -29,6 +29,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import SearchIcon from '@mui/icons-material/Search';
+import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import {
   caseta,
   inasistenciaEscolar,
@@ -507,7 +508,22 @@ export default function InasistenciaPage() {
                           {a.grupo ?? 'Sin grupo asignado'} · {nivelLegible(a.nivel)} · sin
                           entrada a las {a.horaCorte}
                         </Typography>
-                        <AQuienLlamar ausente={a} hayQueLlamar={s.hayQueLlamar} />
+                        <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.5} alignItems="center">
+                          <AQuienLlamar ausente={a} hayQueLlamar={s.hayQueLlamar} />
+                          {/* Si al llamar la familia explica la falta, se deja
+                              escrito sin buscar al alumno otra vez. */}
+                          {permisos.puedeVerJustificantes ? (
+                            <Button
+                              size="small"
+                              component={Link}
+                              href={`/justificantes?alumno=${encodeURIComponent(a.alumnoId)}`}
+                              startIcon={<EventNoteOutlinedIcon />}
+                              sx={{ minHeight: 44 }}
+                            >
+                              Justificar
+                            </Button>
+                          ) : null}
+                        </Stack>
                       </Stack>
                     );
                   })}

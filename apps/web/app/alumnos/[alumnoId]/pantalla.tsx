@@ -23,6 +23,7 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import MailIcon from '@mui/icons-material/MailOutline';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import PhoneIcon from '@mui/icons-material/PhoneOutlined';
+import EventNoteIcon from '@mui/icons-material/EventNoteOutlined';
 
 import {
   Cargando,
@@ -37,6 +38,7 @@ import {
   Tabla,
   type GridColDef,
   type TonoKpi,
+  usePermisos,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import {
@@ -331,10 +333,26 @@ function BloqueAsistencia({
   lectura: ReturnType<typeof lecturaDeAsistencia>;
 }) {
   const { asistencia, periodo } = exp;
+  const permisos = usePermisos();
   return (
     <Seccion
       titulo="Está viniendo"
       descripcion={`${periodo.nombre} · del ${fechaMedia(periodo.desde)} al ${fechaMedia(periodo.hasta)}`}
+      acciones={
+        /* La mamá llama: «hoy no va». Desde el expediente, el justificante se
+           abre con el alumno ya elegido. Solo para quien puede registrarlos. */
+        permisos.puedeVerJustificantes ? (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<EventNoteIcon />}
+            component={Link}
+            href={`/justificantes?alumno=${encodeURIComponent(exp.alumno.id)}`}
+          >
+            Registrar justificante
+          </Button>
+        ) : undefined
+      }
     >
       <Card>
         <CardContent>

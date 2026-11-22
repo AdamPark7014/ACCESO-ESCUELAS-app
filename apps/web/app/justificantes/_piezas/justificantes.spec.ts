@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Justificante } from '../../../lib/api';
+import {
+  CRITERIOS_VACIOS,
+  atajosDeRango,
+  cuentasDe,
+  estadoDe,
+  faltaEnFormulario,
+  fechaCorta,
+  filtrarJustificantes,
+  ordenarJustificantes,
+  rangoLegible,
+} from './justificantes';
+
+const HOY = '2026-11-20'; // viernes
+
+function j(p: Partial<Justificante> = {}): Justificante {
+  return {
+    id: p.id ?? 'j1',
+    alumnoId: p.alumnoId ?? 'a1',
+    alumno: p.alumno === undefined ? 'Ana Gómez' : p.alumno,
+    desde: p.desde ?? HOY,
+    hasta: p.hasta ?? HOY,
+    dias: p.dias ?? 1,
+    motivo: p.motivo ?? 'Cita médica',
+    registradoPorId: null,
+    tutorId: null,
+    tutor: p.tutor === undefined ? 'Marisol Gómez' : p.tutor,
+    creadoEn: '2026-11-19T15:00:00.000Z',
+  };
+}
+
+test('la fecha se lee en castellano y sin correrse por la zona del navegador', () => {
+  assert.equal(fechaCorta('2026-11-20'), 'vie 20 nov');
+  assert.equal(fechaCorta('basura'), 'basura');
+});
+
+test('un día suelto no repite la fecha; un rango dice cuántos días', () => {
+  assert.equal(rangoLegible(j()), 'vie 20 nov');
+  assert.equal(
+    rangoLegible(j({ desde: '2026-11-16', hasta: '2026-11-20', dias: 5 })),
+    'lun 16 nov → vie 20 nov · 5 días',
+  );
+});
+
+test('vigente, próximo o pasado, con los bordes incluidos', () => {
+  assert.equal(estadoDe(j({ desde: HOY, hasta: HOY }), HOY), 'VIGENTE');
+  assert.equal(estadoDe(j({ desde: '2026-11-18', hasta: HOY }), HOY), 'VIGENTE');
+  assert.equal(estadoDe(j({ desde: '2026-11-23', hasta: '2026-11-24' }), HOY), 'PROXIMO');
+  assert.equal(estadoDe(j({ desde: '2026-11-10', hasta: '2026-11-19' }), HOY), 'PASADO');
+});
+
+test('la búsqueda ignora acentos y mira alumno, motivo, tutor y grupo', () => {
+  const lista = [j({ id: '1' }), j({ id: '2', alumnoId: 'a2', alumno: 'Luis Pérez', motivo: 'Viaje', tutor: null })];
+  const grupos = (id: string) => (id === 'a2' ? { grupoId: 'g2', grupo: '3o Primaria B' } : { grupoId: 'g1', grupo: 'Kínder 2 A' });
+  const f = (busqueda: string) => filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, busqueda }, HOY, grupos).map((x) => x.id);
+  assert.deepEqual(f('gomez'), ['1']);
+  assert.deepEqual(f('viaje'), ['2']);
+  assert.deepEqual(f('kinder'), ['1']);
+  assert.deepEqual(f('luis 3o'), ['2']);
+  assert.deepEqual(filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, grupoId: 'g2' }, HOY, grupos).map((x) => x.id), ['2']);
+});
+
+test('un alumno que ya no está en el padrón no rompe el filtro por grupo: queda fuera', () => {
+  const r = filtrarJustificantes([j()], { ...CRITERIOS_VACIOS, grupoId: 'g1' }, HOY, () => undefined);
+  assert.equal(r.length, 0);
+});
+
+test('orden de trabajo: hoy, luego lo que viene y al final lo pasado', () => {
+  const lista = [
+    j({ id: 'pasado-viejo', desde: '2026-11-01', hasta: '2026-11-02' }),
+    j({ id: 'proximo-lejos', desde: '2026-12-01', hasta: '2026-12-01' }),
+    j({ id: 'hoy' }),
+    j({ id: 'pasado-reciente', desde: '2026-11-18', hasta: '2026-11-19' }),
+    j({ id: 'proximo-cerca', desde: '2026-11-23', hasta: '2026-11-23' }),
+  ];
+  assert.deepEqual(ordenarJustificantes(lista, HOY).map((x) => x.id), [
+    'hoy',
+    'proximo-cerca',
+    'proximo-lejos',
+    'pasado-reciente',
+    'pasado-viejo',
+  ]);
+});
+
+test('las cuentas distinguen justificantes de alumnos', () => {
+  const c = cuentasDe([j({ id: '1' }), j({ id: '2', desde: '2026-11-25', hasta: '2026-11-25' })], HOY);
+  assert.deepEqual(c, { total: 2, vigentes: 1, proximos: 1, alumnos: 1 });
+});
+
+test('«esta semana» va de lunes a viernes, también si hoy es domingo', () => {
+  const semana = atajosDeRango(HOY).find((a) => a.clave === 'semana')!;
+  assert.deepEqual([semana.desde, semana.hasta], ['2026-11-16', '2026-11-20']);
+  const domingo = atajosDeRango('2026-11-22').find((a) => a.clave === 'semana')!;
+  assert.deepEqual([domingo.desde, domingo.hasta], ['2026-11-16', '2026-11-20']);
+  const mes = atajosDeRango(HOY).find((a) => a.clave === 'mes')!;
+  assert.deepEqual([mes.desde, mes.hasta], ['2026-11-01', '2026-11-30']);
+});
+
+test('el formulario dice qué le falta antes de mandarlo', () => {
+  const ok = { alumnoId: 'a1', desde: HOY, hasta: HOY, motivo: 'Gripa' };
+  assert.equal(faltaEnFormulario(ok), null);
+  assert.match(faltaEnFormulario({ ...ok, alumnoId: null })!, /alumno/);
+  assert.match(faltaEnFormulario({ ...ok, hasta: '2026-11-19' })!, /anterior/);
+  assert.match(faltaEnFormulario({ ...ok, motivo: '   ' })!, /motivo/);
+  assert.match(faltaEnFormulario({ ...ok, hasta: '2027-12-01' })!, /180/);
+  assert.match(faltaEnFormulario({ ...ok, desde: '' })!, /fechas/);
+});
