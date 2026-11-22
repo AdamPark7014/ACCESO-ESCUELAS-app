@@ -475,7 +475,7 @@ export default function GuiaDeEstilo() {
       {/* ══ INDICADORES ═════════════════════════════════════════════════ */}
       <Seccion
         titulo="Indicadores"
-        descripcion="Un número sin unidad, sin denominador y sin corte temporal no informa: decora. Por eso `ayuda` no es opcional en la práctica."
+        descripcion="Un número sin unidad, sin denominador y sin corte temporal no informa: decora. Por eso `ayuda` no es opcional en la práctica. Con `href`, la tarjeta entera lleva a la lista que explica el número."
       >
         <FilaKpis>
           <Kpi
@@ -483,6 +483,8 @@ export default function GuiaDeEstilo() {
             valor={412}
             ayuda="de 430 inscritos en el ciclo"
             icono={<PeopleIcon />}
+            href="/alumnos"
+            etiquetaEnlace="Ver el padrón"
           />
           <Kpi
             etiqueta="Entradas hoy"
@@ -511,13 +513,15 @@ export default function GuiaDeEstilo() {
       {/* ══ TABLA ═══════════════════════════════════════════════════════ */}
       <Seccion
         titulo="Tabla"
-        descripcion="Catorce de dieciséis pantallas apilaban tarjetas en su lugar. Con cuatrocientos alumnos eso es una lista infinita que no se puede ordenar ni comparar. En móvil se desplaza dentro de su tarjeta, no tuerce la página."
+        descripcion="Catorce de dieciséis pantallas apilaban tarjetas en su lugar. Con cuatrocientos alumnos eso es una lista infinita que no se puede ordenar ni comparar. En móvil se desplaza dentro de su tarjeta, no tuerce la página. Con `buscar` lleva buscador rápido y con `exportar` un botón de CSV que Excel abre con acentos."
       >
         <Tabla
           filas={ALUMNOS_DEMO}
           columnas={columnas}
           etiqueta="Alumnos de ejemplo"
           porPagina={10}
+          buscar="Buscar alumno o grupo…"
+          exportar="alumnos-ejemplo"
           vacio={{ titulo: 'Sin alumnos', descripcion: 'Todavía no se ha dado de alta a nadie.' }}
         />
       </Seccion>
@@ -729,6 +733,37 @@ export default function GuiaDeEstilo() {
                   </Box>
                 );
               })}
+            </Stack>
+          </CardContent>
+        </Card>
+      </Seccion>
+
+      {/* ══ NAVEGACIÓN ══════════════════════════════════════════════════ */}
+      <Seccion
+        titulo="Navegación y atajos"
+        descripcion="Un destino nuevo es una línea en components/destinos.tsx: el menú lateral, la barra del móvil y la paleta de comandos lo toman de ahí, filtrado por permisos. Su espejo para la app móvil vive en packages/dominio/src/acceso.ts."
+      >
+        <Card>
+          <CardContent>
+            <Stack component="dl" spacing={1.5} sx={{ m: 0 }}>
+              {[
+                ['Ctrl K · ⌘ K · /', 'Abre la paleta de comandos: busca pantallas por nombre o sinónimo («faltas», «pagos») y acciones como cambiar el tamaño de la interfaz.'],
+                ['↑ ↓ · Inicio · Fin', 'Se mueve por los resultados de la paleta. ↵ abre, Esc cierra.'],
+                ['Tab al cargar', 'El primer foco es «Saltar al contenido», para no recorrer el menú en cada pantalla.'],
+              ].map(([tecla, que]) => (
+                <Stack key={tecla} direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0.5, sm: 2 }}>
+                  <Typography
+                    component="dt"
+                    variant="body2"
+                    sx={{ fontFamily: 'var(--ae-fuente-mono)', fontWeight: 600, minWidth: 180 }}
+                  >
+                    {tecla}
+                  </Typography>
+                  <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ae-texto-suave)' }}>
+                    {que}
+                  </Typography>
+                </Stack>
+              ))}
             </Stack>
           </CardContent>
         </Card>

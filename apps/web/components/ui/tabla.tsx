@@ -2,7 +2,15 @@
 
 import * as React from 'react';
 import { Box, Card } from '@mui/material';
-import { DataGrid, type DataGridProps, type GridColDef, type GridValidRowModel } from '@mui/x-data-grid';
+import {
+  DataGrid,
+  GridToolbarContainer,
+  GridToolbarExport,
+  GridToolbarQuickFilter,
+  type DataGridProps,
+  type GridColDef,
+  type GridValidRowModel,
+} from '@mui/x-data-grid';
 import { esES } from '@mui/x-data-grid/locales';
 import { useTheme } from '@mui/material/styles';
 import { EstadoVacio } from './estado-vacio';
@@ -60,6 +68,56 @@ export interface PropsTabla<T extends GridValidRowModel> {
   etiqueta?: string;
   /** Cualquier cosa del DataGrid que no esté envuelta aquí. */
   extra?: Partial<DataGridProps<T>>;
+  /**
+   * Buscador rápido sobre las filas cargadas. `true` usa el texto por
+   * omisión; una cadena es el placeholder («Buscar alumno o grupo…»). Filtra
+   * en el navegador, sobre lo que ya llegó: no sustituye un filtro de API.
+   */
+  buscar?: boolean | string;
+  /**
+   * Botón «Exportar CSV». El valor es el nombre del archivo, sin extensión.
+   * Sale en UTF-8 con BOM para que Excel en español respete los acentos, y
+   * respeta el filtro y el orden que haya en pantalla.
+   */
+  exportar?: string;
+}
+
+/** Alto de la barra de herramientas, para el cálculo del alto automático. */
+const ALTO_BARRA = 60;
+
+/** Barra opcional de la tabla. Fuera del render para que su identidad no cambie. */
+function BarraDeTabla(props: object) {
+  const { buscar, exportar } = props as { buscar?: boolean | string; exportar?: string };
+  return (
+    <GridToolbarContainer
+      sx={{
+        px: 1.5,
+        py: 1,
+        gap: 1,
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        borderBottom: '1px solid var(--ae-borde)',
+      }}
+    >
+      {buscar ? (
+        <GridToolbarQuickFilter
+          placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista…'}
+          debounceMs={200}
+          quickFilterParser={(v) => v.split(/\s+/).filter(Boolean)}
+          sx={{ flex: '1 1 240px', maxWidth: 420, pb: 0, '& input': { fontSize: 'var(--ae-texto-sm)' } }}
+        />
+      ) : (
+        <span />
+      )}
+      {exportar && (
+        <GridToolbarExport
+          csvOptions={{ fileName: exportar, utf8WithBom: true }}
+          printOptions={{ disableToolbarButton: true }}
+          slotProps={{ button: { variant: 'outlined', size: 'small' } }}
+        />
+      )}
+    </GridToolbarContainer>
+  );
 }
 
 const ALTO_FILA = { compact: 40, standard: 52, comfortable: 64 } as const;
@@ -112,7 +170,10 @@ function TablaBase<T extends GridValidRowModel>({
   onClicFila,
   etiqueta,
   extra,
+  buscar,
+  exportar,
 }: PropsTabla<T>) {
+  const conBarra = Boolean(buscar || exportar);
   const tema = useTheme();
   const densidad = tema.densidad === 'comoda' ? 'comfortable' : tema.densidad === 'tactil' ? 'standard' : 'compact';
 
@@ -120,7 +181,7 @@ function TablaBase<T extends GridValidRowModel>({
   // `height: 400` que deja media tabla vacía o corta la última fila.
   const altoFila = ALTO_FILA[densidad];
   const visibles = Math.min(Math.max(filas.length, cargando ? 5 : 1), porPagina);
-  const altoAuto = 56 + visibles * altoFila + 52;
+  const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
 
   /**
    * El nombre accesible de la tabla, puesto donde de verdad cuenta.
@@ -221,8 +282,15 @@ function TablaBase<T extends GridValidRowModel>({
   const hayClic = Boolean(onClicFila);
 
   const ranuras = React.useMemo(
-    () => ({ noRowsOverlay: Vacio, noResultsOverlay: Vacio }),
-    [Vacio],
+    () =>
+      conBarra
+        ? { noRowsOverlay: Vacio, noResultsOverlay: Vacio, toolbar: BarraDeTabla }
+        : { noRowsOverlay: Vacio, noResultsOverlay: Vacio },
+    [Vacio, conBarra],
+  );
+  const propsRanuras = React.useMemo(
+    () => (conBarra ? { toolbar: { buscar, exportar } as never } : undefined),
+    [conBarra, buscar, exportar],
   );
 
   // `idFila` viene de la pantalla y puede ser una función nueva cada vez; lo
@@ -309,6 +377,7 @@ function TablaBase<T extends GridValidRowModel>({
           // separado, que es la señal de que pertenece al primitivo.
           localeText={TEXTO_ES}
           slots={ranuras}
+          slotProps={propsRanuras}
           aria-label={etiqueta}
           sx={estilo}
           {...extra}
