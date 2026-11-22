@@ -75,6 +75,10 @@ export const CAPACIDADES = [
   'puedeVerResumenJornada',
   'puedeConfigurarJornada',
   'puedeVerColaAvisos',
+  // Orquestación de acceso (ADR-0011)
+  'puedeVerReglas',
+  'puedeConfigurarReglas',
+  'puedeAtenderAlertasPuerta',
   // Dinero
   'puedeCobrar',
   'puedeVerCargos',
@@ -228,6 +232,12 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeConfigurarJornada: ['ADMIN', 'DIRECTOR'],
     /** GET/POST …/avisos/cola. */
     puedeVerColaAvisos: ['ADMIN', 'DIRECTOR'],
+    /** GET /reglas-acceso, simular. La caseta ve por qué salta una alerta. */
+    puedeVerReglas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    /** POST/PATCH/DELETE /reglas-acceso. Decisión de dirección, auditada. */
+    puedeConfigurarReglas: ['ADMIN', 'DIRECTOR'],
+    /** GET/PATCH /alertas-acceso. Quien está en la puerta y quien responde por ella. */
+    puedeAtenderAlertasPuerta: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
 
     // ── Dinero ─────────────────────────────────────────────────────────
     /** GET cobranza/resumen. El DOCENTE recibe 403 aquí. */

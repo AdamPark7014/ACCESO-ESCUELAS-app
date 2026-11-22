@@ -162,6 +162,12 @@ export interface Permisos {
   puedeConfigurarJornada: boolean;
   /** GET/POST …/avisos/cola → ADMIN, DIRECTOR, SUPER_ADMIN. */
   puedeVerColaAvisos: boolean;
+  /** GET /reglas-acceso y el simulador (ADR-0011). */
+  puedeVerReglas: boolean;
+  /** Alta, edición y borrado de reglas: dirección. */
+  puedeConfigurarReglas: boolean;
+  /** Ver y atender las alertas de puerta. */
+  puedeAtenderAlertasPuerta: boolean;
 
   // ── Dinero ───────────────────────────────────────────────────────────
   /** GET cobranza/resumen → ADMIN, DIRECTOR. El DOCENTE recibe 403 aquí. */
@@ -265,6 +271,9 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeVerResumenJornada: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
     puedeConfigurarJornada: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeVerReglas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
+    puedeConfigurarReglas: es(rol, 'ADMIN', 'DIRECTOR'),
+    puedeAtenderAlertasPuerta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
 
     puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
