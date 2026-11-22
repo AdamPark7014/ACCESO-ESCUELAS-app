@@ -8,6 +8,7 @@ import {
   fechaLarga as fechaLargaEscolar,
   hora as horaEscolar,
   mesYAnio as mesYAnioEscolar,
+  minutosDelDia,
   rangoDeHoras,
 } from '../../../lib/reloj';
 
@@ -158,7 +159,109 @@ export function rangoDeLaRejilla(ancla: Dayjs): { desde: string; hasta: string }
  */
 export const hora = horaEscolar;
 export const fechaLarga = fechaLargaEscolar;
-export const mesYAnio = (d: Dayjs) => mesYAnioEscolar(d.toDate());
+/**
+ * «noviembre de 2026» del mes del ancla.
+ *
+ * Se pasa la fecha suelta («2026-11-01») y no `d.toDate()`: el ancla es la
+ * medianoche del día 1 en la zona del navegador, y leída desde el plantel esa
+ * medianoche puede ser todavía el 31 del mes anterior. Pasaba en cualquier
+ * equipo en UTC —un servidor, un portátil configurado en inglés—: la rejilla
+ * enseñaba noviembre con «octubre de 2026» en la cabecera.
+ */
+export const mesYAnio = (d: Dayjs) => mesYAnioEscolar(d.startOf('month').format(CLAVE));
+
+/** Primera letra en mayúscula, el resto como lo escribe `Intl`: «Noviembre de 2026», no «Noviembre De 2026». */
+export function conMayuscula(texto: string): string {
+  return texto ? texto.charAt(0).toLocaleUpperCase('es-MX') + texto.slice(1) : texto;
+}
+
+/** El ancla de arranque: el mes de HOY EN EL PLANTEL, no el del reloj del navegador. */
+export function anclaDeHoy(claveHoy: string = fechaEscolarDeHoy()): Dayjs {
+  return dayjs(claveHoy).startOf('month');
+}
+
+/** Las siete claves (lunes a domingo) de la semana que contiene `clave`. */
+export function semanaDe(clave: string, claveHoy: string = fechaEscolarDeHoy()): Casilla[] {
+  const d = dayjs(clave);
+  const lunes = d.subtract(indiceLunes(d), 'day');
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = lunes.add(i, 'day');
+    return {
+      clave: x.format(CLAVE),
+      dia: x.date(),
+      delMes: true,
+      esHoy: x.format(CLAVE) === claveHoy,
+      finDeSemana: i >= 5,
+    };
+  });
+}
+
+/** Rango para pedir al API una semana, con la misma holgura que la rejilla del mes. */
+export function rangoDeLaSemana(clave: string): { desde: string; hasta: string } {
+  const dias = semanaDe(clave);
+  return {
+    desde: dayjs(dias[0]!.clave).startOf('day').subtract(1, 'day').toISOString(),
+    hasta: dayjs(dias[6]!.clave).endOf('day').add(1, 'day').toISOString(),
+  };
+}
+
+/** «23 – 29 de noviembre de 2026», o cruzando de mes «30 nov – 6 dic 2026». */
+export function tituloDeSemana(clave: string): string {
+  const dias = semanaDe(clave);
+  const a = dias[0]!.clave;
+  const b = dias[6]!.clave;
+  if (a.slice(0, 7) === b.slice(0, 7)) {
+    return `${Number(a.slice(8))} – ${diaYMes(b)} de ${b.slice(0, 4)}`;
+  }
+  return `${diaYMes(a)} – ${diaYMes(b)} de ${b.slice(0, 4)}`;
+}
+
+/* ── Exportar a .ics ─────────────────────────────────────────────────────── */
+
+function icsFecha(iso: string): string {
+  // 2026-11-23T15:00:00.000Z → 20261123T150000Z
+  return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+function icsTexto(t: string): string {
+  return t.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+}
+
+/**
+ * Los eventos en formato iCalendar (RFC 5545), para que dirección o una
+ * familia los mande a Google Calendar o al calendario del teléfono.
+ *
+ * Solo título, horario y materia: un evento no lleva datos de alumnos.
+ * Las horas viajan en UTC (`Z`), así que cada calendario las pinta en su zona
+ * sin que aquí haya que adivinar nada.
+ */
+export function aIcs(
+  eventos: readonly EventoCalendarioConCurso[],
+  ahora: Date = new Date(),
+  plantel = 'Acceso a Escuelas',
+): string {
+  const lineas = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Acceso a Escuelas//Calendario escolar//ES',
+    'CALSCALE:GREGORIAN',
+    `X-WR-CALNAME:${icsTexto(plantel)}`,
+  ];
+  for (const ev of eventos) {
+    lineas.push(
+      'BEGIN:VEVENT',
+      `UID:${ev.id}@acceso-escuelas`,
+      `DTSTAMP:${icsFecha(ahora.toISOString())}`,
+      `DTSTART:${icsFecha(ev.inicia)}`,
+      `DTEND:${icsFecha(ev.termina)}`,
+      `SUMMARY:${icsTexto(ev.titulo)}`,
+      `DESCRIPTION:${icsTexto(ev.curso?.nombre ?? 'Todo el plantel')}`,
+      'END:VEVENT',
+    );
+  }
+  lineas.push('END:VCALENDAR');
+  return lineas.join('\r\n') + '\r\n';
+}
 
 /**
  * `9:00–10:30 a.m.`, o el día en que termina si el evento cruza la medianoche.
@@ -176,4 +279,10 @@ export function franja(ev: EventoCalendarioConCurso): string {
   // locale, y cargarlo es global: afectaría a las pantallas de los demás.
   if (diaInicio !== diaFin) return `${hora(ev.inicia)} · hasta el ${diaYMes(diaFin)}`;
   return rangoDeHoras(ev.inicia, ev.termina);
+}
+
+/** «HH:mm» de un instante, en la hora del plantel. Para precargar el formulario de edición. */
+export function hhmmDe(iso: string): string {
+  const m = minutosDelDia(iso);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }

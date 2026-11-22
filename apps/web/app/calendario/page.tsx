@@ -2,45 +2,43 @@
 
 import * as React from 'react';
 import {
-  Alert,
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
-  Divider,
   IconButton,
   MenuItem,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import EventAvailableIcon from '@mui/icons-material/EventAvailable';
-import EventBusyIcon from '@mui/icons-material/EventBusy';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { CursoConTareas, EventoCalendarioConCurso } from '@escuela/dominio';
 
-import {
-  EstadoError,
-  EstadoVacio,
-  FilasEsqueleto,
-  Pagina,
-  useAviso,
-  usePermisos,
-} from '../../components/ui';
+import { EstadoError, EstadoVacio, FilasEsqueleto, Pagina, useAviso, usePermisos } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import {
   aulaEscolar,
   calendarioEscolar,
+  diasNoLaborablesEscolares,
   docentesEscolares,
   idsDeMisCursos,
   type AlcanceDocente,
+  type DiaNoLaborable,
 } from '../../lib/api';
+import { correrDias, fechaEscolarDeHoy } from '../../lib/reloj';
 
 import {
+  aIcs,
+  anclaDeHoy,
+  CLAVE,
+  conMayuscula,
   DIAS_SEMANA,
   DIAS_SEMANA_CORTOS,
   fechaLarga,
@@ -48,45 +46,57 @@ import {
   mesYAnio,
   porDia,
   rangoDeLaRejilla,
+  rangoDeLaSemana,
   rejillaDeMes,
+  semanaDe,
+  tituloDeSemana,
+  type Casilla,
 } from './_piezas/mes';
-import { fechaEscolarDeHoy, instanteEscolar } from '../../lib/reloj';
+import { PanelDelDia } from './_piezas/panel-dia';
+import { describirSinClases, diasHabilesPerdidos, sinClasesPorDia } from './_piezas/sin-clases';
 
 /**
  * Calendario escolar.
  *
- * ── Lo que había ──
- *
- * Una lista de tarjetas con una fecha escrita dentro. Eso no es un calendario:
- * es un listado ordenado por fecha. La pregunta que se le hace a un calendario
- * es «¿qué hay el martes?» o «¿cuántos días de suspensión tiene este mes?», y
- * ninguna de las dos se contesta leyendo veintidós tarjetas en columna.
- *
- * ── Lo que hace esta ──
- *
  * Una rejilla de mes de verdad —lunes a domingo, con el relleno de los meses
- * vecinos— y un panel del día elegido. Sin librería de calendario: la
- * aritmética está en `_piezas/mes.ts` y son treinta líneas con `dayjs`, que ya
- * estaba instalado. Una librería aquí traería su propio tema, su propio idioma
- * y su propio modelo de accesibilidad, y habría que pelearse con los tres.
+ * vecinos—, una vista de semana para la maestra que planea los próximos cinco
+ * días, y un panel del día elegido. Sin librería de calendario: la aritmética
+ * está en `_piezas/mes.ts` y se prueba sola.
+ *
+ * ── Lo que se agregó en esta pasada ──
+ *
+ * - **Días sin clases** (`DiaNoLaborable`) pintados en la rejilla. Son lo
+ *   primero que pregunta una familia, y vivían solo en la tabla que decide
+ *   las faltas. Dirección los marca y los quita desde el panel del día.
+ * - **Corregir y quitar** un evento. Antes un examen cancelado se quedaba en
+ *   el calendario de todas las familias.
+ * - **Vista de semana** y **exportar .ics** (Google Calendar, iPhone, Outlook).
+ * - La cabecera decía «octubre» sobre la rejilla de noviembre en cualquier
+ *   equipo en UTC; ver `mesYAnio` en `_piezas/mes.ts`.
  *
  * ── Dos cosas que hay que saber ──
  *
- * - El día de un evento es su día LOCAL, no los diez primeros caracteres del
- *   ISO. Está explicado en `_piezas/mes.ts` y es la clase de error que solo se
- *   ve en las juntas de las seis de la tarde.
- * - El filtro «solo mis materias» pregunta a `GET /docentes/mis-cursos`, que es
- *   quien sabe de verdad qué materias da uno: `DocenteCurso`, con papel y
- *   vigencia. Aquí decía que `GET /cursos` devolvía el plantel entero al
- *   docente y se filtraba por `Curso.docenteUsuarioId`; dejó de ser cierto en
- *   S3-ACADEMICO, y mientras tanto un auxiliar o un suplente veía su propio
- *   ámbito «mías» vacío y sus eventos sin resaltar. (T0-DOCENTE-ALCANCE.)
+ * - El día de un evento es su día LOCAL del plantel, no los diez primeros
+ *   caracteres del ISO.
+ * - El filtro «solo mis materias» pregunta a `GET /docentes/mis-cursos`
+ *   (`DocenteCurso`, con papel y vigencia). (T0-DOCENTE-ALCANCE.)
  */
 
 /** Cuántos eventos caben en una casilla antes de resumir. */
 const POR_CASILLA = 3;
 
 type Ambito = 'todo' | 'plantel' | 'mias';
+type Vista = 'mes' | 'semana';
+
+const LLAVE_VISTA = 'ae.calendario.vista';
+
+function leerVista(): Vista {
+  try {
+    return localStorage.getItem(LLAVE_VISTA) === 'semana' ? 'semana' : 'mes';
+  } catch {
+    return 'mes';
+  }
+}
 
 export default function PantallaCalendario() {
   const yo = useUsuario();
@@ -94,40 +104,53 @@ export default function PantallaCalendario() {
   const aviso = useAviso();
   const tenantId = yo?.tenantId ?? null;
   const puedeCrear = permisos.puedeDarClase;
+  /** Dirección: ADMIN/DIRECTOR. Los mismos que el API deja tocar eventos del plantel y días sin clases. */
+  const esDireccion = permisos.puedeCrearCursos;
 
-  const [ancla, setAncla] = React.useState<Dayjs>(() => dayjs().startOf('month'));
-  // «Hoy» es hoy en el plantel, no en el reloj del navegador: a las 19:00 de
-  // México ya es el día siguiente en buena parte del mundo, y el calendario
-  // abría en el día equivocado para quien mira desde fuera.
+  const [vista, setVista] = React.useState<Vista>('mes');
+  React.useEffect(() => setVista(leerVista()), []);
+
+  // «Hoy» es hoy en el plantel, no en el reloj del navegador.
+  const [ancla, setAncla] = React.useState<Dayjs>(() => anclaDeHoy());
   const [diaElegido, setDiaElegido] = React.useState<string>(() => fechaEscolarDeHoy());
 
   const [eventos, setEventos] = React.useState<EventoCalendarioConCurso[] | null>(null);
+  const [sinClases, setSinClases] = React.useState<DiaNoLaborable[]>([]);
   const [error, setError] = React.useState<unknown>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[]>([]);
   const [ambito, setAmbito] = React.useState<Ambito>('todo');
   /** Qué materias da quien mira, según `DocenteCurso`. `null` = todavía no se sabe. */
   const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
 
-  // ── Alta ─────────────────────────────────────────────────────────────────
-  const [abriendoAlta, setAbriendoAlta] = React.useState(false);
-  const [titulo, setTitulo] = React.useState('');
-  const [desdeHora, setDesdeHora] = React.useState('09:00');
-  const [hastaHora, setHastaHora] = React.useState('10:00');
-  const [cursoNuevo, setCursoNuevo] = React.useState('');
-  const [creando, setCreando] = React.useState(false);
+  const semana = React.useMemo(() => semanaDe(diaElegido), [diaElegido]);
+  const rango = React.useMemo(
+    () => (vista === 'mes' ? rangoDeLaRejilla(ancla) : rangoDeLaSemana(diaElegido)),
+    // En semana el rango depende de la semana, no del día exacto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [vista, ancla, vista === 'semana' ? semana[0]!.clave : ''],
+  );
 
-  const rango = React.useMemo(() => rangoDeLaRejilla(ancla), [ancla]);
+  const casillas = React.useMemo(() => rejillaDeMes(ancla), [ancla]);
+  const clavesVisibles: Casilla[] = vista === 'mes' ? casillas : semana;
+  const primeraClave = clavesVisibles[0]!.clave;
+  const ultimaClave = clavesVisibles[clavesVisibles.length - 1]!.clave;
 
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
     setError(null);
-    try {
-      setEventos(await calendarioEscolar.eventos(tenantId, rango.desde, rango.hasta));
-    } catch (e) {
+    const [ev, dias] = await Promise.allSettled([
+      calendarioEscolar.eventos(tenantId, rango.desde, rango.hasta),
+      diasNoLaborablesEscolares.dias(tenantId, { desde: primeraClave, hasta: ultimaClave }),
+    ]);
+    if (ev.status === 'fulfilled') setEventos(ev.value);
+    else {
       setEventos([]);
-      setError(e);
+      setError(ev.reason);
     }
-  }, [tenantId, rango.desde, rango.hasta]);
+    // Sin días no laborables el calendario sigue sirviendo: se pinta sin
+    // ellos en vez de tumbar la pantalla entera.
+    setSinClases(dias.status === 'fulfilled' ? dias.value : []);
+  }, [tenantId, rango.desde, rango.hasta, primeraClave, ultimaClave]);
 
   React.useEffect(() => {
     setEventos(null);
@@ -135,8 +158,6 @@ export default function PantallaCalendario() {
   }, [cargar]);
 
   React.useEffect(() => {
-    // Solo quien puede crear necesita la lista de materias: al TUTOR el aula
-    // le contesta con las de sus hijos y el desplegable no le sirve de nada.
     if (!tenantId || !puedeCrear) return;
     aulaEscolar
       .cursos(tenantId)
@@ -145,9 +166,8 @@ export default function PantallaCalendario() {
   }, [tenantId, puedeCrear]);
 
   React.useEffect(() => {
-    // Mismo gesto que arriba: `puedeCrear` es ADMIN/DIRECTOR/DOCENTE, que son
-    // justo los roles que `DocentesController` deja preguntar. Al TUTOR le
-    // devolvería un 403.
+    // `puedeCrear` es ADMIN/DIRECTOR/DOCENTE, justo los roles que
+    // `DocentesController` deja preguntar. Al TUTOR le devolvería un 403.
     if (!tenantId || !puedeCrear) return;
     let cancelado = false;
     docentesEscolares
@@ -163,7 +183,6 @@ export default function PantallaCalendario() {
     };
   }, [tenantId, puedeCrear]);
 
-  /** Los cursos que da quien pregunta. Ver la nota de la cabecera. */
   const idsMisCursos = React.useMemo(() => idsDeMisCursos(alcance), [alcance]);
 
   const visibles = React.useMemo(() => {
@@ -173,58 +192,86 @@ export default function PantallaCalendario() {
     return lista;
   }, [eventos, ambito, idsMisCursos]);
 
-  const casillas = React.useMemo(() => rejillaDeMes(ancla), [ancla]);
   const mapa = React.useMemo(() => porDia(visibles), [visibles]);
+  const mapaSinClases = React.useMemo(() => sinClasesPorDia(sinClases), [sinClases]);
   const delDia = mapa.get(diaElegido) ?? [];
 
-  const enElMes = React.useMemo(
-    () => casillas.filter((c) => c.delMes).reduce((n, c) => n + (mapa.get(c.clave)?.length ?? 0), 0),
-    [casillas, mapa],
+  const enVista = React.useMemo(
+    () => clavesVisibles.filter((c) => c.delMes).reduce((n, c) => n + (mapa.get(c.clave)?.length ?? 0), 0),
+    [clavesVisibles, mapa],
+  );
+  const perdidos = React.useMemo(
+    () => diasHabilesPerdidos(mapaSinClases, clavesVisibles),
+    [mapaSinClases, clavesVisibles],
   );
 
-  function irA(meses: number) {
-    setAncla((a) => a.add(meses, 'month'));
+  const puedeTocar = React.useCallback(
+    (ev: EventoCalendarioConCurso) =>
+      esDireccion || (puedeCrear && ev.cursoId !== null && idsMisCursos.has(ev.cursoId)),
+    [esDireccion, puedeCrear, idsMisCursos],
+  );
+
+  function cambiarVista(v: Vista | null) {
+    if (!v) return;
+    setVista(v);
+    try {
+      localStorage.setItem(LLAVE_VISTA, v);
+    } catch {
+      /* sin almacenamiento: la vista no se recuerda y ya */
+    }
+    if (v === 'mes') setAncla(dayjs(diaElegido).startOf('month'));
+  }
+
+  function mover(paso: number) {
+    if (vista === 'mes') {
+      const nuevo = ancla.add(paso, 'month');
+      setAncla(nuevo);
+      // El día elegido sigue al mes: el panel no puede quedarse hablando de
+      // un día que ya no está en la rejilla.
+      const hoy = fechaEscolarDeHoy();
+      setDiaElegido(hoy.slice(0, 7) === nuevo.format('YYYY-MM') ? hoy : nuevo.format(CLAVE));
+    } else {
+      const nuevo = correrDias(diaElegido, paso * 7);
+      setDiaElegido(nuevo);
+      setAncla(dayjs(nuevo).startOf('month'));
+    }
   }
 
   function volverAHoy() {
     const hoy = fechaEscolarDeHoy();
-    setAncla(dayjs(hoy).startOf('month'));
+    setAncla(anclaDeHoy(hoy));
     setDiaElegido(hoy);
   }
 
-  async function crear(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tenantId || !titulo.trim()) return;
-
-    // Las nueve que teclea quien da de alta la junta son las nueve DEL
-    // COLEGIO. `dayjs('2026-09-04T09:00')` las interpreta en la zona del
-    // navegador y desde fuera de México eso crea el evento a otra hora.
-    const inicia = instanteEscolar(diaElegido, desdeHora);
-    const termina = instanteEscolar(diaElegido, hastaHora);
-    if (!(new Date(termina) > new Date(inicia))) {
-      aviso.aviso('La hora de fin tiene que ser posterior a la de inicio.');
+  function exportarIcs() {
+    if (visibles.length === 0) {
+      aviso.aviso('No hay eventos que exportar en lo que estás viendo.');
       return;
     }
-
-    setCreando(true);
-    try {
-      await calendarioEscolar.crearEvento(tenantId, {
-        titulo: titulo.trim(),
-        inicia,
-        termina,
-        cursoId: cursoNuevo || undefined,
-      });
-      aviso.exito(`«${titulo.trim()}» quedó el ${fechaLarga(diaElegido)}`);
-      setTitulo('');
-      setCursoNuevo('');
-      setAbriendoAlta(false);
-      await cargar();
-    } catch (err) {
-      aviso.desdeError(err);
-    } finally {
-      setCreando(false);
-    }
+    const texto = aIcs(visibles, new Date(), 'Calendario escolar');
+    const url = URL.createObjectURL(new Blob([texto], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `calendario-${vista === 'mes' ? ancla.format('YYYY-MM') : `semana-${semana[0]!.clave}`}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    aviso.exito(`${visibles.length} ${visibles.length === 1 ? 'evento exportado' : 'eventos exportados'}. Ábrelo con tu calendario.`);
   }
+
+  // Atajos de teclado: ← → para moverse, «t» para hoy. Solo si el foco no
+  // está en un campo de texto, que es donde la flecha mueve el cursor.
+  React.useEffect(() => {
+    function alTeclear(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"]'))) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowLeft' && e.shiftKey) mover(-1);
+      else if (e.key === 'ArrowRight' && e.shiftKey) mover(1);
+      else if (e.key === 't' || e.key === 'T') volverAHoy();
+    }
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  });
 
   if (!tenantId) {
     return (
@@ -238,391 +285,517 @@ export default function PantallaCalendario() {
   }
 
   const cargando = eventos === null;
+  const tituloPeriodo = vista === 'mes' ? conMayuscula(mesYAnio(ancla)) : tituloDeSemana(diaElegido);
 
   return (
     <Pagina
       titulo="Calendario"
       descripcion={
         permisos.esTutor
-          ? 'Los eventos del plantel y los de las materias de tus hijos. Elige un día para ver el detalle.'
-          : 'Juntas, exámenes, suspensiones y ceremonias del plantel. Elige un día para ver el detalle o para dar de alta un evento.'
+          ? 'Los eventos del plantel, los de las materias de tus hijos y los días sin clases. Elige un día para ver el detalle.'
+          : 'Juntas, exámenes, días sin clases y ceremonias del plantel. Elige un día para ver el detalle, agendar o corregir.'
       }
       acciones={
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <IconButton onClick={() => irA(-1)} aria-label="Mes anterior">
-            <ChevronLeftIcon />
-          </IconButton>
-          <Typography
-            component="p"
-            sx={{
-              minWidth: 170,
-              textAlign: 'center',
-              fontWeight: 700,
-              textTransform: 'capitalize',
-            }}
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={vista}
+            onChange={(_, v: Vista | null) => cambiarVista(v)}
+            aria-label="Vista del calendario"
           >
-            {mesYAnio(ancla)}
-          </Typography>
-          <IconButton onClick={() => irA(1)} aria-label="Mes siguiente">
-            <ChevronRightIcon />
-          </IconButton>
-          <Button size="small" onClick={volverAHoy}>
-            Hoy
-          </Button>
+            <ToggleButton value="mes">Mes</ToggleButton>
+            <ToggleButton value="semana">Semana</ToggleButton>
+          </ToggleButtonGroup>
+          <Tooltip title="Exportar a Google Calendar, iPhone u Outlook (.ics)">
+            <span>
+              <Button size="small" variant="outlined" startIcon={<FileDownloadOutlinedIcon />} onClick={exportarIcs} disabled={cargando}>
+                .ics
+              </Button>
+            </span>
+          </Tooltip>
         </Stack>
       }
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
 
-      {puedeCrear && cursos.length > 0 && (
-        <Card component="search" aria-label="Filtro del calendario">
-          <CardContent sx={{ py: 1.5 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-              <TextField
-                select
-                size="small"
-                label="Mostrar"
-                value={ambito}
-                onChange={(e) => setAmbito(e.target.value as Ambito)}
-                sx={{ minWidth: 240 }}
+      {/* ── Navegación y filtro ───────────────────────────────────────────── */}
+      <Card component="search" aria-label="Navegación y filtro del calendario">
+        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }} justifyContent="space-between">
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <IconButton onClick={() => mover(-1)} aria-label={vista === 'mes' ? 'Mes anterior' : 'Semana anterior'}>
+                <ChevronLeftIcon />
+              </IconButton>
+              <Typography
+                component="p"
+                aria-live="polite"
+                className="ae-cifras"
+                sx={{ minWidth: { xs: 0, sm: 230 }, flex: { xs: 1, sm: 'none' }, textAlign: 'center', fontWeight: 700, fontSize: { xs: '0.9375rem', sm: '1.0625rem' }, whiteSpace: 'nowrap' }}
               >
-                <MenuItem value="todo">Todo el calendario</MenuItem>
-                <MenuItem value="plantel">Solo eventos del plantel</MenuItem>
-                <MenuItem value="mias">Solo mis materias</MenuItem>
-              </TextField>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                {ambito !== 'mias'
-                  ? `${enElMes} ${enElMes === 1 ? 'evento' : 'eventos'} en ${mesYAnio(ancla)}.`
-                  : alcance === null
-                    ? 'Preguntando qué materias das…'
-                    : `Das ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia' : 'materias'} ahora mismo. Se está ocultando el resto del calendario del plantel; para verlo entero, elige «Todo el calendario».`}
+                {tituloPeriodo}
               </Typography>
+              <IconButton onClick={() => mover(1)} aria-label={vista === 'mes' ? 'Mes siguiente' : 'Semana siguiente'}>
+                <ChevronRightIcon />
+              </IconButton>
+              <Button size="small" onClick={volverAHoy} aria-keyshortcuts="t">
+                Hoy
+              </Button>
             </Stack>
-          </CardContent>
-        </Card>
-      )}
+
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }} className="ae-cifras">
+                {enVista} {enVista === 1 ? 'evento' : 'eventos'}
+                {perdidos > 0 ? ` · ${perdidos} ${perdidos === 1 ? 'día hábil' : 'días hábiles'} sin clases` : ''}
+              </Typography>
+              {puedeCrear && cursos.length > 0 && (
+                <TextField
+                  select
+                  size="small"
+                  label="Mostrar"
+                  value={ambito}
+                  onChange={(e) => setAmbito(e.target.value as Ambito)}
+                  sx={{ minWidth: 220 }}
+                  helperText={
+                    ambito === 'mias'
+                      ? alcance === null
+                        ? 'Preguntando qué materias das…'
+                        : `Das ${idsMisCursos.size} ${idsMisCursos.size === 1 ? 'materia' : 'materias'}; el resto del plantel está oculto.`
+                      : undefined
+                  }
+                >
+                  <MenuItem value="todo">Todo el calendario</MenuItem>
+                  <MenuItem value="plantel">Solo eventos del plantel</MenuItem>
+                  <MenuItem value="mias">Solo mis materias</MenuItem>
+                </TextField>
+              )}
+            </Stack>
+          </Stack>
+          <Leyenda />
+        </CardContent>
+      </Card>
 
       <Box
         sx={{
           display: 'grid',
           gap: 2,
-          // El panel del día va al lado en escritorio y debajo en el teléfono:
-          // en 375 px una rejilla de siete columnas ya ocupa todo el ancho.
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' },
+          // En semana las siete columnas necesitan todo el ancho; el panel
+          // del día baja. En mes el panel va al lado desde `lg`.
+          gridTemplateColumns: { xs: '1fr', lg: vista === 'mes' ? 'minmax(0, 1fr) 360px' : '1fr' },
           alignItems: 'start',
         }}
       >
-        {/* ── Rejilla del mes ─────────────────────────────────────────────── */}
-        <Card>
-          <Box className="ae-scroll-fino" sx={{ width: '100%', overflowX: 'auto' }}>
-            <Box
-              component="table"
-              aria-label={`Calendario de ${mesYAnio(ancla)}`}
-              sx={{
-                width: '100%',
-                // Siete columnas legibles: por debajo de esto los números se
-                // pisan con los eventos y la tarjeta se desplaza dentro de sí
-                // misma, que es lo correcto — la página no se tuerce.
-                minWidth: 560,
-                borderCollapse: 'collapse',
-                tableLayout: 'fixed',
-                '& th': {
-                  padding: '8px 4px',
-                  fontSize: '0.75rem',
-                  letterSpacing: 'var(--ae-tracking-ancho)',
-                  textTransform: 'uppercase',
-                  color: 'var(--ae-texto-suave)',
-                  borderBottom: '1px solid var(--ae-borde)',
-                },
-                '& td': { padding: 0, border: '1px solid var(--ae-borde)', verticalAlign: 'top' },
-              }}
-            >
-              <thead>
-                <tr>
-                  {DIAS_SEMANA.map((d, i) => (
-                    <th key={d} scope="col">
-                      {/* El nombre entero para el lector de pantalla, la
-                          inicial para el ojo: siete «Miércoles» no caben. */}
-                      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                        {d}
-                      </Box>
-                      <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
-                        {DIAS_SEMANA_CORTOS[i]}
-                      </Box>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: casillas.length / 7 }, (_, semana) => (
-                  <tr key={semana}>
-                    {casillas.slice(semana * 7, semana * 7 + 7).map((c) => {
-                      const delDiaCasilla = mapa.get(c.clave) ?? [];
-                      const elegido = c.clave === diaElegido;
-                      return (
-                        <Box component="td" key={c.clave}>
-                          <Box
-                            component="button"
-                            type="button"
-                            onClick={() => setDiaElegido(c.clave)}
-                            aria-pressed={elegido}
-                            aria-label={`${fechaLarga(c.clave)}. ${
-                              delDiaCasilla.length === 0
-                                ? 'Sin eventos'
-                                : `${delDiaCasilla.length} ${delDiaCasilla.length === 1 ? 'evento' : 'eventos'}`
-                            }`}
-                            sx={{
-                              all: 'unset',
-                              boxSizing: 'border-box',
-                              display: 'block',
-                              width: '100%',
-                              minHeight: { xs: 76, sm: 104 },
-                              p: 0.75,
-                              cursor: 'pointer',
-                              bgcolor: elegido
-                                ? 'var(--ae-primario-fondo)'
-                                : c.finDeSemana
-                                  ? 'var(--ae-superficie-hundida)'
-                                  : 'transparent',
-                              // El mes vecino se atenúa en vez de esconderse:
-                              // el 1 de octubre existe y a veces hay junta.
-                              opacity: c.delMes ? 1 : 0.45,
-                              outlineOffset: '-3px',
-                              '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
-                              '&:focus-visible': {
-                                outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
-                              },
-                            }}
-                          >
-                            <Box
-                              component="span"
-                              className="ae-cifras"
-                              sx={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                minWidth: 24,
-                                height: 24,
-                                borderRadius: 'var(--ae-radio-pill)',
-                                fontSize: '0.8125rem',
-                                fontWeight: c.esHoy ? 700 : 500,
-                                bgcolor: c.esHoy ? 'var(--ae-primario)' : 'transparent',
-                                // `--ae-primario-contraste`, no
-                                // `--ae-texto-invertido`. El segundo es blanco
-                                // pase lo que pase; el primero es lo que el
-                                // sistema calcula que SE LEE sobre el relleno
-                                // de esta marca. Con la marca amarilla de
-                                // `prueba-hostil.css` el blanco daba 1.31:1 y
-                                // el número de hoy desaparecía justo en la
-                                // casilla que más se mira.
-                                color: c.esHoy ? 'var(--ae-primario-contraste)' : 'inherit',
-                              }}
-                            >
-                              {c.dia}
-                            </Box>
+        {vista === 'mes' ? (
+          <RejillaMes
+            ancla={ancla}
+            casillas={casillas}
+            mapa={mapa}
+            mapaSinClases={mapaSinClases}
+            diaElegido={diaElegido}
+            onElegir={setDiaElegido}
+            cargando={cargando}
+          />
+        ) : (
+          <VistaSemana
+            dias={semana}
+            mapa={mapa}
+            mapaSinClases={mapaSinClases}
+            diaElegido={diaElegido}
+            onElegir={setDiaElegido}
+            cargando={cargando}
+          />
+        )}
 
-                            <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-                              {delDiaCasilla.slice(0, POR_CASILLA).map((ev) => (
-                                <Box
-                                  key={ev.id}
-                                  sx={{
-                                    fontSize: '0.6875rem',
-                                    lineHeight: 1.3,
-                                    px: 0.5,
-                                    py: 0.25,
-                                    borderRadius: 'var(--ae-radio-sm)',
-                                    // Los eventos de una materia y los del
-                                    // plantel se distinguen sin depender del
-                                    // color: los del plantel llevan borde.
-                                    bgcolor: ev.cursoId
-                                      ? 'var(--ae-primario-fondo)'
-                                      : 'var(--ae-aviso-fondo)',
-                                    border: ev.cursoId
-                                      ? '1px solid transparent'
-                                      : '1px solid var(--ae-aviso)',
-                                    color: 'var(--ae-texto)',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                  title={ev.titulo}
-                                >
-                                  {ev.titulo}
-                                </Box>
-                              ))}
-                              {delDiaCasilla.length > POR_CASILLA && (
-                                <Box
-                                  component="span"
-                                  sx={{ fontSize: '0.6875rem', color: 'var(--ae-texto-suave)', px: 0.5 }}
-                                >
-                                  +{delDiaCasilla.length - POR_CASILLA} más
-                                </Box>
-                              )}
-                            </Stack>
-                          </Box>
-                        </Box>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </Box>
-          </Box>
-          {cargando && (
-            <Box sx={{ p: 2 }}>
-              <FilasEsqueleto n={2} alto={16} />
-            </Box>
-          )}
-        </Card>
-
-        {/* ── Panel del día ───────────────────────────────────────────────── */}
-        <Card component="aside" aria-label="Detalle del día elegido">
+        <Card component="aside" aria-label="Detalle del día elegido" sx={{ position: { lg: vista === 'mes' ? 'sticky' : 'static' }, top: { lg: 16 } }}>
           <CardContent>
-            <Typography variant="h5" component="h2" sx={{ textTransform: 'capitalize' }}>
-              {fechaLarga(diaElegido)}
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
-              {delDia.length === 0
-                ? 'Sin nada agendado.'
-                : `${delDia.length} ${delDia.length === 1 ? 'evento' : 'eventos'}.`}
-            </Typography>
-
-            {cargando ? (
-              <FilasEsqueleto n={3} alto={56} />
-            ) : delDia.length === 0 ? (
-              <EstadoVacio
-                enTarjeta={false}
-                icono={<EventBusyIcon />}
-                titulo="Día libre"
-                descripcion={
-                  puedeCrear
-                    ? 'No hay nada este día. Si toca junta o examen, se da de alta aquí abajo.'
-                    : 'No hay nada agendado este día en tu calendario.'
-                }
-              />
-            ) : (
-              <Stack spacing={1.5} divider={<Divider flexItem />}>
-                {delDia.map((ev) => (
-                  <Box key={ev.id}>
-                    <Typography sx={{ fontWeight: 600 }}>{ev.titulo}</Typography>
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      alignItems="center"
-                      sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}
-                    >
-                      <Typography variant="body2" className="ae-cifras" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        {franja(ev)}
-                      </Typography>
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={ev.curso?.nombre ?? 'Todo el plantel'}
-                      />
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            )}
-
-            {permisos.esTutor && (
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Solo lectura. Si falta un evento, díselo a dirección o al docente de la materia.
-              </Alert>
-            )}
-
-            {/* ── Alta en el día elegido ──────────────────────────────────── */}
-            {puedeCrear && (
-              <Box sx={{ mt: 2 }}>
-                {!abriendoAlta ? (
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={() => setAbriendoAlta(true)}
-                  >
-                    Agendar en este día
-                  </Button>
-                ) : (
-                  <Box component="form" onSubmit={(e) => void crear(e)}>
-                    <Stack spacing={1.5}>
-                      <Typography variant="subtitle2" component="h3">
-                        Nuevo evento el {fechaLarga(diaElegido)}
-                      </Typography>
-                      <TextField
-                        size="small"
-                        label="Título"
-                        required
-                        autoFocus
-                        fullWidth
-                        value={titulo}
-                        onChange={(e) => setTitulo(e.target.value)}
-                        helperText="Lo que va a leer una familia en su teléfono."
-                      />
-                      <Stack direction="row" spacing={1}>
-                        <TextField
-                          size="small"
-                          type="time"
-                          label="Empieza"
-                          required
-                          fullWidth
-                          InputLabelProps={{ shrink: true }}
-                          value={desdeHora}
-                          onChange={(e) => setDesdeHora(e.target.value)}
-                        />
-                        <TextField
-                          size="small"
-                          type="time"
-                          label="Termina"
-                          required
-                          fullWidth
-                          InputLabelProps={{ shrink: true }}
-                          value={hastaHora}
-                          onChange={(e) => setHastaHora(e.target.value)}
-                        />
-                      </Stack>
-                      {/* La fecha no es un campo: es el día que está elegido en
-                          la rejilla. Dos `datetime-local` para decir «el 20 de
-                          septiembre de 6 a 7» era pedir la fecha dos veces. */}
-                      <TextField
-                        select
-                        size="small"
-                        label="Materia"
-                        fullWidth
-                        SelectProps={{ displayEmpty: true }}
-                        InputLabelProps={{ shrink: true }}
-                        value={cursoNuevo}
-                        onChange={(e) => setCursoNuevo(e.target.value)}
-                        helperText="Sin materia lo ve todo el plantel, incluidas todas las familias."
-                      >
-                        <MenuItem value="">Todo el plantel</MenuItem>
-                        {cursos.map((c) => (
-                          <MenuItem key={c.id} value={c.id}>
-                            {c.nombre} · {c.grupo.nombre}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                      <Stack direction="row" spacing={1} justifyContent="flex-end">
-                        <Button onClick={() => setAbriendoAlta(false)} disabled={creando}>
-                          Cancelar
-                        </Button>
-                        <Button
-                          type="submit"
-                          variant="contained"
-                          startIcon={<EventAvailableIcon />}
-                          disabled={creando || !titulo.trim()}
-                        >
-                          {creando ? 'Agendando…' : 'Agendar'}
-                        </Button>
-                      </Stack>
-                    </Stack>
-                  </Box>
-                )}
-              </Box>
-            )}
+            <PanelDelDia
+              tenantId={tenantId}
+              clave={diaElegido}
+              eventos={delDia}
+              sinClases={mapaSinClases.get(diaElegido) ?? []}
+              cargando={cargando}
+              cursos={cursos}
+              esTutor={permisos.esTutor}
+              puedeCrear={puedeCrear}
+              esDireccion={esDireccion}
+              puedeTocar={puedeTocar}
+              onCambio={cargar}
+            />
           </CardContent>
         </Card>
       </Box>
     </Pagina>
+  );
+}
+
+/* ── Leyenda ────────────────────────────────────────────────────────────── */
+
+function Leyenda() {
+  const muestra = (sx: object) => (
+    <Box aria-hidden component="span" sx={{ width: 14, height: 14, borderRadius: 'var(--ae-radio-sm)', display: 'inline-block', flexShrink: 0, ...sx }} />
+  );
+  return (
+    <Stack
+      direction="row"
+      spacing={2}
+      useFlexGap
+      flexWrap="wrap"
+      sx={{ mt: 1.25, color: 'var(--ae-texto-suave)', fontSize: '0.75rem' }}
+      aria-label="Qué significa cada color"
+    >
+      <Stack direction="row" spacing={0.75} alignItems="center">
+        {muestra({ bgcolor: 'var(--ae-aviso-fondo)', border: '1px solid var(--ae-aviso)' })}
+        <span>Todo el plantel</span>
+      </Stack>
+      <Stack direction="row" spacing={0.75} alignItems="center">
+        {muestra({ bgcolor: 'var(--ae-primario-fondo)' })}
+        <span>De una materia</span>
+      </Stack>
+      <Stack direction="row" spacing={0.75} alignItems="center">
+        {muestra({ background: RAYADO, border: '1px solid var(--ae-borde-fuerte)' })}
+        <span>Sin clases</span>
+      </Stack>
+    </Stack>
+  );
+}
+
+/** El rayado de «sin clases»: se distingue del fin de semana sin depender del color. */
+const RAYADO =
+  'repeating-linear-gradient(135deg, var(--ae-superficie-hundida) 0 5px, var(--ae-superficie) 5px 10px)';
+
+/* ── Rejilla del mes ────────────────────────────────────────────────────── */
+
+function RejillaMes({
+  ancla,
+  casillas,
+  mapa,
+  mapaSinClases,
+  diaElegido,
+  onElegir,
+  cargando,
+}: {
+  ancla: Dayjs;
+  casillas: Casilla[];
+  mapa: Map<string, EventoCalendarioConCurso[]>;
+  mapaSinClases: Map<string, DiaNoLaborable[]>;
+  diaElegido: string;
+  onElegir: (clave: string) => void;
+  cargando: boolean;
+}) {
+  return (
+    <Card>
+      <Box
+        component="table"
+        aria-label={`Calendario de ${mesYAnio(ancla)}`}
+        sx={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          tableLayout: 'fixed',
+          '& th': {
+            padding: '8px 4px',
+            fontSize: '0.75rem',
+            letterSpacing: 'var(--ae-tracking-ancho)',
+            textTransform: 'uppercase',
+            color: 'var(--ae-texto-suave)',
+            borderBottom: '1px solid var(--ae-borde)',
+          },
+          '& td': { padding: 0, border: '1px solid var(--ae-borde)', verticalAlign: 'top' },
+          '& tr > td:first-of-type': { borderLeft: 0 },
+          '& tr > td:last-of-type': { borderRight: 0 },
+          '& tbody tr:last-of-type > td': { borderBottom: 0 },
+        }}
+      >
+        <thead>
+          <tr>
+            {DIAS_SEMANA.map((d, i) => (
+              <th key={d} scope="col">
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  {d}
+                </Box>
+                <Box component="abbr" title={d} sx={{ display: { xs: 'inline', sm: 'none' }, textDecoration: 'none' }}>
+                  {DIAS_SEMANA_CORTOS[i]}
+                </Box>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: casillas.length / 7 }, (_, semana) => (
+            <tr key={semana}>
+              {casillas.slice(semana * 7, semana * 7 + 7).map((c) => {
+                const delDiaCasilla = mapa.get(c.clave) ?? [];
+                const cerrado = mapaSinClases.get(c.clave) ?? [];
+                const elegido = c.clave === diaElegido;
+                const etiquetaCerrado = cerrado.length > 0 ? `Sin clases: ${cerrado.map(describirSinClases).join(', ')}. ` : '';
+                return (
+                  <Box component="td" key={c.clave}>
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => onElegir(c.clave)}
+                      aria-pressed={elegido}
+                      aria-current={c.esHoy ? 'date' : undefined}
+                      aria-label={`${fechaLarga(c.clave)}. ${etiquetaCerrado}${
+                        delDiaCasilla.length === 0
+                          ? 'Sin eventos'
+                          : `${delDiaCasilla.length} ${delDiaCasilla.length === 1 ? 'evento' : 'eventos'}`
+                      }`}
+                      sx={{
+                        all: 'unset',
+                        boxSizing: 'border-box',
+                        // Flex en columna: un <button> centra su contenido en
+                        // vertical, y el «9» quedaba más alto que el «11».
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'flex-start',
+                        width: '100%',
+                        minHeight: { xs: 64, sm: 108 },
+                        p: { xs: 0.5, sm: 0.75 },
+                        cursor: 'pointer',
+                        background: elegido
+                          ? 'var(--ae-primario-fondo)'
+                          : cerrado.length > 0
+                            ? RAYADO
+                            : c.finDeSemana
+                              ? 'var(--ae-superficie-hundida)'
+                              : 'transparent',
+                        boxShadow: elegido ? 'inset 0 0 0 2px var(--ae-primario)' : 'none',
+                        opacity: c.delMes ? 1 : 0.45,
+                        outlineOffset: '-3px',
+                        transition: 'background-color var(--ae-dur-rapida) var(--ae-curva)',
+                        '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                        '&:focus-visible': { outline: 'var(--ae-foco-grosor) solid var(--ae-foco)' },
+                      }}
+                    >
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.5}>
+                        <Box
+                          component="span"
+                          className="ae-cifras"
+                          sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            minWidth: 24,
+                            height: 24,
+                            borderRadius: 'var(--ae-radio-pill)',
+                            fontSize: '0.8125rem',
+                            fontWeight: c.esHoy ? 700 : 500,
+                            bgcolor: c.esHoy ? 'var(--ae-primario)' : 'transparent',
+                            // Lo que el sistema calcula que SE LEE sobre la marca.
+                            color: c.esHoy ? 'var(--ae-primario-contraste)' : 'inherit',
+                          }}
+                        >
+                          {c.dia}
+                        </Box>
+                        {cerrado.length > 0 && (
+                          <Box
+                            component="span"
+                            sx={{
+                              display: { xs: 'none', md: 'inline' },
+                              fontSize: '0.625rem',
+                              fontWeight: 700,
+                              letterSpacing: 'var(--ae-tracking-ancho)',
+                              textTransform: 'uppercase',
+                              color: 'var(--ae-texto-suave)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Sin clases
+                          </Box>
+                        )}
+                      </Stack>
+
+                      {/* En el teléfono, puntos; en pantalla grande, títulos. */}
+                      <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
+                        {delDiaCasilla.slice(0, 4).map((ev) => (
+                          <Box
+                            key={ev.id}
+                            sx={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: 'var(--ae-radio-pill)',
+                              bgcolor: ev.cursoId ? 'var(--ae-primario)' : 'var(--ae-aviso)',
+                            }}
+                          />
+                        ))}
+                      </Stack>
+
+                      <Stack spacing={0.25} sx={{ mt: 0.5, display: { xs: 'none', sm: 'flex' } }}>
+                        {delDiaCasilla.slice(0, POR_CASILLA).map((ev) => (
+                          <Box
+                            key={ev.id}
+                            sx={{
+                              fontSize: '0.6875rem',
+                              lineHeight: 1.3,
+                              px: 0.5,
+                              py: 0.25,
+                              borderRadius: 'var(--ae-radio-sm)',
+                              // Plantel con borde, materia sin él: no depende del color.
+                              bgcolor: ev.cursoId ? 'var(--ae-primario-fondo)' : 'var(--ae-aviso-fondo)',
+                              border: ev.cursoId ? '1px solid transparent' : '1px solid var(--ae-aviso)',
+                              color: 'var(--ae-texto)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                            title={ev.titulo}
+                          >
+                            {ev.titulo}
+                          </Box>
+                        ))}
+                        {delDiaCasilla.length > POR_CASILLA && (
+                          <Box component="span" sx={{ fontSize: '0.6875rem', color: 'var(--ae-texto-suave)', px: 0.5 }}>
+                            +{delDiaCasilla.length - POR_CASILLA} más
+                          </Box>
+                        )}
+                      </Stack>
+                    </Box>
+                  </Box>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+      {cargando && (
+        <Box sx={{ p: 2 }}>
+          <FilasEsqueleto n={2} alto={16} />
+        </Box>
+      )}
+    </Card>
+  );
+}
+
+/* ── Vista de semana ────────────────────────────────────────────────────── */
+
+function VistaSemana({
+  dias,
+  mapa,
+  mapaSinClases,
+  diaElegido,
+  onElegir,
+  cargando,
+}: {
+  dias: Casilla[];
+  mapa: Map<string, EventoCalendarioConCurso[]>;
+  mapaSinClases: Map<string, DiaNoLaborable[]>;
+  diaElegido: string;
+  onElegir: (clave: string) => void;
+  cargando: boolean;
+}) {
+  return (
+    <Card>
+      <Box
+        component="ol"
+        aria-label="Días de la semana"
+        sx={{
+          listStyle: 'none',
+          m: 0,
+          p: 0,
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(7, minmax(0, 1fr))' },
+        }}
+      >
+        {dias.map((d, i) => {
+          const evs = mapa.get(d.clave) ?? [];
+          const cerrado = mapaSinClases.get(d.clave) ?? [];
+          const elegido = d.clave === diaElegido;
+          return (
+            <Box
+              component="li"
+              key={d.clave}
+              sx={{
+                borderRight: { md: i < 6 ? '1px solid var(--ae-borde)' : 0 },
+                borderBottom: { xs: i < 6 ? '1px solid var(--ae-borde)' : 0, md: 0 },
+                minHeight: { md: 360 },
+                background: cerrado.length > 0 ? RAYADO : d.finDeSemana ? 'var(--ae-superficie-hundida)' : 'transparent',
+              }}
+            >
+              <Box
+                component="button"
+                type="button"
+                onClick={() => onElegir(d.clave)}
+                aria-pressed={elegido}
+                aria-current={d.esHoy ? 'date' : undefined}
+                sx={{
+                  all: 'unset',
+                  boxSizing: 'border-box',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'flex-start',
+                  width: '100%',
+                  height: '100%',
+                  p: 1.25,
+                  cursor: 'pointer',
+                  boxShadow: elegido ? 'inset 0 0 0 2px var(--ae-primario)' : 'none',
+                  '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                  '&:focus-visible': { outline: 'var(--ae-foco-grosor) solid var(--ae-foco)', outlineOffset: '-3px' },
+                }}
+              >
+                <Stack direction={{ xs: 'row', md: 'column' }} spacing={{ xs: 1, md: 0 }} alignItems={{ xs: 'baseline', md: 'flex-start' }} sx={{ mb: 1 }}>
+                  <Typography
+                    component="span"
+                    sx={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: 'var(--ae-tracking-ancho)', textTransform: 'uppercase', color: 'var(--ae-texto-suave)' }}
+                  >
+                    {DIAS_SEMANA[i]}
+                  </Typography>
+                  <Typography
+                    component="span"
+                    className="ae-cifras"
+                    sx={{
+                      fontSize: { xs: '1rem', md: '1.5rem' },
+                      fontWeight: 700,
+                      lineHeight: 1.2,
+                      color: d.esHoy ? 'var(--ae-primario)' : 'var(--ae-texto)',
+                    }}
+                  >
+                    {d.dia}
+                  </Typography>
+                </Stack>
+                {cerrado.length > 0 && (
+                  <Typography variant="caption" component="p" sx={{ fontWeight: 600, color: 'var(--ae-texto-suave)', mb: 0.75 }}>
+                    Sin clases · {cerrado.map(describirSinClases).join(', ')}
+                  </Typography>
+                )}
+                {cargando ? (
+                  <FilasEsqueleto n={1} alto={36} />
+                ) : evs.length === 0 ? (
+                  cerrado.length === 0 && (
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                      Nada agendado
+                    </Typography>
+                  )
+                ) : (
+                  <Stack spacing={0.75}>
+                    {evs.map((ev) => (
+                      <Box
+                        key={ev.id}
+                        sx={{
+                          px: 0.75,
+                          py: 0.5,
+                          borderRadius: 'var(--ae-radio-sm)',
+                          bgcolor: ev.cursoId ? 'var(--ae-primario-fondo)' : 'var(--ae-aviso-fondo)',
+                          borderLeft: ev.cursoId ? '3px solid var(--ae-primario)' : '3px solid var(--ae-aviso)',
+                        }}
+                      >
+                        <Typography lang="es" sx={{ fontSize: '0.8125rem', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word', hyphens: 'auto' }}>
+                          {ev.titulo}
+                        </Typography>
+                        <Typography className="ae-cifras" sx={{ fontSize: '0.6875rem', color: 'var(--ae-texto-suave)' }}>
+                          {franja(ev)}
+                          {ev.curso ? ` · ${ev.curso.nombre}` : ''}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Box>
+            </Box>
+          );
+        })}
+      </Box>
+    </Card>
   );
 }

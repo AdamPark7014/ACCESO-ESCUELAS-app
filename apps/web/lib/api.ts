@@ -1818,6 +1818,51 @@ export const calendarioEscolar = {
       method: 'POST',
       body: JSON.stringify(datos),
     }),
+
+  /**
+   * PATCH /calendario/:id — corrige título u horario. Mismas reglas que el
+   * alta: uno del plantel solo dirección; uno de materia, quien la da.
+   */
+  actualizarEvento: (
+    tenantId: string,
+    eventoId: string,
+    cambios: { titulo?: string; inicia?: string; termina?: string },
+  ) =>
+    pedir<EventoDelCalendario>(`/tenants/${tenantId}/calendario/${eventoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+
+  /** DELETE /calendario/:id */
+  borrarEvento: (tenantId: string, eventoId: string) =>
+    pedir<{ id: string; borrado: true }>(`/tenants/${tenantId}/calendario/${eventoId}`, {
+      method: 'DELETE',
+    }),
+
+  /**
+   * POST /calendario-no-laborables — ADMIN, DIRECTOR. Escribe en la tabla que
+   * decide qué día cuenta como falta (se lee con `diasNoLaborablesEscolares`).
+   */
+  crearDiaNoLaborable: (
+    tenantId: string,
+    datos: {
+      fecha: string;
+      tipo: import('@escuela/dominio').TipoDiaNoLaborable;
+      motivo?: string;
+      nivel?: import('@escuela/dominio').NivelEscolar | null;
+    },
+  ) =>
+    pedir<DiaNoLaborable>(`/tenants/${tenantId}/calendario-no-laborables`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  /** DELETE /calendario-no-laborables/:id — ADMIN, DIRECTOR. */
+  borrarDiaNoLaborable: (tenantId: string, diaId: string) =>
+    pedir<{ id: string; borrado: true }>(
+      `/tenants/${tenantId}/calendario-no-laborables/${diaId}`,
+      { method: 'DELETE' },
+    ),
 };
 
 /* ══════════════════════════════════════════════════════════════════════════

@@ -28,6 +28,44 @@ export interface AlcanceAula {
   cursoIds?: string[];
 }
 
+export const TIPOS_DIA_NO_LABORABLE = [
+  'FESTIVO_OFICIAL',
+  'VACACIONES',
+  'CONSEJO_TECNICO',
+  'SUSPENSION',
+  'ASUETO_DEL_PLANTEL',
+] as const;
+
+const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'] as const;
+
+/** Un evento cabe en una pantalla de teléfono y no dura más de dos meses. */
+const MAX_TITULO_EVENTO = 140;
+const MAX_DURACION_EVENTO_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lo mínimo para que un evento se pueda pintar: título, fechas válidas y un
+ * fin posterior al inicio. Antes el API guardaba lo que llegara y la pantalla
+ * era la única que lo revisaba; un `termina` anterior a `inicia` acababa
+ * pintado como evento de un día en la casilla equivocada.
+ */
+export function validarEvento(titulo: string, inicia: Date, termina: Date): string {
+  const limpio = (titulo ?? '').trim();
+  if (!limpio) throw new BadRequestException('El evento necesita un título.');
+  if (limpio.length > MAX_TITULO_EVENTO) {
+    throw new BadRequestException(`El título no puede pasar de ${MAX_TITULO_EVENTO} caracteres.`);
+  }
+  if (Number.isNaN(inicia?.getTime()) || Number.isNaN(termina?.getTime())) {
+    throw new BadRequestException('Las fechas del evento no son válidas.');
+  }
+  if (termina.getTime() <= inicia.getTime()) {
+    throw new BadRequestException('La hora de fin tiene que ser posterior a la de inicio.');
+  }
+  if (termina.getTime() - inicia.getTime() > MAX_DURACION_EVENTO_MS) {
+    throw new BadRequestException('Un evento no puede durar más de 60 días.');
+  }
+  return limpio;
+}
+
 @Injectable()
 export class LmsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -315,9 +353,106 @@ export class LmsService {
     termina: Date,
     cursoId?: string,
   ) {
+    const limpio = validarEvento(titulo, inicia, termina);
     return this.prisma.eventoCalendario.create({
-      data: { tenantId, titulo, inicia, termina, cursoId },
+      data: { tenantId, titulo: limpio, inicia, termina, cursoId },
     });
+  }
+
+  /**
+   * El evento tal como está, para decidir quién puede tocarlo. Un evento de
+   * otro colegio es inexistente, no prohibido: no se confirma que exista.
+   */
+  async eventoDelPlantel(tenantId: string, eventoId: string) {
+    const ev = await this.prisma.eventoCalendario.findFirst({
+      where: { id: eventoId, tenantId },
+      select: { id: true, cursoId: true, titulo: true, inicia: true, termina: true },
+    });
+    if (!ev) throw new NotFoundException('Evento no encontrado');
+    return ev;
+  }
+
+  /**
+   * Corregir un evento: título y horario. La materia no se cambia aquí: mover
+   * un evento de «una materia» a «todo el plantel» cambia quién lo ve (todas
+   * las familias), y eso es dar de alta otro evento, no corregir este.
+   */
+  async actualizarEvento(
+    tenantId: string,
+    eventoId: string,
+    cambios: { titulo?: string; inicia?: Date; termina?: Date },
+  ) {
+    const ev = await this.eventoDelPlantel(tenantId, eventoId);
+    const titulo = cambios.titulo ?? ev.titulo;
+    const inicia = cambios.inicia ?? ev.inicia;
+    const termina = cambios.termina ?? ev.termina;
+    const limpio = validarEvento(titulo, inicia, termina);
+    return this.prisma.eventoCalendario.update({
+      where: { id: ev.id },
+      data: { titulo: limpio, inicia, termina },
+    });
+  }
+
+  async borrarEvento(tenantId: string, eventoId: string) {
+    const ev = await this.eventoDelPlantel(tenantId, eventoId);
+    await this.prisma.eventoCalendario.delete({ where: { id: ev.id } });
+    return { id: ev.id, borrado: true };
+  }
+
+  /**
+   * Alta de un día sin clases. Es la misma tabla que decide qué día cuenta
+   * como falta (`DiaNoLaborable`), así que se valida en serio: una fecha mal
+   * escrita es un aviso de «su hijo no llegó» a todo el plantel.
+   */
+  async crearDiaNoLaborable(
+    tenantId: string,
+    datos: { fecha: string; tipo: string; motivo?: string; nivel?: string | null },
+  ) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha ?? '') || Number.isNaN(Date.parse(`${datos.fecha}T00:00:00.000Z`))) {
+      throw new BadRequestException('La fecha tiene que venir como AAAA-MM-DD.');
+    }
+    if (!TIPOS_DIA_NO_LABORABLE.includes(datos.tipo as never)) {
+      throw new BadRequestException('Tipo de día no laborable desconocido.');
+    }
+    if (datos.nivel != null && !NIVELES.includes(datos.nivel as never)) {
+      throw new BadRequestException('Nivel escolar desconocido.');
+    }
+    const motivo = (datos.motivo ?? '').trim();
+    if (motivo.length > 160) {
+      throw new BadRequestException('El motivo no puede pasar de 160 caracteres.');
+    }
+    const fecha = new Date(`${datos.fecha}T00:00:00.000Z`);
+    const nivel = (datos.nivel ?? null) as never;
+    const ya = await this.prisma.diaNoLaborable.findFirst({
+      where: { tenantId, fecha, nivel },
+      select: { id: true },
+    });
+    if (ya) {
+      throw new BadRequestException({
+        error: 'DIA_YA_REGISTRADO',
+        message: 'Ese día ya está marcado como no laborable para ese nivel.',
+      });
+    }
+    const f = await this.prisma.diaNoLaborable.create({
+      data: { tenantId, fecha, tipo: datos.tipo as never, motivo, nivel },
+    });
+    return {
+      id: f.id,
+      fecha: f.fecha.toISOString().slice(0, 10),
+      tipo: f.tipo,
+      motivo: f.motivo,
+      nivel: f.nivel,
+    };
+  }
+
+  async borrarDiaNoLaborable(tenantId: string, diaId: string) {
+    const d = await this.prisma.diaNoLaborable.findFirst({
+      where: { id: diaId, tenantId },
+      select: { id: true },
+    });
+    if (!d) throw new NotFoundException('Día no laborable no encontrado');
+    await this.prisma.diaNoLaborable.delete({ where: { id: d.id } });
+    return { id: d.id, borrado: true };
   }
 
   /**

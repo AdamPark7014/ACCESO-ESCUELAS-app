@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   NotFoundException,
@@ -360,6 +361,77 @@ export class AulaController {
       new Date(body.termina),
       body.cursoId,
     );
+  }
+
+  /**
+   * Quién puede tocar un evento ya creado: el mismo criterio que para crearlo.
+   * Uno del plantel (sin materia), solo dirección; uno de una materia, quien
+   * la da hoy (o dirección).
+   */
+  private async exigirEvento(tenantId: string, eventoId: string, quien: UsuarioActual) {
+    const ev = await this.lms.eventoDelPlantel(tenantId, eventoId);
+    if (!ev.cursoId) {
+      if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol)) {
+        throw new ForbiddenException('Solo dirección puede cambiar eventos del plantel (sin curso)');
+      }
+    } else {
+      await this.exigirCurso(tenantId, ev.cursoId, quien);
+    }
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Auditar('aula.calendario.actualizar')
+  @Patch('calendario/:eventoId')
+  @ApiOperation({ summary: 'Corrige título u horario de un evento' })
+  async actualizarEvento(
+    @Param('tenantId') tenantId: string,
+    @Param('eventoId') eventoId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { titulo?: string; inicia?: string; termina?: string },
+  ) {
+    await this.exigirEvento(tenantId, eventoId, quien);
+    return this.lms.actualizarEvento(tenantId, eventoId, {
+      titulo: body.titulo,
+      inicia: body.inicia ? new Date(body.inicia) : undefined,
+      termina: body.termina ? new Date(body.termina) : undefined,
+    });
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Auditar('aula.calendario.borrar')
+  @Delete('calendario/:eventoId')
+  @ApiOperation({ summary: 'Quita un evento del calendario' })
+  async borrarEvento(
+    @Param('tenantId') tenantId: string,
+    @Param('eventoId') eventoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirEvento(tenantId, eventoId, quien);
+    return this.lms.borrarEvento(tenantId, eventoId);
+  }
+
+  /**
+   * Días sin clases. Se leen en `GET /inasistencia/calendario`; aquí solo se
+   * dan de alta y de baja, y solo dirección: esta tabla decide qué día cuenta
+   * como falta para el aviso a las familias.
+   */
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('aula.calendario.no-laborable.crear')
+  @Post('calendario-no-laborables')
+  @ApiOperation({ summary: 'Marca un día como no laborable' })
+  crearDiaNoLaborable(
+    @Param('tenantId') tenantId: string,
+    @Body() body: { fecha: string; tipo: string; motivo?: string; nivel?: string | null },
+  ) {
+    return this.lms.crearDiaNoLaborable(tenantId, body ?? ({} as never));
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('aula.calendario.no-laborable.borrar')
+  @Delete('calendario-no-laborables/:diaId')
+  @ApiOperation({ summary: 'Devuelve un día al calendario de clases' })
+  borrarDiaNoLaborable(@Param('tenantId') tenantId: string, @Param('diaId') diaId: string) {
+    return this.lms.borrarDiaNoLaborable(tenantId, diaId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
