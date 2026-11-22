@@ -92,11 +92,7 @@ export function haceCuanto(minutos: number | null): string {
 
 /** Quita acentos y mayúsculas para que «jose» encuentre a «José». */
 export function normalizar(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
 /* ── La región viva ─────────────────────────────────────────────────────── */
@@ -199,7 +195,13 @@ export function UltimoPaso({
         // El borde verde solo cuando de verdad acaba de pasar. Un realce
         // permanente deja de significar nada a los diez minutos.
         borderWidth: 2,
-        borderColor: reciente ? 'var(--ae-acceso-permitido)' : 'var(--ae-borde-fuerte)',
+        // Y rojo si fue un rechazo: un borde verde alrededor de «No pasó» le
+        // decía al guardia lo contrario de lo que pasaba.
+        borderColor: !paso.exitoso
+          ? 'var(--ae-acceso-denegado)'
+          : reciente
+            ? 'var(--ae-acceso-permitido)'
+            : 'var(--ae-borde-fuerte)',
         bgcolor: 'var(--ae-superficie)',
       }}
     >
@@ -267,7 +269,11 @@ export function UltimoPaso({
             </Stack>
           </Box>
 
-          <Stack spacing={1} alignItems={{ xs: 'flex-start', sm: 'flex-end' }} sx={{ flexShrink: 0 }}>
+          <Stack
+            spacing={1}
+            alignItems={{ xs: 'flex-start', sm: 'flex-end' }}
+            sx={{ flexShrink: 0 }}
+          >
             <Typography
               className="ae-cifras"
               component="p"
@@ -318,7 +324,12 @@ export function FilaPaso({ paso, grupo }: { paso: PasoPorLaPuerta; grupo: string
                   {grupo}
                 </Typography>
               )}
-              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+              <Stack
+                direction="row"
+                spacing={0.5}
+                alignItems="center"
+                sx={{ fontSize: 'var(--ae-texto-sm)' }}
+              >
                 <IconoSentido sentido={paso.puerta?.sentido} />
                 <Typography component="span" variant="body2" sx={{ color: 'inherit' }}>
                   {puerta}
@@ -432,7 +443,11 @@ export function TarjetaLector({
       <CardContent sx={{ py: 1.5 }}>
         <Stack spacing={1.25}>
           <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
-            <Typography variant="h6" component="p" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}>
+            <Typography
+              variant="h6"
+              component="p"
+              sx={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
+            >
               {lector.nombre}
             </Typography>
             {lector.estado === 'ACTIVA' ? (

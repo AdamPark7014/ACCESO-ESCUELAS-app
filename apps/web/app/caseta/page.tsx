@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   IconButton,
   InputAdornment,
   Stack,
@@ -21,6 +22,10 @@ import ClearIcon from '@mui/icons-material/CloseOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
+import FullscreenIcon from '@mui/icons-material/FullscreenOutlined';
+import FullscreenExitIcon from '@mui/icons-material/FullscreenExitOutlined';
+import WifiOffIcon from '@mui/icons-material/WifiOffOutlined';
+import SyncProblemIcon from '@mui/icons-material/SyncProblemOutlined';
 import Link from 'next/link';
 import type { SentidoPaso } from '@escuela/dominio';
 import {
@@ -46,6 +51,15 @@ import {
   UltimoPaso,
   type LectorEnPantalla,
 } from './piezas';
+import {
+  ATAJOS,
+  UMBRAL_CONGELADA_S,
+  atajoDe,
+  coincideFiltro,
+  frescura,
+  resumenDePasos,
+  type FiltroPaso,
+} from './_piezas/pasos';
 
 /* ══════════════════════════════════════════════════════════════════════════
    LA CASETA
@@ -140,7 +154,10 @@ function ConDensidadDeCaseta({ children }: { children: React.ReactNode }) {
         },
         MuiIconButton: {
           styleOverrides: {
-            root: { minWidth: 'var(--ae-tactil-caseta)', minHeight: 'var(--ae-tactil-caseta)' },
+            root: {
+              minWidth: 'var(--ae-tactil-caseta)',
+              minHeight: 'var(--ae-tactil-caseta)',
+            },
           },
         },
       },
@@ -157,6 +174,11 @@ function Caseta() {
   const tenantId = usuario?.tenantId ?? null;
 
   const [busqueda, setBusqueda] = React.useState('');
+  /** Todos · entradas · salidas · no pasaron. «No pasaron» es el que se usa. */
+  const [filtro, setFiltro] = React.useState<FiltroPaso>('todos');
+  const buscadorRef = React.useRef<HTMLInputElement>(null);
+  const enLinea = useEnLinea();
+  const [completa, setCompleta] = React.useState(false);
   const [abriendo, setAbriendo] = React.useState<string | null>(null);
   /** personaId → nombre + grupo. Sale del roster ligero, no del padrón gordo. */
   const [padron, setPadron] = React.useState<
@@ -235,18 +257,21 @@ function Caseta() {
   }, [padron]);
 
   const grupoDe = React.useCallback(
-    (paso: PasoPorLaPuerta) => (paso.personaId ? (porPersona.get(paso.personaId)?.grupo ?? null) : null),
+    (paso: PasoPorLaPuerta) =>
+      paso.personaId ? (porPersona.get(paso.personaId)?.grupo ?? null) : null,
     [porPersona],
   );
 
   const consulta = normalizar(busqueda);
 
   const filtrados = React.useMemo(() => {
-    if (!consulta) return listaPasos;
-    return listaPasos.filter((p) =>
-      normalizar(p.persona?.nombre ?? p.personaNombre ?? '').includes(consulta),
+    if (!consulta && filtro === 'todos') return listaPasos;
+    return listaPasos.filter(
+      (p) =>
+        coincideFiltro(p, filtro) &&
+        (!consulta || normalizar(p.persona?.nombre ?? p.personaNombre ?? '').includes(consulta)),
     );
-  }, [listaPasos, consulta]);
+  }, [listaPasos, consulta, filtro]);
 
   /**
    * Los alumnos que coinciden con la búsqueda y NO aparecen en la ventana de
@@ -266,17 +291,7 @@ function Caseta() {
     return fuera;
   }, [consulta, porPersona, listaPasos]);
 
-  const resumen = React.useMemo(() => {
-    let entradas = 0;
-    let salidas = 0;
-    let denegados = 0;
-    for (const p of listaPasos) {
-      if (!p.exitoso) denegados++;
-      else if (p.puerta?.sentido === 'ENTRADA') entradas++;
-      else if (p.puerta?.sentido === 'SALIDA') salidas++;
-    }
-    return { entradas, salidas, denegados };
-  }, [listaPasos]);
+  const resumen = React.useMemo(() => resumenDePasos(listaPasos), [listaPasos]);
 
   const enPantalla: LectorEnPantalla[] = React.useMemo(() => {
     const lista = (lectores.datos ?? []).map((l) => {
@@ -291,12 +306,53 @@ function Caseta() {
       };
     });
     // Lo que hay que revisar primero, arriba.
-    const peso = (l: LectorEnPantalla) =>
-      l.estado === 'ACTIVA' || l.silencioEsperado ? 1 : 0;
+    const peso = (l: LectorEnPantalla) => (l.estado === 'ACTIVA' || l.silencioEsperado ? 1 : 0);
     return lista.sort((a, b) => peso(a) - peso(b));
   }, [lectores.datos, sentidos]);
 
   const conProblema = enPantalla.filter((l) => l.estado !== 'ACTIVA' && !l.silencioEsperado);
+
+  // ── Pantalla completa ───────────────────────────────────────────────────
+  // El monitor de la caseta es un quiosco: sin barra del navegador y sin menú
+  // lateral cabe un nombre más grande. Se sale con Esc o con el mismo botón.
+  React.useEffect(() => {
+    const alCambiar = () => setCompleta(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', alCambiar);
+    return () => document.removeEventListener('fullscreenchange', alCambiar);
+  }, []);
+  const alternarPantallaCompleta = React.useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }, []);
+
+  // ── Atajos de teclado ───────────────────────────────────────────────────
+  // El guardia no suelta el teclado para ir al ratón: «/» busca, Esc limpia,
+  // R actualiza, 1–4 filtran, F pantalla completa. Ver `_piezas/pasos.ts`.
+  const refrescarPasos = pasos.refrescar;
+  React.useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const escribiendo = Boolean(
+        t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable),
+      );
+      // Con un diálogo abierto (confirmar apertura) las teclas son suyas.
+      if (document.querySelector('[role="dialog"]')) return;
+      const a = atajoDe(e, escribiendo);
+      if (!a) return;
+      if (a.accion === 'limpiar') {
+        setBusqueda('');
+        setFiltro('todos');
+        return;
+      }
+      e.preventDefault();
+      if (a.accion === 'buscar') buscadorRef.current?.focus();
+      else if (a.accion === 'refrescar') refrescarPasos();
+      else if (a.accion === 'pantalla-completa') alternarPantallaCompleta();
+      else if (a.accion === 'filtro' && a.filtro) setFiltro(a.filtro);
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [refrescarPasos, alternarPantallaCompleta]);
 
   // ── Abrir una puerta ────────────────────────────────────────────────────
   async function abrirPuerta(puertaId: string, nombre: string) {
@@ -329,10 +385,7 @@ function Caseta() {
   // segundos.
   if (!permisos.puedeVerEventos) {
     return (
-      <Pagina
-        titulo="Caseta"
-        descripcion="Quién acaba de cruzar los torniquetes del plantel."
-      >
+      <Pagina titulo="Caseta" descripcion="Quién acaba de cruzar los torniquetes del plantel.">
         <EstadoVacio
           icono={<CasetaIcon />}
           titulo="Tu cuenta todavía no puede ver los pases"
@@ -365,12 +418,24 @@ function Caseta() {
       titulo="Caseta"
       descripcion="Quién acaba de cruzar los torniquetes. La lista se actualiza sola; no hace falta recargar."
       acciones={
-        <Actualizacion
-          actualizadoEn={pasos.actualizadoEn}
-          refrescando={pasos.refrescando}
-          motivoPausa={pasos.motivoPausa}
-          onRefrescar={pasos.refrescar}
-        />
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Actualizacion
+            actualizadoEn={pasos.actualizadoEn}
+            refrescando={pasos.refrescando}
+            motivoPausa={pasos.motivoPausa}
+            onRefrescar={pasos.refrescar}
+            enLinea={enLinea}
+          />
+          <Tooltip title={completa ? 'Salir de pantalla completa (F)' : 'Pantalla completa (F)'}>
+            <IconButton
+              onClick={alternarPantallaCompleta}
+              aria-label={completa ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              aria-pressed={completa}
+            >
+              {completa ? <FullscreenExitIcon /> : <FullscreenIcon />}
+            </IconButton>
+          </Tooltip>
+        </Stack>
       }
     >
       {/* La región viva. Va la primera del documento para que el anuncio no
@@ -378,6 +443,16 @@ function Caseta() {
           no se monta: diría «todavía no ha pasado nadie» cuando lo cierto es
           que aún no se sabe. */}
       {!primeraCarga && <AnuncioDeUltimoPaso paso={hero} grupo={hero ? grupoDe(hero) : null} />}
+
+      {/* Lo primero que hay que saber es si lo que se ve es de ahora. Va en
+          su propio componente porque mira el reloj cada segundo. */}
+      <AvisoDeFrescura
+        actualizadoEn={pasos.actualizadoEn}
+        motivoPausa={pasos.motivoPausa}
+        enLinea={enLinea}
+        refrescando={pasos.refrescando}
+        onRefrescar={pasos.refrescar}
+      />
 
       {/* Un lector mudo es lo único que merece robarle el sitio de arriba a
           la lista, porque es lo único que nadie más va a notar hoy. */}
@@ -388,8 +463,12 @@ function Caseta() {
               ? 'Un lector lleva rato sin registrar a nadie'
               : `${conProblema.length} lectores llevan rato sin registrar a nadie`}
           </AlertTitle>
-          {conProblema.map((l) => l.nombre).join(' · ')} — revísalos antes de dar la asistencia
-          de hoy por buena. Los detalles están más abajo.
+          {conProblema.map((l) => l.nombre).join(' · ')} — revísalos antes de dar la asistencia de
+          hoy por buena. Si un alumno no abre, ábrele desde{' '}
+          <Box component="a" href="#puertas" sx={{ color: 'inherit', fontWeight: 700 }}>
+            Puertas
+          </Box>
+          .
         </Alert>
       )}
 
@@ -402,7 +481,10 @@ function Caseta() {
         sx={{
           display: 'grid',
           gap: 3,
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 2fr) minmax(0, 1fr)' },
+          gridTemplateColumns: {
+            xs: '1fr',
+            lg: 'minmax(0, 2fr) minmax(0, 1fr)',
+          },
           alignItems: 'start',
         }}
       >
@@ -414,6 +496,8 @@ function Caseta() {
             placeholder="Buscar por nombre"
             label="Buscar un alumno"
             autoComplete="off"
+            inputRef={buscadorRef}
+            helperText="Atajo: «/» para buscar, Esc para borrar."
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -448,59 +532,104 @@ function Caseta() {
 
           {/* El resumen va en una línea, no en tarjetas de indicador: en la
               caseta cada centímetro que ocupa un número es un centímetro que
-              le quita a la cara de quien está pasando. */}
+              le quita a la cara de quien está pasando. Cada cifra es además
+              un filtro: «¿quién no pasó?» se contesta con una tecla (4). */}
           {!primeraCarga && (
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-              <Box component="span" className="ae-cifras" sx={{ fontWeight: 700 }}>
-                {resumen.entradas}
-              </Box>{' '}
-              entradas ·{' '}
-              <Box component="span" className="ae-cifras" sx={{ fontWeight: 700 }}>
-                {resumen.salidas}
-              </Box>{' '}
-              salidas
-              {resumen.denegados > 0 && (
-                <>
-                  {' · '}
-                  <Box
-                    component="span"
-                    className="ae-cifras"
-                    sx={{ fontWeight: 700, color: 'var(--ae-acceso-denegado)' }}
-                  >
-                    {resumen.denegados}
-                  </Box>{' '}
-                  no pasaron
-                </>
-              )}
-              , en los últimos {listaPasos.length} pases registrados.
-            </Typography>
+            <Stack spacing={0.75}>
+              <Stack
+                direction="row"
+                role="group"
+                aria-label="Filtrar los pases"
+                sx={{ flexWrap: 'wrap', gap: 1 }}
+              >
+                {(
+                  [
+                    ['todos', 'En total', resumen.todos, '1'],
+                    ['entradas', 'Entradas', resumen.entradas, '2'],
+                    ['salidas', 'Salidas', resumen.salidas, '3'],
+                    ['no-pasaron', 'No pasaron', resumen.denegados, '4'],
+                  ] as const
+                ).map(([valor, texto, n, tecla]) => {
+                  const activo = filtro === valor;
+                  const rojo = valor === 'no-pasaron' && n > 0;
+                  return (
+                    <Chip
+                      key={valor}
+                      onClick={() => setFiltro(valor)}
+                      aria-pressed={activo}
+                      aria-keyshortcuts={tecla}
+                      color={activo ? (rojo ? 'error' : 'primary') : 'default'}
+                      variant={activo ? 'filled' : 'outlined'}
+                      label={
+                        <>
+                          <Box component="span" className="ae-cifras" sx={{ fontWeight: 700 }}>
+                            {n}
+                          </Box>{' '}
+                          {texto.toLowerCase()}
+                        </>
+                      }
+                      sx={{
+                        fontSize: 'var(--ae-texto-base)',
+                        height: 40,
+                        ...(rojo && !activo
+                          ? {
+                              borderColor: 'var(--ae-acceso-denegado)',
+                              color: 'var(--ae-acceso-denegado)',
+                            }
+                          : {}),
+                      }}
+                    />
+                  );
+                })}
+              </Stack>
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                En los últimos {listaPasos.length} pases registrados.
+              </Typography>
+            </Stack>
           )}
+
+          {/* ALERTAS DE PUERTA
+              Aquí, arriba de la lista de eventos, se monta el panel de alertas
+              del motor de reglas de acceso (app/caseta/_alertas/, del hilo
+              coordinador). No mover sin avisar. */}
 
           {primeraCarga ? (
             <FilasEsqueleto n={1} alto={148} />
           ) : hero ? (
-            <UltimoPasoConReloj
-              paso={hero}
-              grupo={grupoDe(hero)}
-              buscando={Boolean(consulta)}
-            />
+            <UltimoPasoConReloj paso={hero} grupo={grupoDe(hero)} buscando={Boolean(consulta)} />
           ) : null}
 
           {primeraCarga ? (
             <FilasEsqueleto n={5} alto={76} />
           ) : filtrados.length === 0 ? (
             <EstadoVacio
-              titulo={consulta ? 'Nadie con ese nombre ha pasado' : 'Todavía no ha pasado nadie'}
+              titulo={
+                consulta
+                  ? 'Nadie con ese nombre ha pasado'
+                  : filtro !== 'todos'
+                    ? 'Ningún pase con ese filtro'
+                    : 'Todavía no ha pasado nadie'
+              }
               descripcion={
                 consulta
                   ? sinPasoTodavia.length > 0
                     ? 'No aparece en los pases recientes. Abajo están los alumnos del padrón que coinciden con lo que escribiste.'
                     : `Ningún pase reciente coincide con «${busqueda.trim()}». Puede que todavía no haya llegado, o que su nombre esté escrito de otra forma.`
-                  : 'Los torniquetes no han registrado ningún paso todavía. En cuanto alguien cruce, aparece aquí solo.'
+                  : filtro === 'no-pasaron'
+                    ? 'Nadie ha sido rechazado en los pases recientes.'
+                    : filtro !== 'todos'
+                      ? 'No hay pases de ese tipo en los recientes.'
+                      : 'Los torniquetes no han registrado ningún paso todavía. En cuanto alguien cruce, aparece aquí solo.'
               }
               accion={
-                consulta ? (
-                  <Button variant="outlined" onClick={() => setBusqueda('')}>
+                consulta || filtro !== 'todos' ? (
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      setBusqueda('');
+                      setFiltro('todos');
+                    }}
+                  >
                     Ver todos los pases
                   </Button>
                 ) : undefined
@@ -509,8 +638,14 @@ function Caseta() {
           ) : (
             <>
               {resto.length > 0 && (
-                <Typography variant="overline" component="h2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  {consulta ? `Otros pases de la búsqueda (${resto.length})` : 'Pases anteriores'}
+                <Typography
+                  variant="overline"
+                  component="h2"
+                  sx={{ color: 'var(--ae-texto-suave)' }}
+                >
+                  {consulta || filtro !== 'todos'
+                    ? `Otros pases del filtro (${resto.length})`
+                    : 'Pases anteriores'}
                 </Typography>
               )}
               <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0 }}>
@@ -539,11 +674,21 @@ function Caseta() {
               </Stack>
             </Stack>
           )}
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: 'var(--ae-texto-tenue)',
+              display: { xs: 'none', md: 'block' },
+            }}
+          >
+            Atajos: {ATAJOS.map((a) => `${a.tecla} ${a.que}`).join(' · ')}.
+          </Typography>
         </Stack>
 
         {/* ── Lectores y apertura ── */}
         <Stack spacing={2} sx={{ minWidth: 0 }}>
-          <Typography variant="h4" component="h2">
+          <Typography variant="h4" component="h2" id="puertas" sx={{ scrollMarginTop: 80 }}>
             Puertas
           </Typography>
 
@@ -576,8 +721,7 @@ function Caseta() {
                 <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                   Abrir es para la credencial que falla y el niño que se queda fuera. Se pide
                   confirmación y queda registrado con tu usuario. Cerrar no aparece porque no
-                  existe: las puertas se cierran solas y ninguna pantalla puede bloquear una
-                  salida.
+                  existe: las puertas se cierran solas y ninguna pantalla puede bloquear una salida.
                 </Typography>
               </CardContent>
             </Card>
@@ -623,11 +767,13 @@ function Actualizacion({
   refrescando,
   motivoPausa,
   onRefrescar,
+  enLinea = true,
 }: {
   actualizadoEn: Date | null;
   refrescando: boolean;
   motivoPausa: 'pestaña-oculta' | 'error' | null;
   onRefrescar: () => void;
+  enLinea?: boolean;
 }) {
   const segundos = useSegundosDesde(actualizadoEn);
   const pausado = motivoPausa !== null;
@@ -664,7 +810,16 @@ function Actualizacion({
           height: 12,
           borderRadius: '50%',
           flexShrink: 0,
-          bgcolor: pausado ? 'var(--ae-acceso-silencioso)' : 'var(--ae-acceso-permitido)',
+          // Rojo si lleva 30 s sin respuesta buena aunque el reloj siga
+          // armado: un verde sobre datos viejos es la mentira que más cuesta.
+          bgcolor:
+            !enLinea ||
+            motivoPausa === 'error' ||
+            (segundos !== null && segundos >= UMBRAL_CONGELADA_S)
+              ? 'var(--ae-acceso-denegado)'
+              : pausado
+                ? 'var(--ae-acceso-silencioso)'
+                : 'var(--ae-acceso-permitido)',
         }}
       />
       <Typography
@@ -672,11 +827,13 @@ function Actualizacion({
         className="ae-cifras"
         sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap' }}
       >
-        {pausado
-          ? motivoPausa === 'pestaña-oculta'
-            ? 'En pausa mientras no se ve'
-            : 'Detenido'
-          : texto}
+        {!enLinea
+          ? 'Sin conexión'
+          : pausado
+            ? motivoPausa === 'pestaña-oculta'
+              ? 'En pausa mientras no se ve'
+              : 'Detenido'
+            : texto}
       </Typography>
       <Tooltip title="Traer los pases de ahora mismo">
         <span>
@@ -702,4 +859,96 @@ function UltimoPasoConReloj({
   const ocurrio = React.useMemo(() => new Date(paso.ocurrioEn), [paso.ocurrioEn]);
   const segundos = useSegundosDesde(Number.isNaN(ocurrio.getTime()) ? null : ocurrio);
   return <UltimoPaso paso={paso} grupo={grupo} segundos={segundos} buscando={buscando} />;
+}
+
+/**
+ * ¿Hay red? `navigator.onLine` no es infalible —dice «sí» con un cable
+ * conectado a un switch sin salida— pero cuando dice «no» siempre tiene razón,
+ * y es la causa más común de una caseta congelada.
+ */
+function useEnLinea(): boolean {
+  const [enLinea, setEnLinea] = React.useState(true);
+  React.useEffect(() => {
+    const actualizar = () => setEnLinea(navigator.onLine);
+    actualizar();
+    window.addEventListener('online', actualizar);
+    window.addEventListener('offline', actualizar);
+    return () => {
+      window.removeEventListener('online', actualizar);
+      window.removeEventListener('offline', actualizar);
+    };
+  }, []);
+  return enLinea;
+}
+
+/**
+ * El aviso de pantalla congelada.
+ *
+ * El semáforo de la esquina es discreto a propósito, y por eso no basta: si la
+ * red se cae a las 7:31, el guardia sigue viendo al último niño de las 7:30 en
+ * tamaño de cartel y cree que la fila se detuvo. Pasados 30 s sin respuesta
+ * buena (seis vueltas del sondeo), esto ocupa el ancho entero en rojo y dice
+ * qué hacer: abrir a mano. Lo dice ADR-0010 — cuando el sistema no sabe, la
+ * puerta física manda.
+ */
+function AvisoDeFrescura({
+  actualizadoEn,
+  motivoPausa,
+  enLinea,
+  refrescando,
+  onRefrescar,
+}: {
+  actualizadoEn: Date | null;
+  motivoPausa: 'pestaña-oculta' | 'error' | null;
+  enLinea: boolean;
+  refrescando: boolean;
+  onRefrescar: () => void;
+}) {
+  const segundos = useSegundosDesde(actualizadoEn);
+  const estado = frescura({
+    segundosDesdeUltima: segundos,
+    motivoPausa,
+    enLinea,
+  });
+  if (estado !== 'congelada' && estado !== 'sin-red') return null;
+
+  const desde =
+    segundos === null
+      ? ''
+      : segundos < 60
+        ? ` La última respuesta llegó hace ${segundos} segundos.`
+        : ` La última respuesta llegó ${antiguedad(segundos).toLowerCase()}.`;
+  return (
+    <Alert
+      severity="error"
+      role="alert"
+      icon={
+        estado === 'sin-red' ? (
+          <WifiOffIcon fontSize="inherit" />
+        ) : (
+          <SyncProblemIcon fontSize="inherit" />
+        )
+      }
+      sx={{ fontSize: 'var(--ae-texto-lg)', alignItems: 'center' }}
+      action={
+        <Button
+          color="inherit"
+          variant="outlined"
+          startIcon={<RefreshIcon />}
+          disabled={refrescando}
+          onClick={onRefrescar}
+        >
+          {refrescando ? 'Intentando…' : 'Reintentar'}
+        </Button>
+      }
+    >
+      <AlertTitle sx={{ fontSize: 'var(--ae-texto-xl)' }}>
+        {estado === 'sin-red'
+          ? 'Sin conexión: la pantalla no se está actualizando'
+          : 'La pantalla dejó de actualizarse'}
+      </AlertTitle>
+      Lo que ves puede no ser de ahora.{desde} Mientras vuelve, si alguien no abre con su rostro o
+      su credencial, ábrele a mano en la puerta.
+    </Alert>
+  );
 }
