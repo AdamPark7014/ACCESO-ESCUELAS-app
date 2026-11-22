@@ -175,6 +175,7 @@ export const DESTINOS: Destino[] = [
     ve: (p) => p.puedeVerReglas,
     grupo: 'escuela',
     prioridad: 58,
+    insignia: true,
   },
 
   // ── Gobierno ────────────────────────────────────────────────────────

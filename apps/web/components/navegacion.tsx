@@ -40,6 +40,7 @@ import TextIncreaseIcon from '@mui/icons-material/FormatSizeOutlined';
 
 import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
+import { useAlertasAbiertas } from './alertas-abiertas';
 import { Marca } from './marca';
 import { Iniciales, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
@@ -493,6 +494,12 @@ export function Chasis({
 
   const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
   const avisos = useAvisosSinLeer(permisos.esTutor, usuario?.tenantId);
+  // ADR-0011 — contador de alertas de puerta abiertas en «Reglas de acceso».
+  const alertasAbiertas = useAlertasAbiertas(permisos.puedeVerReglas, usuario?.tenantId);
+  const insigniasEfectivas = React.useMemo(
+    () => ({ '/reglas': alertasAbiertas, ...insignias }),
+    [alertasAbiertas, insignias],
+  );
   const paleta = useAtajoPaleta();
   const { cambiar: cambiarDensidad } = useDensidad();
 
@@ -546,7 +553,7 @@ export function Chasis({
           onNavegar={() => setCajon(false)}
           avisos={avisos}
           esTutor={permisos.esTutor}
-          insignias={insignias}
+          insignias={insigniasEfectivas}
         />
       </Box>
       <Divider />
