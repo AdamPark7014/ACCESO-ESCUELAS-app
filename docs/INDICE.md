@@ -20,6 +20,7 @@
 - [`docs/ADR-0008-lms-propio.md`](../docs/ADR-0008-lms-propio.md) — ADR-0008 — LMS propio, no un skin de Classroom
 - [`docs/ADR-0009-cuenta-hct-por-colegio.md`](../docs/ADR-0009-cuenta-hct-por-colegio.md) — ADR-0009 — Una cuenta HCT por colegio (tenant) hasta confirmar aislamiento
 - [`docs/ADR-0010-evacuacion-y-fail-safe.md`](../docs/ADR-0010-evacuacion-y-fail-safe.md) — ADR-0010 — Evacuación: el software nunca cierra una salida
+- [`docs/ADR-0011-orquestacion-de-acceso.md`](../docs/ADR-0011-orquestacion-de-acceso.md) — ADR-0011 — Orquestación de acceso: reglas parametrizables por plantel
 - [`docs/CONTRATO-ENCARGO.md`](../docs/CONTRATO-ENCARGO.md) — Contrato de encargo de tratamiento de datos personales
 - [`docs/INVESTIGACION.md`](../docs/INVESTIGACION.md) — Investigación — plataforma escolar (facial + LMS) en México
 - [`docs/OBJECIONES.md`](../docs/OBJECIONES.md) — Objeciones de privacidad y cómo responderlas

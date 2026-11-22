@@ -233,6 +233,39 @@ export type OrigenMarcaje = (typeof ORIGENES_MARCAJE)[number];
 export const OrigenMarcaje = enumerar(ORIGENES_MARCAJE);
 
 /**
+ * Orquestación de acceso: lo que puede hacer una regla del plantel.
+ * Origen: `ReglaAcceso.efecto` en `schema.prisma`; el evaluador vive en
+ * `apps/api/src/escuela/dominio/orquestacion.ts`. Ninguno cierra una salida
+ * (ADR-0010): lo más fuerte es una alerta para que un adulto mire.
+ */
+export const EFECTOS_REGLA_ACCESO = [
+  'TOLERANCIA_ENTRADA',
+  'EXIMIR_RETARDO',
+  'ALERTA_SALIDA',
+  'AUTORIZAR_SALIDA',
+  'ALERTA_PASO',
+  'SILENCIAR_AVISO_TUTOR',
+] as const;
+export type EfectoReglaAcceso = (typeof EFECTOS_REGLA_ACCESO)[number];
+export const EfectoReglaAcceso = enumerar(EFECTOS_REGLA_ACCESO);
+
+export const SENTIDOS_REGLA_ACCESO = ['ENTRADA', 'SALIDA', 'CUALQUIERA'] as const;
+export type SentidoReglaAcceso = (typeof SENTIDOS_REGLA_ACCESO)[number];
+export const SentidoReglaAcceso = enumerar(SENTIDOS_REGLA_ACCESO);
+
+export const CALENDARIOS_REGLA_ACCESO = ['SIEMPRE', 'SOLO_LABORABLES', 'SOLO_NO_LABORABLES'] as const;
+export type CalendarioReglaAcceso = (typeof CALENDARIOS_REGLA_ACCESO)[number];
+export const CalendarioReglaAcceso = enumerar(CALENDARIOS_REGLA_ACCESO);
+
+export const SEVERIDADES_ALERTA = ['INFO', 'ATENCION', 'URGENTE'] as const;
+export type SeveridadAlerta = (typeof SEVERIDADES_ALERTA)[number];
+export const SeveridadAlerta = enumerar(SEVERIDADES_ALERTA);
+
+export const ESTADOS_ALERTA_ACCESO = ['ABIERTA', 'ATENDIDA', 'DESCARTADA'] as const;
+export type EstadoAlertaAcceso = (typeof ESTADOS_ALERTA_ACCESO)[number];
+export const EstadoAlertaAcceso = enumerar(ESTADOS_ALERTA_ACCESO);
+
+/**
  * Por qué un tutor no puede entregar una tarea.
  * Origen: `apps/api/src/escuela/dominio/lms.ts`.
  */

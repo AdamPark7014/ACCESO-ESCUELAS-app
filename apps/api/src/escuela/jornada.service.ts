@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { ClasificacionPaso, NivelEscolar, OrigenMarcaje } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JornadaEscolar } from './dominio/acceso';
 import {
+  fechaEnZona,
   hoyEnZona,
   inicioDelDiaEnZona,
   ventanaDelDia,
@@ -15,6 +16,7 @@ import {
   minutosDeHhMm,
   NIVELES,
 } from './jornada.dominio';
+import { OrquestacionService } from './orquestacion/orquestacion.service';
 
 /** La jornada de un nivel, con el aviso de si la escuela ya la configuró. */
 export interface JornadaDeNivel extends JornadaEscolar {
@@ -77,7 +79,11 @@ export class JornadaService {
     { expira: number; porNivel: Map<NivelEscolar, JornadaDeNivel> }
   >();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // ORQUESTACION — opcional para que las pruebas que no la usan sigan igual.
+    @Optional() private readonly orquestacion?: OrquestacionService,
+  ) {}
 
   /** Los cuatro niveles, siempre: los que faltan salen con las horas de fábrica. */
   async leer(tenantId: string): Promise<JornadaDelPlantel> {
@@ -180,13 +186,31 @@ export class JornadaService {
         sentido: true,
         exitoso: true,
         clasificacion: true,
-        alumno: { select: { activo: true, nivel: true, credencialAlterna: true } },
+        alumno: {
+          select: {
+            activo: true,
+            nivel: true,
+            credencialAlterna: true,
+            personaId: true,
+            grupoId: true,
+          },
+        },
+        evento: { select: { puertaId: true } },
       },
       // El orden importa: el anti-passback compara cada paso con el anterior
       // del mismo alumno y sentido, y para eso hay que recorrerlos en orden.
       orderBy: [{ alumnoId: 'asc' }, { ocurrioEn: 'asc' }],
       take: limite,
     });
+
+    // ORQUESTACION — las reglas del plantel que relajan la puntualidad
+    // (tolerancia, permiso de retardo) también rigen al reclasificar; si no,
+    // reclasificar devolvería a RETARDO lo que en vivo una regla perdonó.
+    // Se cargan una vez, con los días sin clases del rango, para no hacer una
+    // consulta por paso. Se aplican las reglas de HOY, igual que la jornada.
+    const reglas = this.orquestacion ? await this.orquestacion.reglasActivas(tenantId) : [];
+    const sinClases =
+      reglas.length > 0 ? await this.diasSinClases(tenantId, inicio, fin) : new Set<string>();
 
     const ultimoPaso = new Map<string, number>();
     const porVeredicto = new Map<ClasificacionPaso, string[]>();
@@ -198,7 +222,7 @@ export class JornadaService {
       const previo = ultimoPaso.get(llave);
       ultimoPaso.set(llave, m.ocurrioEn.getTime());
 
-      const veredicto = clasificarPasoObservado({
+      const base = clasificarPasoObservado({
         alumnoActivo: m.alumno.activo,
         nivel: m.alumno.nivel,
         credencialAlterna: m.alumno.credencialAlterna,
@@ -213,6 +237,26 @@ export class JornadaService {
             ? null
             : Math.floor((m.ocurrioEn.getTime() - previo) / 60_000),
       });
+      const veredicto =
+        base === 'RETARDO' && reglas.length > 0 && this.orquestacion
+          ? (this.orquestacion.ajustarPuntualidad(
+              {
+                tenantId,
+                personaId: m.alumno.personaId,
+                tipoPersona: 'ALUMNO',
+                nivel: m.alumno.nivel,
+                grupoId: m.alumno.grupoId,
+                puertaId: m.evento?.puertaId ?? null,
+                sentido: m.sentido,
+                ocurrioEn: m.ocurrioEn,
+                clasificacionBase: base,
+                entradaHasta: jornada.entradaHasta,
+              },
+              reglas,
+              this.esSinClases(sinClases, m.ocurrioEn, m.alumno.nivel, zona),
+              zona,
+            ) ?? base)
+          : base;
 
       if (veredicto === m.clasificacion) {
         sinCambio++;
@@ -266,6 +310,22 @@ export class JornadaService {
       // de dejar que el operador crea que ya terminó.
       truncado: marcajes.length === limite,
     };
+  }
+
+  /** Días sin clases del rango, como «AAAA-MM-DD|NIVEL» o «AAAA-MM-DD|*». */
+  private async diasSinClases(tenantId: string, inicio: Date, fin: Date): Promise<Set<string>> {
+    const desde = new Date(inicio.getTime() - 86_400_000);
+    const dias = await this.prisma.diaNoLaborable.findMany({
+      where: { tenantId, fecha: { gte: desde, lte: fin } },
+      select: { fecha: true, nivel: true },
+    });
+    return new Set(dias.map((d) => `${d.fecha.toISOString().slice(0, 10)}|${d.nivel ?? '*'}`));
+  }
+
+  private esSinClases(dias: Set<string>, instante: Date, nivel: NivelEscolar, zona: string): boolean {
+    if (dias.size === 0) return false;
+    const fecha = fechaEnZona(instante, zona);
+    return dias.has(`${fecha}|*`) || dias.has(`${fecha}|${nivel}`);
   }
 
   /** El deshacer de `reclasificar`: devuelve el rango a «sin clasificar». */

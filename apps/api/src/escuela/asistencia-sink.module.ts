@@ -5,6 +5,7 @@ import { JornadaService } from './jornada.service';
 import { SmsStubEnviador } from './mensajeria/sms-stub';
 import { WhatsAppCloudEnviador } from './mensajeria/whatsapp-cloud';
 import { NotificacionesService } from './notificaciones.service';
+import { OrquestacionService } from './orquestacion/orquestacion.service';
 
 /**
  * Módulo hoja @Global: expone ASISTENCIA_SINK sin importar HikvisionModule,
@@ -14,6 +15,9 @@ import { NotificacionesService } from './notificaciones.service';
  * necesita para clasificar cada paso, y la proyección corre desde el sondeo
  * de Hikvision, que no importa EscuelaModule. Al exportarse desde un módulo
  * @Global, JornadaController lo inyecta sin que EscuelaModule lo provea.
+ *
+ * OrquestacionService (reglas de acceso del plantel) vive aquí por la misma
+ * razón: la proyección le pide el dictamen de cada paso.
  */
 @Global()
 @Module({
@@ -22,6 +26,7 @@ import { NotificacionesService } from './notificaciones.service';
     SmsStubEnviador,
     NotificacionesService,
     JornadaService,
+    OrquestacionService,
     AsistenciaProyeccionService,
     { provide: ASISTENCIA_SINK, useExisting: AsistenciaProyeccionService },
   ],
@@ -30,6 +35,7 @@ import { NotificacionesService } from './notificaciones.service';
     AsistenciaProyeccionService,
     NotificacionesService,
     JornadaService,
+    OrquestacionService,
     WhatsAppCloudEnviador,
     SmsStubEnviador,
   ],

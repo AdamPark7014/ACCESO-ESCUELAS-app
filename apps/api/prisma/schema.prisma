@@ -101,6 +101,8 @@ model Tenant {
   justificantes    Justificante[]
   preferenciasDeAviso PreferenciaDeAviso[]
   dispositivosPush    DispositivoPush[]
+  reglasAcceso        ReglaAcceso[]
+  alertasAcceso       AlertaAcceso[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -240,6 +242,7 @@ model Persona {
   rostroCiclo  CicloEscolar? @relation(fields: [rostroCicloId], references: [id], onDelete: SetNull)
   eventos      EventoAcceso[]
   alumno       Alumno?
+  alertasAcceso AlertaAcceso[]
 
   @@unique([tenantId, hctPersonId])
   @@index([tenantId])
@@ -301,6 +304,7 @@ model EventoAcceso {
   persona     Persona? @relation(fields: [personaId], references: [id], onDelete: SetNull)
   puerta      Puerta?  @relation(fields: [puertaId], references: [id], onDelete: SetNull)
   asistencia  AsistenciaMarcaje?
+  alertas     AlertaAcceso[]
 
   @@index([ocurrioEn])
   @@index([personaId])
@@ -1285,4 +1289,133 @@ model SesionUsuario {
   @@index([usuarioId, revocadaEn])
   @@index([familiaId])
   @@index([expiraEn])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ORQUESTACIÓN DE ACCESO — reglas del plantel y alertas de puerta
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// El motor de acceso (`escuela/dominio/acceso.ts`) contesta una pregunta fija.
+// Estas reglas son la capa que cada colegio parametriza encima: quién, por
+// dónde, cuándo y qué pasa. El evaluador puro vive en
+// `escuela/dominio/orquestacion.ts`; aquí solo se guarda la configuración y lo
+// que produjo. Ninguna regla puede cerrar una salida (ADR-0010): no existe un
+// efecto «bloquear», y lo más fuerte es una alerta para que un adulto mire.
+
+enum EfectoReglaAcceso {
+  /// Extiende la hora límite de entrada `toleranciaMin` minutos.
+  TOLERANCIA_ENTRADA
+  /// Ninguna entrada que coincida cuenta como retardo.
+  EXIMIR_RETARDO
+  /// Una salida que coincida levanta alerta para caseta y dirección.
+  ALERTA_SALIDA
+  /// Permiso de salida: apaga las alertas de salida que coincidan.
+  AUTORIZAR_SALIDA
+  /// Cualquier paso que coincida levanta alerta.
+  ALERTA_PASO
+  /// No se avisa a los tutores de los pasos que coincidan.
+  SILENCIAR_AVISO_TUTOR
+}
+
+enum SentidoReglaAcceso {
+  ENTRADA
+  SALIDA
+  CUALQUIERA
+}
+
+enum CalendarioReglaAcceso {
+  SIEMPRE
+  SOLO_LABORABLES
+  SOLO_NO_LABORABLES
+}
+
+enum SeveridadAlerta {
+  INFO
+  ATENCION
+  URGENTE
+}
+
+enum EstadoAlertaAcceso {
+  ABIERTA
+  ATENDIDA
+  DESCARTADA
+}
+
+/// Una regla de acceso del plantel. Listas vacías significan «todos».
+model ReglaAcceso {
+  id          String            @id @default(cuid())
+  tenantId    String
+  nombre      String
+  descripcion String?
+  activa      Boolean           @default(true)
+  prioridad   Int               @default(0)
+  efecto      EfectoReglaAcceso
+
+  tiposPersona TipoPersona[]
+  niveles      NivelEscolar[]
+  grupoIds     String[]
+  /// Permisos individuales: ids de `Persona` (alumno, docente o personal).
+  personaIds   String[]
+  puertaIds    String[]
+  sentido      SentidoReglaAcceso @default(CUALQUIERA)
+
+  /// 1 = lunes … 7 = domingo. Vacío = todos.
+  diasSemana   Int[]
+  /// «HH:MM» local del plantel. Si desde > hasta, la franja cruza medianoche.
+  horaDesde    String?
+  horaHasta    String?
+  /// «AAAA-MM-DD» local, inclusivas.
+  vigenteDesde String?
+  vigenteHasta String?
+  calendario   CalendarioReglaAcceso @default(SIEMPRE)
+
+  toleranciaMin Int?
+  severidad     SeveridadAlerta @default(ATENCION)
+  mensaje       String?
+
+  /// De qué plantilla nació, para que el panel no la ofrezca dos veces.
+  plantilla     String?
+  creadoPorId   String?
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alertas AlertaAcceso[]
+
+  @@index([tenantId, activa])
+}
+
+/// Lo que una regla levantó al ver un paso. Se atiende, no se borra: la
+/// bitácora de qué vio la caseta y qué hizo es parte del valor.
+model AlertaAcceso {
+  id                String             @id @default(cuid())
+  tenantId          String
+  eventoAccesoId    String?
+  personaId         String?
+  reglaId           String?
+  /// Copias congeladas: si la persona o la regla cambian de nombre, la alerta
+  /// sigue diciendo lo que se vio en su momento.
+  personaNombre     String?
+  puertaNombre      String?
+  reglaNombre       String
+  codigo            String
+  severidad         SeveridadAlerta
+  mensaje           String
+  ocurrioEn         DateTime
+  estado            EstadoAlertaAcceso @default(ABIERTA)
+  atendidaEn        DateTime?
+  atendidaPorId     String?
+  atendidaPorNombre String?
+  nota              String?
+  creadoEn          DateTime           @default(now())
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  evento  EventoAcceso? @relation(fields: [eventoAccesoId], references: [id], onDelete: SetNull)
+  persona Persona?      @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  regla   ReglaAcceso?  @relation(fields: [reglaId], references: [id], onDelete: SetNull)
+
+  /// Idempotencia: el sondeo puede reentregar el evento; una regla alerta una vez por paso.
+  @@unique([eventoAccesoId, reglaId])
+  @@index([tenantId, estado, ocurrioEn])
+  @@index([personaId, ocurrioEn])
 }

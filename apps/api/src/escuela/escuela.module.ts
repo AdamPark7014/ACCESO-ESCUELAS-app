@@ -28,6 +28,11 @@ import { MarcaService } from './marca.service';
 // B1-NAVEGACION — el menú resuelto por el servidor, desde la matriz compartida.
 import { NavegacionController } from './navegacion.controller';
 import { NavegacionService } from './navegacion.service';
+// ORQUESTACION — reglas de acceso del plantel y alertas de puerta. El
+// OrquestacionService lo provee AsistenciaSinkModule (@Global).
+import { AlertasAccesoService } from './orquestacion/alertas-acceso.service';
+import { AlertasAccesoController, ReglasAccesoController } from './orquestacion/orquestacion.controller';
+import { ReglasAccesoService } from './orquestacion/reglas-acceso.service';
 import { NivelesService } from './niveles.service';
 import { PagosController } from './pagos.controller';
 import { PagosWebhookController } from './pagos-webhook.controller';
@@ -81,6 +86,8 @@ import { PeriodosService } from './periodos.service';
     ExpedienteController, // T1-EXPEDIENTE
     AsistenciaManualController, // T1-DOCENTE
     NavegacionController, // B1-NAVEGACION
+    ReglasAccesoController, // ORQUESTACION
+    AlertasAccesoController, // ORQUESTACION
   ],
   providers: [
     AlumnosService,
@@ -111,6 +118,8 @@ import { PeriodosService } from './periodos.service';
     ExpedienteService, // T1-EXPEDIENTE
     AsistenciaManualService, // T1-DOCENTE
     NavegacionService, // B1-NAVEGACION
+    ReglasAccesoService, // ORQUESTACION
+    AlertasAccesoService, // ORQUESTACION
   ],
 })
 export class EscuelaModule {}

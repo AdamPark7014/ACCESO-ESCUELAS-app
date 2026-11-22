@@ -13,8 +13,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  CALENDARIOS_REGLA_ACCESO,
   CANALES_NOTIFICACION,
   CLASIFICACIONES_PASO,
+  EFECTOS_REGLA_ACCESO,
+  ESTADOS_ALERTA_ACCESO,
   ESTADOS_ARCO,
   ESTADOS_AVISO,
   ESTADOS_CARGO,
@@ -34,6 +37,8 @@ import {
   ROLES_USUARIO,
   RolUsuario,
   SENTIDOS_PASO,
+  SENTIDOS_REGLA_ACCESO,
+  SEVERIDADES_ALERTA,
   TIPOS_ARCO,
   TIPOS_DIA_NO_LABORABLE,
   TIPOS_NOTIFICACION,
@@ -86,6 +91,11 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['PoliticaCobro', POLITICAS_COBRO],
   ['TipoPersona', TIPOS_PERSONA],
   ['EstadoVisita', ESTADOS_VISITA],
+  ['EfectoReglaAcceso', EFECTOS_REGLA_ACCESO],
+  ['SentidoReglaAcceso', SENTIDOS_REGLA_ACCESO],
+  ['CalendarioReglaAcceso', CALENDARIOS_REGLA_ACCESO],
+  ['SeveridadAlerta', SEVERIDADES_ALERTA],
+  ['EstadoAlertaAcceso', ESTADOS_ALERTA_ACCESO],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {
