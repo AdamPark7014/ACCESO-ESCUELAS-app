@@ -4,6 +4,7 @@ import { Roles } from '../../auth/decoradores/roles.decorator';
 import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
 import { VisitasService } from '../services/visitas.service';
 import { CrearVisitaDto } from '../dto/crear-visita.dto';
+import { ReintentarVisitaDto } from '../dto/reintentar-visita.dto';
 
 @ApiTags('visitas')
 @ApiBearerAuth('jwt')
@@ -22,6 +23,24 @@ export class VisitasController {
   @Get()
   listar(@Param('tenantId') tenantId: string) {
     return this.visitas.listar(tenantId);
+  }
+
+  @Auditar('visitas.consumir')
+  @Post(':id/consumir')
+  @ApiOperation({ summary: 'Marca la visita como usada (ya salió) y revoca el pase en HCT' })
+  consumir(@Param('tenantId') tenantId: string, @Param('id') id: string) {
+    return this.visitas.consumir(tenantId, id);
+  }
+
+  @Auditar('visitas.reintentar')
+  @Post(':id/reintentar')
+  @ApiOperation({ summary: 'Vuelve a pedir el QR a HCT para una visita que se quedó sin código' })
+  reintentar(
+    @Param('tenantId') tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: ReintentarVisitaDto,
+  ) {
+    return this.visitas.reintentar(tenantId, id, dto.accessLevelIds, dto.zona);
   }
 
   @Auditar('visitas.cancelar')

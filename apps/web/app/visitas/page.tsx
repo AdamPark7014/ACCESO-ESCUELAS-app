@@ -9,9 +9,13 @@ import {
   Card,
   CardContent,
   Chip,
+  GlobalStyles,
+  IconButton,
+  InputAdornment,
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -22,10 +26,24 @@ import 'dayjs/locale/es-mx';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import QrIcon from '@mui/icons-material/QrCode2Outlined';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOffOutlined';
-import type { EstadoVisita, NivelAccesoLocal, Visita } from '@escuela/dominio';
+import PrintIcon from '@mui/icons-material/PrintOutlined';
+import CopyIcon from '@mui/icons-material/ContentCopyOutlined';
+import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
+import SearchIcon from '@mui/icons-material/SearchOutlined';
+import ClearIcon from '@mui/icons-material/CloseOutlined';
+import LogoutIcon from '@mui/icons-material/LogoutOutlined';
+import ReplayIcon from '@mui/icons-material/ReplayOutlined';
+import CopyAllIcon from '@mui/icons-material/PersonAddAltOutlined';
+import ScheduleIcon from '@mui/icons-material/ScheduleOutlined';
+import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
+import WarningIcon from '@mui/icons-material/WarningAmberOutlined';
+import type { NivelAccesoLocal, Visita } from '@escuela/dominio';
 import {
   EstadoError,
   EstadoVacio,
+  FilaKpis,
+  Kpi,
+  KpisEsqueleto,
   Pagina,
   Seccion,
   Tabla,
@@ -37,6 +55,22 @@ import {
 import { pasesDeVisita, type VisitaCreada } from '../../lib/api';
 import { fechaYHora } from '../../lib/reloj';
 import { useUsuario } from '../../components/sesion-guard';
+import {
+  AYUDA_PASE,
+  COLOR_PASE,
+  DURACIONES,
+  TEXTO_PASE,
+  VISTAS_PASES,
+  contarPases,
+  csvDePases,
+  estadoDelPase,
+  filtrarPases,
+  hastaPorDuracion,
+  minutosRestantes,
+  quedan,
+  type Duracion,
+  type VistaPases,
+} from './_piezas/pases';
 
 /* ══════════════════════════════════════════════════════════════════════════
    VISITAS
@@ -57,24 +91,17 @@ import { useUsuario } from '../../components/sesion-guard';
    2. **El DIRECTOR veía la pantalla y recibía 403.** `VisitasController` es
       ADMIN, OPERADOR y RECEPCION; el director no está y no es un descuido.
       No se le ofrece la acción: se le explica quién la hace.
+   4. **Nada marcaba un pase como vencido ni usado.** Un pase de ayer seguía
+      «Puede pasar» con su botón de cancelar. Ahora el servidor lo pone
+      EXPIRADA al listar, la pantalla lo recalcula con su propio reloj, y
+      recepción puede marcar «Ya salió» (CONSUMIDA) o pedir otra vez el código
+      de uno que se quedó sin él. Ver `_piezas/pases.ts`.
    3. **El QR se enseñaba como una miniatura de 200 px con un botón
       «Ocultar»** sin decir que ocultarlo es definitivo. El QR no se guarda en
       ninguna base nuestra —es una credencial de acceso al colegio, guardarla
       sería crear una copia de la llave— así que se ve una vez y ya. Ahora se
       dice, se enseña grande, y ocultarlo se confirma.
    ══════════════════════════════════════════════════════════════════════════ */
-
-/** Estados de la fila, en castellano de mostrador. */
-const ESTADO: Record<EstadoVisita, { texto: string; color: 'default' | 'success' | 'warning' | 'error' }> = {
-  PROGRAMADA: { texto: 'Programada', color: 'default' },
-  ACTIVA: { texto: 'Puede pasar', color: 'success' },
-  CONSUMIDA: { texto: 'Ya se usó', color: 'default' },
-  CANCELADA: { texto: 'Cancelada', color: 'error' },
-  EXPIRADA: { texto: 'Se le pasó la hora', color: 'warning' },
-};
-
-/** Un pase que ya no sirve para nada: no tiene sentido ofrecer cancelarlo. */
-const CERRADAS: EstadoVisita[] = ['CANCELADA', 'CONSUMIDA', 'EXPIRADA'];
 
 /**
  * La vigencia de un pase, escrita como se dice en el mostrador.
@@ -115,6 +142,24 @@ export default function VisitasPage() {
   const [error, setError] = React.useState<unknown>(null);
   const [enviando, setEnviando] = React.useState(false);
   const [credencial, setCredencial] = React.useState<VisitaCreada | null>(null);
+  const [vista, setVista] = React.useState<VistaPases>('abiertas');
+  const [q, setQ] = React.useState('');
+  /** La fila sobre la que hay una acción en vuelo, para no dispararla dos veces. */
+  const [ocupada, setOcupada] = React.useState<string | null>(null);
+  const [duracion, setDuracion] = React.useState<Duracion | null>('4h');
+  const nombreRef = React.useRef<HTMLInputElement>(null);
+
+  /**
+   * El reloj de la pantalla. El mostrador la deja abierta toda la mañana, y un
+   * pase que vencía a las 10:00 no puede seguir diciendo «Puede pasar» a las
+   * 10:20 solo porque nadie recargó. Cada 30 s basta: la hora límite se
+   * muestra al minuto.
+   */
+  const [ahora, setAhora] = React.useState(() => new Date());
+  React.useEffect(() => {
+    const reloj = window.setInterval(() => setAhora(new Date()), 30_000);
+    return () => window.clearInterval(reloj);
+  }, []);
 
   const [form, setForm] = React.useState<Formulario>({
     nombre: '',
@@ -188,12 +233,38 @@ export default function VisitasPage() {
   const desde = form.desde;
   const hasta = form.hasta;
   const rangoAlReves = Boolean(desde && hasta && !hasta.isAfter(desde));
+  // Un pase cuya hora límite ya pasó nace muerto: HCT lo emite y no abre nada.
+  const hastaEnPasado = Boolean(hasta?.isValid() && !rangoAlReves && !hasta.isAfter(dayjs(ahora)));
+  const aperturasN = Number(form.aperturas);
+  const aperturasInvalidas =
+    form.aperturas.trim() !== '' && (!Number.isInteger(aperturasN) || aperturasN < 1 || aperturasN > 200);
   const puedeEnviar =
     Boolean(form.nombre.trim()) &&
     Boolean(form.accessLevelId) &&
     Boolean(desde?.isValid() && hasta?.isValid()) &&
     !rangoAlReves &&
+    !hastaEnPasado &&
+    !aperturasInvalidas &&
     !enviando;
+
+  /** Duración rápida: mueve «hasta» a partir de «desde». */
+  function elegirDuracion(d: Duracion) {
+    setDuracion(d);
+    setForm((f) => {
+      const inicio = f.desde?.isValid() ? f.desde : dayjs().second(0).millisecond(0);
+      return { ...f, desde: inicio, hasta: dayjs(hastaPorDuracion(inicio.toDate(), d)) };
+    });
+  }
+
+  /** «Empieza ya»: la visita está en el mostrador. */
+  function empezarAhora() {
+    const inicio = dayjs().second(0).millisecond(0);
+    setForm((f) => ({
+      ...f,
+      desde: inicio,
+      hasta: duracion ? dayjs(hastaPorDuracion(inicio.toDate(), duracion)) : f.hasta,
+    }));
+  }
 
   async function crear(e: React.FormEvent) {
     e.preventDefault();
@@ -258,7 +329,98 @@ export default function VisitasPage() {
     }
   }
 
+  /**
+   * «Ya salió». Cierra el pase como usado: el código deja de abrir para
+   * entrar. Salir sigue siendo libre siempre (ADR-0010); esto no retiene a
+   * nadie, solo evita que el mismo QR sirva para volver a entrar.
+   */
+  async function consumir(visita: Visita) {
+    if (!tenantId) return;
+    const r = await confirmar({
+      titulo: `¿${visita.nombre} ya se fue?`,
+      descripcion:
+        'El pase queda como usado y su código deja de abrir para entrar. Queda registrado con tu usuario.',
+      textoConfirmar: 'Sí, ya salió',
+      textoCancelar: 'Todavía no',
+    });
+    if (!r.confirmado) return;
+    setOcupada(visita.id);
+    try {
+      await pasesDeVisita.consumir(tenantId, visita.id);
+      aviso.exito(`Listo: el pase de ${visita.nombre} quedó como usado.`);
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupada(null);
+    }
+  }
+
+  /**
+   * Pedir el código otra vez a una visita que se quedó «sin código» porque
+   * Hik-Connect no contestó. Los niveles no se guardan en la visita, así que
+   * se usa el grupo de puertas elegido en el formulario y se dice cuál.
+   */
+  async function reintentar(visita: Visita) {
+    if (!tenantId) return;
+    const nivel = niveles.find((n) => n.hctAccessLevelId === form.accessLevelId);
+    if (!nivel) {
+      aviso.error('Elige primero «Por qué puertas» en el formulario de nuevo pase.');
+      return;
+    }
+    const r = await confirmar({
+      titulo: `¿Pedir el código de ${visita.nombre}?`,
+      descripcion: `Se le pide a Hik-Connect un código para las puertas de «${nivel.nombre}», válido hasta ${cuando(visita.hasta)}.`,
+      textoConfirmar: 'Pedir el código',
+    });
+    if (!r.confirmado) return;
+    setOcupada(visita.id);
+    try {
+      const creada = await pasesDeVisita.reintentar(tenantId, visita.id, {
+        accessLevelIds: [nivel.hctAccessLevelId],
+        zona: dayjs().format('Z'),
+      });
+      setCredencial(creada);
+      aviso.exito(`Ya hay código para ${creada.nombre}.`);
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupada(null);
+    }
+  }
+
+  /** Otro pase para la misma persona: se rellena el formulario y se enfoca. */
+  function otroPase(visita: Visita) {
+    setForm((f) => ({ ...f, nombre: visita.nombre, telefono: visita.telefono ?? '' }));
+    empezarAhora();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => nombreRef.current?.focus(), 250);
+  }
+
+  async function copiarPin(pin: string) {
+    try {
+      await navigator.clipboard.writeText(pin);
+      aviso.exito('Clave copiada.');
+    } catch {
+      aviso.error('No se pudo copiar; díctala o escríbela.');
+    }
+  }
+
+  function exportar() {
+    const csv = csvDePases(visibles, cuando, ahora);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `visitas-${dayjs(ahora).format('YYYY-MM-DD')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   /* ── Tabla ──────────────────────────────────────────────────────────── */
+
+  const conteo = contarPases(lista, ahora);
+  const visibles = filtrarPases(lista, { vista, q }, ahora);
 
   const columnas: GridColDef<Visita>[] = [
     {
@@ -296,22 +458,24 @@ export default function VisitasPage() {
     {
       field: 'estado',
       headerName: 'Situación',
-      width: 190,
+      width: 230,
+      sortable: false,
       renderCell: (p) => {
-        const e = ESTADO[p.row.estado] ?? { texto: p.row.estado, color: 'default' as const };
-        // Una visita programada sin pase en HCT es la huella de que Hikvision
-        // no respondió al crearla. Decirlo evita que alguien la dé por buena.
+        const e = estadoDelPase(p.row, ahora);
+        const restan = e === 'VIGENTE' ? minutosRestantes(p.row, ahora) : null;
         // Va en la propia etiqueta y no en una segunda línea: la fila de la
         // tabla mide lo que mide y una segunda línea se corta a la mitad.
-        const sinPase = p.row.estado === 'PROGRAMADA' && !p.row.hctTempAuthId;
         return (
           <Stack sx={{ height: '100%', justifyContent: 'center' }}>
-            <Chip
-              size="small"
-              label={sinPase ? 'Programada, sin código' : e.texto}
-              color={sinPase ? 'warning' : e.color}
-              variant="outlined"
-            />
+            <Tooltip title={AYUDA_PASE[e]}>
+              <Chip
+                size="small"
+                label={restan !== null && restan <= 60 ? `${TEXTO_PASE[e]} · ${quedan(restan)}` : TEXTO_PASE[e]}
+                color={restan !== null && restan <= 15 ? 'warning' : COLOR_PASE[e]}
+                variant="outlined"
+                sx={{ alignSelf: 'flex-start' }}
+              />
+            </Tooltip>
           </Stack>
         );
       },
@@ -319,17 +483,52 @@ export default function VisitasPage() {
     {
       field: 'acciones',
       // Con la cabecera en blanco la columna no tiene nombre accesible y el
-      // lector de pantalla anuncia «columna 5». Las otras ocho pantallas la
+      // lector de pantalla anuncia «columna 5». Las otras pantallas la
       // llaman «Acciones»; esta también.
       headerName: 'Acciones',
-      width: 130,
+      width: 300,
       sortable: false,
-      renderCell: (p) =>
-        CERRADAS.includes(p.row.estado) ? null : (
-          <Button size="small" color="error" onClick={() => cancelar(p.row)}>
-            Cancelar
-          </Button>
-        ),
+      renderCell: (p) => {
+        const e = estadoDelPase(p.row, ahora);
+        const enVuelo = ocupada === p.row.id;
+        return (
+          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ height: '100%' }}>
+            {(e === 'VIGENTE' || e === 'POR_EMPEZAR') && (
+              <Button
+                size="small"
+                startIcon={<LogoutIcon />}
+                disabled={enVuelo}
+                onClick={() => void consumir(p.row)}
+              >
+                Ya salió
+              </Button>
+            )}
+            {e === 'SIN_CODIGO' && (
+              <Button
+                size="small"
+                color="warning"
+                startIcon={<ReplayIcon />}
+                disabled={enVuelo || niveles.length === 0}
+                onClick={() => void reintentar(p.row)}
+              >
+                Pedir código
+              </Button>
+            )}
+            {(e === 'VIGENTE' || e === 'POR_EMPEZAR' || e === 'SIN_CODIGO') && (
+              <Button size="small" color="error" disabled={enVuelo} onClick={() => void cancelar(p.row)}>
+                Cancelar
+              </Button>
+            )}
+            {(e === 'USADA' || e === 'VENCIDA' || e === 'CANCELADA') && (
+              <Tooltip title="Rellena el formulario con su nombre y teléfono">
+                <Button size="small" startIcon={<CopyAllIcon />} onClick={() => otroPase(p.row)}>
+                  Otro pase
+                </Button>
+              </Tooltip>
+            )}
+          </Stack>
+        );
+      },
     },
   ];
 
@@ -341,12 +540,66 @@ export default function VisitasPage() {
         titulo="Visitas"
         descripcion="Pases temporales para quien no tiene el rostro dado de alta: proveedores, papás con cita y mantenimiento. El código abre solo las puertas del nivel que elijas y solo en el horario que le pongas."
       >
+        {/* Al imprimir sale solo la credencial: el papel es para la visita,
+            no el historial del mostrador. */}
+        <GlobalStyles
+          styles={{
+            '@media print': {
+              'body *': { visibility: 'hidden' },
+              '.ae-credencial-imprimible, .ae-credencial-imprimible *': { visibility: 'visible' },
+              '.ae-credencial-imprimible': { position: 'absolute', inset: 0, border: 'none' },
+              '.ae-no-imprimir': { display: 'none !important' },
+            },
+          }}
+        />
+
         {error !== null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+
+        {/* ── Indicadores del mostrador ── */}
+        <FilaKpis>
+          {cargando ? (
+            <KpisEsqueleto n={4} />
+          ) : (
+            <>
+              <Kpi
+                etiqueta="Pueden pasar ahora"
+                valor={conteo.vigentes}
+                ayuda="pases con código y en horario"
+                tono="permitido"
+                icono={<CheckCircleIcon />}
+              />
+              <Kpi
+                etiqueta="Vencen en la próxima hora"
+                valor={conteo.vencenPronto}
+                ayuda={conteo.vencenPronto === 0 ? 'nadie con prisa' : 'avísales si siguen dentro'}
+                tono={conteo.vencenPronto > 0 ? 'aviso' : 'neutro'}
+                icono={<ScheduleIcon />}
+              />
+              <Kpi
+                etiqueta="Sin código"
+                valor={conteo['sin-codigo']}
+                ayuda={conteo['sin-codigo'] === 0 ? 'todas tienen QR' : 'Hik-Connect no contestó'}
+                tono={conteo['sin-codigo'] > 0 ? 'peligro' : 'neutro'}
+                icono={<WarningIcon />}
+                detalle="Visitas guardadas a las que Hik-Connect no les entregó el código. Pide el código otra vez desde la tabla o cancélalas."
+              />
+              <Kpi
+                etiqueta="Pases en la lista"
+                valor={conteo.todas}
+                ayuda={`${conteo.abiertas} ${conteo.abiertas === 1 ? 'abierto' : 'abiertos'} · ${conteo.cerradas} ${conteo.cerradas === 1 ? 'cerrado' : 'cerrados'}`}
+                icono={<BadgeIcon />}
+              />
+            </>
+          )}
+        </FilaKpis>
 
         {/* La credencial manda: mientras esté en pantalla, es lo único que
             importa, porque en cuanto se cierre no vuelve. */}
         {credencial && (
-          <Card sx={{ borderColor: 'var(--ae-primario)', borderWidth: 2 }}>
+          <Card
+            className="ae-credencial-imprimible"
+            sx={{ borderColor: 'var(--ae-primario)', borderWidth: 2 }}
+          >
             <CardContent>
               <Stack spacing={2}>
                 <Box>
@@ -359,7 +612,7 @@ export default function VisitasPage() {
                   </Typography>
                 </Box>
 
-                <Alert severity="warning">
+                <Alert severity="warning" className="ae-no-imprimir">
                   <AlertTitle>Se enseña una sola vez</AlertTitle>
                   El código no se guarda en el sistema del colegio: es una llave y guardarla
                   sería dejar una copia hecha. Si se cierra esta tarjeta, hay que dar un pase
@@ -409,18 +662,43 @@ export default function VisitasPage() {
                         <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
                           Clave de respaldo
                         </Typography>
-                        <Typography
-                          className="ae-cifras"
-                          sx={{ fontSize: 'var(--ae-texto-3xl)', fontWeight: 700, letterSpacing: '0.1em' }}
-                        >
-                          {credencial.respaldoPin}
-                        </Typography>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Typography
+                            className="ae-cifras"
+                            sx={{ fontSize: 'var(--ae-texto-3xl)', fontWeight: 700, letterSpacing: '0.1em' }}
+                          >
+                            {credencial.respaldoPin}
+                          </Typography>
+                          <Tooltip title="Copiar la clave">
+                            <IconButton
+                              className="ae-no-imprimir"
+                              aria-label="Copiar la clave de respaldo"
+                              onClick={() => void copiarPin(credencial.respaldoPin as string)}
+                            >
+                              <CopyIcon />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
                         <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                           Por si en la puerta no puede enseñar el teléfono.
                         </Typography>
                       </Box>
                     )}
-                    <Box>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      className="ae-no-imprimir"
+                      sx={{ flexWrap: 'wrap', gap: 1 }}
+                    >
+                      {credencial.qrBase64 && (
+                        <Button
+                          variant="contained"
+                          startIcon={<PrintIcon />}
+                          onClick={() => window.print()}
+                        >
+                          Imprimir
+                        </Button>
+                      )}
                       <Button
                         variant="outlined"
                         startIcon={<VisibilityOffIcon />}
@@ -428,7 +706,7 @@ export default function VisitasPage() {
                       >
                         Ya la entregué
                       </Button>
-                    </Box>
+                    </Stack>
                   </Stack>
                 </Stack>
               </Stack>
@@ -454,6 +732,8 @@ export default function VisitasPage() {
                   <TextField
                     required
                     label="Nombre de la visita"
+                    inputRef={nombreRef}
+                    inputProps={{ maxLength: 120 }}
                     value={form.nombre}
                     onChange={(e) => setForm({ ...form, nombre: e.target.value })}
                     autoComplete="off"
@@ -461,6 +741,8 @@ export default function VisitasPage() {
                   />
                   <TextField
                     label="Teléfono"
+                    type="tel"
+                    inputProps={{ maxLength: 30, inputMode: 'tel' }}
                     value={form.telefono}
                     onChange={(e) => setForm({ ...form, telefono: e.target.value })}
                     autoComplete="off"
@@ -482,17 +764,22 @@ export default function VisitasPage() {
                   <DateTimePicker
                     label="Y hasta"
                     value={form.hasta}
-                    onChange={(v) => setForm((f) => ({ ...f, hasta: v }))}
+                    onChange={(v) => {
+                      setDuracion(null);
+                      setForm((f) => ({ ...f, hasta: v }));
+                    }}
                     ampm={false}
                     format="DD/MM/YYYY HH:mm"
                     minDateTime={form.desde ?? undefined}
                     slotProps={{
                       textField: {
                         required: true,
-                        error: rangoAlReves,
+                        error: rangoAlReves || hastaEnPasado,
                         helperText: rangoAlReves
                           ? 'Tiene que ser posterior a la hora de entrada.'
-                          : 'Pasada esa hora el código deja de abrir solo.',
+                          : hastaEnPasado
+                            ? 'Esa hora ya pasó: el código nacería vencido.'
+                            : 'Pasada esa hora el código deja de abrir solo.',
                       },
                     }}
                   />
@@ -523,9 +810,40 @@ export default function VisitasPage() {
                     value={form.aperturas}
                     onChange={(e) => setForm({ ...form, aperturas: e.target.value })}
                     inputProps={{ min: 1, max: 200 }}
-                    helperText="Cuatro cubre entrar, salir y un imprevisto."
+                    error={aperturasInvalidas}
+                    helperText={
+                      aperturasInvalidas
+                        ? 'Un número entero entre 1 y 200.'
+                        : 'Cuatro cubre entrar, salir y un imprevisto.'
+                    }
                   />
                 </Box>
+
+                {/* Duraciones rápidas: con la visita delante nadie quiere
+                    abrir dos calendarios para decir «dos horas». */}
+                <Stack spacing={1}>
+                  <Typography variant="body2" component="p" id="duracion-rapida" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Duración rápida
+                  </Typography>
+                  <Stack
+                    direction="row"
+                    role="group"
+                    aria-labelledby="duracion-rapida"
+                    sx={{ flexWrap: 'wrap', gap: 1 }}
+                  >
+                    <Chip label="Empieza ahora" icon={<ScheduleIcon />} onClick={empezarAhora} variant="outlined" />
+                    {DURACIONES.map((d) => (
+                      <Chip
+                        key={d.valor}
+                        label={d.etiqueta}
+                        onClick={() => elegirDuracion(d.valor)}
+                        color={duracion === d.valor ? 'primary' : 'default'}
+                        variant={duracion === d.valor ? 'filled' : 'outlined'}
+                        aria-pressed={duracion === d.valor}
+                      />
+                    ))}
+                  </Stack>
+                </Stack>
 
                 <Box>
                   <Button
@@ -546,18 +864,90 @@ export default function VisitasPage() {
         {/* ── Historial ── */}
         <Seccion
           titulo="Pases dados"
-          descripcion="Los últimos 200. Cancelar uno hace que su código deje de abrir en el momento."
+          descripcion="Los últimos 200. «Ya salió» y «Cancelar» hacen que el código deje de abrir en el momento; los vencidos dejan de abrir solos."
+          acciones={
+            <Button
+              variant="outlined"
+              startIcon={<DownloadIcon />}
+              disabled={visibles.length === 0}
+              onClick={exportar}
+            >
+              Exportar CSV
+            </Button>
+          }
         >
+          <Card component="search" aria-label="Filtrar pases">
+            <CardContent>
+              <Stack spacing={2}>
+                <TextField
+                  size="small"
+                  label="Buscar por nombre o teléfono"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  autoComplete="off"
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon fontSize="small" />
+                      </InputAdornment>
+                    ),
+                    endAdornment: q ? (
+                      <InputAdornment position="end">
+                        <IconButton size="small" aria-label="Borrar la búsqueda" onClick={() => setQ('')}>
+                          <ClearIcon fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : undefined,
+                  }}
+                />
+                <Stack direction="row" role="group" aria-label="Situación" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                  {VISTAS_PASES.map((v) => (
+                    <Chip
+                      key={v.valor}
+                      label={`${v.etiqueta} · ${conteo[v.valor]}`}
+                      onClick={() => setVista(v.valor)}
+                      color={vista === v.valor ? 'primary' : 'default'}
+                      variant={vista === v.valor ? 'filled' : 'outlined'}
+                      aria-pressed={vista === v.valor}
+                    />
+                  ))}
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+          <Typography variant="body2" role="status" aria-live="polite" sx={{ color: 'var(--ae-texto-suave)' }}>
+            {visibles.length === lista.length
+              ? `${visibles.length} ${lista.length === 1 ? 'pase' : 'pases'}.`
+              : `${visibles.length} de ${lista.length} ${lista.length === 1 ? 'pase' : 'pases'}.`}
+          </Typography>
           <Tabla
-            filas={lista}
+            filas={visibles}
             columnas={columnas}
             cargando={cargando}
             etiqueta="Pases de visitante"
-            vacio={{
-              titulo: 'Todavía no se ha dado ningún pase',
-              descripcion:
-                'Cuando llegue alguien que no tiene el rostro dado de alta, dale un pase con el formulario de arriba y aparecerá aquí.',
-            }}
+            vacio={
+              lista.length === 0
+                ? {
+                    titulo: 'Todavía no se ha dado ningún pase',
+                    descripcion:
+                      'Cuando llegue alguien que no tiene el rostro dado de alta, dale un pase con el formulario de arriba y aparecerá aquí.',
+                  }
+                : {
+                    titulo: 'Ningún pase con ese filtro',
+                    descripcion: 'Prueba con «Todas» o busca por otro trozo del nombre.',
+                    accion: (
+                      <Button
+                        variant="outlined"
+                        onClick={() => {
+                          setVista('todas');
+                          setQ('');
+                        }}
+                      >
+                        Ver todos los pases
+                      </Button>
+                    ),
+                  }
+            }
           />
         </Seccion>
       </Pagina>

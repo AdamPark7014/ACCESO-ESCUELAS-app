@@ -1136,6 +1136,20 @@ export const pasesDeVisita = {
   /** DELETE — cancela la visita y revoca el pase en HCT. */
   cancelar: (tenantId: string, id: string) =>
     pedir<VisitaGuardada>(`/tenants/${tenantId}/visitas/${id}`, { method: 'DELETE' }),
+
+  /** POST :id/consumir — «ya salió»: queda CONSUMIDA y el código deja de abrir. */
+  consumir: (tenantId: string, id: string) =>
+    pedir<VisitaGuardada>(`/tenants/${tenantId}/visitas/${id}/consumir`, { method: 'POST' }),
+
+  /**
+   * POST :id/reintentar — vuelve a pedir el código a HCT para un pase que se
+   * quedó «Programada, sin código». `zona` es el offset local («-06:00»).
+   */
+  reintentar: (tenantId: string, id: string, datos: { accessLevelIds: string[]; zona?: string }) =>
+    pedir<VisitaCreada>(`/tenants/${tenantId}/visitas/${id}/reintentar`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
 };
 
 /* ══════════════════════════════════════════════════════════════════════════
