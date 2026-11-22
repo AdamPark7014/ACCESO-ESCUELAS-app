@@ -8,11 +8,14 @@ import {
   Card,
   CardContent,
   Chip,
+  Collapse,
   Divider,
   Stack,
   Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import type {
   ConsentimientoDelPortal,
   HijoPortalFamilia,
@@ -102,6 +105,9 @@ const PROPOSITOS: Proposito[] = [
     letraChica: 'Son cifras del grupo entero. Su nombre no aparece en esos informes.',
   },
 ];
+
+/** Los propósitos en su orden, para quien cuenta lo pendiente (`pendientes.ts`). */
+export const IDS_PROPOSITOS: readonly PropositoConsentimiento[] = PROPOSITOS.map((p) => p.id);
 
 function FilaProposito({
   proposito,
@@ -248,6 +254,19 @@ export function Consentimientos({
   const aviso = useAviso();
   const confirmar = useConfirmar();
   const [ocupado, setOcupado] = React.useState<string | null>(null);
+  /* Con tres hijos son quince filas (el contrato lo dice: «no se apilan»).
+     Con uno solo, el bloque va abierto; con varios, cada hijo va plegado y su
+     cabecera dice cuántos firmaste. Nada queda escondido sin decirlo. */
+  const [abiertos, setAbiertos] = React.useState<Set<string>>(
+    () => new Set(hijos.length === 1 ? hijos.map((h) => h.id) : []),
+  );
+  const alternar = (id: string) =>
+    setAbiertos((prev) => {
+      const s = new Set(prev);
+      if (s.has(id)) s.delete(id);
+      else s.add(id);
+      return s;
+    });
 
   const otorgadoDe = (alumnoId: string, proposito: PropositoConsentimiento) =>
     consentimientos.find(
@@ -342,18 +361,58 @@ export function Consentimientos({
 
       {hijos.map((hijo) => {
         const puedeConsentir = hijo.tutores[0]?.puedeConsentir ?? false;
+        const firmados = PROPOSITOS.filter((p) => otorgadoDe(hijo.id, p.id)).length;
+        const abierto = abiertos.has(hijo.id);
+        const idCuerpo = `permisos-${hijo.id}`;
         return (
           <Card key={hijo.id} component="article">
             <CardContent>
               <Stack spacing={2}>
-                <Box>
-                  <Typography variant="h6" component="h3">
-                    {hijo.persona.nombre}
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {hijo.grupo?.nombre ?? 'Sin grupo'} · {nivelLegible(hijo.nivel)}
-                  </Typography>
-                </Box>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  alignItems="flex-start"
+                  justifyContent="space-between"
+                  sx={{ flexWrap: 'wrap', rowGap: 1 }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="h6" component="h3" sx={{ overflowWrap: 'anywhere' }}>
+                      {hijo.persona.nombre}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      {hijo.grupo?.nombre ?? 'Sin grupo'} · {nivelLegible(hijo.nivel)}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: 'block',
+                        mt: 0.5,
+                        fontWeight: 700,
+                        color:
+                          !puedeConsentir || firmados === PROPOSITOS.length
+                            ? 'var(--ae-texto-suave)'
+                            : 'var(--ae-aviso)',
+                      }}
+                    >
+                      {puedeConsentir
+                        ? `Firmaste ${firmados} de ${PROPOSITOS.length} permisos`
+                        : 'Los firma quien tiene la patria potestad'}
+                    </Typography>
+                  </Box>
+                  <Button
+                    size="small"
+                    onClick={() => alternar(hijo.id)}
+                    aria-expanded={abierto}
+                    aria-controls={idCuerpo}
+                    endIcon={abierto ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                    sx={{ minHeight: 'var(--ae-tactil-min, 44px)', flexShrink: 0 }}
+                  >
+                    {abierto ? 'Ocultar' : 'Ver permisos'}
+                  </Button>
+                </Stack>
+
+                <Collapse in={abierto} id={idCuerpo} unmountOnExit={false}>
+                <Stack spacing={2}>
 
                 {!puedeConsentir && (
                   <Alert severity="warning">
@@ -394,6 +453,8 @@ export function Consentimientos({
                   Aquí solo aparecen los permisos que firmaste tú. Si el otro tutor autorizó
                   algo, lo verá en su propia cuenta.
                 </Typography>
+                </Stack>
+                </Collapse>
               </Stack>
             </CardContent>
           </Card>

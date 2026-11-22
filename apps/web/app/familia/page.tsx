@@ -37,9 +37,12 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { TarjetaHijo, TarjetaHijoEsqueleto } from './_piezas/tarjeta-hijo';
-import { Consentimientos } from './_piezas/consentimientos';
+import { Consentimientos, IDS_PROPOSITOS } from './_piezas/consentimientos';
 import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
-import { tareasProximas } from './_piezas/tareas';
+import { tareasPorHijo, tareasProximas } from './_piezas/tareas';
+import { pendientesDeLaFamilia } from './_piezas/pendientes';
+import { ResumenPendientes } from './_piezas/resumen-pendientes';
+import { EntregasPorHijo } from './_piezas/entregas-por-hijo';
 import { materiasDelTramo, promedioDelTramo, type MateriaDelHijo } from './_piezas/academico';
 import { ordenarHijos } from './_piezas/orden-hijos';
 import { deudaPorHijo } from './_piezas/cargos';
@@ -301,6 +304,30 @@ export default function PortalFamiliaPage() {
     () => (cursos && hijos ? tareasProximas(cursos, hijos) : []),
     [cursos, hijos],
   );
+  /* Las entregas, por hijo y no en un montón. `tareasPorHijo` ya existía y
+     probada (es la que espejan las apps): recorta DENTRO de cada hijo, así
+     que el tercero nunca desaparece por las tareas de sus hermanos. La lista
+     plana de antes medía dos pantallas con dos hijos. */
+  const entregasPorHijo = React.useMemo(
+    () => (cursos && hijos ? tareasPorHijo(cursos, hijos, { limite: 4 }) : []),
+    [cursos, hijos],
+  );
+  /* Lo pendiente en una tira: avisos, dinero, entregas de la semana y
+     permisos. `null` en cualquier fuente se pinta como «consultando», nunca
+     como «al día». Ver `_piezas/pendientes.ts`. */
+  const pendientes = React.useMemo(
+    () =>
+      pendientesDeLaFamilia({
+        avisos,
+        cargos,
+        tareas: cursos && hijos ? proximas : null,
+        hijos,
+        consentimientos,
+        propositos: IDS_PROPOSITOS,
+        pesos,
+      }),
+    [avisos, cargos, cursos, hijos, proximas, consentimientos],
+  );
 
   // Sin expediente de familia esta pantalla no tiene nada que enseñar, y
   // pedir los datos igualmente sería peor que inútil: enseñaría el dinero de
@@ -325,6 +352,8 @@ export default function PortalFamiliaPage() {
       titulo={yo?.nombre ? `Hola, ${yo.nombre.split(' ')[0]}` : 'Mi familia'}
       descripcion={`${fechaLarga()} · así va el día de tus hijos.`}
     >
+      {hijos !== null && hijos.length > 0 && <ResumenPendientes pendientes={pendientes} />}
+
       {/* ══ 1. HOY ═══════════════════════════════════════════════════════ */}
       <Seccion titulo="Hoy">
         {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy()} />}
@@ -401,7 +430,18 @@ export default function PortalFamiliaPage() {
         </Seccion>
       ) : null}
 
+      {/* Avisos y pagos, lado a lado en escritorio; uno sobre otro en el
+          teléfono, en el mismo orden de siempre. */}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+          alignItems: 'start',
+        }}
+      >
       {/* ══ 2. AVISOS ════════════════════════════════════════════════════ */}
+      <Ancla id="avisos">
       <Seccion
         titulo="Avisos"
         acciones={
@@ -489,7 +529,10 @@ export default function PortalFamiliaPage() {
         )}
       </Seccion>
 
+      </Ancla>
+
       {/* ══ 3. PAGOS ═════════════════════════════════════════════════════ */}
+      <Ancla id="pagos">
       <Seccion titulo="Pagos">
         {cargos === null ? (
           <Card>
@@ -609,8 +652,15 @@ export default function PortalFamiliaPage() {
         )}
       </Seccion>
 
+      </Ancla>
+      </Box>
+
       {/* ══ 4. TAREAS ════════════════════════════════════════════════════ */}
-      <Seccion titulo="Próximas entregas">
+      <Ancla id="entregas">
+      <Seccion
+        titulo="Próximas entregas"
+        descripcion="Lo que vence en las próximas tres semanas, por hijo."
+      >
         <Card>
           <CardContent>
             {cursos === null ? (
@@ -630,36 +680,12 @@ export default function PortalFamiliaPage() {
                 </Typography>
               </Stack>
             ) : (
-              <Stack spacing={1.25} divider={<Divider flexItem />}>
-                {proximas.map((t) => (
-                  <Stack
-                    key={t.id}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={{ xs: 0.25, sm: 2 }}
-                    justifyContent="space-between"
-                    alignItems={{ sm: 'baseline' }}
-                  >
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {t.titulo}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                        {t.curso} · {t.hijo}
-                      </Typography>
-                    </Box>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'var(--ae-texto-suave)', flexShrink: 0, fontWeight: 700 }}
-                    >
-                      {cuandoVence(t.venceEn)}
-                    </Typography>
-                  </Stack>
-                ))}
-              </Stack>
+              <EntregasPorHijo grupos={entregasPorHijo} todas={proximas} />
             )}
           </CardContent>
         </Card>
       </Seccion>
+      </Ancla>
 
       {/* ══ 4b. CALIFICACIONES ══════════════════════════════════════════ */}
       {hijos !== null && hijos.length > 0 && (
@@ -807,6 +833,7 @@ export default function PortalFamiliaPage() {
       )}
 
       {/* ══ 5. PERMISOS ══════════════════════════════════════════════════ */}
+      <Ancla id="permisos">
       <Seccion
         titulo="Lo que le autorizaste al colegio"
         descripcion="Se firma una vez y se puede retirar cuando quieras."
@@ -844,6 +871,28 @@ export default function PortalFamiliaPage() {
           )
         )}
       </Seccion>
+      </Ancla>
     </Pagina>
+  );
+}
+
+/**
+ * Destino de los enlaces de la tira de pendientes. `tabIndex={-1}` para que
+ * reciba el foco al saltar (y el teclado siga desde ahí), y margen de
+ * desplazamiento para que la cabecera fija no tape el título.
+ */
+function Ancla({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <Box
+      id={id}
+      tabIndex={-1}
+      sx={{
+        scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)',
+        outline: 'none',
+        minWidth: 0,
+      }}
+    >
+      {children}
+    </Box>
   );
 }
