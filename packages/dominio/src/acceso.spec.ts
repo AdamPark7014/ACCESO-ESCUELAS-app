@@ -64,7 +64,9 @@ import { permisosDe } from '../../../apps/web/components/ui/permisos';
 const NO_SON_CAPACIDADES = ['rol', 'esTutor', 'esStaff', 'esSuperAdmin'] as const;
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
-const NAVEGACION_TSX = resolve(AQUI, '../../../apps/web/components/navegacion.tsx');
+// La lista vive en `destinos.tsx` desde que la comparten el menú y la paleta
+// de comandos; `navegacion.tsx` solo la importa.
+const NAVEGACION_TSX = resolve(AQUI, '../../../apps/web/components/destinos.tsx');
 
 /* ─── Extracción de los DESTINOS de la web ──────────────────────────────── */
 
@@ -133,10 +135,10 @@ function exigir(texto: string, patron: RegExp, campo: string): string {
 
 function leerDestinosDeLaWeb(): DestinoWeb[] {
   const fuente = sinComentarios(readFileSync(NAVEGACION_TSX, 'utf8'));
-  const desde = fuente.indexOf('const DESTINOS: Destino[] = [');
-  assert.ok(desde >= 0, 'No se encontró `const DESTINOS: Destino[] = [` en navegacion.tsx');
+  const desde = fuente.indexOf('export const DESTINOS: Destino[] = [');
+  assert.ok(desde >= 0, 'No se encontró `export const DESTINOS: Destino[] = [` en destinos.tsx');
   const hasta = fuente.indexOf('\n];', desde);
-  assert.ok(hasta > desde, 'No se encontró el cierre del array DESTINOS en navegacion.tsx');
+  assert.ok(hasta > desde, 'No se encontró el cierre del array DESTINOS en destinos.tsx');
 
   const objetos = objetosDelArray(fuente.slice(desde, hasta));
   assert.ok(objetos.length > 0, 'DESTINOS de la web salió vacío: la extracción está rota');

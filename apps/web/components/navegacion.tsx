@@ -27,40 +27,27 @@ import { useTheme } from '@mui/material/styles';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
-import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
-import FamilyIcon from '@mui/icons-material/FamilyRestroomOutlined';
-import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
-import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
-import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
-import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
-import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
-import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
-import BadgeIcon from '@mui/icons-material/BadgeOutlined';
-import GradeIcon from '@mui/icons-material/GradingOutlined';
-import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
-import ShieldIcon from '@mui/icons-material/PolicyOutlined';
-import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
-import ManageAccountsIcon from '@mui/icons-material/ManageAccountsOutlined';
-import HistoryIcon from '@mui/icons-material/HistoryEduOutlined';
-import PaletteIcon from '@mui/icons-material/PaletteOutlined';
-import HomeIcon from '@mui/icons-material/HomeOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
-import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import TuneIcon from '@mui/icons-material/TuneOutlined';
-import FoundationIcon from '@mui/icons-material/FoundationOutlined';
-import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
 import AccountIcon from '@mui/icons-material/AccountCircleOutlined';
+import SearchIcon from '@mui/icons-material/SearchOutlined';
+import LockResetIcon from '@mui/icons-material/LockResetOutlined';
+import TextIncreaseIcon from '@mui/icons-material/FormatSizeOutlined';
 
 import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 import { Marca } from './marca';
-import { Iniciales, usePermisos, useDensidad, rolLegible, type Permisos } from './ui';
+import { Iniciales, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
+import { DESTINOS, GRUPOS, TITULO_GRUPO, estaActivo, type Destino } from './destinos';
+import { PaletaComandos, useAtajoPaleta, useTeclaAtajo, type AccionPaleta } from './paleta-comandos';
+
+// Compatibilidad: quien importaba estas piezas desde aquí las sigue encontrando.
+export { DESTINOS, estaActivo, type Destino };
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL MENÚ
@@ -75,134 +62,6 @@ import type { Densidad } from './tema';
    son los mismos que había, salvo `/caseta`, que la crea otro agente.
    ══════════════════════════════════════════════════════════════════════════ */
 
-interface Destino {
-  href: string;
-  etiqueta: string;
-  icono: React.ReactNode;
-  /** Qué capacidad hace falta. `undefined` = todos. */
-  ve: (p: Permisos) => boolean;
-  grupo: 'principal' | 'escuela' | 'gobierno';
-  /** Peso para elegir los 4 de la barra inferior del móvil. */
-  prioridad: number;
-}
-
-const DESTINOS: Destino[] = [
-  // ── Principal ───────────────────────────────────────────────────────
-  { href: '/', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
-  { href: '/familia', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
-  // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
-  // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
-  // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».
-  {
-    href: '/docente',
-    etiqueta: 'Mi jornada',
-    icono: <HowToRegIcon />,
-    ve: (p) => p.puedeDarClase,
-    grupo: 'principal',
-    prioridad: 98,
-  },
-  {
-    href: '/caseta',
-    etiqueta: 'Caseta',
-    icono: <CasetaIcon />,
-    // GET /accesos/eventos + abrir puertas: recepción y operación en la entrada.
-    ve: (p) => p.puedeOperarCaseta,
-    grupo: 'principal',
-    prioridad: 95,
-  },
-  {
-    href: '/acceso',
-    etiqueta: 'Acceso',
-    icono: <DoorIcon />,
-    // GET /plataforma/sitios: sin DOCENTE (inventario del plantel).
-    ve: (p) => p.puedeVerAcceso,
-    grupo: 'principal',
-    prioridad: 90,
-  },
-  {
-    href: '/asistencia',
-    etiqueta: 'Asistencia',
-    icono: <FactCheckIcon />,
-    ve: (p) => p.puedeVerAsistencia,
-    grupo: 'principal',
-    prioridad: 85,
-  },
-  {
-    href: '/inasistencia',
-    etiqueta: 'Inasistencia',
-    icono: <PersonOffIcon />,
-    // GET inasistencia/resumen: dirección, recepción y docente (scoped en API).
-    ve: (p) => p.puedeVerInasistencia,
-    grupo: 'principal',
-    prioridad: 82,
-  },
-  {
-    href: '/justificantes',
-    etiqueta: 'Justificantes',
-    icono: <EventBusyIcon />,
-    // Staff en ventanilla; el tutor usa /familia/justificantes.
-    ve: (p) => p.puedeVerJustificantes,
-    grupo: 'principal',
-    prioridad: 80,
-  },
-
-  // ── Escuela ─────────────────────────────────────────────────────────
-  { href: '/alumnos', etiqueta: 'Alumnos', icono: <PeopleIcon />, ve: (p) => p.puedeVerAlumnos, grupo: 'escuela', prioridad: 70 },
-  { href: '/familias', etiqueta: 'Familias', icono: <FamilyIcon />, ve: (p) => p.puedeVerFamilias, grupo: 'escuela', prioridad: 60 },
-  { href: '/aula', etiqueta: 'Aula', icono: <SchoolIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 75 },
-  { href: '/calendario', etiqueta: 'Calendario', icono: <CalendarIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 50 },
-  { href: '/boletas', etiqueta: 'Boletas', icono: <GradeIcon />, ve: (p) => p.puedeVerBoletas, grupo: 'escuela', prioridad: 55 },
-  // T1-PUESTA-EN-MARCHA — materias, periodos y quién da cada curso. Va en
-  // «escuela» y no en «gobierno» porque es trabajo académico, no de sistema, y
-  // con prioridad baja porque se toca al montar el colegio y luego casi nunca.
-  {
-    href: '/academico',
-    etiqueta: 'Puesta en marcha',
-    icono: <FoundationIcon />,
-    ve: (p) => p.puedeVerCatalogoMaterias,
-    grupo: 'escuela',
-    prioridad: 15,
-  },
-  {
-    href: '/cobranza',
-    etiqueta: 'Cobranza',
-    icono: <PaymentsIcon />,
-    // Dirección ve resumen; OPERADOR cobra en ventanilla; el DOCENTE no entra.
-    ve: (p) => p.puedeCobrar || p.puedeVerCargos || p.esTutor,
-    grupo: 'escuela',
-    prioridad: 65,
-  },
-  {
-    href: '/visitas',
-    etiqueta: 'Visitas',
-    icono: <BadgeIcon />,
-    // OJO: `VisitasController` es ADMIN/OPERADOR/RECEPCION. El DIRECTOR lo
-    // veía en el menú y recibía 403 al entrar.
-    ve: (p) => p.puedeGestionarVisitas,
-    grupo: 'escuela',
-    prioridad: 45,
-  },
-
-  // ── Gobierno ────────────────────────────────────────────────────────
-  { href: '/avisos', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
-  { href: '/privacidad', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
-  { href: '/onboarding', etiqueta: 'Onboarding', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
-  { href: '/usuarios', etiqueta: 'Usuarios', icono: <ManageAccountsIcon />, ve: (p) => p.puedeGestionarUsuarios, grupo: 'gobierno', prioridad: 25 },
-  { href: '/bitacora', etiqueta: 'Bitácora', icono: <HistoryIcon />, ve: (p) => p.puedeVerBitacora, grupo: 'gobierno', prioridad: 20 },
-  { href: '/estilo', etiqueta: 'Guía de estilo', icono: <PaletteIcon />, ve: (p) => p.puedeVerGuiaDeEstilo, grupo: 'gobierno', prioridad: 10 },
-];
-
-const TITULO_GRUPO: Record<Destino['grupo'], string> = {
-  principal: 'Día a día',
-  escuela: 'Escuela',
-  gobierno: 'Administración',
-};
-
-/** Coincidencia de ruta activa. `/` solo con `/` exacto, o marcaría siempre. */
-function estaActivo(href: string, ruta: string): boolean {
-  if (href === '/') return ruta === '/';
-  return ruta === href || ruta.startsWith(`${href}/`);
-}
 
 /* ══════════════════════════════════════════════════════════════════════════
    Insignia de avisos del tutor
@@ -243,14 +102,16 @@ function EnlacesDelMenu({
   onNavegar,
   avisos,
   esTutor,
+  insignias,
 }: {
   destinos: Destino[];
   ruta: string;
   onNavegar?: () => void;
   avisos: number;
   esTutor: boolean;
+  insignias?: Record<string, number>;
 }) {
-  const grupos: Destino['grupo'][] = ['principal', 'escuela', 'gobierno'];
+  const grupos = GRUPOS;
 
   return (
     <List sx={{ px: 1, py: 0 }}>
@@ -275,6 +136,7 @@ function EnlacesDelMenu({
             </ListSubheader>
             {delGrupo.map((d) => {
               const activo = estaActivo(d.href, ruta);
+              const cuenta = d.insignia ? (insignias?.[d.href] ?? 0) : 0;
               return (
                 <ListItemButton
                   key={d.href}
@@ -299,6 +161,28 @@ function EnlacesDelMenu({
                     primary={d.etiqueta}
                     primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: 'var(--ae-texto-sm)' }}
                   />
+                  {cuenta > 0 && (
+                    <Box
+                      component="span"
+                      aria-label={`${cuenta} pendientes`}
+                      sx={{
+                        minWidth: 22,
+                        height: 22,
+                        px: 0.75,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 'var(--ae-radio-pill)',
+                        bgcolor: 'var(--ae-peligro)',
+                        color: 'var(--ae-texto-invertido)',
+                        fontSize: 'var(--ae-texto-2xs)',
+                        fontWeight: 700,
+                      }}
+                      className="ae-cifras"
+                    >
+                      {cuenta > 99 ? '99+' : cuenta}
+                    </Box>
+                  )}
                 </ListItemButton>
               );
             })}
@@ -531,7 +415,71 @@ const ESTILO_PESTANA = {
   },
 } as const;
 
-export function Chasis({ children }: { children: React.ReactNode }) {
+/**
+ * El botón que abre la paleta de comandos, con pinta de buscador. En
+ * escritorio enseña el atajo; nadie descubre un Ctrl+K que no ve escrito.
+ */
+function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
+  const tecla = useTeclaAtajo();
+  return (
+    <Box
+      component="button"
+      type="button"
+      onClick={onAbrir}
+      aria-label={`Buscar pantalla o acción (${tecla})`}
+      aria-keyshortcuts="Control+K Meta+K /"
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        width: '100%',
+        minHeight: 40,
+        px: 1.5,
+        border: '1px solid var(--ae-borde)',
+        borderRadius: 'var(--ae-radio-md)',
+        bgcolor: 'var(--ae-superficie-hundida)',
+        color: 'var(--ae-texto-suave)',
+        font: 'inherit',
+        fontSize: 'var(--ae-texto-sm)',
+        cursor: 'pointer',
+        textAlign: 'left',
+        transition: 'border-color var(--ae-dur-rapida) var(--ae-curva)',
+        '&:hover': { borderColor: 'var(--ae-borde-fuerte)' },
+      }}
+    >
+      <SearchIcon fontSize="small" aria-hidden />
+      <Box component="span" sx={{ flex: 1 }}>
+        Buscar…
+      </Box>
+      <Box
+        component="kbd"
+        aria-hidden
+        sx={{
+          px: 0.75,
+          fontSize: 'var(--ae-texto-2xs)',
+          fontFamily: 'var(--ae-fuente-mono)',
+          border: '1px solid var(--ae-borde-fuerte)',
+          borderRadius: 'var(--ae-radio-sm)',
+          bgcolor: 'var(--ae-superficie)',
+        }}
+      >
+        {tecla}
+      </Box>
+    </Box>
+  );
+}
+
+export function Chasis({
+  children,
+  insignias,
+}: {
+  children: React.ReactNode;
+  /**
+   * Contadores por destino (`{ '/reglas': 3 }`). Solo se pintan en los
+   * destinos que declaran `insignia: true` en `destinos.tsx`.
+   */
+  insignias?: Record<string, number>;
+}) {
   const tema = useTheme();
   const usuario = useUsuario();
   const permisos = usePermisos();
@@ -545,6 +493,29 @@ export function Chasis({ children }: { children: React.ReactNode }) {
 
   const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
   const avisos = useAvisosSinLeer(permisos.esTutor, usuario?.tenantId);
+  const paleta = useAtajoPaleta();
+  const { cambiar: cambiarDensidad } = useDensidad();
+
+  const accionesPaleta = React.useMemo<AccionPaleta[]>(
+    () => [
+      { id: 'cuenta', etiqueta: 'Mi cuenta', descripcion: 'Tus datos, tu rol y tus preferencias', icono: <AccountIcon />, href: '/cuenta', palabras: 'perfil datos' },
+      { id: 'contrasena', etiqueta: 'Cambiar mi contraseña', icono: <LockResetIcon />, href: '/cuenta#contrasena', palabras: 'password clave seguridad' },
+      { id: 'd-comoda', etiqueta: 'Interfaz cómoda', descripcion: 'Letra grande, para la caseta', icono: <TextIncreaseIcon />, ejecutar: () => cambiarDensidad('comoda'), palabras: 'tamano grande letra densidad' },
+      { id: 'd-media', etiqueta: 'Interfaz media', descripcion: 'Más datos por pantalla, para escritorio', icono: <TextIncreaseIcon />, ejecutar: () => cambiarDensidad('media'), palabras: 'tamano compacta densidad' },
+      { id: 'd-tactil', etiqueta: 'Interfaz táctil', descripcion: 'Botones de 44 px, para el móvil', icono: <TextIncreaseIcon />, ejecutar: () => cambiarDensidad('tactil'), palabras: 'tamano movil dedo densidad' },
+      {
+        id: 'salir',
+        etiqueta: 'Cerrar sesión',
+        icono: <LogoutIcon />,
+        palabras: 'salir logout',
+        ejecutar: () => {
+          sesion.cerrar();
+          window.location.href = '/';
+        },
+      },
+    ],
+    [cambiarDensidad],
+  );
 
   // La barra inferior lleva CUATRO destinos y un «Más». Cuatro cabe en 375 px
   // con etiqueta legible; cinco ya obliga a truncar palabras.
@@ -556,8 +527,16 @@ export function Chasis({ children }: { children: React.ReactNode }) {
 
   const contenidoMenu = (
     <Stack sx={{ height: '100%' }}>
-      <Box sx={{ px: 2.5, py: 2 }}>
+      <Box sx={{ px: 2.5, pt: 2, pb: 1.5 }}>
         <Marca tamano={34} conNombre />
+      </Box>
+      <Box sx={{ px: 1.5, pb: 1.5 }}>
+        <BotonBuscar
+          onAbrir={() => {
+            setCajon(false);
+            paleta.abrir();
+          }}
+        />
       </Box>
       <Divider />
       <Box className="ae-scroll-fino" sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
@@ -567,6 +546,7 @@ export function Chasis({ children }: { children: React.ReactNode }) {
           onNavegar={() => setCajon(false)}
           avisos={avisos}
           esTutor={permisos.esTutor}
+          insignias={insignias}
         />
       </Box>
       <Divider />
@@ -646,6 +626,9 @@ export function Chasis({ children }: { children: React.ReactNode }) {
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Marca tamano={28} conNombre />
               </Box>
+              <IconButton onClick={paleta.abrir} aria-label="Buscar pantalla o acción">
+                <SearchIcon />
+              </IconButton>
               {permisos.esTutor && (
                 <IconButton
                   component={Link}
@@ -737,6 +720,13 @@ export function Chasis({ children }: { children: React.ReactNode }) {
           </BottomNavigation>
         </Box>
       )}
+
+      <PaletaComandos
+        abierta={paleta.abierta}
+        onCerrar={paleta.cerrar}
+        destinos={destinos}
+        acciones={accionesPaleta}
+      />
     </Box>
   );
 }

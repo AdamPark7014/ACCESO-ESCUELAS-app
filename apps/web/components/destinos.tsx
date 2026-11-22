@@ -1,0 +1,234 @@
+'use client';
+
+/**
+ * Los destinos del menú, en un archivo propio para que añadir uno sea añadir
+ * una línea.
+ *
+ * Los pintan tres sitios: el menú lateral (o el cajón en tableta), la barra
+ * inferior del móvil y la paleta de comandos (Ctrl+K). Los tres leen esta
+ * misma lista, así que un destino nuevo aparece en los tres a la vez y con
+ * el mismo filtro de permisos. Los permisos salen de `ui/permisos.ts`, que
+ * refleja los `@Roles` reales de la API: si un rol ve un destino aquí, el
+ * servidor le contesta.
+ */
+
+import * as React from 'react';
+
+import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
+import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
+import FamilyIcon from '@mui/icons-material/FamilyRestroomOutlined';
+import DoorIcon from '@mui/icons-material/SensorDoorOutlined';
+import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
+import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
+import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
+import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
+import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
+import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
+import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import GradeIcon from '@mui/icons-material/GradingOutlined';
+import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
+import ShieldIcon from '@mui/icons-material/PolicyOutlined';
+import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
+import ManageAccountsIcon from '@mui/icons-material/ManageAccountsOutlined';
+import HistoryIcon from '@mui/icons-material/HistoryEduOutlined';
+import PaletteIcon from '@mui/icons-material/PaletteOutlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
+import CampaignIcon from '@mui/icons-material/CampaignOutlined';
+import FoundationIcon from '@mui/icons-material/FoundationOutlined';
+import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
+
+import type { Permisos } from './ui';
+
+export type GrupoDestino = 'principal' | 'escuela' | 'gobierno';
+
+/** Orden en que se pintan los grupos. */
+export const GRUPOS: GrupoDestino[] = ['principal', 'escuela', 'gobierno'];
+
+export interface Destino {
+  href: string;
+  etiqueta: string;
+  icono: React.ReactNode;
+  /** Qué capacidad hace falta. `undefined` = todos. */
+  ve: (p: Permisos) => boolean;
+  grupo: GrupoDestino;
+  /**
+   * Sinónimos para la paleta de comandos (Ctrl+K), en minúsculas y sin
+   * acentos. Un director busca «faltas», no «Inasistencia»; una maestra
+   * busca «calificaciones», no «Boletas».
+   */
+  palabras?: string;
+  /** Peso para elegir los 4 de la barra inferior del móvil. */
+  prioridad: number;
+  /**
+   * Contador opcional junto a la etiqueta (alertas sin atender, por ejemplo).
+   * Es un gancho: quien lo use lo calcula en su hook y lo pasa al chasis por
+   * `insignias` (ver `Chasis`), con el `href` como llave. Aquí solo se
+   * declara que el destino lo admite.
+   */
+  insignia?: boolean;
+}
+
+export const DESTINOS: Destino[] = [
+  // ── Principal ───────────────────────────────────────────────────────
+  { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
+  { href: '/familia', palabras: 'hijos portal tutor inicio', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
+  // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
+  // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
+  // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».
+  {
+    href: '/docente', palabras: 'maestro maestra clase grupos lista',
+    etiqueta: 'Mi jornada',
+    icono: <HowToRegIcon />,
+    ve: (p) => p.puedeDarClase,
+    grupo: 'principal',
+    prioridad: 98,
+  },
+  {
+    href: '/caseta', palabras: 'entrada recepcion monitor puerta torniquete',
+    etiqueta: 'Caseta',
+    icono: <CasetaIcon />,
+    // GET /accesos/eventos + abrir puertas: recepción y operación en la entrada.
+    ve: (p) => p.puedeOperarCaseta,
+    grupo: 'principal',
+    prioridad: 95,
+  },
+  {
+    href: '/acceso', palabras: 'puertas lectores torniquetes hikvision dispositivos eventos',
+    etiqueta: 'Acceso',
+    icono: <DoorIcon />,
+    // GET /plataforma/sitios: sin DOCENTE (inventario del plantel).
+    ve: (p) => p.puedeVerAcceso,
+    grupo: 'principal',
+    prioridad: 90,
+  },
+  {
+    href: '/asistencia', palabras: 'entradas salidas retardos pasos',
+    etiqueta: 'Asistencia',
+    icono: <FactCheckIcon />,
+    ve: (p) => p.puedeVerAsistencia,
+    grupo: 'principal',
+    prioridad: 85,
+  },
+  {
+    href: '/inasistencia', palabras: 'faltas ausentes llamar familias',
+    etiqueta: 'Inasistencia',
+    icono: <PersonOffIcon />,
+    // GET inasistencia/resumen: dirección, recepción y docente (scoped en API).
+    ve: (p) => p.puedeVerInasistencia,
+    grupo: 'principal',
+    prioridad: 82,
+  },
+  {
+    href: '/justificantes', palabras: 'faltas excusas permisos ausencia',
+    etiqueta: 'Justificantes',
+    icono: <EventBusyIcon />,
+    // Staff en ventanilla; el tutor usa /familia/justificantes.
+    ve: (p) => p.puedeVerJustificantes,
+    grupo: 'principal',
+    prioridad: 80,
+  },
+
+  // ── Escuela ─────────────────────────────────────────────────────────
+  { href: '/alumnos', palabras: 'estudiantes padron expediente rostro enrolar', etiqueta: 'Alumnos', icono: <PeopleIcon />, ve: (p) => p.puedeVerAlumnos, grupo: 'escuela', prioridad: 70 },
+  { href: '/familias', palabras: 'tutores padres madres contactos', etiqueta: 'Familias', icono: <FamilyIcon />, ve: (p) => p.puedeVerFamilias, grupo: 'escuela', prioridad: 60 },
+  { href: '/aula', palabras: 'cursos tareas materias grupos', etiqueta: 'Aula', icono: <SchoolIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 75 },
+  { href: '/calendario', palabras: 'fechas eventos agenda dias', etiqueta: 'Calendario', icono: <CalendarIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 50 },
+  { href: '/boletas', palabras: 'calificaciones notas periodos', etiqueta: 'Boletas', icono: <GradeIcon />, ve: (p) => p.puedeVerBoletas, grupo: 'escuela', prioridad: 55 },
+  // T1-PUESTA-EN-MARCHA — materias, periodos y quién da cada curso. Va en
+  // «escuela» y no en «gobierno» porque es trabajo académico, no de sistema, y
+  // con prioridad baja porque se toca al montar el colegio y luego casi nunca.
+  {
+    href: '/academico', palabras: 'materias periodos ciclos docentes catalogo',
+    etiqueta: 'Puesta en marcha',
+    icono: <FoundationIcon />,
+    ve: (p) => p.puedeVerCatalogoMaterias,
+    grupo: 'escuela',
+    prioridad: 15,
+  },
+  {
+    href: '/cobranza', palabras: 'pagos colegiaturas cargos adeudos dinero',
+    etiqueta: 'Cobranza',
+    icono: <PaymentsIcon />,
+    // Dirección ve resumen; OPERADOR cobra en ventanilla; el DOCENTE no entra.
+    ve: (p) => p.puedeCobrar || p.puedeVerCargos || p.esTutor,
+    grupo: 'escuela',
+    prioridad: 65,
+  },
+  {
+    href: '/visitas', palabras: 'pase visitante invitado',
+    etiqueta: 'Visitas',
+    icono: <BadgeIcon />,
+    // OJO: `VisitasController` es ADMIN/OPERADOR/RECEPCION. El DIRECTOR lo
+    // veía en el menú y recibía 403 al entrar.
+    ve: (p) => p.puedeGestionarVisitas,
+    grupo: 'escuela',
+    prioridad: 45,
+  },
+
+  // ── Hueco para «Reglas de acceso» (/reglas) ─────────────────────────────
+  // La pantalla la crea el hilo de puertas. Para colgarla del menú basta con
+  // descomentar esta entrada (o escribir otra igual) cuando la ruta exista:
+  // el chasis, la barra inferior del móvil y la paleta de comandos la toman
+  // solos de esta lista. Prioridad 58: entre Boletas y Familias, fuera de la
+  // barra inferior del móvil, que se reserva para el día a día.
+  //
+  // { href: '/reglas', etiqueta: 'Reglas de acceso', icono: <RuleIcon />,
+  //   palabras: 'horarios permisos puertas grupos salidas autorizadas',
+  //   ve: (p) => p.puedeConfigurarPuertas, grupo: 'escuela', prioridad: 58 },
+  //
+  // `RuleIcon` sale de '@mui/icons-material/RuleOutlined'. Si hace falta un
+  // contador (alertas de puerta sin atender), usa el campo `insignia`.
+  // OJO: cada destino tiene su espejo en `packages/dominio/src/acceso.ts`
+  // (`DESTINOS_NAVEGACION`, el menú que se sirve a la app móvil), y
+  // `acceso.spec.ts` exige que coincidan en ruta, etiqueta, grupo y prioridad.
+
+  // ── Gobierno ────────────────────────────────────────────────────────
+  { href: '/avisos', palabras: 'notificaciones mensajes correo cola', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
+  { href: '/privacidad', palabras: 'arco consentimiento datos personales lfpdppp', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
+  { href: '/onboarding', palabras: 'alta configuracion inicio hik-connect puesta', etiqueta: 'Alta del colegio', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
+  { href: '/usuarios', palabras: 'cuentas personal roles contrasenas', etiqueta: 'Usuarios', icono: <ManageAccountsIcon />, ve: (p) => p.puedeGestionarUsuarios, grupo: 'gobierno', prioridad: 25 },
+  { href: '/bitacora', palabras: 'auditoria historial registro cambios', etiqueta: 'Bitácora', icono: <HistoryIcon />, ve: (p) => p.puedeVerBitacora, grupo: 'gobierno', prioridad: 20 },
+  { href: '/estilo', palabras: 'diseno componentes colores tokens', etiqueta: 'Guía de estilo', icono: <PaletteIcon />, ve: (p) => p.puedeVerGuiaDeEstilo, grupo: 'gobierno', prioridad: 10 },
+];
+
+export const TITULO_GRUPO: Record<Destino['grupo'], string> = {
+  principal: 'Día a día',
+  escuela: 'Escuela',
+  gobierno: 'Administración',
+};
+
+/** Coincidencia de ruta activa. `/` solo con `/` exacto, o marcaría siempre. */
+export function estaActivo(href: string, ruta: string): boolean {
+  if (href === '/') return ruta === '/';
+  return ruta === href || ruta.startsWith(`${href}/`);
+}
+
+/** Minúsculas y sin acentos, para buscar «inscripcion» y encontrar «inscripción». */
+export function normalizarBusqueda(t: string): string {
+  return t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Puntúa un destino contra lo tecleado. 0 = no casa. Gana el que empieza
+ * igual que la etiqueta, luego el que la contiene, luego el que casa por
+ * sinónimo. Cada palabra tecleada tiene que casar con algo.
+ */
+export function puntuar(d: Pick<Destino, 'etiqueta' | 'palabras' | 'href'>, consulta: string): number {
+  const q = normalizarBusqueda(consulta);
+  if (!q) return 1;
+  const etiqueta = normalizarBusqueda(d.etiqueta);
+  const sinonimos = normalizarBusqueda(`${d.palabras ?? ''} ${d.href.replace(/\//g, ' ')}`);
+  let total = 0;
+  for (const palabra of q.split(/\s+/)) {
+    if (etiqueta.startsWith(palabra)) total += 100;
+    else if (etiqueta.split(/\s+/).some((p) => p.startsWith(palabra))) total += 60;
+    else if (etiqueta.includes(palabra)) total += 40;
+    else if (sinonimos.split(/\s+/).some((p) => p.startsWith(palabra))) total += 20;
+    else return 0;
+  }
+  return total;
+}
