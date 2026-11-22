@@ -23,7 +23,10 @@ import assert from 'node:assert/strict';
 
 import type { AlumnoListado, NivelEscolar } from '@escuela/dominio';
 
+import { aCsv } from './csv';
 import {
+  COLUMNAS_CSV_PADRON,
+  tutorPrincipal,
   NIVEL_LEGIBLE,
   ORDEN_NIVEL,
   aFilas,
@@ -308,4 +311,30 @@ test('dos criterios a la vez se cruzan, no se suman', () => {
 test('un filtro que no encuentra a nadie devuelve la lista vacía, no todo el padrón', () => {
   const filas = aFilas([alumno({ familia: 'Familia Ruiz' })]);
   assert.deepEqual(filtrar(filas, { ...SIN_FILTRO, busqueda: 'inexistente' }), []);
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Exportar
+   ══════════════════════════════════════════════════════════════════════════ */
+
+test('el tutor principal es el que puede firmar, aunque no vaya primero', () => {
+  const [fila] = aFilas([
+    alumno({ tutores: [{ nombre: 'Tío', puedeConsentir: false }, { nombre: 'Mamá', puedeConsentir: true }] }),
+  ]);
+  assert.equal(tutorPrincipal(fila!)?.nombre, 'Mamá');
+  assert.equal(tutorPrincipal({ tutores: [] }), undefined);
+});
+
+test('el CSV del padrón no lleva correos ni identificadores del torniquete', () => {
+  const filas = aFilas([
+    alumno({ nombre: 'Ana Gómez', tutores: [{ nombre: 'Mamá' }, { nombre: 'Papá' }] }),
+    alumno({ nombre: 'Luis', grupoId: null, activo: false, tutores: [] }),
+  ]);
+  const texto = aCsv(COLUMNAS_CSV_PADRON, filas);
+  const [cabecera, primera, segunda] = texto.slice(1).split('\r\n');
+  assert.equal(cabecera!.split(',')[0], 'Alumno');
+  assert.ok(!texto.includes('@ejemplo.mx'), 'los correos se quedan fuera');
+  assert.ok(primera!.startsWith('Ana Gómez,3o Primaria B,Primaria,Familia Gómez,Mamá,madre,,Papá,Sí,No,Inscrito'));
+  assert.ok(segunda!.includes('Sin grupo asignado'));
+  assert.ok(segunda!.endsWith('Dado de baja'));
 });

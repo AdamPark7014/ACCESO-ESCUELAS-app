@@ -235,3 +235,40 @@ export function filtrar(
     return true;
   });
 }
+
+/* ── Exportar ──────────────────────────────────────────────────────────── */
+
+/**
+ * Las columnas del CSV del padrón. Van los datos con los que la secretaría
+ * trabaja (grupo, familia, a quién llamar y qué falta) y nada más: ni CURP
+ * ni correos ni identificadores del torniquete. Es un archivo con datos de
+ * menores que sale del plantel; lleva lo mínimo para su uso.
+ */
+export const COLUMNAS_CSV_PADRON: ReadonlyArray<{
+  titulo: string;
+  valor: (f: FilaAlumno) => string | number | boolean;
+}> = [
+  { titulo: 'Alumno', valor: (f) => f.nombre },
+  { titulo: 'Grupo', valor: (f) => f.grupo || 'Sin grupo asignado' },
+  { titulo: 'Nivel', valor: (f) => f.nivelTexto },
+  { titulo: 'Familia', valor: (f) => f.familia },
+  { titulo: 'Tutor principal', valor: (f) => tutorPrincipal(f)?.nombre ?? '' },
+  { titulo: 'Parentesco', valor: (f) => tutorPrincipal(f)?.parentesco ?? '' },
+  { titulo: 'Teléfono', valor: (f) => tutorPrincipal(f)?.telefono ?? '' },
+  {
+    titulo: 'Otros tutores',
+    valor: (f) =>
+      f.tutores
+        .filter((t) => t.id !== tutorPrincipal(f)?.id)
+        .map((t) => t.nombre)
+        .join(' / '),
+  },
+  { titulo: 'Rostro autorizado', valor: (f) => f.autorizoRostro },
+  { titulo: 'Credencial alterna', valor: (f) => f.credencialAlterna },
+  { titulo: 'Situación', valor: (f) => (f.activo ? 'Inscrito' : 'Dado de baja') },
+];
+
+/** El tutor a quien se llama primero: el que puede firmar, y si no, el primero. */
+export function tutorPrincipal(f: Pick<FilaAlumno, 'tutores'>): TutorDeLaFila | undefined {
+  return f.tutores.find((t) => t.puedeConsentir) ?? f.tutores[0];
+}

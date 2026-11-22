@@ -23,6 +23,7 @@ import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import FaceIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
+import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import type { AlumnoListado, FamiliaListada, GrupoConCiclo, NivelEscolar } from '@escuela/dominio';
 import { NIVELES_ESCOLARES } from '@escuela/dominio';
@@ -58,6 +59,9 @@ import {
 } from './_piezas/padron';
 import { EditarAlumno } from './_piezas/editar';
 import { useAccionesDelPadron } from './_piezas/acciones';
+import { aCsv, descargarCsv, nombreDeArchivo } from './_piezas/csv';
+import { fechaEscolarDeHoy } from '../../lib/reloj';
+import { COLUMNAS_CSV_PADRON } from './_piezas/padron';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL PADRÓN DE ALUMNOS
@@ -293,6 +297,63 @@ export function PantallaAlumnos() {
   }, [cargarPagina, cargarResumen]);
 
   const acciones = useAccionesDelPadron({ tenantId, onCambio: recargar });
+
+  /* ── Exportar ──────────────────────────────────────────────────────────
+     Lo que se descarga es lo que dicen los filtros, no la página visible:
+     quien filtra «3o Primaria B» quiere el grupo entero en Excel, no las
+     primeras 25 filas. Se pide al servidor en tramos de 500 (su tope) con
+     los mismos criterios que la tabla. */
+  const [exportando, setExportando] = React.useState(false);
+  const exportar = React.useCallback(async () => {
+    if (!tenantId || exportando) return;
+    setExportando(true);
+    try {
+      const todos: AlumnoListado[] = [];
+      const POR_TRAMO = 500;
+      for (let p = 1; p <= 40; p++) {
+        const r = await listasPaginadas.alumnos(tenantId, {
+          pagina: p,
+          porPagina: POR_TRAMO,
+          q: criterios.busqueda.trim() || undefined,
+          grupoId:
+            criterios.pendiente === 'sin-grupo'
+              ? GRUPO_SIN_ASIGNAR
+              : criterios.grupoId || undefined,
+          nivel: criterios.nivel || undefined,
+          activo:
+            criterios.situacion === 'activos'
+              ? true
+              : criterios.situacion === 'bajas'
+                ? false
+                : undefined,
+          pendiente:
+            criterios.pendiente === 'todos' || criterios.pendiente === 'sin-grupo'
+              ? undefined
+              : criterios.pendiente,
+        });
+        todos.push(...r.lista);
+        if (todos.length >= r.total || r.lista.length < POR_TRAMO) break;
+      }
+      const filasCsv = aFilas(todos);
+      const grupo = gruposConAlumnos.find((g) => g.id === criterios.grupoId)?.nombre;
+      descargarCsv(
+        nombreDeArchivo(
+          'padron',
+          grupo ?? (criterios.nivel ? NIVEL_LEGIBLE[criterios.nivel as NivelEscolar] : null),
+          criterios.situacion === 'bajas' ? 'bajas' : null,
+          fechaEscolarDeHoy(),
+        ),
+        aCsv(COLUMNAS_CSV_PADRON, filasCsv),
+      );
+      aviso.exito(
+        `Se descargó el padrón con ${numero(filasCsv.length)} ${filasCsv.length === 1 ? 'alumno' : 'alumnos'}.`,
+      );
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setExportando(false);
+    }
+  }, [tenantId, exportando, criterios, gruposConAlumnos, aviso]);
 
   /* ── Las tres props que decidían si la tabla se repinta ────────────────
    *
@@ -590,192 +651,201 @@ export function PantallaAlumnos() {
         </Alert>
       )}
 
-      {/* ── Indicadores ─────────────────────────────────────────────── */}
-      <FilaKpis>
-        {cargandoResumen ? (
-          <KpisEsqueleto n={4} />
-        ) : (
-          <>
-            <Kpi
-              etiqueta="Alumnos inscritos"
-              valor={numero(recuentoSafe.activos)}
-              tono="marca"
-              icono={<PeopleIcon />}
-              ayuda={
-                recuentoSafe.bajas > 0
-                  ? `${numero(recuentoSafe.total)} en el padrón · ${numero(recuentoSafe.bajas)} dados de baja`
-                  : `${numero(recuentoSafe.total)} en el padrón, ninguna baja`
-              }
-              detalle="Una baja conserva su expediente y su historial de accesos, pero ya no pasa por el torniquete ni genera colegiatura."
-            />
-            <Kpi
-              etiqueta="Grupos con alumnos"
-              valor={numero(recuentoSafe.grupos)}
-              icono={<GroupsIcon />}
-              ayuda={
-                recuentoSafe.sinGrupo > 0
-                  ? `${numero(recuentoSafe.sinGrupo)} alumnos todavía sin grupo`
-                  : 'todos los inscritos tienen grupo asignado'
-              }
-            />
-            <Kpi
-              etiqueta="Sin quien responda"
-              valor={numero(recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice)}
-              tono={recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice > 0 ? 'peligro' : 'exito'}
-              icono={<PersonOffIcon />}
-              ayuda={
-                recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice === 0
-                  ? 'todos tienen un tutor con facultad para autorizar'
-                  : `${numero(recuentoSafe.sinTutor)} sin ningún tutor · ${numero(recuentoSafe.sinQuienAutorice)} con tutores que no pueden autorizar`
-              }
-              detalle="Sin un tutor con facultad no hay a quién avisar en una urgencia y nadie puede autorizar el uso del rostro del menor."
-            />
-            <Kpi
-              etiqueta="Rostro sin autorizar"
-              valor={numero(recuentoSafe.sinAutorizacion)}
-              tono={recuentoSafe.sinAutorizacion > 0 ? 'aviso' : 'exito'}
-              icono={<FaceIcon />}
-              ayuda={`de ${numero(recuentoSafe.activos)} inscritos · entran con credencial mientras tanto`}
-              detalle="Es el registro que el colegio guarda del consentimiento. La comprobación completa —avisos caducados, firmas que no valen para biométricos— está en la ficha de cada alumno."
-            />
-          </>
-        )}
-      </FilaKpis>
+      {/* En el teléfono el buscador va antes que los indicadores: cuatro
+          tarjetas a lo ancho empujaban la búsqueda una pantalla y media hacia
+          abajo, y aquí se viene a encontrar a un niño. En escritorio, el orden
+          de siempre. `useFlexGap` porque `order` con los márgenes de Stack
+          deja huecos desparejos. */}
+      <Stack spacing={3} useFlexGap>
+        {/* ── Indicadores ─────────────────────────────────────────────── */}
+        <Box sx={{ order: { xs: 2, md: 1 } }}>
+          <FilaKpis>
+            {cargandoResumen ? (
+              <KpisEsqueleto n={4} />
+            ) : (
+              <>
+                <Kpi
+                  etiqueta="Alumnos inscritos"
+                  valor={numero(recuentoSafe.activos)}
+                  tono="marca"
+                  icono={<PeopleIcon />}
+                  ayuda={
+                    recuentoSafe.bajas > 0
+                      ? `${numero(recuentoSafe.total)} en el padrón · ${numero(recuentoSafe.bajas)} dados de baja`
+                      : `${numero(recuentoSafe.total)} en el padrón, ninguna baja`
+                  }
+                  detalle="Una baja conserva su expediente y su historial de accesos, pero ya no pasa por el torniquete ni genera colegiatura."
+                />
+                <Kpi
+                  etiqueta="Grupos con alumnos"
+                  valor={numero(recuentoSafe.grupos)}
+                  icono={<GroupsIcon />}
+                  ayuda={
+                    recuentoSafe.sinGrupo > 0
+                      ? `${numero(recuentoSafe.sinGrupo)} alumnos todavía sin grupo`
+                      : 'todos los inscritos tienen grupo asignado'
+                  }
+                />
+                <Kpi
+                  etiqueta="Sin quien responda"
+                  valor={numero(recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice)}
+                  tono={recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice > 0 ? 'peligro' : 'exito'}
+                  icono={<PersonOffIcon />}
+                  ayuda={
+                    recuentoSafe.sinTutor + recuentoSafe.sinQuienAutorice === 0
+                      ? 'todos tienen un tutor con facultad para autorizar'
+                      : `${numero(recuentoSafe.sinTutor)} sin ningún tutor · ${numero(recuentoSafe.sinQuienAutorice)} con tutores que no pueden autorizar`
+                  }
+                  detalle="Sin un tutor con facultad no hay a quién avisar en una urgencia y nadie puede autorizar el uso del rostro del menor."
+                />
+                <Kpi
+                  etiqueta="Rostro sin autorizar"
+                  valor={numero(recuentoSafe.sinAutorizacion)}
+                  tono={recuentoSafe.sinAutorizacion > 0 ? 'aviso' : 'exito'}
+                  icono={<FaceIcon />}
+                  ayuda={`de ${numero(recuentoSafe.activos)} inscritos · entran con credencial mientras tanto`}
+                  detalle="Es el registro que el colegio guarda del consentimiento. La comprobación completa —avisos caducados, firmas que no valen para biométricos— está en la ficha de cada alumno."
+                />
+              </>
+            )}
+          </FilaKpis>
+        </Box>
 
-      {/* ── Filtros ─────────────────────────────────────────────────── */}
-      <Card component="search" aria-label="Buscador del padrón">
-        <CardContent>
-          <Box
-            sx={{
-              display: 'grid',
-              gap: 2,
-              // Cuatro columnas, y el buscador ocupa dos. Se probó meter los
-              // cinco controles en una sola fila de seis columnas y el valor
-              // elegido de cada desplegable se cortaba a «Todos lo…»: un
-              // filtro que no deja leer en qué está puesto no es un filtro.
-              gridTemplateColumns: {
-                xs: '1fr',
-                sm: 'repeat(2, minmax(0, 1fr))',
-                lg: 'repeat(4, minmax(0, 1fr))',
-              },
-            }}
-          >
-            <TextField
-              size="small"
-              label="Buscar alumno, familia o tutor"
-              fullWidth
-              sx={{ gridColumn: { sm: 'span 2' } }}
-              value={busquedaEnVivo}
-              onChange={(e) => escribirBusqueda(e.target.value)}
-              InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-              helperText="Sin acentos también encuentra: «gomez» da con Gómez."
-            />
-
-            <TextField
-              select
-              size="small"
-              label="Grupo"
-              fullWidth
-              SelectProps={{ displayEmpty: true }}
-              InputLabelProps={{ shrink: true }}
-              value={gruposConAlumnos.some((g) => g.id === criterios.grupoId) ? criterios.grupoId : ''}
-              /* Elegir un grupo y «Sin grupo asignado» a la vez es una
-                 contradicción, y el servidor resuelve la contradicción por su
-                 cuenta: `grupoId=sin-grupo` gana y la pantalla se queda
-                 enseñando «3o Primaria B» encima de una lista de alumnos sin
-                 grupo. Se apagan el uno al otro. */
-              onChange={(e) =>
-                fijar(
-                  criterios.pendiente === 'sin-grupo' && e.target.value !== ''
-                    ? { grupoId: e.target.value, pendiente: 'todos' }
-                    : { grupoId: e.target.value },
-                )
-              }
+        {/* ── Filtros ─────────────────────────────────────────────────── */}
+        <Card component="search" aria-label="Buscador del padrón" sx={{ order: { xs: 1, md: 2 } }}>
+          <CardContent>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                // Cuatro columnas, y el buscador ocupa dos. Se probó meter los
+                // cinco controles en una sola fila de seis columnas y el valor
+                // elegido de cada desplegable se cortaba a «Todos lo…»: un
+                // filtro que no deja leer en qué está puesto no es un filtro.
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  lg: 'repeat(4, minmax(0, 1fr))',
+                },
+              }}
             >
-              <MenuItem value="">Todos los grupos</MenuItem>
-              {gruposConAlumnos.map((g) => (
-                <MenuItem key={g.id} value={g.id}>
-                  {g.nombre} ({numero(g.alumnos)})
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <TextField
-              select
-              size="small"
-              label="Nivel"
-              fullWidth
-              SelectProps={{ displayEmpty: true }}
-              InputLabelProps={{ shrink: true }}
-              value={criterios.nivel}
-              onChange={(e) => fijar({ nivel: e.target.value })}
-            >
-              <MenuItem value="">Todos los niveles</MenuItem>
-              {nivelesPresentes.map((n) => (
-                <MenuItem key={n} value={n}>
-                  {NIVEL_LEGIBLE[n]}
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <TextField
-              select
-              size="small"
-              label="Qué falta"
-              fullWidth
-              value={criterios.pendiente}
-              onChange={(e) =>
-                fijar(
-                  e.target.value === 'sin-grupo'
-                    ? { pendiente: e.target.value, grupoId: '' }
-                    : { pendiente: e.target.value },
-                )
-              }
-              helperText="Las tres listas de trabajo del padrón."
-            >
-              {OPCIONES_PENDIENTE.map((o) => (
-                <MenuItem key={o.valor} value={o.valor}>
-                  {o.etiqueta}
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <TextField
-              select
-              size="small"
-              label="Situación"
-              fullWidth
-              value={criterios.situacion}
-              onChange={(e) => fijar({ situacion: e.target.value })}
-            >
-              {OPCIONES_SITUACION.map((o) => (
-                <MenuItem key={o.valor} value={o.valor}>
-                  {o.etiqueta}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Box>
-
-          {hayFiltros && (
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ mt: 2, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
-            >
-              <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                Quitar filtros
-              </Button>
-              <Chip
+              <TextField
                 size="small"
-                variant="outlined"
-                label={`${numero(total)} ${total === 1 ? 'alumno' : 'alumnos'}${
-                  cargandoResumen ? '' : ` de ${numero(recuentoSafe.total)}`
-                }`}
+                label="Buscar alumno, familia o tutor"
+                fullWidth
+                sx={{ gridColumn: { sm: 'span 2' } }}
+                value={busquedaEnVivo}
+                onChange={(e) => escribirBusqueda(e.target.value)}
+                InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                helperText="Sin acentos también encuentra: «gomez» da con Gómez."
               />
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
+
+              <TextField
+                select
+                size="small"
+                label="Grupo"
+                fullWidth
+                SelectProps={{ displayEmpty: true }}
+                InputLabelProps={{ shrink: true }}
+                value={gruposConAlumnos.some((g) => g.id === criterios.grupoId) ? criterios.grupoId : ''}
+                /* Elegir un grupo y «Sin grupo asignado» a la vez es una
+                   contradicción, y el servidor resuelve la contradicción por su
+                   cuenta: `grupoId=sin-grupo` gana y la pantalla se queda
+                   enseñando «3o Primaria B» encima de una lista de alumnos sin
+                   grupo. Se apagan el uno al otro. */
+                onChange={(e) =>
+                  fijar(
+                    criterios.pendiente === 'sin-grupo' && e.target.value !== ''
+                      ? { grupoId: e.target.value, pendiente: 'todos' }
+                      : { grupoId: e.target.value },
+                  )
+                }
+              >
+                <MenuItem value="">Todos los grupos</MenuItem>
+                {gruposConAlumnos.map((g) => (
+                  <MenuItem key={g.id} value={g.id}>
+                    {g.nombre} ({numero(g.alumnos)})
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                select
+                size="small"
+                label="Nivel"
+                fullWidth
+                SelectProps={{ displayEmpty: true }}
+                InputLabelProps={{ shrink: true }}
+                value={criterios.nivel}
+                onChange={(e) => fijar({ nivel: e.target.value })}
+              >
+                <MenuItem value="">Todos los niveles</MenuItem>
+                {nivelesPresentes.map((n) => (
+                  <MenuItem key={n} value={n}>
+                    {NIVEL_LEGIBLE[n]}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                select
+                size="small"
+                label="Qué falta"
+                fullWidth
+                value={criterios.pendiente}
+                onChange={(e) =>
+                  fijar(
+                    e.target.value === 'sin-grupo'
+                      ? { pendiente: e.target.value, grupoId: '' }
+                      : { pendiente: e.target.value },
+                  )
+                }
+                helperText="Las tres listas de trabajo del padrón."
+              >
+                {OPCIONES_PENDIENTE.map((o) => (
+                  <MenuItem key={o.valor} value={o.valor}>
+                    {o.etiqueta}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                select
+                size="small"
+                label="Situación"
+                fullWidth
+                value={criterios.situacion}
+                onChange={(e) => fijar({ situacion: e.target.value })}
+              >
+                {OPCIONES_SITUACION.map((o) => (
+                  <MenuItem key={o.valor} value={o.valor}>
+                    {o.etiqueta}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Box>
+
+            {hayFiltros && (
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ mt: 2, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+              >
+                <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+                  Quitar filtros
+                </Button>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`${numero(total)} ${total === 1 ? 'alumno' : 'alumnos'}${
+                    cargandoResumen ? '' : ` de ${numero(recuentoSafe.total)}`
+                  }`}
+                />
+              </Stack>
+            )}
+          </CardContent>
+        </Card>
+      </Stack>
 
       {/* ── La tabla ────────────────────────────────────────────────── */}
       {cargando ? (
@@ -814,6 +884,21 @@ export function PantallaAlumnos() {
               ? ''
               : ` de ${numero(recuentoSafe.total)}`
           }${criterios.situacion === 'activos' ? ' · las bajas quedan fuera' : ''}`}
+          acciones={
+            <Tooltip title="Descarga lo que dicen los filtros, no solo esta página. Sin CURP ni correos.">
+              <span>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<DownloadIcon />}
+                  onClick={() => void exportar()}
+                  disabled={exportando || cargando || total === 0}
+                >
+                  {exportando ? 'Preparando…' : 'Descargar CSV'}
+                </Button>
+              </span>
+            </Tooltip>
+          }
         >
           <Tabla
             filas={filas}
