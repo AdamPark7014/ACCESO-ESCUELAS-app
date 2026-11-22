@@ -20,8 +20,10 @@ import {
 } from '@mui/material';
 import EditNoteIcon from '@mui/icons-material/EditNoteOutlined';
 import LockIcon from '@mui/icons-material/LockOutlined';
+import AssignmentTurnedInOutlinedIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 
-import { Cargando, EstadoError, EstadoVacio, Iniciales, usePermisos } from '../../../components/ui';
+import { Cargando, EstadoError, EstadoVacio, Iniciales, useAviso, usePermisos } from '../../../components/ui';
 import {
   CALIFICACION_MAXIMA,
   CALIFICACION_MINIMA,
@@ -31,7 +33,9 @@ import {
   type FilaDeEntrega,
   type ResultadoEntrega,
 } from '../../../lib/api';
+import { aulaEscolar } from '../../../lib/api';
 import { numero } from '../../../lib/formato';
+import { csvDeEntregas } from './entregas-csv';
 import { fechaYHora } from '../../../lib/reloj';
 
 /**
@@ -197,6 +201,48 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
   const [guardando, setGuardando] = React.useState(false);
   const [avance, setAvance] = React.useState({ hechas: 0, total: 0 });
   const [resultados, setResultados] = React.useState<ResultadoEntrega[] | null>(null);
+  /** Alumno cuya entrega en papel se está registrando. */
+  const [registrando, setRegistrando] = React.useState<string | null>(null);
+  const aviso = useAviso();
+
+  /**
+   * «Me la entregó en papel.» En primaria casi toda la tarea llega en el
+   * cuaderno, y sin esto la lista decía «sin entregar» de un niño que la
+   * entregó, y no se le podía poner nota. Usa la misma ruta que el portal
+   * (`POST /tareas/:id/entregas`), que anota quién la registró.
+   */
+  async function registrarEntrega(alumnoId: string, nombre: string) {
+    setRegistrando(alumnoId);
+    try {
+      await aulaEscolar.entregar(tenantId, tareaId, alumnoId);
+      aviso.exito(`Entrega de ${nombre} registrada. Ya le puedes poner nota.`);
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setRegistrando(null);
+    }
+  }
+
+  function descargarCsv() {
+    if (!datos) return;
+    const texto = csvDeEntregas(datos.filas);
+    const url = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `entregas-${(datos.titulo || 'tarea').toLowerCase().replace(/[^a-z0-9áéíóúñü]+/gi, '-').slice(0, 40)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /** Enter en una calificación salta a la del siguiente alumno, como en una hoja. */
+  function alTeclearNota(e: React.KeyboardEvent, indice: number) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const siguiente = document.querySelector<HTMLInputElement>(`[data-nota-fila="${indice + 1}"]`);
+    siguiente?.focus();
+    siguiente?.select();
+  }
 
   const cargar = React.useCallback(async () => {
     if (!puedeCalificar) return;
@@ -354,6 +400,10 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
             {r.promedio !== null && (
               <Chip size="small" variant="outlined" label={`Promedio ${r.promedio}`} />
             )}
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" startIcon={<FileDownloadOutlinedIcon />} onClick={descargarCsv}>
+              CSV
+            </Button>
           </Stack>
 
           {datos.rubrica && <RubricaDelante rubrica={datos.rubrica} />}
@@ -482,7 +532,10 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           value={nota}
                           disabled={guardando}
                           onChange={(e) => escribir(f.alumnoId, 'calificacion', e.target.value)}
+                          onKeyDown={(e) => alTeclearNota(e, i)}
                           inputProps={{
+                            'data-nota-fila': i,
+                            enterKeyHint: 'next',
                             min: CALIFICACION_MINIMA,
                             max: CALIFICACION_MAXIMA,
                             'aria-label': `Calificación de ${f.nombre}`,
@@ -510,6 +563,19 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                               ? 'Ver la nota escrita'
                               : 'Escribirle algo'}
                         </Button>
+                        {!f.entrego && f.enElGrupo && (
+                          <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<AssignmentTurnedInOutlinedIcon />}
+                            disabled={guardando || registrando !== null}
+                            onClick={() => void registrarEntrega(f.alumnoId, f.nombre)}
+                            sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                            aria-label={`Registrar que ${f.nombre} entregó en papel`}
+                          >
+                            {registrando === f.alumnoId ? 'Registrando…' : 'Entregó en papel'}
+                          </Button>
+                        )}
                       </Stack>
 
                       <Collapse in={Boolean(abiertas[f.alumnoId]) || Boolean(falloAqui)}>
