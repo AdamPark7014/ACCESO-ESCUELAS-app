@@ -42,6 +42,24 @@ const ROLES_PLANTEL_COMPLETO = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
  * `Curso.docenteUsuarioId` se conserva sin tocar: es el testigo contra el que
  * se puede comprobar la migración, y no lo lee ya ninguna decisión de acceso.
  */
+/** Tope de cordura: una maestra con más de 300 tareas vivas ya no está leyendo una bandeja. */
+const MAX_TAREAS_BANDEJA = 300;
+
+export interface TareaDeBandeja {
+  id: string;
+  titulo: string;
+  venceEn: Date | null;
+  cursoId: string;
+  curso: string;
+  grupo: string | null;
+  /** Entregas registradas. */
+  entregas: number;
+  /** Entregaron y siguen sin nota: la cola de trabajo. */
+  porCalificar: number;
+  /** Alumnos activos del grupo. `alumnos - entregas` = quién no ha entregado. */
+  alumnos: number;
+}
+
 @Injectable()
 export class DocentesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -134,6 +152,70 @@ export class DocentesService {
       vigenteAl: ahora,
       cursos,
       total: cursos.length,
+    };
+  }
+
+  /**
+   * La bandeja de la maestra: las tareas de los cursos que da HOY, con lo que
+   * le falta por hacer en cada una.
+   *
+   * Existe porque «Mi jornada» no podía contestar «¿qué tengo por calificar?»
+   * sin pedir las entregas tarea por tarea (una petición por tarea contra un
+   * techo de 120 por minuto), y porque `misCursos` no trae tareas: el aviso de
+   * «vence esta semana» de la portada leía `curso.tareas` y nunca salía.
+   *
+   * Cuatro consultas, no una por tarea ni por alumno. Sin nombres de alumnos:
+   * solo cuentas.
+   */
+  async miBandeja(tenantId: string, quien: UsuarioActual, ahora: Date = new Date()) {
+    const cursoIds = await this.cursoIdsVigentes(tenantId, quien.id, ahora);
+    if (cursoIds.length === 0) return { vigenteAl: ahora, tareas: [] as TareaDeBandeja[] };
+
+    const tareas = await this.prisma.tarea.findMany({
+      where: { cursoId: { in: cursoIds }, curso: { tenantId } },
+      select: {
+        id: true,
+        titulo: true,
+        venceEn: true,
+        cursoId: true,
+        curso: { select: { nombre: true, grupoId: true, grupo: { select: { nombre: true } } } },
+        _count: { select: { entregas: true } },
+      },
+      orderBy: [{ venceEn: 'desc' }],
+      take: MAX_TAREAS_BANDEJA,
+    });
+    if (tareas.length === 0) return { vigenteAl: ahora, tareas: [] as TareaDeBandeja[] };
+
+    const sinNota = await this.prisma.entrega.groupBy({
+      by: ['tareaId'],
+      where: { tareaId: { in: tareas.map((t) => t.id) }, calificacion: null },
+      _count: { _all: true },
+    });
+    const porCalificar = new Map(sinNota.map((f) => [f.tareaId, f._count._all]));
+
+    const grupoIds = [...new Set(tareas.map((t) => t.curso.grupoId))];
+    const matricula = await this.prisma.alumno.groupBy({
+      by: ['grupoId'],
+      where: { tenantId, grupoId: { in: grupoIds }, activo: true },
+      _count: { _all: true },
+    });
+    const alumnosPorGrupo = new Map(matricula.map((f) => [f.grupoId, f._count._all]));
+
+    return {
+      vigenteAl: ahora,
+      tareas: tareas.map(
+        (t): TareaDeBandeja => ({
+          id: t.id,
+          titulo: t.titulo,
+          venceEn: t.venceEn,
+          cursoId: t.cursoId,
+          curso: t.curso.nombre,
+          grupo: t.curso.grupo?.nombre ?? null,
+          entregas: t._count.entregas,
+          porCalificar: porCalificar.get(t.id) ?? 0,
+          alumnos: alumnosPorGrupo.get(t.curso.grupoId) ?? 0,
+        }),
+      ),
     };
   }
 

@@ -16,6 +16,11 @@ import {
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
+import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
+import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
 import {
   asistenciaEscolar,
@@ -30,6 +35,8 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  FilaKpis,
+  Kpi,
   Pagina,
   useAviso,
   useConfirmar,
@@ -40,7 +47,10 @@ import { fechaEscolarDeHoy } from '../../lib/reloj';
 import {
   ETIQUETA_ESTADO,
   ETIQUETA_TIPO_DIA,
+  colaPorCalificar,
   construirPaseDocente,
+  cursosDesdeBandeja,
+  enlaceATarea,
   diaDelDocente,
   periodoParaCapturar,
   resumirGrupo,
@@ -51,6 +61,7 @@ import {
   type FilaDelPase,
   type PeriodoDelDocente,
   type ResumenDelGrupo,
+  type TareaDeLaBandeja,
   type TareaQueVence,
   type VeredictoLector,
 } from './_piezas/mi-jornada';
@@ -112,6 +123,8 @@ export default function DocentePage() {
   const [dia, setDia] = React.useState<DiaDelDocente | null>(null);
   const [periodo, setPeriodo] = React.useState<PeriodoDelDocente | null>(null);
   const [vencen, setVencen] = React.useState<TareaQueVence[]>([]);
+  /** `null` = la bandeja no cargó; la portada sigue sin ella. */
+  const [bandeja, setBandeja] = React.useState<TareaDeLaBandeja[] | null>(null);
 
   const [cargando, setCargando] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
@@ -189,7 +202,11 @@ export default function DocentePage() {
          qué periodo está abierto y cuándo cierra —que es la mitad que sí se
          puede afirmar barato— y la captura sigue viviendo en /boletas. */
 
-      setVencen(tareasQueVencen(mio.cursos as never, hoy));
+      // `misCursos` no trae tareas, así que «vence esta semana» se alimenta
+      // de la bandeja, que además dice cuántas entregas faltan por calificar.
+      const b = await docentesEscolares.miBandeja(tenantId).catch(() => null);
+      setBandeja(b ? b.tareas : null);
+      setVencen(tareasQueVencen(b ? cursosDesdeBandeja(b.tareas) : (mio.cursos as never), hoy));
     } catch (e) {
       setError(e);
     } finally {
@@ -203,6 +220,10 @@ export default function DocentePage() {
 
   const marcables = React.useMemo(() => pase.filter((f) => f.marcable), [pase]);
   const lector: VeredictoLector = React.useMemo(() => sospechaDeLector(grupos), [grupos]);
+  const cola = React.useMemo(() => colaPorCalificar(bandeja ?? []), [bandeja]);
+  const totalPorCalificar = cola.reduce((n, t) => n + t.porCalificar, 0);
+  const totalPresentes = grupos.reduce((n, g) => n + g.presentes, 0);
+  const totalEsperados = grupos.reduce((n, g) => n + g.esperados, 0);
 
   async function marcarPresentes() {
     if (!tenantId || elegidos.size === 0) return;
@@ -287,6 +308,64 @@ export default function DocentePage() {
         />
       ) : (
         <Stack spacing={3}>
+          <FilaKpis>
+            <Kpi
+              etiqueta="Vinieron hoy"
+              icono={<GroupsOutlinedIcon />}
+              valor={`${totalPresentes} de ${totalEsperados}`}
+              ayuda={
+                totalEsperados === 0
+                  ? 'Sin matrícula en tus grupos.'
+                  : `${Math.round((totalPresentes / totalEsperados) * 100)} % de tus grupos.`
+              }
+              tono={lector.tipo !== 'TODO_NORMAL' ? 'aviso' : 'neutro'}
+              cargando={cargando}
+            />
+            <Kpi
+              etiqueta="Por calificar"
+              icono={<RateReviewOutlinedIcon />}
+              valor={bandeja === null ? '—' : totalPorCalificar}
+              ayuda={
+                bandeja === null
+                  ? 'No se pudo consultar.'
+                  : totalPorCalificar === 0
+                    ? 'Todo lo entregado tiene nota.'
+                    : `En ${cola.length} ${cola.length === 1 ? 'tarea' : 'tareas'}.`
+              }
+              tono={totalPorCalificar > 0 ? 'marca' : 'exito'}
+              cargando={cargando}
+            />
+            <Kpi
+              etiqueta="Vence esta semana"
+              icono={<EventNoteOutlinedIcon />}
+              valor={vencen.filter((t) => !t.vencida).length}
+              ayuda={
+                vencen.some((t) => t.vencida)
+                  ? `Y ${vencen.filter((t) => t.vencida).length} ya vencidas.`
+                  : 'Tareas con fecha en los próximos 7 días.'
+              }
+              cargando={cargando}
+            />
+            <Kpi
+              etiqueta="Periodo"
+              icono={<FlagOutlinedIcon />}
+              valor={periodo ? periodo.periodo.nombre : '—'}
+              ayuda={
+                !periodo
+                  ? 'Sin periodo abierto.'
+                  : periodo.cerrado
+                    ? 'Cerrado.'
+                    : periodo.diasParaCerrar >= 0
+                      ? periodo.diasParaCerrar === 0
+                        ? 'Cierra hoy.'
+                        : `Cierra en ${periodo.diasParaCerrar} días.`
+                      : 'Su cierre ya pasó.'
+              }
+              tono={periodo?.urgente ? 'aviso' : 'neutro'}
+              cargando={cargando}
+            />
+          </FilaKpis>
+
           {dia?.noLaborable && (
             <Alert severity="info">
               <AlertTitle>Hoy no hay clases</AlertTitle>
@@ -335,53 +414,122 @@ export default function DocentePage() {
             </Alert>
           )}
 
-          <PaseDeHoy
-            filas={pase}
-            grupos={grupos}
-            marcables={marcables}
-            elegidos={elegidos}
-            onElegir={setElegidos}
-            onMarcar={() => void marcarPresentes()}
-            marcando={marcando}
-            noLaborable={Boolean(dia?.noLaborable) || Boolean(dia?.finDeSemana)}
-          />
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 3,
+              alignItems: 'start',
+              gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 380px' },
+            }}
+          >
+            <PaseDeHoy
+              filas={pase}
+              grupos={grupos}
+              marcables={marcables}
+              elegidos={elegidos}
+              onElegir={setElegidos}
+              onMarcar={() => void marcarPresentes()}
+              marcando={marcando}
+              noLaborable={Boolean(dia?.noLaborable) || Boolean(dia?.finDeSemana)}
+            />
 
-          {vencen.length > 0 && (
-            <Card component="section">
-              <CardContent>
-                <Stack spacing={1}>
-                  <Typography variant="h3" component="h2">
-                    Vence esta semana
-                  </Typography>
-                  {vencen.map((t) => (
-                    <Stack
-                      key={t.id}
-                      direction="row"
-                      spacing={1}
-                      justifyContent="space-between"
-                      alignItems="center"
-                    >
-                      <Typography variant="body2" sx={{ minWidth: 0 }}>
-                        <strong>{t.titulo}</strong> · {t.curso}
-                        {t.grupo ? ` · ${t.grupo}` : ''}
+            <Stack spacing={3} sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
+              <PorCalificar cola={cola} cargada={bandeja !== null} />
+
+              <Card component="section" aria-labelledby="vence-titulo">
+                <CardContent>
+                  <Stack spacing={1.5}>
+                    <Typography id="vence-titulo" variant="h3" component="h2">
+                      Vence esta semana
+                    </Typography>
+                    {vencen.length === 0 ? (
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        Nada vence en los próximos siete días.
                       </Typography>
-                      <Chip
-                        size="small"
-                        color={t.diasParaVencer <= 1 ? 'warning' : 'default'}
-                        label={
-                          t.diasParaVencer === 0
-                            ? 'Hoy'
-                            : t.diasParaVencer === 1
-                              ? 'Mañana'
-                              : `En ${t.diasParaVencer} días`
-                        }
-                      />
-                    </Stack>
-                  ))}
-                </Stack>
-              </CardContent>
-            </Card>
-          )}
+                    ) : (
+                      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+                        {vencen.map((t) => {
+                          const enBandeja = bandeja?.find((b) => b.id === t.id);
+                          return (
+                            <Box component="li" key={t.id}>
+                              <Box
+                                component={Link}
+                                href={enlaceATarea({ cursoId: t.cursoId, id: t.id })}
+                                sx={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 1,
+                                  p: 1,
+                                  mx: -1,
+                                  borderRadius: 'var(--ae-radio-md)',
+                                  color: 'inherit',
+                                  textDecoration: 'none',
+                                  '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                                  '&:focus-visible': { outline: 'var(--ae-foco-grosor) solid var(--ae-foco)' },
+                                }}
+                              >
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                                    {t.titulo}
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }} className="ae-cifras">
+                                    {t.curso}
+                                    {t.grupo && t.grupo !== '—' ? ` · ${t.grupo}` : ''}
+                                    {enBandeja && enBandeja.alumnos > 0
+                                      ? ` · ${enBandeja.entregas} de ${enBandeja.alumnos} entregaron`
+                                      : ''}
+                                  </Typography>
+                                </Box>
+                                <Chip
+                                  size="small"
+                                  color={t.vencida ? 'error' : t.diasParaVencer <= 1 ? 'warning' : 'default'}
+                                  label={
+                                    t.vencida
+                                      ? `Venció hace ${-t.diasParaVencer} ${t.diasParaVencer === -1 ? 'día' : 'días'}`
+                                      : t.diasParaVencer === 0
+                                        ? 'Hoy'
+                                        : t.diasParaVencer === 1
+                                          ? 'Mañana'
+                                          : `En ${t.diasParaVencer} días`
+                                  }
+                                />
+                              </Box>
+                            </Box>
+                          );
+                        })}
+                      </Stack>
+                    )}
+                  </Stack>
+                </CardContent>
+              </Card>
+
+              <Card component="nav" aria-label="Atajos de la maestra">
+                <CardContent>
+                  <Typography variant="overline" component="h2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Ir a
+                  </Typography>
+                  <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                    {[
+                      { href: '/aula', texto: 'Aula: tareas, materiales y entregas' },
+                      { href: '/boletas', texto: 'Capturar calificaciones del periodo' },
+                      { href: '/calendario', texto: 'Calendario y días sin clases' },
+                    ].map((a) => (
+                      <Button
+                        key={a.href}
+                        component={Link}
+                        href={a.href}
+                        endIcon={<ChevronRightIcon />}
+                        sx={{ justifyContent: 'space-between', textAlign: 'left' }}
+                        fullWidth
+                      >
+                        {a.texto}
+                      </Button>
+                    ))}
+                  </Stack>
+                </CardContent>
+              </Card>
+            </Stack>
+          </Box>
         </Stack>
       )}
     </Pagina>
@@ -522,6 +670,93 @@ function PaseDeHoy({
                   Elegir a los {marcables.length} sin paso
                 </Button>
               </Stack>
+            </Stack>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** La cola de calificar: lo que entregaron y sigue sin nota, con enlace directo. */
+function PorCalificar({ cola, cargada }: { cola: readonly TareaDeLaBandeja[]; cargada: boolean }) {
+  const visibles = cola.slice(0, 6);
+  return (
+    <Card component="section" aria-labelledby="por-calificar-titulo">
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Box>
+            <Typography id="por-calificar-titulo" variant="h3" component="h2">
+              Por calificar
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Entregaron y siguen sin nota. Lo más atrasado va primero.
+            </Typography>
+          </Box>
+          {!cargada ? (
+            <Alert severity="warning" variant="outlined">
+              No se pudo saber qué hay por calificar. Revísalo en el aula.
+            </Alert>
+          ) : visibles.length === 0 ? (
+            <EstadoVacio
+              enTarjeta={false}
+              titulo="Nada pendiente"
+              descripcion="Todo lo que te entregaron ya tiene calificación."
+            />
+          ) : (
+            <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0 }}>
+              {visibles.map((t) => (
+                <Box component="li" key={t.id}>
+                  <Box
+                    component={Link}
+                    href={enlaceATarea(t)}
+                    aria-label={`Calificar «${t.titulo}», ${t.porCalificar} pendientes`}
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1.5,
+                      p: 1,
+                      mx: -1,
+                      borderRadius: 'var(--ae-radio-md)',
+                      color: 'inherit',
+                      textDecoration: 'none',
+                      '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                      '&:focus-visible': { outline: 'var(--ae-foco-grosor) solid var(--ae-foco)' },
+                    }}
+                  >
+                    <Box
+                      className="ae-cifras"
+                      sx={{
+                        minWidth: 36,
+                        height: 36,
+                        borderRadius: 'var(--ae-radio-md)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontWeight: 700,
+                        bgcolor: 'var(--ae-primario-fondo)',
+                        color: 'var(--ae-primario-texto)',
+                      }}
+                    >
+                      {t.porCalificar}
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                        {t.titulo}
+                      </Typography>
+                      <Typography variant="caption" className="ae-cifras" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        {t.curso}
+                        {t.grupo ? ` · ${t.grupo}` : ''} · {t.entregas} de {t.alumnos} entregaron
+                      </Typography>
+                    </Box>
+                    <ChevronRightIcon sx={{ color: 'var(--ae-texto-tenue)' }} />
+                  </Box>
+                </Box>
+              ))}
+              {cola.length > visibles.length && (
+                <Typography component="li" variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  Y {cola.length - visibles.length} tareas más en el aula.
+                </Typography>
+              )}
             </Stack>
           )}
         </Stack>

@@ -28,6 +28,15 @@ export class DocentesController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Get('docentes/mi-bandeja')
+  @ApiOperation({
+    summary: 'Tareas de mis cursos vigentes con entregas, pendientes de calificar y matrícula.',
+  })
+  miBandeja(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.docentes.miBandeja(tenantId, quien);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Get('cursos/:cursoId/docentes')
   @ApiOperation({ summary: 'Quién da el curso, en qué papel y si sigue vigente.' })
   listar(

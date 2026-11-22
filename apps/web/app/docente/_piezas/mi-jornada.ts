@@ -523,3 +523,71 @@ export function diaDelDocente(
     finDeSemana: diaSemana === 0 || diaSemana === 6,
   };
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   La bandeja: lo que falta calificar
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Lo que `GET /docentes/mi-bandeja` devuelve por tarea (solo cuentas). */
+export interface TareaDeLaBandeja {
+  id: string;
+  titulo: string;
+  venceEn: string | null;
+  cursoId: string;
+  curso: string;
+  grupo: string | null;
+  entregas: number;
+  porCalificar: number;
+  alumnos: number;
+}
+
+/**
+ * La bandeja en la forma que ya entiende `tareasQueVencen`: cursos con sus
+ * tareas. Así «vence esta semana» sale de la misma regla de siempre, pero con
+ * datos que de verdad llegan (`misCursos` no trae tareas).
+ */
+export function cursosDesdeBandeja(tareas: readonly TareaDeLaBandeja[]) {
+  const porCurso = new Map<
+    string,
+    {
+      id: string;
+      nombre: string;
+      grupo: { nombre: string } | null;
+      tareas: { id: string; titulo: string; venceEn: string | null; _count: { entregas: number } }[];
+    }
+  >();
+  for (const t of tareas) {
+    let c = porCurso.get(t.cursoId);
+    if (!c) {
+      c = { id: t.cursoId, nombre: t.curso, grupo: t.grupo ? { nombre: t.grupo } : null, tareas: [] };
+      porCurso.set(t.cursoId, c);
+    }
+    c.tareas.push({ id: t.id, titulo: t.titulo, venceEn: t.venceEn, _count: { entregas: t.entregas } });
+  }
+  return [...porCurso.values()];
+}
+
+/**
+ * La cola de calificar: tareas con al menos una entrega sin nota.
+ *
+ * Orden: primero la que lleva más tiempo vencida (la familia ya está
+ * esperando la nota), luego las que tienen más entregas pendientes, y al
+ * final las que no tienen fecha.
+ */
+export function colaPorCalificar(
+  tareas: readonly TareaDeLaBandeja[],
+): TareaDeLaBandeja[] {
+  return tareas
+    .filter((t) => t.porCalificar > 0)
+    .sort((a, b) => {
+      if (a.venceEn && b.venceEn && a.venceEn !== b.venceEn) return a.venceEn.localeCompare(b.venceEn);
+      if (a.venceEn && !b.venceEn) return -1;
+      if (!a.venceEn && b.venceEn) return 1;
+      return b.porCalificar - a.porCalificar || a.titulo.localeCompare(b.titulo, 'es');
+    });
+}
+
+/** Enlace a la tarea en el aula: aterriza en ella, con sus entregas abiertas. */
+export function enlaceATarea(t: Pick<TareaDeLaBandeja, 'cursoId' | 'id'>): string {
+  return `/aula?curso=${encodeURIComponent(t.cursoId)}&tarea=${encodeURIComponent(t.id)}`;
+}

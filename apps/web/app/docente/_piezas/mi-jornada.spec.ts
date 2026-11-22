@@ -860,3 +860,33 @@ test('los pendientes salen por nombre: es la lista con la que se abre la captura
   );
   assert.deepEqual(c.pendientes.map((p) => p.alumno), ['Ángel', 'Beto', 'Zoe']);
 });
+
+/* ── La bandeja ──────────────────────────────────────────────────────────── */
+
+test('bandeja: la cola de calificar solo trae tareas con entregas sin nota, lo vencido primero', async () => {
+  const { colaPorCalificar } = await import('./mi-jornada');
+  const base = { cursoId: 'c1', curso: 'Mate', grupo: '1o A', entregas: 10, alumnos: 20 };
+  const cola = colaPorCalificar([
+    { ...base, id: 'sin-fecha', titulo: 'Lectura', venceEn: null, porCalificar: 9 },
+    { ...base, id: 'nada', titulo: 'Todo calificado', venceEn: '2026-11-10T00:00:00Z', porCalificar: 0 },
+    { ...base, id: 'reciente', titulo: 'Restas', venceEn: '2026-11-20T00:00:00Z', porCalificar: 2 },
+    { ...base, id: 'vieja', titulo: 'Sumas', venceEn: '2026-11-05T00:00:00Z', porCalificar: 1 },
+  ]);
+  assert.deepEqual(
+    cola.map((t) => t.id),
+    ['vieja', 'reciente', 'sin-fecha'],
+  );
+});
+
+test('bandeja: alimenta «vence esta semana» con la regla de siempre', async () => {
+  const { cursosDesdeBandeja, tareasQueVencen, enlaceATarea } = await import('./mi-jornada');
+  const cursos = cursosDesdeBandeja([
+    { id: 't1', titulo: 'Sumas', venceEn: '2026-11-24T23:59:00Z', cursoId: 'c1', curso: 'Mate', grupo: '1o A', entregas: 3, porCalificar: 1, alumnos: 20 },
+    { id: 't2', titulo: 'Mapa', venceEn: '2027-01-10T23:59:00Z', cursoId: 'c2', curso: 'Geo', grupo: null, entregas: 0, porCalificar: 0, alumnos: 18 },
+  ]);
+  assert.equal(cursos.length, 2);
+  const v = tareasQueVencen(cursos, '2026-11-22');
+  assert.deepEqual(v.map((t) => t.id), ['t1']);
+  assert.equal(v[0]!.entregas, 3);
+  assert.equal(enlaceATarea({ cursoId: 'c 1', id: 't1' }), '/aula?curso=c%201&tarea=t1');
+});

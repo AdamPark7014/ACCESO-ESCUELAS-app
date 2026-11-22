@@ -141,6 +141,16 @@ type Ambito = 'mias' | 'todas';
  * que una familia organiza la tarde.
  */
 
+/** Un parámetro de la URL, o `null` en el servidor o si no viene. */
+function deLaUrl(nombre: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return new URLSearchParams(window.location.search).get(nombre) || null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PantallaAula() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -155,11 +165,23 @@ export default function PantallaAula() {
   const [grupos, setGrupos] = React.useState<GrupoConCiclo[]>([]);
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[]>([]);
 
+  // Enlace directo desde «Mi jornada»: /aula?curso=…&tarea=… aterriza en la
+  // tarea por calificar. Se lee de `location` y no con `useSearchParams` para
+  // no obligar a envolver la pantalla en <Suspense>. Si el curso no está en el
+  // alcance de quien mira, el efecto de abajo cae al primero de su lista.
   const [cursoId, setCursoId] = React.useState<string | null>(null);
   const [detalle, setDetalle] = React.useState<CursoDetalle | null>(null);
   const [errorDetalle, setErrorDetalle] = React.useState<unknown>(null);
 
   const [tareaId, setTareaId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    // En un efecto y no en el valor inicial: el servidor no tiene URL y el
+    // primer render tiene que coincidir con el suyo.
+    const c = deLaUrl('curso');
+    const t = deLaUrl('tarea');
+    if (c) setCursoId(c);
+    if (t) setTareaId(t);
+  }, []);
   const [comentarios, setComentarios] = React.useState<ComentarioConAutor[] | null>(null);
 
   /**

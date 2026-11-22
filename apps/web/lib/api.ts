@@ -1576,7 +1576,32 @@ export const docentesEscolares = {
    */
   misCursos: (tenantId: string) =>
     pedir<AlcanceDocente>(`/tenants/${tenantId}/docentes/mis-cursos`),
+
+  /**
+   * GET /tenants/:id/docentes/mi-bandeja — mismos roles que `misCursos`.
+   * Las tareas de los cursos que da HOY con entregas, pendientes de calificar
+   * y matrícula. Cuatro consultas en el servidor, ninguna por tarea.
+   */
+  miBandeja: (tenantId: string) =>
+    pedir<{ vigenteAl: string; tareas: TareaDeBandeja[] }>(
+      `/tenants/${tenantId}/docentes/mi-bandeja`,
+    ),
 };
+
+/** Una tarea de «Mi jornada»: solo cuentas, sin nombres de alumnos. */
+export interface TareaDeBandeja {
+  id: string;
+  titulo: string;
+  venceEn: string | null;
+  cursoId: string;
+  curso: string;
+  grupo: string | null;
+  entregas: number;
+  /** Entregaron y siguen sin nota. */
+  porCalificar: number;
+  /** Alumnos activos del grupo. */
+  alumnos: number;
+}
 
 /** De más a menos mando, para cuando alguien figura dos veces en el mismo curso. */
 const ORDEN_PAPEL: readonly PapelDelDocente[] = ['TITULAR', 'AUXILIAR', 'SUPLENTE'];
