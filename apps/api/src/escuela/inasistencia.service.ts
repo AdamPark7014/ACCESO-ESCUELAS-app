@@ -18,6 +18,7 @@ import {
   type PuertaParaCandado,
   type ResultadoInasistencia,
 } from './dominio/inasistencia';
+import { esFinDeSemana } from './dominio/acumulado';
 import { evaluarSaludPuertas } from './dominio/salud-puertas';
 import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import { DocentesService } from './docentes.service';
@@ -707,12 +708,28 @@ export class InasistenciaService {
     const filas = await this.prisma.diaNoLaborable.findMany({
       where: { tenantId, fecha: dia },
     });
-    return filas.map((f) => ({
+    const dias = filas.map((f) => ({
       fecha: f.fecha.toISOString().slice(0, 10),
       tipo: String(f.tipo),
       motivo: f.motivo,
       nivel: f.nivel,
     }));
+    /* Sábado y domingo el plantel no abre. Asistencia (`jornada`) y el
+       acumulado (`esFinDeSemana`) ya lo daban por cerrado; la detección no, y
+       un sábado salía el plantel entero como «ausente» —solo el candado de
+       concentración impedía el aviso—. Se cuenta como día no laborable de
+       todo el plantel, sin tocar la tabla: no es un renglón que dirección
+       tenga que cargar. Si el colegio ya registró algo para ese día, manda lo
+       suyo. */
+    if (dias.length === 0 && esFinDeSemana(fecha)) {
+      dias.push({
+        fecha,
+        tipo: 'FIN_DE_SEMANA',
+        motivo: 'Sábado o domingo: el plantel no abre.',
+        nivel: null,
+      });
+    }
+    return dias;
   }
 
   /**

@@ -127,6 +127,26 @@ describe('InasistenciaService.detectar', () => {
     expect(corte.toISOString()).toBe('2026-09-02T16:15:00.000Z');
   });
 
+  it('sábado y domingo no son faltas: el plantel no abre y nadie debe salir «ausente»', async () => {
+    // El 21-nov-2026 (sábado) el informe decía «194 ausencias» y solo el
+    // candado de concentración evitaba el aviso. Asistencia y el acumulado ya
+    // daban el fin de semana por cerrado; la detección no.
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
+    });
+    const { svc } = armar(prisma);
+    for (const fecha of ['2026-11-21', '2026-11-22']) {
+      const r = await svc.detectar(TENANT, { fecha });
+      expect(r.ausentes).toHaveLength(0);
+      expect(r.descartes.map((d) => d.motivo)).toEqual(['DIA_NO_LABORABLE']);
+      expect(r.diasNoLaborables).toHaveLength(1);
+    }
+    // Un viernes cualquiera sigue contando.
+    const viernes = await svc.detectar(TENANT, { fecha: '2026-11-20' });
+    expect(viernes.ausentes).toHaveLength(1);
+  });
+
   it('CUALQUIER marcaje del día cuenta como «estuvo aquí», salida incluida', async () => {
     // Nadie sale del plantel sin haber entrado: si solo tenemos su salida es
     // que el lector de entrada se comió el paso, y avisar sería mentir.
