@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PantallaOnboarding } from './pantalla';
 
 export const metadata: Metadata = {
-  title: 'Puesta en marcha',
+  title: 'Alta del colegio',
 };
 
 /**

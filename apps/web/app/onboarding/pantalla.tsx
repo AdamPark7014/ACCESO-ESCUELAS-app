@@ -232,10 +232,10 @@ export function PantallaOnboarding() {
 
   if (!puede) {
     return (
-      <Pagina titulo="Puesta en marcha">
+      <Pagina titulo="Alta del colegio">
         <EstadoVacio
           icono={<LockIcon />}
-          titulo="Tu cuenta no dirige la puesta en marcha"
+          titulo="Tu cuenta no dirige el alta del colegio"
           descripcion="Dejar un colegio listo toca las puertas, el padrón y el acceso de las familias, así que lo lleva la dirección del plantel. Si necesitas que se sincronice algo, pídeselo."
         />
       </Pagina>
@@ -244,7 +244,7 @@ export function PantallaOnboarding() {
 
   return (
     <Pagina
-      titulo="Puesta en marcha"
+      titulo="Alta del colegio"
       descripcion="Todo lo que le falta a este colegio para encender los torniquetes, medido contra el sistema y no contra una lista de tareas. Las claves de los torniquetes viven solo en el servidor: esta pantalla no las pide ni las enseña."
       acciones={
         <Button
@@ -294,7 +294,7 @@ export function PantallaOnboarding() {
               <LinearProgress
                 variant="determinate"
                 value={progreso.porcentaje}
-                aria-label={`Puesta en marcha: ${progreso.listos} de ${progreso.total} pasos listos`}
+                aria-label={`Alta del colegio: ${progreso.listos} de ${progreso.total} pasos listos`}
                 sx={{
                   mt: 2,
                   height: 10,
@@ -396,9 +396,8 @@ function TarjetaDePaso({
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Stack
               direction="row"
-              spacing={1}
               alignItems="center"
-              sx={{ flexWrap: 'wrap', gap: 0.5 }}
+              sx={{ flexWrap: 'wrap', columnGap: 1, rowGap: 0.5 }}
             >
               <Typography variant="h6" component="h2">
                 {paso.titulo}
@@ -427,7 +426,7 @@ function TarjetaDePaso({
             )}
 
             {(accion || paso.enlace) && (
-              <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}>
+              <Stack direction="row" sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}>
                 {accion && (
                   // El `span` es para que el tooltip siga saliendo con el
                   // botón deshabilitado: si no, no hay dónde posar el ratón y
@@ -436,7 +435,10 @@ function TarjetaDePaso({
                     <span>
                       <Button
                         size="small"
-                        variant={listo ? 'text' : 'contained'}
+                        // Ya hecho: se puede repetir, pero no es lo siguiente.
+                        // Era `text`, y deshabilitado se leía como texto gris
+                        // suelto, no como un botón.
+                        variant={listo ? 'outlined' : 'contained'}
                         startIcon={paso.accion === 'recordatorios' ? <CampaignIcon /> : undefined}
                         disabled={
                           ocupado !== null ||
@@ -456,6 +458,15 @@ function TarjetaDePaso({
                   </Button>
                 )}
               </Stack>
+            )}
+
+            {/* El motivo, también escrito. El tooltip solo sale con ratón:
+                en una tableta o con lector de pantalla el botón gris quedaba
+                sin explicar. */}
+            {accion && paso.accionImposible && (
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: 'var(--ae-texto-suave)' }}>
+                {paso.accionImposible}
+              </Typography>
             )}
           </Box>
         </Stack>
