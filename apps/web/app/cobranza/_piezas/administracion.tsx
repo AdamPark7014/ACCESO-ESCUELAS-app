@@ -25,6 +25,7 @@ import PostAddIcon from '@mui/icons-material/PostAddOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ScienceIcon from '@mui/icons-material/ScienceOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import type { CicloEscolar } from '@escuela/dominio';
 
 import {
@@ -51,6 +52,9 @@ import {
   type PaginaDeCargos,
 } from '../../../lib/api';
 import { useUsuario } from '../../../components/sesion-guard';
+import { aCsv, descargarCsv, nombreDeArchivo } from '../../alumnos/_piezas/csv';
+import { fechaEscolarDeHoy } from '../../../lib/reloj';
+import { COLUMNAS_CSV_CARGOS } from './exportar';
 
 import {
   QUIEN_PAGA,
@@ -250,6 +254,49 @@ export function Administracion() {
     if (filtros.cicloId) return ciclos.find((c) => c.id === filtros.cicloId) ?? null;
     return ciclos.find((c) => c.vigente) ?? null;
   }, [ciclos, filtros.cicloId]);
+
+  /* ── Exportar ──────────────────────────────────────────────────────
+     TODO lo que cumple los filtros del servidor (estado, ciclo, búsqueda),
+     no solo la página a la vista: se piden páginas de 500 —el tope del
+     servidor— hasta tener el total. El chip «solo pagados sin cobro» se
+     aplica después, igual que en la tabla. */
+  const [exportando, setExportando] = React.useState(false);
+  async function exportar() {
+    if (!tenantId) return;
+    setExportando(true);
+    try {
+      const acumulado: NonNullable<typeof cargos> = [];
+      let paginasTotales = 1;
+      for (let p = 1; p <= paginasTotales && p <= 40; p++) {
+        const r = await cobranzaPaginada.cargos(tenantId, {
+          pagina: p,
+          porPagina: 500,
+          estado: filtros.estado === 'todos' ? undefined : filtros.estado,
+          cicloId: filtros.cicloId || undefined,
+          q: filtros.busqueda.trim() || undefined,
+        });
+        paginasTotales = r.paginas;
+        acumulado.push(...r.lista);
+        if (r.lista.length === 0) break;
+      }
+      let filas = aFilas(acumulado);
+      if (filtros.soloSimulados) filas = filas.filter((f) => f.simulado);
+      descargarCsv(
+        nombreDeArchivo(
+          'cobranza',
+          filtros.estado === 'todos' ? null : filtros.estado,
+          ambito === 'todos los ciclos' ? null : ambito,
+          fechaEscolarDeHoy(),
+        ),
+        aCsv(COLUMNAS_CSV_CARGOS, filas),
+      );
+      aviso.exito(`Listo: ${numero(filas.length)} cargos en el archivo.`);
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setExportando(false);
+    }
+  }
 
   async function emitir() {
     if (!tenantId || !cicloParaEmitir) return;
@@ -783,6 +830,15 @@ export function Administracion() {
                 onClick={() => fijar({ soloSimulados: filtros.soloSimulados ? '' : '1' })}
               />
             )}
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<FileDownloadOutlinedIcon />}
+              onClick={() => void exportar()}
+              disabled={exportando || cargando || (sobre?.total ?? 0) === 0}
+            >
+              {exportando ? 'Preparando…' : 'Exportar CSV'}
+            </Button>
             {hayFiltros && (
               <>
                 <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
@@ -859,6 +915,11 @@ export function Administracion() {
             columnas={columnas}
             etiqueta="Cargos de la plataforma"
             porPagina={25}
+            /* La página ya la corta el servidor (25 por petición). El pie del
+               DataGrid decía «1–25 de 25» junto a «201 cargos en 9 páginas»:
+               dos cuentas que se contradicen. Manda el paginador de abajo. */
+            extra={{ hideFooter: true, density: 'standard', rowHeight: 44 }}
+            alto={58 + Math.max(filtradas.length, 3) * 44}
             vacio={{
               titulo: 'Ningún cargo coincide',
               descripcion: filtros.soloSimulados
