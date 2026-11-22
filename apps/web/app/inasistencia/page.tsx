@@ -10,6 +10,9 @@ import {
   CardContent,
   Chip,
   Divider,
+  IconButton,
+  InputAdornment,
+  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -21,6 +24,11 @@ import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import SaveIcon from '@mui/icons-material/Save';
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
+import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
+import SearchIcon from '@mui/icons-material/Search';
 import {
   caseta,
   inasistenciaEscolar,
@@ -34,13 +42,22 @@ import {
   EstadoVacio,
   Pagina,
   useAviso,
+  useConfirmar,
   usePermisos,
 } from '../../components/ui';
+import { aCsv, descargarCsv, nombreDeArchivo } from '../alumnos/_piezas/csv';
 import { useUsuario } from '../../components/sesion-guard';
 import { fechaEscolarDeHoy } from '../../lib/reloj';
 import { nivelLegible, numero } from '../../lib/formato';
 import {
+  CRITERIOS_VACIOS,
+  SIN_GRUPO_FILTRO,
   aQuienLlamar,
+  filaCsvAusente,
+  filtrarAusentes,
+  opcionesDeAusentes,
+  type CriteriosAusentes,
+  type FiltroLlamada,
   descartesLegibles,
   explicacionesDelServidor,
   leerCola,
@@ -72,10 +89,21 @@ import {
  * segunda opinión sobre un recorte que ya hizo quien manda—, pero tampoco se
  * ensancha.
  */
+/** Cuántos nombres se pintan de golpe. Doscientas filas con botón de llamada
+    hacían una pantalla de 48 000 px; se pinta por tandas y el resto a un clic. */
+const POR_TANDA = 50;
+
+const OPCIONES_LLAMADA: Array<{ valor: FiltroLlamada; etiqueta: string }> = [
+  { valor: 'todos', etiqueta: 'Todos los ausentes' },
+  { valor: 'por-llamar', etiqueta: 'Solo por llamar' },
+  { valor: 'avisados', etiqueta: 'Avisados o en cola' },
+];
+
 export default function InasistenciaPage() {
   const yo = useUsuario();
   const permisos = usePermisos();
   const aviso = useAviso();
+  const confirmar = useConfirmar();
   const tenantId = yo?.tenantId;
   const puedeEncolar = permisos.puedeVerColaAvisos; // ADMIN/DIRECTOR
 
@@ -87,6 +115,12 @@ export default function InasistenciaPage() {
   const [inventario, setInventario] = React.useState<Puerta[]>([]);
   const [puertaNueva, setPuertaNueva] = React.useState<Puerta | null>(null);
   const [candadosSucios, setCandadosSucios] = React.useState(false);
+  const [criterios, setCriterios] = React.useState<CriteriosAusentes>(CRITERIOS_VACIOS);
+  const [visibles, setVisibles] = React.useState(POR_TANDA);
+
+  /* Otro día es otra lista: los filtros se conservan (la maestra sigue
+     queriendo ver su grupo), pero la tanda vuelve a empezar. */
+  React.useEffect(() => setVisibles(POR_TANDA), [fecha, criterios]);
 
   const cargarCandados = React.useCallback(async () => {
     if (!tenantId || !puedeEncolar) return;
@@ -131,6 +165,55 @@ export default function InasistenciaPage() {
     [resumen?.detalle],
   );
   const cuentas = React.useMemo(() => titular(resumen?.detalle ?? []), [resumen?.detalle]);
+  const opciones = React.useMemo(() => opcionesDeAusentes(ausentes), [ausentes]);
+  const filtrados = React.useMemo(
+    () => filtrarAusentes(ausentes, criterios),
+    [ausentes, criterios],
+  );
+  const hayFiltros =
+    criterios.busqueda.trim() !== '' ||
+    criterios.nivel !== '' ||
+    criterios.grupo !== '' ||
+    criterios.llamada !== 'todos';
+  const fijar = (parcial: Partial<CriteriosAusentes>) =>
+    setCriterios((c) => ({ ...c, ...parcial }));
+
+  function moverDia(dias: number) {
+    const t = Date.parse(`${fecha}T12:00:00Z`);
+    if (Number.isNaN(t)) return;
+    setFecha(new Date(t + dias * 86_400_000).toISOString().slice(0, 10));
+  }
+
+  /* Lo que se exporta es lo que se está viendo (filtros incluidos), no la
+     tanda visible: quien filtra «por llamar» quiere la lista entera de
+     llamadas, no las primeras cincuenta. */
+  function exportar() {
+    const texto = aCsv(
+      [
+        { titulo: 'Alumno', valor: (f: ReturnType<typeof filaCsvAusente>) => f.alumno },
+        { titulo: 'Grupo', valor: (f) => f.grupo },
+        { titulo: 'Nivel', valor: (f) => nivelLegible(f.nivel) },
+        { titulo: 'Sin entrada a las', valor: (f) => f.corte },
+        { titulo: 'Situación del aviso', valor: (f) => f.situacion },
+        { titulo: 'Hay que llamar', valor: (f) => f.hayQueLlamar },
+        { titulo: 'Tutor', valor: (f) => f.tutor },
+        { titulo: 'Teléfono', valor: (f) => f.telefono },
+      ],
+      filtrados.map(filaCsvAusente),
+    );
+    descargarCsv(
+      nombreDeArchivo(
+        'inasistencia',
+        resumen?.fecha ?? fecha,
+        criterios.grupo && criterios.grupo !== SIN_GRUPO_FILTRO ? criterios.grupo : null,
+        criterios.llamada === 'por-llamar' ? 'por-llamar' : null,
+      ),
+      texto,
+    );
+    aviso.exito(
+      `Se descargó la lista con ${numero(filtrados.length)} ${filtrados.length === 1 ? 'alumno' : 'alumnos'}.`,
+    );
+  }
   const cola = React.useMemo(() => leerCola(resumen?.cola), [resumen?.cola]);
   const porQue = React.useMemo(
     () => explicacionesDelServidor(resumen?.noAvisadas ?? []),
@@ -177,7 +260,17 @@ export default function InasistenciaPage() {
   }
 
   async function encolar() {
-    if (!tenantId || !puedeEncolar) return;
+    if (!tenantId || !puedeEncolar || !resumen) return;
+    /* Escribe avisos a familias: una vez encolados, el despachador los manda.
+       Se pregunta antes, con la cifra delante, como en cualquier envío masivo. */
+    const r = await confirmar({
+      titulo: `¿Encolar ${numero(resumen.avisadas)} ${resumen.avisadas === 1 ? 'aviso' : 'avisos'} de inasistencia?`,
+      descripcion: `Cada familia de la lista «Por avisar» del ${resumen.fecha} recibirá un aviso de que su hijo no llegó. Los ya avisados no se repiten.`,
+      textoConfirmar: 'Encolar avisos',
+      advertencia:
+        'Revisa antes la lista: un aviso que ya salió no se puede retirar del teléfono de la familia.',
+    });
+    if (!r.confirmado) return;
     setOcupado(true);
     try {
       const out = await inasistenciaEscolar.ejecutar(tenantId, { fecha });
@@ -209,16 +302,24 @@ export default function InasistenciaPage() {
       titulo="Inasistencia"
       descripcion="Quién no llegó, a quién se avisó y por qué se retuvo el resto. Previsualiza antes de encolar."
       acciones={
-        <Stack direction="row" spacing={1} flexWrap="wrap">
-          <TextField
-            type="date"
-            size="small"
-            label="Día"
-            value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
-            InputLabelProps={{ shrink: true }}
-            inputProps={{ 'aria-label': 'Fecha escolar' }}
-          />
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+          <Stack direction="row" alignItems="center">
+            <IconButton aria-label="Día anterior" onClick={() => moverDia(-1)}>
+              <ChevronLeftIcon />
+            </IconButton>
+            <TextField
+              type="date"
+              size="small"
+              label="Día"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ 'aria-label': 'Fecha escolar' }}
+            />
+            <IconButton aria-label="Día siguiente" onClick={() => moverDia(1)}>
+              <ChevronRightIcon />
+            </IconButton>
+          </Stack>
           <Button
             startIcon={<RefreshIcon />}
             onClick={() => void cargar()}
@@ -312,60 +413,6 @@ export default function InasistenciaPage() {
             </Alert>
           ) : null}
 
-          {puedeEncolar ? (
-            <Card component="section">
-              <CardContent>
-                <Stack spacing={2}>
-                  <Typography variant="h6" component="h2">
-                    <LockOpenOutlinedIcon sx={{ mr: 1, verticalAlign: 'text-bottom' }} />
-                    Candados de puertas
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                    Lectores fuera de servicio a sabiendas. Se persisten por plantel: el cron y
-                    las detecciones las fusionan con cualquier lista extra de una corrida puntual.
-                  </Typography>
-                  {puertasIgnoradas.length === 0 ? (
-                    <Typography variant="body2">Ninguna puerta ignorada.</Typography>
-                  ) : (
-                    <Stack direction="row" flexWrap="wrap" gap={1}>
-                      {puertasIgnoradas.map((id) => (
-                        <Chip
-                          key={id}
-                          label={nombrePuerta(id)}
-                          onDelete={() => quitarPuertaIgnorada(id)}
-                          size="small"
-                        />
-                      ))}
-                    </Stack>
-                  )}
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
-                    <Autocomplete
-                      sx={{ flex: 1, minWidth: 240 }}
-                      options={puertasDisponibles}
-                      getOptionLabel={(p) => `${p.nombre} (${p.id.slice(0, 8)}…)`}
-                      value={puertaNueva}
-                      onChange={(_, v) => setPuertaNueva(v)}
-                      renderInput={(params) => (
-                        <TextField {...params} label="Agregar puerta" size="small" />
-                      )}
-                    />
-                    <Button onClick={agregarPuertaIgnorada} disabled={!puertaNueva || ocupado}>
-                      Agregar
-                    </Button>
-                    <Button
-                      variant="contained"
-                      startIcon={<SaveIcon />}
-                      onClick={() => void guardarCandados()}
-                      disabled={ocupado || !candadosSucios}
-                    >
-                      Guardar candados
-                    </Button>
-                  </Stack>
-                </Stack>
-              </CardContent>
-            </Card>
-          ) : null}
-
           {/* ══ QUIÉN FALTÓ HOY ═══════════════════════════════════════════
               La pregunta de las 8:30, con nombres. Una fila por alumno, en el
               orden en que se hacen las llamadas: primero los que se quedan sin
@@ -384,10 +431,31 @@ export default function InasistenciaPage() {
               icono={<PersonOffOutlinedIcon />}
             />
           ) : (
-            <Card component="section">
+            <Card component="section" aria-label="Lista de ausentes">
               <CardContent>
+                <BarraDeFiltros
+                  criterios={criterios}
+                  fijar={fijar}
+                  opciones={opciones}
+                  hayFiltros={hayFiltros}
+                  limpiar={() => setCriterios(CRITERIOS_VACIOS)}
+                  exportar={exportar}
+                  total={ausentes.length}
+                  mostrando={filtrados.length}
+                />
+                {filtrados.length === 0 ? (
+                  <EstadoVacio
+                    titulo="Nadie coincide con estos filtros"
+                    descripcion="Hay ausentes este día, pero ninguno con esta búsqueda, nivel, grupo o situación."
+                    accion={
+                      <Button startIcon={<FilterAltOffIcon />} onClick={() => setCriterios(CRITERIOS_VACIOS)}>
+                        Quitar filtros
+                      </Button>
+                    }
+                  />
+                ) : null}
                 <Stack spacing={1.5} divider={<Divider flexItem />}>
-                  {ausentes.map((a) => {
+                  {filtrados.slice(0, visibles).map((a) => {
                     const s = situacionDe(a);
                     return (
                       <Stack key={a.alumnoId} spacing={0.5}>
@@ -444,6 +512,14 @@ export default function InasistenciaPage() {
                     );
                   })}
                 </Stack>
+                {filtrados.length > visibles ? (
+                  <Stack alignItems="center" sx={{ mt: 2 }}>
+                    <Button variant="outlined" onClick={() => setVisibles((v) => v + POR_TANDA)}>
+                      Mostrar {numero(Math.min(POR_TANDA, filtrados.length - visibles))} más · quedan{' '}
+                      {numero(filtrados.length - visibles)}
+                    </Button>
+                  </Stack>
+                ) : null}
               </CardContent>
             </Card>
           )}
@@ -500,6 +576,62 @@ export default function InasistenciaPage() {
               })}
             </Stack>
           )}
+
+          {/* Los candados son configuración, no la tarea de las 8:30: van al
+              final, debajo de la lista de llamadas. */}
+          {puedeEncolar ? (
+            <Card component="section">
+              <CardContent>
+                <Stack spacing={2}>
+                  <Typography variant="h6" component="h2">
+                    <LockOpenOutlinedIcon sx={{ mr: 1, verticalAlign: 'text-bottom' }} />
+                    Candados de puertas
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                    Lectores fuera de servicio a sabiendas. Se persisten por plantel: el cron y
+                    las detecciones las fusionan con cualquier lista extra de una corrida puntual.
+                  </Typography>
+                  {puertasIgnoradas.length === 0 ? (
+                    <Typography variant="body2">Ninguna puerta ignorada.</Typography>
+                  ) : (
+                    <Stack direction="row" flexWrap="wrap" gap={1}>
+                      {puertasIgnoradas.map((id) => (
+                        <Chip
+                          key={id}
+                          label={nombrePuerta(id)}
+                          onDelete={() => quitarPuertaIgnorada(id)}
+                          size="small"
+                        />
+                      ))}
+                    </Stack>
+                  )}
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                    <Autocomplete
+                      sx={{ flex: 1, minWidth: 240 }}
+                      options={puertasDisponibles}
+                      getOptionLabel={(p) => `${p.nombre} (${p.id.slice(0, 8)}…)`}
+                      value={puertaNueva}
+                      onChange={(_, v) => setPuertaNueva(v)}
+                      renderInput={(params) => (
+                        <TextField {...params} label="Agregar puerta" size="small" />
+                      )}
+                    />
+                    <Button onClick={agregarPuertaIgnorada} disabled={!puertaNueva || ocupado}>
+                      Agregar
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={<SaveIcon />}
+                      onClick={() => void guardarCandados()}
+                      disabled={ocupado || !candadosSucios}
+                    >
+                      Guardar candados
+                    </Button>
+                  </Stack>
+                </Stack>
+              </CardContent>
+            </Card>
+          ) : null}
         </Stack>
       ) : null}
     </Pagina>
@@ -554,5 +686,138 @@ function AQuienLlamar({
         ? 'Sin nadie a quien llamar: su expediente no tiene ningún adulto vinculado.'
         : `${llamada.nombre}${llamada.telefono ? ` · «${llamada.telefono}» no es un número marcable` : ' · sin teléfono capturado'}. Se arregla en su expediente.`}
     </Typography>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   BARRA DE FILTROS DE LA LISTA
+
+   Buscar, nivel, grupo y «solo por llamar», más la descarga. En el teléfono
+   se apilan: la directora filtra «por llamar» desde el pasillo.
+   ══════════════════════════════════════════════════════════════════════════ */
+function BarraDeFiltros({
+  criterios,
+  fijar,
+  opciones,
+  hayFiltros,
+  limpiar,
+  exportar,
+  total,
+  mostrando,
+}: {
+  criterios: CriteriosAusentes;
+  fijar: (p: Partial<CriteriosAusentes>) => void;
+  opciones: { niveles: string[]; grupos: string[]; haySinGrupo: boolean };
+  hayFiltros: boolean;
+  limpiar: () => void;
+  exportar: () => void;
+  total: number;
+  mostrando: number;
+}) {
+  return (
+    <Stack spacing={1.5} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} useFlexGap>
+        <TextField
+          size="small"
+          label="Buscar alumno, grupo o tutor"
+          value={criterios.busqueda}
+          onChange={(e) => fijar({ busqueda: e.target.value })}
+          sx={{ flex: 2, minWidth: 0 }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+          }}
+          inputProps={{ 'aria-label': 'Buscar en la lista de ausentes' }}
+        />
+        <TextField
+          select
+          size="small"
+          label="Mostrar"
+          value={criterios.llamada}
+          onChange={(e) => fijar({ llamada: e.target.value as FiltroLlamada })}
+          sx={{ flex: 1, minWidth: 0 }}
+        >
+          {OPCIONES_LLAMADA.map((o) => (
+            <MenuItem key={o.valor} value={o.valor}>
+              {o.etiqueta}
+            </MenuItem>
+          ))}
+        </TextField>
+        {opciones.niveles.length > 1 ? (
+          <TextField
+            select
+            size="small"
+            label="Nivel"
+            SelectProps={{ displayEmpty: true }}
+            InputLabelProps={{ shrink: true }}
+            value={criterios.nivel}
+            onChange={(e) => fijar({ nivel: e.target.value })}
+            sx={{ flex: 1, minWidth: 0 }}
+          >
+            <MenuItem value="">Todos los niveles</MenuItem>
+            {opciones.niveles.map((n) => (
+              <MenuItem key={n} value={n}>
+                {nivelLegible(n)}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : null}
+        {opciones.grupos.length + (opciones.haySinGrupo ? 1 : 0) > 1 ? (
+          <TextField
+            select
+            size="small"
+            label="Grupo"
+            SelectProps={{ displayEmpty: true }}
+            InputLabelProps={{ shrink: true }}
+            value={criterios.grupo}
+            onChange={(e) => fijar({ grupo: e.target.value })}
+            sx={{ flex: 1, minWidth: 0 }}
+          >
+            <MenuItem value="">Todos los grupos</MenuItem>
+            {opciones.grupos.map((g) => (
+              <MenuItem key={g} value={g}>
+                {g}
+              </MenuItem>
+            ))}
+            {opciones.haySinGrupo ? (
+              <MenuItem value={SIN_GRUPO_FILTRO}>Sin grupo asignado</MenuItem>
+            ) : null}
+          </TextField>
+        ) : null}
+      </Stack>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        useFlexGap
+        spacing={1}
+      >
+        <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }} aria-live="polite">
+          {hayFiltros
+            ? `${numero(mostrando)} de ${numero(total)} ausentes con estos filtros`
+            : `${numero(total)} ${total === 1 ? 'ausente' : 'ausentes'} · primero los que hay que llamar`}
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          {hayFiltros ? (
+            <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+              Quitar filtros
+            </Button>
+          ) : null}
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<DownloadIcon />}
+            onClick={exportar}
+            disabled={mostrando === 0}
+          >
+            Descargar CSV
+          </Button>
+        </Stack>
+      </Stack>
+    </Stack>
   );
 }

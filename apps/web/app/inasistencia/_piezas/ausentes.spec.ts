@@ -19,6 +19,11 @@ import assert from 'node:assert/strict';
 
 import type { AusenteDelDia } from '../../../lib/api';
 import {
+  CRITERIOS_VACIOS,
+  SIN_GRUPO_FILTRO,
+  filaCsvAusente,
+  filtrarAusentes,
+  opcionesDeAusentes,
   descartesLegibles,
   explicacionesDelServidor,
   leerCola,
@@ -252,4 +257,51 @@ test('un justificante no es una ausencia: sale en descartes, no en la lista de l
 
 test('descartes sin datos no revienta', () => {
   assert.deepEqual(descartesLegibles(undefined), []);
+});
+
+/* ── Filtrar y exportar ────────────────────────────────────────────────── */
+
+const LISTA = [
+  ausente({ alumnoId: '1', nombre: 'Ana Gómez', grupo: '3o Primaria B', nivel: 'PRIMARIA' }),
+  ausente({ alumnoId: '2', nombre: 'Luis Pérez', grupo: '1o Secundaria A', nivel: 'SECUNDARIA', motivoRetencion: 'YA_AVISADO' }),
+  ausente({ alumnoId: '3', nombre: 'Sofía Ruiz', grupo: null, nivel: 'PRIMARIA', avisado: true }),
+];
+
+test('sin criterios no se esconde a nadie', () => {
+  assert.equal(filtrarAusentes(LISTA, CRITERIOS_VACIOS).length, 3);
+});
+
+test('la búsqueda ignora acentos y mira también al tutor', () => {
+  assert.deepEqual(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, busqueda: 'gomez' }).map((a) => a.alumnoId), ['1']);
+  // El tutor por omisión de la fábrica se llama Marisol Ramírez.
+  assert.equal(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, busqueda: 'ramirez' }).length, 3);
+  assert.deepEqual(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, busqueda: 'ana 3o' }).map((a) => a.alumnoId), ['1']);
+});
+
+test('«por llamar» deja fuera a los ya avisados y a los que pasan a la cola', () => {
+  const r = filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, llamada: 'por-llamar' });
+  assert.deepEqual(r.map((a) => a.alumnoId), ['1']);
+  const av = filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, llamada: 'avisados' });
+  assert.deepEqual(av.map((a) => a.alumnoId), ['2', '3']);
+});
+
+test('nivel, grupo y «sin grupo» filtran por igual', () => {
+  assert.equal(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, nivel: 'PRIMARIA' }).length, 2);
+  assert.deepEqual(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, grupo: SIN_GRUPO_FILTRO }).map((a) => a.alumnoId), ['3']);
+  assert.deepEqual(filtrarAusentes(LISTA, { ...CRITERIOS_VACIOS, grupo: '3o Primaria B' }).map((a) => a.alumnoId), ['1']);
+});
+
+test('las opciones salen en orden escolar y avisan si hay alumnos sin grupo', () => {
+  const o = opcionesDeAusentes(LISTA);
+  assert.deepEqual(o.niveles, ['PRIMARIA', 'SECUNDARIA']);
+  assert.deepEqual(o.grupos, ['1o Secundaria A', '3o Primaria B']);
+  assert.equal(o.haySinGrupo, true);
+});
+
+test('la fila del CSV lleva la situación en castellano y el teléfono', () => {
+  const f = filaCsvAusente(LISTA[0]!);
+  assert.equal(f.situacion, 'Sin clasificar');
+  assert.equal(f.hayQueLlamar, true);
+  assert.equal(f.telefono, '+52 222 111 2233');
+  assert.equal(filaCsvAusente(LISTA[2]!).grupo, 'Sin grupo asignado');
 });

@@ -373,3 +373,105 @@ export function aQuienLlamar(fila: AusenteDelDia): Llamada {
 
   return { clase: 'NUMERO', nombre: tutor.nombre, telefono, marcar };
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   FILTRAR Y EXPORTAR LA LISTA
+
+   Un día malo son ciento noventa nombres en una sola columna (el sábado 21 de
+   noviembre de 2026 la pantalla medía 48 000 píxeles). La directora necesita
+   ver solo a los que hay que llamar; la maestra de 3o B, solo a su grupo; y
+   la secretaría, sacarlo a Excel para repartir las llamadas.
+
+   Todo en memoria y a propósito: `detalle` ya llega entero y recortado por el
+   servidor (al docente, a sus grupos). Filtrar aquí no ensancha nada.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type FiltroLlamada = 'todos' | 'por-llamar' | 'avisados';
+
+export interface CriteriosAusentes {
+  busqueda: string;
+  nivel: string;
+  grupo: string;
+  llamada: FiltroLlamada;
+}
+
+export const CRITERIOS_VACIOS: CriteriosAusentes = {
+  busqueda: '',
+  nivel: '',
+  grupo: '',
+  llamada: 'todos',
+};
+
+/** Sin acentos ni mayúsculas: «gomez» encuentra a Gómez. */
+export function plano(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/** Valor del filtro de grupo para quienes no tienen grupo. No choca con ningún nombre. */
+export const SIN_GRUPO_FILTRO = '__sin-grupo__';
+
+export function filtrarAusentes(
+  lista: readonly AusenteDelDia[],
+  c: CriteriosAusentes,
+): AusenteDelDia[] {
+  const q = plano(c.busqueda);
+  return lista.filter((a) => {
+    if (c.nivel && a.nivel !== c.nivel) return false;
+    if (c.grupo) {
+      if (c.grupo === SIN_GRUPO_FILTRO ? a.grupo !== null : a.grupo !== c.grupo) return false;
+    }
+    if (c.llamada !== 'todos') {
+      const llama = situacionDe(a).hayQueLlamar;
+      if (c.llamada === 'por-llamar' && !llama) return false;
+      if (c.llamada === 'avisados' && llama) return false;
+    }
+    if (q) {
+      const pajar = plano(`${a.nombre} ${a.grupo ?? ''} ${a.tutor?.nombre ?? ''}`);
+      // Cada palabra por separado: «ana 3o» encuentra a Ana de 3o B.
+      if (!q.split(/\s+/).every((p) => pajar.includes(p))) return false;
+    }
+    return true;
+  });
+}
+
+/** Los grupos y niveles presentes en la lista, para los desplegables. */
+export function opcionesDeAusentes(lista: readonly AusenteDelDia[]): {
+  niveles: string[];
+  grupos: string[];
+  haySinGrupo: boolean;
+} {
+  const niveles = new Set<string>();
+  const grupos = new Set<string>();
+  let haySinGrupo = false;
+  for (const a of lista) {
+    niveles.add(a.nivel);
+    if (a.grupo) grupos.add(a.grupo);
+    else haySinGrupo = true;
+  }
+  const ORDEN = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
+  return {
+    niveles: [...niveles].sort((x, y) => ORDEN.indexOf(x) - ORDEN.indexOf(y)),
+    grupos: [...grupos].sort((x, y) => x.localeCompare(y, 'es-MX', { numeric: true })),
+    haySinGrupo,
+  };
+}
+
+/** Una fila del CSV de llamadas: lo que se necesita para repartirlas en papel. */
+export function filaCsvAusente(a: AusenteDelDia) {
+  const s = situacionDe(a);
+  const l = aQuienLlamar(a);
+  return {
+    alumno: a.nombre,
+    grupo: a.grupo ?? 'Sin grupo asignado',
+    nivel: a.nivel,
+    corte: a.horaCorte,
+    situacion: s.texto,
+    hayQueLlamar: s.hayQueLlamar,
+    tutor: a.tutor?.nombre ?? '',
+    telefono: l.clase === 'NUMERO' ? l.telefono : (a.tutor?.telefono ?? ''),
+  };
+}
