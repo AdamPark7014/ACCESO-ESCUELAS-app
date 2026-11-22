@@ -207,9 +207,10 @@ export function Kpi({
             sx={{
               mt: 1,
               width: 'auto',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.5,
+              // `inline-block` y no `inline-flex`: con flex, una etiqueta que
+              // no cabe en media columna de teléfono partía el texto en dos y
+              // dejaba la flecha sola, flotando a la derecha.
+              display: 'inline-block',
               fontSize: 'var(--ae-texto-xs)',
               fontWeight: 600,
               color: 'var(--ae-enlace)',
@@ -221,7 +222,7 @@ export function Kpi({
             }}
           >
             {etiquetaEnlace}
-            <ArrowIcon sx={{ fontSize: 14 }} aria-hidden />
+            <ArrowIcon sx={{ fontSize: 14, ml: 0.5, verticalAlign: 'middle' }} aria-hidden />
           </CardActionArea>
         )}
       </CardContent>

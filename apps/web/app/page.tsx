@@ -1319,7 +1319,9 @@ export default function Panel() {
   const finDeSemana = esFinDeSemana();
   const descripcion = esTutor
     ? `${saludo ? `Hola, ${saludo}. ` : ''}Todo lo de abajo es de tu familia, no del colegio entero.`
-    : `${saludo ? `Hola, ${saludo}. ` : ''}Cómo va el plantel y lo que hay que atender hoy.`;
+    : esDocentePuro
+      ? `${saludo ? `Hola, ${saludo}. ` : ''}Cómo van tus grupos hoy y lo que hay que atender.`
+      : `${saludo ? `Hola, ${saludo}. ` : ''}Cómo va el plantel y lo que hay que atender hoy.`;
 
   /** Para el resumen junto al título de «Requiere atención». */
   const urgentes = alertas.filter((a) => a.severidad === 'error').length;
@@ -1379,7 +1381,7 @@ export default function Panel() {
           lectores mudos y ausentes dejaba los números a tres pantallas de
           distancia en el móvil — que es justo cuando el director los busca. */}
       <Seccion
-        titulo={esTutor ? 'Tu familia hoy' : 'El plantel hoy'}
+        titulo={esTutor ? 'Tu familia hoy' : esDocentePuro ? 'Tus grupos hoy' : 'El plantel hoy'}
         descripcion={
           esTutor
             ? 'Contado solo sobre tus hijos.'
