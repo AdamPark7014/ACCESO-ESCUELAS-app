@@ -1,5 +1,7 @@
 # RELEVO
 
+- **2026-11-25 (claude-code) — El seed ya no trae contraseña de ejemplo (pedido de Adam). Sin desplegar.** Pide `SEED_ADMIN_PASSWORD` de 12 caracteres o más y se detiene si falta (probado en base desechable). API 899/899. Pendiente: las guías y `scripts/smoke-piloto.ps1` aún citan la vieja; si una cuenta del piloto la usa, cambiarla.
+
 - **2026-11-15 (claude-code) — Dependencias al día con Node 26.13.1 / npm 12.2.2 (solo parches y menores). NO desplegado.**
   - 35 especificadores de api, web y paquetes (Nest, Prisma, next, typescript y herramientas, sin mayores).
   - npm 12 bloquea los scripts de instalación: `package.json` lleva `allowScripts` (Prisma, esbuild, @nestjs/core).

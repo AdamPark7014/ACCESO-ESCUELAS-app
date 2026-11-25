@@ -33,7 +33,6 @@ const SLUG = 'acceso-escuelas';
 const EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@acceso-escuelas.mx';
 const EMAIL_TUTOR = 'tutor@acceso-escuelas.mx';
 const EMAIL_DOCENTE = 'docente@acceso-escuelas.mx';
-const PASSWORD_EJEMPLO = 'CambiaEstaPassword.2026';
 
 /**
  * Marca de ejemplo. El logo va como data URI a propósito: es la prueba de que
@@ -103,12 +102,10 @@ async function main() {
         .join(' · '),
   );
 
-  const password = process.env.SEED_ADMIN_PASSWORD ?? PASSWORD_EJEMPLO;
-  if (password === PASSWORD_EJEMPLO) {
-    console.warn(
-      '\n  AVISO: usando la contraseña de ejemplo. Define SEED_ADMIN_PASSWORD\n' +
-        '  o cámbiala antes de que esto toque una puerta real.\n',
-    );
+  const password = process.env.SEED_ADMIN_PASSWORD?.trim() ?? '';
+  if (password.length < 12) {
+    // Estas cuentas abren puertas: no hay contraseña por omisión.
+    throw new Error('Define SEED_ADMIN_PASSWORD (12 caracteres o más).');
   }
   const passwordHash = await bcrypt.hash(password, 10);
 
@@ -726,8 +723,7 @@ async function main() {
     ],
   });
 
-  const passwordDemo =
-    password === PASSWORD_EJEMPLO ? PASSWORD_EJEMPLO : '<SEED_ADMIN_PASSWORD>';
+  const passwordDemo = '<SEED_ADMIN_PASSWORD>';
 
   console.log(`Ciclo ${ciclo.nombre} · grupos: ${grupo.nombre}, ${grupoPreescolar.nombre}`);
   console.log(
