@@ -112,7 +112,12 @@ export function Kpi({
            * que no abren ninguna sección. Un indicador es un dato rotulado,
            * no un apartado. El orden de lectura ya dice «Rostro al día, 146».
            */}
-          <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }} component="p">
+          {/* Sin mayúsculas forzadas: una etiqueta larga en MAYÚSCULAS se lee peor. */}
+          <Typography
+            variant="overline"
+            sx={{ color: 'var(--ae-texto-suave)', textTransform: 'none', letterSpacing: 0 }}
+            component="p"
+          >
             {etiqueta}
           </Typography>
           {detalle && (

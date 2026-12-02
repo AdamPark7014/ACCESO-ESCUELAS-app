@@ -68,7 +68,8 @@ interface Metricas {
 
 const METRICAS: Record<Densidad, Metricas> = {
   comoda: { fontSize: 18, espaciado: 10, objetivo: 56, radio: 14, control: 'medium', tabla: 'comfortable' },
-  media: { fontSize: 14, espaciado: 8, objetivo: 40, radio: 10, control: 'small', tabla: 'compact' },
+  // 36 y no 40: el canon de un ERP de escritorio es 28–36 px (Odoo, ERPNext; capataz, 02-12-2026).
+  media: { fontSize: 14, espaciado: 8, objetivo: 36, radio: 10, control: 'small', tabla: 'compact' },
   tactil: { fontSize: 16, espaciado: 8, objetivo: 44, radio: 12, control: 'medium', tabla: 'standard' },
 };
 
@@ -243,7 +244,9 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiButton: {
         defaultProps: { disableElevation: true },
         styleOverrides: {
-          root: { minHeight: m.objetivo, paddingInline: m.espaciado * 1.75 },
+          // `paddingBlock: 0`: el alto lo pone `minHeight`; con el padding de MUI
+          // salían 36.5 px y el canon de escritorio es 28–36 (capataz).
+          root: { minHeight: m.objetivo, paddingInline: m.espaciado * 1.75, paddingBlock: 0 },
           /**
            * `size="small"` NO baja del mínimo táctil cuando se está en el móvil.
            *
@@ -279,6 +282,19 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiOutlinedInput: {
         styleOverrides: {
           root: { minHeight: m.objetivo, backgroundColor: 'var(--ae-superficie)' },
+          // En escritorio el campo chico mide lo mismo que el botón (36), no 40.
+          ...(densidad === 'media'
+            ? { inputSizeSmall: { paddingTop: 6.5, paddingBottom: 6.5 } }
+            : {}),
+        },
+      },
+      MuiTabs: { styleOverrides: { root: { minHeight: m.objetivo + 4 } } },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            minHeight: m.objetivo + 4,
+            '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' },
+          },
         },
       },
 

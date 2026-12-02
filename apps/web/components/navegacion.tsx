@@ -42,7 +42,7 @@ import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
 import { Marca } from './marca';
-import { Iniciales, usePermisos, useDensidad, rolLegible } from './ui';
+import { Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
 import { DESTINOS, GRUPOS, TITULO_GRUPO, estaActivo, type Destino } from './destinos';
 import { PaletaComandos, useAtajoPaleta, useTeclaAtajo, type AccionPaleta } from './paleta-comandos';
@@ -115,13 +115,16 @@ function EnlacesDelMenu({
   const grupos = GRUPOS;
 
   return (
-    <List sx={{ px: 1, py: 0 }}>
+    // `div` y no `ul`: los destinos son enlaces (`<a>`) y un `<ul>` solo admite
+    // `<li>` (axe list). La navegación ya tiene su landmark `<nav>`.
+    <List component="div" sx={{ px: 1, py: 0 }}>
       {grupos.map((grupo) => {
         const delGrupo = destinos.filter((d) => d.grupo === grupo);
         if (delGrupo.length === 0) return null;
         return (
           <React.Fragment key={grupo}>
             <ListSubheader
+              component="div"
               disableSticky
               sx={{
                 bgcolor: 'transparent',
@@ -150,6 +153,8 @@ function EnlacesDelMenu({
                   aria-current={activo ? 'page' : undefined}
                   sx={{
                     mb: 0.25,
+                    // Renglones de 48 px: la meta del menú en el teléfono.
+                    minHeight: 48,
                     color: activo ? 'var(--ae-primario-texto)' : 'var(--ae-texto-suave)',
                     '&.Mui-selected': {
                       bgcolor: 'var(--ae-primario-fondo)',
@@ -194,6 +199,7 @@ function EnlacesDelMenu({
       {esTutor && (
         <>
           <ListSubheader
+            component="div"
             disableSticky
             sx={{
               bgcolor: 'transparent',
@@ -280,7 +286,7 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
         <IconButton
           id={idBoton}
           onClick={(e) => setAncla(e.currentTarget)}
-          aria-label={`Cuenta de ${nombre}`}
+          aria-label={`${inicialesDe(nombre)}, cuenta de ${nombre}`}
           aria-haspopup="menu"
           // Faltaban las dos: sin `aria-expanded` el lector no dice nunca si el
           // menú está abierto o cerrado —el botón del cajón de al lado sí lo
@@ -289,7 +295,10 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
           aria-controls={abierto ? idMenu : undefined}
           sx={{ p: 0.5 }}
         >
-          <Iniciales nombre={nombre} tamano={compacto ? 32 : 36} />
+          {/* Las iniciales son adorno: el nombre ya va en el aria-label del botón. */}
+          <Box aria-hidden sx={{ display: 'flex' }}>
+            <Iniciales nombre={nombre} tamano={compacto ? 32 : 36} />
+          </Box>
         </IconButton>
       </Tooltip>
 
@@ -308,7 +317,7 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
         {/* `role="presentation"`: `role="menu"` solo admite hijos `menuitem*`,
             y esto es una ficha de identidad, no una opción. El nombre y el
             correo ya se anuncian en el `aria-label` del botón del avatar. */}
-        <Box role="presentation" sx={{ px: 2, py: 1.5 }}>
+        <Box component="li" role="presentation" sx={{ px: 2, py: 1.5, listStyle: 'none' }}>
           <Typography sx={{ fontWeight: 700 }} noWrap>
             {nombre}
           </Typography>
@@ -341,7 +350,7 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
 
         <Divider />
 
-        <Box role="presentation" sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
+        <Box component="li" role="presentation" sx={{ px: 2, pt: 1.5, pb: 0.5, listStyle: 'none' }}>
           <Stack direction="row" spacing={0.75} alignItems="center">
             <TuneIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} />
             <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -427,7 +436,6 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
       component="button"
       type="button"
       onClick={onAbrir}
-      aria-label={`Buscar pantalla o acción (${tecla})`}
       aria-keyshortcuts="Control+K Meta+K /"
       sx={{
         display: 'flex',
@@ -450,7 +458,7 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
     >
       <SearchIcon fontSize="small" aria-hidden />
       <Box component="span" sx={{ flex: 1 }}>
-        Buscar…
+        Buscar pantalla…
       </Box>
       <Box
         component="kbd"
@@ -491,6 +499,24 @@ export function Chasis({
   // el móvil pinta un instante el menú lateral de escritorio y salta.
   const escritorio = useMediaQuery(tema.breakpoints.up('md'), { noSsr: true });
   const movil = useMediaQuery(tema.breakpoints.down('sm'), { noSsr: true });
+  // Con el menú abierto, la página de atrás no se desplaza.
+  // `overflow: hidden` no basta (el scroll por código y el de iOS lo atraviesan):
+  // se fija el `<body>` en su lugar y al cerrar se devuelve a donde estaba.
+  React.useEffect(() => {
+    if (!cajon) return;
+    const y = window.scrollY;
+    const b = document.body.style;
+    const antes = { position: b.position, top: b.top, width: b.width };
+    b.position = 'fixed';
+    b.top = `-${y}px`;
+    b.width = '100%';
+    return () => {
+      b.position = antes.position;
+      b.top = antes.top;
+      b.width = antes.width;
+      window.scrollTo(0, y);
+    };
+  }, [cajon]);
 
   const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
   const avisos = useAvisosSinLeer(permisos.esTutor, usuario?.tenantId);
@@ -603,7 +629,8 @@ export function Chasis({
           open={cajon}
           onClose={() => setCajon(false)}
           ModalProps={{ keepMounted: true }}
-          PaperProps={{ sx: { width: 'var(--ae-menu-ancho)' } }}
+          // En el teléfono, hoja a todo lo ancho (capataz: la cajita de 68 % se veía encimada).
+          PaperProps={{ sx: { width: movil ? '100%' : 'var(--ae-menu-ancho)' } }}
         >
           {/* El `aria-label` estaba en el `<Drawer>`, y en la variante
               temporal MUI lo derrama sobre la raíz del Modal —un `div` sin
@@ -642,7 +669,7 @@ export function Chasis({
                   href="/familia/avisos"
                   aria-label={avisos > 0 ? `Avisos, ${avisos} sin leer` : 'Avisos'}
                 >
-                  <Badge badgeContent={avisos} color="error" max={99}>
+                  <Badge badgeContent={avisos || undefined} color="error" max={99} aria-hidden>
                     <NotificationsIcon />
                   </Badge>
                 </IconButton>
@@ -695,7 +722,7 @@ export function Chasis({
           <BottomNavigation
             value={activoEnBarra === -1 ? false : activoEnBarra}
             showLabels
-            sx={{ height: 'var(--ae-barra-inferior-alto)', bgcolor: 'transparent' }}
+            sx={{ height: 'var(--ae-barra-inferior-alto)', bgcolor: 'transparent', px: 1 }}
           >
             {enBarra.map((d) => (
               <BottomNavigationAction
@@ -720,7 +747,7 @@ export function Chasis({
                 </Badge>
               }
               onClick={() => setCajon(true)}
-              aria-label="Ver el resto del menú"
+              aria-label="Más: ver el resto del menú"
               aria-expanded={cajon}
               sx={ESTILO_PESTANA}
             />

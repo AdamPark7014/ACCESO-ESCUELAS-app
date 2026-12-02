@@ -51,7 +51,12 @@ export function Pagina({ titulo, descripcion, acciones, migas, children }: Props
           justifyContent="space-between"
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h2" component="h1" sx={{ wordBreak: 'break-word' }}>
+            <Typography
+              variant="h2"
+              component="h1"
+              // 24 px en el teléfono: 28 se comía la primera pantalla.
+              sx={{ wordBreak: 'break-word', fontSize: { xs: 'var(--ae-texto-xl-alto)', sm: undefined } }}
+            >
               {titulo}
             </Typography>
             {descripcion && (

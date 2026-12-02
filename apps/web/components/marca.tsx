@@ -89,6 +89,7 @@ export function Marca({
             overflow: 'hidden',
             textOverflow: 'ellipsis',
           }}
+          title={typeof rotulo === 'string' ? rotulo : undefined}
         >
           {rotulo}
         </Typography>

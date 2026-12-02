@@ -152,7 +152,7 @@ export default function ConsolaPage() {
             }}
           />
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" fontWeight={600} noWrap>
+            <Typography variant="body2" fontWeight={600} noWrap title={row.nombre}>
               {row.nombre}
             </Typography>
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }} noWrap>
