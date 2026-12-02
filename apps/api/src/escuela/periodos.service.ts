@@ -233,7 +233,7 @@ export class PeriodosService {
     });
     return {
       periodo: this.aVista(cerrado),
-      cerradoPor: { id: quien.id, email: quien.email, rol: quien.rol },
+      cerradoPor: { id: quien.id, email: quien.email, rol: quien.rolReal ?? quien.rol },
       motivo: motivo ?? null,
     };
   }

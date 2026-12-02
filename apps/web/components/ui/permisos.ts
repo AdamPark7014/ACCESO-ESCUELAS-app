@@ -207,6 +207,8 @@ export interface Permisos {
   puedeHacerOnboarding: boolean;
   /** La guía de estilo. No toca la API; es herramienta de quien configura. */
   puedeVerGuiaDeEstilo: boolean;
+  /** Consola central de Zynora: todas las escuelas. Solo SUPER_ADMIN. */
+  puedeOperarPlataforma: boolean;
 }
 
 /**

@@ -179,7 +179,8 @@ export class EscuelaController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  @Ambito('control-escolar', 'acceso')
+  // Enrolar manda niveles de acceso a Hikvision: es dar puertas, no control escolar.
+  @Ambito('acceso')
   @Post('alumnos/:alumnoId/enrolar-rostro')
   enrolar(
     @Param('tenantId') tenantId: string,
@@ -316,7 +317,8 @@ export class EscuelaController {
 
   @Auditar('escuela.qr-alumno')
   @Roles('ADMIN', 'DIRECTOR')
-  @Ambito('acceso', 'control-escolar')
+  // El QR vivo abre puertas.
+  @Ambito('acceso')
   @Get('alumnos/:alumnoId/qr')
   qrAlumno(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
     return this.enrolamiento.qrDeAlumno(tenantId, alumnoId);

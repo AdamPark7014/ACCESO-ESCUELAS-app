@@ -5755,3 +5755,360 @@ export const asistenciaManual = {
       body: JSON.stringify(datos),
     }),
 };
+
+/* ══════════════════════════════════════════════════════════════════════════
+   COLEGIATURAS — lo que el colegio cobra a las familias (colegiaturas.controller.ts)
+
+   La plataforma cobra a nombre del colegio (Stripe Connect / Mercado Pago
+   Marketplace) y se queda con su comisión. Todo monto viaja en centavos y lo
+   calcula el servidor: aquí solo se eligen cargos y pasarela.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type TipoConceptoCobro =
+  | 'COLEGIATURA'
+  | 'INSCRIPCION'
+  | 'REINSCRIPCION'
+  | 'MATERIALES'
+  | 'UNIFORME'
+  | 'TRANSPORTE'
+  | 'EXAMEN'
+  | 'OTRO';
+export type MedioColegio = 'STRIPE' | 'MERCADOPAGO' | 'EFECTIVO' | 'TRANSFERENCIA' | 'TERMINAL';
+export type MedioEnLinea = 'STRIPE' | 'MERCADOPAGO';
+export type MedioEnCaja = 'EFECTIVO' | 'TRANSFERENCIA' | 'TERMINAL';
+
+export interface DesgloseColegio {
+  baseCentavos: number;
+  descuentoCentavos: number;
+  recargoCentavos: number;
+  totalCentavos: number;
+  vencido: boolean;
+  mesesRecargo: number;
+}
+
+export interface PendienteColegio extends DesgloseColegio {
+  id: string;
+  descripcion: string;
+  tipo: TipoConceptoCobro;
+  venceEn: string;
+  moneda: string;
+  parcialidad: number | null;
+}
+
+export interface PagadoColegio {
+  id: string;
+  descripcion: string;
+  pagadoEn: string | null;
+  pagoId: string | null;
+  montoCentavos: number;
+}
+
+export interface EstadoDeCuentaColegio {
+  hijos: Array<{
+    alumnoId: string;
+    nombre: string | null;
+    grupo: string | null;
+    pendientes: PendienteColegio[];
+    pagados: PagadoColegio[];
+  }>;
+  totalHoyCentavos: number;
+  vencidoCentavos: number;
+  mediosEnLinea: MedioEnLinea[];
+  regla: { recargo: boolean; diasGracia: number };
+}
+
+export interface ReciboColegio {
+  folio: string;
+  colegio: string;
+  pagadoEn: string | null;
+  medio: MedioColegio;
+  referencia: string | null;
+  moneda: string;
+  totalCentavos: number;
+  lineas: Array<{
+    alumno: string | null;
+    descripcion: string;
+    baseCentavos: number;
+    descuentoCentavos: number;
+    recargoCentavos: number;
+    totalCentavos: number;
+  }>;
+  leyenda: string;
+}
+
+export interface ConceptoCobro {
+  id: string;
+  nombre: string;
+  tipo: TipoConceptoCobro;
+  montoCentavos: number;
+  moneda: string;
+  nivel: string | null;
+  aplicaRecargo: boolean;
+  becable: boolean;
+  activo: boolean;
+}
+
+export interface CargoColegioAdmin {
+  id: string;
+  alumnoId: string;
+  alumnoNombre: string | null;
+  grupo: string | null;
+  descripcion: string;
+  periodo: string;
+  estado: 'PENDIENTE' | 'PAGADO' | 'CANCELADO' | 'CONDONADO';
+  montoCentavos: number;
+  descuentoCentavos: number;
+  venceEn: string;
+  pagadoEn: string | null;
+  concepto: { nombre: string; tipo: TipoConceptoCobro };
+  desglose: DesgloseColegio | null;
+}
+
+export interface BecaColegio {
+  id: string;
+  alumnoId: string;
+  nombre: string;
+  tipo: 'PORCENTAJE' | 'MONTO';
+  valor: number;
+  tipos: TipoConceptoCobro[];
+  desde: string;
+  hasta: string | null;
+  activa: boolean;
+  motivo: string | null;
+  alumno: { persona: { nombre: string } | null };
+}
+
+export interface ReporteColegio {
+  cobrado: Array<{
+    medio: MedioColegio;
+    pagos: number;
+    centavos: number;
+    comisionCentavos: number;
+  }>;
+  porConcepto: Partial<Record<TipoConceptoCobro, number>>;
+  recargosCentavos: number;
+  morosidad: Array<{ grupo: string; alumnos: number; centavos: number }>;
+}
+
+export interface ConfigCobroColegio {
+  comisionBps: number;
+  recargoModo: 'NINGUNO' | 'FIJO' | 'PORCENTAJE';
+  recargoValor: number;
+  recargoDiasGracia: number;
+  recargoMensual: boolean;
+  recargoTopeBps: number;
+}
+
+export interface CuentasCobroColegio {
+  comisionBps: number;
+  cuentas: Array<{
+    proveedor: MedioEnLinea;
+    estado: 'PENDIENTE' | 'ACTIVA' | 'RESTRINGIDA' | 'DESCONECTADA';
+    cobrosHabilitados: boolean;
+    conectadaEn: string;
+  }>;
+}
+
+const rutaCol = (t: string) => `/tenants/${t}/colegiaturas`;
+const conCuerpo = (cuerpo: unknown, method = 'POST'): RequestInit => ({
+  method,
+  body: JSON.stringify(cuerpo),
+});
+
+export const colegiaturas = {
+  estadoDeCuenta: (t: string, alumnoId?: string) =>
+    pedir<EstadoDeCuentaColegio>(
+      `${rutaCol(t)}/estado-de-cuenta${alumnoId ? `?alumnoId=${encodeURIComponent(alumnoId)}` : ''}`,
+    ),
+  pagar: (t: string, cargoIds: string[], medio: MedioEnLinea) =>
+    pedir<{ pagoId: string; checkoutUrl: string; reutilizada: boolean }>(
+      `${rutaCol(t)}/pagar`,
+      conCuerpo({ cargoIds, medio }),
+    ),
+  estadoDePago: (t: string, pagoId: string) =>
+    pedir<{ pagoId: string; estado: string; montoCentavos: number; folio: number | null }>(
+      `${rutaCol(t)}/pagos/${encodeURIComponent(pagoId)}`,
+    ),
+  recibo: (t: string, pagoId: string) =>
+    pedir<ReciboColegio>(`${rutaCol(t)}/pagos/${encodeURIComponent(pagoId)}/recibo`),
+  config: (t: string) => pedir<ConfigCobroColegio>(`${rutaCol(t)}/config`),
+  guardarConfig: (t: string, c: Partial<ConfigCobroColegio>) =>
+    pedir<ConfigCobroColegio>(`${rutaCol(t)}/config`, conCuerpo(c, 'PUT')),
+  cuentas: (t: string) => pedir<CuentasCobroColegio>(`${rutaCol(t)}/cuentas`),
+  conectarStripe: (t: string) =>
+    pedir<{ url: string }>(`${rutaCol(t)}/cuentas/stripe`, conCuerpo({})),
+  autorizarMercadoPago: (t: string) =>
+    pedir<{ url: string }>(`${rutaCol(t)}/cuentas/mercadopago/autorizar`),
+  conceptos: (t: string) => pedir<ConceptoCobro[]>(`${rutaCol(t)}/conceptos`),
+  crearConcepto: (t: string, c: Partial<ConceptoCobro>) =>
+    pedir<ConceptoCobro>(`${rutaCol(t)}/conceptos`, conCuerpo(c)),
+  editarConcepto: (t: string, id: string, c: Partial<ConceptoCobro>) =>
+    pedir<ConceptoCobro>(
+      `${rutaCol(t)}/conceptos/${encodeURIComponent(id)}`,
+      conCuerpo(c, 'PATCH'),
+    ),
+  generar: (
+    t: string,
+    d: {
+      conceptoId: string;
+      periodos: Array<{ periodo: string; venceEn: string }>;
+      grupoId?: string;
+      nivel?: string;
+    },
+  ) =>
+    pedir<{ creados: number; omitidos: number; alumnos: number }>(
+      `${rutaCol(t)}/cargos/generar`,
+      conCuerpo(d),
+    ),
+  cargos: (t: string, f: { alumnoId?: string; estado?: string; vencidos?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (f.alumnoId) q.set('alumnoId', f.alumnoId);
+    if (f.estado) q.set('estado', f.estado);
+    if (f.vencidos) q.set('vencidos', '1');
+    const s = q.toString();
+    return pedir<CargoColegioAdmin[]>(`${rutaCol(t)}/cargos${s ? `?${s}` : ''}`);
+  },
+  condonar: (t: string, id: string, motivo: string) =>
+    pedir<{ condonado: boolean }>(
+      `${rutaCol(t)}/cargos/${encodeURIComponent(id)}/condonar`,
+      conCuerpo({ motivo }),
+    ),
+  plan: (t: string, id: string, parcialidades: number, primerVence: string) =>
+    pedir<{ planId: string }>(
+      `${rutaCol(t)}/cargos/${encodeURIComponent(id)}/plan`,
+      conCuerpo({ parcialidades, primerVence, cada: 'MES' }),
+    ),
+  becas: (t: string) => pedir<BecaColegio[]>(`${rutaCol(t)}/becas`),
+  crearBeca: (
+    t: string,
+    b: {
+      alumnoId: string;
+      nombre: string;
+      tipo: 'PORCENTAJE' | 'MONTO';
+      valor: number;
+      tipos: TipoConceptoCobro[];
+      desde: string;
+      hasta?: string | null;
+      motivo?: string;
+      aplicarAPendientes?: boolean;
+    },
+  ) => pedir<BecaColegio>(`${rutaCol(t)}/becas`, conCuerpo(b)),
+  desactivarBeca: (t: string, id: string) =>
+    pedir<{ desactivada: boolean }>(`${rutaCol(t)}/becas/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  caja: (
+    t: string,
+    d: { cargoIds: string[]; medio: MedioEnCaja; referencia?: string; recibidoCentavos?: number },
+  ) =>
+    pedir<{ pagoId: string; folio: string; totalCentavos: number; cambioCentavos: number }>(
+      `${rutaCol(t)}/caja`,
+      conCuerpo(d),
+    ),
+  reporte: (t: string, desde: string, hasta: string) =>
+    pedir<ReporteColegio>(
+      `${rutaCol(t)}/reporte?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`,
+    ),
+  conciliar: (t: string) =>
+    pedir<{ revisados: number; aplicados: number; sinPago: number; errores: number }>(
+      `${rutaCol(t)}/conciliar`,
+      conCuerpo({}),
+    ),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CONSOLA DE ESCUELAS — Zynora opera todos los planteles (consola.controller.ts)
+   Solo SUPER_ADMIN.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type PoliticaCobroPlataforma = 'ESCUELA' | 'FAMILIA' | 'HIBRIDO';
+
+export interface EscuelaDeConsola {
+  id: string;
+  slug: string;
+  nombre: string;
+  activo: boolean;
+  creadoEn: string;
+  politicaCobro: PoliticaCobroPlataforma;
+  montoAnualCentavos: number;
+  moneda: string;
+  marcaNombreCorto: string | null;
+  marcaColorPrimario: string | null;
+  cicloVigente: string | null;
+  alumnosActivos: number;
+  usuariosActivos: number;
+  comisionBps: number;
+  cuentasCobro: Array<{ proveedor: MedioEnLinea; estado: string; cobrosHabilitados: boolean }>;
+  mes: { cobradoCentavos: number; comisionCentavos: number };
+  cuotaPlataforma: { pagadoCentavos: number; pendienteCentavos: number };
+}
+
+export interface DetalleEscuelaConsola {
+  id: string;
+  slug: string;
+  nombre: string;
+  activo: boolean;
+  politicaCobro: PoliticaCobroPlataforma;
+  montoAnualCentavos: number;
+  marcaNombreCorto: string | null;
+  marcaColorPrimario: string | null;
+  configCobro: { comisionBps: number; comisionMinCentavos: number } | null;
+  cuentasCobro: Array<{ proveedor: MedioEnLinea; estado: string; cobrosHabilitados: boolean }>;
+  ciclos: Array<{ id: string; nombre: string; vigente: boolean }>;
+  usuarios: Array<{
+    id: string;
+    nombre: string;
+    email: string;
+    rol: Rol;
+    activo: boolean;
+    ultimoAcceso: string | null;
+  }>;
+  sitios: Array<{ id: string; nombre: string }>;
+}
+
+export interface AltaEscuelaConsola {
+  nombre: string;
+  slug: string;
+  nombreCorto?: string;
+  colorPrimario?: string;
+  politicaCobro: PoliticaCobroPlataforma;
+  montoAnualCentavos: number;
+  comisionBps: number;
+  ciclo: { nombre: string; inicia: string; termina: string };
+  admin: { nombre: string; email: string };
+}
+
+export const consola = {
+  escuelas: () => pedir<EscuelaDeConsola[]>('/consola/escuelas'),
+  escuela: (id: string) =>
+    pedir<DetalleEscuelaConsola>(`/consola/escuelas/${encodeURIComponent(id)}`),
+  alta: (d: AltaEscuelaConsola) =>
+    pedir<{
+      tenantId: string;
+      slug: string;
+      adminId: string;
+      invitacion: { enviado: boolean; motivo: string | null };
+    }>('/consola/escuelas', { method: 'POST', body: JSON.stringify(d) }),
+  editar: (
+    id: string,
+    d: Partial<{
+      nombre: string;
+      activo: boolean;
+      politicaCobro: PoliticaCobroPlataforma;
+      montoAnualCentavos: number;
+      comisionBps: number;
+      comisionMinCentavos: number;
+      nombreCorto: string | null;
+      colorPrimario: string | null;
+    }>,
+  ) =>
+    pedir<DetalleEscuelaConsola>(`/consola/escuelas/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(d),
+    }),
+  reinvitar: (id: string, usuarioId: string) =>
+    pedir<{ enviado: boolean; motivo: string | null }>(
+      `/consola/escuelas/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(usuarioId)}/invitar`,
+      { method: 'POST' },
+    ),
+};

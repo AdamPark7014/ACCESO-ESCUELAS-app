@@ -54,6 +54,7 @@ export class ReglasAccesoController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('reglas-acceso.crear')
+  @Ambito('gobierno')
   @Post()
   @ApiOperation({ summary: 'Crea una regla' })
   crear(
@@ -66,6 +67,7 @@ export class ReglasAccesoController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('reglas-acceso.desde-plantilla')
+  @Ambito('gobierno')
   @Post('plantillas/:clave')
   @ApiOperation({ summary: 'Crea una regla a partir de una plantilla' })
   desdePlantilla(
@@ -78,6 +80,7 @@ export class ReglasAccesoController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('reglas-acceso.actualizar')
+  @Ambito('gobierno')
   @Patch(':id')
   @ApiOperation({ summary: 'Edita, prende o apaga una regla' })
   actualizar(
@@ -90,6 +93,7 @@ export class ReglasAccesoController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('reglas-acceso.eliminar')
+  @Ambito('gobierno')
   @Delete(':id')
   @ApiOperation({ summary: 'Borra una regla; sus alertas se conservan' })
   eliminar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
@@ -103,6 +107,7 @@ export class ReglasAccesoController {
  */
 @ApiTags('orquestación de acceso')
 @ApiBearerAuth('jwt')
+@Ambito('acceso', 'disciplina')
 @Controller('tenants/:tenantId/alertas-acceso')
 export class AlertasAccesoController {
   constructor(private readonly alertas: AlertasAccesoService) {}

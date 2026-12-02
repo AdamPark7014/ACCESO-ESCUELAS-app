@@ -1,0 +1,157 @@
+import 'reflect-metadata';
+import { ForbiddenException, RequestMethod } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { rolEfectivo, type Ambito } from '@escuela/dominio';
+import { CLAVE_AMBITO } from '../decoradores/ambito.decorator';
+import { CLAVE_ROLES } from '../decoradores/roles.decorator';
+import type { RolUsuario } from '../roles';
+import type { UsuarioActual } from '../tipos';
+import { RolesGuard } from './roles.guard';
+
+/**
+ * Los papeles que actúan como otro rol por su ámbito. Dos cosas:
+ *  1. El guard: deja pasar por equivalencia, reescribe el rol y guarda el real.
+ *  2. Un barrido de TODOS los controladores: qué escrituras alcanza cada
+ *     papel nuevo. Si alguien pone un ámbito de más en una clase, esta prueba
+ *     lo dice antes que una auditoría.
+ */
+
+function contexto(usuario: UsuarioActual, roles: string[], ambitos?: string[]) {
+  const reflector = {
+    getAllAndOverride: jest.fn((clave: string) => (clave === CLAVE_ROLES ? roles : ambitos)),
+  } as unknown as Reflector;
+  const req: { usuario: UsuarioActual } = { usuario };
+  return {
+    req,
+    guard: new RolesGuard(reflector),
+    ctx: {
+      getHandler: () => ({}),
+      getClass: () => ({}),
+      switchToHttp: () => ({ getRequest: () => req }),
+    } as never,
+  };
+}
+
+const caja = { id: 'u-c', email: 'c@x.mx', rol: 'CAJA', tenantId: 't1' } as UsuarioActual;
+
+describe('RolesGuard con ámbitos', () => {
+  it('deja pasar por equivalencia y el servicio ve el rol «como» con el real aparte', () => {
+    const { guard, ctx, req } = contexto(caja, ['ADMIN', 'DIRECTOR'], ['caja']);
+    expect(guard.canActivate(ctx)).toBe(true);
+    expect(req.usuario).toMatchObject({ rol: 'DIRECTOR', rolReal: 'CAJA' });
+  });
+
+  it('sin ámbito, o con otro ámbito, falla cerrado', () => {
+    expect(() => {
+      const { guard, ctx } = contexto(caja, ['ADMIN', 'DIRECTOR']);
+      guard.canActivate(ctx);
+    }).toThrow(ForbiddenException);
+    expect(() => {
+      const { guard, ctx } = contexto(caja, ['ADMIN', 'DIRECTOR'], ['dinero']);
+      guard.canActivate(ctx);
+    }).toThrow(ForbiddenException);
+  });
+});
+
+/* ── Barrido de controladores ───────────────────────────────────────────── */
+
+const RAIZ = join(__dirname, '..', '..');
+function controladores(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) return controladores(p);
+    return n.endsWith('.controller.ts') ? [p] : [];
+  });
+}
+
+interface Ruta {
+  ruta: string;
+  metodo: string;
+  roles: RolUsuario[];
+  ambitos?: Ambito[];
+}
+
+function rutas(): Ruta[] {
+  const salida: Ruta[] = [];
+  for (const archivo of controladores(RAIZ)) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require(archivo) as Record<string, unknown>;
+    for (const exp of Object.values(mod)) {
+      if (typeof exp !== 'function') continue;
+      const base = Reflect.getMetadata('path', exp);
+      if (base === undefined) continue;
+      for (const nombre of Object.getOwnPropertyNames(exp.prototype)) {
+        const h = exp.prototype[nombre];
+        if (typeof h !== 'function' || nombre === 'constructor') continue;
+        const metodo = Reflect.getMetadata('method', h);
+        if (metodo === undefined) continue;
+        const roles = Reflect.getMetadata(CLAVE_ROLES, h) ?? Reflect.getMetadata(CLAVE_ROLES, exp);
+        if (!roles?.length) continue;
+        salida.push({
+          ruta: `${RequestMethod[metodo]} ${base}/${Reflect.getMetadata('path', h) ?? ''}`.replace(
+            /\/+$/,
+            '',
+          ),
+          metodo: RequestMethod[metodo],
+          roles,
+          ambitos: Reflect.getMetadata(CLAVE_AMBITO, h) ?? Reflect.getMetadata(CLAVE_AMBITO, exp),
+        });
+      }
+    }
+  }
+  return salida;
+}
+
+const escriturasDe = (rol: RolUsuario) =>
+  rutas()
+    .filter((r) => r.metodo !== 'GET' && !r.roles.includes(rol))
+    .filter((r) => rolEfectivo(rol, r.roles, r.ambitos) !== null)
+    .map((r) => r.ruta)
+    .sort();
+
+describe('qué escrituras alcanza cada papel nuevo', () => {
+  it('caja solo cobra en ventanilla (y lo de su propia cuenta)', () => {
+    expect(escriturasDe('CAJA')).toEqual(
+      [
+        'POST tenants/:tenantId/colegiaturas/caja',
+        'POST tenants/:tenantId/cobranza/cargos/:cargoId/checkout',
+        'PUT tenants/:tenantId/avisos/preferencias/:tipo',
+        'DELETE tenants/:tenantId/avisos/preferencias/:tipo',
+      ].sort(),
+    );
+  });
+
+  it('orientación no escribe nada fuera de sus preferencias', () => {
+    expect(escriturasDe('ORIENTADOR')).toEqual(
+      [
+        'PUT tenants/:tenantId/avisos/preferencias/:tipo',
+        'DELETE tenants/:tenantId/avisos/preferencias/:tipo',
+      ].sort(),
+    );
+  });
+
+  it('nadie nuevo (salvo rectoría) toca reglas de puerta, enrolamiento, usuarios ni configuración', () => {
+    const prohibidas = [
+      /reglas-acceso($|\/:id|\/plantillas\/:clave)/,
+      /enrolar-rostro/,
+      /usuarios/,
+      /inasistencia\/ejecutar/,
+      /jornada\/(:nivel|reclasificar)/,
+      /colegiaturas\/(config|conceptos|becas|cuentas|cargos\/:id\/condonar)/,
+      /cobranza\/cargos\/:cargoId\/condonar/,
+      /marca$/,
+    ];
+    for (const rol of [
+      'PREFECTO',
+      'ORIENTADOR',
+      'CONTROL_ESCOLAR',
+      'CAJA',
+      'DIRECTOR_ACADEMICO',
+    ] as RolUsuario[]) {
+      const malas = escriturasDe(rol).filter((r) => prohibidas.some((p) => p.test(r)));
+      expect({ rol, malas }).toEqual({ rol, malas: [] });
+    }
+  });
+});

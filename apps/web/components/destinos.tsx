@@ -37,6 +37,8 @@ import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import FoundationIcon from '@mui/icons-material/FoundationOutlined';
 import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
 import RuleIcon from '@mui/icons-material/RuleOutlined';
+import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
+import ApartmentIcon from '@mui/icons-material/ApartmentOutlined';
 
 import type { Permisos } from './ui';
 
@@ -158,6 +160,15 @@ export const DESTINOS: Destino[] = [
     prioridad: 65,
   },
   {
+    href: '/colegiaturas', palabras: 'colegiatura inscripcion becas recargos caja recibos mensualidad',
+    etiqueta: 'Colegiaturas',
+    icono: <ReceiptIcon />,
+    // Administración configura, caja cobra, la familia (o el universitario) paga.
+    ve: (p) => p.puedeAdministrarColegiaturas || p.puedeCobrarColegiaturas || p.puedePagarColegiaturas,
+    grupo: 'escuela',
+    prioridad: 66,
+  },
+  {
     href: '/visitas', palabras: 'pase visitante invitado',
     etiqueta: 'Visitas',
     icono: <BadgeIcon />,
@@ -184,6 +195,7 @@ export const DESTINOS: Destino[] = [
   { href: '/avisos', palabras: 'notificaciones mensajes correo cola', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
   { href: '/privacidad', palabras: 'arco consentimiento datos personales lfpdppp', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
   { href: '/onboarding', palabras: 'alta configuracion inicio hik-connect puesta', etiqueta: 'Alta del colegio', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
+  { href: '/consola', palabras: 'escuelas planteles alta comision cuota zynora plataforma', etiqueta: 'Consola de escuelas', icono: <ApartmentIcon />, ve: (p) => p.puedeOperarPlataforma, grupo: 'gobierno', prioridad: 30 },
   { href: '/usuarios', palabras: 'cuentas personal roles contrasenas', etiqueta: 'Usuarios', icono: <ManageAccountsIcon />, ve: (p) => p.puedeGestionarUsuarios, grupo: 'gobierno', prioridad: 25 },
   { href: '/bitacora', palabras: 'auditoria historial registro cambios', etiqueta: 'Bitácora', icono: <HistoryIcon />, ve: (p) => p.puedeVerBitacora, grupo: 'gobierno', prioridad: 20 },
   { href: '/estilo', palabras: 'diseno componentes colores tokens', etiqueta: 'Guía de estilo', icono: <PaletteIcon />, ve: (p) => p.puedeVerGuiaDeEstilo, grupo: 'gobierno', prioridad: 10 },

@@ -98,6 +98,7 @@ export const CAPACIDADES = [
   'puedeGestionarUsuarios',
   'puedeHacerOnboarding',
   'puedeVerGuiaDeEstilo',
+  'puedeOperarPlataforma',
 ] as const;
 
 export type Capacidad = (typeof CAPACIDADES)[number];
@@ -280,6 +281,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeHacerOnboarding: ['ADMIN', 'DIRECTOR'],
     /** La guía de estilo. No toca la API; es herramienta de quien configura. */
     puedeVerGuiaDeEstilo: ['ADMIN'],
+    /** Consola central de Zynora (`/consola`): solo SUPER_ADMIN, por comodín. */
+    puedeOperarPlataforma: [],
   },
 );
 
@@ -324,9 +327,10 @@ export const EQUIVALENCIAS: Readonly<
     { como: 'DIRECTOR', ambitos: ['academico', 'control-escolar', 'disciplina', 'orientacion'] },
   ],
   CONTROL_ESCOLAR: [{ como: 'DIRECTOR', ambitos: ['control-escolar'] }],
+  // El de menor privilegio primero: gana la primera que cubre la ruta.
   PREFECTO: [
-    { como: 'DIRECTOR', ambitos: ['disciplina'] },
     { como: 'OPERADOR', ambitos: ['acceso'] },
+    { como: 'DIRECTOR', ambitos: ['disciplina'] },
   ],
   ORIENTADOR: [{ como: 'DIRECTOR', ambitos: ['orientacion'] }],
   CAJA: [{ como: 'DIRECTOR', ambitos: ['caja'] }],
@@ -406,6 +410,7 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeGestionarUsuarios: ['gobierno'],
   puedeHacerOnboarding: ['gobierno'],
   puedeVerGuiaDeEstilo: ['gobierno'],
+  puedeOperarPlataforma: ['gobierno'],
 });
 
 /**
@@ -717,6 +722,17 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (c, q) => c.puedeCobrar || c.puedeVerCargos || q.esTutor,
   },
   {
+    clave: 'colegiaturas',
+    ruta: '/colegiaturas',
+    etiqueta: 'Colegiaturas',
+    grupo: 'escuela',
+    prioridad: 66,
+    // Administración las configura, caja cobra en ventanilla, la familia (o el
+    // universitario) paga en línea lo suyo.
+    visible: (c) =>
+      c.puedeAdministrarColegiaturas || c.puedeCobrarColegiaturas || c.puedePagarColegiaturas,
+  },
+  {
     clave: 'visitas',
     ruta: '/visitas',
     etiqueta: 'Visitas',
@@ -758,6 +774,14 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'gobierno',
     prioridad: 30,
     visible: (c) => c.puedeHacerOnboarding,
+  },
+  {
+    clave: 'consola',
+    ruta: '/consola',
+    etiqueta: 'Consola de escuelas',
+    grupo: 'gobierno',
+    prioridad: 30,
+    visible: (c) => c.puedeOperarPlataforma,
   },
   {
     clave: 'usuarios',

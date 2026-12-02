@@ -1,0 +1,736 @@
+'use client';
+
+import * as React from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  FormControlLabel,
+  IconButton,
+  MenuItem,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/AddBusinessOutlined';
+import CloseIcon from '@mui/icons-material/Close';
+import LockIcon from '@mui/icons-material/LockOutlined';
+
+import {
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  Kpi,
+  KpisEsqueleto,
+  Pagina,
+  Seccion,
+  Tabla,
+  useAviso,
+  usePermisos,
+  type GridColDef,
+} from '../../components/ui';
+import {
+  colegiaturas,
+  consola,
+  type AltaEscuelaConsola,
+  type DetalleEscuelaConsola,
+  type EscuelaDeConsola,
+  type PoliticaCobroPlataforma,
+} from '../../lib/api';
+import { numero, pesos } from '../../lib/formato';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CONSOLA DE ESCUELAS — Zynora opera todas las escuelas desde aquí
+
+   Pedido de Adam (02-12-2026): vender a una escuela y darla de alta completa
+   desde un solo sistema, sin integración manual, y gestionar todas las que
+   ya están. Tres preguntas, en este orden:
+
+     1. ¿Cómo va la plataforma?   ← cifras del mes arriba
+     2. ¿Cómo va cada escuela?     ← una fila por escuela, ordenable
+     3. ¿Qué cambio en una?        ← panel lateral: cuota, comisión, estado,
+                                     marca, cuentas de cobro y administradores
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const POLITICA: Record<PoliticaCobroPlataforma, string> = {
+  ESCUELA: 'La escuela paga',
+  FAMILIA: 'Cada familia paga',
+  HIBRIDO: 'Híbrido',
+};
+
+const porcentajeBps = (bps: number) =>
+  `${(bps / 100).toLocaleString('es-MX', { maximumFractionDigits: 2 })} %`;
+
+function EstadoCuentas({ cuentas }: { cuentas: EscuelaDeConsola['cuentasCobro'] }) {
+  if (!cuentas.length) return <Chip size="small" label="Sin cuenta de cobro" variant="outlined" />;
+  return (
+    <Stack direction="row" spacing={0.5}>
+      {cuentas.map((c) => (
+        <Chip
+          key={c.proveedor}
+          size="small"
+          variant="outlined"
+          color={c.cobrosHabilitados ? 'success' : 'warning'}
+          label={`${c.proveedor === 'STRIPE' ? 'Stripe' : 'Mercado Pago'} · ${c.cobrosHabilitados ? 'cobra' : c.estado.toLowerCase()}`}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+export default function ConsolaPage() {
+  const permisos = usePermisos();
+  const aviso = useAviso();
+  const [escuelas, setEscuelas] = React.useState<EscuelaDeConsola[] | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
+  const [abierta, setAbierta] = React.useState<string | null>(null);
+  const [alta, setAlta] = React.useState(false);
+
+  const cargar = React.useCallback(async () => {
+    setError(null);
+    try {
+      setEscuelas(await consola.escuelas());
+    } catch (e) {
+      setError(e);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (permisos.puedeOperarPlataforma) void cargar();
+  }, [cargar, permisos.puedeOperarPlataforma]);
+
+  if (!permisos.puedeOperarPlataforma) {
+    return (
+      <Pagina titulo="Consola de escuelas">
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="Esta consola es de Zynora"
+          descripcion="Aquí se dan de alta y se administran todas las escuelas de la plataforma. Tu cuenta es de un plantel: lo tuyo está en el menú."
+        />
+      </Pagina>
+    );
+  }
+
+  const totales = (escuelas ?? []).reduce(
+    (t, e) => ({
+      alumnos: t.alumnos + e.alumnosActivos,
+      cobrado: t.cobrado + e.mes.cobradoCentavos,
+      comision: t.comision + e.mes.comisionCentavos,
+      activas: t.activas + (e.activo ? 1 : 0),
+      sinCobro: t.sinCobro + (e.cuentasCobro.some((c) => c.cobrosHabilitados) ? 0 : 1),
+    }),
+    { alumnos: 0, cobrado: 0, comision: 0, activas: 0, sinCobro: 0 },
+  );
+
+  const columnas: GridColDef<EscuelaDeConsola>[] = [
+    {
+      field: 'nombre',
+      headerName: 'Escuela',
+      flex: 1.6,
+      minWidth: 200,
+      renderCell: ({ row }) => (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+          <Box
+            aria-hidden
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              flexShrink: 0,
+              bgcolor: row.marcaColorPrimario ?? 'var(--ae-borde)',
+            }}
+          />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={600} noWrap>
+              {row.nombre}
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }} noWrap>
+              {row.slug} · {row.cicloVigente ?? 'sin ciclo vigente'}
+            </Typography>
+          </Box>
+        </Stack>
+      ),
+    },
+    {
+      field: 'alumnosActivos',
+      headerName: 'Alumnos',
+      type: 'number',
+      width: 100,
+      valueFormatter: (v: number) => numero(v),
+    },
+    {
+      field: 'cobrado',
+      headerName: 'Cobrado este mes',
+      type: 'number',
+      width: 160,
+      valueGetter: (_v, row) => row.mes.cobradoCentavos,
+      valueFormatter: (v: number) => pesos(v),
+    },
+    {
+      field: 'comision',
+      headerName: 'Comisión del mes',
+      type: 'number',
+      width: 150,
+      valueGetter: (_v, row) => row.mes.comisionCentavos,
+      valueFormatter: (v: number) => pesos(v),
+    },
+    {
+      field: 'comisionBps',
+      headerName: 'Comisión',
+      width: 100,
+      valueFormatter: (v: number) => porcentajeBps(v),
+    },
+    {
+      field: 'montoAnualCentavos',
+      headerName: 'Cuota anual',
+      type: 'number',
+      width: 120,
+      valueFormatter: (v: number) => pesos(v),
+    },
+    {
+      field: 'cuentasCobro',
+      headerName: 'Cobro en línea',
+      flex: 1.2,
+      minWidth: 200,
+      sortable: false,
+      renderCell: ({ row }) => <EstadoCuentas cuentas={row.cuentasCobro} />,
+    },
+    {
+      field: 'activo',
+      headerName: 'Estado',
+      width: 110,
+      renderCell: ({ row }) =>
+        row.activo ? (
+          <Chip size="small" label="Activa" color="success" variant="outlined" />
+        ) : (
+          <Chip size="small" label="Suspendida" variant="outlined" />
+        ),
+    },
+  ];
+
+  return (
+    <Pagina
+      titulo="Consola de escuelas"
+      descripcion="Todas las escuelas de la plataforma: da de alta una nueva completa en un paso y ajusta cuota, comisión, cobro en línea y administradores de cada una."
+      acciones={
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAlta(true)}>
+          Dar de alta escuela
+        </Button>
+      }
+    >
+      {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+      {escuelas === null && !error ? (
+        <KpisEsqueleto />
+      ) : (
+        <FilaKpis>
+          <Kpi
+            etiqueta="Escuelas activas"
+            valor={numero(totales.activas)}
+            ayuda={`de ${numero(escuelas?.length ?? 0)} dadas de alta`}
+          />
+          <Kpi
+            etiqueta="Alumnos"
+            valor={numero(totales.alumnos)}
+            ayuda="activos en todas las escuelas"
+          />
+          <Kpi
+            etiqueta="Cobrado este mes"
+            valor={pesos(totales.cobrado)}
+            ayuda="colegiaturas en línea y en caja"
+          />
+          <Kpi
+            etiqueta="Comisión del mes"
+            valor={pesos(totales.comision)}
+            ayuda="lo que se queda la plataforma"
+            tono="exito"
+          />
+          <Kpi
+            etiqueta="Sin cobro en línea"
+            valor={numero(totales.sinCobro)}
+            ayuda="escuelas que aún no conectan Stripe ni Mercado Pago"
+            tono={totales.sinCobro ? 'aviso' : undefined}
+          />
+        </FilaKpis>
+      )}
+
+      <Seccion titulo="Escuelas">
+        <Tabla
+          filas={escuelas ?? []}
+          columnas={columnas}
+          cargando={escuelas === null && !error}
+          etiqueta="Escuelas de la plataforma"
+          buscar="Buscar escuela o clave…"
+          exportar="escuelas"
+          onClicFila={(f) => setAbierta(f.id)}
+          vacio={{
+            titulo: 'Todavía no hay escuelas',
+            descripcion:
+              'Da de alta la primera: escuela, ciclo, cuota, comisión y su administrador en un solo paso.',
+            accion: (
+              <Button variant="contained" onClick={() => setAlta(true)}>
+                Dar de alta escuela
+              </Button>
+            ),
+          }}
+        />
+      </Seccion>
+
+      {abierta && (
+        <PanelEscuela
+          id={abierta}
+          onCerrar={() => setAbierta(null)}
+          onCambio={() => void cargar()}
+        />
+      )}
+      {alta && (
+        <DialogoAlta
+          onCerrar={() => setAlta(false)}
+          onCreada={(id, enviado) => {
+            setAlta(false);
+            aviso.exito(
+              enviado
+                ? 'Le llegó la invitación al administrador para elegir su contraseña.'
+                : 'La invitación no salió por correo: reenvíala desde el panel de la escuela.',
+              'Escuela dada de alta',
+            );
+            void cargar();
+            setAbierta(id);
+          }}
+        />
+      )}
+    </Pagina>
+  );
+}
+
+/* ── Alta en un paso ───────────────────────────────────────────────────── */
+
+function slugDe(nombre: string) {
+  return nombre
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+function DialogoAlta({
+  onCerrar,
+  onCreada,
+}: {
+  onCerrar: () => void;
+  onCreada: (id: string, invitacionEnviada: boolean) => void;
+}) {
+  const aviso = useAviso();
+  const anio = new Date().getFullYear();
+  const [f, setF] = React.useState({
+    nombre: '',
+    slug: '',
+    slugTocado: false,
+    nombreCorto: '',
+    colorPrimario: '#0f5c9c',
+    politicaCobro: 'HIBRIDO' as PoliticaCobroPlataforma,
+    cuota: '300',
+    comision: '1',
+    cicloNombre: `${anio}-${anio + 1}`,
+    inicia: `${anio}-08-24`,
+    termina: `${anio + 1}-07-09`,
+    adminNombre: '',
+    adminEmail: '',
+  });
+  const [enviando, setEnviando] = React.useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF((x) => ({
+      ...x,
+      [k]: e.target.value,
+      ...(k === 'nombre' && !x.slugTocado ? { slug: slugDe(e.target.value) } : {}),
+      ...(k === 'slug' ? { slugTocado: true } : {}),
+    }));
+
+  const guardar = async () => {
+    setEnviando(true);
+    try {
+      const cuerpo: AltaEscuelaConsola = {
+        nombre: f.nombre.trim(),
+        slug: f.slug.trim(),
+        nombreCorto: f.nombreCorto.trim() || undefined,
+        colorPrimario: f.colorPrimario || undefined,
+        politicaCobro: f.politicaCobro,
+        montoAnualCentavos: Math.round(Number(f.cuota) * 100),
+        comisionBps: Math.round(Number(f.comision) * 100),
+        ciclo: { nombre: f.cicloNombre.trim(), inicia: f.inicia, termina: f.termina },
+        admin: { nombre: f.adminNombre.trim(), email: f.adminEmail.trim() },
+      };
+      const r = await consola.alta(cuerpo);
+      onCreada(r.tenantId, r.invitacion.enviado);
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onCerrar} maxWidth="sm" fullWidth>
+      <DialogTitle>Dar de alta una escuela</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} sx={{ pt: 1 }}>
+          <Typography variant="overline">La escuela</Typography>
+          <TextField label="Nombre" value={f.nombre} onChange={set('nombre')} required autoFocus />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Clave"
+              value={f.slug}
+              onChange={set('slug')}
+              helperText="Minúsculas y guiones; no se cambia después."
+              fullWidth
+            />
+            <TextField
+              label="Nombre corto"
+              value={f.nombreCorto}
+              onChange={set('nombreCorto')}
+              fullWidth
+            />
+            <TextField
+              label="Color"
+              type="color"
+              value={f.colorPrimario}
+              onChange={set('colorPrimario')}
+              sx={{ width: { sm: 120 } }}
+            />
+          </Stack>
+
+          <Typography variant="overline">Lo que cobra la plataforma</Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              select
+              label="Quién paga la cuota"
+              value={f.politicaCobro}
+              onChange={set('politicaCobro')}
+              fullWidth
+            >
+              {(Object.keys(POLITICA) as PoliticaCobroPlataforma[]).map((p) => (
+                <MenuItem key={p} value={p}>
+                  {POLITICA[p]}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Cuota anual por alumno ($)"
+              type="number"
+              value={f.cuota}
+              onChange={set('cuota')}
+              inputProps={{ min: 0, step: 1 }}
+              fullWidth
+            />
+            <TextField
+              label="Comisión por cobro (%)"
+              type="number"
+              value={f.comision}
+              onChange={set('comision')}
+              inputProps={{ min: 0, max: 10, step: 0.1 }}
+              fullWidth
+            />
+          </Stack>
+
+          <Typography variant="overline">Ciclo escolar vigente</Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Nombre"
+              value={f.cicloNombre}
+              onChange={set('cicloNombre')}
+              fullWidth
+            />
+            <TextField
+              label="Inicia"
+              type="date"
+              value={f.inicia}
+              onChange={set('inicia')}
+              InputLabelProps={{ shrink: true }}
+              fullWidth
+            />
+            <TextField
+              label="Termina"
+              type="date"
+              value={f.termina}
+              onChange={set('termina')}
+              InputLabelProps={{ shrink: true }}
+              fullWidth
+            />
+          </Stack>
+
+          <Typography variant="overline">Su primer administrador</Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Nombre"
+              value={f.adminNombre}
+              onChange={set('adminNombre')}
+              fullWidth
+            />
+            <TextField
+              label="Correo"
+              type="email"
+              value={f.adminEmail}
+              onChange={set('adminEmail')}
+              fullWidth
+            />
+          </Stack>
+          <Alert severity="info">
+            Le llega un enlace para elegir su contraseña. Desde su cuenta da de alta al resto del
+            personal; tú conectas aquí su cobro en línea.
+          </Alert>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onCerrar}>Cancelar</Button>
+        <Button
+          variant="contained"
+          onClick={() => void guardar()}
+          disabled={enviando || !f.nombre.trim() || !f.slug || !f.adminEmail.trim()}
+        >
+          {enviando ? 'Dando de alta…' : 'Dar de alta'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/* ── Panel de una escuela ──────────────────────────────────────────────── */
+
+function PanelEscuela({
+  id,
+  onCerrar,
+  onCambio,
+}: {
+  id: string;
+  onCerrar: () => void;
+  onCambio: () => void;
+}) {
+  const aviso = useAviso();
+  const [d, setD] = React.useState<DetalleEscuelaConsola | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
+  const [form, setForm] = React.useState({
+    cuota: '',
+    comision: '',
+    minimo: '',
+    politica: 'HIBRIDO' as PoliticaCobroPlataforma,
+    activo: true,
+  });
+  const [guardando, setGuardando] = React.useState(false);
+
+  const cargar = React.useCallback(async () => {
+    try {
+      const x = await consola.escuela(id);
+      setD(x);
+      setForm({
+        cuota: String(x.montoAnualCentavos / 100),
+        comision: String((x.configCobro?.comisionBps ?? 100) / 100),
+        minimo: String((x.configCobro?.comisionMinCentavos ?? 0) / 100),
+        politica: x.politicaCobro,
+        activo: x.activo,
+      });
+    } catch (e) {
+      setError(e);
+    }
+  }, [id]);
+  React.useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      await consola.editar(id, {
+        montoAnualCentavos: Math.round(Number(form.cuota) * 100),
+        comisionBps: Math.round(Number(form.comision) * 100),
+        comisionMinCentavos: Math.round(Number(form.minimo) * 100),
+        politicaCobro: form.politica,
+        activo: form.activo,
+      });
+      aviso.exito('Cambios guardados.');
+      onCambio();
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const conectar = async (proveedor: 'STRIPE' | 'MERCADOPAGO') => {
+    try {
+      const r =
+        proveedor === 'STRIPE'
+          ? await colegiaturas.conectarStripe(id)
+          : await colegiaturas.autorizarMercadoPago(id);
+      window.open(r.url, '_blank', 'noopener');
+    } catch (e) {
+      aviso.desdeError(e);
+    }
+  };
+
+  return (
+    <Drawer
+      anchor="right"
+      open
+      onClose={onCerrar}
+      PaperProps={{ sx: { width: { xs: '100%', sm: 480 } } }}
+    >
+      <Stack spacing={3} sx={{ p: 3 }}>
+        <Stack direction="row" alignItems="flex-start" justifyContent="space-between">
+          <Box>
+            <Typography variant="h6" component="h2">
+              {d?.nombre ?? 'Escuela'}
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              {d
+                ? `${d.slug} · ${d.ciclos.find((c) => c.vigente)?.nombre ?? 'sin ciclo vigente'}`
+                : ''}
+            </Typography>
+          </Box>
+          <IconButton onClick={onCerrar} aria-label="Cerrar panel">
+            <CloseIcon />
+          </IconButton>
+        </Stack>
+        {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+        {d && (
+          <>
+            <Stack spacing={2}>
+              <Typography variant="overline">Lo que cobra la plataforma</Typography>
+              <TextField
+                select
+                label="Quién paga la cuota"
+                value={form.politica}
+                onChange={(e) =>
+                  setForm({ ...form, politica: e.target.value as PoliticaCobroPlataforma })
+                }
+              >
+                {(Object.keys(POLITICA) as PoliticaCobroPlataforma[]).map((p) => (
+                  <MenuItem key={p} value={p}>
+                    {POLITICA[p]}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  label="Cuota anual ($)"
+                  type="number"
+                  value={form.cuota}
+                  onChange={(e) => setForm({ ...form, cuota: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Comisión (%)"
+                  type="number"
+                  value={form.comision}
+                  onChange={(e) => setForm({ ...form, comision: e.target.value })}
+                  inputProps={{ step: 0.1 }}
+                  fullWidth
+                />
+                <TextField
+                  label="Mínimo ($)"
+                  type="number"
+                  value={form.minimo}
+                  onChange={(e) => setForm({ ...form, minimo: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={form.activo}
+                    onChange={(e) => setForm({ ...form, activo: e.target.checked })}
+                  />
+                }
+                label={form.activo ? 'Escuela activa' : 'Escuela suspendida'}
+              />
+              <Box>
+                <Button variant="contained" onClick={() => void guardar()} disabled={guardando}>
+                  {guardando ? 'Guardando…' : 'Guardar cambios'}
+                </Button>
+              </Box>
+            </Stack>
+            <Divider />
+            <Stack spacing={1.5}>
+              <Typography variant="overline">Cobro en línea de colegiaturas</Typography>
+              <EstadoCuentas cuentas={d.cuentasCobro} />
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                El dinero cae en la cuenta del colegio; la comisión llega sola a la plataforma. El
+                enlace abre el alta en la pasarela: complétalo con el colegio (RFC y cuenta
+                bancaria).
+              </Typography>
+              <Stack direction="row" spacing={1}>
+                <Button variant="outlined" onClick={() => void conectar('STRIPE')}>
+                  Conectar Stripe
+                </Button>
+                <Button variant="outlined" onClick={() => void conectar('MERCADOPAGO')}>
+                  Conectar Mercado Pago
+                </Button>
+              </Stack>
+            </Stack>
+            <Divider />
+            <Stack spacing={1}>
+              <Typography variant="overline">Dirección y administración</Typography>
+              {d.usuarios.length === 0 && (
+                <Typography variant="body2">
+                  Sin administradores. Da de alta uno desde Usuarios.
+                </Typography>
+              )}
+              {d.usuarios.map((u) => (
+                <Stack
+                  key={u.id}
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  spacing={1}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" fontWeight={600} noWrap>
+                      {u.nombre}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }} noWrap>
+                      {u.email} · {u.ultimoAcceso ? 'ya entró' : 'no ha entrado'}
+                    </Typography>
+                  </Box>
+                  {!u.ultimoAcceso && (
+                    <Button
+                      size="small"
+                      onClick={async () => {
+                        try {
+                          const r = await consola.reinvitar(id, u.id);
+                          if (r.enviado) aviso.exito(`Invitación reenviada a ${u.email}.`);
+                          else aviso.aviso(`No salió el correo: ${r.motivo ?? 'sin detalle'}.`);
+                        } catch (e) {
+                          aviso.desdeError(e);
+                        }
+                      }}
+                    >
+                      Reenviar invitación
+                    </Button>
+                  )}
+                </Stack>
+              ))}
+            </Stack>
+            <Divider />
+            <Stack spacing={0.5}>
+              <Typography variant="overline">Acceso físico</Typography>
+              <Typography variant="body2">
+                {d.sitios.length
+                  ? `${d.sitios.length} sitio(s) de Hikvision: ${d.sitios.map((s) => s.nombre).join(', ')}.`
+                  : 'Sin sitios de Hikvision todavía. Se ligan desde Acceso al dar de alta el equipo.'}
+              </Typography>
+            </Stack>
+          </>
+        )}
+      </Stack>
+    </Drawer>
+  );
+}

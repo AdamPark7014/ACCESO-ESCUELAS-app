@@ -328,12 +328,22 @@ export class ExpedienteService {
     const hoy = hoyEnZona({ zona });
     const periodo = await this.tramo(tenantId, hoy, zona);
 
+    // Los papeles que entran «como dirección» por su ámbito no ven el dinero
+    // de la familia (prefectura, orientación, control escolar, dirección
+    // académica), y prefectura y orientación tampoco los consentimientos.
+    const rolReal = quien.rolReal ?? quien.rol;
+    const sinDinero = ['PREFECTO', 'ORIENTADOR', 'CONTROL_ESCOLAR', 'DIRECTOR_ACADEMICO'].includes(
+      rolReal,
+    );
+    const sinPrivacidad = ['PREFECTO', 'ORIENTADOR'].includes(rolReal);
     const [asistencia, academico, tareas, dinero, privacidad] = await Promise.all([
       this.asistenciaDelTramo(tenantId, alumno, periodo, zona),
       this.academico(tenantId, alumnoId, periodo, quien.rol === 'TUTOR'),
       this.tareas(tenantId, alumnoId, alumno.grupoId),
-      alcance === 'MIS_GRUPOS' ? Promise.resolve(null) : this.dinero(tenantId, alumnoId),
-      alcance === 'MIS_GRUPOS'
+      alcance === 'MIS_GRUPOS' || sinDinero
+        ? Promise.resolve(null)
+        : this.dinero(tenantId, alumnoId),
+      alcance === 'MIS_GRUPOS' || sinPrivacidad
         ? Promise.resolve(null)
         : this.privacidad(tenantId, alumnoId, quien),
     ]);
@@ -347,7 +357,11 @@ export class ExpedienteService {
         parentesco: r.parentesco,
         puedeConsentir: r.puedeConsentir,
       }))
-      .sort((a, b) => Number(b.puedeConsentir) - Number(a.puedeConsentir) || a.nombre.localeCompare(b.nombre, 'es'));
+      .sort(
+        (a, b) =>
+          Number(b.puedeConsentir) - Number(a.puedeConsentir) ||
+          a.nombre.localeCompare(b.nombre, 'es'),
+      );
 
     return {
       alumno: {
@@ -500,12 +514,7 @@ export class ExpedienteService {
     const habilesDe = (nivel: string): string[] => {
       const previo = habilesPorNivel.get(nivel);
       if (previo) return previo;
-      const calculado = diasHabilesDe(
-        periodo.desde,
-        periodo.hasta,
-        nivel as NivelEscolar,
-        dias,
-      );
+      const calculado = diasHabilesDe(periodo.desde, periodo.hasta, nivel as NivelEscolar, dias);
       habilesPorNivel.set(nivel, calculado);
       return calculado;
     };
@@ -595,9 +604,7 @@ export class ExpedienteService {
        filtrar `Calificacion.periodo`, y entonces no se enseña promedio del
        periodo: un número sacado de todo el ciclo puesto junto a las faltas de
        un bimestre es una comparación que no existe. */
-    const delTramo = periodo.clave
-      ? calificaciones.filter((c) => c.periodo === periodo.clave)
-      : [];
+    const delTramo = periodo.clave ? calificaciones.filter((c) => c.periodo === periodo.clave) : [];
 
     const porPeriodo = new Map<string, { valor: number }[]>();
     for (const c of calificaciones) {
@@ -714,16 +721,14 @@ export class ExpedienteService {
         calificacion: e?.calificacion ?? null,
         observacion: e?.observacion ?? null,
         calificadaEn: e?.calificadaEn ?? null,
-        vencidaSinEntregar:
-          e === undefined && t.venceEn !== null && t.venceEn.getTime() < ahora,
+        vencidaSinEntregar: e === undefined && t.venceEn !== null && t.venceEn.getTime() < ahora,
       };
     });
 
     /* Primero lo que falta y ya venció, después lo que falta, después lo
        entregado. Dentro de cada bloque, lo más próximo arriba: una lista de
        pendientes ordenada por título no es una lista de pendientes. */
-    const orden = (f: TareaDelExpediente) =>
-      f.vencidaSinEntregar ? 0 : !f.entregada ? 1 : 2;
+    const orden = (f: TareaDelExpediente) => (f.vencidaSinEntregar ? 0 : !f.entregada ? 1 : 2);
     const cuando = (f: TareaDelExpediente) => f.venceEn?.getTime() ?? 0;
     filas.sort((a, b) => orden(a) - orden(b) || cuando(b) - cuando(a));
 
@@ -740,10 +745,7 @@ export class ExpedienteService {
 
   /* ── Dinero ───────────────────────────────────────────────────────────── */
 
-  private async dinero(
-    tenantId: string,
-    alumnoId: string,
-  ): Promise<ExpedienteDelAlumno['dinero']> {
+  private async dinero(tenantId: string, alumnoId: string): Promise<ExpedienteDelAlumno['dinero']> {
     const cargos = await this.prisma.cargoPlataforma.findMany({
       where: { tenantId, alumnoId },
       select: {

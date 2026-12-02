@@ -81,7 +81,8 @@ export class BitacoraService {
     const datos = {
       usuarioId: e.usuario?.id ?? null,
       usuarioEmail: e.usuario?.email ?? null,
-      usuarioRol: e.usuario?.rol ?? null,
+      // El rol de la cuenta, no el «como» con el que entró por su ámbito.
+      usuarioRol: e.usuario?.rolReal ?? e.usuario?.rol ?? null,
       tenantId: e.tenantId ?? e.usuario?.tenantId ?? null,
       accion: e.accion,
       metodo: e.metodo,

@@ -4,6 +4,7 @@ import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { ActualizarMarcaDto } from './dto/actualizar-marca.dto';
 import { MarcaService } from './marca.service';
+import { AMBITOS } from '@escuela/dominio';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
@@ -25,6 +26,7 @@ export class MarcaController {
   constructor(private readonly marca: MarcaService) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITOS)
   @Get()
   @ApiOperation({ summary: 'Colores, logo y nombre corto del plantel' })
   leer(@Param('tenantId') tenantId: string) {

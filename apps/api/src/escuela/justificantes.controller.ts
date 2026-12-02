@@ -40,6 +40,7 @@ export class JustificantesController {
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Auditar('justificante.registrar')
+  @Ambito('disciplina')
   @Post()
   @ApiOperation({ summary: 'Registra una ausencia avisada y apaga el aviso de esos días' })
   registrar(
@@ -71,6 +72,7 @@ export class JustificantesController {
    */
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Auditar('justificante.quitar')
+  @Ambito('disciplina')
   @Delete(':id')
   @ApiOperation({ summary: 'Quita un justificante' })
   quitar(

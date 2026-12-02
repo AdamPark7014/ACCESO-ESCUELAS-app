@@ -5,6 +5,7 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrivacidadService } from './privacidad.service';
+import { AMBITOS } from '@escuela/dominio';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
@@ -31,6 +32,7 @@ export class PrivacidadController {
    * porque la web ya la consume y la rotula bien («descargo»); lo que faltaba
    * era la otra, que no existía.
    */
+  @Ambito(...AMBITOS)
   @Get('aviso')
   @Roles('ADMIN', 'DIRECTOR', 'TUTOR', 'SUPER_ADMIN', 'DOCENTE', 'OPERADOR')
   @ApiOperation({ summary: 'Descargo de la plataforma: NO es el aviso de privacidad' })
@@ -38,6 +40,7 @@ export class PrivacidadController {
     return this.privacidad.avisosLegales();
   }
 
+  @Ambito(...AMBITOS)
   @Get('aviso-vigente')
   @Roles('ADMIN', 'DIRECTOR', 'TUTOR', 'SUPER_ADMIN', 'DOCENTE', 'OPERADOR', 'RECEPCION')
   @ApiOperation({

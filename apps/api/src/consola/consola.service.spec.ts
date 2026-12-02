@@ -1,0 +1,110 @@
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import type { UsuarioActual } from '../auth/tipos';
+import { ConsolaService } from './consola.service';
+
+/** CONSOLA — Zynora opera todas las escuelas desde un solo sitio. */
+
+const zynora = { id: 'u-sa', rol: 'SUPER_ADMIN', email: 'z@x.mx', tenantId: null } as UsuarioActual;
+const director = { id: 'u-d', rol: 'DIRECTOR', email: 'd@x.mx', tenantId: 't1' } as UsuarioActual;
+const rector = { id: 'u-r', rol: 'RECTOR', email: 'r@x.mx', tenantId: 't1' } as UsuarioActual;
+
+const alta = {
+  nombre: 'Colegio Xicoténcatl',
+  slug: 'xicotencatl',
+  montoAnualCentavos: 30_000,
+  comisionBps: 120,
+  ciclo: { nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-09' },
+  admin: { nombre: 'Laura Méndez', email: 'Laura@Colegio.mx' },
+};
+
+function armar() {
+  const tx: any = {
+    tenant: { create: jest.fn().mockResolvedValue({ id: 't-n' }), update: jest.fn() },
+    cicloEscolar: { create: jest.fn() },
+    configCobroColegio: { create: jest.fn(), upsert: jest.fn() },
+    usuario: { create: jest.fn().mockResolvedValue({ id: 'u-n' }) },
+  };
+  const prisma: any = {
+    tenant: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    usuario: { findUnique: jest.fn().mockResolvedValue(null) },
+    $transaction: jest.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
+  };
+  const acceso = { invitar: jest.fn().mockResolvedValue({ enviado: true, motivo: null }) };
+  const bitacora = { registrar: jest.fn().mockResolvedValue(undefined) };
+  return {
+    prisma,
+    tx,
+    acceso,
+    svc: new ConsolaService(prisma, acceso as never, bitacora as never),
+  };
+}
+
+describe('ConsolaService', () => {
+  it('nadie más que Zynora entra (ni dirección ni rectoría)', async () => {
+    const { svc } = armar();
+    await expect(svc.escuelas(director)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.alta(rector, alta)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('da de alta la escuela completa en una transacción e invita a su administrador', async () => {
+    const { tx, acceso, svc } = armar();
+    const r = await svc.alta(zynora, alta);
+    expect(tx.tenant.create.mock.calls[0][0].data).toMatchObject({
+      nombre: 'Colegio Xicoténcatl',
+      slug: 'xicotencatl',
+      montoAnualCentavos: 30_000,
+    });
+    expect(tx.cicloEscolar.create.mock.calls[0][0].data).toMatchObject({
+      tenantId: 't-n',
+      vigente: true,
+    });
+    expect(tx.configCobroColegio.create.mock.calls[0][0].data).toEqual({
+      tenantId: 't-n',
+      comisionBps: 120,
+    });
+    const admin = tx.usuario.create.mock.calls[0][0].data;
+    expect(admin).toMatchObject({ rol: 'ADMIN', email: 'laura@colegio.mx', tenantId: 't-n' });
+    expect(admin.passwordHash).toMatch(/^\$2[aby]\$/);
+    expect(acceso.invitar).toHaveBeenCalledWith(zynora, 't-n', 'u-n');
+    expect(r).toMatchObject({ tenantId: 't-n', invitacion: { enviado: true } });
+  });
+
+  it('no repite clave de escuela ni correo de administrador', async () => {
+    const { prisma, svc } = armar();
+    prisma.tenant.findUnique.mockResolvedValueOnce({ id: 't-x' });
+    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+    prisma.usuario.findUnique.mockResolvedValueOnce({ id: 'u-x' });
+    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('valida clave, comisión y fechas', async () => {
+    const { svc } = armar();
+    await expect(svc.alta(zynora, { ...alta, slug: 'Con Espacios' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(svc.alta(zynora, { ...alta, comisionBps: 5000 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      svc.alta(zynora, {
+        ...alta,
+        ciclo: { nombre: '2026-2027', inicia: '2027-01-01', termina: '2026-01-01' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('edita cuota, comisión y estado de una escuela', async () => {
+    const { prisma, tx, svc } = armar();
+    prisma.tenant.findUnique.mockResolvedValue({ id: 't1' });
+    jest.spyOn(svc, 'escuela').mockResolvedValue({ id: 't1' } as never);
+    await svc.editar(zynora, 't1', { montoAnualCentavos: 25_000, comisionBps: 80, activo: false });
+    expect(tx.tenant.update.mock.calls[0][0].data).toEqual({
+      montoAnualCentavos: 25_000,
+      activo: false,
+    });
+    expect(tx.configCobroColegio.upsert.mock.calls[0][0].update).toEqual({ comisionBps: 80 });
+  });
+});

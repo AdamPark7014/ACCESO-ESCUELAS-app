@@ -19,7 +19,7 @@ import {
 import { NIVELES } from './jornada.dominio';
 import { JornadaService } from './jornada.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
-import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
+import { AMBITOS, AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * La jornada del plantel, publicada.
@@ -43,6 +43,7 @@ export class JornadaController {
   constructor(private readonly jornada: JornadaService) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITOS)
   @Get()
   @ApiOperation({
     summary: 'Horario de entrada por nivel, en la zona horaria del plantel',

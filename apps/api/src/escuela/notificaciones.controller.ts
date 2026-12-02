@@ -21,6 +21,7 @@ import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { DigestSemanalService } from './digest-semanal.service';
 import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
+import { AMBITOS } from '@escuela/dominio';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
@@ -43,6 +44,7 @@ export class NotificacionesController {
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITOS)
   @Get('preferencias')
   @ApiOperation({
     summary: 'Preferencia de canal por tipo de aviso, ya resuelta con las omisiones',
@@ -57,6 +59,7 @@ export class NotificacionesController {
 
   @Auditar('avisos.preferencias.guardar')
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITOS)
   @Put('preferencias/:tipo')
   @ApiOperation({
     summary: 'Fija los canales de un tipo de aviso. Arreglo vacío = no lo quiero',
@@ -78,6 +81,7 @@ export class NotificacionesController {
 
   @Auditar('avisos.preferencias.restablecer')
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITOS)
   @Delete('preferencias/:tipo')
   @ApiOperation({ summary: 'Borra la elección y vuelve a los canales por omisión' })
   restablecer(

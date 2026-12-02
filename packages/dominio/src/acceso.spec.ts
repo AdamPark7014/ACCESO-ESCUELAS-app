@@ -500,6 +500,7 @@ describe('el tutor', () => {
       '/calendario',
       '/boletas',
       '/cobranza',
+      '/colegiaturas',
       '/privacidad',
     ]);
   });
@@ -631,8 +632,10 @@ describe('higiene de la matriz', () => {
   it('ninguna capacidad se queda sin nadie que la tenga', () => {
     // Una fila vacía es una pantalla que nadie puede abrir: o falta un rol o
     // sobra la capacidad. Las dos cosas hay que mirarlas a mano.
+    // `puedeOperarPlataforma` es de Zynora: solo SUPER_ADMIN, por comodín, a propósito.
+    const SOLO_PLATAFORMA: readonly Capacidad[] = ['puedeOperarPlataforma'];
     const huerfanas = CAPACIDADES.filter(
-      (c) => MATRIZ_CAPACIDADES[c].length === 0,
+      (c) => MATRIZ_CAPACIDADES[c].length === 0 && !SOLO_PLATAFORMA.includes(c),
     ) as readonly Capacidad[];
     assert.deepEqual(huerfanas, [], `Capacidades que no tiene nadie: ${huerfanas.join(', ')}`);
   });
@@ -816,6 +819,15 @@ describe('papeles que actúan como otro rol en su ámbito', () => {
     ] as RolUsuario[]) {
       const destinos = destinosDe(rol).filter((d) => d.clave !== 'panel');
       assert.ok(destinos.length > 0, `${rol} se queda sin pantallas`);
+    }
+  });
+});
+
+describe('consola de la plataforma', () => {
+  it('solo Zynora (SUPER_ADMIN) la ve; ni rectoría ni administración', () => {
+    assert.equal(capacidadesDe('SUPER_ADMIN').puedeOperarPlataforma, true);
+    for (const rol of ['ADMIN', 'DIRECTOR', 'RECTOR', 'DIRECTOR_ACADEMICO'] as RolUsuario[]) {
+      assert.equal(capacidadesDe(rol).puedeOperarPlataforma, false, rol);
     }
   });
 });

@@ -92,6 +92,7 @@ export class InasistenciaController {
    */
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('inasistencia.ejecutar')
+  @Ambito('gobierno')
   @Post('ejecutar')
   @ApiOperation({ summary: 'Detecta y deja los avisos en la cola en estado PENDIENTE' })
   ejecutar(
