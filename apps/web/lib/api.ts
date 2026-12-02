@@ -6022,7 +6022,7 @@ export const colegiaturas = {
 };
 
 /* ══════════════════════════════════════════════════════════════════════════
-   CONSOLA DE ESCUELAS — Zynora opera todos los planteles (consola.controller.ts)
+   CONSOLA DE ESCUELAS — el operador de la plataforma maneja todos los planteles (consola.controller.ts)
    Solo SUPER_ADMIN.
    ══════════════════════════════════════════════════════════════════════════ */
 
@@ -6344,4 +6344,84 @@ export const intentosDeTarea = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LIBRO DE CALIFICACIONES — alumnos × tareas del periodo (LibroController)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export interface CategoriaDelLibro {
+  id: string;
+  nombre: string;
+  /** Porcentaje del total (1 a 100); entre todas no pasan de 100. */
+  peso: number;
+  orden: number;
+}
+
+export interface LibroDelCurso {
+  periodo: { id: string; nombre: string; inicia: string; termina: string | null } | null;
+  categorias: CategoriaDelLibro[];
+  sumaPesos: number;
+  /** Con categorías, cuántas tareas no tienen ninguna (no cuentan para el total). */
+  sinCategoria: number;
+  tareas: Array<{
+    id: string;
+    titulo: string;
+    venceEn: string | null;
+    puntos: number | null;
+    categoriaId: string | null;
+  }>;
+  alumnos: Array<{
+    alumnoId: string;
+    nombre: string;
+    celdas: Array<{
+      tareaId: string;
+      calificacion: number | null;
+      exenta: boolean;
+      entregada: boolean;
+    }>;
+    porCategoria: Array<{
+      categoriaId: string | null;
+      nombre: string;
+      peso: number;
+      promedio: number | null;
+    }>;
+    /** Calificación sugerida del periodo: lo vencido sin entregar cuenta como 0. */
+    sugerida: number | null;
+  }>;
+}
+
+export const libroDeCalificaciones = {
+  /** GET /cursos/:id/libro — DOCENTE del curso, ADMIN, DIRECTOR. */
+  libro: (t: string, cursoId: string, periodoId?: string) =>
+    pedir<LibroDelCurso>(
+      `/tenants/${t}/cursos/${encodeURIComponent(cursoId)}/libro${periodoId ? `?periodoId=${encodeURIComponent(periodoId)}` : ''}`,
+    ),
+  /** POST /cursos/:id/categorias — con `id` la edita; sin él la crea. */
+  guardarCategoria: (
+    t: string,
+    cursoId: string,
+    datos: { id?: string; nombre: string; peso: number; orden?: number },
+  ) =>
+    pedir<CategoriaDelLibro>(`/tenants/${t}/cursos/${encodeURIComponent(cursoId)}/categorias`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+  borrarCategoria: (t: string, cursoId: string, id: string) =>
+    pedir<unknown>(
+      `/tenants/${t}/cursos/${encodeURIComponent(cursoId)}/categorias/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  /** PATCH /tareas/:id/categoria — `null` la deja sin categoría. */
+  asignarCategoria: (t: string, tareaId: string, categoriaId: string | null) =>
+    pedir<unknown>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/categoria`, {
+      method: 'PATCH',
+      body: JSON.stringify({ categoriaId }),
+    }),
+  /** PUT /tareas/:id/exentas/:alumnoId — exenta no cuenta ni como 0. */
+  exentar: (t: string, tareaId: string, alumnoId: string, exenta: boolean) =>
+    pedir<unknown>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/exentas/${encodeURIComponent(alumnoId)}`,
+      { method: 'PUT', body: JSON.stringify({ exenta }) },
+    ),
 };

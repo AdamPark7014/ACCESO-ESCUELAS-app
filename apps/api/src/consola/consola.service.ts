@@ -34,7 +34,7 @@ export interface AltaEscuela {
 }
 
 /**
- * Consola central de Zynora: todas las escuelas desde un solo sitio (pedido
+ * Consola central de la plataforma: todas las escuelas desde un solo sitio (pedido
  * de Adam, 02-12-2026). Solo SUPER_ADMIN. Una escuela nueva se da de alta
  * completa en un paso —plantel, ciclo vigente, cuota, comisión, reglas de
  * cobro y su primer administrador con invitación— sin tocar código ni base.
@@ -51,7 +51,7 @@ export class ConsolaService {
 
   private async exigir(actor: UsuarioActual) {
     if (actor.rol !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('La consola de la plataforma es solo para Zynora.');
+      throw new ForbiddenException('La consola es solo para el equipo que opera la plataforma.');
     }
     // Desde aquí se dan de alta escuelas y se fijan comisiones: fuera de
     // desarrollo y pruebas, sin segundo paso no se entra.

@@ -2,9 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsolaService } from './consola.service';
 
-/** CONSOLA — Zynora opera todas las escuelas desde un solo sitio. */
+/** CONSOLA — el operador de la plataforma maneja todas las escuelas desde un solo sitio. */
 
-const zynora = { id: 'u-sa', rol: 'SUPER_ADMIN', email: 'z@x.mx', tenantId: null } as UsuarioActual;
+const operador = { id: 'u-sa', rol: 'SUPER_ADMIN', email: 'z@x.mx', tenantId: null } as UsuarioActual;
 const director = { id: 'u-d', rol: 'DIRECTOR', email: 'd@x.mx', tenantId: 't1' } as UsuarioActual;
 const rector = { id: 'u-r', rol: 'RECTOR', email: 'r@x.mx', tenantId: 't1' } as UsuarioActual;
 
@@ -43,7 +43,7 @@ function armar() {
 }
 
 describe('ConsolaService', () => {
-  it('nadie más que Zynora entra (ni dirección ni rectoría)', async () => {
+  it('nadie más que el operador de la plataforma entra (ni dirección ni rectoría)', async () => {
     const { svc } = armar();
     await expect(svc.escuelas(director)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(svc.alta(rector, alta)).rejects.toBeInstanceOf(ForbiddenException);
@@ -51,7 +51,7 @@ describe('ConsolaService', () => {
 
   it('da de alta la escuela completa en una transacción e invita a su administrador', async () => {
     const { tx, acceso, svc } = armar();
-    const r = await svc.alta(zynora, alta);
+    const r = await svc.alta(operador, alta);
     expect(tx.tenant.create.mock.calls[0][0].data).toMatchObject({
       nombre: 'Colegio Xicoténcatl',
       slug: 'xicotencatl',
@@ -68,28 +68,28 @@ describe('ConsolaService', () => {
     const admin = tx.usuario.create.mock.calls[0][0].data;
     expect(admin).toMatchObject({ rol: 'ADMIN', email: 'laura@colegio.mx', tenantId: 't-n' });
     expect(admin.passwordHash).toMatch(/^\$2[aby]\$/);
-    expect(acceso.invitar).toHaveBeenCalledWith(zynora, 't-n', 'u-n');
+    expect(acceso.invitar).toHaveBeenCalledWith(operador, 't-n', 'u-n');
     expect(r).toMatchObject({ tenantId: 't-n', invitacion: { enviado: true } });
   });
 
   it('no repite clave de escuela ni correo de administrador', async () => {
     const { prisma, svc } = armar();
     prisma.tenant.findUnique.mockResolvedValueOnce({ id: 't-x' });
-    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.alta(operador, alta)).rejects.toBeInstanceOf(ConflictException);
     prisma.usuario.findUnique.mockResolvedValueOnce({ id: 'u-x' });
-    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.alta(operador, alta)).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('valida clave, comisión y fechas', async () => {
     const { svc } = armar();
-    await expect(svc.alta(zynora, { ...alta, slug: 'Con Espacios' })).rejects.toBeInstanceOf(
+    await expect(svc.alta(operador, { ...alta, slug: 'Con Espacios' })).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    await expect(svc.alta(zynora, { ...alta, comisionBps: 5000 })).rejects.toBeInstanceOf(
+    await expect(svc.alta(operador, { ...alta, comisionBps: 5000 })).rejects.toBeInstanceOf(
       BadRequestException,
     );
     await expect(
-      svc.alta(zynora, {
+      svc.alta(operador, {
         ...alta,
         ciclo: { nombre: '2026-2027', inicia: '2027-01-01', termina: '2026-01-01' },
       }),
@@ -100,7 +100,7 @@ describe('ConsolaService', () => {
     const { prisma, tx, svc } = armar();
     prisma.tenant.findUnique.mockResolvedValue({ id: 't1' });
     jest.spyOn(svc, 'escuela').mockResolvedValue({ id: 't1' } as never);
-    await svc.editar(zynora, 't1', { montoAnualCentavos: 25_000, comisionBps: 80, activo: false });
+    await svc.editar(operador, 't1', { montoAnualCentavos: 25_000, comisionBps: 80, activo: false });
     expect(tx.tenant.update.mock.calls[0][0].data).toEqual({
       montoAnualCentavos: 25_000,
       activo: false,
@@ -111,10 +111,10 @@ describe('ConsolaService', () => {
   it('un campo vacío no se guarda como comisión 0 % o cuota $0', async () => {
     const { prisma, svc } = armar();
     prisma.tenant.findUnique.mockResolvedValue({ id: 't1', activo: true, configCobro: null });
-    await expect(svc.editar(zynora, 't1', { comisionBps: '' as never })).rejects.toThrow(
+    await expect(svc.editar(operador, 't1', { comisionBps: '' as never })).rejects.toThrow(
       '0 % a 10 %',
     );
-    await expect(svc.editar(zynora, 't1', { activo: 'false' as never })).rejects.toBeInstanceOf(
+    await expect(svc.editar(operador, 't1', { activo: 'false' as never })).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -122,6 +122,6 @@ describe('ConsolaService', () => {
   it('dos altas a la vez con la misma clave dan 409, no 500', async () => {
     const { prisma, svc } = armar();
     prisma.$transaction.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }));
-    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.alta(operador, alta)).rejects.toBeInstanceOf(ConflictException);
   });
 });

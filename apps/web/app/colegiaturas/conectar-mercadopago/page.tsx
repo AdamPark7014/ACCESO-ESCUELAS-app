@@ -12,7 +12,7 @@ import { colegiaturas } from '../../../lib/api';
  * Vuelta del alta en Mercado Pago (la `MP_REDIRECT_URI` apunta aquí). Trae
  * `code` y `state`; el servidor valida el `state` firmado (plantel, usuario y
  * caducidad) y guarda los tokens cifrados. El plantel sale del propio `state`
- * para que también funcione desde la consola de Zynora.
+ * para que también funcione desde la consola de la plataforma.
  */
 function Conectar() {
   const router = useRouter();

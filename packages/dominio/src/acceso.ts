@@ -281,7 +281,7 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeHacerOnboarding: ['ADMIN', 'DIRECTOR'],
     /** La guía de estilo. No toca la API; es herramienta de quien configura. */
     puedeVerGuiaDeEstilo: ['ADMIN'],
-    /** Consola central de Zynora (`/consola`): solo SUPER_ADMIN, por comodín. */
+    /** Consola central de la plataforma (`/consola`): solo SUPER_ADMIN, por comodín. */
     puedeOperarPlataforma: [],
   },
 );

@@ -50,7 +50,7 @@ import { numero, pesos } from '../../lib/formato';
 import { TablaAdaptable } from '../colegiaturas/_piezas/tabla-adaptable';
 
 /* ══════════════════════════════════════════════════════════════════════════
-   CONSOLA DE ESCUELAS — Zynora opera todas las escuelas desde aquí
+   CONSOLA DE ESCUELAS — quien opera la plataforma maneja todas las escuelas desde aquí
 
    Pedido de Adam (02-12-2026): vender a una escuela y darla de alta completa
    desde un solo sistema, sin integración manual, y gestionar todas las que
@@ -120,7 +120,7 @@ export default function ConsolaPage() {
       <Pagina titulo="Consola de escuelas">
         <EstadoVacio
           icono={<LockIcon />}
-          titulo="Esta consola es de Zynora"
+          titulo="Esta consola es del equipo de la plataforma"
           descripcion="Aquí se dan de alta y se administran todas las escuelas de la plataforma. Tu cuenta es de un plantel: lo tuyo está en el menú."
         />
       </Pagina>

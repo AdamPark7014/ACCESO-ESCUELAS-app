@@ -6,7 +6,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsolaService, type AltaEscuela } from './consola.service';
 
-/** Consola central de Zynora: todas las escuelas. Solo SUPER_ADMIN. */
+/** Consola central de la plataforma: todas las escuelas. Solo SUPER_ADMIN. */
 @ApiTags('consola')
 @Roles('SUPER_ADMIN')
 @Controller('consola')

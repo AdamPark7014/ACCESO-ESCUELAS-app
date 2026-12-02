@@ -632,7 +632,7 @@ describe('higiene de la matriz', () => {
   it('ninguna capacidad se queda sin nadie que la tenga', () => {
     // Una fila vacía es una pantalla que nadie puede abrir: o falta un rol o
     // sobra la capacidad. Las dos cosas hay que mirarlas a mano.
-    // `puedeOperarPlataforma` es de Zynora: solo SUPER_ADMIN, por comodín, a propósito.
+    // `puedeOperarPlataforma` es del operador de la plataforma: solo SUPER_ADMIN, por comodín, a propósito.
     const SOLO_PLATAFORMA: readonly Capacidad[] = ['puedeOperarPlataforma'];
     const huerfanas = CAPACIDADES.filter(
       (c) => MATRIZ_CAPACIDADES[c].length === 0 && !SOLO_PLATAFORMA.includes(c),
@@ -824,7 +824,7 @@ describe('papeles que actúan como otro rol en su ámbito', () => {
 });
 
 describe('consola de la plataforma', () => {
-  it('solo Zynora (SUPER_ADMIN) la ve; ni rectoría ni administración', () => {
+  it('solo el operador (SUPER_ADMIN) la ve; ni rectoría ni administración', () => {
     assert.equal(capacidadesDe('SUPER_ADMIN').puedeOperarPlataforma, true);
     for (const rol of ['ADMIN', 'DIRECTOR', 'RECTOR', 'DIRECTOR_ACADEMICO'] as RolUsuario[]) {
       assert.equal(capacidadesDe(rol).puedeOperarPlataforma, false, rol);

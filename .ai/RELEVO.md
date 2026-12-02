@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Profesor: entrega abierta y libro de calificaciones; la plataforma no es Zynora. Sin desplegar.**
+  - Marca: Adam aclaró que esta plataforma y su consola son de otra marca, todavía sin nombre. Se quitó «Zynora» de textos, errores y comentarios; usar «la plataforma» / «el operador» hasta que diga el nombre. La app sigue llamándose «Acceso Escuelas».
+  - Bandeja del maestro: «Abrir la entrega» (`app/aula/_piezas/intentos.tsx`) con intentos, archivos con descarga autenticada, rúbrica por niveles, nota, retroalimentación y «Devolver para corregir». Un intento devuelto ya no gasta el límite (`puedeEnviarIntento(..., devueltos)`), y «lo que sigue» decide con intentos, devueltos y prórroga reales (auditoría de Mis clases).
+  - `/aula/libro?curso=` (botón «Libro de calificaciones» en la materia): KPIs, categorías y pesos (alta, edición, borrado), rejilla alumnos × tareas con cabecera y columnas fijas, categoría por columna, exentar por celda, CSV; en el teléfono, lista por alumno que se abre.
+  - Pendiente: auditoría del panel de intentos (quedó a medias al cerrarse la sesión), constructor de cuestionarios, portadas de prefectura/caja/control escolar/rectoría, app nativa. 1175/1175.
+
 - **2026-12-02 (claude-code) — «Mis clases» del alumno (web) y colegiaturas/consola en 9.7–10 del capataz. Sin desplegar.**
   - `/mi-aula` (no existía aunque el menú del alumno la enlazaba): lo que sigue con acción (entregar, entregar tarde, corregir, contestar), `DialogoEntregar` (multipart con `pedirFormulario`, recibo) y `DialogoCuestionario` (aviso de tiempo, reloj, envío automático al llegar a cero, calificación). «Lo que sigue» (API) ahora trae `tipoEntrega`, `cuestionario.minutos`, `intentosUsados/Max` y `observacion`.
   - Revisión a ojo obligatoria: una nota alta del capataz convivió con una tabla rota (padding de celdas del DataGrid; revertido y comentado en `components/ui/tabla.tsx`).

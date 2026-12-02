@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
   Alert,
   AlertTitle,
@@ -793,6 +794,17 @@ export default function PantallaAula() {
                               : 'Tu materia'
                         }
                       />
+                    )}
+                    {(esMiCurso || puedeCrearCursos) && puedeDarClase && (
+                      <Button
+                        component={Link}
+                        href={`/aula/libro?curso=${encodeURIComponent(detalle.id)}`}
+                        variant="outlined"
+                        startIcon={<MenuBookIcon />}
+                        sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
+                      >
+                        Libro de calificaciones
+                      </Button>
                     )}
                   </Stack>
 
