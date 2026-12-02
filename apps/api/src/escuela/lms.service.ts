@@ -118,25 +118,51 @@ export class LmsService {
     return { grupoId: { in: alcance.grupoIds } };
   }
 
-  cursos(tenantId: string, alcance?: AlcanceAula) {
+  /**
+   * Familia y alumno no ven una tarea antes de `abreEn`: es el «disponible
+   * desde» de Blackboard y Canvas. Sin esto un examen programado para el
+   * viernes enseñaba su enunciado y su rúbrica desde que el maestro lo
+   * capturaba (auditoría 02-12-2026). Tampoco el material ligado a ella.
+   */
+  private soloAbiertas(alcance: AlcanceAula | undefined, ahora: Date) {
+    if (!alcance?.alumnoIds) return {};
+    return { OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] };
+  }
+
+  private materialVisible(alcance: AlcanceAula | undefined, ahora: Date) {
+    if (!alcance?.alumnoIds) return {};
+    return {
+      OR: [{ tareaId: null }, { tarea: { OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] } }],
+    };
+  }
+
+  cursos(tenantId: string, alcance?: AlcanceAula, ahora = new Date()) {
+    const familia = !!alcance?.alumnoIds;
     return this.prisma.curso.findMany({
       where: { tenantId, ...this.recorteDeCursos(alcance) },
       include: {
         grupo: true,
         tareas: {
+          where: this.soloAbiertas(alcance, ahora),
           include: {
-            _count: { select: { entregas: true, comentarios: true } },
+            // Cuántos del grupo entregaron es dato del maestro, no de cada familia.
+            _count: { select: { entregas: !familia, comentarios: true } },
             cuestionario: { select: { id: true, minutos: true } },
           },
         },
-        materiales: true,
-        _count: { select: { materiales: true, tareas: true } },
+        materiales: { where: this.materialVisible(alcance, ahora) },
+        _count: {
+          select: {
+            materiales: { where: this.materialVisible(alcance, ahora) },
+            tareas: { where: this.soloAbiertas(alcance, ahora) },
+          },
+        },
       },
       orderBy: { nombre: 'asc' },
     });
   }
 
-  async curso(tenantId: string, cursoId: string, alcance?: AlcanceAula) {
+  async curso(tenantId: string, cursoId: string, alcance?: AlcanceAula, ahora = new Date()) {
     // El recorte del docente también viaja en `id`, así que no se puede
     // esparcir junto al `id: cursoId` — el segundo pisaría al primero y un
     // docente pidiendo un curso ajeno recibiría uno suyo en su lugar.
@@ -154,8 +180,9 @@ export class LmsService {
           include: { usuario: { select: { id: true, nombre: true, email: true } } },
           orderBy: { desde: 'asc' },
         },
-        materiales: { orderBy: { creadoEn: 'desc' } },
+        materiales: { where: this.materialVisible(alcance, ahora), orderBy: { creadoEn: 'desc' } },
         tareas: {
+          where: this.soloAbiertas(alcance, ahora),
           include: {
             comentarios: { orderBy: { creadoEn: 'asc' } },
             entregas: alcance?.alumnoIds

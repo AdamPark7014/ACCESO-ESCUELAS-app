@@ -132,6 +132,24 @@ async function main() {
   });
   ok(reglas.status < 300, 'el maestro deja un solo intento', reglas);
 
+  // Una tarea programada no se ve antes de abrir (el «disponible desde» de Blackboard y Canvas).
+  const futura = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {
+    titulo: `E2E examen programado ${marca}`,
+    descripcion: 'Enunciado que nadie debe ver antes de tiempo',
+    venceEn: enDias(6),
+  });
+  await pedir(docente.token, 'PATCH', `/tenants/${T}/tareas/${futura.datos.id}/reglas`, { abreEn: enDias(5) });
+  const vistaAlumno = await pedir(alumno.token, 'GET', `/tenants/${T}/cursos/${curso.id}`);
+  const vistaDocente = await pedir(docente.token, 'GET', `/tenants/${T}/cursos/${curso.id}`);
+  const idsDe = (r) => (r.datos?.tareas ?? []).map((t) => t.id);
+  ok(vistaAlumno.status === 200 && !idsDe(vistaAlumno).includes(futura.datos.id) && idsDe(vistaAlumno).includes(tareaId),
+    'el alumno no ve la tarea que aún no abre (sí la abierta)', idsDe(vistaAlumno));
+  ok(idsDe(vistaDocente).includes(futura.datos.id), 'el maestro sí ve su tarea programada');
+  const listaAlumno = await pedir(alumno.token, 'GET', `/tenants/${T}/cursos`);
+  const enLista = (listaAlumno.datos ?? []).flatMap((c) => c.tareas ?? []);
+  ok(!enLista.some((t) => t.id === futura.datos.id) && enLista.every((t) => t._count?.entregas === undefined),
+    'en la lista de cursos tampoco, ni el conteo de entregas del grupo', enLista.map((t) => t._count));
+
   let sigue = await pedir(alumno.token, 'GET', `/tenants/${T}/mi-aula/lo-que-sigue`);
   const todo = (s) => [...(s.vencidas ?? []), ...(s.hoy ?? []), ...(s.pronto ?? []), ...(s.sinFecha ?? [])];
   let item = todo(sigue.datos).find((i) => i.tareaId === tareaId);

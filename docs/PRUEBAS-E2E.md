@@ -33,9 +33,10 @@ y una API compilada que no arranca.
    ```
    El login permite 10 intentos por minuto: entre dos corridas espera un minuto.
 
-## Qué cubren (77 comprobaciones al 02-12-2026)
+## Qué cubren (80 comprobaciones al 02-12-2026)
 
 - Cuenta del alumno con consentimiento del tutor.
+- Tarea programada: ni el alumno ni la familia ven enunciado, rúbrica ni material antes de `abreEn`; el maestro sí.
 - Tarea de un intento: entrega con archivo y texto, recibo, descarga exacta del archivo, devolución (exige motivo, no se deshace al corregir), corrección como intento 2, tercer envío rechazado, nota que cuenta, libro.
 - Cuestionario: no filtra respuestas, califica solo, no cuenta dos veces, se congela con envíos.
 - Colegiaturas: emisión sin duplicar, estado de cuenta en centavos, caja, doble cobro rechazado, recibo.
