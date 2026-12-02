@@ -6117,3 +6117,122 @@ export const consola = {
       { method: 'POST' },
     ),
 };
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MIS CLASES — lo que ve el alumno con su propia cuenta (MiAulaController,
+   EntregasController, CuestionariosController)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Como `pedir`, pero con `FormData` (archivos): el navegador pone el boundary. */
+async function pedirFormulario<T>(ruta: string, cuerpo: FormData): Promise<T> {
+  const token = sesion.token();
+  const res = await fetch(`${BASE}${ruta}`, {
+    method: 'POST',
+    body: cuerpo,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: 'no-store',
+  });
+  if (res.status === 401) {
+    sesion.cerrar();
+    throw new NoAutenticado();
+  }
+  if (!res.ok) {
+    const c = await res.json().catch(() => ({}) as Record<string, unknown>);
+    const m = (c as { message?: unknown }).message;
+    throw new ErrorApi(
+      res.status,
+      String(Array.isArray(m) ? m.join('. ') : (m ?? `HTTP ${res.status}`)),
+      c,
+    );
+  }
+  return res.json();
+}
+
+export interface ItemQueSigue {
+  tareaId: string;
+  titulo: string;
+  curso: string;
+  venceEn: string | null;
+  grupo: 'VENCIDA' | 'HOY' | 'PRONTO' | 'SIN_FECHA';
+  seAcepta: boolean;
+  aceptaHasta: string | null;
+  devuelta: boolean;
+  tipoEntrega: 'ARCHIVO' | 'TEXTO' | 'AMBOS' | 'PAPEL' | string;
+  cuestionario?: { minutos: number | null };
+  intentosUsados: number;
+  intentosMax: number | null;
+}
+
+export interface LoQueSigueAlumno {
+  vencidas: ItemQueSigue[];
+  hoy: ItemQueSigue[];
+  pronto: ItemQueSigue[];
+  sinFecha: ItemQueSigue[];
+  recientes: Array<{
+    tareaId: string;
+    titulo: string;
+    curso: string;
+    calificacion: number;
+    calificadaEn: string;
+    observacion: string | null;
+  }>;
+}
+
+export interface PromediosAlumno {
+  periodo: { id: string; nombre: string } | null;
+  cursos: Array<{
+    cursoId: string;
+    curso: string;
+    /** Calificación sugerida del periodo con las categorías y sus pesos. */
+    total: number | null;
+    porCategoria: Array<{ nombre: string; peso: number; promedio: number | null }>;
+  }>;
+}
+
+export interface PreguntaParaContestar {
+  id: string;
+  tipo: 'OPCION_MULTIPLE' | 'VERDADERO_FALSO' | 'RESPUESTA_CORTA' | 'NUMERICA';
+  enunciado: string;
+  puntos: number;
+  opciones?: Array<{ id: string; texto: string }>;
+  variasCorrectas?: boolean;
+}
+
+export type RespuestaCuestionario = string | string[] | boolean;
+
+export const miAula = {
+  loQueSigue: (t: string) => pedir<LoQueSigueAlumno>(`/tenants/${t}/mi-aula/lo-que-sigue`),
+  promedios: (t: string) => pedir<PromediosAlumno>(`/tenants/${t}/mi-aula/promedios`),
+  entregar: (t: string, tareaId: string, archivos: File[], texto?: string) => {
+    const f = new FormData();
+    for (const a of archivos) f.append('archivos', a);
+    if (texto) f.append('texto', texto);
+    return pedirFormulario<{
+      id: string;
+      recibo: string;
+      numero: number;
+      tarde: boolean;
+      restantes: number | null;
+    }>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos`, f);
+  },
+  iniciarCuestionario: (t: string, tareaId: string) =>
+    pedir<{ intentoId: string; limiteEn: string | null; preguntas: PreguntaParaContestar[] }>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/intentos`,
+      { method: 'POST' },
+    ),
+  enviarCuestionario: (
+    t: string,
+    intentoId: string,
+    respuestas: Record<string, RespuestaCuestionario>,
+  ) =>
+    pedir<{
+      recibo: string;
+      calificacion: number;
+      puntos: number;
+      posibles: number;
+      detalle?: Array<{ preguntaId: string; correcta: boolean; puntos: number }>;
+    }>(`/tenants/${t}/cuestionario-intentos/${encodeURIComponent(intentoId)}/enviar`, {
+      method: 'POST',
+      body: JSON.stringify({ respuestas }),
+    }),
+};

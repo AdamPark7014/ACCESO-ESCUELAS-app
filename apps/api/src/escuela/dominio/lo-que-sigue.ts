@@ -27,6 +27,12 @@ export interface TareaParaSeguir {
   exenta?: boolean;
   /** El maestro la devolvió para corregir: vuelve a ser pendiente. */
   devuelta?: boolean;
+  /** Minutos del cuestionario si la tarea lo es (null = sin límite; undefined = no es cuestionario). */
+  cuestionarioMinutos?: number | null;
+  intentosUsados?: number;
+  intentosMax?: number | null;
+  /** Retroalimentación del maestro en la nota que cuenta. */
+  observacion?: string | null;
 }
 
 export type Grupo = 'VENCIDA' | 'HOY' | 'PRONTO' | 'SIN_FECHA';
@@ -43,6 +49,11 @@ export interface ItemSigue {
   aceptaHasta: string | null;
   /** El maestro la devolvió para corregir. */
   devuelta: boolean;
+  tipoEntrega: string;
+  /** Si es cuestionario: sus minutos (null = sin límite). Si no lo es: undefined. */
+  cuestionario?: { minutos: number | null };
+  intentosUsados: number;
+  intentosMax: number | null;
 }
 
 export interface LoQueSigue {
@@ -57,6 +68,7 @@ export interface LoQueSigue {
     curso: string;
     calificacion: number;
     calificadaEn: string;
+    observacion: string | null;
   }>;
 }
 
@@ -104,6 +116,12 @@ export function loQueSigue(
         seAcepta: veredicto.permitido,
         aceptaHasta: null as string | null,
         devuelta: Boolean(t.devuelta),
+        tipoEntrega: t.tipoEntrega,
+        ...(t.cuestionarioMinutos !== undefined
+          ? { cuestionario: { minutos: t.cuestionarioMinutos } }
+          : {}),
+        intentosUsados: t.intentosUsados ?? 0,
+        intentosMax: t.intentosMax ?? null,
       };
       if (!vence) {
         r.sinFecha.push({ ...base, grupo: 'SIN_FECHA' });
@@ -133,6 +151,7 @@ export function loQueSigue(
         curso: t.curso,
         calificacion: t.calificacion,
         calificadaEn: t.calificadaEn.toISOString(),
+        observacion: t.observacion ?? null,
       });
     }
   }

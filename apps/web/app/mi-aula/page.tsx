@@ -1,0 +1,332 @@
+'use client';
+
+import * as React from 'react';
+import { Box, Button, Divider, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
+import LockIcon from '@mui/icons-material/LockOutlined';
+
+import {
+  Cargando,
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  Kpi,
+  Pagina,
+  Seccion,
+  usePermisos,
+} from '../../components/ui';
+import { useUsuario } from '../../components/sesion-guard';
+import {
+  miAula,
+  type ItemQueSigue,
+  type LoQueSigueAlumno,
+  type PromediosAlumno,
+} from '../../lib/api';
+import { DialogoCuestionario } from './_piezas/cuestionario';
+import { DialogoEntregar } from './_piezas/entregar';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MIS CLASES — la portada del alumno con cuenta propia (boceto v2 aprobado)
+
+   Lo que el alumno viene a resolver, en este orden:
+     1. ¿Qué me toca?           ← lo que sigue, con su botón (entregar,
+                                   contestar, entregar tarde)
+     2. ¿Cómo me fue?           ← calificaciones nuevas con la retroalimentación
+     3. ¿Cómo voy en el periodo? ← promedio por materia
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const FECHA = new Intl.DateTimeFormat('es-MX', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Mexico_City',
+});
+const HOY = new Intl.DateTimeFormat('es-MX', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'America/Mexico_City',
+});
+const cuando = (iso: string | null) => (iso ? FECHA.format(new Date(iso)) : 'sin fecha');
+
+function etiquetaAccion(i: ItemQueSigue): string | null {
+  if (i.tipoEntrega === 'PAPEL') return null;
+  if (!i.seAcepta) return null;
+  if (i.cuestionario) return 'Contestar';
+  if (i.devuelta) return 'Corregir';
+  return i.grupo === 'VENCIDA' ? 'Entregar tarde' : 'Entregar';
+}
+
+function detalle(i: ItemQueSigue): string {
+  const partes = [i.curso];
+  if (i.grupo === 'VENCIDA') {
+    partes.push(
+      i.seAcepta && i.aceptaHasta
+        ? `venció; se acepta hasta ${cuando(i.aceptaHasta)}`
+        : i.seAcepta
+          ? 'venció; todavía se acepta'
+          : `venció ${cuando(i.venceEn)}; ya no se acepta`,
+    );
+  } else partes.push(i.grupo === 'SIN_FECHA' ? 'sin fecha' : cuando(i.venceEn));
+  if (i.cuestionario) {
+    partes.push(
+      i.cuestionario.minutos ? `cuestionario de ${i.cuestionario.minutos} min` : 'cuestionario',
+    );
+  }
+  if (i.tipoEntrega === 'PAPEL') partes.push('se entrega en clase');
+  if (i.intentosMax !== null && i.intentosMax > 1 && i.intentosUsados > 0) {
+    partes.push(`intento ${i.intentosUsados + 1} de ${i.intentosMax}`);
+  }
+  if (i.devuelta) partes.push('te la devolvieron para corregir');
+  return partes.join(' · ');
+}
+
+export default function MiAulaPage() {
+  const permisos = usePermisos();
+  const yo = useUsuario();
+  const tenantId = yo?.tenantId ?? null;
+  const [sigue, setSigue] = React.useState<LoQueSigueAlumno | null>(null);
+  const [promedios, setPromedios] = React.useState<PromediosAlumno | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
+  const [abierta, setAbierta] = React.useState<ItemQueSigue | null>(null);
+
+  const cargar = React.useCallback(async () => {
+    if (!tenantId) return;
+    setError(null);
+    try {
+      const [s, p] = await Promise.all([miAula.loQueSigue(tenantId), miAula.promedios(tenantId)]);
+      setSigue(s);
+      setPromedios(p);
+    } catch (e) {
+      setError(e);
+    }
+  }, [tenantId]);
+  React.useEffect(() => {
+    if (yo?.rol === 'ALUMNO') void cargar();
+  }, [cargar, yo?.rol]);
+
+  if (yo && yo.rol !== 'ALUMNO') {
+    return (
+      <Pagina titulo="Mis clases">
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="Esta pantalla es del alumno"
+          descripcion={
+            permisos.esTutor
+              ? 'Lo de tus hijos está en «Mi familia».'
+              : 'Las clases del plantel están en «Aula».'
+          }
+        />
+      </Pagina>
+    );
+  }
+
+  const pendientes = sigue
+    ? [
+        ...sigue.vencidas.filter((v) => v.seAcepta),
+        ...sigue.hoy,
+        ...sigue.pronto,
+        ...sigue.sinFecha,
+      ]
+    : [];
+  const primeraConAccion = pendientes.find((i) => etiquetaAccion(i))?.tareaId ?? null;
+  const cursosConNota = (promedios?.cursos ?? []).filter((c) => c.total !== null);
+  const promedioGeneral = cursosConNota.length
+    ? Math.round(
+        (cursosConNota.reduce((s, c) => s + (c.total ?? 0), 0) / cursosConNota.length) * 10,
+      ) / 10
+    : null;
+  const nombre = (yo?.nombre ?? '').split(' ')[0];
+
+  return (
+    <Pagina
+      titulo={nombre ? `Hola, ${nombre}` : 'Mis clases'}
+      descripcion={`${HOY.format(new Date())}${promedios?.periodo ? ` · ${promedios.periodo.nombre}` : ''}`}
+    >
+      {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+      {error == null && (
+        <FilaKpis>
+          <Kpi
+            cargando={!sigue}
+            etiqueta="Vence hoy"
+            valor={sigue?.hoy.length ?? 0}
+            ayuda={sigue?.hoy[0] ? `${sigue.hoy[0].curso}` : 'nada por hoy'}
+            tono={sigue?.hoy.length ? 'aviso' : undefined}
+          />
+          <Kpi
+            cargando={!sigue}
+            etiqueta="Esta semana"
+            valor={sigue?.pronto.length ?? 0}
+            ayuda={
+              sigue
+                ? `${sigue.pronto.filter((p) => p.cuestionario).length} con cuestionario`
+                : undefined
+            }
+          />
+          <Kpi
+            cargando={!sigue}
+            etiqueta="Atrasadas que aún se aceptan"
+            valor={sigue?.vencidas.filter((v) => v.seAcepta).length ?? 0}
+            tono={sigue?.vencidas.some((v) => v.seAcepta) ? 'aviso' : undefined}
+          />
+          <Kpi
+            cargando={!promedios}
+            etiqueta="Promedio del periodo"
+            valor={promedioGeneral ?? '—'}
+            ayuda={`${cursosConNota.length} materias con nota`}
+          />
+        </FilaKpis>
+      )}
+
+      <Seccion titulo="Lo que sigue">
+        {!sigue && error == null && <Cargando etiqueta="Buscando tus tareas…" alto={160} />}
+        {sigue && pendientes.length === 0 && (
+          <EstadoVacio
+            icono={<CheckCircleIcon />}
+            titulo="Estás al día"
+            descripcion="No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí."
+          />
+        )}
+        {pendientes.length > 0 && (
+          <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+            {pendientes.map((i, n) => {
+              const accion = etiquetaAccion(i);
+              return (
+                <li key={i.tareaId}>
+                  {n > 0 && <Divider component="div" />}
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={{ xs: 1, sm: 2 }}
+                    alignItems={{ sm: 'center' }}
+                    sx={{ px: 2, py: 1.5 }}
+                  >
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={600}>
+                        {i.titulo}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        component="p"
+                        sx={{
+                          color:
+                            i.grupo === 'VENCIDA' || i.grupo === 'HOY'
+                              ? 'var(--ae-aviso)'
+                              : 'var(--ae-texto-suave)',
+                        }}
+                      >
+                        {i.grupo === 'HOY' ? 'Vence hoy · ' : ''}
+                        {detalle(i)}
+                      </Typography>
+                    </Box>
+                    {accion && (
+                      <Button
+                        // Un solo botón principal: el de lo más urgente.
+                        variant={i.tareaId === primeraConAccion ? 'contained' : 'outlined'}
+                        onClick={() => setAbierta(i)}
+                        sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                      >
+                        {accion}
+                      </Button>
+                    )}
+                  </Stack>
+                </li>
+              );
+            })}
+          </Paper>
+        )}
+      </Seccion>
+
+      {sigue && sigue.recientes.length > 0 && (
+        <Seccion titulo="Calificaciones nuevas" descripcion="De las últimas dos semanas.">
+          <Stack spacing={1}>
+            {sigue.recientes.map((r) => (
+              <Paper key={r.tareaId} variant="outlined" sx={{ px: 2, py: 1.5 }}>
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" fontWeight={600}>
+                      {r.titulo}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      {r.curso}
+                    </Typography>
+                    {r.observacion && (
+                      <Typography variant="body2" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                        «{r.observacion}»
+                      </Typography>
+                    )}
+                  </Box>
+                  <Typography variant="h4" component="p" className="ae-cifras">
+                    {r.calificacion}
+                  </Typography>
+                </Stack>
+              </Paper>
+            ))}
+          </Stack>
+        </Seccion>
+      )}
+
+      {promedios && promedios.cursos.length > 0 && (
+        <Seccion
+          titulo="Promedio por materia"
+          descripcion={promedios.periodo?.nombre ?? 'Periodo actual'}
+        >
+          <Paper variant="outlined" sx={{ px: 2, py: 1 }}>
+            {promedios.cursos.map((c, n) => (
+              <Box key={c.cursoId}>
+                {n > 0 && <Divider />}
+                <Stack direction="row" spacing={2} alignItems="center" sx={{ py: 1.25 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ width: { xs: 120, sm: 200 }, flexShrink: 0 }}
+                    noWrap
+                    title={c.curso}
+                  >
+                    {c.curso}
+                  </Typography>
+                  <Box sx={{ flex: 1 }}>
+                    <LinearProgress
+                      variant="determinate"
+                      value={c.total === null ? 0 : Math.max(0, Math.min(100, c.total))}
+                      aria-label={`Promedio de ${c.curso}`}
+                      sx={{ height: 8, borderRadius: 'var(--ae-radio-pill)' }}
+                    />
+                  </Box>
+                  <Typography
+                    variant="body2"
+                    className="ae-cifras"
+                    sx={{ width: 48, textAlign: 'right' }}
+                  >
+                    {c.total === null ? '—' : c.total}
+                  </Typography>
+                </Stack>
+              </Box>
+            ))}
+          </Paper>
+        </Seccion>
+      )}
+
+      {abierta && tenantId && abierta.cuestionario && (
+        <DialogoCuestionario
+          tenantId={tenantId}
+          tarea={abierta}
+          onCerrar={(cambio) => {
+            setAbierta(null);
+            if (cambio) void cargar();
+          }}
+        />
+      )}
+      {abierta && tenantId && !abierta.cuestionario && (
+        <DialogoEntregar
+          tenantId={tenantId}
+          tarea={abierta}
+          onCerrar={(cambio) => {
+            setAbierta(null);
+            if (cambio) void cargar();
+          }}
+        />
+      )}
+    </Pagina>
+  );
+}

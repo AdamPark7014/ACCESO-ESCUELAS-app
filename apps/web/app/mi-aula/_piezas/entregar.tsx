@@ -1,0 +1,199 @@
+'use client';
+
+import * as React from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import AttachFileIcon from '@mui/icons-material/AttachFileOutlined';
+import CloseIcon from '@mui/icons-material/Close';
+
+import { useAviso } from '../../../components/ui';
+import { miAula, type ItemQueSigue } from '../../../lib/api';
+
+const MAX_ARCHIVOS = 5;
+const MAX_MB = 25;
+const ACEPTA =
+  '.pdf,.jpg,.jpeg,.png,.webp,.heic,.gif,.mp3,.m4a,.ogg,.wav,.mp4,.webm,.docx,.xlsx,.pptx';
+
+/**
+ * Entregar una tarea: archivos (hasta 5 de 25 MB) y/o texto, según lo que
+ * pidió el maestro. El servidor revisa el tipo real del archivo, el antivirus,
+ * los intentos y el cierre; aquí solo se ayuda a no mandar algo que va a rebotar.
+ */
+export function DialogoEntregar({
+  tenantId,
+  tarea,
+  onCerrar,
+}: {
+  tenantId: string;
+  tarea: ItemQueSigue;
+  onCerrar: (cambio: boolean) => void;
+}) {
+  const aviso = useAviso();
+  const [archivos, setArchivos] = React.useState<File[]>([]);
+  const [texto, setTexto] = React.useState('');
+  const [enviando, setEnviando] = React.useState(false);
+  const [recibo, setRecibo] = React.useState<{ recibo: string; tarde: boolean } | null>(null);
+  const entrada = React.useRef<HTMLInputElement>(null);
+
+  const pideArchivo = tarea.tipoEntrega === 'ARCHIVO' || tarea.tipoEntrega === 'AMBOS';
+  const pideTexto = tarea.tipoEntrega === 'TEXTO' || tarea.tipoEntrega === 'AMBOS';
+  const grandes = archivos.filter((a) => a.size > MAX_MB * 1024 * 1024);
+  const listo =
+    !enviando &&
+    grandes.length === 0 &&
+    (tarea.tipoEntrega === 'ARCHIVO'
+      ? archivos.length > 0
+      : tarea.tipoEntrega === 'TEXTO'
+        ? texto.trim().length > 0
+        : archivos.length > 0 || texto.trim().length > 0);
+
+  const enviar = async () => {
+    setEnviando(true);
+    try {
+      const r = await miAula.entregar(tenantId, tarea.tareaId, archivos, texto.trim() || undefined);
+      setRecibo({ recibo: r.recibo, tarde: r.tarde });
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={() => onCerrar(Boolean(recibo))} maxWidth="sm" fullWidth>
+      <DialogTitle>{tarea.titulo}</DialogTitle>
+      <DialogContent>
+        {recibo ? (
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Alert severity="success">
+              Entregada{recibo.tarde ? ' (tarde)' : ''}. Tu maestro ya la puede ver.
+            </Alert>
+            <Typography variant="body2">
+              Recibo:{' '}
+              <Box
+                component="span"
+                className="ae-cifras"
+                sx={{ fontWeight: 700, letterSpacing: '0.04em' }}
+              >
+                {recibo.recibo}
+              </Box>
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Guárdalo: es la prueba de qué mandaste y a qué hora.
+            </Typography>
+          </Stack>
+        ) : (
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              {tarea.curso}
+              {tarea.intentosMax !== null && tarea.intentosMax > 0
+                ? ` · intento ${tarea.intentosUsados + 1} de ${tarea.intentosMax}`
+                : ''}
+            </Typography>
+            {pideTexto && (
+              <TextField
+                label="Tu respuesta"
+                multiline
+                minRows={4}
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                inputProps={{ maxLength: 20000 }}
+              />
+            )}
+            {pideArchivo && (
+              <Box>
+                <input
+                  ref={entrada}
+                  type="file"
+                  multiple
+                  accept={ACEPTA}
+                  hidden
+                  onChange={(e) => {
+                    const nuevos = Array.from(e.target.files ?? []);
+                    setArchivos((a) => [...a, ...nuevos].slice(0, MAX_ARCHIVOS));
+                    e.target.value = '';
+                  }}
+                />
+                <Button
+                  variant="outlined"
+                  startIcon={<AttachFileIcon />}
+                  onClick={() => entrada.current?.click()}
+                  disabled={archivos.length >= MAX_ARCHIVOS}
+                >
+                  Adjuntar archivo
+                </Button>
+                <Typography
+                  variant="caption"
+                  component="p"
+                  sx={{ mt: 0.75, color: 'var(--ae-texto-suave)' }}
+                >
+                  PDF, foto, audio, video u Office. Hasta {MAX_ARCHIVOS} archivos de {MAX_MB} MB.
+                </Typography>
+                {archivos.length > 0 && (
+                  <Stack spacing={0.5} sx={{ mt: 1 }}>
+                    {archivos.map((a, i) => (
+                      <Stack key={`${a.name}-${i}`} direction="row" alignItems="center" spacing={1}>
+                        <Typography
+                          variant="body2"
+                          noWrap
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            color: a.size > MAX_MB * 1024 * 1024 ? 'var(--ae-peligro)' : undefined,
+                          }}
+                          title={a.name}
+                        >
+                          {a.name} · {(a.size / 1024 / 1024).toFixed(1)} MB
+                        </Typography>
+                        <IconButton
+                          size="small"
+                          aria-label={`Quitar ${a.name}`}
+                          onClick={() => setArchivos((xs) => xs.filter((_x, j) => j !== i))}
+                        >
+                          <CloseIcon fontSize="small" />
+                        </IconButton>
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+                {grandes.length > 0 && (
+                  <Alert severity="error" sx={{ mt: 1 }}>
+                    Algún archivo pasa de {MAX_MB} MB. Quítalo o comprímelo.
+                  </Alert>
+                )}
+              </Box>
+            )}
+            {tarea.grupo === 'VENCIDA' && (
+              <Alert severity="warning">Ya venció: se entrega como tarde.</Alert>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {recibo ? (
+          <Button variant="contained" onClick={() => onCerrar(true)}>
+            Listo
+          </Button>
+        ) : (
+          <>
+            <Button onClick={() => onCerrar(false)}>Cancelar</Button>
+            <Button variant="contained" disabled={!listo} onClick={() => void enviar()}>
+              {enviando ? 'Enviando…' : 'Entregar'}
+            </Button>
+          </>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+}
