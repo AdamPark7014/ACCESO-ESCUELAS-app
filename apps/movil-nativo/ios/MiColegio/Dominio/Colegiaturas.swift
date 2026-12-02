@@ -113,10 +113,17 @@ enum Colegiaturas {
     static func mensaje(de error: Error, respaldo: String) -> String {
         guard case let .http(_, cuerpo)? = error as? ErrorApi,
               let datos = cuerpo?.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: datos) as? [String: Any],
-              let m = json["message"] as? String, !m.isEmpty, m.count < 300
+              let json = try? JSONSerialization.jsonObject(with: datos) as? [String: Any]
         else { return respaldo }
-        return m
+        // `message` puede venir como lista (validación); un texto largo se recorta
+        // en vez de cambiarse por un genérico que no ayuda a corregir.
+        let crudo: String
+        if let m = json["message"] as? String { crudo = m }
+        else if let l = json["message"] as? [String] { crudo = l.joined(separator: ". ") }
+        else { return respaldo }
+        let m = crudo.trimmingCharacters(in: .whitespacesAndNewlines)
+        if m.isEmpty { return respaldo }
+        return m.count > 600 ? String(m.prefix(600)) + "…" : m
     }
 
     static func codigo(de error: Error) -> Int? {

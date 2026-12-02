@@ -388,6 +388,7 @@ struct TareaDeBandejaDto: Decodable {
     let curso: String
     let grupo: String?
     let porCalificar: Int?
+    let venceEn: String?
 }
 
 struct BandejaDto: Decodable { let tareas: [TareaDeBandejaDto]? }

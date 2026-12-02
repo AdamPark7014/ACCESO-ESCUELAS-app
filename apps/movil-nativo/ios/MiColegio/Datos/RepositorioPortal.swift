@@ -126,13 +126,18 @@ final class RepositorioPortal: FuenteDelPortal {
             }
             for try await g in grupo { grupos.append(g) }
         }
-        let bandeja = (try? await maestro.miBandeja(tenantId: tenantId)) ?? []
+        // Si falla, `nil`: no es lo mismo que «nada por calificar».
+        let bandeja = try? await maestro.miBandeja(tenantId: tenantId)
         return JornadaDelMaestro(
             fecha: fecha,
-            grupos: grupos.sorted { $0.nombre < $1.nombre },
-            porCalificar: bandeja.filter { ($0.porCalificar ?? 0) > 0 }.map {
-                TareaPorCalificar(tareaId: $0.id, titulo: $0.titulo, curso: $0.curso, grupo: $0.grupo, porCalificar: $0.porCalificar ?? 0)
-            }
+            grupos: PaseDeLista.ordenarPorNombre(grupos),
+            porCalificar: bandeja.map { lista in
+                PaseDeLista.colaPorCalificar(lista.map {
+                    TareaPorCalificar(tareaId: $0.id, titulo: $0.titulo, curso: $0.curso, grupo: $0.grupo,
+                                      porCalificar: $0.porCalificar ?? 0, venceEn: $0.venceEn)
+                })
+            },
+            finDeSemana: RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora)
         )
     }
 

@@ -36,6 +36,7 @@ struct EstadoPortal: Equatable {
     var errorJornada: String?
     var marcando: Bool = false
     var avisoPase: String?
+    var avisoPaseError: Bool = false
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
@@ -360,13 +361,16 @@ final class ModeloPortal: ObservableObject {
         Task {
             do {
                 let r = try await self.fuente.marcarPresentes(tenantId: tenant, fecha: fecha, alumnoIds: alumnoIds, motivo: motivo)
-                let texto = r.yaTenian == 0 ? "\(r.creados) marcados como presentes."
-                    : "\(r.creados) marcados. \(r.yaTenian) ya tenían paso y no se duplicaron."
-                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = texto; return e }
-                self.cargarJornada()
+                let texto = PaseDeLista.textoResultado(creados: r.creados, yaTenian: r.yaTenian)
+                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = texto; e.avisoPaseError = false; return e }
+                if self.estado.sesion?.token == token { self.cargarJornada() }
             } catch {
-                let m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo marcar. Inténtalo de nuevo.")
-                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = m; return e }
+                let m = Colegiaturas.codigo(de: error) == nil
+                    ? "Se cortó la conexión. Revisa la lista: puede que sí se hayan marcado."
+                    : Colegiaturas.mensaje(de: error, respaldo: "No se pudo marcar. Revisa la lista e inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = m; e.avisoPaseError = true; return e }
+                // Con o sin respuesta, la lista se pone al día antes de reintentar.
+                if self.estado.sesion?.token == token { self.cargarJornada() }
             }
         }
     }
