@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
 import {
   calificarCuestionario,
+  limpiarRespuesta,
   mezclar,
   paraContestar,
   validarPregunta,
@@ -18,12 +19,15 @@ import {
   type Respuesta,
   type TipoPregunta,
 } from './dominio/cuestionario';
-import { puedeEnviarIntento, type CuentaIntento } from './dominio/intento';
+import { puedeEnviarIntento, ventanaDelAlumno, type CuentaIntento } from './dominio/intento';
 import { EntregasService } from './entregas.service';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 
 /** Segundos de gracia sobre el límite: lo que tarda en llegar el envío con mala señal. */
 const GRACIA_MS = 30_000;
+const esDuplicado = (e: unknown) =>
+  typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2002';
+
 const TIPOS: TipoPregunta[] = ['OPCION_MULTIPLE', 'VERDADERO_FALSO', 'RESPUESTA_CORTA', 'NUMERICA'];
 
 /**
@@ -50,13 +54,15 @@ export class CuestionariosService {
     return tarea;
   }
 
+  /** Alumnos que ya lo abrieron o lo enviaron (con un intento abierto el reloj ya corre). */
+  private async intentosDe(tareaId: string) {
+    return this.prisma.intentoCuestionario.count({ where: { tareaId } });
+  }
+
   private async sinEnviosTodavia(tareaId: string) {
-    const enviados = await this.prisma.intentoCuestionario.count({
-      where: { tareaId, enviadoEn: { not: null } },
-    });
-    if (enviados > 0) {
+    if ((await this.intentosDe(tareaId)) > 0) {
       throw new ConflictException(
-        'Ya hay alumnos que lo contestaron: cambiar las preguntas haría injusta la calificación.',
+        'Ya hay alumnos que lo abrieron o lo contestaron: cambiar las preguntas haría injusta la calificación.',
       );
     }
   }
@@ -82,6 +88,18 @@ export class CuestionariosService {
       mezclar: dto.mezclar !== false,
       mostrarRespuestas: mostrar as 'AL_ENVIAR' | 'AL_CERRAR' | 'NUNCA',
     };
+    // Con alumnos dentro, solo se puede cambiar cuándo ven las respuestas:
+    // el tiempo y el orden ya los vivieron los demás.
+    const actual = await this.prisma.cuestionario.findUnique({ where: { tareaId } });
+    if (
+      actual &&
+      (actual.minutos !== data.minutos || actual.mezclar !== data.mezclar) &&
+      (await this.intentosDe(tareaId)) > 0
+    ) {
+      throw new ConflictException(
+        'Ya hay alumnos que lo abrieron: solo puedes cambiar cuándo ven las respuestas.',
+      );
+    }
     return this.prisma.cuestionario.upsert({
       where: { tareaId },
       update: data,
@@ -207,6 +225,11 @@ export class CuestionariosService {
       abierto && (!abierto.limiteEn || abierto.limiteEn.getTime() + GRACIA_MS > ahora.getTime())
         ? abierto
         : null;
+    if (abierto && !intento) {
+      // Se le acabó el tiempo sin enviar: se cierra como entregado con lo que
+      // haya. Si no, cerrar la pestaña regalaría un reloj nuevo e intentos.
+      await this.registrarEnvio(abierto.id, quien.id, {}, abierto.limiteEn ?? ahora, true);
+    }
 
     if (!intento) {
       const [enviados, excepcion] = await Promise.all([
@@ -227,20 +250,30 @@ export class CuestionariosService {
                 : 'El cuestionario ya cerró.',
         });
       }
-      // El límite es lo que llegue antes: los minutos o el cierre de la tarea.
+      // El límite es lo que llegue antes: los minutos o el cierre del alumno
+      // (el mismo que usa puedeEnviarIntento, con su prórroga corrida).
       const porMinutos = cuestionario.minutos
         ? ahora.getTime() + cuestionario.minutos * 60_000
         : null;
-      const cierre = tarea.aceptaTarde ? tarea.cierraEn : (excepcion?.venceEn ?? tarea.venceEn);
-      const limite = [porMinutos, cierre?.getTime() ?? null].filter((x): x is number => x !== null);
-      intento = await this.prisma.intentoCuestionario.create({
-        data: {
-          tareaId,
-          alumnoId,
-          iniciadoEn: ahora,
-          limiteEn: limite.length ? new Date(Math.min(...limite)) : null,
-        },
-      });
+      const { cierra } = ventanaDelAlumno(tarea, excepcion);
+      const limite = [porMinutos, cierra?.getTime() ?? null].filter((x): x is number => x !== null);
+      try {
+        intento = await this.prisma.intentoCuestionario.create({
+          data: {
+            tareaId,
+            alumnoId,
+            iniciadoEn: ahora,
+            limiteEn: limite.length ? new Date(Math.min(...limite)) : null,
+          },
+        });
+      } catch (e) {
+        // Dos pestañas abriendo a la vez: el índice único deja uno solo abierto.
+        if (!esDuplicado(e)) throw e;
+        intento = await this.prisma.intentoCuestionario.findFirst({
+          where: { tareaId, alumnoId, enviadoEn: null },
+        });
+        if (!intento) throw new ConflictException('Vuelve a intentarlo.');
+      }
     }
 
     const preguntas = cuestionario.preguntas.map((p) => this.aPregunta(p));
@@ -258,36 +291,57 @@ export class CuestionariosService {
     tenantId: string,
     quien: UsuarioActual,
     intentoId: string,
-    respuestas: Record<string, Respuesta>,
+    respuestas: Record<string, unknown>,
     ahora = new Date(),
   ) {
     if (quien.rol !== 'ALUMNO' || !quien.alumnoId) {
       throw new ForbiddenException('El cuestionario lo contesta el alumno.');
     }
     const intento = await this.prisma.intentoCuestionario.findFirst({
-      where: { id: intentoId, alumnoId: quien.alumnoId, tarea: { curso: { tenantId } } },
-      include: {
-        tarea: {
-          include: {
-            cuestionario: { include: { preguntas: true } },
-          },
-        },
+      where: {
+        id: intentoId,
+        alumnoId: quien.alumnoId,
+        alumno: { tenantId, activo: true },
+        tarea: { curso: { tenantId } },
       },
+      select: { id: true, enviadoEn: true, limiteEn: true },
     });
-    if (!intento || !intento.tarea.cuestionario)
-      throw new NotFoundException('Intento no encontrado');
+    if (!intento) throw new NotFoundException('Intento no encontrado');
     if (intento.enviadoEn) throw new ConflictException('Este intento ya se envió.');
     if (intento.limiteEn && ahora.getTime() > intento.limiteEn.getTime() + GRACIA_MS) {
       throw new ForbiddenException('Se acabó el tiempo para este intento.');
     }
+    return this.registrarEnvio(intentoId, quien.id, respuestas, ahora, false);
+  }
 
-    const preguntas = intento.tarea.cuestionario.preguntas.map((p) => this.aPregunta(p));
+  /**
+   * Cierra un intento y lo convierte en entrega calificada. Una sola vía para
+   * el envío del alumno y para el cierre automático de uno que se quedó sin tiempo.
+   */
+  private async registrarEnvio(
+    intentoId: string,
+    actorId: string,
+    respuestas: Record<string, unknown>,
+    ahora: Date,
+    automatico: boolean,
+  ) {
+    const intento = await this.prisma.intentoCuestionario.findUnique({
+      where: { id: intentoId },
+      include: { tarea: { include: { cuestionario: { include: { preguntas: true } } } } },
+    });
+    if (!intento?.tarea.cuestionario) throw new NotFoundException('Intento no encontrado');
+    const { tarea } = intento;
+    const cuestionario = tarea.cuestionario!;
+
+    const preguntas = cuestionario.preguntas.map((p) => this.aPregunta(p));
     const ids = new Set(preguntas.map((p) => p.id));
     const limpias: Record<string, Respuesta> = {};
-    for (const [k, v] of Object.entries(respuestas ?? {})) {
+    const entrada =
+      respuestas && typeof respuestas === 'object' && !Array.isArray(respuestas) ? respuestas : {};
+    for (const [k, v] of Object.entries(entrada)) {
       if (!ids.has(k)) continue;
-      limpias[k] =
-        typeof v === 'string' ? v.slice(0, 500) : Array.isArray(v) ? v.slice(0, 8).map(String) : v;
+      const r = limpiarRespuesta(v);
+      if (r !== undefined) limpias[k] = r;
     }
     const r = calificarCuestionario(preguntas, limpias);
 
@@ -295,56 +349,69 @@ export class CuestionariosService {
       .toString('hex')
       .toUpperCase()
       .replace(/(.{4})(?=.)/g, '$1-');
-    const tareaId = intento.tareaId;
-    const alumnoId = intento.alumnoId;
+    const { tareaId, alumnoId } = intento;
+    const excepcion = await this.prisma.excepcionTarea.findUnique({
+      where: { tareaId_alumnoId: { tareaId, alumnoId } },
+    });
+    const { vence } = ventanaDelAlumno(tarea, excepcion);
+    const maximo =
+      tarea.intentosMax === null
+        ? null
+        : tarea.intentosMax + Math.max(0, excepcion?.intentosExtra ?? 0);
 
-    const resultado = await this.prisma.$transaction(async (tx) => {
-      // Marcar enviado primero y solo si sigue abierto: dos envíos a la vez, uno gana.
-      const tomado = await tx.intentoCuestionario.updateMany({
-        where: { id: intentoId, enviadoEn: null },
-        data: { enviadoEn: ahora, respuestas: limpias as never },
-      });
-      if (tomado.count !== 1) throw new ConflictException('Este intento ya se envió.');
-      const numero = (await tx.intentoEntrega.count({ where: { tareaId, alumnoId } })) + 1;
-      const vence = intento.tarea.venceEn;
-      const entrega = await tx.intentoEntrega.create({
-        data: {
+    let resultado;
+    try {
+      resultado = await this.prisma.$transaction(async (tx) => {
+        // Marcar enviado primero y solo si sigue abierto: dos envíos a la vez, uno gana.
+        const tomado = await tx.intentoCuestionario.updateMany({
+          where: { id: intentoId, enviadoEn: null },
+          data: { enviadoEn: ahora, respuestas: limpias as never },
+        });
+        if (tomado.count !== 1) throw new ConflictException('Este intento ya se envió.');
+        const previos = await tx.intentoEntrega.count({ where: { tareaId, alumnoId } });
+        // Se revisa otra vez aquí: entre abrir y enviar pudo entrar otro envío.
+        if (maximo !== null && previos >= maximo) {
+          throw new ForbiddenException('Ya usaste todos tus intentos.');
+        }
+        const entrega = await tx.intentoEntrega.create({
+          data: {
+            tareaId,
+            alumnoId,
+            numero: previos + 1,
+            enviadoEn: ahora,
+            tarde: Boolean(vence && ahora > vence),
+            recibo,
+            enviadoPorId: actorId,
+            estado: 'CALIFICADO',
+            calificacion: r.calificacion,
+            calificadoEn: ahora,
+            ...(automatico ? { observacion: 'Se cerró solo al acabarse el tiempo.' } : {}),
+          },
+        });
+        await tx.intentoCuestionario.update({
+          where: { id: intentoId },
+          data: { intentoEntregaId: entrega.id },
+        });
+        await tx.entrega.upsert({
+          where: { tareaId_alumnoId: { tareaId, alumnoId } },
+          update: { enviadaEn: ahora, registradaPorId: actorId },
+          create: { tareaId, alumnoId, enviadaEn: ahora, registradaPorId: actorId },
+        });
+        await this.entregas.recalcularResumen(
+          tx as never,
           tareaId,
           alumnoId,
-          numero,
-          enviadoEn: ahora,
-          tarde: Boolean(vence && ahora > vence),
-          recibo,
-          enviadoPorId: quien.id,
-          estado: 'CALIFICADO',
-          calificacion: r.calificacion,
-          calificadoEn: ahora,
-        },
+          tarea.cuentaIntento as CuentaIntento,
+          null,
+        );
+        return entrega;
       });
-      await tx.intentoCuestionario.update({
-        where: { id: intentoId },
-        data: { intentoEntregaId: entrega.id },
-      });
-      await tx.entrega.upsert({
-        where: { tareaId_alumnoId: { tareaId, alumnoId } },
-        update: { enviadaEn: ahora, registradaPorId: quien.id },
-        create: { tareaId, alumnoId, enviadaEn: ahora, registradaPorId: quien.id },
-      });
-      await this.entregas.recalcularResumen(
-        tx as never,
-        tareaId,
-        alumnoId,
-        intento.tarea.cuentaIntento as CuentaIntento,
-        null,
-      );
-      return entrega;
-    });
+    } catch (e) {
+      if (esDuplicado(e)) throw new ConflictException('Otro envío llegó al mismo tiempo; recarga.');
+      throw e;
+    }
 
-    const verCorrectas = this.puedeVerCorrectas(
-      intento.tarea,
-      intento.tarea.cuestionario.mostrarRespuestas,
-      ahora,
-    );
+    const verCorrectas = await this.puedeVerCorrectas(tarea, cuestionario.mostrarRespuestas, ahora);
     return {
       recibo: resultado.recibo,
       calificacion: r.calificacion,
@@ -354,16 +421,41 @@ export class CuestionariosService {
     };
   }
 
-  private puedeVerCorrectas(
-    tarea: { venceEn: Date | null; cierraEn: Date | null; aceptaTarde: boolean },
+  /**
+   * AL_CERRAR: cuando ya nadie puede contestar, contando las prórrogas de
+   * todos (si no, el primero en terminar le pasaría las respuestas a quien
+   * todavía tiene plazo). Sin fecha de cierre nunca cierra: no se muestran.
+   */
+  async respuestasVisiblesDesde(tarea: {
+    id: string;
+    venceEn: Date | null;
+    cierraEn: Date | null;
+    aceptaTarde: boolean;
+  }): Promise<Date | null> {
+    const base = ventanaDelAlumno(tarea).cierra;
+    if (!base) return null;
+    const excepciones = await this.prisma.excepcionTarea.findMany({
+      where: { tareaId: tarea.id },
+      select: { venceEn: true },
+    });
+    let ultimo = base.getTime();
+    for (const e of excepciones) {
+      const c = ventanaDelAlumno(tarea, e).cierra;
+      if (!c) return null;
+      ultimo = Math.max(ultimo, c.getTime());
+    }
+    return new Date(ultimo + GRACIA_MS);
+  }
+
+  private async puedeVerCorrectas(
+    tarea: { id: string; venceEn: Date | null; cierraEn: Date | null; aceptaTarde: boolean },
     cuando: string,
     ahora: Date,
   ) {
     if (cuando === 'AL_ENVIAR') return true;
     if (cuando === 'NUNCA') return false;
-    // AL_CERRAR: cuando ya nadie puede contestar (cierre, o vencimiento si no acepta tarde).
-    const cierre = tarea.aceptaTarde ? tarea.cierraEn : tarea.venceEn;
-    return Boolean(cierre && ahora > cierre);
+    const desde = await this.respuestasVisiblesDesde(tarea);
+    return Boolean(desde && ahora >= desde);
   }
 
   /** Lo que contestó el alumno y, según la política, qué era lo correcto. */
@@ -402,7 +494,11 @@ export class CuestionariosService {
     const r = calificarCuestionario(preguntas, respuestas);
     const verCorrectas =
       esDocente ||
-      this.puedeVerCorrectas(intento.tarea, intento.tarea.cuestionario.mostrarRespuestas, ahora);
+      (await this.puedeVerCorrectas(
+        intento.tarea,
+        intento.tarea.cuestionario.mostrarRespuestas,
+        ahora,
+      ));
     return {
       calificacion: r.calificacion,
       puntos: r.puntos,

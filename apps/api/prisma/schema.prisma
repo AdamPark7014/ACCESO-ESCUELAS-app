@@ -858,6 +858,7 @@ model IntentoCuestionario {
   tarea            Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno           Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
 
+  /// Índice único parcial en la migración 20261202130000: uno abierto (enviadoEn null) por alumno y tarea.
   @@index([tareaId, alumnoId])
 }
 

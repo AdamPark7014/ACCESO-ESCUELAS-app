@@ -60,13 +60,47 @@ export function esCorrecta(p: Pregunta, r: Respuesta | undefined): boolean {
     }
     case 'NUMERICA': {
       const c = p.correcta as { valor?: number; tolerancia?: number } | null;
-      const n = typeof r === 'number' ? r : Number(String(r).replace(',', '.'));
-      if (!c || !Number.isFinite(n) || !Number.isFinite(Number(c.valor))) return false;
+      const n = leerNumero(r);
+      if (!c || n === null || !Number.isFinite(Number(c.valor))) return false;
       return Math.abs(n - Number(c.valor)) <= Math.abs(Number(c.tolerancia ?? 0)) + 1e-9;
     }
     default:
       return false;
   }
+}
+
+/**
+ * Lee lo que escribió el alumno como número. Vacío no es cero.
+ * «1,000» y «1 000» son mil; «3,5» es tres y medio; «1,000.5» es mil y medio.
+ */
+export function leerNumero(r: unknown): number | null {
+  if (typeof r === 'number') return Number.isFinite(r) ? r : null;
+  if (typeof r !== 'string') return null;
+  let t = r.trim().replace(/\s+/g, '');
+  if (!t) return null;
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^-?\d+,\d+$/.test(t)) t = t.replace(',', '.');
+  if (!/^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Deja solo respuestas con forma válida: texto, sí/no, número o lista de
+ * textos. Un objeto o un valor raro se descarta (cuenta como sin contestar).
+ */
+export function limpiarRespuesta(v: unknown): Respuesta | undefined {
+  if (typeof v === 'string') return v.slice(0, 500);
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (Array.isArray(v)) {
+    const xs = v
+      .filter((x) => typeof x === 'string')
+      .slice(0, 8)
+      .map((x) => x.slice(0, 20));
+    return xs.length === v.length ? xs : undefined;
+  }
+  return undefined;
 }
 
 export function calificarCuestionario(
@@ -115,7 +149,11 @@ export function validarPregunta(p: Omit<Pregunta, 'id'>): string | null {
       const ops = p.opciones ?? [];
       if (ops.length < 2 || ops.length > 8) return 'Pon de 2 a 8 opciones.';
       const ids = new Set(ops.map((o) => o.id));
+      if (ids.size !== ops.length || ops.some((o) => !o.id))
+        return 'Cada opción necesita su propia clave.';
+      if (ops.some((o) => !o.texto?.trim())) return 'Ninguna opción puede ir vacía.';
       const c = Array.isArray(p.correcta) ? p.correcta.map(String) : [];
+      if (new Set(c).size !== c.length) return 'Una opción correcta está repetida.';
       if (c.length === 0 || c.some((x) => !ids.has(x)))
         return 'Marca al menos una opción correcta.';
       return null;
@@ -123,12 +161,19 @@ export function validarPregunta(p: Omit<Pregunta, 'id'>): string | null {
     case 'VERDADERO_FALSO':
       return typeof p.correcta === 'boolean' ? null : 'Indica si es verdadero o falso.';
     case 'RESPUESTA_CORTA':
-      return Array.isArray(p.correcta) && p.correcta.some((a) => String(a).trim())
-        ? null
-        : 'Escribe al menos una respuesta aceptada.';
+      if (!Array.isArray(p.correcta) || !p.correcta.some((a) => typeof a === 'string' && a.trim()))
+        return 'Escribe al menos una respuesta aceptada.';
+      if (p.correcta.length > 20 || p.correcta.some((a) => typeof a !== 'string' || a.length > 200))
+        return 'Hasta 20 respuestas aceptadas, de 200 letras cada una.';
+      return null;
     case 'NUMERICA': {
       const c = p.correcta as { valor?: number; tolerancia?: number } | null;
-      return c && Number.isFinite(Number(c.valor)) && Number(c.tolerancia ?? 0) >= 0
+      return c &&
+        typeof c === 'object' &&
+        typeof c.valor === 'number' &&
+        Number.isFinite(c.valor) &&
+        Number.isFinite(Number(c.tolerancia ?? 0)) &&
+        Number(c.tolerancia ?? 0) >= 0
         ? null
         : 'Indica el valor correcto y la tolerancia.';
     }

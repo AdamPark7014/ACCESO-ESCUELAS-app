@@ -36,6 +36,19 @@ function armar(over: { intento?: Record<string, unknown>; mostrar?: string; envi
     },
     entrega: { upsert: jest.fn() },
   };
+  const intentoCompleto =
+    over.intento === undefined
+      ? null
+      : {
+          id: 'iq-1',
+          tareaId: 'ta-1',
+          alumnoId: 'al-1',
+          enviadoEn: null,
+          limiteEn: new Date('2026-12-02T16:20:00Z'),
+          respuestas: null,
+          tarea: { ...tareaBase, cuestionario: { mostrarRespuestas: over.mostrar ?? 'AL_CERRAR', preguntas } },
+          ...over.intento,
+        };
   const prisma = {
     cuestionario: {
       findUnique: jest.fn().mockResolvedValue({ id: 'q-1', minutos: 20, mezclar: true, mostrarRespuestas: over.mostrar ?? 'AL_CERRAR', preguntas }),
@@ -56,11 +69,12 @@ function armar(over: { intento?: Record<string, unknown>; mostrar?: string; envi
               ...over.intento,
             },
       ),
+      findUnique: jest.fn().mockResolvedValue(intentoCompleto),
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'iq-n', ...data })),
       count: jest.fn().mockResolvedValue(over.enviados ?? 0),
     },
     intentoEntrega: { count: jest.fn().mockResolvedValue(0) },
-    excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
+    excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     preguntaCuestionario: { create: jest.fn(), deleteMany: jest.fn() },
     $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
   };
@@ -141,5 +155,83 @@ describe('CuestionariosService', () => {
     await expect(
       svc.agregarPregunta('t1', docente, 'ta-1', { tipo: 'VERDADERO_FALSO', enunciado: 'x', puntos: 1, correcta: true }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('un intento abierto que se quedó sin tiempo se cierra solo y no regala reloj', async () => {
+    const { prisma, tx, svc } = armar({ intento: { limiteEn: new Date('2026-12-02T15:00:00Z') } });
+    prisma.intentoEntrega.count.mockResolvedValue(1); // ya se contó el cerrado
+    await expect(svc.iniciar('t1', alumno, 'ta-1', AHORA)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(tx.intentoCuestionario.updateMany.mock.calls[0][0].where).toEqual({ id: 'iq-1', enviadoEn: null });
+    expect(tx.intentoEntrega.create.mock.calls[0][0].data).toMatchObject({ calificacion: 0, numero: 1 });
+    expect(prisma.intentoCuestionario.create).not.toHaveBeenCalled();
+  });
+
+  it('dos pestañas abriendo a la vez: la segunda retoma el intento abierto', async () => {
+    const { prisma, svc } = armar();
+    prisma.intentoCuestionario.create.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }));
+    prisma.intentoCuestionario.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'iq-otro', limiteEn: null });
+    const r = await svc.iniciar('t1', alumno, 'ta-1', AHORA);
+    expect(r.intentoId).toBe('iq-otro');
+  });
+
+  it('al enviar se vuelven a contar los intentos (no se pasa del máximo)', async () => {
+    const { tx, svc } = armar({ intento: {} });
+    tx.intentoEntrega.count.mockResolvedValue(1);
+    await expect(svc.enviar('t1', alumno, 'iq-1', {}, AHORA)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(tx.intentoEntrega.create).not.toHaveBeenCalled();
+  });
+
+  it('un número de intento repetido es conflicto, no error 500', async () => {
+    const { tx, svc } = armar({ intento: {} });
+    tx.intentoEntrega.create.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }));
+    await expect(svc.enviar('t1', alumno, 'iq-1', {}, AHORA)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('el límite sigue a la prórroga con su cierre corrido', async () => {
+    const { prisma, entregas, svc } = armar();
+    entregas.tareaDelPlantel.mockResolvedValue({
+      ...tareaBase,
+      aceptaTarde: true,
+      venceEn: new Date('2026-12-02T16:05:00Z'),
+      cierraEn: new Date('2026-12-02T16:10:00Z'),
+    });
+    prisma.cuestionario.findUnique.mockResolvedValue({ id: 'q-1', minutos: null, mezclar: false, mostrarRespuestas: 'NUNCA', preguntas });
+    prisma.excepcionTarea.findUnique.mockResolvedValue({ venceEn: new Date('2026-12-02T16:30:00Z'), intentosExtra: 0 });
+    await svc.iniciar('t1', alumno, 'ta-1', AHORA);
+    // Vence 16:05 → 16:30 (25 min de prórroga): el cierre 16:10 se corre a 16:35.
+    expect(prisma.intentoCuestionario.create.mock.calls[0][0].data.limiteEn).toEqual(new Date('2026-12-02T16:35:00Z'));
+  });
+
+  it('al cerrar no enseña respuestas mientras alguien tenga prórroga', async () => {
+    const { prisma, svc } = armar({ intento: { enviadoEn: AHORA, respuestas: { p1: true } } });
+    const despues = new Date('2026-12-03T07:00:00Z'); // ya venció la tarea
+    prisma.excepcionTarea.findMany.mockResolvedValue([{ venceEn: new Date('2026-12-05T05:59:00Z') }]);
+    (prisma.intentoCuestionario.findFirst as jest.Mock).mockResolvedValue({
+      id: 'iq-1',
+      alumnoId: 'al-1',
+      enviadoEn: AHORA,
+      respuestas: { p1: true },
+      tarea: { ...tareaBase, cuestionario: { mostrarRespuestas: 'AL_CERRAR', preguntas } },
+    });
+    const r = await svc.resultado('t1', alumno, 'iq-1', despues);
+    expect(JSON.stringify(r.preguntas)).not.toContain('"correcta"');
+    prisma.excepcionTarea.findMany.mockResolvedValue([]);
+    const r2 = await svc.resultado('t1', alumno, 'iq-1', despues);
+    expect(r2.preguntas[0]).toHaveProperty('correcta', true);
+  });
+
+  it('respuestas con forma rara se descartan sin tronar', async () => {
+    const { tx, svc } = armar({ intento: {} });
+    await svc.enviar('t1', alumno, 'iq-1', { p1: { $ne: 1 }, p2: '9' } as never, AHORA);
+    expect(tx.intentoCuestionario.updateMany.mock.calls[0][0].data.respuestas).toEqual({ p2: '9' });
+  });
+
+  it('con un alumno ya dentro no se cambia el tiempo', async () => {
+    const { prisma, svc } = armar({ enviados: 1 });
+    await expect(svc.configurar('t1', docente, 'ta-1', { minutos: 5 })).rejects.toBeInstanceOf(ConflictException);
+    await svc.configurar('t1', docente, 'ta-1', { minutos: 20, mostrarRespuestas: 'NUNCA' });
+    expect(prisma.cuestionario.upsert).toHaveBeenCalled();
   });
 });

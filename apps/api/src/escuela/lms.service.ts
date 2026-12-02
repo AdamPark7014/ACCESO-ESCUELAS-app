@@ -123,7 +123,12 @@ export class LmsService {
       where: { tenantId, ...this.recorteDeCursos(alcance) },
       include: {
         grupo: true,
-        tareas: { include: { _count: { select: { entregas: true, comentarios: true } } } },
+        tareas: {
+          include: {
+            _count: { select: { entregas: true, comentarios: true } },
+            cuestionario: { select: { id: true, minutos: true } },
+          },
+        },
         materiales: true,
         _count: { select: { materiales: true, tareas: true } },
       },
@@ -158,11 +163,17 @@ export class LmsService {
               : alcance?.cursoIds && !alcance.cursoIdsCalificables?.includes(cursoId)
                 ? false
                 : true,
-            rubrica: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } },
+            rubrica: {
+              include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } },
+            },
+            // Qué tareas son cuestionario (para pintar «Contestar» en vez de «Entregar»); sin preguntas.
+            cuestionario: { select: { id: true, minutos: true, mostrarRespuestas: true } },
           },
           orderBy: { titulo: 'asc' },
         },
-        rubricas: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } },
+        rubricas: {
+          include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } },
+        },
       },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
@@ -340,12 +351,7 @@ export class LmsService {
     return { rubricaId, puntosMaximos: puntosMaximosRubrica(rubrica.criterios) };
   }
 
-  eventosCalendario(
-    tenantId: string,
-    desde?: Date,
-    hasta?: Date,
-    alcance?: AlcanceAula,
-  ) {
+  eventosCalendario(tenantId: string, desde?: Date, hasta?: Date, alcance?: AlcanceAula) {
     return this.prisma.eventoCalendario.findMany({
       where: {
         tenantId,
@@ -376,13 +382,7 @@ export class LmsService {
     });
   }
 
-  crearEvento(
-    tenantId: string,
-    titulo: string,
-    inicia: Date,
-    termina: Date,
-    cursoId?: string,
-  ) {
+  crearEvento(tenantId: string, titulo: string, inicia: Date, termina: Date, cursoId?: string) {
     const limpio = validarEvento(titulo, inicia, termina);
     return this.prisma.eventoCalendario.create({
       data: { tenantId, titulo: limpio, inicia, termina, cursoId },
@@ -438,7 +438,10 @@ export class LmsService {
     tenantId: string,
     datos: { fecha: string; tipo: string; motivo?: string; nivel?: string | null },
   ) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha ?? '') || Number.isNaN(Date.parse(`${datos.fecha}T00:00:00.000Z`))) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha ?? '') ||
+      Number.isNaN(Date.parse(`${datos.fecha}T00:00:00.000Z`))
+    ) {
       throw new BadRequestException('La fecha tiene que venir como AAAA-MM-DD.');
     }
     if (!TIPOS_DIA_NO_LABORABLE.includes(datos.tipo as never)) {
@@ -488,11 +491,7 @@ export class LmsService {
   /**
    * Entrega de tarea. Si el actor es TUTOR, alumnoId debe estar en RelacionTutorAlumno.
    */
-  async entregar(
-    tareaId: string,
-    alumnoId: string,
-    actor: { usuarioId: string; rol: string },
-  ) {
+  async entregar(tareaId: string, alumnoId: string, actor: { usuarioId: string; rol: string }) {
     if (actor.rol === 'TUTOR') {
       const usuario = await this.prisma.usuario.findUnique({
         where: { id: actor.usuarioId },
@@ -555,7 +554,9 @@ export class LmsService {
           throw new BadRequestException('Esta tarea es un cuestionario: se contesta en línea.');
         }
         if (tarea.tipoEntrega === 'ARCHIVO' || tarea.tipoEntrega === 'TEXTO') {
-          throw new BadRequestException('Esta tarea se entrega con archivo o texto, desde «Entregar».');
+          throw new BadRequestException(
+            'Esta tarea se entrega con archivo o texto, desde «Entregar».',
+          );
         }
         if (tarea.tipoEntrega === 'PAPEL') {
           throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
@@ -567,7 +568,8 @@ export class LmsService {
         if (!v.permitido) {
           throw new ForbiddenException({
             error: v.motivo,
-            message: v.motivo === 'AUN_NO_ABRE' ? 'La tarea todavía no abre.' : 'La tarea ya cerró.',
+            message:
+              v.motivo === 'AUN_NO_ABRE' ? 'La tarea todavía no abre.' : 'La tarea ya cerró.',
           });
         }
       }
@@ -685,9 +687,7 @@ export class LmsService {
           enviadaEn: entrega?.enviadaEn ?? null,
           /** Entregó después de la hora. `null` si la tarea no vence. */
           fueraDePlazo:
-            entrega && tarea.venceEn
-              ? entrega.enviadaEn.getTime() > tarea.venceEn.getTime()
-              : null,
+            entrega && tarea.venceEn ? entrega.enviadaEn.getTime() > tarea.venceEn.getTime() : null,
           calificacion: entrega?.calificacion ?? null,
           observacion: entrega?.observacion ?? null,
           calificadaEn: entrega?.calificadaEn ?? null,
@@ -755,7 +755,9 @@ export class LmsService {
       where: { tareaId, alumno: { entregas: { some: { id: entregaId } } } },
     });
     if (conIntentos > 0) {
-      throw new BadRequestException('Esta entrega tiene intentos: califica el intento, no el resumen.');
+      throw new BadRequestException(
+        'Esta entrega tiene intentos: califica el intento, no el resumen.',
+      );
     }
 
     const tocaNota = datos.calificacion !== undefined;
@@ -856,7 +858,11 @@ export class LmsService {
     return this.prisma.tarea.update({
       where: { id: tareaId },
       data: { rubricaId },
-      include: { rubrica: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } } },
+      include: {
+        rubrica: {
+          include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } },
+        },
+      },
     });
   }
 }

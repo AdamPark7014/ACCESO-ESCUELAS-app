@@ -1,6 +1,8 @@
 import {
   calificarCuestionario,
   esCorrecta,
+  leerNumero,
+  limpiarRespuesta,
   mezclar,
   paraContestar,
   validarPregunta,
@@ -99,5 +101,34 @@ describe('mezclar', () => {
     expect(mezclar(l, 'al-1:1')).toEqual(mezclar(l, 'al-1:1'));
     expect(mezclar(l, 'al-1:1').sort()).toEqual(l);
     expect(mezclar(l, 'al-1:1')).not.toEqual(mezclar(l, 'al-2:1'));
+  });
+
+  it('numérica: vacío no es cero y «1,000» es mil', () => {
+    const p = { id: 'n', tipo: 'NUMERICA' as const, enunciado: 'x', puntos: 1, correcta: { valor: 0, tolerancia: 0 } };
+    expect(esCorrecta(p, '')).toBe(false);
+    expect(esCorrecta(p, '   ')).toBe(false);
+    expect(leerNumero('1,000')).toBe(1000);
+    expect(leerNumero('3,5')).toBe(3.5);
+    expect(leerNumero('1,000.5')).toBe(1000.5);
+    expect(leerNumero('12abc')).toBeNull();
+  });
+
+  it('opciones con clave repetida no se guardan', () => {
+    expect(
+      validarPregunta({
+        tipo: 'OPCION_MULTIPLE',
+        enunciado: 'x',
+        puntos: 1,
+        opciones: [{ id: 'a', texto: 'uno' }, { id: 'a', texto: 'dos' }],
+        correcta: ['a'],
+      }),
+    ).toMatch(/clave/);
+  });
+
+  it('limpiarRespuesta tira objetos y listas con no-textos', () => {
+    expect(limpiarRespuesta({ a: 1 })).toBeUndefined();
+    expect(limpiarRespuesta(['a', 2])).toBeUndefined();
+    expect(limpiarRespuesta(['a', 'b'])).toEqual(['a', 'b']);
+    expect(limpiarRespuesta(Number.NaN)).toBeUndefined();
   });
 });

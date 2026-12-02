@@ -32,6 +32,30 @@ export type VeredictoIntento =
   | { permitido: true; tarde: boolean; numero: number; restantes: number | null }
   | { permitido: false; motivo: MotivoRechazo };
 
+/**
+ * Vencimiento y cierre que valen para un alumno, con su prórroga aplicada.
+ * `cierra` null = nunca deja de aceptar.
+ */
+export function ventanaDelAlumno(
+  tarea: Pick<ReglasTarea, 'venceEn' | 'cierraEn' | 'aceptaTarde'>,
+  excepcion?: Pick<ExcepcionAlumno, 'venceEn'> | null,
+): { vence: Date | null; cierra: Date | null } {
+  // Una prórroga nunca acorta el plazo: gana la fecha más tardía.
+  const vence =
+    excepcion?.venceEn && (!tarea.venceEn || excepcion.venceEn > tarea.venceEn)
+      ? excepcion.venceEn
+      : tarea.venceEn;
+  const corrimiento =
+    vence && tarea.venceEn ? Math.max(0, vence.getTime() - tarea.venceEn.getTime()) : 0;
+  const cierraDeclarado = tarea.cierraEn ? new Date(tarea.cierraEn.getTime() + corrimiento) : null;
+  const cierra = !tarea.aceptaTarde
+    ? vence && cierraDeclarado
+      ? new Date(Math.min(vence.getTime(), cierraDeclarado.getTime()))
+      : (vence ?? cierraDeclarado)
+    : cierraDeclarado;
+  return { vence, cierra };
+}
+
 export function puedeEnviarIntento(
   tarea: ReglasTarea,
   intentosPrevios: number,
@@ -42,21 +66,9 @@ export function puedeEnviarIntento(
   if (tarea.abreEn && t < tarea.abreEn.getTime())
     return { permitido: false, motivo: 'AUN_NO_ABRE' };
 
-  // Una prórroga nunca acorta el plazo: gana la fecha más tardía.
-  const vence =
-    excepcion?.venceEn && (!tarea.venceEn || excepcion.venceEn > tarea.venceEn)
-      ? excepcion.venceEn
-      : tarea.venceEn;
-  // La prórroga corre el cierre lo mismo que corre el vencimiento.
-  const corrimiento =
-    vence && tarea.venceEn ? Math.max(0, vence.getTime() - tarea.venceEn.getTime()) : 0;
-  const cierraDeclarado = tarea.cierraEn ? new Date(tarea.cierraEn.getTime() + corrimiento) : null;
-  // Sin entrega tarde, cierra al vencer aunque haya un cierre posterior declarado.
-  const cierra = !tarea.aceptaTarde
-    ? vence && cierraDeclarado
-      ? new Date(Math.min(vence.getTime(), cierraDeclarado.getTime()))
-      : (vence ?? cierraDeclarado)
-    : cierraDeclarado;
+  // La prórroga corre el cierre lo mismo que el vencimiento; sin entrega
+  // tarde, cierra al vencer aunque haya un cierre posterior declarado.
+  const { vence, cierra } = ventanaDelAlumno(tarea, excepcion);
 
   if (cierra && t > cierra.getTime()) return { permitido: false, motivo: 'CERRADA' };
 
