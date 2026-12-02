@@ -262,6 +262,7 @@ export const PROPOSITO_LEGIBLE: Record<ConsentimientoDelExpediente['proposito'],
   IMAGEN_ALUMNO: 'Fotos y video de actividades',
   ANALITICA: 'Estadísticas del plantel',
   CUENTA_ALUMNO: 'Cuenta propia del alumno',
+  DATOS_SALUD: 'Ficha médica',
 };
 
 export const MEDIO_LEGIBLE: Record<ConsentimientoDelExpediente['medio'], string> = {

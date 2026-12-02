@@ -31,6 +31,18 @@ const PROHIBIDOS = [
   'personinfo',
   'facedata',
   'facetemplate',
+  // Ficha médica (dato sensible, LFPDPPP art. 9): la bitácora guarda que
+  // alguien la guardó, nunca lo que dice.
+  'tiposangre',
+  'alergias',
+  'padecimientos',
+  'medicamentos',
+  'indicaciones',
+  'contactos',
+  'seguroaseguradora',
+  'seguropoliza',
+  'mediconombre',
+  'medicotelefono',
 ];
 
 export function sanear(valor: unknown, profundidad = 0): unknown {

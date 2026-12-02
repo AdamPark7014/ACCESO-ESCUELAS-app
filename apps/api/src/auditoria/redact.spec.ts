@@ -46,3 +46,26 @@ describe('sanear (redacción de credenciales en bitácora)', () => {
     assert.equal(limpio.personInfo, '[oculto]');
   });
 });
+
+describe('sanear — ficha médica', () => {
+  it('la bitácora no guarda ningún dato de salud del cuerpo', () => {
+    const limpio = sanear({
+      version: '2026-12-02T10:00:00.000Z',
+      tipoSangre: 'O+',
+      alergias: [{ sustancia: 'Penicilina', reaccion: 'Ronchas', gravedad: 'GRAVE' }],
+      padecimientos: 'Asma',
+      medicamentos: [{ nombre: 'Salbutamol', dosis: '2 disparos', horario: 'si hay crisis' }],
+      indicaciones: 'Llamar a la mamá',
+      contactos: [{ nombre: 'Ana', telefono: '2221234567' }],
+      seguroAseguradora: 'GNP',
+      seguroPoliza: 'X1',
+      medicoNombre: 'Dr. Pérez',
+      medicoTelefono: '2227654321',
+    }) as Record<string, unknown>;
+    assert.equal(limpio.version, '2026-12-02T10:00:00.000Z');
+    for (const k of ['tipoSangre', 'alergias', 'padecimientos', 'medicamentos', 'indicaciones', 'contactos', 'seguroAseguradora', 'seguroPoliza', 'medicoNombre', 'medicoTelefono']) {
+      assert.equal(limpio[k], '[oculto]', k);
+    }
+    assert.ok(!JSON.stringify(limpio).includes('Penicilina'));
+  });
+});

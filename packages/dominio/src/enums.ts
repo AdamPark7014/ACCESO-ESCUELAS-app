@@ -75,6 +75,7 @@ export const PROPOSITOS_CONSENTIMIENTO = [
   'LMS',
   'ANALITICA',
   'CUENTA_ALUMNO',
+  'DATOS_SALUD',
 ] as const;
 export type PropositoConsentimiento = (typeof PROPOSITOS_CONSENTIMIENTO)[number];
 export const PropositoConsentimiento = enumerar(PROPOSITOS_CONSENTIMIENTO);

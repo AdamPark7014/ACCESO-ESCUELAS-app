@@ -126,6 +126,7 @@ model Tenant {
   becas               Beca[]
   pagosColegio        PagoColegio[]
   programas           ProgramaAcademico[]
+  fichasMedicas       FichaMedica[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -171,6 +172,7 @@ model Usuario {
   dispositivosPush    DispositivoPush[]
   sesiones            SesionUsuario[]
   alcances            AsignacionDeAlcance[] @relation("AlcanceDeUsuario")
+  fichasMedicasActualizadas FichaMedica[] @relation("FichaMedicaActualizadaPor")
   tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
@@ -365,6 +367,10 @@ enum PropositoConsentimiento {
   ANALITICA
   /// El tutor autoriza que su hijo tenga cuenta propia en la plataforma.
   CUENTA_ALUMNO
+  /// Datos de salud (alergias, padecimientos, medicamentos): dato sensible
+  /// (LFPDPPP art. 9). La escuela solo los captura con esta firma; el tutor
+  /// puede capturarlos él mismo desde su portal.
+  DATOS_SALUD
 }
 
 enum EstadoConsentimiento {
@@ -532,9 +538,42 @@ model Alumno {
   intentosCuestionario IntentoCuestionario[]
   cargosFamilia     CargoFamilia[]
   becas             Beca[]
+  fichaMedica       FichaMedica?
 
   @@index([tenantId])
   @@index([familiaId])
+}
+
+/// Ficha médica y de emergencia del alumno. Dato sensible: cada lectura y cada
+/// cambio queda en la bitácora. Las reglas (quién ve qué, validación) viven en
+/// `escuela/dominio/ficha-medica.ts`; las listas van como JSON validado porque
+/// se reemplazan enteras en cada guardado, con versión para no pisar a nadie.
+model FichaMedica {
+  id                String   @id @default(cuid())
+  tenantId          String
+  alumnoId          String   @unique
+  tipoSangre        String?
+  /// [{ sustancia, reaccion, gravedad: LEVE | MODERADA | GRAVE }]
+  alergias          Json     @default("[]")
+  padecimientos     String   @default("")
+  /// [{ nombre, dosis, horario }]
+  medicamentos      Json     @default("[]")
+  /// Qué hacer en una emergencia, en palabras de la familia.
+  indicaciones      String   @default("")
+  /// [{ nombre, parentesco, telefono, puedeRecoger }] en orden de llamada.
+  contactos         Json     @default("[]")
+  seguroAseguradora String?
+  seguroPoliza      String?
+  medicoNombre      String?
+  medicoTelefono    String?
+  actualizadaEn     DateTime @default(now()) @updatedAt
+  actualizadaPorId  String?
+
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno            Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  actualizadaPor    Usuario? @relation("FichaMedicaActualizadaPor", fields: [actualizadaPorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
 }
 
 model RelacionTutorAlumno {

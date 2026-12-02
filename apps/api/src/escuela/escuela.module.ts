@@ -21,6 +21,8 @@ import { EscuelaController } from './escuela.controller';
 // T1-EXPEDIENTE — el expediente del alumno en una sola respuesta.
 import { ExpedienteController } from './expediente.controller';
 import { ExpedienteService } from './expediente.service';
+import { FichaMedicaController } from './ficha-medica.controller';
+import { FichaMedicaService } from './ficha-medica.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
@@ -107,6 +109,7 @@ import { AntivirusService } from './archivos/antivirus';
     InasistenciaController, // S2-INASISTENCIA
     JustificantesController, // S2-INASISTENCIA
     ExpedienteController, // T1-EXPEDIENTE
+    FichaMedicaController,
     AsistenciaManualController, // T1-DOCENTE
     NavegacionController, // B1-NAVEGACION
     ReglasAccesoController, // ORQUESTACION
@@ -148,6 +151,7 @@ import { AntivirusService } from './archivos/antivirus';
     AcumuladoService, // acumulado del portal del tutor
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
     ExpedienteService, // T1-EXPEDIENTE
+    FichaMedicaService,
     AsistenciaManualService, // T1-DOCENTE
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1

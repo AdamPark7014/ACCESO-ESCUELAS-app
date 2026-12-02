@@ -7,7 +7,6 @@
   - Verificado: 28 migraciones limpias, 80/80 flujos, 41 pantallas sin errores (único 403: alumno de primaria en estado de cuenta, explicado en pantalla), 1191 pruebas de la API, typecheck verde.
   - Informe para Adam (Claude Doc): https://claude.ai/artifact/7xvioX388ecNEEN73USgKt — matriz contra Blackboard/Canvas/Classroom/PowerSchool. Siguiente recomendado: ficha médica y de emergencia, conducta/incidencias, horario y asistencia por clase, notas en borrador y comentario privado, material con archivo.
   - Para repetir: Postgres 17 desechable en 55477 (`C:/dev/temporal/pg-e2e-escuelas`), API en 3477, web `NEXT_DIST_DIR=.next-e2e` en 3478 (ignoradas en `.gitignore`); `next dev` reescribe `apps/web/tsconfig.json`: no commitearlo.
-  - Notado, no tocado: la entrada de abajo y el commit `6c2365f` dicen «consola de Zynora»; Adam aclaró que esta plataforma no es de Zynora.
 
 - **2026-12-02 noche (claude-code, hilo «consola central multi-SaaS») — Adaptador `/control/v1` para la consola de Zynora. Sin desplegar ni conectar.**
   - `6c2365f`: `apps/api/src/control/` (archivos nuevos) + una línea en `app.module.ts`. Rutas `ALL /api/control/v1/*`, públicas para el JWT y autenticadas por firma Ed25519 de la consola sobre el cuerpo crudo (`rawBody`). Traducen el contrato a `ConsolaService` (alta, editar), que **no se tocó**; `ControlModule` provee su propia instancia (dependencias globales).

@@ -425,6 +425,61 @@ async function main() {
   ok(cierres.filter((r) => r.status < 300).length === 1, 'cuatro envíos simultáneos del cuestionario: cuenta uno', cierres.map((r) => r.status));
   ok(cierres.every((r) => r.status < 500), 'ningún envío simultáneo del cuestionario revienta con 500', cierres.map((r) => r.status));
 
+  /* ── 7b. Ficha médica y de emergencia (dato sensible) ── */
+  seccion('Ficha médica');
+  const rutaFicha = `/tenants/${T}/alumnos/${hijo.id}/ficha-medica`;
+  // Punto de partida conocido: sin consentimiento DATOS_SALUD vivo (corridas anteriores lo dejan).
+  const consVivos = await pedir(tutor.token, 'GET', `/tenants/${T}/familia/consentimientos?alumnoId=${hijo.id}`);
+  for (const c of (consVivos.datos ?? []).filter((c) => c.proposito === 'DATOS_SALUD' && c.estado === 'OTORGADO')) {
+    await pedir(tutor.token, 'POST', `/tenants/${T}/familia/consentimientos/${c.id}/revocar`);
+  }
+  let fichaT = await pedir(tutor.token, 'GET', rutaFicha);
+  ok(fichaT.status === 200 && fichaT.datos.puedeEditar === true, 'el tutor abre la ficha de su hijo y puede editarla', fichaT);
+  const llena = {
+    version: fichaT.datos.version,
+    tipoSangre: 'O+',
+    alergias: [{ sustancia: `Penicilina ${marca}`, reaccion: 'Ronchas y falta de aire', gravedad: 'GRAVE' }],
+    padecimientos: 'Asma leve',
+    medicamentos: [{ nombre: 'Salbutamol', dosis: '2 disparos', horario: 'Si hay crisis' }],
+    indicaciones: 'Darle su inhalador y llamar a la mamá.',
+    contactos: [{ nombre: 'Ana López', parentesco: 'Mamá', telefono: '222 123 4567', puedeRecoger: true }],
+    seguroAseguradora: 'GNP',
+    seguroPoliza: `POL-${marca}`,
+    medicoNombre: 'Dra. Pérez',
+    medicoTelefono: '2221112233',
+  };
+  const guardaT = await pedir(tutor.token, 'PUT', rutaFicha, llena);
+  ok(guardaT.status === 200 && guardaT.datos.alerta === true && guardaT.datos.contactos[0]?.telefono === '2221234567',
+    'el tutor la guarda; queda la alerta y el teléfono normalizado', guardaT);
+  const malaT = await pedir(tutor.token, 'PUT', rutaFicha, { ...llena, version: guardaT.datos?.version, tipoSangre: 'Z+', contactos: [{ nombre: 'X', telefono: '1' }] });
+  ok(malaT.status === 400 && (malaT.datos?.errores ?? []).length === 2, 'una ficha mal llenada se rechaza con todos sus errores juntos', malaT);
+  const fichaD = await pedir(docente.token, 'GET', rutaFicha);
+  ok(fichaD.status === 200 && fichaD.datos.alergias.length === 1 && fichaD.datos.seguroPoliza === null && fichaD.datos.medicoNombre === null && fichaD.datos.actualizadaPor === null,
+    'el maestro del grupo ve alergias y contactos, no la póliza, el médico ni quién la capturó', fichaD.datos);
+  const guardaD = await pedir(docente.token, 'PUT', rutaFicha, { ...llena, version: guardaT.datos?.version });
+  ok(guardaD.status === 403, 'el maestro NO puede cambiarla', guardaD.status);
+  const fichaR = await pedir(recepcion.token, 'GET', rutaFicha);
+  ok(fichaR.status === 403, 'recepción NO la ve', fichaR.status);
+  const fichaA = await pedir(admin.token, 'GET', rutaFicha);
+  ok(fichaA.status === 200 && fichaA.datos.seguroPoliza === `POL-${marca}` && fichaA.datos.puedeEditar === false && fichaA.datos.motivoNoEdita === 'SIN_CONSENTIMIENTO_SALUD',
+    'dirección la ve completa pero sin la firma «Ficha médica» no la puede editar', fichaA.datos);
+  const guardaASin = await pedir(admin.token, 'PUT', rutaFicha, { ...llena, version: fichaA.datos?.version });
+  ok(guardaASin.status === 403, 'dirección NO captura datos de salud sin consentimiento', guardaASin.status);
+  const firma = await pedir(tutor.token, 'POST', `/tenants/${T}/familia/consentimientos`, { alumnoId: hijo.id, proposito: 'DATOS_SALUD', medio: 'PORTAL_TUTOR' });
+  ok(firma.status < 300, 'el tutor autoriza «Ficha médica»', firma);
+  const vieja = fichaA.datos?.version;
+  const guardaA = await pedir(admin.token, 'PUT', rutaFicha, { ...llena, version: vieja, indicaciones: 'Llamar primero a la mamá.' });
+  ok(guardaA.status === 200, 'con la firma, dirección ya la puede capturar', guardaA);
+  const pisa = await pedir(tutor.token, 'PUT', rutaFicha, { ...llena, version: vieja });
+  ok(pisa.status === 409, 'quien guarda con una versión vieja NO pisa lo que otro guardó (409)', pisa.status);
+  const dobles = await Promise.all([1, 2, 3].map(() => pedir(tutor.token, 'PUT', rutaFicha, { ...llena, version: guardaA.datos?.version })));
+  ok(dobles.filter((r) => r.status === 200).length === 1 && dobles.every((r) => r.status === 200 || r.status === 409),
+    'tres guardados simultáneos con la misma versión: entra uno, los otros reciben 409', dobles.map((r) => r.status));
+  const bit = await pedir(admin.token, 'GET', `/bitacora?accion=ficha-medica.guardar`);
+  const bitTexto = JSON.stringify(bit.datos ?? '');
+  ok(bit.status === 200 && bitTexto.includes('ficha-medica.guardar') && !bitTexto.includes(`Penicilina ${marca}`) && !bitTexto.includes(`POL-${marca}`),
+    'la bitácora registra quién la guardó sin copiar ningún dato de salud', bit.status);
+
   /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
   if (process.env.E2E_OTRO) {
     seccion('Aislamiento entre planteles');
@@ -454,6 +509,8 @@ async function main() {
     ok(condonaAjeno.status === 404 || condonaAjeno.status === 403, 'dirección NO puede condonar un cargo de otro plantel', condonaAjeno);
     const cuentaAjena = await pedir(admin.token, 'POST', `/tenants/${T}/alumnos/${otroP.alumnoId}/cuenta`, { email: `ajeno.${marca}@e2e.test`, password: PASS });
     ok(cuentaAjena.status === 404 || cuentaAjena.status === 403, 'dirección NO puede dar cuenta a un alumno de otro plantel', cuentaAjena.status);
+    const fichaAjena = await pedir(admin.token, 'GET', `/tenants/${T}/alumnos/${otroP.alumnoId}/ficha-medica`);
+    ok(fichaAjena.status === 404 || fichaAjena.status === 403, 'dirección NO abre la ficha médica de un alumno de otro plantel', fichaAjena.status);
     const expedienteAjeno = await pedir(admin.token, 'GET', `/tenants/${T}/alumnos/${otroP.alumnoId}/expediente`);
     ok(expedienteAjeno.status === 404 || expedienteAjeno.status === 403, 'dirección NO abre el expediente de un alumno de otro plantel', expedienteAjeno.status);
     const generarAjeno = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/generar`, {

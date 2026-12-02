@@ -54,6 +54,7 @@ export const CAPACIDADES = [
   // Escuela
   'puedeVerAlumnos',
   'puedeVerExpediente',
+  'puedeVerFichaMedica',
   'puedeGestionarAlumnos',
   'puedeVerFamilias',
   'puedeGestionarFamilias',
@@ -161,6 +162,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
      * desde la lista de una clase.
      */
     puedeVerExpediente: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /** Ficha médica y de emergencia (ficha-medica.controller.ts). Docente: recortada; edita familia o dirección con DATOS_SALUD. */
+    puedeVerFichaMedica: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
     puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
@@ -373,6 +376,7 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeOperarCaseta: ['acceso'],
   puedeVerAlumnos: ['control-escolar', 'academico', 'disciplina', 'orientacion', 'caja'],
   puedeVerExpediente: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
+  puedeVerFichaMedica: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
   puedeGestionarAlumnos: ['control-escolar'],
   puedeVerFamilias: ['control-escolar', 'orientacion', 'caja'],
   puedeGestionarFamilias: ['control-escolar'],
