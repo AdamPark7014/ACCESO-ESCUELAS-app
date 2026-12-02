@@ -70,21 +70,29 @@ export function MarcasCargo({
   recargoCentavos: number;
   descuentoCentavos: number;
 }) {
+  // Una línea de texto y no tres píldoras: en el teléfono las píldoras se
+  // apilaban y cada cargo ocupaba media pantalla (revisión a ojo, 02-12-2026).
+  const partes: React.ReactNode[] = [];
+  if (vencido) {
+    partes.push(
+      <Box key="v" component="span" sx={{ color: 'var(--ae-aviso)', fontWeight: 600 }}>
+        Vencido
+      </Box>,
+    );
+  }
+  if (recargoCentavos > 0) partes.push(<span key="r">recargo {pesos(recargoCentavos)}</span>);
+  if (descuentoCentavos > 0) {
+    partes.push(
+      <Box key="b" component="span" sx={{ color: 'var(--ae-exito)' }}>
+        beca −{pesos(descuentoCentavos)}
+      </Box>,
+    );
+  }
+  if (!partes.length) return null;
   return (
-    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-      {vencido && <Chip size="small" color="warning" variant="outlined" label="Vencido" />}
-      {recargoCentavos > 0 && (
-        <Chip size="small" variant="outlined" label={`Recargo ${pesos(recargoCentavos)}`} />
-      )}
-      {descuentoCentavos > 0 && (
-        <Chip
-          size="small"
-          color="success"
-          variant="outlined"
-          label={`Beca −${pesos(descuentoCentavos)}`}
-        />
-      )}
-    </Stack>
+    <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
+      {partes.flatMap((p, i) => (i ? [' · ', p] : [p]))}
+    </Typography>
   );
 }
 

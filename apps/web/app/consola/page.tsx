@@ -68,6 +68,12 @@ const POLITICA: Record<PoliticaCobroPlataforma, string> = {
   HIBRIDO: 'Híbrido',
 };
 
+/** En una tarjeta, un millón y medio se lee mejor como «$1.54 M» que partido en dos renglones. */
+const pesosCortos = (centavos: number) =>
+  centavos >= 100_000_000
+    ? `$${(centavos / 100_000_000).toLocaleString('es-MX', { maximumFractionDigits: 2 })} M`
+    : pesos(centavos);
+
 const porcentajeBps = (bps: number) =>
   `${(bps / 100).toLocaleString('es-MX', { maximumFractionDigits: 2 })} %`;
 
@@ -236,13 +242,13 @@ export default function ConsolaPage() {
           <Kpi
             cargando={escuelas === null}
             etiqueta="Cobrado este mes"
-            valor={pesos(totales.cobrado)}
+            valor={pesosCortos(totales.cobrado)}
             ayuda="colegiaturas en línea y en caja"
           />
           <Kpi
             cargando={escuelas === null}
             etiqueta="Comisión del mes"
-            valor={pesos(totales.comision)}
+            valor={pesosCortos(totales.comision)}
             ayuda="lo que se queda la plataforma"
             tono="exito"
           />
@@ -270,6 +276,11 @@ export default function ConsolaPage() {
             cargando={escuelas === null && !error}
             etiqueta="Escuelas de la plataforma"
             buscar="Buscar escuela o clave…"
+            // Dos renglones por escuela (nombre y clave): la fila compacta de 36 px los encimaba.
+            // La densidad compacta multiplica por 0.7: 80 → 56 px.
+            extra={{ rowHeight: 80 }}
+            // Con filas de 56 px el alto automático (pensado para 36) cortaba la última.
+            alto={Math.min(760, 180 + Math.max(1, escuelas?.length ?? 4) * 56)}
             exportar="escuelas"
             onClicFila={(f) => setAbierta(f.id)}
             vacio={{
