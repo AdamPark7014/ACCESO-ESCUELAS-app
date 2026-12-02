@@ -116,6 +116,7 @@ export class PagosWebhookController {
     this.pagos.verificarFirmaMercadoPago(
       headers,
       body.data?.id != null ? String(body.data.id) : undefined,
+      this.config.get<string>('MP_MARKETPLACE_WEBHOOK_SECRET') ?? '',
     );
     const out = await this.cobroColegio.webhookMercadoPago(tenantId, body);
     this.logger.log(`MP colegio webhook: ${JSON.stringify(out)}`);

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
-import { ColegiaturasService } from './colegiaturas.service';
+import { ColegiaturasService, venceAlTerminarElDia } from './colegiaturas.service';
 
 /** COLEGIATURAS — catálogo, cargos, becas, caja y estado de cuenta. */
 
@@ -85,6 +85,11 @@ function armar() {
     cuentaCobroColegio: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
   };
+  // Dentro de la transacción se lee lo mismo que fuera, más el candado.
+  tx.$executeRaw = jest.fn().mockResolvedValue(1);
+  tx.pagoColegio.findMany = prisma.pagoColegio.findMany;
+  tx.cargoFamilia.findMany = prisma.cargoFamilia.findMany;
+  tx.beca = prisma.beca;
   const bitacora = { registrar: jest.fn().mockResolvedValue(undefined) };
   return { prisma, tx, svc: new ColegiaturasService(prisma, bitacora as never) };
 }
@@ -285,5 +290,65 @@ describe('ColegiaturasService', () => {
       ],
     });
     await expect(svc.recibo('t1', tutor, 'pg-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('el tope del recargo se valida contra el estado final (cambiar solo el modo no lo burla)', async () => {
+    const { prisma, svc } = armar();
+    prisma.configCobroColegio.upsert.mockResolvedValue({
+      ...config,
+      recargoModo: 'FIJO',
+      recargoValor: 50_000,
+    });
+    await expect(
+      svc.guardarConfig('t1', admin, { recargoModo: 'PORCENTAJE' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('con beca del 100 % el cargo nace condonado, no pendiente para siempre', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([{ id: 'al-1' }]);
+    prisma.beca.findMany.mockResolvedValue([
+      {
+        id: 'b-1',
+        alumnoId: 'al-1',
+        tipo: 'PORCENTAJE',
+        valor: 10_000,
+        tipos: ['COLEGIATURA'],
+        desde: new Date('2026-08-01'),
+        hasta: null,
+      },
+    ]);
+    await svc.generarCargos('t1', admin, {
+      conceptoId: 'co-1',
+      periodos: [{ periodo: '2026-09', venceEn: '2026-09-10' }],
+    });
+    expect(prisma.cargoFamilia.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      estado: 'CONDONADO',
+      descuentoCentavos: 450_000,
+      cicloId: 'ci-1',
+    });
+  });
+
+  it('una fecha sin hora vence al terminar ese día en Puebla', () => {
+    // 10 de septiembre 23:59:59 en México = 11 de septiembre 05:59:59 UTC.
+    expect(venceAlTerminarElDia('2026-09-10').toISOString()).toBe('2026-09-11T05:59:59.000Z');
+  });
+
+  it('caja vuelve a leer los cargos bajo el candado del plantel', async () => {
+    const { prisma, tx, svc } = armar();
+    prisma.cargoFamilia.findMany.mockResolvedValue([pendiente()]);
+    await svc.registrarPagoCaja('t1', admin, { cargoIds: ['c-1'], medio: 'EFECTIVO' }, AHORA);
+    expect(tx.$executeRaw).toHaveBeenCalled();
+    // La búsqueda de pagos abiertos va por plantel e ignora los vencidos.
+    const where = prisma.pagoColegio.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ tenantId: 't1', estado: 'PENDIENTE' });
+    expect(where.OR[0]).toEqual({ expiraEn: { gt: AHORA } });
+  });
+
+  it('un pago que llega sin cargos (alumno borrado) queda para devolución', async () => {
+    const { tx, svc } = armar();
+    tx.pagoColegioLinea.findMany.mockResolvedValue([]);
+    const r = await svc.saldar(tx, 'pg-1', 't1', AHORA);
+    expect(r.requiereDevolucion).toBe(true);
   });
 });

@@ -173,9 +173,7 @@ export class PrivacidadService {
 
   async listar(tenantId: string, usuario: UsuarioActual) {
     const where =
-      usuario.rol === 'TUTOR'
-        ? { tenantId, tutorId: this.exigirTutorId(usuario) }
-        : { tenantId };
+      usuario.rol === 'TUTOR' ? { tenantId, tutorId: this.exigirTutorId(usuario) } : { tenantId };
 
     const filas = await this.prisma.solicitudArco.findMany({
       where,
@@ -280,7 +278,12 @@ export class PrivacidadService {
   ) {
     this.exigirResuelve(usuario);
     const s = await this.cargar(tenantId, id);
-    if (s.respondidaEn || s.estado === 'CONCEDIDA' || s.estado === 'NEGADA' || s.estado === 'EJECUTADA') {
+    if (
+      s.respondidaEn ||
+      s.estado === 'CONCEDIDA' ||
+      s.estado === 'NEGADA' ||
+      s.estado === 'EJECUTADA'
+    ) {
       throw new BadRequestException('La solicitud ya fue respondida');
     }
     return this.prisma.solicitudArco.update({
@@ -319,6 +322,19 @@ export class PrivacidadService {
       include: { persona: true },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
+
+    // Pagos de colegiatura: la ley fiscal obliga a conservarlos (CFF art. 30,
+    // cinco años) y la LFPDPPP lo admite como excepción a la cancelación. Se
+    // revisa ANTES de borrar nada (ni en Hikvision): o se cancela todo o nada.
+    const conPagos = await this.prisma.cargoFamilia.count({
+      where: { alumnoId: alumno.id, lineas: { some: {} } },
+    });
+    if (conPagos > 0) {
+      throw new ConflictException(
+        `El alumno tiene ${conPagos} cargo(s) con pagos registrados que la ley obliga a conservar cinco años. ` +
+          'Resuelve la solicitud como bloqueo (se conservan solo los datos del pago) en vez de cancelación.',
+      );
+    }
 
     const consentimientos = await this.prisma.consentimiento.count({
       where: { alumnoId: alumno.id },
@@ -391,6 +407,13 @@ export class PrivacidadService {
           passwordHash: '!',
         },
       });
+      // Cargos de colegiatura sin ningún pago (pendientes, condonados): se van.
+      const pagados = await tx.cargoFamilia.count({
+        where: { alumnoId: alumno.id, lineas: { some: {} } },
+      });
+      if (pagados > 0)
+        throw new ConflictException('Entró un pago mientras tanto; vuelve a revisar.');
+      await tx.cargoFamilia.deleteMany({ where: { alumnoId: alumno.id } });
       // Cascadas Prisma borran consentimientos, relaciones, etc. Bitácora no toca alumno.
       await tx.alumno.delete({ where: { id: alumno.id } });
       await tx.persona.delete({ where: { id: alumno.personaId } });

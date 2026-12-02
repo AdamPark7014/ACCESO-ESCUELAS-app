@@ -121,8 +121,16 @@ export function partirEnParcialidades(
   const sobra = m - cada * n;
   return Array.from({ length: n }, (_, i) => {
     const vence = new Date(primerVence);
-    if (cadaDias === 'MES') vence.setUTCMonth(vence.getUTCMonth() + i);
-    else vence.setTime(primerVence.getTime() + i * cadaDias * DIA);
+    if (cadaDias === 'MES') {
+      // 31 de enero + 1 mes = 28/29 de febrero, no 3 de marzo.
+      const dia = primerVence.getUTCDate();
+      vence.setUTCDate(1);
+      vence.setUTCMonth(primerVence.getUTCMonth() + i);
+      const ultimo = new Date(
+        Date.UTC(vence.getUTCFullYear(), vence.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      vence.setUTCDate(Math.min(dia, ultimo));
+    } else vence.setTime(primerVence.getTime() + i * cadaDias * DIA);
     return { parcialidad: i + 1, montoCentavos: cada + (i === 0 ? sobra : 0), venceEn: vence };
   });
 }

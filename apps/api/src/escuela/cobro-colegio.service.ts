@@ -9,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 import {
   createCipheriv,
   createDecipheriv,
@@ -20,7 +21,7 @@ import {
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ColegiaturasService, ROLES_COBRANZA } from './colegiaturas.service';
+import { ColegiaturasService, ROLES_COBRANZA, candadoDeCobro } from './colegiaturas.service';
 import { comisionCentavos } from './dominio/colegiaturas';
 
 type Proveedor = 'STRIPE' | 'MERCADOPAGO';
@@ -85,7 +86,8 @@ export class CobroColegioService {
     const propia = this.v('PAGOS_CLAVE');
     if (propia.length >= 32)
       return Buffer.from(hkdfSync('sha256', propia, 'acceso-escuelas', 'pagos-colegio-v1', 32));
-    if (this.enProduccion()) {
+    // Solo desarrollo y pruebas caen a JWT_SECRET; cualquier otro entorno falla cerrado.
+    if (!['', 'development', 'test'].includes(this.v('NODE_ENV').toLowerCase())) {
       throw new ServiceUnavailableException('PAGOS_CLAVE (32+ caracteres) no está configurada.');
     }
     const jwt = this.v('JWT_SECRET') || 'solo-desarrollo';
@@ -219,7 +221,6 @@ export class CobroColegioService {
       p.set('controller[losses][payments]', 'stripe');
       p.set('controller[stripe_dashboard][type]', 'full');
       p.set('capabilities[card_payments][requested]', 'true');
-      p.set('capabilities[transfers][requested]', 'true');
       p.set('metadata[tenantId]', tenantId);
       const r = await this.stripe('POST', '/accounts', p, {
         'Idempotency-Key': `cuenta:${tenantId}`,
@@ -249,7 +250,11 @@ export class CobroColegioService {
   // Mercado Pago: OAuth con `state` firmado (lleva plantel, usuario y caducidad).
 
   private firmarEstado(datos: string) {
-    return createHmac('sha256', this.llave()).update(`mp-oauth:${datos}`).digest('base64url');
+    // Llave derivada aparte: la de cifrar no se reutiliza para firmar.
+    const firma = Buffer.from(
+      hkdfSync('sha256', this.llave(), 'acceso-escuelas', 'mp-oauth-state', 32),
+    );
+    return createHmac('sha256', firma).update(`mp-oauth:${datos}`).digest('base64url');
   }
 
   urlMercadoPago(tenantId: string, actor: UsuarioActual, ahora = Date.now()) {
@@ -408,7 +413,14 @@ export class CobroColegioService {
     }
     const permitidos = await this.colegiaturas.alumnosQuePuedePagar(tenantId, actor);
     if (!permitidos?.length) throw new ForbiddenException('No tienes cargos que pagar aquí.');
-    const cargoIds = [...new Set((dto.cargoIds ?? []).map(String))].sort();
+    if (!Array.isArray(dto.cargoIds)) throw new BadRequestException('Elige de 1 a 24 cargos.');
+    const cargoIds = [...new Set(dto.cargoIds.map(String))].sort();
+    // Primero se revisa que los cargos sean de sus hijos, del plantel y estén
+    // pendientes: antes de esto no se lee ni se cierra ninguna sesión.
+    const previo = await this.colegiaturas.lineasParaCobrar(tenantId, cargoIds, permitidos, ahora);
+    if (medio === 'STRIPE' && previo.totalCentavos < 1_000) {
+      throw new BadRequestException('Con tarjeta el mínimo es $10.00; paga ese cargo en caja.');
+    }
 
     const cuenta = await this.prisma.cuentaCobroColegio.findUnique({
       where: { tenantId_proveedor: { tenantId, proveedor: medio } },
@@ -418,7 +430,7 @@ export class CobroColegioService {
     }
 
     // ¿Ya hay una sesión abierta exactamente para estos cargos? Se reutiliza.
-    const abiertos = await this.colegiaturas.pagosAbiertosDe(cargoIds);
+    const abiertos = await this.colegiaturas.pagosAbiertosDe(tenantId, cargoIds);
     const igual = abiertos.find(
       (p) =>
         p.medio === medio &&
@@ -434,41 +446,52 @@ export class CobroColegioService {
     // Las demás que tocan estos cargos se cierran antes de abrir otra.
     for (const p of abiertos) await this.cerrarPago(p, ahora);
 
-    const { lineas, totalCentavos, moneda, config } = await this.colegiaturas.lineasParaCobrar(
-      tenantId,
-      cargoIds,
-      permitidos,
-      ahora,
-    );
-    const comision = comisionCentavos(
-      totalCentavos,
-      config.comisionBps,
-      config.comisionMinCentavos,
-    );
     const idempotencyKey = `${medio === 'STRIPE' ? 'stripe' : 'mp'}-col:${randomBytes(9).toString('hex')}`;
 
-    // Bajo candado del plantel: nadie más abre un pago de estos cargos al mismo tiempo.
-    const pago = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cobro:${tenantId}`}))`;
-      const otro = await this.colegiaturas.pagosAbiertosDe(cargoIds, tx);
-      if (otro.length)
-        throw new ConflictException(
-          'Ya se está abriendo un pago de estos cargos. Espera unos segundos.',
-        );
-      return tx.pagoColegio.create({
-        data: {
+    // Bajo el candado del plantel (el mismo de caja, condonar y planes): los
+    // cargos se vuelven a leer aquí dentro, así que nadie los cobra a la vez.
+    const { pago, lineas, totalCentavos, moneda, comision } = await this.prisma.$transaction(
+      async (tx) => {
+        await candadoDeCobro(tx, tenantId);
+        const otro = await this.colegiaturas.pagosAbiertosDe(tenantId, cargoIds, tx, ahora);
+        if (otro.length)
+          throw new ConflictException(
+            'Ya se está abriendo un pago de estos cargos. Espera unos segundos.',
+          );
+        const l = await this.colegiaturas.lineasParaCobrar(
           tenantId,
-          medio,
-          estado: 'PENDIENTE',
-          montoCentavos: totalCentavos,
-          comisionCentavos: comision,
-          moneda,
-          usuarioId: actor.id,
-          idempotencyKey,
-          lineas: { create: lineas.map(({ alumnoId: _a, descripcion: _d, ...l }) => l) },
-        },
-      });
-    });
+          cargoIds,
+          permitidos,
+          ahora,
+          tx,
+        );
+        const comision = comisionCentavos(
+          l.totalCentavos,
+          l.config.comisionBps,
+          l.config.comisionMinCentavos,
+        );
+        const pago = await tx.pagoColegio.create({
+          data: {
+            tenantId,
+            medio,
+            estado: 'PENDIENTE',
+            montoCentavos: l.totalCentavos,
+            comisionCentavos: comision,
+            moneda: l.moneda,
+            usuarioId: actor.id,
+            idempotencyKey,
+            lineas: { create: l.lineas.map(({ alumnoId: _a, descripcion: _d, ...x }) => x) },
+          },
+        });
+        return {
+          pago,
+          lineas: l.lineas,
+          totalCentavos: l.totalCentavos,
+          moneda: l.moneda,
+          comision,
+        };
+      },
+    );
 
     try {
       const sesion =
@@ -581,8 +604,9 @@ export class CobroColegioService {
           pending: `${this.webBase()}/familia/pagos?pago=pendiente&id=${pagoId}`,
         },
         auto_return: 'approved',
+        // `source_news=webhooks`: que llegue como webhook firmado y no como IPN.
         notification_url: api
-          ? `${api}/api/webhooks/pagos/mercadopago-colegio/${tenantId}`
+          ? `${api}/api/webhooks/pagos/mercadopago-colegio/${tenantId}?source_news=webhooks`
           : undefined,
         expires: true,
         expiration_date_to: expiraEn.toISOString(),
@@ -727,8 +751,18 @@ export class CobroColegioService {
     }
     if (pago.estado === 'PAGADO') return { aplicado: false, resultado: 'aviso-repetido' };
     if (
+      pago.medio === 'STRIPE' &&
+      pago.idExterno &&
+      aviso.referencia &&
+      aviso.referencia !== pago.idExterno
+    ) {
+      this.logger.warn(`Cobro ${pagoId}: la sesión ${aviso.referencia} no es la del pago`);
+      return { aplicado: false, resultado: 'sesion-no-cuadra' };
+    }
+    if (
       aviso.montoCentavos !== pago.montoCentavos ||
-      (aviso.moneda && aviso.moneda.toUpperCase() !== pago.moneda.toUpperCase())
+      !aviso.moneda ||
+      aviso.moneda.toUpperCase() !== pago.moneda.toUpperCase()
     ) {
       this.logger.error(
         `Cobro ${pagoId}: la pasarela dice ${aviso.montoCentavos} ${aviso.moneda}, esperado ${pago.montoCentavos} ${pago.moneda}`,
@@ -857,9 +891,34 @@ export class CobroColegioService {
     return { ok: r.aplicado, resultado: r.resultado };
   }
 
+  /**
+   * Cada tres horas: concilia los planteles con cuenta de cobro activa (por si
+   * se perdió un aviso) y renueva los tokens de Mercado Pago que vencen pronto.
+   */
+  @Cron('17 */3 * * *')
+  async conciliarTodos() {
+    const cuentas = await this.prisma.cuentaCobroColegio.findMany({
+      where: { estado: 'ACTIVA' },
+      select: { tenantId: true },
+      distinct: ['tenantId'],
+    });
+    for (const c of cuentas) {
+      try {
+        await this.conciliarPlantel(c.tenantId);
+        await this.tokenDelColegio(c.tenantId);
+      } catch (e) {
+        this.logger.warn(`Conciliación del plantel ${c.tenantId}: ${(e as Error).message}`);
+      }
+    }
+  }
+
   /** Pregunta a la pasarela por los pagos de los últimos 7 días sin acreditar. */
   async conciliar(tenantId: string, actor: UsuarioActual, ahora = new Date()) {
     this.colegiaturas.exigirCobranza(actor);
+    return this.conciliarPlantel(tenantId, ahora);
+  }
+
+  private async conciliarPlantel(tenantId: string, ahora = new Date()) {
     const pagos = await this.prisma.pagoColegio.findMany({
       where: {
         tenantId,
@@ -904,7 +963,16 @@ export class CobroColegioService {
                   tenantId,
                 });
                 if (r.aplicado) resumen.aplicados++;
-              } else resumen.sinPago++;
+              } else {
+                // Una sesión que Stripe ya dio por vencida deja de estorbar.
+                if (s.ok && s.data.status === 'expired') {
+                  await this.prisma.pagoColegio.updateMany({
+                    where: { id: p.id, estado: 'PENDIENTE' },
+                    data: { estado: 'CANCELADO' },
+                  });
+                }
+                resumen.sinPago++;
+              }
             } else {
               const t = await this.tokenDelColegio(tenantId);
               if (!t) {
@@ -927,7 +995,16 @@ export class CobroColegioService {
                   tenantId,
                 });
                 if (r.aplicado) resumen.aplicados++;
-              } else resumen.sinPago++;
+              } else {
+                // Preferencia vencida y sin pago aprobado: se cierra aquí también.
+                if (b.ok && p.estado === 'PENDIENTE' && p.expiraEn && p.expiraEn < ahora) {
+                  await this.prisma.pagoColegio.updateMany({
+                    where: { id: p.id, estado: 'PENDIENTE' },
+                    data: { estado: 'CANCELADO' },
+                  });
+                }
+                resumen.sinPago++;
+              }
             }
           } catch {
             resumen.errores++;
@@ -947,7 +1024,11 @@ export class CobroColegioService {
     if (!pago) throw new NotFoundException('Pago no encontrado');
     if (!(ROLES_COBRANZA as readonly string[]).includes(actor.rol)) {
       const permitidos = await this.colegiaturas.alumnosQuePuedePagar(tenantId, actor);
-      if (!permitidos || pago.lineas.some((l) => !permitidos.includes(l.cargo.alumnoId))) {
+      if (
+        !permitidos ||
+        pago.lineas.length === 0 ||
+        pago.lineas.some((l) => !permitidos.includes(l.cargo.alumnoId))
+      ) {
         throw new ForbiddenException('No puedes ver este pago.');
       }
     }

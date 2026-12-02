@@ -104,4 +104,13 @@ describe('colegiaturas (dominio)', () => {
     expect(periodoValido('')).toBe(true);
     expect(periodoValido('2026-13')).toBe(false);
   });
+
+  it('parcialidades desde el 31 de enero caen el último día de cada mes', () => {
+    const p = partirEnParcialidades(300_000, 3, new Date('2027-01-31T12:00:00Z'), 'MES');
+    expect(p.map((x) => x.venceEn.toISOString().slice(0, 10))).toEqual([
+      '2027-01-31',
+      '2027-02-28',
+      '2027-03-31',
+    ]);
+  });
 });

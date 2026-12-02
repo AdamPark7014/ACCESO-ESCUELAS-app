@@ -7,9 +7,7 @@ import {
 import type { UsuarioActual } from '../auth/tipos';
 import { PrivacidadService } from './privacidad.service';
 
-function actor(
-  parcial: Partial<UsuarioActual> & Pick<UsuarioActual, 'id' | 'rol'>,
-): UsuarioActual {
+function actor(parcial: Partial<UsuarioActual> & Pick<UsuarioActual, 'id' | 'rol'>): UsuarioActual {
   return {
     email: 'a@b.c',
     nombre: 'Test',
@@ -21,7 +19,9 @@ function actor(
 
 function prismaBase() {
   const base = armarBase();
-  base.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(base.tx));
+  base.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn(base.tx),
+  );
   return base;
 }
 
@@ -44,6 +44,7 @@ function armarBase() {
     },
     asistenciaMarcaje: { count: jest.fn() },
     cargoPlataforma: { count: jest.fn() },
+    cargoFamilia: { count: jest.fn().mockResolvedValue(0) },
     nivelAccesoAsignacion: { count: jest.fn() },
     constanciaCancelacion: { create: jest.fn() },
     persona: { delete: jest.fn() },
@@ -51,6 +52,7 @@ function armarBase() {
       constanciaCancelacion: { create: jest.fn() },
       usuario: { updateMany: jest.fn() },
       tokenAcceso: { deleteMany: jest.fn() },
+      cargoFamilia: { count: jest.fn().mockResolvedValue(0), deleteMany: jest.fn() },
       alumno: { delete: jest.fn() },
       persona: { delete: jest.fn() },
       solicitudArco: { update: jest.fn() },
@@ -136,9 +138,9 @@ describe('PrivacidadService', () => {
       recibidaEn: new Date(),
     });
     prisma.solicitudArco.update.mockResolvedValue({ id: 's1', estado: 'CONCEDIDA' });
-    await expect(
-      svc.resolver('t1', admin, 's1', { concedida: true }),
-    ).resolves.toEqual(expect.objectContaining({ estado: 'CONCEDIDA' }));
+    await expect(svc.resolver('t1', admin, 's1', { concedida: true })).resolves.toEqual(
+      expect.objectContaining({ estado: 'CONCEDIDA' }),
+    );
 
     prisma.solicitudArco.findFirst.mockResolvedValue({
       id: 's1',
@@ -205,7 +207,11 @@ describe('PrivacidadService', () => {
     // CUENTAS-F1 — la cuenta propia del alumno se apaga y se anonimiza, y sus enlaces se borran.
     expect(prisma.tx.usuario.updateMany).toHaveBeenCalledWith({
       where: { alumnoId: 'al-1' },
-      data: expect.objectContaining({ activo: false, nombre: 'Cuenta cancelada (ARCO)', passwordHash: '!' }),
+      data: expect.objectContaining({
+        activo: false,
+        nombre: 'Cuenta cancelada (ARCO)',
+        passwordHash: '!',
+      }),
     });
     expect(prisma.tx.tokenAcceso.deleteMany).toHaveBeenCalled();
     expect(out.hctBorrado).toBe(false);
@@ -355,5 +361,28 @@ describe('PrivacidadService', () => {
     );
     expect(out.autorizacionesQueQuedaronDesactualizadas).toBe(2);
     expect(out.alumnosPorReconsentir).toBe(2);
+  });
+
+  it('la cancelación ARCO no borra a un alumno con pagos de colegiatura (obligación fiscal)', async () => {
+    const prisma = prismaBase();
+    prisma.solicitudArco.findFirst.mockResolvedValue({
+      id: 's9',
+      tipo: 'CANCELACION',
+      estado: 'CONCEDIDA',
+      alumnoId: 'al-1',
+      tenantId: 't1',
+    });
+    prisma.alumno.findFirst.mockResolvedValue({
+      id: 'al-1',
+      personaId: 'p-1',
+      persona: { hctPersonId: 'h-1' },
+    });
+    prisma.cargoFamilia.count.mockResolvedValue(2);
+    const hct = { api: { borrarPersona: jest.fn() } };
+    const svc = new PrivacidadService(prisma as never, hct as never);
+    await expect(svc.ejecutar('t1', actor({ id: 'u-adm', rol: 'ADMIN' }), 's9')).rejects.toThrow(
+      'cinco años',
+    );
+    expect(hct.api.borrarPersona).not.toHaveBeenCalled();
   });
 });

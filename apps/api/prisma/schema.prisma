@@ -1892,7 +1892,8 @@ model CargoFamilia {
   tenantId          String
   alumnoId          String
   conceptoId        String
-  cicloId           String?
+  /// Parte de la llave: la inscripción de cada ciclo es un cargo distinto.
+  cicloId           String
   descripcion       String
   /// «2026-09» para cobros mensuales; vacío para cobros únicos.
   periodo           String             @default("")
@@ -1913,12 +1914,13 @@ model CargoFamilia {
   creadoEn          DateTime           @default(now())
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  alumno            Alumno             @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  /// Restrict: un cargo con pagos se conserva (obligación fiscal); ARCO borra antes los que no tienen.
+  alumno            Alumno             @relation(fields: [alumnoId], references: [id], onDelete: Restrict)
   concepto          ConceptoCobro      @relation(fields: [conceptoId], references: [id], onDelete: Restrict)
   lineas            PagoColegioLinea[]
 
-  /// Generar dos veces el mismo mes no duplica (las parcialidades llevan su número en `periodo`).
-  @@unique([alumnoId, conceptoId, periodo])
+  /// Generar dos veces el mismo mes del mismo ciclo no duplica (las parcialidades llevan su número en `periodo`).
+  @@unique([alumnoId, conceptoId, cicloId, periodo])
   @@index([tenantId, estado])
   @@index([tenantId, venceEn])
 }

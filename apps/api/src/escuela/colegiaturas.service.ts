@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import {
   descuentoDeBeca,
   desglosar,
@@ -32,7 +33,8 @@ const TIPOS: TipoConcepto[] = [
   'EXAMEN',
   'OTRO',
 ];
-const MAX_MONTO = 100_000_000; // $1,000,000.00 por concepto: más es un dedazo.
+/** $500,000.00 por concepto: más es un dedazo (y Stripe no cobra más de $999,999.99 por línea). */
+const MAX_MONTO = 50_000_000;
 const MESES = [
   'enero',
   'febrero',
@@ -50,6 +52,29 @@ const MESES = [
 const MEDIOS_CAJA = ['EFECTIVO', 'TRANSFERENCIA', 'TERMINAL'] as const;
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Una fecha «2026-09-10» vence al terminar ese día en el colegio (23:59:59
+ * de Puebla), no a las 00:00 UTC (que en México es el día anterior).
+ */
+export function venceAlTerminarElDia(valor: unknown): Date {
+  const t = String(valor ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) {
+    return new Date(ventanaDelDia(t, zonaEscolar()).fin.getTime() - 1000);
+  }
+  return new Date(t);
+}
+
+/**
+ * Un candado por plantel para todo lo que cambia el estado de un cobro: abrir
+ * un pago en línea, cobrar en caja, condonar, dividir y reaplicar becas. Así
+ * nada de eso corre a la vez sobre los mismos cargos.
+ */
+export async function candadoDeCobro(tx: Tx, tenantId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cobro:${tenantId}`}))`;
+}
+
+const MOTIVO_BECA_COMPLETA = 'Beca del 100 %';
 
 export interface Linea {
   cargoId: string;
@@ -151,18 +176,18 @@ export class ColegiaturasService {
       if (dto.comisionBps !== undefined)
         data.comisionBps = entero(dto.comisionBps, 0, 1_000, 'La comisión (puntos base)');
       if (dto.comisionMinCentavos !== undefined)
-        data.comisionMinCentavos = entero(dto.comisionMinCentavos, 0, 10_000, 'El mínimo');
+        data.comisionMinCentavos = entero(dto.comisionMinCentavos, 0, 1_000, 'El mínimo');
     }
-    const modo =
-      (data.recargoModo as string | undefined) ?? (await this.config(tenantId)).recargoModo;
-    if (
-      modo === 'PORCENTAJE' &&
-      typeof data.recargoValor === 'number' &&
-      data.recargoValor > 5_000
-    ) {
+    // Se valida el resultado final, no solo lo que viaja en esta petición.
+    const actual = await this.config(tenantId);
+    const modo = (data.recargoModo as string | undefined) ?? actual.recargoModo;
+    const valor = (data.recargoValor as number | undefined) ?? actual.recargoValor;
+    if (modo === 'PORCENTAJE' && valor > 5_000) {
       throw new BadRequestException('Un recargo de más de 50 % por mes no es razonable.');
     }
-    await this.config(tenantId);
+    if (modo === 'FIJO' && valor > 1_000_000) {
+      throw new BadRequestException('Un recargo fijo de más de $10,000 no es razonable.');
+    }
     const r = await this.prisma.configCobroColegio.update({ where: { tenantId }, data });
     await this.registrar(tenantId, actor, 'colegiaturas.config', { cambios: Object.keys(data) });
     return r;
@@ -324,7 +349,7 @@ export class ColegiaturasService {
     if (!concepto) throw new NotFoundException('Concepto no encontrado o inactivo');
     const periodos = (Array.isArray(dto.periodos) ? dto.periodos : []).map((p) => ({
       periodo: String(p?.periodo ?? ''),
-      venceEn: new Date(String(p?.venceEn ?? '')),
+      venceEn: venceAlTerminarElDia(p?.venceEn),
     }));
     if (periodos.length < 1 || periodos.length > 12) {
       throw new BadRequestException('De 1 a 12 periodos por vez.');
@@ -337,12 +362,15 @@ export class ColegiaturasService {
     if (new Set(periodos.map((p) => p.periodo)).size !== periodos.length) {
       throw new BadRequestException('Hay un periodo repetido.');
     }
-    if (dto.cicloId) {
-      const ciclo = await this.prisma.cicloEscolar.findFirst({
-        where: { id: dto.cicloId, tenantId },
-      });
-      if (!ciclo) throw new NotFoundException('Ciclo no encontrado');
-    }
+    // El ciclo es parte de la llave: la inscripción del año que entra no choca con la de este.
+    const ciclo = await this.prisma.cicloEscolar.findFirst({
+      where: dto.cicloId ? { id: String(dto.cicloId), tenantId } : { tenantId, vigente: true },
+      orderBy: { inicia: 'desc' },
+    });
+    if (!ciclo)
+      throw new NotFoundException(
+        dto.cicloId ? 'Ciclo no encontrado' : 'No hay ciclo vigente: elige uno.',
+      );
 
     const where: Prisma.AlumnoWhereInput = { tenantId, activo: true };
     if (Array.isArray(dto.alumnoIds) && dto.alumnoIds.length) {
@@ -354,6 +382,11 @@ export class ColegiaturasService {
     } else {
       const nivel = dto.nivel ?? concepto.nivel;
       if (!nivel) throw new BadRequestException('Elige a quién: grupo, nivel o alumnos.');
+      if (
+        !['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'].includes(nivel)
+      ) {
+        throw new BadRequestException('Nivel desconocido.');
+      }
       where.nivel = nivel as never;
     }
     const alumnos = await this.prisma.alumno.findMany({
@@ -390,7 +423,7 @@ export class ColegiaturasService {
           tenantId,
           alumnoId: a.id,
           conceptoId: concepto.id,
-          cicloId: dto.cicloId ?? null,
+          cicloId: ciclo.id,
           descripcion: this.descripcion(concepto.nombre, p.periodo),
           periodo: p.periodo,
           montoCentavos: concepto.montoCentavos,
@@ -399,6 +432,10 @@ export class ColegiaturasService {
           moneda: concepto.moneda,
           venceEn: p.venceEn,
           creadoPorId: actor.id,
+          // Con beca completa no hay nada que cobrar: nace condonado, no pendiente para siempre.
+          ...(beca && beca.descuento >= concepto.montoCentavos
+            ? { estado: 'CONDONADO' as const, motivoCondonacion: MOTIVO_BECA_COMPLETA }
+            : {}),
         });
       }
     }
@@ -460,16 +497,34 @@ export class ColegiaturasService {
     }));
   }
 
-  /** Pagos en línea abiertos que incluyen alguno de estos cargos. */
-  pagosAbiertosDe(cargoIds: string[], db: Tx | PrismaService = this.prisma) {
+  /**
+   * Pagos en línea todavía cobrables que incluyen alguno de estos cargos. Uno
+   * vencido ya no cuenta (si aun así entra dinero, se acredita y, si el cargo
+   * ya se pagó por otra vía, queda marcado para devolución). Uno que se está
+   * abriendo (sin sesión todavía) cuenta durante dos minutos.
+   */
+  pagosAbiertosDe(
+    tenantId: string,
+    cargoIds: string[],
+    db: Tx | PrismaService = this.prisma,
+    ahora = new Date(),
+  ) {
     return db.pagoColegio.findMany({
-      where: { estado: 'PENDIENTE', lineas: { some: { cargoId: { in: cargoIds } } } },
+      where: {
+        tenantId,
+        estado: 'PENDIENTE',
+        lineas: { some: { cargoId: { in: cargoIds } } },
+        OR: [
+          { expiraEn: { gt: ahora } },
+          { expiraEn: null, creadoEn: { gt: new Date(ahora.getTime() - 2 * 60_000) } },
+        ],
+      },
       include: { lineas: { select: { cargoId: true } } },
     });
   }
 
-  private async sinPagoAbierto(cargoId: string) {
-    const abiertos = await this.pagosAbiertosDe([cargoId]);
+  private async sinPagoAbierto(tenantId: string, cargoId: string, db: Tx) {
+    const abiertos = await this.pagosAbiertosDe(tenantId, [cargoId], db);
     if (abiertos.length) {
       throw new ConflictException(
         'Hay un pago en línea abierto para este cargo. Espera a que venza (máximo un día) o a que se acredite.',
@@ -489,12 +544,15 @@ export class ColegiaturasService {
     if (!cargo) throw new NotFoundException('Cargo no encontrado');
     if (cargo.estado !== 'PENDIENTE')
       throw new BadRequestException('Solo se condona un cargo pendiente.');
-    await this.sinPagoAbierto(cargo.id);
-    const r = await this.prisma.cargoFamilia.updateMany({
-      where: { id: cargo.id, estado: 'PENDIENTE' },
-      data: { estado: 'CONDONADO', motivoCondonacion: limpio, condonadoPorId: actor.id },
+    await this.prisma.$transaction(async (tx) => {
+      await candadoDeCobro(tx, tenantId);
+      await this.sinPagoAbierto(tenantId, cargo.id, tx);
+      const r = await tx.cargoFamilia.updateMany({
+        where: { id: cargo.id, estado: 'PENDIENTE' },
+        data: { estado: 'CONDONADO', motivoCondonacion: limpio, condonadoPorId: actor.id },
+      });
+      if (r.count !== 1) throw new ConflictException('El cargo cambió mientras tanto; recarga.');
     });
-    if (r.count !== 1) throw new ConflictException('El cargo cambió mientras tanto; recarga.');
     await this.registrar(tenantId, actor, 'colegiaturas.condonar', {
       cargoId,
       montoCentavos: cargo.montoCentavos,
@@ -515,8 +573,7 @@ export class ColegiaturasService {
     if (cargo.estado !== 'PENDIENTE')
       throw new BadRequestException('Solo se divide un cargo pendiente.');
     if (cargo.planId) throw new BadRequestException('Una parcialidad no se vuelve a dividir.');
-    await this.sinPagoAbierto(cargo.id);
-    const primer = new Date(String(dto.primerVence ?? ''));
+    const primer = venceAlTerminarElDia(dto.primerVence);
     if (Number.isNaN(primer.getTime()))
       throw new BadRequestException('Fecha del primer pago inválida.');
     const cada = dto.cada === 'MES' || dto.cada === undefined ? 'MES' : Number(dto.cada);
@@ -536,6 +593,8 @@ export class ColegiaturasService {
     }
     const planId = randomBytes(8).toString('hex');
     await this.prisma.$transaction(async (tx) => {
+      await candadoDeCobro(tx, tenantId);
+      await this.sinPagoAbierto(tenantId, cargo.id, tx);
       const r = await tx.cargoFamilia.updateMany({
         where: { id: cargo.id, estado: 'PENDIENTE' },
         data: { estado: 'CANCELADO', planId },
@@ -678,33 +737,61 @@ export class ColegiaturasService {
    * activas. No toca parcialidades (ya llevan el descuento dentro), ni cargos
    * con un pago en línea abierto (su monto ya se le mostró a la pasarela).
    */
-  private async reaplicarBecas(tenantId: string, alumnoId: string) {
-    const [cargos, becas] = await Promise.all([
-      this.prisma.cargoFamilia.findMany({
-        where: {
-          tenantId,
-          alumnoId,
-          estado: 'PENDIENTE',
-          planId: null,
-          concepto: { becable: true },
-          lineas: { none: { pago: { estado: 'PENDIENTE' } } },
-        },
-        include: { concepto: { select: { tipo: true } } },
-      }),
-      this.prisma.beca.findMany({ where: { tenantId, alumnoId, activa: true } }),
-    ]);
-    let n = 0;
-    for (const c of cargos) {
-      const beca = this.mejorBeca(becas, c.concepto.tipo, c.montoCentavos, c.venceEn);
-      const descuento = beca?.descuento ?? 0;
-      if (descuento === c.descuentoCentavos && (beca?.id ?? null) === c.becaId) continue;
-      const r = await this.prisma.cargoFamilia.updateMany({
-        where: { id: c.id, estado: 'PENDIENTE' },
-        data: { descuentoCentavos: descuento, becaId: beca?.id ?? null },
-      });
-      n += r.count;
-    }
-    return n;
+  private async reaplicarBecas(tenantId: string, alumnoId: string, ahora = new Date()) {
+    return this.prisma.$transaction(async (tx) => {
+      await candadoDeCobro(tx, tenantId);
+      const [cargos, becas] = await Promise.all([
+        tx.cargoFamilia.findMany({
+          where: {
+            tenantId,
+            alumnoId,
+            planId: null,
+            concepto: { becable: true },
+            OR: [
+              { estado: 'PENDIENTE' },
+              // Los que nacieron condonados por una beca completa se reconsideran.
+              { estado: 'CONDONADO', motivoCondonacion: MOTIVO_BECA_COMPLETA },
+            ],
+            // Ni los que tienen un pago en línea cobrable: su monto ya lo vio la pasarela.
+            lineas: {
+              none: {
+                pago: {
+                  estado: 'PENDIENTE',
+                  OR: [{ expiraEn: { gt: ahora } }, { expiraEn: null }],
+                },
+              },
+            },
+          },
+          include: { concepto: { select: { tipo: true } } },
+        }),
+        tx.beca.findMany({ where: { tenantId, alumnoId, activa: true } }),
+      ]);
+      let n = 0;
+      for (const c of cargos) {
+        const beca = this.mejorBeca(becas, c.concepto.tipo, c.montoCentavos, c.venceEn);
+        const descuento = beca?.descuento ?? 0;
+        const completa = descuento >= c.montoCentavos;
+        const estado = completa ? 'CONDONADO' : 'PENDIENTE';
+        if (
+          descuento === c.descuentoCentavos &&
+          (beca?.id ?? null) === c.becaId &&
+          estado === c.estado
+        ) {
+          continue;
+        }
+        const r = await tx.cargoFamilia.updateMany({
+          where: { id: c.id, estado: c.estado },
+          data: {
+            descuentoCentavos: descuento,
+            becaId: beca?.id ?? null,
+            estado,
+            motivoCondonacion: completa ? MOTIVO_BECA_COMPLETA : null,
+          },
+        });
+        n += r.count;
+      }
+      return n;
+    });
   }
 
   // ─── Quién ve qué ───────────────────────────────────────────────────────
@@ -782,7 +869,7 @@ export class ColegiaturasService {
               lineas: { where: { pago: { estado: 'PAGADO' } }, select: { pagoId: true } },
             },
             orderBy: [{ venceEn: 'asc' }, { id: 'asc' }],
-            take: 300,
+            take: 1000,
           },
         },
       }),
@@ -848,11 +935,13 @@ export class ColegiaturasService {
     cargoIds: string[],
     alumnosPermitidos: string[] | 'TODOS',
     ahora = new Date(),
+    db: Tx | PrismaService = this.prisma,
   ) {
-    const ids = [...new Set((Array.isArray(cargoIds) ? cargoIds : []).map(String))];
+    if (!Array.isArray(cargoIds)) throw new BadRequestException('Elige de 1 a 24 cargos.');
+    const ids = [...new Set(cargoIds.map(String))];
     if (ids.length < 1 || ids.length > 24) throw new BadRequestException('Elige de 1 a 24 cargos.');
     const [cargos, config] = await Promise.all([
-      this.prisma.cargoFamilia.findMany({
+      db.cargoFamilia.findMany({
         where: { id: { in: ids }, tenantId },
         include: { concepto: { select: { aplicaRecargo: true } } },
       }),
@@ -900,7 +989,8 @@ export class ColegiaturasService {
       where: { pagoId },
       select: { cargoId: true },
     });
-    let yaPagados = 0;
+    // Un pago sin cargos (p. ej. el alumno se borró) no salda nada: se devuelve.
+    let yaPagados = lineas.length === 0 ? 1 : 0;
     for (const l of lineas) {
       const r = await tx.cargoFamilia.updateMany({
         where: { id: l.cargoId, tenantId, estado: 'PENDIENTE' },
@@ -936,29 +1026,32 @@ export class ColegiaturasService {
     if (dto.medio !== 'EFECTIVO' && !referencia) {
       throw new BadRequestException('Anota la referencia de la transferencia o del voucher.');
     }
-    const ids = (dto.cargoIds ?? []).map(String);
-    // Sin pagos en línea abiertos sobre estos cargos: si no, entraría dos veces.
-    if ((await this.pagosAbiertosDe(ids)).length) {
-      throw new ConflictException(
-        'La familia tiene un pago en línea abierto por alguno de estos cargos. Espera a que venza o se acredite.',
-      );
-    }
-    const { lineas, totalCentavos, moneda } = await this.lineasParaCobrar(
-      tenantId,
-      ids,
-      'TODOS',
-      ahora,
-    );
-    const recibido = Number(dto.recibidoCentavos ?? totalCentavos);
-    if (!Number.isInteger(recibido) || recibido < totalCentavos) {
-      throw new BadRequestException(
-        `El total es ${(totalCentavos / 100).toFixed(2)}: lo recibido no alcanza.`,
-      );
-    }
-    if (dto.medio !== 'EFECTIVO' && recibido !== totalCentavos) {
-      throw new BadRequestException('Por transferencia o terminal se registra el total exacto.');
-    }
+    if (!Array.isArray(dto.cargoIds)) throw new BadRequestException('Elige de 1 a 24 cargos.');
+    const ids = dto.cargoIds.map(String);
     const resultado = await this.prisma.$transaction(async (tx) => {
+      await candadoDeCobro(tx, tenantId);
+      // Sin pagos en línea cobrables sobre estos cargos: si no, entraría dos veces.
+      if ((await this.pagosAbiertosDe(tenantId, ids, tx, ahora)).length) {
+        throw new ConflictException(
+          'La familia tiene un pago en línea abierto por alguno de estos cargos. Espera a que venza o se acredite.',
+        );
+      }
+      const { lineas, totalCentavos, moneda } = await this.lineasParaCobrar(
+        tenantId,
+        ids,
+        'TODOS',
+        ahora,
+        tx,
+      );
+      const recibido = Number(dto.recibidoCentavos ?? totalCentavos);
+      if (!Number.isInteger(recibido) || recibido < totalCentavos) {
+        throw new BadRequestException(
+          `El total es ${(totalCentavos / 100).toFixed(2)}: lo recibido no alcanza.`,
+        );
+      }
+      if (dto.medio !== 'EFECTIVO' && recibido !== totalCentavos) {
+        throw new BadRequestException('Por transferencia o terminal se registra el total exacto.');
+      }
       const pago = await tx.pagoColegio.create({
         data: {
           tenantId,
@@ -976,19 +1069,19 @@ export class ColegiaturasService {
       const s = await this.saldar(tx, pago.id, tenantId, ahora);
       if (s.requiereDevolucion)
         throw new ConflictException('Algún cargo se acaba de pagar por otra vía. Recarga.');
-      return { pago, folio: s.folio };
+      return { pago, folio: s.folio, totalCentavos, recibido };
     });
     await this.registrar(tenantId, actor, 'colegiaturas.caja', {
       pagoId: resultado.pago.id,
       medio: dto.medio,
-      montoCentavos: totalCentavos,
+      montoCentavos: resultado.totalCentavos,
       cargos: ids.length,
     });
     return {
       pagoId: resultado.pago.id,
       folio: folioRecibo(resultado.folio),
-      totalCentavos,
-      cambioCentavos: recibido - totalCentavos,
+      totalCentavos: resultado.totalCentavos,
+      cambioCentavos: resultado.recibido - resultado.totalCentavos,
     };
   }
 
@@ -1015,7 +1108,11 @@ export class ColegiaturasService {
     if (!pago) throw new NotFoundException('Pago no encontrado');
     if (!(ROLES_COBRANZA as readonly string[]).includes(actor.rol)) {
       const permitidos = await this.alumnosQuePuedePagar(tenantId, actor);
-      if (!permitidos || pago.lineas.some((l) => !permitidos.includes(l.cargo.alumnoId))) {
+      if (
+        !permitidos ||
+        pago.lineas.length === 0 ||
+        pago.lineas.some((l) => !permitidos.includes(l.cargo.alumnoId))
+      ) {
         throw new ForbiddenException('No puedes ver este recibo.');
       }
     }

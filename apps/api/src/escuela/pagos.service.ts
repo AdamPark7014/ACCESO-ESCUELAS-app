@@ -1422,6 +1422,7 @@ export class PagosService {
   verificarFirmaMercadoPago(
     headers: Record<string, string | string[] | undefined>,
     dataId?: string,
+    secretoPropio?: string,
   ) {
     const pick = (n: string) => {
       const v = headers[n] ?? headers[n.toLowerCase()];
@@ -1429,7 +1430,8 @@ export class PagosService {
     };
     const xSignature = pick('x-signature');
     const xRequestId = pick('x-request-id');
-    const secret = this.mpWebhookSecret();
+    // `secretoPropio`: el de la app Marketplace (avisos de colegiaturas).
+    const secret = secretoPropio?.trim() || this.mpWebhookSecret();
 
     if (!xSignature) {
       throw new UnauthorizedException('Falta x-signature de Mercado Pago');

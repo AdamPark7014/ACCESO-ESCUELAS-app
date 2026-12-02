@@ -208,17 +208,15 @@ describe('CobroColegioService', () => {
       mpAccessTokenCifrado: svc.cifrar('APP_USR-colegio', 't1'),
       mpTokenExpiraEn: new Date(Date.now() + 90 * 86_400_000),
     });
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValueOnce(
-        respuesta({
-          status: 'approved',
-          external_reference: 'pg-1',
-          transaction_amount: 4500,
-          currency_id: 'MXN',
-          collector_id: 999,
-        }),
-      );
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      respuesta({
+        status: 'approved',
+        external_reference: 'pg-1',
+        transaction_amount: 4500,
+        currency_id: 'MXN',
+        collector_id: 999,
+      }),
+    );
     const r = await svc.webhookMercadoPago('t1', { type: 'payment', data: { id: '123' } });
     expect(r).toMatchObject({ ignorado: true, motivo: 'otra-cuenta' });
   });
@@ -262,5 +260,66 @@ describe('CobroColegioService', () => {
     await expect(
       svc.pagar('t1', tutor, { cargoIds: ['c-1'], medio: 'STRIPE' }, AHORA),
     ).rejects.toThrow('OXXO');
+  });
+
+  it('con cargos ajenos no se lee ni se cierra ninguna sesión de otra familia', async () => {
+    const { colegiaturas, svc } = armar();
+    colegiaturas.lineasParaCobrar.mockRejectedValue(
+      new ForbiddenException('Algún cargo no es de tus hijos.'),
+    );
+    const f = jest.spyOn(global, 'fetch');
+    await expect(
+      svc.pagar('t1', tutor, { cargoIds: ['c-ajeno'], medio: 'STRIPE' }, AHORA),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(colegiaturas.pagosAbiertosDe).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('un aviso de Stripe con otra sesión no salda el pago', async () => {
+    const { prisma, colegiaturas, svc } = armar();
+    prisma.pagoColegio.findUnique.mockResolvedValue({
+      id: 'pg-1',
+      tenantId: 't1',
+      estado: 'PENDIENTE',
+      medio: 'STRIPE',
+      idExterno: 'cs_bueno',
+      montoCentavos: 450_000,
+      moneda: 'MXN',
+    });
+    const r = await svc.aplicarPago('pg-1', {
+      montoCentavos: 450_000,
+      moneda: 'mxn',
+      referencia: 'cs_otro',
+      tenantId: 't1',
+    });
+    expect(r.resultado).toBe('sesion-no-cuadra');
+    expect(colegiaturas.saldar).not.toHaveBeenCalled();
+  });
+
+  it('sin moneda en el aviso no se acredita', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoColegio.findUnique.mockResolvedValue({
+      id: 'pg-1',
+      tenantId: 't1',
+      estado: 'PENDIENTE',
+      medio: 'MERCADOPAGO',
+      montoCentavos: 450_000,
+      moneda: 'MXN',
+    });
+    const r = await svc.aplicarPago('pg-1', { montoCentavos: 450_000, tenantId: 't1' });
+    expect(r.resultado).toBe('monto-no-cuadra');
+  });
+
+  it('con tarjeta no se cobra menos de $10', async () => {
+    const { colegiaturas, svc } = armar();
+    colegiaturas.lineasParaCobrar.mockResolvedValue({
+      lineas: [],
+      totalCentavos: 500,
+      moneda: 'MXN',
+      config: { comisionBps: 100, comisionMinCentavos: 0 },
+    });
+    await expect(
+      svc.pagar('t1', tutor, { cargoIds: ['c-1'], medio: 'STRIPE' }, AHORA),
+    ).rejects.toThrow('$10.00');
   });
 });
