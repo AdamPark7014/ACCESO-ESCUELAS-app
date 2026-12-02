@@ -304,6 +304,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         },
       },
       MuiTabs: { styleOverrides: { root: { minHeight: m.objetivo } } },
+      // Casilla con el padding que cuadra su objetivo y cae en la rejilla (MUI: 9).
+      MuiCheckbox: { styleOverrides: { root: { padding: (m.objetivo - 24) / 2 } } },
       // El paginador de las tablas: su selector de «filas por página» medía 32 px.
       MuiTablePagination: {
         styleOverrides: {
@@ -319,6 +321,9 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         styleOverrides: {
           root: {
             minHeight: m.objetivo,
+            // Sin padding vertical: el alto lo da `minHeight` (MUI dejaba 42–48 px).
+            paddingBlock: 0,
+            paddingInline: 16,
             '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' },
           },
         },
@@ -327,7 +332,9 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiChip: {
         styleOverrides: {
           root: { fontWeight: 600 },
-          sizeSmall: { height: 'auto', paddingBlock: 2 },
+          // Rejilla de 4 px: 4 arriba y abajo, 8 a los lados (MUI ponía 2 y 7).
+          sizeSmall: { height: 'auto', paddingBlock: 4 },
+          labelSmall: { paddingInline: 8 },
         },
       },
 

@@ -151,6 +151,8 @@ const ESTILO_BASE = {
   '--DataGrid-overlayHeight': '220px',
   '& .MuiDataGrid-columnHeaders': { backgroundColor: 'var(--ae-superficie-hundida)' },
   '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
+  // 12 px a los lados (rejilla de 4; el DataGrid traía 10).
+  '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': { paddingLeft: 12, paddingRight: 12 },
   '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
     outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
     // Hacia dentro: en el borde de la tabla, un anillo hacia fuera se lo come
