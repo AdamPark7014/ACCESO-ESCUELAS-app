@@ -154,8 +154,10 @@ describe('Aula con sesión de ALUMNO', () => {
       curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', tareas: [] }) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'al-1' }) },
       entrega: {
+        findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockImplementation(({ create }) => Promise.resolve({ id: 'e-1', ...create })),
       },
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: { findFirst: jest.fn() },
     };
     const lms = new LmsService(prisma as never);

@@ -59,7 +59,13 @@ export function evaluarConsentimiento(
 
   const vigente = consentimientos
     .filter((c) => c.proposito === proposito && c.tutorPuedeConsentir)
-    .sort((a, b) => Number(b.estado === 'OTORGADO') - Number(a.estado === 'OTORGADO'))[0];
+    // Primero las vivas y, entre ellas, la sellada sobre el aviso vigente: una
+    // firma vieja no puede tapar la que el tutor acaba de dar sobre el nuevo.
+    .sort(
+      (a, b) =>
+        Number(b.estado === 'OTORGADO') - Number(a.estado === 'OTORGADO') ||
+        Number(b.avisoHash === aviso.hash) - Number(a.avisoHash === aviso.hash),
+    )[0];
 
   if (!vigente) return { permitido: false, motivo: 'SIN_CONSENTIMIENTO' };
   if (!vigente.tutorPuedeConsentir) {

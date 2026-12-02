@@ -160,6 +160,7 @@ describe('CalificacionesService: vigencia del docente al capturar', () => {
           grupo: { cicloId: 'ciclo1' },
         }),
       },
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: { findFirst: jest.fn().mockResolvedValue(vigente) },
       alumno: { findFirst: jest.fn().mockResolvedValue({ id: 'a1' }) },
       periodoEvaluacion: {
@@ -262,6 +263,7 @@ describe('CalificacionesService: lectura acotada al docente', () => {
       alumno: {
         findFirst: jest.fn().mockResolvedValue({ id: 'a1', grupoId: 'g1' }),
       },
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: {
         findMany: jest.fn().mockResolvedValue([{ cursoId: 'c1' }]),
       },

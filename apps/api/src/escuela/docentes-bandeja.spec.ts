@@ -11,6 +11,7 @@ describe('DocentesService.miBandeja', () => {
 
   function prismaMock() {
     return {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: { findMany: jest.fn().mockResolvedValue([{ cursoId: 'c1' }, { cursoId: 'c2' }]) },
       tarea: {
         findMany: jest.fn().mockResolvedValue([

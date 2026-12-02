@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -158,6 +159,13 @@ export class EscuelaController {
       medio: 'FIRMA_ELECTRONICA' | 'FIRMA_AUTOGRAFA' | 'PORTAL_TUTOR';
     },
   ) {
+    // «Portal del tutor» quiere decir que lo firmó el tutor con su sesión; el
+    // personal no puede registrarlo en su nombre (CUENTAS-F1, auditoría).
+    if (body?.medio === 'PORTAL_TUTOR') {
+      throw new BadRequestException(
+        'El medio «portal del tutor» solo lo registra el tutor desde su portal. Usa firma autógrafa o electrónica.',
+      );
+    }
     return this.consentimiento.otorgar({ tenantId, alumnoId, ...body });
   }
 

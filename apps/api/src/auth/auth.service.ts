@@ -131,8 +131,15 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Token inválido o expirado');
     }
 
-    const usuario = await this.prisma.usuario.findUnique({ where: { id: payload.sub } });
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: payload.sub },
+      include: { alumno: { select: { activo: true } } },
+    });
     if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException('La cuenta ya no está activa');
+    }
+    // CUENTAS-F1 — la baja del alumno corta su sesión aunque nadie apague la cuenta.
+    if (usuario.rol === 'ALUMNO' && !usuario.alumno?.activo) {
       throw new UnauthorizedException('La cuenta ya no está activa');
     }
 

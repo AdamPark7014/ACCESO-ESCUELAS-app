@@ -73,6 +73,17 @@ export class UsuariosService {
     if (!destino) throw new NotFoundException('Usuario no encontrado en este tenant');
 
     this.verificarEscalada(quien, dto.rol);
+    // CUENTAS-F1 — la cuenta de un alumno se abre y se reabre en su ficha, que
+    // exige la firma del tutor. Aquí solo se apaga o se corrige el nombre:
+    // encenderla saltaría el consentimiento, y cambiarle el rol dejaría una
+    // cuenta de personal colgada de la ficha de un menor.
+    if (destino.rol === 'ALUMNO' || destino.alumnoId) {
+      if (dto.activo === true || (dto.rol !== undefined && dto.rol !== destino.rol)) {
+        throw new BadRequestException(
+          'La cuenta de un alumno se reabre desde su ficha (requiere la autorización del tutor) y no cambia de rol.',
+        );
+      }
+    }
     if (destino.rol === 'SUPER_ADMIN' && quien.rol !== 'SUPER_ADMIN') {
       throw new ForbiddenException('No puedes modificar a un SUPER_ADMIN');
     }

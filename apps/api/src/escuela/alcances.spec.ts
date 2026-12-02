@@ -1,0 +1,118 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { AlcancesService } from './alcances.service';
+import { DocentesService } from './docentes.service';
+
+/**
+ * CUENTAS-F1 — coordinador de nivel y titular de grupo amplían lo que un
+ * docente VE, nunca lo que puede calificar.
+ */
+
+describe('AlcancesService.asignar', () => {
+  function armar(usuario: unknown = { id: 'u1', rol: 'DOCENTE' }, grupo: unknown = { id: 'g1' }) {
+    const prisma = {
+      usuario: { findFirst: jest.fn().mockResolvedValue(usuario) },
+      grupoEscolar: { findFirst: jest.fn().mockResolvedValue(grupo) },
+      asignacionDeAlcance: {
+        create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'as1', ...data })),
+      },
+    };
+    return { prisma, svc: new AlcancesService(prisma as never) };
+  }
+
+  it('da la coordinación de un nivel a un docente', async () => {
+    const { prisma, svc } = armar();
+    await svc.asignar('t1', { usuarioId: 'u1', papel: 'COORDINADOR_NIVEL', nivel: 'SECUNDARIA' }, 'dir');
+    expect(prisma.asignacionDeAlcance.create.mock.calls[0][0].data).toMatchObject({
+      tenantId: 't1',
+      usuarioId: 'u1',
+      papel: 'COORDINADOR_NIVEL',
+      nivel: 'SECUNDARIA',
+      grupoId: null,
+      creadoPorId: 'dir',
+    });
+  });
+
+  it('busca el usuario y el grupo dentro del plantel, no en otro', async () => {
+    const { prisma, svc } = armar();
+    await svc.asignar('t1', { usuarioId: 'u1', papel: 'TITULAR_GRUPO', grupoId: 'g1' }, 'dir');
+    expect(prisma.usuario.findFirst.mock.calls[0][0].where).toMatchObject({ tenantId: 't1' });
+    expect(prisma.grupoEscolar.findFirst.mock.calls[0][0].where).toMatchObject({ tenantId: 't1' });
+  });
+
+  it('rechaza un grupo de otro plantel', async () => {
+    const { svc } = armar(undefined, null);
+    await expect(
+      svc.asignar('t1', { usuarioId: 'u1', papel: 'TITULAR_GRUPO', grupoId: 'g-ajeno' }, 'dir'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('no da papeles a quien no es docente', async () => {
+    const { svc } = armar({ id: 'u1', rol: 'TUTOR' });
+    await expect(
+      svc.asignar('t1', { usuarioId: 'u1', papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA' }, 'dir'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('exige el nivel a un coordinador', async () => {
+    const { svc } = armar();
+    await expect(
+      svc.asignar('t1', { usuarioId: 'u1', papel: 'COORDINADOR_NIVEL' }, 'dir'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('DocentesService: lectura con alcance', () => {
+  function armar(asignaciones: unknown[], daClase: string[] = []) {
+    const prisma = {
+      docenteCurso: {
+        findMany: jest.fn().mockResolvedValue(daClase.map((cursoId) => ({ cursoId }))),
+      },
+      curso: {
+        findMany: jest.fn().mockImplementation(({ where }) =>
+          Promise.resolve(
+            where.id
+              ? where.id.in.map((id: string) => ({ grupoId: `grupo-de-${id}` }))
+              : where.grupoId.in.map((g: string) => ({ id: `curso-de-${g}` })),
+          ),
+        ),
+      },
+      grupoEscolar: { findMany: jest.fn().mockResolvedValue([{ id: 'sec-1' }, { id: 'sec-2' }]) },
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(asignaciones) },
+    };
+    return { prisma, svc: new DocentesService(prisma as never) };
+  }
+
+  it('el coordinador ve todos los grupos de su nivel del ciclo vigente', async () => {
+    const { prisma, svc } = armar([{ papel: 'COORDINADOR_NIVEL', nivel: 'SECUNDARIA', grupoId: null }]);
+    expect(await svc.grupoIdsVigentes('t1', 'u1')).toEqual(['sec-1', 'sec-2']);
+    expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      nivel: { in: ['SECUNDARIA'] },
+      ciclo: { vigente: true },
+    });
+  });
+
+  it('la asignación se lee con vigencia: desde ya empezó y hasta no ha llegado', async () => {
+    const { prisma, svc } = armar([]);
+    const ahora = new Date('2026-12-02T12:00:00Z');
+    await svc.grupoIdsDeAlcance('t1', 'u1', ahora);
+    expect(prisma.asignacionDeAlcance.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 't1',
+      usuarioId: 'u1',
+      desde: { lte: ahora },
+      OR: [{ hasta: null }, { hasta: { gt: ahora } }],
+    });
+  });
+
+  it('el titular ve los cursos de su grupo además de los que da', async () => {
+    const { svc } = armar([{ papel: 'TITULAR_GRUPO', nivel: null, grupoId: 'g7' }], ['c1']);
+    expect(await svc.cursoIdsDeLectura('t1', 'u1')).toEqual(['c1', 'curso-de-g7']);
+  });
+
+  it('un papel con alcance no da permiso de escribir sobre cursos ajenos', async () => {
+    const prisma = { docenteCurso: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const svc = new DocentesService(prisma as never);
+    const docente = { id: 'u1', rol: 'DOCENTE', email: 'a@b.c', tenantId: 't1' } as never;
+    expect(await svc.puedeConCurso('t1', 'curso-de-g7', docente)).toBe(false);
+  });
+});

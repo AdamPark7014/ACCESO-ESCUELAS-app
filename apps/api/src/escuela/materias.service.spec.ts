@@ -28,6 +28,7 @@ describe('MateriasService', () => {
         count: jest.fn().mockResolvedValue(0),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: {
         findMany: jest.fn().mockResolvedValue([{ cursoId: 'c1' }]),
       },

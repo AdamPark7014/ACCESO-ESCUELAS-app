@@ -16,6 +16,7 @@ describe('DocentesService', () => {
 
   function prismaMock(over: Record<string, unknown> = {}) {
     return {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: {
         findMany: jest.fn().mockResolvedValue([{ cursoId: 'c1' }, { cursoId: 'c1' }]),
         findFirst: jest.fn().mockResolvedValue({ id: 'dc1' }),
@@ -56,6 +57,7 @@ describe('DocentesService', () => {
 
   it('listarDeCurso niega a un DOCENTE sin asignación vigente', async () => {
     const prisma = prismaMock({
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: {
         findMany: jest.fn(),
         findFirst: jest.fn().mockResolvedValue(null),

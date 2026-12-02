@@ -151,6 +151,7 @@ function armar(over: Sobrescritos = {}) {
         ),
     },
     cicloEscolar: { findFirst: jest.fn().mockResolvedValue(over.ciclo ?? null) },
+    asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
     docenteCurso: {
       findMany: jest.fn().mockResolvedValue(over.cursosDelDocente ?? [{ cursoId: 'c-1' }]),
     },

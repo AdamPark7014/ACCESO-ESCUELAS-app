@@ -16,6 +16,7 @@ function prismaMock() {
     eventoCalendario: { findMany: jest.fn().mockResolvedValue([]) },
     alumno: { findMany: jest.fn().mockResolvedValue([]) },
     // S3-ACADEMICO — de aquí sale la vigencia del docente.
+    asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
     docenteCurso: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),

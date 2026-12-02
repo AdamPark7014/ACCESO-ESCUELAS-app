@@ -95,8 +95,8 @@ export class DocentesService {
     return [...new Set(filas.map((f) => f.cursoId))];
   }
 
-  /** Los grupos donde ese docente tiene cursos vigentes. */
-  async grupoIdsVigentes(
+  /** Los grupos donde ese docente da clase hoy (sin papeles con alcance). */
+  async grupoIdsQueDa(
     tenantId: string,
     usuarioId: string,
     ahora: Date = new Date(),
@@ -108,6 +108,79 @@ export class DocentesService {
       select: { grupoId: true },
     });
     return [...new Set(cursos.map((c) => c.grupoId))];
+  }
+
+  /**
+   * CUENTAS-F1 — los grupos que este usuario VE por un papel con alcance
+   * vigente: el suyo si es titular, todos los del nivel (ciclo vigente) si
+   * coordina. Solo lectura: escribir sobre un curso sigue exigiendo darlo
+   * (`puedeConCurso`).
+   */
+  async grupoIdsDeAlcance(
+    tenantId: string,
+    usuarioId: string,
+    ahora: Date = new Date(),
+    papeles?: Array<'COORDINADOR_NIVEL' | 'TITULAR_GRUPO'>,
+  ): Promise<string[]> {
+    const asignaciones = await this.prisma.asignacionDeAlcance.findMany({
+      where: {
+        tenantId,
+        usuarioId,
+        ...(papeles ? { papel: { in: papeles } } : {}),
+        desde: { lte: ahora },
+        OR: [{ hasta: null }, { hasta: { gt: ahora } }],
+      },
+      select: { papel: true, nivel: true, grupoId: true },
+    });
+    if (asignaciones.length === 0) return [];
+    const directos = asignaciones
+      .map((a) => a.grupoId)
+      .filter((g): g is string => typeof g === 'string');
+    const niveles = asignaciones
+      .filter((a) => a.papel === 'COORDINADOR_NIVEL' && a.nivel)
+      .map((a) => a.nivel!);
+    const porNivel = niveles.length
+      ? await this.prisma.grupoEscolar.findMany({
+          where: { tenantId, nivel: { in: niveles }, ciclo: { vigente: true } },
+          select: { id: true },
+        })
+      : [];
+    return [...new Set([...directos, ...porNivel.map((g) => g.id)])];
+  }
+
+  /**
+   * Los grupos que este usuario puede VER: los que da más los de sus papeles
+   * con alcance. Es el recorte de lectura de alumnos, asistencia, boletas,
+   * expediente e inasistencia.
+   */
+  async grupoIdsVigentes(
+    tenantId: string,
+    usuarioId: string,
+    ahora: Date = new Date(),
+  ): Promise<string[]> {
+    const [daClase, deAlcance] = await Promise.all([
+      this.grupoIdsQueDa(tenantId, usuarioId, ahora),
+      this.grupoIdsDeAlcance(tenantId, usuarioId, ahora),
+    ]);
+    return [...new Set([...daClase, ...deAlcance])];
+  }
+
+  /** Cursos que puede VER en el aula: los que da más los de los grupos de su alcance. */
+  async cursoIdsDeLectura(
+    tenantId: string,
+    usuarioId: string,
+    ahora: Date = new Date(),
+  ): Promise<string[]> {
+    const [propios, grupos] = await Promise.all([
+      this.cursoIdsVigentes(tenantId, usuarioId, ahora),
+      this.grupoIdsDeAlcance(tenantId, usuarioId, ahora),
+    ]);
+    if (grupos.length === 0) return propios;
+    const cursos = await this.prisma.curso.findMany({
+      where: { tenantId, grupoId: { in: grupos } },
+      select: { id: true },
+    });
+    return [...new Set([...propios, ...cursos.map((c) => c.id)])];
   }
 
   /** ¿Puede este actor tocar este curso? Staff de dirección sí; docente, solo el suyo y vigente. */

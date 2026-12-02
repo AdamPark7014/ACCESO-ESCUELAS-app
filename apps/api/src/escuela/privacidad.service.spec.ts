@@ -44,6 +44,7 @@ function prismaBase() {
     $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         constanciaCancelacion: { create: jest.fn() },
+        usuario: { updateMany: jest.fn() },
         alumno: { delete: jest.fn() },
         persona: { delete: jest.fn() },
         solicitudArco: { update: jest.fn() },

@@ -78,7 +78,8 @@ export class AulaController {
     }
     if (quien.rol === 'DOCENTE') {
       const [cursoIds, grupoIds] = await Promise.all([
-        this.docentes.cursoIdsVigentes(tenantId, quien.id),
+        // Lectura: lo que da más lo de sus papeles con alcance (coordinador, titular).
+        this.docentes.cursoIdsDeLectura(tenantId, quien.id),
         this.docentes.grupoIdsVigentes(tenantId, quien.id),
       ]);
       return { grupoIds, cursoIds };
@@ -261,7 +262,7 @@ export class AulaController {
     @Usuario() quien: UsuarioActual,
   ) {
     await this.exigirTarea(tenantId, tareaId, quien);
-    return this.lms.comentarios(tareaId);
+    return this.lms.comentarios(tareaId, quien.rol === 'TUTOR' || quien.rol === 'ALUMNO');
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')

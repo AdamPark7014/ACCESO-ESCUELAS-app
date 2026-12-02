@@ -318,7 +318,13 @@ export class AsistenciaManualService {
       throw new ForbiddenException('Pasar lista a mano es de dirección o del maestro del grupo.');
     }
 
-    const mios = new Set(await this.docentes.grupoIdsVigentes(tenantId, quien.id));
+    // Pasar lista es escribir: el grupo que da o del que es titular, no los de
+    // todo un nivel aunque los coordine.
+    const [daClase, titular] = await Promise.all([
+      this.docentes.grupoIdsQueDa(tenantId, quien.id),
+      this.docentes.grupoIdsDeAlcance(tenantId, quien.id, new Date(), ['TITULAR_GRUPO']),
+    ]);
+    const mios = new Set([...daClase, ...titular]);
     if (mios.size === 0) {
       throw new ForbiddenException({
         error: 'SIN_GRUPOS_VIGENTES',

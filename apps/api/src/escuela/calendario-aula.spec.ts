@@ -24,6 +24,7 @@ function prismaMock() {
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'd-1', ...data })),
       delete: jest.fn().mockResolvedValue({}),
     },
+    asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
     docenteCurso: { findFirst: jest.fn().mockResolvedValue(null) },
   };
 }

@@ -106,6 +106,7 @@ model Tenant {
   dispositivosPush    DispositivoPush[]
   reglasAcceso        ReglaAcceso[]
   alertasAcceso       AlertaAcceso[]
+  alcances            AsignacionDeAlcance[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -141,6 +142,7 @@ model Usuario {
   marcajesRegistrados AsistenciaMarcaje[] @relation("MarcajeRegistradoPor")
   dispositivosPush    DispositivoPush[]
   sesiones            SesionUsuario[]
+  alcances            AsignacionDeAlcance[] @relation("AlcanceDeUsuario")
 
   @@index([tenantId])
 }
@@ -423,6 +425,7 @@ model GrupoEscolar {
   ciclo    CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)
   alumnos  Alumno[]
   cursos   Curso[]
+  alcances AsignacionDeAlcance[]
 
   @@unique([cicloId, nombre])
   @@index([tenantId])
@@ -1132,6 +1135,38 @@ model DocenteCurso {
   usuario  Usuario @relation("DocenteDeCurso", fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@unique([cursoId, usuarioId, papel])
+  @@index([tenantId, usuarioId])
+}
+
+/// Papeles con alcance (Fase 1 del plan de cuentas). Se suman al rol DOCENTE:
+/// dan LECTURA sobre un nivel o un grupo, nunca escritura sobre cursos ajenos.
+enum PapelAlcance {
+  /// Coordinación académica de un nivel: ve cursos, alumnos y calificaciones del nivel.
+  COORDINADOR_NIVEL
+  /// Titular (antes «tutor de grupo»): ve a su grupo en todas las materias y pasa lista.
+  TITULAR_GRUPO
+}
+
+/// Quién tiene qué papel, sobre qué parte del plantel y hasta cuándo.
+model AsignacionDeAlcance {
+  id         String        @id @default(cuid())
+  tenantId   String
+  usuarioId  String
+  papel      PapelAlcance
+  /// Para COORDINADOR_NIVEL.
+  nivel      NivelEscolar?
+  /// Para TITULAR_GRUPO.
+  grupoId    String?
+  desde      DateTime      @default(now())
+  /// `null` = sigue vigente.
+  hasta      DateTime?
+  creadoEn   DateTime      @default(now())
+  creadoPorId String?
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  usuario    Usuario       @relation("AlcanceDeUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  grupo      GrupoEscolar? @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
   @@index([tenantId, usuarioId])
 }
 

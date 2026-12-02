@@ -236,26 +236,38 @@ export class LmsService {
     });
   }
 
-  comentarios(tareaId: string) {
+  /**
+   * El hilo de una tarea. `sinCorreos` para familia y alumno: el correo de un
+   * compañero, de otra familia o del docente no es de su incumbencia.
+   */
+  comentarios(tareaId: string, sinCorreos = false) {
     return this.prisma.comentarioTarea.findMany({
       where: { tareaId },
       include: {
-        autorUsuario: { select: { id: true, nombre: true, email: true, rol: true } },
-        autorTutor: { select: { id: true, nombre: true, email: true } },
+        autorUsuario: {
+          select: { id: true, nombre: true, rol: true, ...(sinCorreos ? {} : { email: true }) },
+        },
+        autorTutor: { select: { id: true, nombre: true, ...(sinCorreos ? {} : { email: true }) } },
       },
       orderBy: { creadoEn: 'asc' },
     });
   }
 
-  comentar(
+  async comentar(
     tareaId: string,
     cuerpo: string,
     autor: { autorUsuarioId?: string; autorTutorId?: string },
   ) {
+    // Texto libre visible a todo el grupo: mismo saneado y tope que la retroalimentación.
+    const limpio = sanearCuerpoNotificacion(cuerpo ?? '').trim();
+    if (!limpio) throw new BadRequestException('El comentario está vacío.');
+    if (limpio.length > 1000) {
+      throw new BadRequestException('El comentario no puede pasar de 1000 caracteres.');
+    }
     return this.prisma.comentarioTarea.create({
       data: {
         tareaId,
-        cuerpo,
+        cuerpo: limpio,
         autorUsuarioId: autor.autorUsuarioId,
         autorTutorId: autor.autorTutorId,
       },
@@ -514,6 +526,17 @@ export class LmsService {
     // aula, y sin esta columna la diferencia solo se reconstruía yendo a
     // `Bitacora`. Se escribe también al reentregar, porque `enviadaEn` se
     // refresca: quien vuelve a pulsar «entregado» es quien queda anotado.
+    // CUENTAS-F1 — la familia y el alumno marcan «entregado» una vez. Volver a
+    // pulsar no puede mover `enviadaEn` (convertiría en tarde una entrega a
+    // tiempo, o una ya registrada en papel por el maestro) ni pisar quién la
+    // registró. El maestro y dirección sí pueden re-registrar.
+    if (actor.rol === 'ALUMNO' || actor.rol === 'TUTOR') {
+      const previa = await this.prisma.entrega.findUnique({
+        where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      });
+      if (previa) return previa;
+    }
+
     return this.prisma.entrega.upsert({
       where: { tareaId_alumnoId: { tareaId, alumnoId } },
       update: { enviadaEn: new Date(), registradaPorId: actor.usuarioId },

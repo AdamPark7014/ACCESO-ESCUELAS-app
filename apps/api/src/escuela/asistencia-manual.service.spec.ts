@@ -40,7 +40,10 @@ function prismaMock(over: Record<string, any> = {}) {
 }
 
 function servicio(prisma: any, grupoIds: string[] = ['g1']) {
-  const docentes = { grupoIdsVigentes: jest.fn().mockResolvedValue(grupoIds) };
+  const docentes = {
+    grupoIdsQueDa: jest.fn().mockResolvedValue(grupoIds),
+    grupoIdsDeAlcance: jest.fn().mockResolvedValue([]),
+  };
   const svc = new AsistenciaManualService(prisma as never, docentes as never);
   svc.ahora = () => HOY_1035_LOCAL;
   return { svc, docentes };
@@ -189,7 +192,7 @@ describe('AsistenciaManualService — alcance del docente', () => {
     );
     // La vigencia se pregunta donde se pregunta siempre, no comparando contra
     // el campo legado `Curso.docenteUsuarioId`.
-    expect(docentes.grupoIdsVigentes).toHaveBeenCalledWith('t1', 'u-doc');
+    expect(docentes.grupoIdsQueDa).toHaveBeenCalledWith('t1', 'u-doc');
     expect(prisma.asistenciaMarcaje.create).not.toHaveBeenCalled();
   });
 
@@ -222,7 +225,7 @@ describe('AsistenciaManualService — alcance del docente', () => {
     const { svc, docentes } = servicio(prisma, []);
     const r = await svc.registrar('t1', directora, cuerpo());
     expect(r.creados).toBe(1);
-    expect(docentes.grupoIdsVigentes).not.toHaveBeenCalled();
+    expect(docentes.grupoIdsQueDa).not.toHaveBeenCalled();
   });
 
   it('recepción no pasa lista: no estuvo en el salón', async () => {

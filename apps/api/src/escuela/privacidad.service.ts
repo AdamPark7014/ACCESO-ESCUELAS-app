@@ -378,6 +378,18 @@ export class PrivacidadService {
           inventario,
         },
       });
+      // CUENTAS-F1 — la cuenta propia del alumno no se borra con la ficha (la
+      // FK es SET NULL para no perder la bitácora): se apaga y se anonimiza
+      // antes, para que no quede una sesión viva con su nombre y su correo.
+      await tx.usuario.updateMany({
+        where: { alumnoId: alumno.id },
+        data: {
+          activo: false,
+          nombre: 'Cuenta cancelada (ARCO)',
+          email: `arco-${s.id}@cancelado.invalid`,
+          passwordHash: '!',
+        },
+      });
       // Cascadas Prisma borran consentimientos, relaciones, etc. Bitácora no toca alumno.
       await tx.alumno.delete({ where: { id: alumno.id } });
       await tx.persona.delete({ where: { id: alumno.personaId } });
