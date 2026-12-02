@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code) — Pagos de colegiaturas en la app nativa (Android e iOS) con su auditoría. Sin desplegar.**
+  - `af96f43` + `a3a743a`: pestaña Pagos (Hoy | Pagos) para TUTOR y ALUMNO. Estado de cuenta por hijo, lo vencido marcado, centavos enteros, fechas en la zona del colegio (`Colegiaturas.fechaCorta`), pasarela solo Stripe/Mercado Pago por https (`esPasarelaValida`), y al volver se pregunta `pagos/:id` 6 veces (pagado / en proceso / sin cobro). Las respuestas tardías no se escriben si cambió la sesión (`siSigue(token)`). Errores con el `message` del servidor junto al botón.
+  - Android compila y pasa (`./gradlew.bat testDebugUnitTest assembleDebug` en `apps/movil-nativo/android`; 7 pruebas de `ColegiaturasTest`). **iOS no se compiló** (sin Mac): revisado a mano y con llaves balanceadas; corre en `.github/workflows/ios-pruebas.yml` (manual, macOS) cuando haya minutos.
+  - API: Stripe y Mercado Pago regresaban a `/familia/pagos` (no existe); ahora a `/colegiaturas`. Web: el retorno del pago ya no consulta sin fin.
+  - Pendiente: app nativa del alumno (Mis clases) y del maestro; recibos en la app; probar en emulador a ojo; líneas de Stripe/MP sin nombre del hijo (`colegiaturas.service.ts` descripción del cargo); sesiones de pago abiertas antes del despliegue conservan la URL vieja.
+
 - **2026-12-02 tarde (claude-code) — Auditoría del maestro y del libro corregida, constructor de cuestionarios y portada por papel. Sin desplegar.**
   - `6cdea43` portada por papel (atajos y frase de caja, prefectura, orientación, control escolar, dirección académica, rectoría; caja sin pasos de torniquete).
   - `6add91b` auditoría: un intento devuelto se queda devuelto al guardar (solo `devolver:false` lo reabre; devolver exige observación), la nota no se pisa (remontaje con la llave del servidor y bandera «tecleada»), criterios sin niveles no bloquean, bandeja sin nota rápida en filas con intentos (`conIntentos`, `devuelta`), libro con `valor`/`estado` por celda desde el servidor (prórroga incluida), la primera categoría adopta las tareas y las nuevas entran en la primera, selector de periodo, CSV sin fórmulas. Constructor de cuestionarios en `app/aula/_piezas/constructor-cuestionario.tsx` (botón «Cuestionario en línea» en la tarea).
