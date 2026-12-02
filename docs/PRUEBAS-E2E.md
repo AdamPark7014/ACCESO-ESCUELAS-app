@@ -1,0 +1,44 @@
+# Pruebas de punta a punta (API real + base real)
+
+Las pruebas unitarias simulan Prisma. Estas no: levantan la API compilada contra
+un Postgres real y recorren los flujos por papel como los vive el colegio.
+Encuentran lo que una simulación no puede: migraciones que no aplican, consultas
+que Prisma rechaza, índices únicos, carreras de doble toque, fugas entre planteles
+y una API compilada que no arranca.
+
+## Cómo correrlas (Windows, sin Docker)
+
+1. **Base desechable propia** (Postgres 17 de `C:\Program Files\PostgreSQL\17`):
+   ```bash
+   PG="/c/Program Files/PostgreSQL/17/bin"; DIR=/c/dev/temporal/pg-e2e-escuelas; PUERTO=55477
+   netstat -ano | grep ":$PUERTO "            # debe estar libre
+   "$PG/initdb" -D "$DIR" -U hik --auth=trust -E UTF8 --locale=C
+   "$PG/pg_ctl" -D "$DIR" -o "-p $PUERTO -c listen_addresses=127.0.0.1" -l "$DIR.log" start
+   "$PG/psql" -h 127.0.0.1 -p $PUERTO -U hik -d postgres -Atc "show data_directory"   # ¡debe ser $DIR!
+   "$PG/createdb" -h 127.0.0.1 -p $PUERTO -U hik escuelas_e2e
+   ```
+2. **Esquema y semilla**:
+   ```bash
+   export DATABASE_URL="postgresql://hik@127.0.0.1:55477/escuelas_e2e?schema=public"
+   npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+   SEED_ADMIN_EMAIL=admin@e2e.test SEED_ADMIN_PASSWORD='<una contraseña>' npx prisma db seed --schema apps/api/prisma/schema.prisma
+   node scripts/e2e/otro-plantel.cjs      # segundo plantel para el aislamiento; imprime sus ids
+   ```
+3. **API compilada** (`npm run build --workspace=packages/dominio && npm run build --workspace=packages/hct-client && (cd apps/api && npx nest build)`),
+   arrancada con `DATABASE_URL`, `JWT_SECRET`, `API_PORT=3477`, `ALMACEN=disco`,
+   `ALMACEN_DIR`, `ARCHIVOS_CLAVE`, `PAGOS_CLAVE`, `PAGOS_SIMULACION=1`, `CORREO_PROVEEDOR=bitacora`.
+4. **Pruebas**:
+   ```bash
+   E2E_API=http://127.0.0.1:3477/api E2E_PASSWORD='<la de la semilla>' E2E_OTRO='<json de otro-plantel>' node scripts/e2e/flujos.mjs
+   ```
+   El login permite 10 intentos por minuto: entre dos corridas espera un minuto.
+
+## Qué cubren (77 comprobaciones al 02-12-2026)
+
+- Cuenta del alumno con consentimiento del tutor.
+- Tarea de un intento: entrega con archivo y texto, recibo, descarga exacta del archivo, devolución (exige motivo, no se deshace al corregir), corrección como intento 2, tercer envío rechazado, nota que cuenta, libro.
+- Cuestionario: no filtra respuestas, califica solo, no cuenta dos veces, se congela con envíos.
+- Colegiaturas: emisión sin duplicar, estado de cuenta en centavos, caja, doble cobro rechazado, recibo.
+- Pase de lista a mano: idempotente y con motivo.
+- Permisos por papel y **aislamiento entre planteles** (incluido usar el id de otro plantel en la ruta propia).
+- **Carreras**: 6 envíos simultáneos con un intento → entra uno; 4 cobros simultáneos del mismo cargo → se cobra una vez; 5 aperturas del cuestionario → un solo reloj; 4 envíos → cuenta uno. Ninguno revienta con 500.

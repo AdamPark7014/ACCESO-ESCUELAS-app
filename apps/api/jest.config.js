@@ -9,5 +9,6 @@ module.exports = {
   moduleNameMapper: {
     // Sin dist: Jest lee el TS del workspace (main apunta a dist/).
     '^@hik/client$': '<rootDir>/../../../packages/hct-client/src/index.ts',
+    '^@escuela/dominio$': '<rootDir>/../../../packages/dominio/src/index.ts',
   },
 };

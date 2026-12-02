@@ -1,0 +1,462 @@
+#!/usr/bin/env node
+/**
+ * Pruebas de punta a punta contra la API REAL y una base REAL (no simulaciones).
+ *
+ * Recorre los flujos por papel tal como los vive el colegio y falla en cuanto
+ * algo no se comporta como dice el producto. Pensado para correr contra una
+ * base desechable sembrada con `prisma db seed` (ver docs/PRUEBAS-E2E.md).
+ *
+ *   E2E_API=http://127.0.0.1:3477/api E2E_PASSWORD=... node scripts/e2e/flujos.mjs
+ *
+ * No toca nada fuera de la base de pruebas: no manda correos (proveedor
+ * `bitacora`), no cobra (PAGOS_SIMULACION) y no habla con Hikvision.
+ */
+import { randomBytes } from 'node:crypto';
+
+const API = process.env.E2E_API ?? 'http://127.0.0.1:3477/api';
+const PASS = process.env.E2E_PASSWORD;
+const ADMIN = process.env.E2E_ADMIN ?? 'admin@e2e.test';
+if (!PASS) {
+  console.error('Falta E2E_PASSWORD (la contraseña de las cuentas demo de la semilla).');
+  process.exit(2);
+}
+
+const fallas = [];
+let pasos = 0;
+const marca = randomBytes(3).toString('hex');
+
+function ok(cond, que, detalle) {
+  pasos++;
+  if (cond) {
+    console.log(`  ✓ ${que}`);
+  } else {
+    console.log(`  ✗ ${que}${detalle !== undefined ? ` — ${typeof detalle === 'string' ? detalle : JSON.stringify(detalle).slice(0, 400)}` : ''}`);
+    fallas.push(que);
+  }
+}
+
+async function pedir(token, metodo, ruta, cuerpo, extra = {}) {
+  const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  let body;
+  if (cuerpo instanceof FormData) body = cuerpo;
+  else if (cuerpo !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(cuerpo);
+  }
+  const r = await fetch(`${API}${ruta}`, { method: metodo, headers, body, ...extra });
+  const tipo = r.headers.get('content-type') ?? '';
+  const datos = tipo.includes('json') ? await r.json().catch(() => null) : await r.arrayBuffer();
+  return { status: r.status, datos };
+}
+
+async function entrar(email) {
+  const r = await pedir(null, 'POST', '/auth/login', { email, password: PASS });
+  if (r.status >= 300) throw new Error(`No entra ${email}: ${r.status} ${JSON.stringify(r.datos)}`);
+  return { token: r.datos.accessToken, usuario: r.datos.usuario };
+}
+
+function seccion(t) {
+  console.log(`\n── ${t}`);
+}
+
+const hoy = new Date();
+const enDias = (d) => new Date(hoy.getTime() + d * 86_400_000).toISOString();
+const PDF = Buffer.from(
+  '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
+);
+
+async function main() {
+  console.log(`API ${API} · marca ${marca}`);
+  const admin = await entrar(ADMIN);
+  const T = admin.usuario.tenantId;
+  const tutor = await entrar('tutor@acceso-escuelas.mx');
+  const docente = await entrar('docente@acceso-escuelas.mx');
+  const recepcion = await entrar('recepcion@acceso-escuelas.mx');
+
+  /* ── 1. La familia autoriza la cuenta del alumno y dirección se la da ── */
+  seccion('Cuenta del alumno');
+  const hijos = await pedir(tutor.token, 'GET', `/tenants/${T}/familia/hijos`);
+  ok(hijos.status === 200 && hijos.datos.length > 0, 'el tutor ve a sus hijos', hijos.status);
+  const hijo = hijos.datos[0];
+  const cons = await pedir(tutor.token, 'POST', `/tenants/${T}/familia/consentimientos`, {
+    alumnoId: hijo.id,
+    proposito: 'CUENTA_ALUMNO',
+    medio: 'PORTAL_TUTOR',
+  });
+  ok(cons.status < 300 || cons.status === 409, 'el tutor autoriza la cuenta propia del alumno', cons);
+  const correoAlumno = `alumno.${marca}@e2e.test`;
+  let cuenta = await pedir(admin.token, 'POST', `/tenants/${T}/alumnos/${hijo.id}/cuenta`, {
+    email: correoAlumno,
+    password: PASS,
+  });
+  if (cuenta.status === 409) {
+    // Ya tenía cuenta de una corrida anterior: se cierra y se reabre con este correo.
+    await pedir(admin.token, 'DELETE', `/tenants/${T}/alumnos/${hijo.id}/cuenta`);
+    cuenta = await pedir(admin.token, 'POST', `/tenants/${T}/alumnos/${hijo.id}/cuenta`, {
+      email: correoAlumno,
+      password: PASS,
+    });
+  }
+  ok(cuenta.status < 300, 'dirección le da cuenta al alumno', cuenta);
+  const alumno = await entrar(correoAlumno);
+  ok(alumno.usuario.rol === 'ALUMNO', 'el alumno entra con su propia cuenta');
+
+  /* ── 2. El maestro deja una tarea con un solo intento ── */
+  seccion('Tarea, entrega y devolución');
+  const mis = await pedir(docente.token, 'GET', `/tenants/${T}/docentes/mis-cursos`);
+  ok(mis.status === 200, 'el maestro ve sus cursos', mis.status);
+  let curso = (mis.datos?.cursos ?? []).find((c) => c.grupoId === hijo.grupo?.id);
+  if (!curso) {
+    // Dirección abre una materia en el grupo del alumno y se la asigna al maestro.
+    const nuevo = await pedir(admin.token, 'POST', `/tenants/${T}/cursos`, {
+      grupoId: hijo.grupo?.id,
+      nombre: `Matemáticas E2E ${marca}`,
+      docenteUsuarioId: docente.usuario.id,
+    });
+    ok(nuevo.status < 300, 'dirección abre una materia en el grupo y la asigna al maestro', nuevo);
+    const mis2 = await pedir(docente.token, 'GET', `/tenants/${T}/docentes/mis-cursos`);
+    curso = (mis2.datos?.cursos ?? []).find((c) => c.id === nuevo.datos?.id);
+  }
+  ok(Boolean(curso), 'el maestro ve la materia del grupo del alumno en sus cursos', { grupo: hijo.grupo?.id });
+  if (!curso) return;
+  const tarea = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {
+    titulo: `E2E entrega ${marca}`,
+    descripcion: 'Prueba de punta a punta',
+    venceEn: enDias(3),
+  });
+  ok(tarea.status < 300, 'el maestro crea la tarea', tarea);
+  const tareaId = tarea.datos.id;
+  const reglas = await pedir(docente.token, 'PATCH', `/tenants/${T}/tareas/${tareaId}/reglas`, {
+    tipoEntrega: 'AMBOS',
+    intentosMax: 1,
+  });
+  ok(reglas.status < 300, 'el maestro deja un solo intento', reglas);
+
+  let sigue = await pedir(alumno.token, 'GET', `/tenants/${T}/mi-aula/lo-que-sigue`);
+  const todo = (s) => [...(s.vencidas ?? []), ...(s.hoy ?? []), ...(s.pronto ?? []), ...(s.sinFecha ?? [])];
+  let item = todo(sigue.datos).find((i) => i.tareaId === tareaId);
+  ok(item?.seAcepta === true && item?.restantes === 0, 'al alumno le aparece la tarea, con su único intento', item);
+
+  const fd = new FormData();
+  fd.append('archivos', new Blob([PDF], { type: 'application/pdf' }), 'mi tarea.pdf');
+  fd.append('texto', 'Aquí va mi respuesta');
+  const envio = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tareaId}/intentos`, fd);
+  ok(envio.status < 300 && typeof envio.datos?.recibo === 'string', 'el alumno entrega archivo y texto y recibe recibo', envio);
+
+  const bandeja = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/entregas`);
+  const fila = bandeja.datos?.filas?.find((f) => f.alumnoId === hijo.id);
+  ok(fila?.conIntentos === true && fila?.entrego === true, 'en la bandeja del maestro la fila dice que entregó por la plataforma', fila);
+
+  const lista = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/intentos?alumnoId=${hijo.id}`);
+  const intento1 = lista.datos?.intentos?.[0];
+  ok(intento1?.archivos?.length === 1, 'el maestro ve el intento con su archivo', lista);
+  if (intento1?.archivos?.[0]) {
+    const desc = await pedir(docente.token, 'GET', `/tenants/${T}/archivos-entrega/${intento1.archivos[0].id}`);
+    ok(desc.status === 200 && Buffer.from(desc.datos).equals(PDF), 'el maestro descarga exactamente el archivo que subió el alumno', desc.status);
+    const ajeno = await pedir(recepcion.token, 'GET', `/tenants/${T}/archivos-entrega/${intento1.archivos[0].id}`);
+    ok(ajeno.status === 403, 'recepción NO puede descargar el archivo del alumno', ajeno.status);
+  }
+
+  const sinMotivo = await pedir(docente.token, 'PATCH', `/tenants/${T}/intentos/${intento1.id}`, { devolver: true });
+  ok(sinMotivo.status === 400, 'devolver sin decir qué corregir se rechaza', sinMotivo.status);
+  const dev = await pedir(docente.token, 'PATCH', `/tenants/${T}/intentos/${intento1.id}`, {
+    devolver: true,
+    observacion: 'Falta la conclusión',
+  });
+  ok(dev.datos?.estado === 'DEVUELTO', 'el maestro la devuelve para corregir', dev);
+  const corr = await pedir(docente.token, 'PATCH', `/tenants/${T}/intentos/${intento1.id}`, {
+    observacion: 'Falta la conclusión.',
+  });
+  ok(corr.datos?.estado === 'DEVUELTO', 'corregir el texto de la devolución no la deshace', corr.datos?.estado);
+
+  sigue = await pedir(alumno.token, 'GET', `/tenants/${T}/mi-aula/lo-que-sigue`);
+  item = todo(sigue.datos).find((i) => i.tareaId === tareaId);
+  ok(item?.devuelta === true && item?.seAcepta === true, 'el alumno la ve devuelta y puede corregirla (aunque era un solo intento)', item);
+  ok(item?.observacion === 'Falta la conclusión.', 'el alumno ve qué le pidió corregir', item?.observacion);
+
+  const fd2 = new FormData();
+  fd2.append('texto', 'Corregida con conclusión');
+  const envio2 = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tareaId}/intentos`, fd2);
+  ok(envio2.status < 300 && envio2.datos?.numero === 2, 'el alumno manda la corrección como intento 2', envio2);
+  const fd3 = new FormData();
+  fd3.append('texto', 'otra más');
+  const envio3 = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tareaId}/intentos`, fd3);
+  ok(envio3.status === 403, 'un tercer envío se rechaza: ya no le quedan intentos', envio3.status);
+
+  const lista2 = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/intentos?alumnoId=${hijo.id}`);
+  const intento2 = lista2.datos?.intentos?.find((i) => i.numero === 2);
+  const cal = await pedir(docente.token, 'PATCH', `/tenants/${T}/intentos/${intento2.id}`, { calificacion: 90 });
+  ok(cal.datos?.calificacion === 90, 'el maestro califica la corrección con 90', cal);
+  const bandeja2 = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/entregas`);
+  ok(bandeja2.datos?.filas?.find((f) => f.alumnoId === hijo.id)?.calificacion === 90, 'la nota que cuenta es la de la corrección', bandeja2.datos?.filas?.find((f) => f.alumnoId === hijo.id));
+
+  const libro = await pedir(docente.token, 'GET', `/tenants/${T}/cursos/${curso.id}/libro`);
+  const celda = libro.datos?.alumnos?.find((a) => a.alumnoId === hijo.id)?.celdas?.find((c) => c.tareaId === tareaId);
+  ok(libro.status === 200, 'el libro de calificaciones abre', libro.status);
+  if (libro.datos?.tareas?.some((t) => t.id === tareaId)) {
+    ok(celda?.estado === 'CALIFICADA' && celda?.valor === 90, 'en el libro la celda dice 90 calificada', celda);
+  }
+
+  const espia = await pedir(alumno.token, 'GET', `/tenants/${T}/tareas/${tareaId}/entregas`);
+  ok(espia.status === 403, 'el alumno NO ve la bandeja del grupo (notas de sus compañeros)', espia.status);
+
+  /* ── 3. Cuestionario que se califica solo ── */
+  seccion('Cuestionario');
+  const tq = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {
+    titulo: `E2E cuestionario ${marca}`,
+    descripcion: '',
+    venceEn: enDias(2),
+  });
+  const tqId = tq.datos.id;
+  const conf = await pedir(docente.token, 'PUT', `/tenants/${T}/tareas/${tqId}/cuestionario`, {
+    minutos: 20,
+    mezclar: false,
+    mostrarRespuestas: 'AL_ENVIAR',
+  });
+  ok(conf.status < 300, 'el maestro convierte la tarea en cuestionario', conf);
+  const preguntas = [
+    { tipo: 'OPCION_MULTIPLE', enunciado: '2x+3=11', puntos: 2, opciones: [{ id: 'a', texto: '3' }, { id: 'b', texto: '4' }], correcta: ['b'], orden: 0 },
+    { tipo: 'VERDADERO_FALSO', enunciado: 'Una lineal tiene dos soluciones', puntos: 1, correcta: false, orden: 1 },
+    { tipo: 'NUMERICA', enunciado: '5y-4=21', puntos: 2, correcta: { valor: 5, tolerancia: 0 }, orden: 2 },
+    { tipo: 'RESPUESTA_CORTA', enunciado: 'Término sin variable', puntos: 1, correcta: ['independiente'], orden: 3 },
+  ];
+  for (const p of preguntas) {
+    const r = await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tqId}/cuestionario/preguntas`, p);
+    ok(r.status < 300, `agrega pregunta ${p.tipo}`, r);
+  }
+  const abre = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tqId}/cuestionario/intentos`);
+  ok(abre.status < 300 && abre.datos?.preguntas?.length === 4, 'el alumno abre el cuestionario', abre);
+  ok(!JSON.stringify(abre.datos ?? {}).includes('"correcta"'), 'al alumno NO le llegan las respuestas correctas', Object.keys(abre.datos?.preguntas?.[0] ?? {}));
+  ok(Boolean(abre.datos?.limiteEn), 'el reloj corre con un límite del servidor', abre.datos?.limiteEn);
+  const ids = Object.fromEntries((abre.datos?.preguntas ?? []).map((p) => [p.tipo, p.id]));
+  const respuestas = {
+    [ids.OPCION_MULTIPLE]: ['b'],
+    [ids.VERDADERO_FALSO]: false,
+    [ids.NUMERICA]: '5',
+    [ids.RESPUESTA_CORTA]: 'Independiente',
+  };
+  const env = await pedir(alumno.token, 'POST', `/tenants/${T}/cuestionario-intentos/${abre.datos.intentoId}/enviar`, { respuestas });
+  ok(env.status < 300 && env.datos?.calificacion === 100, 'todo bien contestado vale 100 (mayúsculas y texto numérico incluidos)', env.datos);
+  const otra = await pedir(alumno.token, 'POST', `/tenants/${T}/cuestionario-intentos/${abre.datos.intentoId}/enviar`, { respuestas });
+  ok(otra.status === 409, 'mandarlo dos veces no cuenta dos veces', otra.status);
+  const editar = await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tqId}/cuestionario/preguntas`, preguntas[1]);
+  ok(editar.status === 409 || editar.status === 400, 'con envíos ya no se pueden cambiar las preguntas', editar.status);
+
+  /* ── 4. Colegiaturas: cargos, estado de cuenta, caja y recibo ── */
+  seccion('Colegiaturas');
+  const ciclos = await pedir(admin.token, 'GET', `/tenants/${T}/ciclos`);
+  const ciclo = (ciclos.datos ?? []).find((c) => c.vigente) ?? ciclos.datos?.[0];
+  ok(Boolean(ciclo), 'hay ciclo escolar', ciclos.status);
+  const concepto = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/conceptos`, {
+    nombre: `Colegiatura E2E ${marca}`,
+    tipo: 'COLEGIATURA',
+    montoCentavos: 485_000,
+  });
+  ok(concepto.status < 300, 'dirección da de alta la colegiatura', concepto);
+  const mes = `${hoy.getFullYear() + 1}-0${(Number.parseInt(marca.slice(0, 2), 16) % 9) + 1}`;
+  const gen = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/generar`, {
+    conceptoId: concepto.datos.id,
+    cicloId: ciclo.id,
+    grupoId: hijo.grupo?.id,
+    periodos: [{ periodo: mes, venceEn: enDias(-2) }],
+  });
+  ok(gen.status < 300, 'dirección emite los cargos del mes', gen);
+  const gen2 = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/generar`, {
+    conceptoId: concepto.datos.id,
+    cicloId: ciclo.id,
+    grupoId: hijo.grupo?.id,
+    periodos: [{ periodo: mes, venceEn: enDias(-2) }],
+  });
+  const creados2 = gen2.datos?.creados ?? gen2.datos?.count;
+  ok(gen2.status < 300 && (creados2 === 0 || creados2 === undefined), 'emitir dos veces el mismo mes no duplica cargos', gen2.datos);
+
+  const edo = await pedir(tutor.token, 'GET', `/tenants/${T}/colegiaturas/estado-de-cuenta`);
+  const suyo = edo.datos?.hijos?.find((h) => h.alumnoId === hijo.id);
+  const cargo = suyo?.pendientes?.find((p) => p.descripcion.includes(`E2E ${marca}`));
+  ok(Boolean(cargo) && cargo.vencido === true, 'la familia ve el cargo, ya vencido', suyo?.pendientes?.map((p) => p.descripcion));
+  ok(Number.isInteger(cargo?.totalCentavos), 'los montos llegan en centavos enteros', cargo?.totalCentavos);
+
+  const pagoNoPermitido = await pedir(docente.token, 'POST', `/tenants/${T}/colegiaturas/caja`, { cargoIds: [cargo?.id], medio: 'EFECTIVO' });
+  ok(pagoNoPermitido.status === 403, 'el maestro NO puede registrar cobros en caja', pagoNoPermitido.status);
+  const caja = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/caja`, {
+    cargoIds: [cargo?.id],
+    medio: 'EFECTIVO',
+    recibidoCentavos: cargo?.totalCentavos,
+  });
+  ok(caja.status < 300, 'caja cobra el cargo en efectivo', caja);
+  const doble = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/caja`, {
+    cargoIds: [cargo?.id],
+    medio: 'EFECTIVO',
+    recibidoCentavos: cargo?.totalCentavos,
+  });
+  ok(doble.status >= 400 && doble.status < 500, 'cobrar dos veces el mismo cargo se rechaza', doble.status);
+  const edo2 = await pedir(tutor.token, 'GET', `/tenants/${T}/colegiaturas/estado-de-cuenta`);
+  const suyo2 = edo2.datos?.hijos?.find((h) => h.alumnoId === hijo.id);
+  ok(!suyo2?.pendientes?.some((p) => p.id === cargo?.id), 'ya no le aparece como pendiente a la familia', suyo2?.pendientes?.length);
+  const pagoId = caja.datos?.pagoId ?? caja.datos?.id ?? caja.datos?.pago?.id;
+  if (pagoId) {
+    const rec = await pedir(tutor.token, 'GET', `/tenants/${T}/colegiaturas/pagos/${pagoId}/recibo`);
+    ok(rec.status === 200 && rec.datos?.totalCentavos === cargo?.totalCentavos, 'la familia baja el recibo con el monto exacto', rec.datos);
+  } else {
+    ok(false, 'la respuesta de caja trae el id del pago', caja.datos);
+  }
+
+  /* ── 5. Pase de lista a mano ── */
+  seccion('Pase de lista');
+  const roster = await pedir(docente.token, 'GET', `/tenants/${T}/asistencia/roster?grupoId=${curso.grupoId}`);
+  ok(roster.status === 200 && roster.datos.length > 0, 'el maestro ve la lista de su grupo', roster.status);
+  const fechaHoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(hoy);
+  const sinPaso = roster.datos?.[roster.datos.length - 1];
+  const m1 = await pedir(docente.token, 'POST', `/tenants/${T}/asistencia/manual`, {
+    alumnoIds: [sinPaso.id],
+    fecha: fechaHoy,
+    sentido: 'ENTRADA',
+    motivo: 'Lector apagado E2E',
+  });
+  ok(m1.status < 300, 'el maestro marca a un alumno presente con motivo', m1);
+  const m2 = await pedir(docente.token, 'POST', `/tenants/${T}/asistencia/manual`, {
+    alumnoIds: [sinPaso.id],
+    fecha: fechaHoy,
+    sentido: 'ENTRADA',
+    motivo: 'Lector apagado E2E',
+  });
+  ok(m2.status < 300 && m2.datos?.creados === 0 && m2.datos?.yaTenianPaso?.length === 1, 'marcarlo otra vez no duplica', m2.datos);
+  const corto = await pedir(docente.token, 'POST', `/tenants/${T}/asistencia/manual`, { alumnoIds: [sinPaso.id], fecha: fechaHoy, sentido: 'ENTRADA', motivo: 'no' });
+  ok(corto.status === 400, 'sin motivo de verdad no se marca', corto.status);
+
+  /* ── 6. Fronteras entre papeles ── */
+  seccion('Permisos');
+  const casos = [
+    [alumno, 'GET', `/tenants/${T}/colegiaturas/cargos`, 'el alumno NO ve los cargos del plantel'],
+    [tutor, 'GET', `/tenants/${T}/docentes/mi-bandeja`, 'el tutor NO ve la bandeja del maestro'],
+    [recepcion, 'GET', `/tenants/${T}/colegiaturas/reporte`, 'recepción NO ve el reporte de cobranza'],
+    [docente, 'GET', `/consola/escuelas`, 'el maestro NO entra a la consola de la plataforma'],
+    [admin, 'GET', `/consola/escuelas`, 'la dirección del plantel NO entra a la consola de la plataforma'],
+    [alumno, 'GET', `/tenants/${T}/alumnos`, 'el alumno NO ve el padrón'],
+  ];
+  for (const [quien, metodo, ruta, que] of casos) {
+    const r = await pedir(quien.token, metodo, ruta);
+    ok(r.status === 403, que, r.status);
+  }
+  const sinToken = await pedir(null, 'GET', `/tenants/${T}/mi-aula/lo-que-sigue`);
+  ok(sinToken.status === 401, 'sin sesión no se entra', sinToken.status);
+
+  /* ── 7. Carreras: lo que pasa con dos toques a la vez o mala señal ── */
+  seccion('Carreras');
+  const tc = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {
+    titulo: `E2E carrera ${marca}`,
+    descripcion: '',
+    venceEn: enDias(3),
+  });
+  await pedir(docente.token, 'PATCH', `/tenants/${T}/tareas/${tc.datos.id}/reglas`, { tipoEntrega: 'TEXTO', intentosMax: 1 });
+  const envios = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => {
+      const f = new FormData();
+      f.append('texto', `toque ${i}`);
+      return pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tc.datos.id}/intentos`, f);
+    }),
+  );
+  const buenos = envios.filter((r) => r.status < 300).length;
+  ok(buenos === 1, `seis envíos a la vez con un solo intento: entra exactamente uno (entraron ${buenos})`, envios.map((r) => r.status));
+  ok(envios.every((r) => r.status < 500), 'ninguno de los envíos simultáneos revienta con 500', envios.map((r) => r.status));
+
+  const gen3 = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/generar`, {
+    conceptoId: concepto.datos.id,
+    cicloId: ciclo.id,
+    grupoId: hijo.grupo?.id,
+    periodos: [{ periodo: `${hoy.getFullYear() + 2}-0${(Number.parseInt(marca.slice(2, 4), 16) % 9) + 1}`, venceEn: enDias(20) }],
+  });
+  ok(gen3.status < 300, 'se emite otro mes para la carrera de cobro', gen3.status);
+  const edo3 = await pedir(tutor.token, 'GET', `/tenants/${T}/colegiaturas/estado-de-cuenta`);
+  const otro = edo3.datos?.hijos?.find((h) => h.alumnoId === hijo.id)?.pendientes?.find((p) => !p.vencido && p.descripcion.includes(`E2E ${marca}`));
+  if (otro) {
+    const cobros = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/caja`, {
+          cargoIds: [otro.id],
+          medio: 'EFECTIVO',
+          recibidoCentavos: otro.totalCentavos,
+        }),
+      ),
+    );
+    const cobrados = cobros.filter((r) => r.status < 300).length;
+    ok(cobrados === 1, `cuatro cobros simultáneos del mismo cargo: se cobra exactamente una vez (se cobró ${cobrados})`, cobros.map((r) => r.status));
+    ok(cobros.every((r) => r.status < 500), 'ningún cobro simultáneo revienta con 500', cobros.map((r) => r.status));
+  } else {
+    ok(false, 'aparece el cargo nuevo para la carrera de cobro', edo3.datos);
+  }
+
+  const tq2 = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {
+    titulo: `E2E carrera cuestionario ${marca}`,
+    descripcion: '',
+    venceEn: enDias(2),
+  });
+  await pedir(docente.token, 'PUT', `/tenants/${T}/tareas/${tq2.datos.id}/cuestionario`, { minutos: 10, mezclar: true, mostrarRespuestas: 'NUNCA' });
+  await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tq2.datos.id}/cuestionario/preguntas`, preguntas[1]);
+  const aperturas = await Promise.all(
+    Array.from({ length: 5 }, () => pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tq2.datos.id}/cuestionario/intentos`)),
+  );
+  const intentosAbiertos = new Set(aperturas.filter((r) => r.status < 300).map((r) => r.datos?.intentoId));
+  ok(intentosAbiertos.size === 1, `cinco aperturas a la vez dan el mismo intento, no cinco relojes (dieron ${intentosAbiertos.size})`, aperturas.map((r) => r.status));
+  const id = [...intentosAbiertos][0];
+  const cierres = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      pedir(alumno.token, 'POST', `/tenants/${T}/cuestionario-intentos/${id}/enviar`, { respuestas: {} }),
+    ),
+  );
+  ok(cierres.filter((r) => r.status < 300).length === 1, 'cuatro envíos simultáneos del cuestionario: cuenta uno', cierres.map((r) => r.status));
+  ok(cierres.every((r) => r.status < 500), 'ningún envío simultáneo del cuestionario revienta con 500', cierres.map((r) => r.status));
+
+  /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
+  if (process.env.E2E_OTRO) {
+    seccion('Aislamiento entre planteles');
+    const otroP = JSON.parse(process.env.E2E_OTRO);
+    const T2 = otroP.tenantId;
+    const ajenos = [
+      [admin, 'GET', `/tenants/${T2}/alumnos`, undefined, 'dirección NO ve los alumnos de otro plantel'],
+      [admin, 'GET', `/tenants/${T2}/colegiaturas/cargos`, undefined, 'dirección NO ve los cargos de otro plantel'],
+      [tutor, 'GET', `/tenants/${T2}/familia/hijos`, undefined, 'el tutor NO entra a otro plantel'],
+      [alumno, 'GET', `/tenants/${T2}/mi-aula/lo-que-sigue`, undefined, 'el alumno NO entra a otro plantel'],
+      [docente, 'GET', `/tenants/${T2}/docentes/mis-cursos`, undefined, 'el maestro NO entra a otro plantel'],
+    ];
+    for (const [quien, metodo, ruta, cuerpo, que] of ajenos) {
+      const r = await pedir(quien.token, metodo, ruta, cuerpo);
+      ok(r.status === 403 || r.status === 404, que, r.status);
+    }
+    // Lo más peligroso: la ruta es del plantel propio pero el id es de otro.
+    const pagaAjeno = await pedir(tutor.token, 'POST', `/tenants/${T}/colegiaturas/pagar`, { cargoIds: [otroP.cargoId], medio: 'STRIPE' });
+    ok(pagaAjeno.status === 404 || pagaAjeno.status === 403, 'el tutor NO puede pagar (ni ver) un cargo de otro plantel con su ruta', pagaAjeno);
+    const cajaAjena = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/caja`, {
+      cargoIds: [otroP.cargoId],
+      medio: 'EFECTIVO',
+      recibidoCentavos: 500000,
+    });
+    ok(cajaAjena.status === 404 || cajaAjena.status === 403, 'caja NO puede cobrar un cargo de otro plantel', cajaAjena);
+    const condonaAjeno = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/${otroP.cargoId}/condonar`, { motivo: 'prueba de aislamiento' });
+    ok(condonaAjeno.status === 404 || condonaAjeno.status === 403, 'dirección NO puede condonar un cargo de otro plantel', condonaAjeno);
+    const cuentaAjena = await pedir(admin.token, 'POST', `/tenants/${T}/alumnos/${otroP.alumnoId}/cuenta`, { email: `ajeno.${marca}@e2e.test`, password: PASS });
+    ok(cuentaAjena.status === 404 || cuentaAjena.status === 403, 'dirección NO puede dar cuenta a un alumno de otro plantel', cuentaAjena.status);
+    const expedienteAjeno = await pedir(admin.token, 'GET', `/tenants/${T}/alumnos/${otroP.alumnoId}/expediente`);
+    ok(expedienteAjeno.status === 404 || expedienteAjeno.status === 403, 'dirección NO abre el expediente de un alumno de otro plantel', expedienteAjeno.status);
+    const generarAjeno = await pedir(admin.token, 'POST', `/tenants/${T}/colegiaturas/cargos/generar`, {
+      conceptoId: otroP.conceptoId,
+      cicloId: ciclo.id,
+      grupoId: hijo.grupo?.id,
+      periodos: [{ periodo: '2030-01', venceEn: enDias(30) }],
+    });
+    ok(generarAjeno.status === 404 || generarAjeno.status === 403 || generarAjeno.status === 400, 'no se pueden emitir cargos con un concepto de otro plantel', generarAjeno);
+  }
+}
+
+main()
+  .catch((e) => {
+    console.error('\nSe detuvo:', e);
+    fallas.push(`excepción: ${e.message}`);
+  })
+  .finally(() => {
+    console.log(`\n${pasos - fallas.length}/${pasos} comprobaciones bien.`);
+    if (fallas.length) {
+      console.log('Fallaron:\n' + fallas.map((f) => `  - ${f}`).join('\n'));
+      process.exit(1);
+    }
+  });
