@@ -6,7 +6,7 @@
   - `5f610be`: familia y alumno ya no ven tareas antes de `abreEn` (ni su material ni conteos) y la lista de cursos ya no les da el conteo de entregas del grupo.
   - Verificado: 28 migraciones limpias, 80/80 flujos, 41 pantallas sin errores (único 403: alumno de primaria en estado de cuenta, explicado en pantalla), 1191 pruebas de la API, typecheck verde.
   - Informe para Adam (Claude Doc): https://claude.ai/artifact/7xvioX388ecNEEN73USgKt — matriz contra Blackboard/Canvas/Classroom/PowerSchool. Siguiente recomendado: ficha médica y de emergencia, conducta/incidencias, horario y asistencia por clase, notas en borrador y comentario privado, material con archivo.
-  - Para repetir: Postgres 17 desechable en 55477 (`C:\dev	emporal\pg-e2e-escuelas`), API en 3477, web `NEXT_DIST_DIR=.next-e2e` en 3478 (ignoradas en `.gitignore`); `next dev` reescribe `apps/web/tsconfig.json`: no commitearlo.
+  - Para repetir: Postgres 17 desechable en 55477 (`C:/dev/temporal/pg-e2e-escuelas`), API en 3477, web `NEXT_DIST_DIR=.next-e2e` en 3478 (ignoradas en `.gitignore`); `next dev` reescribe `apps/web/tsconfig.json`: no commitearlo.
   - Notado, no tocado: la entrada de abajo y el commit `6c2365f` dicen «consola de Zynora»; Adam aclaró que esta plataforma no es de Zynora.
 
 - **2026-12-02 noche (claude-code, hilo «consola central multi-SaaS») — Adaptador `/control/v1` para la consola de Zynora. Sin desplegar ni conectar.**
