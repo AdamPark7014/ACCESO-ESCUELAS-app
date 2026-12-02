@@ -4,10 +4,13 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CalificacionesService } from './calificaciones.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 // F2-BOLETAS
 @ApiTags('calificaciones')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class CalificacionesController {
   constructor(private readonly calificaciones: CalificacionesService) {}
@@ -31,6 +34,7 @@ export class CalificacionesController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('alumnos/:alumnoId/calificaciones')
   @ApiOperation({ summary: 'Lista calificaciones de un alumno (tutor: solo sus hijos)' })
   listarPorAlumno(
@@ -42,6 +46,7 @@ export class CalificacionesController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('boletas')
   @ApiOperation({
     summary:
@@ -56,6 +61,7 @@ export class CalificacionesController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('alumnos/:alumnoId/boletas')
   @ApiOperation({ summary: 'Boletas de un alumno (tutor: solo publicadas)' })
   boletasDeAlumno(
@@ -68,6 +74,7 @@ export class CalificacionesController {
 
   // S3-ACADEMICO
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('ciclos/:cicloId/alumnos/:alumnoId/promedios')
   @ApiOperation({
     summary:
@@ -83,6 +90,7 @@ export class CalificacionesController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedePublicarBoletas)
   @Post('ciclos/:cicloId/boletas/publicar')
   @ApiOperation({
     summary:

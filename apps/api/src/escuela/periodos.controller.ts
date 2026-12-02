@@ -12,15 +12,18 @@ import {
   ReabrirPeriodoDto,
 } from './periodos.dto';
 import { PeriodosService } from './periodos.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 // S3-ACADEMICO
 @ApiTags('periodos')
 @ApiBearerAuth('jwt')
+@Ambito('control-escolar')
 @Controller('tenants/:tenantId')
 export class PeriodosController {
   constructor(private readonly periodos: PeriodosService) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Ambito('control-escolar', 'academico', 'orientacion')
   @Get('ciclos/:cicloId/periodos')
   @ApiOperation({
     summary:

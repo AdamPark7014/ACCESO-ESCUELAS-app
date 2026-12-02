@@ -5,12 +5,14 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrivacidadService } from './privacidad.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Derechos ARCO. Recibir (TUTOR / ventanilla) ≠ conceder/ejecutar (ADMIN/DIRECTOR).
  * No afirma cumplimiento LFPDPPP.
  */
 @ApiTags('privacidad')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/privacidad')
 export class PrivacidadController {
   constructor(private readonly privacidad: PrivacidadService) {}
@@ -82,7 +84,12 @@ export class PrivacidadController {
   presentar(
     @Param('tenantId') tenantId: string,
     @Usuario() usuario: UsuarioActual,
-    @Body() body: { alumnoId: string; tipo: 'ACCESO' | 'RECTIFICACION' | 'CANCELACION' | 'OPOSICION'; tutorId?: string },
+    @Body()
+    body: {
+      alumnoId: string;
+      tipo: 'ACCESO' | 'RECTIFICACION' | 'CANCELACION' | 'OPOSICION';
+      tutorId?: string;
+    },
   ) {
     return this.privacidad.presentar(tenantId, usuario, body);
   }
@@ -100,7 +107,9 @@ export class PrivacidadController {
 
   @Post('arco/:id/prorroga')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  @ApiOperation({ summary: 'Prórroga única por un periodo igual (avisada dentro del plazo original)' })
+  @ApiOperation({
+    summary: 'Prórroga única por un periodo igual (avisada dentro del plazo original)',
+  })
   prorroga(
     @Param('tenantId') tenantId: string,
     @Param('id') id: string,

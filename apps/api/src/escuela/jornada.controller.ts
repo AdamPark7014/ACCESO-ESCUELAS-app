@@ -18,6 +18,8 @@ import {
 } from './dto/jornada.dto';
 import { NIVELES } from './jornada.dominio';
 import { JornadaService } from './jornada.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * La jornada del plantel, publicada.
@@ -35,19 +37,12 @@ import { JornadaService } from './jornada.service';
  */
 @ApiTags('escuela')
 @ApiBearerAuth('jwt')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/jornada')
 export class JornadaController {
   constructor(private readonly jornada: JornadaService) {}
 
-  @Roles(
-    'ADMIN',
-    'DIRECTOR',
-    'DOCENTE',
-    'OPERADOR',
-    'RECEPCION',
-    'TUTOR',
-    'SUPER_ADMIN',
-  )
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Get()
   @ApiOperation({
     summary: 'Horario de entrada por nivel, en la zona horaria del plantel',
@@ -58,6 +53,7 @@ export class JornadaController {
 
   // Resumen del plantel entero: caseta y dirección, no aula.
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerResumenJornada)
   @Get('resumen')
   @ApiOperation({
     summary: 'Entradas puntuales, retardos y salidas de un día, ya clasificados',
@@ -96,10 +92,7 @@ export class JornadaController {
   @Auditar('jornada.reclasificar-deshacer')
   @Post('reclasificar/deshacer')
   @ApiOperation({ summary: 'Devuelve un rango a «sin clasificar»' })
-  deshacer(
-    @Param('tenantId') tenantId: string,
-    @Body() body: DeshacerReclasificacionDto,
-  ) {
+  deshacer(@Param('tenantId') tenantId: string, @Body() body: DeshacerReclasificacionDto) {
     return this.jornada.limpiar(tenantId, body);
   }
 

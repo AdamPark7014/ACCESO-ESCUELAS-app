@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
 import { LmsService, type AlcanceAula } from './lms.service';
 import { PortalFamiliaService } from './portal-familia.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
@@ -27,6 +28,7 @@ import { PortalFamiliaService } from './portal-familia.service';
 @ApiTags('aula')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class AulaController {
   constructor(
@@ -185,18 +187,12 @@ export class AulaController {
   }
 
   @Get('grupos')
-  async grupos(
-    @Param('tenantId') tenantId: string,
-    @Usuario() quien: UsuarioActual,
-  ) {
+  async grupos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
     return this.lms.grupos(tenantId, await this.alcanceDe(tenantId, quien));
   }
 
   @Get('cursos')
-  async cursos(
-    @Param('tenantId') tenantId: string,
-    @Usuario() quien: UsuarioActual,
-  ) {
+  async cursos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
     return this.lms.cursos(tenantId, await this.alcanceDe(tenantId, quien));
   }
 
@@ -276,8 +272,7 @@ export class AulaController {
   ) {
     await this.exigirTarea(tenantId, tareaId, quien);
     const puedeSuplantar = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol);
-    const autorUsuarioId =
-      puedeSuplantar && body.autorUsuarioId ? body.autorUsuarioId : quien.id;
+    const autorUsuarioId = puedeSuplantar && body.autorUsuarioId ? body.autorUsuarioId : quien.id;
     if (quien.rol === 'TUTOR') {
       const usuario = await this.prisma.usuario.findUnique({
         where: { id: quien.id },
@@ -365,9 +360,7 @@ export class AulaController {
   ) {
     if (!body.cursoId) {
       if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol)) {
-        throw new ForbiddenException(
-          'Solo dirección puede crear eventos del plantel (sin curso)',
-        );
+        throw new ForbiddenException('Solo dirección puede crear eventos del plantel (sin curso)');
       }
     } else {
       await this.exigirCurso(tenantId, body.cursoId, quien);
@@ -390,7 +383,9 @@ export class AulaController {
     const ev = await this.lms.eventoDelPlantel(tenantId, eventoId);
     if (!ev.cursoId) {
       if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol)) {
-        throw new ForbiddenException('Solo dirección puede cambiar eventos del plantel (sin curso)');
+        throw new ForbiddenException(
+          'Solo dirección puede cambiar eventos del plantel (sin curso)',
+        );
       }
     } else {
       await this.exigirCurso(tenantId, ev.cursoId, quien);

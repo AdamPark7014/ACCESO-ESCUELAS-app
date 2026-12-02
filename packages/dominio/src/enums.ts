@@ -28,6 +28,12 @@ export const ROLES_USUARIO = [
   'OPERADOR',
   'RECEPCION',
   'ALUMNO',
+  'PREFECTO',
+  'ORIENTADOR',
+  'CONTROL_ESCOLAR',
+  'CAJA',
+  'RECTOR',
+  'DIRECTOR_ACADEMICO',
 ] as const;
 export type RolUsuario = (typeof ROLES_USUARIO)[number];
 export const RolUsuario = enumerar(ROLES_USUARIO);
@@ -146,7 +152,11 @@ export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION'] as const;
 export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
 export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);
 
-export const PAPELES_ALCANCE = ['COORDINADOR_NIVEL', 'TITULAR_GRUPO'] as const;
+export const PAPELES_ALCANCE = [
+  'COORDINADOR_NIVEL',
+  'TITULAR_GRUPO',
+  'COORDINADOR_PROGRAMA',
+] as const;
 export type PapelAlcance = (typeof PAPELES_ALCANCE)[number];
 export const PapelAlcance = enumerar(PAPELES_ALCANCE);
 

@@ -5,17 +5,11 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { NotificacionesService } from './notificaciones.service';
 import { ResumenService } from './resumen.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 @ApiTags('escuela')
-@Roles(
-  'ADMIN',
-  'DIRECTOR',
-  'DOCENTE',
-  'OPERADOR',
-  'RECEPCION',
-  'TUTOR',
-  'SUPER_ADMIN',
-)
+@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+@Ambito('academico', 'control-escolar', 'disciplina', 'orientacion', 'caja')
 @Controller('tenants/:tenantId')
 export class ResumenController {
   constructor(
@@ -32,6 +26,7 @@ export class ResumenController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('gobierno')
   @Post('onboarding/recordatorios')
   @ApiOperation({
     summary: 'Siembra avisos de recordatorio a tutores (sin claves HCT)',

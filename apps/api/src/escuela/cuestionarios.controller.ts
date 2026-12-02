@@ -6,10 +6,12 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CuestionariosService } from './cuestionarios.service';
 import type { Respuesta } from './dominio/cuestionario';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /** Cuestionarios que se califican solos. */
 @ApiTags('cuestionarios')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class CuestionariosController {
   constructor(private readonly cuestionarios: CuestionariosService) {}

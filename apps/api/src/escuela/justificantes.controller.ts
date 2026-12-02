@@ -6,6 +6,8 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { ListarJustificantesDto, RegistrarJustificanteDto } from './justificantes.dto';
 import { JustificantesService } from './justificantes.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * Justificantes: la ausencia que la familia ya avisó, y que por tanto no debe
@@ -31,6 +33,7 @@ import { JustificantesService } from './justificantes.service';
  */
 @ApiTags('escuela')
 @ApiBearerAuth('jwt')
+@Ambito(...AMBITO_DE_CAPACIDAD.puedeVerJustificantes)
 @Controller('tenants/:tenantId/justificantes')
 export class JustificantesController {
   constructor(private readonly justificantes: JustificantesService) {}

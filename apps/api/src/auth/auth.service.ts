@@ -24,7 +24,16 @@ export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
 const HASH_SENUELO = bcrypt.hashSync('señuelo-que-no-es-contraseña-de-nadie', 10);
 
 /** Roles a los que la plataforma pide verificación en dos pasos (decisión del plan de cuentas). */
-export const ROLES_CON_2FA = new Set(['SUPER_ADMIN', 'ADMIN', 'DIRECTOR']);
+// Quien maneja dinero, expedientes o todo el plantel debe tener segundo paso.
+export const ROLES_CON_2FA = new Set([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DIRECTOR',
+  'RECTOR',
+  'DIRECTOR_ACADEMICO',
+  'CONTROL_ESCOLAR',
+  'CAJA',
+]);
 
 @Injectable()
 export class AuthService implements OnModuleInit {

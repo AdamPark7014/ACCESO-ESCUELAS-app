@@ -42,6 +42,18 @@ enum RolUsuario {
   /// Alumno con cuenta propia: ve y entrega lo suyo, nada más. Se abre desde
   /// control escolar y, si es menor, solo con `CUENTA_ALUMNO` del tutor.
   ALUMNO
+  /// Prefectura: disciplina, asistencia, retardos, justificantes y la entrada.
+  PREFECTO
+  /// Orientación: expediente, asistencia y justificantes para acompañar al alumno.
+  ORIENTADOR
+  /// Control escolar: inscripciones, expedientes, familias, periodos y boletas.
+  CONTROL_ESCOLAR
+  /// Caja: estado de cuenta, cobro en ventanilla y recibos. No condona ni da becas.
+  CAJA
+  /// Rectoría (universidad): la máxima autoridad del plantel, igual que dirección.
+  RECTOR
+  /// Dirección académica: todo lo académico y de control escolar, sin dinero ni puertas.
+  DIRECTOR_ACADEMICO
 }
 
 model Tenant {
@@ -113,6 +125,7 @@ model Tenant {
   cargosFamilia       CargoFamilia[]
   becas               Beca[]
   pagosColegio        PagoColegio[]
+  programas           ProgramaAcademico[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -442,6 +455,9 @@ model GrupoEscolar {
   alumnos  Alumno[]
   cursos   Curso[]
   alcances AsignacionDeAlcance[]
+  /// Carrera o programa (universidad). Null en K-12.
+  programaId String?
+  programa   ProgramaAcademico? @relation(fields: [programaId], references: [id], onDelete: SetNull)
 
   @@unique([cicloId, nombre])
   @@index([tenantId])
@@ -1410,6 +1426,8 @@ enum PapelAlcance {
   COORDINADOR_NIVEL
   /// Titular (antes «tutor de grupo»): ve a su grupo en todas las materias y pasa lista.
   TITULAR_GRUPO
+  /// Coordinación de carrera (universidad): ve los grupos y cursos de su programa.
+  COORDINADOR_PROGRAMA
 }
 
 /// Quién tiene qué papel, sobre qué parte del plantel y hasta cuándo.
@@ -1422,6 +1440,8 @@ model AsignacionDeAlcance {
   nivel      NivelEscolar?
   /// Para TITULAR_GRUPO.
   grupoId    String?
+  /// Para COORDINADOR_PROGRAMA.
+  programaId String?
   desde      DateTime      @default(now())
   /// `null` = sigue vigente.
   hasta      DateTime?
@@ -1431,8 +1451,26 @@ model AsignacionDeAlcance {
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   usuario    Usuario       @relation("AlcanceDeUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
   grupo      GrupoEscolar? @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  programa   ProgramaAcademico? @relation(fields: [programaId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, usuarioId])
+}
+
+/// Carrera o programa de una universidad («Ingeniería en Sistemas»). Agrupa grupos.
+model ProgramaAcademico {
+  id       String   @id @default(cuid())
+  tenantId String
+  nombre   String
+  /// Clave corta del programa («ISC»).
+  clave    String
+  activo   Boolean  @default(true)
+  creadoEn DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grupos   GrupoEscolar[]
+  alcances AsignacionDeAlcance[]
+
+  @@unique([tenantId, clave])
 }
 
 /// Los días en que el colegio no abre.

@@ -29,4 +29,9 @@ export interface UsuarioActual {
   tutorId?: string | null;
   /** Ficha del alumno con cuenta propia; null/undefined si no es ALUMNO. */
   alumnoId?: string | null;
+  /**
+   * El rol de la cuenta cuando entra a una ruta «como» otro rol por su ámbito
+   * (p. ej. CAJA como DIRECTOR en caja). `rol` es el efectivo en esa ruta.
+   */
+  rolReal?: RolUsuario;
 }

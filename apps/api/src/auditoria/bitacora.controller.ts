@@ -5,10 +5,12 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsultarBitacoraDto } from './dto/consultar-bitacora.dto';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 @ApiTags('bitácora')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN')
+@Ambito('gobierno')
 @Controller('bitacora')
 export class BitacoraController {
   constructor(private readonly bitacora: BitacoraService) {}

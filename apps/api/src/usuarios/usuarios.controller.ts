@@ -8,11 +8,13 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import type { UsuarioActual } from '../auth/tipos';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 // El TenantGuard global ya compara este :tenantId contra el del token.
 @ApiTags('usuarios')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/usuarios')
 export class UsuariosController {
   constructor(private readonly usuarios: UsuariosService) {}

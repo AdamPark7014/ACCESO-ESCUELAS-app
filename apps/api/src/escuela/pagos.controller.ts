@@ -4,6 +4,8 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService, type ProveedorCheckout } from './pagos.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /** Los cuatro de `EstadoCargo`. Se valida a mano: la ruta no usa DTO. */
 const ESTADOS_CARGO = ['PENDIENTE', 'PAGADO', 'VENCIDO', 'CONDONADO'];
@@ -29,6 +31,7 @@ function numero(valor: string | undefined, campo: string, maximo?: number): numb
 
 // F3-PAGOS — checkout / condonar / listado (TUTOR puede pagar, no condonar)
 @ApiTags('pagos')
+@Ambito('dinero')
 @Controller('tenants/:tenantId/cobranza')
 export class PagosController {
   constructor(private readonly pagos: PagosService) {}
@@ -42,6 +45,7 @@ export class PagosController {
    * cobranza— y necesita los agregados del servidor.
    */
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerCargos)
   @Get('cargos')
   @ApiQuery({ name: 'pagina', required: false, type: Number })
   @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })
@@ -75,6 +79,7 @@ export class PagosController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedePagar)
   @Post('cargos/:cargoId/checkout')
   checkout(
     @Param('tenantId') tenantId: string,
@@ -109,6 +114,7 @@ export class PagosController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerCargos)
   @Get('cargos/:cargoId/comprobante')
   @ApiOperation({ summary: 'Comprobante de un cargo pagado' })
   comprobante(

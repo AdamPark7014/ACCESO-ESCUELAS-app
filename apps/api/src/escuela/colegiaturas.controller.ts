@@ -5,6 +5,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ColegiaturasService } from './colegiaturas.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 const COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
 const PAGAN = ['TUTOR', 'ALUMNO'] as const;
@@ -16,6 +17,7 @@ const PAGAN = ['TUTOR', 'ALUMNO'] as const;
  * y recibos.
  */
 @ApiTags('colegiaturas')
+@Ambito('dinero')
 @Controller('tenants/:tenantId/colegiaturas')
 export class ColegiaturasController {
   constructor(
@@ -109,6 +111,7 @@ export class ColegiaturasController {
   }
 
   @Roles(...COBRANZA)
+  @Ambito('caja')
   @Get('cargos')
   cargos(
     @Param('tenantId') t: string,
@@ -180,6 +183,7 @@ export class ColegiaturasController {
   }
 
   @Roles(...COBRANZA)
+  @Ambito('caja')
   @Post('caja')
   @ApiOperation({ summary: 'Registra un pago en efectivo, transferencia o terminal' })
   caja(
@@ -191,6 +195,7 @@ export class ColegiaturasController {
   }
 
   @Roles(...COBRANZA)
+  @Ambito('caja')
   @Get('pagos')
   pagos(
     @Param('tenantId') t: string,
@@ -221,6 +226,7 @@ export class ColegiaturasController {
 
   // ── Familia y alumno universitario ──
   @Roles(...COBRANZA, ...PAGAN)
+  @Ambito('caja', 'familia')
   @Get('estado-de-cuenta')
   estadoDeCuenta(
     @Param('tenantId') t: string,
@@ -242,12 +248,14 @@ export class ColegiaturasController {
   }
 
   @Roles(...COBRANZA, ...PAGAN)
+  @Ambito('caja', 'familia')
   @Get('pagos/:id')
   estadoDePago(@Param('tenantId') t: string, @Param('id') id: string, @Usuario() u: UsuarioActual) {
     return this.cobro.estadoDePago(t, u, id);
   }
 
   @Roles(...COBRANZA, ...PAGAN)
+  @Ambito('caja', 'familia')
   @Get('pagos/:id/recibo')
   recibo(@Param('tenantId') t: string, @Param('id') id: string, @Usuario() u: UsuarioActual) {
     return this.colegiaturas.recibo(t, u, id);

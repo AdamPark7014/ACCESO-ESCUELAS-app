@@ -21,6 +21,7 @@ import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { DigestSemanalService } from './digest-semanal.service';
 import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Avisos: preferencia de canal de la familia y estado de la cola.
@@ -31,6 +32,7 @@ import { NotificacionesService } from './notificaciones.service';
  * que es la pregunta que llega por teléfono: «a mí nunca me avisaron».
  */
 @ApiTags('escuela')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/avisos')
 export class NotificacionesController {
   constructor(

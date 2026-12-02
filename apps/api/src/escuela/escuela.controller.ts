@@ -26,9 +26,12 @@ import type { Proposito } from './dominio/consentimiento';
 import { hoyEnZona } from './dominio/zona-escolar';
 import { ActualizarAlumnoDto, CrearAlumnoDto } from './dto/alumnos.dto';
 import { ListarAlumnosDto } from './dto/padron.dto';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 @ApiTags('escuela')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+@Ambito(...AMBITO_DE_CAPACIDAD.puedeVerAlumnos)
 @Controller('tenants/:tenantId')
 export class EscuelaController {
   constructor(
@@ -55,7 +58,12 @@ export class EscuelaController {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) {
         return consulta.pagina || consulta.porPagina
-          ? { total: 0, pagina: Number(consulta.pagina) || 1, porPagina: Number(consulta.porPagina) || 50, lista: [] }
+          ? {
+              total: 0,
+              pagina: Number(consulta.pagina) || 1,
+              porPagina: Number(consulta.porPagina) || 50,
+              lista: [],
+            }
           : [];
       }
       if (
@@ -64,7 +72,12 @@ export class EscuelaController {
         !grupoIds.includes(consulta.grupoId)
       ) {
         return consulta.pagina || consulta.porPagina
-          ? { total: 0, pagina: Number(consulta.pagina) || 1, porPagina: Number(consulta.porPagina) || 50, lista: [] }
+          ? {
+              total: 0,
+              pagina: Number(consulta.pagina) || 1,
+              porPagina: Number(consulta.porPagina) || 50,
+              lista: [],
+            }
           : [];
       }
       return this.alumnos.listar(tenantId, consulta, { grupoIds });
@@ -78,10 +91,7 @@ export class EscuelaController {
    */
   @Get('alumnos/resumen')
   @ApiOperation({ summary: 'Conteos del padrón sin mandar la matrícula entera' })
-  async resumenAlumnos(
-    @Param('tenantId') tenantId: string,
-    @Usuario() quien: UsuarioActual,
-  ) {
+  async resumenAlumnos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
     if (quien.rol === 'DOCENTE') {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) {
@@ -104,6 +114,7 @@ export class EscuelaController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
   @Post('alumnos')
   /** Requiere familiaId del plantel (ABM en FamiliasController / UI Familias). */
   crearAlumno(@Param('tenantId') tenantId: string, @Body() body: CrearAlumnoDto) {
@@ -115,6 +126,7 @@ export class EscuelaController {
   // deshacer de una secretaria.
   @Auditar('escuela.actualizar-alumno')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
   @Patch('alumnos/:alumnoId')
   @ApiOperation({ summary: 'Corrige nombre, grupo, nivel, CURP, credencial o familia del alumno' })
   actualizarAlumno(
@@ -127,27 +139,24 @@ export class EscuelaController {
 
   @Auditar('escuela.baja-alumno')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
   @Delete('alumnos/:alumnoId')
   @ApiOperation({
     summary: 'Baja lógica (activo=false). No borra asistencia, calificaciones ni cargos.',
   })
-  darDeBajaAlumno(
-    @Param('tenantId') tenantId: string,
-    @Param('alumnoId') alumnoId: string,
-  ) {
+  darDeBajaAlumno(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
     return this.alumnos.darDeBaja(tenantId, alumnoId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar', 'acceso')
   @Get('alumnos/:alumnoId/consentimiento-facial')
-  veredicto(
-    @Param('tenantId') tenantId: string,
-    @Param('alumnoId') alumnoId: string,
-  ) {
+  veredicto(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
     return this.consentimiento.veredictoFacial(tenantId, alumnoId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
   @Post('alumnos/:alumnoId/consentimientos')
   otorgar(
     @Param('tenantId') tenantId: string,
@@ -170,6 +179,7 @@ export class EscuelaController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar', 'acceso')
   @Post('alumnos/:alumnoId/enrolar-rostro')
   enrolar(
     @Param('tenantId') tenantId: string,
@@ -188,12 +198,14 @@ export class EscuelaController {
   // Re-enrolamiento por ciclo (ADR-0006): rostros sellados en un ciclo
   // anterior. Es una lista de trabajo para la escuela, no una alarma.
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Ambito('acceso')
   @Get('reenrolamiento-pendiente')
   reenrolamientoPendiente(@Param('tenantId') tenantId: string) {
     return this.enrolamiento.pendientesDeReenrolamiento(tenantId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Ambito('acceso')
   @Post('asistencia/proyectar')
   proyectar(@Param('tenantId') tenantId: string) {
     return this.asistencia.proyectarDesdeEventos(tenantId);
@@ -204,6 +216,7 @@ export class EscuelaController {
    * de asistencia no los usa y pedía el padrón gordo entero.
    */
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerAsistencia)
   @Get('asistencia/roster')
   @ApiOperation({ summary: 'Roster ligero (id, nombre, activo, nivel, grupo) para asistencia' })
   async rosterAsistencia(
@@ -215,19 +228,14 @@ export class EscuelaController {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) return [];
       if (grupoId && !grupoIds.includes(grupoId)) return [];
-      return this.alumnos.rosterAsistencia(
-        tenantId,
-        grupoId ? { grupoId } : { grupoIds },
-      );
+      return this.alumnos.rosterAsistencia(tenantId, grupoId ? { grupoId } : { grupoIds });
     }
-    return this.alumnos.rosterAsistencia(
-      tenantId,
-      grupoId ? { grupoId } : undefined,
-    );
+    return this.alumnos.rosterAsistencia(tenantId, grupoId ? { grupoId } : undefined);
   }
 
   /** TUTOR solo ve marcajes de sus hijos; DOCENTE, de sus grupos; staff, plantel. */
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerAsistencia)
   @Get('asistencia')
   async asistenciaDelDia(
     @Param('tenantId') tenantId: string,
@@ -248,26 +256,20 @@ export class EscuelaController {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) return [];
       if (grupoId && !grupoIds.includes(grupoId)) return [];
-      return this.asistencia.delDia(
-        tenantId,
-        dia,
-        grupoId ? { grupoId } : { grupoIds },
-      );
+      return this.asistencia.delDia(tenantId, dia, grupoId ? { grupoId } : { grupoIds });
     }
-    return this.asistencia.delDia(
-      tenantId,
-      dia,
-      grupoId ? { grupoId } : undefined,
-    );
+    return this.asistencia.delDia(tenantId, dia, grupoId ? { grupoId } : undefined);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('dinero')
   @Post('cobranza/ciclos/:cicloId/emitir')
   emitir(@Param('tenantId') tenantId: string, @Param('cicloId') cicloId: string) {
     return this.cobranza.emitirCargosDelCiclo(tenantId, cicloId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('dinero')
   @Get('cobranza/resumen')
   resumen(@Param('tenantId') tenantId: string) {
     return this.cobranza.resumen(tenantId);
@@ -277,18 +279,21 @@ export class EscuelaController {
 
   // Lectura local (sin HCT): recepción/operador la necesitan para pases de visita.
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
+  @Ambito('acceso')
   @Get('niveles-acceso')
   listarNivelesAcceso(@Param('tenantId') tenantId: string) {
     return this.niveles.listarLocales(tenantId);
   }
 
   @Roles('ADMIN', 'DIRECTOR')
+  @Ambito('acceso')
   @Post('niveles-acceso/espejar')
   espejarNivelesAcceso(@Param('tenantId') tenantId: string) {
     return this.niveles.espejar(tenantId);
   }
 
   @Roles('ADMIN', 'DIRECTOR')
+  @Ambito('acceso')
   @Post('alumnos/:alumnoId/niveles-acceso')
   asignarNivelAcceso(
     @Param('tenantId') tenantId: string,
@@ -299,6 +304,7 @@ export class EscuelaController {
   }
 
   @Roles('ADMIN', 'DIRECTOR')
+  @Ambito('acceso')
   @Post('alumnos/:alumnoId/niveles-acceso/quitar')
   quitarNivelAcceso(
     @Param('tenantId') tenantId: string,
@@ -310,11 +316,9 @@ export class EscuelaController {
 
   @Auditar('escuela.qr-alumno')
   @Roles('ADMIN', 'DIRECTOR')
+  @Ambito('acceso', 'control-escolar')
   @Get('alumnos/:alumnoId/qr')
-  qrAlumno(
-    @Param('tenantId') tenantId: string,
-    @Param('alumnoId') alumnoId: string,
-  ) {
+  qrAlumno(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
     return this.enrolamiento.qrDeAlumno(tenantId, alumnoId);
   }
 
@@ -323,6 +327,7 @@ export class EscuelaController {
 
   // WEB-COBRO — listado de ciclos para emitir cargos / publicar boletas
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeListarCiclos)
   @Get('ciclos')
   listarCiclos(@Param('tenantId') tenantId: string) {
     return this.cobranza.listarCiclos(tenantId);

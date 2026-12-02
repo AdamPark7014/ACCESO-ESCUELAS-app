@@ -12,6 +12,7 @@ import { CalificacionesController } from './calificaciones.controller';
 import { CalificacionesService } from './calificaciones.service';
 import { CobranzaService } from './cobranza.service';
 import { CobroColegioService } from './cobro-colegio.service';
+import { ProgramasController, ProgramasService } from './programas.controller';
 import { ColegiaturasController } from './colegiaturas.controller';
 import { ColegiaturasService } from './colegiaturas.service';
 import { ConsentimientoService } from './consentimiento.service';
@@ -88,6 +89,7 @@ import { AntivirusService } from './archivos/antivirus';
   controllers: [
     EscuelaController,
     ColegiaturasController,
+    ProgramasController,
     AulaController,
     PortalFamiliaController,
     PagosController,
@@ -123,6 +125,7 @@ import { AntivirusService } from './archivos/antivirus';
     CobranzaService,
     ColegiaturasService,
     CobroColegioService,
+    ProgramasService,
     ConsentimientoService,
     EnrolamientoService,
     FamiliasService,

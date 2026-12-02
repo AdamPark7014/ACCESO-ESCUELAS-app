@@ -52,7 +52,36 @@ export const ROL: Record<Rol, DescripcionRol> = {
   },
   ALUMNO: {
     etiqueta: ETIQUETA_ROL.ALUMNO,
-    resumen: 'Cuenta propia del alumno: sus clases, tareas y calificaciones. Se abre desde su ficha.',
+    resumen:
+      'Cuenta propia del alumno: sus clases, tareas y calificaciones. Se abre desde su ficha.',
+  },
+  PREFECTO: {
+    etiqueta: ETIQUETA_ROL.PREFECTO,
+    resumen:
+      'Disciplina: asistencia, retardos, justificantes, alertas y la puerta. No entra al aula ni a cobranza.',
+  },
+  ORIENTADOR: {
+    etiqueta: ETIQUETA_ROL.ORIENTADOR,
+    resumen:
+      'Acompaña al alumno: expediente, asistencia, boletas y justificantes. Solo lectura de lo académico.',
+  },
+  CONTROL_ESCOLAR: {
+    etiqueta: ETIQUETA_ROL.CONTROL_ESCOLAR,
+    resumen: 'Inscripciones, expedientes, familias, ciclos, programas y publicación de boletas.',
+  },
+  CAJA: {
+    etiqueta: ETIQUETA_ROL.CAJA,
+    resumen:
+      'Ventanilla: estado de cuenta, cobro en efectivo, transferencia o terminal y recibos. No condona ni da becas.',
+  },
+  RECTOR: {
+    etiqueta: ETIQUETA_ROL.RECTOR,
+    resumen: 'Universidad: la máxima autoridad del plantel. Ve y decide como dirección.',
+  },
+  DIRECTOR_ACADEMICO: {
+    etiqueta: ETIQUETA_ROL.DIRECTOR_ACADEMICO,
+    resumen:
+      'Todo lo académico, control escolar, disciplina y orientación. Sin dinero, puertas ni usuarios.',
   },
 };
 

@@ -17,10 +17,12 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { LibroService } from './libro.service';
 import { PortalFamiliaService } from './portal-familia.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /** Libro de calificaciones ponderado. */
 @ApiTags('libro')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class LibroController {
   constructor(

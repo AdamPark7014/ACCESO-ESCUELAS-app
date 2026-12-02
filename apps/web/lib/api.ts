@@ -74,7 +74,13 @@ export type Rol =
   | 'TUTOR'
   | 'OPERADOR'
   | 'RECEPCION'
-  | 'ALUMNO';
+  | 'ALUMNO'
+  | 'PREFECTO'
+  | 'ORIENTADOR'
+  | 'CONTROL_ESCOLAR'
+  | 'CAJA'
+  | 'RECTOR'
+  | 'DIRECTOR_ACADEMICO';
 
 export interface UsuarioSesion {
   id: string;
@@ -391,9 +397,7 @@ export const api = {
         body: JSON.stringify(datos),
       }),
     boletas: (tenantId: string, alumnoId?: string) =>
-      pedir<any[]>(
-        `/tenants/${tenantId}/boletas${alumnoId ? `?alumnoId=${alumnoId}` : ''}`,
-      ),
+      pedir<any[]>(`/tenants/${tenantId}/boletas${alumnoId ? `?alumnoId=${alumnoId}` : ''}`),
     publicarBoletas: (tenantId: string, cicloId: string, periodo: string) =>
       pedir<any>(`/tenants/${tenantId}/ciclos/${cicloId}/boletas/publicar`, {
         method: 'POST',
@@ -451,8 +455,7 @@ export const api = {
           rostroEnroladoEn: string | null;
         }>;
       }>(`/tenants/${tenantId}/reenrolamiento-pendiente`),
-    nivelesAcceso: (tenantId: string) =>
-      pedir<any[]>(`/tenants/${tenantId}/niveles-acceso`),
+    nivelesAcceso: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/niveles-acceso`),
     espejarNiveles: (tenantId: string) =>
       pedir(`/tenants/${tenantId}/niveles-acceso/espejar`, { method: 'POST' }),
     asignarNivel: (tenantId: string, alumnoId: string, hctAccessLevelId: string) =>
@@ -536,10 +539,8 @@ export const api = {
   },
   // F4-ARCO
   privacidad: {
-    aviso: (tenantId: string) =>
-      pedir<{ aviso: string }>(`/tenants/${tenantId}/privacidad/aviso`),
-    listar: (tenantId: string) =>
-      pedir<any[]>(`/tenants/${tenantId}/privacidad/arco`),
+    aviso: (tenantId: string) => pedir<{ aviso: string }>(`/tenants/${tenantId}/privacidad/aviso`),
+    listar: (tenantId: string) => pedir<any[]>(`/tenants/${tenantId}/privacidad/arco`),
     presentar: (
       tenantId: string,
       datos: {
@@ -1175,7 +1176,13 @@ export interface ResultadoSimulacion {
     clasificacion: 'ENTRADA' | 'RETARDO' | 'SALIDA' | 'NINGUNA' | null;
     clasificacionAjustada: boolean;
     avisarTutor: boolean;
-    alertas: Array<{ reglaId: string; reglaNombre: string; severidad: SeveridadAlerta; codigo: string; mensaje: string }>;
+    alertas: Array<{
+      reglaId: string;
+      reglaNombre: string;
+      severidad: SeveridadAlerta;
+      codigo: string;
+      mensaje: string;
+    }>;
     reglasAplicadas: string[];
     traza: TrazaRegla[];
   };
@@ -1222,9 +1229,12 @@ export const reglasDeAcceso = {
   plantillas: (tenantId: string) =>
     pedir<PlantillaRegla[]>(`/tenants/${tenantId}/reglas-acceso/plantillas`),
   desdePlantilla: (tenantId: string, clave: string) =>
-    pedir<ReglaGuardada>(`/tenants/${tenantId}/reglas-acceso/plantillas/${encodeURIComponent(clave)}`, {
-      method: 'POST',
-    }),
+    pedir<ReglaGuardada>(
+      `/tenants/${tenantId}/reglas-acceso/plantillas/${encodeURIComponent(clave)}`,
+      {
+        method: 'POST',
+      },
+    ),
   crear: (tenantId: string, regla: Partial<CamposRegla>) =>
     pedir<ReglaGuardada>(`/tenants/${tenantId}/reglas-acceso`, {
       method: 'POST',
@@ -1247,7 +1257,13 @@ export const reglasDeAcceso = {
 export const alertasDePuerta = {
   listar: (
     tenantId: string,
-    f: { estado?: 'ABIERTA' | 'ATENDIDA' | 'DESCARTADA' | 'TODAS'; severidad?: SeveridadAlerta; desde?: string; hasta?: string; limite?: number } = {},
+    f: {
+      estado?: 'ABIERTA' | 'ATENDIDA' | 'DESCARTADA' | 'TODAS';
+      severidad?: SeveridadAlerta;
+      desde?: string;
+      hasta?: string;
+      limite?: number;
+    } = {},
   ) => {
     const q = new URLSearchParams(
       Object.entries(f)
@@ -1258,7 +1274,8 @@ export const alertasDePuerta = {
       `/tenants/${tenantId}/alertas-acceso${q ? `?${q}` : ''}`,
     );
   },
-  resumen: (tenantId: string) => pedir<ResumenAlertas>(`/tenants/${tenantId}/alertas-acceso/resumen`),
+  resumen: (tenantId: string) =>
+    pedir<ResumenAlertas>(`/tenants/${tenantId}/alertas-acceso/resumen`),
   atender: (tenantId: string, id: string, estado: 'ATENDIDA' | 'DESCARTADA', nota?: string) =>
     pedir<AlertaDePuerta>(`/tenants/${tenantId}/alertas-acceso/${id}`, {
       method: 'PATCH',
@@ -1284,8 +1301,7 @@ export const pasesDeVisita = {
   listar: (tenantId: string) => pedir<VisitaGuardada[]>(`/tenants/${tenantId}/visitas`),
 
   /** GET /tenants/:id/niveles-acceso — por qué puertas va a servir el pase. */
-  niveles: (tenantId: string) =>
-    pedir<NivelDeAcceso[]>(`/tenants/${tenantId}/niveles-acceso`),
+  niveles: (tenantId: string) => pedir<NivelDeAcceso[]>(`/tenants/${tenantId}/niveles-acceso`),
 
   /**
    * POST /tenants/:id/visitas.
@@ -1407,8 +1423,7 @@ export const asistenciaEscolar = {
   },
 
   /** GET /familia/hijos — el roster que sí puede pedir un TUTOR. */
-  hijosDelTutor: (tenantId: string) =>
-    pedir<HijoDelTutor[]>(`/tenants/${tenantId}/familia/hijos`),
+  hijosDelTutor: (tenantId: string) => pedir<HijoDelTutor[]>(`/tenants/${tenantId}/familia/hijos`),
 
   /** GET /grupos — 403 para OPERADOR; quien llame debe tener un plan B. */
   grupos: (tenantId: string) => pedir<GrupoDelCiclo[]>(`/tenants/${tenantId}/grupos`),
@@ -2062,10 +2077,9 @@ export const calendarioEscolar = {
 
   /** DELETE /calendario-no-laborables/:id — ADMIN, DIRECTOR. */
   borrarDiaNoLaborable: (tenantId: string, diaId: string) =>
-    pedir<{ id: string; borrado: true }>(
-      `/tenants/${tenantId}/calendario-no-laborables/${diaId}`,
-      { method: 'DELETE' },
-    ),
+    pedir<{ id: string; borrado: true }>(`/tenants/${tenantId}/calendario-no-laborables/${diaId}`, {
+      method: 'DELETE',
+    }),
 };
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -2676,7 +2690,12 @@ export const gobiernoPadron = {
       sinTutor: number;
       sinQuienAutorice: number;
       sinAutorizacion: number;
-      gruposConAlumnos: Array<{ id: string; nombre: string; alumnos: number; nivel?: string | null }>;
+      gruposConAlumnos: Array<{
+        id: string;
+        nombre: string;
+        alumnos: number;
+        nivel?: string | null;
+      }>;
       niveles: string[];
     }>(`/tenants/${tenantId}/alumnos/resumen`),
 
@@ -3013,12 +3032,7 @@ export const cobranzaEscolar = {
    * `pagoSimulado` y `registradoPorId`). Con los tres proveedores de pasarela
    * el servidor lo ignora, así que mandarlo de más no rompe nada.
    */
-  checkout: (
-    tenantId: string,
-    cargoId: string,
-    proveedor: ProveedorDePago,
-    motivo?: string,
-  ) =>
+  checkout: (tenantId: string, cargoId: string, proveedor: ProveedorDePago, motivo?: string) =>
     pedir<RespuestaDelCobro>(`/tenants/${tenantId}/cobranza/cargos/${cargoId}/checkout`, {
       method: 'POST',
       body: JSON.stringify(
@@ -3309,7 +3323,9 @@ export interface TotalesDeCobranza {
   /** De lo «cobrado», lo que en realidad no cobró nada. */
   simuladoCentavos: number;
   simuladoCargos: number;
-  porEstado: Partial<Record<import('@escuela/dominio').EstadoCargo, { cargos: number; centavos: number }>>;
+  porEstado: Partial<
+    Record<import('@escuela/dominio').EstadoCargo, { cargos: number; centavos: number }>
+  >;
 }
 
 /** El sobre de `GET /cobranza/cargos` cuando se le pide paginación. */
@@ -3902,9 +3918,7 @@ export type ResumenColaAvisos = {
 
 export const avisosEscolares = {
   preferencias: (tenantId: string, tutorId?: string | null) =>
-    pedir<PreferenciaDeCanal[]>(
-      conTutor(`/tenants/${tenantId}/avisos/preferencias`, tutorId),
-    ),
+    pedir<PreferenciaDeCanal[]>(conTutor(`/tenants/${tenantId}/avisos/preferencias`, tutorId)),
 
   guardarPreferencia: (
     tenantId: string,
@@ -3923,8 +3937,7 @@ export const avisosEscolares = {
       { method: 'DELETE' },
     ),
 
-  cola: (tenantId: string) =>
-    pedir<ResumenColaAvisos>(`/tenants/${tenantId}/avisos/cola`),
+  cola: (tenantId: string) => pedir<ResumenColaAvisos>(`/tenants/${tenantId}/avisos/cola`),
 
   despachar: (tenantId: string) =>
     pedir<{ procesados?: number }>(`/tenants/${tenantId}/avisos/cola/despachar`, {
@@ -4831,9 +4844,7 @@ export function plantillaDeDocentes(
  */
 export const panelDinero = {
   totales: (tenantId: string) =>
-    cobranzaPaginada
-      .cargos(tenantId, { pagina: 1, porPagina: 1 })
-      .then((sobre) => sobre.totales),
+    cobranzaPaginada.cargos(tenantId, { pagina: 1, porPagina: 1 }).then((sobre) => sobre.totales),
 };
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -5429,12 +5440,7 @@ export const calificarEntregas = {
    * explícito lo borra. Si al final no queda ni nota ni texto, el servidor
    * devuelve la entrega a «sin revisar» y borra la autoría con ella.
    */
-  calificar: (
-    tenantId: string,
-    tareaId: string,
-    entregaId: string,
-    datos: CalificacionDeEntrega,
-  ) =>
+  calificar: (tenantId: string, tareaId: string, entregaId: string, datos: CalificacionDeEntrega) =>
     pedir<FilaDeEntrega & { id: string }>(
       `/tenants/${tenantId}/tareas/${tareaId}/entregas/${entregaId}`,
       { method: 'PATCH', body: JSON.stringify(datos) },
@@ -5652,11 +5658,7 @@ export function midePuntualidad(m: { origen?: OrigenDelMarcaje | null }): boolea
 /* ── El calendario de días no laborables ─────────────────────────────────── */
 
 export type TipoDiaNoLaborable =
-  | 'FESTIVO_OFICIAL'
-  | 'VACACIONES'
-  | 'CONSEJO_TECNICO'
-  | 'SUSPENSION'
-  | 'ASUETO_DEL_PLANTEL';
+  'FESTIVO_OFICIAL' | 'VACACIONES' | 'CONSEJO_TECNICO' | 'SUSPENSION' | 'ASUETO_DEL_PLANTEL';
 
 export interface DiaNoLaborable {
   id: string;

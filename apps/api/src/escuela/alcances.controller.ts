@@ -5,10 +5,12 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { AlcancesService } from './alcances.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 @ApiTags('alcances')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+@Ambito('academico', 'control-escolar')
 @Controller('tenants/:tenantId/alcances')
 export class AlcancesController {
   constructor(private readonly alcances: AlcancesService) {}
@@ -25,7 +27,8 @@ export class AlcancesController {
   asignar(
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
-    @Body() body: { usuarioId?: string; papel?: string; nivel?: string; grupoId?: string; hasta?: string },
+    @Body()
+    body: { usuarioId?: string; papel?: string; nivel?: string; grupoId?: string; hasta?: string },
   ) {
     return this.alcances.asignar(tenantId, body ?? {}, quien.id);
   }

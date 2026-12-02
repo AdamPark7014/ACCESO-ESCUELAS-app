@@ -5,6 +5,8 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { ExpedienteService } from './expediente.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * T1-EXPEDIENTE — el expediente del alumno, en una sola respuesta.
@@ -25,6 +27,7 @@ import { ExpedienteService } from './expediente.service';
 @ApiTags('expediente')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+@Ambito(...AMBITO_DE_CAPACIDAD.puedeVerExpediente)
 @Controller('tenants/:tenantId')
 export class ExpedienteController {
   constructor(private readonly expediente: ExpedienteService) {}

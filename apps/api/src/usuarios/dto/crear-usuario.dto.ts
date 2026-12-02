@@ -14,6 +14,12 @@ export const ROLES = [
   'TUTOR',
   'OPERADOR',
   'RECEPCION',
+  'PREFECTO',
+  'ORIENTADOR',
+  'CONTROL_ESCOLAR',
+  'CAJA',
+  'RECTOR',
+  'DIRECTOR_ACADEMICO',
 ] as const;
 
 export class CrearUsuarioDto {

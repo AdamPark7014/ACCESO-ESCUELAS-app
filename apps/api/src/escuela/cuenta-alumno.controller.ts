@@ -6,6 +6,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CuentaAlumnoService } from './cuenta-alumno.service';
 import { LoQueSigueService } from './lo-que-sigue.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Abrir, ver y cerrar la cuenta propia de un alumno. Control escolar y
@@ -14,6 +15,7 @@ import { LoQueSigueService } from './lo-que-sigue.service';
 @ApiTags('cuenta-alumno')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+@Ambito('control-escolar')
 @Controller('tenants/:tenantId/alumnos/:alumnoId/cuenta')
 export class CuentaAlumnoController {
   constructor(private readonly cuentas: CuentaAlumnoService) {}
@@ -26,7 +28,9 @@ export class CuentaAlumnoController {
 
   @Auditar('alumno.cuenta.abrir')
   @Post()
-  @ApiOperation({ summary: 'Abre (o reabre) la cuenta del alumno; un menor necesita CUENTA_ALUMNO' })
+  @ApiOperation({
+    summary: 'Abre (o reabre) la cuenta del alumno; un menor necesita CUENTA_ALUMNO',
+  })
   abrir(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,

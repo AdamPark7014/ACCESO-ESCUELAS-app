@@ -10,6 +10,8 @@ import {
   SembrarCalendarioDto,
 } from './inasistencia.dto';
 import { InasistenciaService } from './inasistencia.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * La alerta de inasistencia, publicada.
@@ -31,11 +33,13 @@ import { InasistenciaService } from './inasistencia.service';
  */
 @ApiTags('escuela')
 @ApiBearerAuth('jwt')
+@Ambito('disciplina')
 @Controller('tenants/:tenantId/inasistencia')
 export class InasistenciaController {
   constructor(private readonly inasistencia: InasistenciaService) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('gobierno')
   @Get('candados')
   @ApiOperation({
     summary: 'Puertas ignoradas persistidas para el candado de inasistencia',
@@ -46,14 +50,12 @@ export class InasistenciaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('inasistencia.candados.guardar')
+  @Ambito('gobierno')
   @Put('candados')
   @ApiOperation({
     summary: 'Fija las puertas ignoradas del plantel (cron y detección las leen solas)',
   })
-  guardarCandados(
-    @Param('tenantId') tenantId: string,
-    @Body() body: CandadosInasistenciaDto,
-  ) {
+  guardarCandados(@Param('tenantId') tenantId: string, @Body() body: CandadosInasistenciaDto) {
     return this.inasistencia.guardarCandados(tenantId, body.puertasIgnoradas);
   }
 
@@ -69,6 +71,7 @@ export class InasistenciaController {
   // RECEPCION: caseta. DOCENTE: solo sus grupos vía DocentesService en el
   // servicio (no el plantel entero — PII de otras familias).
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerInasistencia)
   @Get('resumen')
   @ApiOperation({
     summary: 'Cuántas ausencias hubo, a cuántas familias se avisó y por qué no al resto',
@@ -100,6 +103,7 @@ export class InasistenciaController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerInasistencia)
   @Get('calendario')
   @ApiOperation({ summary: 'Días no laborables cargados: festivos, consejos y vacaciones' })
   calendario(
@@ -117,6 +121,7 @@ export class InasistenciaController {
    */
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('inasistencia.calendario.sembrar')
+  @Ambito('gobierno')
   @Post('calendario/sembrar')
   @ApiOperation({ summary: 'Carga el calendario oficial del ciclo 2026-2027' })
   sembrar(@Param('tenantId') tenantId: string, @Body() body: SembrarCalendarioDto) {

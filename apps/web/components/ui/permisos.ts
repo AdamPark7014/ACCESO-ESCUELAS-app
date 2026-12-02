@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import type { Rol } from '../../lib/api';
+import { banderasDe, capacidadesDe } from '@escuela/dominio';
 import { useUsuario } from '../sesion-guard';
 
 /**
@@ -162,6 +163,8 @@ export interface Permisos {
   puedeConfigurarJornada: boolean;
   /** GET/POST …/avisos/cola → ADMIN, DIRECTOR, SUPER_ADMIN. */
   puedeVerColaAvisos: boolean;
+  /** Carreras de universidad y el programa de cada grupo. */
+  puedeGestionarProgramas: boolean;
   /** GET /reglas-acceso y el simulador (ADR-0011). */
   puedeVerReglas: boolean;
   /** Alta, edición y borrado de reglas: dirección. */
@@ -180,6 +183,12 @@ export interface Permisos {
   puedeCondonar: boolean;
   /** POST cargos/:id/checkout → ADMIN, DIRECTOR, OPERADOR, TUTOR. */
   puedePagar: boolean;
+  /** Colegiaturas: conceptos, cargos, becas, recargos y cuentas de cobro. */
+  puedeAdministrarColegiaturas: boolean;
+  /** Colegiaturas: estado de cuenta y cobro en ventanilla (incluye CAJA). */
+  puedeCobrarColegiaturas: boolean;
+  /** Pagar colegiaturas en línea: la familia o el alumno universitario. */
+  puedePagarColegiaturas: boolean;
 
   // ── Visitas ──────────────────────────────────────────────────────────
   /** VisitasController → ADMIN, OPERADOR, RECEPCION. OJO: DIRECTOR no está. */
@@ -220,77 +229,26 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   RECEPCION: 'Recepción',
   TUTOR: 'Familia',
   ALUMNO: 'Alumno',
+  PREFECTO: 'Prefectura',
+  ORIENTADOR: 'Orientación',
+  CONTROL_ESCOLAR: 'Control escolar',
+  CAJA: 'Caja',
+  RECTOR: 'Rectoría',
+  DIRECTOR_ACADEMICO: 'Dirección académica',
 };
 
 /** La etiqueta, tolerando un rol que aún no se conoce. */
-export const rolLegible = (rol: Rol | undefined): string =>
-  rol ? (ETIQUETA_ROL[rol] ?? rol) : '';
-
-const es = (rol: Rol | undefined, ...roles: Rol[]) =>
-  rol === 'SUPER_ADMIN' || (rol !== undefined && roles.includes(rol));
+export const rolLegible = (rol: Rol | undefined): string => (rol ? (ETIQUETA_ROL[rol] ?? rol) : '');
 
 /**
  * Versión pura, sin hook. La usan la navegación, la guía de estilo y
  * cualquier cosa que necesite calcular permisos de un rol que no es el propio.
  */
 export function permisosDe(rol: Rol | undefined): Permisos {
-  return {
-    rol,
-    esTutor: rol === 'TUTOR',
-    esStaff: rol !== undefined && rol !== 'TUTOR' && rol !== 'ALUMNO',
-    esSuperAdmin: rol === 'SUPER_ADMIN',
-
-    puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    // DOCENTE fuera: sitios e inventario de puertas son del plantel, no del aula.
-    puedeVerAcceso: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-    puedeVerEventos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-    puedeConfigurarPuertas: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeOperarCaseta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-
-    puedeVerAlumnos: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'),
-    puedeVerExpediente: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
-    puedeGestionarAlumnos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-    puedeGestionarFamilias: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeDarAccesoAlPortal: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeBorrarTutor: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerAsistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
-    puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'),
-    puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
-    puedeCrearCursos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeCapturarCalificaciones: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
-    // Sin DOCENTE a propósito: ver el porqué en la declaración de arriba.
-    puedeVerCatalogoMaterias: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerDocentesDeCurso: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
-    puedeVerBoletas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
-    puedeVerBoletasNoPublicadas: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
-    puedeVerInasistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'),
-    puedeVerJustificantes: es(rol, 'ADMIN', 'DIRECTOR', 'RECEPCION'),
-    puedeJustificarAusencia: rol === 'TUTOR',
-    puedePublicarBoletas: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeProyectarPasos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeVerResumenJornada: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-    puedeConfigurarJornada: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerColaAvisos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerReglas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
-    puedeConfigurarReglas: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeAtenderAlertasPuerta: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'),
-
-    puedeCobrar: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerCargos: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
-    puedeListarCiclos: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeCondonar: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedePagar: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'),
-
-    puedeGestionarVisitas: es(rol, 'ADMIN', 'OPERADOR', 'RECEPCION'),
-
-    puedeVerPrivacidad: es(rol, 'ADMIN', 'DIRECTOR', 'TUTOR'),
-    puedeResolverArco: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerBitacora: es(rol, 'ADMIN'),
-    puedeGestionarUsuarios: es(rol, 'ADMIN'),
-    puedeHacerOnboarding: es(rol, 'ADMIN', 'DIRECTOR'),
-    puedeVerGuiaDeEstilo: es(rol, 'ADMIN'),
-  };
+  // Una sola matriz: la del paquete compartido (`@escuela/dominio/acceso`), que
+  // es la que sirve el endpoint de navegación y la que aplica `RolesGuard`
+  // (incluye los papeles que actúan como otro rol dentro de su ámbito).
+  return { rol, ...banderasDe(rol), ...capacidadesDe(rol) };
 }
 
 export function usePermisos(): Permisos {

@@ -5,10 +5,12 @@ import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
 import { VisitasService } from '../services/visitas.service';
 import { CrearVisitaDto } from '../dto/crear-visita.dto';
 import { ReintentarVisitaDto } from '../dto/reintentar-visita.dto';
+import { Ambito } from '../../auth/decoradores/ambito.decorator';
 
 @ApiTags('visitas')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'OPERADOR', 'RECEPCION')
+@Ambito('visitas')
 @Controller('tenants/:tenantId/visitas')
 export class VisitasController {
   constructor(private readonly visitas: VisitasService) {}

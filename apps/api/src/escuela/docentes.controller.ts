@@ -4,16 +4,14 @@ import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
-import {
-  ActualizarAsignacionDto,
-  AsignarDocenteDto,
-  TerminarAsignacionDto,
-} from './docentes.dto';
+import { ActualizarAsignacionDto, AsignarDocenteDto, TerminarAsignacionDto } from './docentes.dto';
 import { DocentesService } from './docentes.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 // S3-ACADEMICO
 @ApiTags('docentes')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class DocentesController {
   constructor(private readonly docentes: DocentesService) {}
@@ -99,7 +97,8 @@ export class DocentesController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('docentes/migrar')
   @ApiOperation({
-    summary: 'Pasa Curso.docenteUsuarioId a DocenteCurso con papel TITULAR. No toca el campo viejo.',
+    summary:
+      'Pasa Curso.docenteUsuarioId a DocenteCurso con papel TITULAR. No toca el campo viejo.',
   })
   migrar(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
     return this.docentes.migrarDesdeCurso(tenantId, quien);

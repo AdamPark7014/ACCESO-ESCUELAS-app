@@ -75,6 +75,7 @@ export const CAPACIDADES = [
   'puedeVerResumenJornada',
   'puedeConfigurarJornada',
   'puedeVerColaAvisos',
+  'puedeGestionarProgramas',
   // Orquestación de acceso (ADR-0011)
   'puedeVerReglas',
   'puedeConfigurarReglas',
@@ -85,6 +86,9 @@ export const CAPACIDADES = [
   'puedeListarCiclos',
   'puedeCondonar',
   'puedePagar',
+  'puedeAdministrarColegiaturas',
+  'puedeCobrarColegiaturas',
+  'puedePagarColegiaturas',
   // Visitas
   'puedeGestionarVisitas',
   // Privacidad y gobierno
@@ -117,8 +121,8 @@ export type Capacidades = Record<Capacidad, boolean>;
  * handlers (`roles.guard.ts`), así que se concede aquí por comodín. La única
  * excepción está en `CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`, abajo.
  */
-export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[]>> =
-  Object.freeze({
+export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[]>> = Object.freeze(
+  {
     // ── Acceso físico ──────────────────────────────────────────────────
     /** POST /accesos/abrir → accesos.controller.ts */
     puedeAbrirPuertas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
@@ -232,6 +236,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeConfigurarJornada: ['ADMIN', 'DIRECTOR'],
     /** GET/POST …/avisos/cola. */
     puedeVerColaAvisos: ['ADMIN', 'DIRECTOR'],
+    /** Carreras de universidad y a qué programa va cada grupo (programas.controller.ts). */
+    puedeGestionarProgramas: ['ADMIN', 'DIRECTOR'],
     /** GET /reglas-acceso, simular. La caseta ve por qué salta una alerta. */
     puedeVerReglas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
     /** POST/PATCH/DELETE /reglas-acceso. Decisión de dirección, auditada. */
@@ -250,6 +256,12 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeCondonar: ['ADMIN', 'DIRECTOR'],
     /** POST cargos/:id/checkout. */
     puedePagar: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
+    /** Colegiaturas: conceptos, cargos, becas, recargos, cuentas de cobro (colegiaturas.controller.ts). */
+    puedeAdministrarColegiaturas: ['ADMIN', 'DIRECTOR'],
+    /** Colegiaturas: estado de cuenta y cobro en ventanilla (`POST colegiaturas/caja`). */
+    puedeCobrarColegiaturas: ['ADMIN', 'DIRECTOR'],
+    /** `POST colegiaturas/pagar`: la familia, o el alumno universitario lo suyo. */
+    puedePagarColegiaturas: ['TUTOR', 'ALUMNO'],
 
     // ── Visitas ────────────────────────────────────────────────────────
     /** VisitasController. OJO: DIRECTOR no está, y no es una errata. */
@@ -268,7 +280,133 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeHacerOnboarding: ['ADMIN', 'DIRECTOR'],
     /** La guía de estilo. No toca la API; es herramienta de quien configura. */
     puedeVerGuiaDeEstilo: ['ADMIN'],
-  });
+  },
+);
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ÁMBITOS Y PAPELES QUE ACTÚAN COMO OTRO
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * La parte del colegio a la que pertenece una ruta. Cada controlador (o
+ * handler) declara la suya con `@Ambito(...)` en la API.
+ */
+export const AMBITOS = [
+  'academico',
+  'control-escolar',
+  'disciplina',
+  'orientacion',
+  'caja',
+  'dinero',
+  'acceso',
+  'visitas',
+  'familia',
+  'gobierno',
+] as const;
+export type Ambito = (typeof AMBITOS)[number];
+
+/**
+ * Los papeles nuevos (prefectura, orientación, control escolar, caja,
+ * rectoría, dirección académica) no tienen su propia lista en cada `@Roles`:
+ * **actúan como** un rol existente, pero solo dentro de ciertos ámbitos. Así
+ * una prefecta pasa por las rutas de disciplina como dirección y por la
+ * puerta como operación, y nada más. `RolesGuard` aplica esta misma tabla y,
+ * cuando deja pasar por equivalencia, el servicio ve el rol «como» (y el
+ * real queda en `rolReal`).
+ *
+ * Una ruta sin ámbito no admite equivalencias: falla cerrado.
+ */
+export const EQUIVALENCIAS: Readonly<
+  Partial<Record<RolUsuario, ReadonlyArray<{ como: RolUsuario; ambitos: readonly Ambito[] | '*' }>>>
+> = Object.freeze({
+  RECTOR: [{ como: 'DIRECTOR', ambitos: '*' }],
+  DIRECTOR_ACADEMICO: [
+    { como: 'DIRECTOR', ambitos: ['academico', 'control-escolar', 'disciplina', 'orientacion'] },
+  ],
+  CONTROL_ESCOLAR: [{ como: 'DIRECTOR', ambitos: ['control-escolar'] }],
+  PREFECTO: [
+    { como: 'DIRECTOR', ambitos: ['disciplina'] },
+    { como: 'OPERADOR', ambitos: ['acceso'] },
+  ],
+  ORIENTADOR: [{ como: 'DIRECTOR', ambitos: ['orientacion'] }],
+  CAJA: [{ como: 'DIRECTOR', ambitos: ['caja'] }],
+});
+
+/**
+ * Con qué rol entra `rol` a una ruta que admite `permitidos` y pertenece a
+ * `ambitos`. Devuelve el propio rol si está en la lista, el rol «como» si una
+ * equivalencia lo cubre, o `null`.
+ */
+export function rolEfectivo(
+  rol: RolUsuario,
+  permitidos: readonly RolUsuario[],
+  ambitos: readonly Ambito[] | undefined,
+): RolUsuario | null {
+  if (permitidos.includes(rol)) return rol;
+  if (!ambitos?.length) return null;
+  for (const e of EQUIVALENCIAS[rol] ?? []) {
+    if (!permitidos.includes(e.como)) continue;
+    if (e.ambitos === '*' || ambitos.some((a) => (e.ambitos as readonly Ambito[]).includes(a))) {
+      return e.como;
+    }
+  }
+  return null;
+}
+
+/**
+ * En qué ámbitos se ejerce cada capacidad. La API usa estas mismas listas en
+ * sus `@Ambito(...)`, así que el espejo y la autoridad no se separan.
+ */
+export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>> = Object.freeze({
+  puedeAbrirPuertas: ['acceso'],
+  puedeVerAcceso: ['acceso'],
+  puedeVerEventos: ['acceso'],
+  puedeConfigurarPuertas: ['acceso'],
+  puedeOperarCaseta: ['acceso'],
+  puedeVerAlumnos: ['control-escolar', 'academico', 'disciplina', 'orientacion', 'caja'],
+  puedeVerExpediente: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
+  puedeGestionarAlumnos: ['control-escolar'],
+  puedeVerFamilias: ['control-escolar', 'orientacion', 'caja'],
+  puedeGestionarFamilias: ['control-escolar'],
+  puedeDarAccesoAlPortal: ['control-escolar'],
+  puedeBorrarTutor: ['gobierno'],
+  puedeVerAsistencia: ['disciplina', 'academico', 'orientacion', 'control-escolar'],
+  puedeVerAula: ['academico'],
+  puedeDarClase: ['academico'],
+  puedeCrearCursos: ['academico'],
+  puedeCapturarCalificaciones: ['academico'],
+  puedeVerCatalogoMaterias: ['academico'],
+  puedeVerDocentesDeCurso: ['academico'],
+  puedeVerBoletas: ['academico', 'control-escolar', 'orientacion'],
+  puedeVerBoletasNoPublicadas: ['academico', 'control-escolar', 'orientacion'],
+  puedeVerInasistencia: ['disciplina', 'orientacion', 'academico'],
+  puedeVerJustificantes: ['disciplina', 'orientacion'],
+  puedeJustificarAusencia: ['familia'],
+  puedePublicarBoletas: ['control-escolar'],
+  puedeProyectarPasos: ['acceso'],
+  puedeVerResumenJornada: ['acceso', 'disciplina'],
+  puedeConfigurarJornada: ['gobierno'],
+  puedeVerColaAvisos: ['gobierno'],
+  puedeGestionarProgramas: ['control-escolar', 'academico'],
+  puedeVerReglas: ['acceso', 'disciplina'],
+  puedeConfigurarReglas: ['gobierno'],
+  puedeAtenderAlertasPuerta: ['acceso', 'disciplina'],
+  puedeCobrar: ['dinero'],
+  puedeVerCargos: ['dinero', 'caja'],
+  puedeListarCiclos: ['control-escolar', 'dinero'],
+  puedeCondonar: ['dinero'],
+  puedePagar: ['dinero', 'caja'],
+  puedeAdministrarColegiaturas: ['dinero'],
+  puedeCobrarColegiaturas: ['dinero', 'caja'],
+  puedePagarColegiaturas: ['familia'],
+  puedeGestionarVisitas: ['visitas'],
+  puedeVerPrivacidad: ['gobierno'],
+  puedeResolverArco: ['gobierno'],
+  puedeVerBitacora: ['gobierno'],
+  puedeGestionarUsuarios: ['gobierno'],
+  puedeHacerOnboarding: ['gobierno'],
+  puedeVerGuiaDeEstilo: ['gobierno'],
+});
 
 /**
  * Las capacidades que NO heredan el comodín de `SUPER_ADMIN`.
@@ -304,7 +442,9 @@ function tiene(rol: RolUsuario | undefined, capacidad: Capacidad): boolean {
   if (rol === 'SUPER_ADMIN' && !CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes(capacidad)) {
     return true;
   }
-  return MATRIZ_CAPACIDADES[capacidad].includes(rol);
+  if (MATRIZ_CAPACIDADES[capacidad].includes(rol)) return true;
+  // Papeles que actúan como otro rol dentro de ciertos ámbitos.
+  return rolEfectivo(rol, MATRIZ_CAPACIDADES[capacidad], AMBITO_DE_CAPACIDAD[capacidad]) !== null;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -328,6 +468,12 @@ export const ETIQUETA_ROL: Readonly<Record<RolUsuario, string>> = Object.freeze(
   RECEPCION: 'Recepción',
   TUTOR: 'Familia',
   ALUMNO: 'Alumno',
+  PREFECTO: 'Prefectura',
+  ORIENTADOR: 'Orientación',
+  CONTROL_ESCOLAR: 'Control escolar',
+  CAJA: 'Caja',
+  RECTOR: 'Rectoría',
+  DIRECTOR_ACADEMICO: 'Dirección académica',
 });
 
 /** La etiqueta, tolerando un rol que aún no se conoce. */
@@ -746,8 +892,10 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       clave: g,
       etiqueta: ETIQUETA_GRUPO[g],
     })),
-    inicio: (destinos.find((d) => d.clave === destinoBase(banderas.esTutor, rol === 'ALUMNO').clave) ?? destinos[0])
-      .clave,
+    inicio: (
+      destinos.find((d) => d.clave === destinoBase(banderas.esTutor, rol === 'ALUMNO').clave) ??
+      destinos[0]
+    ).clave,
     destacados: [...destinos]
       .sort((a, b) => b.prioridad - a.prioridad)
       .slice(0, DESTACADOS_EN_BARRA)

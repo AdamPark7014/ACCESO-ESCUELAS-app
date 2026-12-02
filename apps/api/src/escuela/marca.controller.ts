@@ -4,6 +4,7 @@ import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { ActualizarMarcaDto } from './dto/actualizar-marca.dto';
 import { MarcaService } from './marca.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Marca del colegio (white-label).
@@ -18,19 +19,12 @@ import { MarcaService } from './marca.service';
  */
 @ApiTags('escuela')
 @ApiBearerAuth('jwt')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/marca')
 export class MarcaController {
   constructor(private readonly marca: MarcaService) {}
 
-  @Roles(
-    'ADMIN',
-    'DIRECTOR',
-    'DOCENTE',
-    'OPERADOR',
-    'RECEPCION',
-    'TUTOR',
-    'SUPER_ADMIN',
-  )
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Get()
   @ApiOperation({ summary: 'Colores, logo y nombre corto del plantel' })
   leer(@Param('tenantId') tenantId: string) {

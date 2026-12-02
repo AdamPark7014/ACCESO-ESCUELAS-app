@@ -13,6 +13,8 @@ import {
   VincularAlumnoDto,
 } from './dto/familias.dto';
 import { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * ABM de familias para staff. El portal del tutor vive en PortalFamiliaController
@@ -30,10 +32,12 @@ import { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
 @ApiTags('familias')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
+@Ambito('control-escolar')
 @Controller('tenants/:tenantId')
 export class FamiliasController {
   constructor(private readonly familias: FamiliasService) {}
 
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerFamilias)
   @Get('familias')
   @ApiOperation({
     summary:
@@ -44,6 +48,7 @@ export class FamiliasController {
   }
 
   /** Conteos del censo. ANTES de `familias/:id` para que Nest no confunda la ruta. */
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerFamilias)
   @Get('familias/resumen')
   @ApiOperation({ summary: 'Indicadores del censo sin mandar la colección entera' })
   resumen(@Param('tenantId') tenantId: string) {
@@ -54,6 +59,7 @@ export class FamiliasController {
    * Adultos del plantel (vista Adultos). ANTES de rutas con `:id` ambiguas.
    * Sin `pagina`/`porPagina` sigue siendo el arreglo completo (compat).
    */
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerFamilias)
   @Get('tutores')
   @ApiOperation({ summary: 'Lista adultos con familia, portal e hijos vinculados' })
   listarTutores(@Param('tenantId') tenantId: string, @Query() consulta: ListarTutoresDto) {
@@ -69,7 +75,9 @@ export class FamiliasController {
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Patch('familias/:familiaId')
-  @ApiOperation({ summary: 'Corrige el nombre de la familia. No hay baja de familia (ver el servicio).' })
+  @ApiOperation({
+    summary: 'Corrige el nombre de la familia. No hay baja de familia (ver el servicio).',
+  })
   actualizar(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
@@ -113,6 +121,7 @@ export class FamiliasController {
   // expediente virgen; con historia el servicio devuelve 409.
   @Auditar('familias.eliminar-tutor')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('gobierno')
   @Delete('familias/:familiaId/tutores/:tutorId')
   @ApiOperation({ summary: 'Deshace un alta equivocada. Solo si el adulto no tiene historia.' })
   eliminarTutor(
@@ -160,7 +169,9 @@ export class FamiliasController {
   @Auditar('familias.acceso-portal-revocar')
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Delete('familias/:familiaId/tutores/:tutorId/acceso-portal')
-  @ApiOperation({ summary: 'Apaga la cuenta de portal del tutor. No borra al tutor ni su historia.' })
+  @ApiOperation({
+    summary: 'Apaga la cuenta de portal del tutor. No borra al tutor ni su historia.',
+  })
   revocarAccesoPortal(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,

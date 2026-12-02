@@ -23,10 +23,12 @@ import type { UsuarioActual } from '../auth/tipos';
 import { MAX_ARCHIVOS_POR_INTENTO, MAX_BYTES_ARCHIVO } from './dominio/intento';
 import { EntregasService, type ArchivoSubido } from './entregas.service';
 import { PuedeEnviarGuard } from './puede-enviar.guard';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /** Fase 2 — entregas reales con archivo. */
 @ApiTags('entregas')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class EntregasController {
   constructor(private readonly entregas: EntregasService) {}

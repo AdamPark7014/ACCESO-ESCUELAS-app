@@ -16,9 +16,11 @@ import { HctService } from '../services/hct.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbrirPuertaDto } from '../dto/abrir-puerta.dto';
 import { ConsultarRegistrosDto } from '../dto/consultar-registros.dto';
+import { Ambito } from '../../auth/decoradores/ambito.decorator';
 
 @ApiTags('accesos')
 @ApiBearerAuth('jwt')
+@Ambito('acceso')
 @Controller('accesos')
 export class AccesosController {
   constructor(
@@ -43,9 +45,7 @@ export class AccesosController {
       // el inventario ajeno.
       throw new NotFoundException('Alguna puerta no existe en el inventario local');
     }
-    return this.hct.api.abrirPuerta(
-      puertas.map((p: { hctResourceId: string }) => p.hctResourceId),
-    );
+    return this.hct.api.abrirPuerta(puertas.map((p: { hctResourceId: string }) => p.hctResourceId));
   }
 
   /**
@@ -82,10 +82,7 @@ export class AccesosController {
     const tenantId = quien.tenantId;
     return this.prisma.eventoAcceso.findMany({
       where: {
-        OR: [
-          { persona: { tenantId } },
-          { puerta: { sitio: { tenantId } } },
-        ],
+        OR: [{ persona: { tenantId } }, { puerta: { sitio: { tenantId } } }],
       },
       orderBy: { ocurrioEn: 'desc' },
       take: 200,

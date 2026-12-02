@@ -1,20 +1,16 @@
-import {
-  Controller,
-  ForbiddenException,
-  Get,
-  NotFoundException,
-  Query,
-} from '@nestjs/common';
+import { Controller, ForbiddenException, Get, NotFoundException, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../auth/decoradores/roles.decorator';
 import { Usuario } from '../../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
 import { HctService } from '../services/hct.service';
+import { Ambito } from '../../auth/decoradores/ambito.decorator';
 
 @ApiTags('video')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'OPERADOR', 'SUPER_ADMIN')
+@Ambito('acceso')
 @Controller('video')
 export class VideoController {
   constructor(

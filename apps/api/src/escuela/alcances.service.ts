@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
-export const PAPELES_ALCANCE = ['COORDINADOR_NIVEL', 'TITULAR_GRUPO'] as const;
+export const PAPELES_ALCANCE = [
+  'COORDINADOR_NIVEL',
+  'TITULAR_GRUPO',
+  'COORDINADOR_PROGRAMA',
+] as const;
 export type PapelAlcance = (typeof PAPELES_ALCANCE)[number];
 const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'] as const;
 type Nivel = (typeof NIVELES)[number];
@@ -33,7 +37,14 @@ export class AlcancesService {
 
   async asignar(
     tenantId: string,
-    dto: { usuarioId?: string; papel?: string; nivel?: string; grupoId?: string; hasta?: string },
+    dto: {
+      usuarioId?: string;
+      papel?: string;
+      nivel?: string;
+      grupoId?: string;
+      programaId?: string;
+      hasta?: string;
+    },
     creadoPorId: string,
   ) {
     dto = {
@@ -41,10 +52,13 @@ export class AlcancesService {
       papel: dto.papel == null ? undefined : String(dto.papel),
       nivel: dto.nivel == null ? undefined : String(dto.nivel),
       grupoId: dto.grupoId == null ? undefined : String(dto.grupoId),
+      programaId: dto.programaId == null ? undefined : String(dto.programaId),
       hasta: dto.hasta == null ? undefined : String(dto.hasta),
     };
     if (!dto.papel || !(PAPELES_ALCANCE as readonly string[]).includes(dto.papel)) {
-      throw new BadRequestException('Papel inválido: COORDINADOR_NIVEL o TITULAR_GRUPO.');
+      throw new BadRequestException(
+        'Papel inválido: COORDINADOR_NIVEL, TITULAR_GRUPO o COORDINADOR_PROGRAMA.',
+      );
     }
     const usuario = await this.prisma.usuario.findFirst({
       where: { id: dto.usuarioId ?? '', tenantId, activo: true },
@@ -59,7 +73,15 @@ export class AlcancesService {
 
     let nivel: Nivel | null = null;
     let grupoId: string | null = null;
-    if (dto.papel === 'COORDINADOR_NIVEL') {
+    let programaId: string | null = null;
+    if (dto.papel === 'COORDINADOR_PROGRAMA') {
+      const programa = await this.prisma.programaAcademico.findFirst({
+        where: { id: dto.programaId ?? '', tenantId, activo: true },
+        select: { id: true },
+      });
+      if (!programa) throw new NotFoundException('Carrera no encontrada en este plantel.');
+      programaId = programa.id;
+    } else if (dto.papel === 'COORDINADOR_NIVEL') {
       if (!dto.nivel || !(NIVELES as readonly string[]).includes(dto.nivel)) {
         throw new BadRequestException('Indica el nivel que coordina.');
       }
@@ -85,6 +107,7 @@ export class AlcancesService {
         papel: dto.papel as PapelAlcance,
         nivel,
         grupoId,
+        programaId,
         hasta,
         creadoPorId,
       },

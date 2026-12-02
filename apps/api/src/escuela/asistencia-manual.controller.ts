@@ -1,11 +1,27 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { AsistenciaManualService } from './asistencia-manual.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 // T1-DOCENTE
 
@@ -69,6 +85,7 @@ export class PaseDeListaManualDto {
  */
 @ApiTags('asistencia')
 @ApiBearerAuth('jwt')
+@Ambito('disciplina')
 @Controller('tenants/:tenantId')
 export class AsistenciaManualController {
   constructor(private readonly manual: AsistenciaManualService) {}

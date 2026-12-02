@@ -4,16 +4,14 @@ import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
-import {
-  ActualizarMateriaDto,
-  CrearMateriaDto,
-  EnlazarCursoMateriaDto,
-} from './materias.dto';
+import { ActualizarMateriaDto, CrearMateriaDto, EnlazarCursoMateriaDto } from './materias.dto';
 import { MateriasService } from './materias.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 // S3-ACADEMICO
 @ApiTags('materias')
 @ApiBearerAuth('jwt')
+@Ambito('academico')
 @Controller('tenants/:tenantId')
 export class MateriasController {
   constructor(private readonly materias: MateriasService) {}

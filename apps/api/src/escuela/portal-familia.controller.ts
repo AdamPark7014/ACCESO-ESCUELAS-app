@@ -1,4 +1,13 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
@@ -7,6 +16,7 @@ import type { Proposito } from './dominio/consentimiento';
 import { PortalFamiliaService } from './portal-familia.service';
 import { AcumuladoService } from './acumulado.service';
 import { LoQueSigueService } from './lo-que-sigue.service';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
  * Portal del tutor. Vive fuera de EscuelaController porque el @Roles de clase
@@ -14,6 +24,7 @@ import { LoQueSigueService } from './lo-que-sigue.service';
  */
 @ApiTags('familia')
 @Roles('TUTOR', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+@Ambito('familia')
 @Controller('tenants/:tenantId/familia')
 export class PortalFamiliaController {
   constructor(
@@ -56,10 +67,7 @@ export class PortalFamiliaController {
   @Roles('TUTOR')
   @Get('acumulado')
   @ApiOperation({ summary: 'Faltas del periodo por hijo, con la referencia de su grupo' })
-  acumuladoDelPeriodo(
-    @Param('tenantId') tenantId: string,
-    @Usuario() usuario: UsuarioActual,
-  ) {
+  acumuladoDelPeriodo(@Param('tenantId') tenantId: string, @Usuario() usuario: UsuarioActual) {
     return this.acumulado.delTutor(tenantId, usuario.tutorId);
   }
 

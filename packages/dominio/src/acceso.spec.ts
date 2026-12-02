@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 
 import {
+  AMBITO_DE_CAPACIDAD,
   CAPACIDADES,
   CAPACIDADES_SIN_COMODIN_SUPER_ADMIN,
   DESTACADOS_EN_BARRA,
@@ -17,6 +18,7 @@ import {
   capacidadesDe,
   destinosDe,
   resolverNavegacion,
+  rolEfectivo,
   rolLegible,
   type Capacidad,
 } from './acceso';
@@ -241,7 +243,9 @@ describe('contrato con la web — destinos', () => {
     for (const [i, web] of DESTINOS_WEB.entries()) {
       const paquete = DESTINOS_NAVEGACION[i];
       if (paquete.etiqueta !== web.etiqueta) {
-        diferencias.push(`${web.href} etiqueta: paquete=«${paquete.etiqueta}» web=«${web.etiqueta}»`);
+        diferencias.push(
+          `${web.href} etiqueta: paquete=«${paquete.etiqueta}» web=«${web.etiqueta}»`,
+        );
       }
       if (paquete.grupo !== web.grupo) {
         diferencias.push(`${web.href} grupo: paquete=${paquete.grupo} web=${web.grupo}`);
@@ -428,7 +432,14 @@ describe('igualdad exacta de roles', () => {
         const enLaMatriz = (MATRIZ_CAPACIDADES[capacidad] as readonly string[]).includes(rol);
         const comodin =
           rol === 'SUPER_ADMIN' && !CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes(capacidad);
-        assert.equal(capacidades[capacidad], enLaMatriz || comodin, `${rol}.${capacidad}`);
+        // Los papeles que actúan como otro rol en su ámbito (misma regla que RolesGuard).
+        const porAmbito =
+          rolEfectivo(rol, MATRIZ_CAPACIDADES[capacidad], AMBITO_DE_CAPACIDAD[capacidad]) !== null;
+        assert.equal(
+          capacidades[capacidad],
+          enLaMatriz || comodin || porAmbito,
+          `${rol}.${capacidad}`,
+        );
       }
     }
   });
@@ -513,7 +524,11 @@ describe('la respuesta del endpoint', () => {
     // entere—; un `false` explícito es información.
     for (const rol of ROLES_USUARIO) {
       const capacidades = resolverNavegacion(quien(rol)).capacidades;
-      assert.deepEqual(Object.keys(capacidades).sort(), [...CAPACIDADES].sort(), `Claves de ${rol}`);
+      assert.deepEqual(
+        Object.keys(capacidades).sort(),
+        [...CAPACIDADES].sort(),
+        `Claves de ${rol}`,
+      );
       for (const c of CAPACIDADES) {
         assert.equal(typeof capacidades[c], 'boolean', `${rol}.${c} no es booleano`);
       }
@@ -547,7 +562,11 @@ describe('la respuesta del endpoint', () => {
       const nav = resolverNavegacion(quien(rol));
       assert.ok(nav.destacados.length <= DESTACADOS_EN_BARRA, `Destacados de ${rol}`);
       assert.ok(nav.destacados.length > 0, `${rol} sin destacados`);
-      assert.deepEqual([...new Set(nav.destacados)], nav.destacados, `Destacados repetidos (${rol})`);
+      assert.deepEqual(
+        [...new Set(nav.destacados)],
+        nav.destacados,
+        `Destacados repetidos (${rol})`,
+      );
       for (const clave of nav.destacados) {
         assert.ok(
           nav.destinos.some((d) => d.clave === clave),
@@ -638,6 +657,165 @@ describe('higiene de la matriz', () => {
     for (const rol of ROLES_USUARIO) {
       assert.ok(ETIQUETA_ROL[rol], `${rol} no tiene etiqueta`);
       assert.notEqual(ETIQUETA_ROL[rol], rol, `${rol} se pinta como constante de enum`);
+    }
+  });
+});
+
+describe('papeles que actúan como otro rol en su ámbito', () => {
+  const tiene = (rol: RolUsuario, ...caps: Capacidad[]) =>
+    caps.filter((c) => !capacidadesDe(rol)[c]);
+  const noTiene = (rol: RolUsuario, ...caps: Capacidad[]) =>
+    caps.filter((c) => capacidadesDe(rol)[c]);
+
+  it('rectoría ve y decide exactamente como dirección', () => {
+    assert.deepEqual(capacidadesDe('RECTOR'), capacidadesDe('DIRECTOR'));
+  });
+
+  it('prefectura: disciplina y la puerta, nada del aula ni del dinero', () => {
+    assert.deepEqual(
+      tiene(
+        'PREFECTO',
+        'puedeAbrirPuertas',
+        'puedeOperarCaseta',
+        'puedeVerAsistencia',
+        'puedeVerJustificantes',
+        'puedeVerInasistencia',
+        'puedeAtenderAlertasPuerta',
+        'puedeVerAlumnos',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      noTiene(
+        'PREFECTO',
+        'puedeConfigurarPuertas',
+        'puedeVerAula',
+        'puedeCobrar',
+        'puedeCobrarColegiaturas',
+        'puedeGestionarAlumnos',
+        'puedeGestionarUsuarios',
+      ),
+      [],
+    );
+  });
+
+  it('caja: cobra en ventanilla, no condona, no da becas ni configura', () => {
+    assert.deepEqual(
+      tiene(
+        'CAJA',
+        'puedeCobrarColegiaturas',
+        'puedeVerCargos',
+        'puedeVerAlumnos',
+        'puedeVerFamilias',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      noTiene(
+        'CAJA',
+        'puedeCondonar',
+        'puedeAdministrarColegiaturas',
+        'puedeCobrar',
+        'puedeVerAula',
+        'puedeVerExpediente',
+      ),
+      [],
+    );
+  });
+
+  it('orientación: lee al alumno, no lo da de alta ni califica', () => {
+    assert.deepEqual(
+      tiene(
+        'ORIENTADOR',
+        'puedeVerExpediente',
+        'puedeVerBoletas',
+        'puedeVerJustificantes',
+        'puedeVerAsistencia',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      noTiene(
+        'ORIENTADOR',
+        'puedeGestionarAlumnos',
+        'puedeCapturarCalificaciones',
+        'puedePublicarBoletas',
+        'puedeCobrar',
+      ),
+      [],
+    );
+  });
+
+  it('control escolar: inscripciones, familias y boletas; no da clase ni cobra', () => {
+    assert.deepEqual(
+      tiene(
+        'CONTROL_ESCOLAR',
+        'puedeGestionarAlumnos',
+        'puedeGestionarFamilias',
+        'puedePublicarBoletas',
+        'puedeListarCiclos',
+        'puedeGestionarProgramas',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      noTiene(
+        'CONTROL_ESCOLAR',
+        'puedeDarClase',
+        'puedeCobrar',
+        'puedeAbrirPuertas',
+        'puedeBorrarTutor',
+      ),
+      [],
+    );
+  });
+
+  it('dirección académica: todo lo académico, sin dinero, puertas ni usuarios', () => {
+    assert.deepEqual(
+      tiene(
+        'DIRECTOR_ACADEMICO',
+        'puedeDarClase',
+        'puedeCrearCursos',
+        'puedeCapturarCalificaciones',
+        'puedePublicarBoletas',
+        'puedeGestionarAlumnos',
+        'puedeVerJustificantes',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      noTiene(
+        'DIRECTOR_ACADEMICO',
+        'puedeCobrar',
+        'puedeCondonar',
+        'puedeAbrirPuertas',
+        'puedeConfigurarPuertas',
+        'puedeGestionarUsuarios',
+        'puedeConfigurarJornada',
+      ),
+      [],
+    );
+  });
+
+  it('una ruta sin ámbito no admite equivalencias (falla cerrado)', () => {
+    assert.equal(rolEfectivo('RECTOR', ['DIRECTOR'], undefined), null);
+    assert.equal(rolEfectivo('RECTOR', ['DIRECTOR'], ['gobierno']), 'DIRECTOR');
+    assert.equal(rolEfectivo('CAJA', ['DIRECTOR'], ['dinero']), null);
+    assert.equal(rolEfectivo('CAJA', ['DIRECTOR'], ['caja']), 'DIRECTOR');
+    assert.equal(rolEfectivo('PREFECTO', ['ADMIN', 'OPERADOR'], ['acceso']), 'OPERADOR');
+  });
+
+  it('cada papel nuevo tiene por lo menos un destino en el menú', () => {
+    for (const rol of [
+      'PREFECTO',
+      'ORIENTADOR',
+      'CONTROL_ESCOLAR',
+      'CAJA',
+      'RECTOR',
+      'DIRECTOR_ACADEMICO',
+    ] as RolUsuario[]) {
+      const destinos = destinosDe(rol).filter((d) => d.clave !== 'panel');
+      assert.ok(destinos.length > 0, `${rol} se queda sin pantallas`);
     }
   });
 });

@@ -12,6 +12,7 @@ import {
   SimularPasoDto,
 } from './orquestacion.dto';
 import { ReglasAccesoService } from './reglas-acceso.service';
+import { Ambito } from '../../auth/decoradores/ambito.decorator';
 
 /**
  * Reglas de acceso del plantel: la orquestación que cada colegio parametriza.
@@ -25,6 +26,7 @@ import { ReglasAccesoService } from './reglas-acceso.service';
  */
 @ApiTags('orquestación de acceso')
 @ApiBearerAuth('jwt')
+@Ambito('acceso', 'disciplina')
 @Controller('tenants/:tenantId/reglas-acceso')
 export class ReglasAccesoController {
   constructor(private readonly reglas: ReglasAccesoService) {}

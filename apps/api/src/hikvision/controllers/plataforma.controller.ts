@@ -18,9 +18,11 @@ import { HctService } from '../services/hct.service';
 import { SincronizacionService } from '../services/sincronizacion.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { evaluarSaludPuertas } from '../../escuela/dominio/salud-puertas';
+import { Ambito } from '../../auth/decoradores/ambito.decorator';
 
 @ApiTags('plataforma')
 @ApiBearerAuth('jwt')
+@Ambito('acceso')
 @Controller('plataforma')
 export class PlataformaController {
   constructor(

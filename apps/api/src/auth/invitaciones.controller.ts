@@ -5,11 +5,13 @@ import { AccesoService } from './acceso.service';
 import { Roles } from './decoradores/roles.decorator';
 import { Usuario } from './decoradores/usuario.decorator';
 import type { UsuarioActual } from './tipos';
+import { Ambito } from './decoradores/ambito.decorator';
 
 /** CUENTAS-F1 — dirección manda a alguien de su plantel el enlace para elegir contraseña. */
 @ApiTags('auth')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+@Ambito('gobierno')
 @Controller('tenants/:tenantId/usuarios/:usuarioId/invitacion')
 export class InvitacionesController {
   constructor(private readonly acceso: AccesoService) {}

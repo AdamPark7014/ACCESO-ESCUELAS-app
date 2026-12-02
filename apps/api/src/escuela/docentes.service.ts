@@ -120,7 +120,7 @@ export class DocentesService {
     tenantId: string,
     usuarioId: string,
     ahora: Date = new Date(),
-    papeles?: Array<'COORDINADOR_NIVEL' | 'TITULAR_GRUPO'>,
+    papeles?: Array<'COORDINADOR_NIVEL' | 'TITULAR_GRUPO' | 'COORDINADOR_PROGRAMA'>,
   ): Promise<string[]> {
     const asignaciones = await this.prisma.asignacionDeAlcance.findMany({
       where: {
@@ -130,7 +130,7 @@ export class DocentesService {
         desde: { lte: ahora },
         OR: [{ hasta: null }, { hasta: { gt: ahora } }],
       },
-      select: { papel: true, nivel: true, grupoId: true },
+      select: { papel: true, nivel: true, grupoId: true, programaId: true },
     });
     if (asignaciones.length === 0) return [];
     const idsDirectos = asignaciones
@@ -154,7 +154,19 @@ export class DocentesService {
           select: { id: true },
         })
       : [];
-    return [...new Set([...directos, ...porNivel.map((g) => g.id)])];
+    // Coordinación de carrera: los grupos vigentes de su programa.
+    const programas = asignaciones
+      .filter((a) => a.papel === 'COORDINADOR_PROGRAMA' && a.programaId)
+      .map((a) => a.programaId!);
+    const porPrograma = programas.length
+      ? await this.prisma.grupoEscolar.findMany({
+          where: { tenantId, programaId: { in: programas }, ciclo: { vigente: true } },
+          select: { id: true },
+        })
+      : [];
+    return [
+      ...new Set([...directos, ...porNivel.map((g) => g.id), ...porPrograma.map((g) => g.id)]),
+    ];
   }
 
   /**
@@ -285,19 +297,17 @@ export class DocentesService {
 
     return {
       vigenteAl: ahora,
-      tareas: tareas.map(
-        (t): TareaDeBandeja => ({
-          id: t.id,
-          titulo: t.titulo,
-          venceEn: t.venceEn,
-          cursoId: t.cursoId,
-          curso: t.curso.nombre,
-          grupo: t.curso.grupo?.nombre ?? null,
-          entregas: t._count.entregas,
-          porCalificar: porCalificar.get(t.id) ?? 0,
-          alumnos: alumnosPorGrupo.get(t.curso.grupoId) ?? 0,
-        }),
-      ),
+      tareas: tareas.map((t): TareaDeBandeja => ({
+        id: t.id,
+        titulo: t.titulo,
+        venceEn: t.venceEn,
+        cursoId: t.cursoId,
+        curso: t.curso.nombre,
+        grupo: t.curso.grupo?.nombre ?? null,
+        entregas: t._count.entregas,
+        porCalificar: porCalificar.get(t.id) ?? 0,
+        alumnos: alumnosPorGrupo.get(t.curso.grupoId) ?? 0,
+      })),
     };
   }
 
@@ -429,12 +439,7 @@ export class DocentesService {
    * justo lo que hay que poder contestar cuando alguien pregunta quién
    * capturó una calificación.
    */
-  async terminar(
-    tenantId: string,
-    asignacionId: string,
-    quien: UsuarioActual,
-    hastaISO?: string,
-  ) {
+  async terminar(tenantId: string, asignacionId: string, quien: UsuarioActual, hastaISO?: string) {
     this.exigirGestion(quien);
     const fila = await this.exigirAsignacion(tenantId, asignacionId);
     const hasta = hastaISO ? new Date(hastaISO) : new Date();
@@ -479,7 +484,8 @@ export class DocentesService {
       cursosSinDocente: cursos.length - conDocente.length,
       yaMigrados: conDocente.filter((c) => yaHay.has(`${c.id}|${c.docenteUsuarioId}`)).length,
       seCrearian: conDocente.filter(
-        (c) => !yaHay.has(`${c.id}|${c.docenteUsuarioId}`) && existen.has(c.docenteUsuarioId as string),
+        (c) =>
+          !yaHay.has(`${c.id}|${c.docenteUsuarioId}`) && existen.has(c.docenteUsuarioId as string),
       ).length,
       docenteInexistente: conDocente
         .filter((c) => !existen.has(c.docenteUsuarioId as string))
@@ -589,9 +595,7 @@ export class DocentesService {
 
   private exigirGestion(quien: UsuarioActual) {
     if (!ROLES_GESTION.has(quien.rol)) {
-      throw new ForbiddenException(
-        'Asignar docentes a cursos es de dirección o administración.',
-      );
+      throw new ForbiddenException('Asignar docentes a cursos es de dirección o administración.');
     }
   }
 
