@@ -1,19 +1,44 @@
-import { BadRequestException, ForbiddenException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { UsuarioActual } from '../auth/tipos';
-import { AlmacenDisco, AlmacenS3, cifrarArchivo, descifrarArchivo, llaveDeCifrado } from './archivos/almacen';
-import { EntregasService, type ArchivoSubido } from './entregas.service';
+import {
+  AlmacenDisco,
+  AlmacenS3,
+  cifrarArchivo,
+  descifrarArchivo,
+  llaveDeCifrado,
+} from './archivos/almacen';
+import { EntregasService, nombreEnUtf8, type ArchivoSubido } from './entregas.service';
 
-/** ENTREGAS-F2 — entregas reales con archivo. */
+/** ENTREGAS-F2 — entregas reales con archivo, con los arreglos de su auditoría. */
 
 const PDF = Buffer.from('%PDF-1.7\n...contenido de la tarea...');
+const SHA_PDF = createHash('sha256').update(PDF).digest('hex');
 const alumno = { id: 'u-al', rol: 'ALUMNO', email: 'sofia@colegio.mx', tenantId: 't1', alumnoId: 'al-1' } as UsuarioActual;
+const otroAlumno = { ...alumno, id: 'u-al2', alumnoId: 'al-2' } as UsuarioActual;
 const docente = { id: 'u-doc', rol: 'DOCENTE', email: 'doc@colegio.mx', tenantId: 't1' } as UsuarioActual;
-const archivo = (buffer = PDF, nombre = 'ecuaciones.pdf'): ArchivoSubido => ({ originalname: nombre, size: buffer.length, buffer });
+const archivo = (buffer = PDF, nombre = 'ecuaciones.pdf'): ArchivoSubido => ({
+  originalname: nombre,
+  size: buffer.length,
+  buffer,
+});
 
-function armar(over: { tarea?: Record<string, unknown>; previos?: number; alumnoEnGrupo?: boolean; falloDb?: boolean } = {}) {
+function armar(
+  over: {
+    tarea?: Record<string, unknown>;
+    previos?: number;
+    alumnoEnGrupo?: boolean;
+    falloDb?: boolean;
+    intentosResumen?: Array<{ calificacion: number | null; observacion: string | null; estado: string }>;
+  } = {},
+) {
   const tarea = {
     id: 'ta-1',
     tipoEntrega: 'AMBOS',
@@ -26,31 +51,45 @@ function armar(over: { tarea?: Record<string, unknown>; previos?: number; alumno
     curso: { id: 'c-1', grupoId: 'g-1' },
     ...over.tarea,
   };
+  const resumen = (over.intentosResumen ?? []).map((i) => ({ ...i, enviadoEn: new Date() }));
   const tx = {
     intentoEntrega: {
       create: jest.fn().mockImplementation(({ data }) =>
-        over.falloDb ? Promise.reject(Object.assign(new Error('dup'), { code: 'P2002' })) : Promise.resolve({ id: 'i-1', ...data, archivos: [] }),
+        over.falloDb
+          ? Promise.reject(Object.assign(new Error('dup'), { code: 'P2002' }))
+          : Promise.resolve({ id: 'i-1', ...data, archivos: [] }),
       ),
+      update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'i-2', ...data })),
+      findMany: jest.fn().mockResolvedValue(resumen),
     },
     entrega: { upsert: jest.fn() },
+    tarea: { update: jest.fn().mockResolvedValue(tarea) },
   };
   const prisma = {
-    tarea: { findFirst: jest.fn().mockResolvedValue(tarea), update: jest.fn() },
-    alumno: { findFirst: jest.fn().mockResolvedValue(over.alumnoEnGrupo === false ? null : { id: 'al-1' }) },
+    tarea: { findFirst: jest.fn().mockResolvedValue(tarea) },
+    alumno: {
+      findFirst: jest.fn().mockImplementation(({ where }) =>
+        Promise.resolve(over.alumnoEnGrupo === false || where.grupoId !== 'g-1' ? null : { id: where.id }),
+      ),
+    },
+    usuario: { findUnique: jest.fn().mockResolvedValue({ tutorId: 'tut-1' }) },
+    relacionTutorAlumno: { findUnique: jest.fn().mockResolvedValue(null) },
     intentoEntrega: {
       count: jest.fn().mockResolvedValue(over.previos ?? 0),
       findFirst: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
-      update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'i-1', ...data })),
     },
-    excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
-    entrega: { update: jest.fn() },
+    excepcionTarea: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn().mockImplementation(({ create, update }) => Promise.resolve({ create, update })),
+    },
+    archivoEntrega: { findFirst: jest.fn() },
     $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const almacen = {
     guardarCifrado: jest.fn().mockResolvedValue(undefined),
     borrar: jest.fn().mockResolvedValue(undefined),
-    leerDescifrado: jest.fn(),
+    leerDescifrado: jest.fn().mockResolvedValue(PDF),
   };
   const antivirus = { revisar: jest.fn().mockResolvedValue({ estado: 'LIMPIO' }) };
   const docentes = { puedeConCurso: jest.fn().mockResolvedValue(false) };
@@ -59,14 +98,14 @@ function armar(over: { tarea?: Record<string, unknown>; previos?: number; alumno
 }
 
 describe('enviar un intento', () => {
-  it('guarda el archivo cifrado, crea el intento con recibo y actualiza el resumen', async () => {
+  it('guarda cifrado, crea el intento con recibo de 64 bits y actualiza el resumen', async () => {
     const { tx, almacen, svc } = armar();
     const r = await svc.enviar('t1', alumno, 'ta-1', {}, [archivo()]);
     expect(almacen.guardarCifrado).toHaveBeenCalledWith(expect.stringMatching(/^entregas\/t1\/ta-1\/al-1\//), PDF);
     const data = tx.intentoEntrega.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ tareaId: 'ta-1', alumnoId: 'al-1', numero: 1, tarde: false, enviadoPorId: 'u-al' });
-    expect(data.recibo).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
-    expect(data.archivos.create[0]).toMatchObject({ tipo: 'application/pdf', revision: 'LIMPIO', bytes: PDF.length });
+    expect(data.recibo).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    expect(data.archivos.create[0]).toMatchObject({ tipo: 'application/pdf', revision: 'LIMPIO', sha256: SHA_PDF });
     expect(tx.entrega.upsert).toHaveBeenCalled();
     expect(r.restantes).toBe(1);
   });
@@ -88,13 +127,21 @@ describe('enviar un intento', () => {
   it('un archivo con virus no se recibe', async () => {
     const { antivirus, almacen, svc } = armar();
     antivirus.revisar.mockResolvedValue({ estado: 'INFECTADO', firma: 'Eicar-Test-Signature' });
-    await expect(svc.enviar('t1', alumno, 'ta-1', {}, [archivo()])).rejects.toBeInstanceOf(UnprocessableEntityException);
+    await expect(svc.enviar('t1', alumno, 'ta-1', {}, [archivo()])).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
     expect(almacen.guardarCifrado).not.toHaveBeenCalled();
   });
 
-  it('un alumno no entrega en una tarea de otro grupo', async () => {
-    const { svc } = armar({ alumnoEnGrupo: false });
-    await expect(svc.enviar('t1', alumno, 'ta-1', {}, [archivo()])).rejects.toBeInstanceOf(ForbiddenException);
+  it('busca al alumno dentro del grupo de la tarea y en el plantel', async () => {
+    const { prisma, svc } = armar();
+    await svc.enviar('t1', alumno, 'ta-1', {}, [archivo()]);
+    expect(prisma.alumno.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'al-1',
+      tenantId: 't1',
+      activo: true,
+      grupoId: 'g-1',
+    });
   });
 
   it('un alumno no entrega por un compañero', async () => {
@@ -104,9 +151,24 @@ describe('enviar un intento', () => {
     );
   });
 
+  it('un tutor sin vínculo con el alumno no entrega por él', async () => {
+    const { svc } = armar();
+    const tutor = { id: 'u-tut', rol: 'TUTOR', email: 't@x.mx', tenantId: 't1' } as UsuarioActual;
+    await expect(svc.enviar('t1', tutor, 'ta-1', { alumnoId: 'al-1' }, [archivo()])).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
   it('una entrega vacía se rechaza', async () => {
     const { svc } = armar();
     await expect(svc.enviar('t1', alumno, 'ta-1', { texto: '   ' }, [])).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('si falla el segundo archivo al subir, el primero no queda huérfano', async () => {
+    const { almacen, svc } = armar();
+    almacen.guardarCifrado.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('MinIO caído'));
+    await expect(svc.enviar('t1', alumno, 'ta-1', {}, [archivo(), archivo()])).rejects.toThrow('MinIO caído');
+    expect(almacen.borrar).toHaveBeenCalledTimes(2);
   });
 
   it('si la base rechaza el intento, los archivos subidos se borran del almacén', async () => {
@@ -121,42 +183,163 @@ describe('enviar un intento', () => {
       ForbiddenException,
     );
   });
+
+  it('prevalidar rechaza una tarea cerrada sin haber leído archivos', async () => {
+    const { svc } = armar({ tarea: { venceEn: new Date(Date.now() - 1000), aceptaTarde: false } });
+    await expect(svc.prevalidar('t1', alumno, 'ta-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('leer y descargar', () => {
+  const fila = {
+    id: 'ar-1',
+    llave: 'entregas/t1/ta-1/al-1/x',
+    nombre: 'ecuaciones.pdf',
+    tipo: 'application/pdf',
+    sha256: SHA_PDF,
+    intento: { alumnoId: 'al-1', tarea: { curso: { id: 'c-1', grupoId: 'g-1' } } },
+  };
+
+  it('el dueño descarga su archivo y la huella coincide', async () => {
+    const { prisma, svc } = armar();
+    prisma.archivoEntrega.findFirst.mockResolvedValue(fila);
+    const r = await svc.descargar('t1', alumno, 'ar-1');
+    expect(r.datos).toEqual(PDF);
+    expect(prisma.archivoEntrega.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'ar-1',
+      intento: { tarea: { curso: { tenantId: 't1' } } },
+    });
+  });
+
+  it('un compañero no descarga el archivo de otro', async () => {
+    const { prisma, svc } = armar();
+    prisma.archivoEntrega.findFirst.mockResolvedValue(fila);
+    await expect(svc.descargar('t1', otroAlumno, 'ar-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('un docente de otro curso no descarga', async () => {
+    const { prisma, svc } = armar();
+    prisma.archivoEntrega.findFirst.mockResolvedValue(fila);
+    await expect(svc.descargar('t1', docente, 'ar-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('si lo que sale del almacén no es lo que se entregó, no se sirve', async () => {
+    const { prisma, almacen, svc } = armar();
+    prisma.archivoEntrega.findFirst.mockResolvedValue(fila);
+    almacen.leerDescifrado.mockResolvedValue(Buffer.from('%PDF otro archivo'));
+    await expect(svc.descargar('t1', alumno, 'ar-1')).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
+  it('un alumno solo lista sus propios intentos, diga lo que diga la consulta', async () => {
+    const { prisma, svc } = armar();
+    await svc.listar('t1', alumno, 'ta-1', 'al-2');
+    expect(prisma.intentoEntrega.findMany.mock.calls[0][0].where).toEqual({ tareaId: 'ta-1', alumnoId: 'al-1' });
+  });
 });
 
 describe('calificar un intento', () => {
-  it('solo quien da el curso; la nota que cuenta sigue la regla de la tarea', async () => {
-    const { prisma, docentes, svc } = armar();
-    prisma.intentoEntrega.findFirst.mockResolvedValue({
-      id: 'i-2',
-      tareaId: 'ta-1',
-      alumnoId: 'al-1',
-      calificacion: null,
-      observacion: null,
-      estado: 'ENVIADO',
-      tarea: { cuentaIntento: 'MEJOR', curso: { id: 'c-1', grupoId: 'g-1' } },
-    });
-    await expect(svc.calificar('t1', docente, 'i-2', { calificacion: 7 })).rejects.toBeInstanceOf(ForbiddenException);
+  const intento = {
+    id: 'i-2',
+    tareaId: 'ta-1',
+    alumnoId: 'al-1',
+    calificacion: null,
+    observacion: null,
+    estado: 'ENVIADO',
+    tarea: { cuentaIntento: 'MEJOR', curso: { id: 'c-1', grupoId: 'g-1' } },
+  };
 
+  it('solo quien da el curso', async () => {
+    const { prisma, svc } = armar();
+    prisma.intentoEntrega.findFirst.mockResolvedValue(intento);
+    await expect(svc.calificar('t1', docente, 'i-2', { calificacion: 7 })).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('la nota que cuenta sale de los intentos (mejor) y los devueltos no cuentan', async () => {
+    const { prisma, tx, docentes, svc } = armar({
+      intentosResumen: [
+        { calificacion: 10, observacion: null, estado: 'DEVUELTO' },
+        { calificacion: 7, observacion: 'Bien', estado: 'CALIFICADO' },
+        { calificacion: 8, observacion: null, estado: 'CALIFICADO' },
+      ],
+    });
     docentes.puedeConCurso.mockResolvedValue(true);
-    prisma.intentoEntrega.findMany.mockResolvedValue([{ calificacion: 9 }, { calificacion: 7 }]);
-    await svc.calificar('t1', docente, 'i-2', { calificacion: 7, observacion: 'Faltó el paso 3' });
-    expect(prisma.entrega.update.mock.calls[0][0].data).toMatchObject({ calificacion: 9 });
+    prisma.intentoEntrega.findFirst.mockResolvedValue(intento);
+    await svc.calificar('t1', docente, 'i-2', { calificacion: 8 });
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toMatchObject({ calificacion: 8, estado: 'CALIFICADO' });
+    expect(tx.entrega.upsert.mock.calls[0][0].update).toMatchObject({ calificacion: 8, observacion: 'Bien' });
+  });
+
+  it('borrar la nota deja el intento como enviado y sin fecha de revisión', async () => {
+    const { prisma, tx, docentes, svc } = armar({ intentosResumen: [{ calificacion: null, observacion: null, estado: 'ENVIADO' }] });
+    docentes.puedeConCurso.mockResolvedValue(true);
+    prisma.intentoEntrega.findFirst.mockResolvedValue({ ...intento, calificacion: 9, estado: 'CALIFICADO' });
+    await svc.calificar('t1', docente, 'i-2', { calificacion: null });
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toMatchObject({
+      calificacion: null,
+      estado: 'ENVIADO',
+      calificadoEn: null,
+    });
   });
 });
 
-describe('almacén', () => {
-  it('cifra y descifra; con otra llave no abre', () => {
-    const llave = llaveDeCifrado('clave-de-prueba');
-    const guardado = cifrarArchivo(PDF, llave);
-    expect(guardado.includes(Buffer.from('contenido de la tarea'))).toBe(false);
-    expect(descifrarArchivo(guardado, llave)).toEqual(PDF);
-    expect(() => descifrarArchivo(guardado, llaveDeCifrado('otra'))).toThrow();
+describe('prórrogas y reglas', () => {
+  it('dar una fecha nueva conserva los intentos extra que ya tenía', async () => {
+    const { prisma, docentes, svc } = armar();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    prisma.excepcionTarea.findUnique.mockResolvedValue({ venceEn: null, intentosExtra: 2 });
+    await svc.fijarExcepcion('t1', docente, 'ta-1', 'al-1', { venceEn: '2026-12-10T05:59:00Z', motivo: 'Enfermedad' });
+    expect(prisma.excepcionTarea.upsert.mock.calls[0][0].update).toMatchObject({ intentosExtra: 2 });
   });
 
-  it('el disco no deja escapar del directorio con la llave', async () => {
+  it('cambiar qué intento cuenta recalcula los resúmenes', async () => {
+    const { tx, docentes, svc } = armar({
+      intentosResumen: [
+        { calificacion: 6, observacion: null, estado: 'CALIFICADO' },
+        { calificacion: 9, observacion: null, estado: 'CALIFICADO' },
+      ],
+    });
+    docentes.puedeConCurso.mockResolvedValue(true);
+    tx.intentoEntrega.findMany
+      .mockResolvedValueOnce([{ alumnoId: 'al-1' }])
+      .mockResolvedValueOnce([
+        { calificacion: 6, observacion: null, estado: 'CALIFICADO', enviadoEn: new Date() },
+        { calificacion: 9, observacion: null, estado: 'CALIFICADO', enviadoEn: new Date() },
+      ]);
+    await svc.fijarReglas('t1', docente, 'ta-1', { cuentaIntento: 'PROMEDIO' });
+    expect(tx.entrega.upsert.mock.calls[0][0].update).toMatchObject({ calificacion: 7.5 });
+  });
+
+  it('borrar el vencimiento se valida con el valor que queda, no con el viejo', async () => {
+    const { docentes, svc } = armar({ tarea: { abreEn: new Date('2026-12-01'), venceEn: new Date('2026-12-02') } });
+    docentes.puedeConCurso.mockResolvedValue(true);
+    await expect(svc.fijarReglas('t1', docente, 'ta-1', { venceEn: null, abreEn: '2026-12-05' })).resolves.toBeDefined();
+  });
+});
+
+describe('almacén y nombres', () => {
+  it('cifra con la llave del almacén como dato autenticado: copiado a otra llave no abre', () => {
+    const k = llaveDeCifrado('clave-de-prueba-de-32-caracteres!!');
+    const guardado = cifrarArchivo(PDF, k, 'entregas/t1/a');
+    expect(guardado.includes(Buffer.from('contenido de la tarea'))).toBe(false);
+    expect(descifrarArchivo(guardado, k, 'entregas/t1/a')).toEqual(PDF);
+    expect(() => descifrarArchivo(guardado, k, 'entregas/t1/b')).toThrow();
+  });
+
+  it('tras rotar la llave, lo viejo se lee con la anterior', () => {
+    const vieja = llaveDeCifrado('llave-vieja-de-al-menos-32-caracteres');
+    const nueva = llaveDeCifrado('llave-nueva-de-al-menos-32-caracteres');
+    const guardado = cifrarArchivo(PDF, vieja, 'x');
+    expect(descifrarArchivo(guardado, [nueva, vieja], 'x')).toEqual(PDF);
+    expect(() => descifrarArchivo(guardado, [nueva], 'x')).toThrow('ya no está configurada');
+  });
+
+  it('el disco no deja escapar del directorio, ni a un hermano con el mismo prefijo', async () => {
     const raiz = await mkdtemp(join(tmpdir(), 'almacen-'));
     const disco = new AlmacenDisco(raiz);
     await expect(disco.guardar('../../fuera.txt', PDF)).rejects.toThrow('fuera del almacén');
+    await expect(disco.guardar(`../${raiz.split(/[\\/]/).pop()}-otro/x`, PDF)).rejects.toThrow('fuera del almacén');
     await disco.guardar('entregas/t1/a.bin', PDF);
     expect(await disco.leer('entregas/t1/a.bin')).toEqual(PDF);
   });
@@ -175,5 +358,11 @@ describe('almacén', () => {
     expect(f.cabeceras.authorization).toMatch(
       /^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/20261202\/us-east-1\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
     );
+  });
+
+  it('un nombre que llegó como latin1 se recupera en UTF-8', () => {
+    const mojibake = Buffer.from('Ñandú.pdf', 'utf8').toString('latin1');
+    expect(nombreEnUtf8(mojibake)).toBe('Ñandú.pdf');
+    expect(nombreEnUtf8('tarea.pdf')).toBe('tarea.pdf');
   });
 });

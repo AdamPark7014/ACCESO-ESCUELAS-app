@@ -96,10 +96,12 @@ describe('Entregas, comentarios y el detalle del curso', () => {
         findMany: jest.fn().mockResolvedValue([{ id: 'hijo-1' }]),
       },
       tarea: {
+        findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue({ cursoId: 'c-1', curso: { grupoId: 'g-1' } }),
       },
       curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'otro', tutorId: 'tut-1' }) },
+      excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
       entrega: {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue({ id: 'e-1' }),

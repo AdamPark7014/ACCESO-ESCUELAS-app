@@ -39,23 +39,33 @@ export function puedeEnviarIntento(
   excepcion?: ExcepcionAlumno | null,
 ): VeredictoIntento {
   const t = ahora.getTime();
-  if (tarea.abreEn && t < tarea.abreEn.getTime()) return { permitido: false, motivo: 'AUN_NO_ABRE' };
+  if (tarea.abreEn && t < tarea.abreEn.getTime())
+    return { permitido: false, motivo: 'AUN_NO_ABRE' };
 
-  const vence = excepcion?.venceEn ?? tarea.venceEn;
+  // Una prórroga nunca acorta el plazo: gana la fecha más tardía.
+  const vence =
+    excepcion?.venceEn && (!tarea.venceEn || excepcion.venceEn > tarea.venceEn)
+      ? excepcion.venceEn
+      : tarea.venceEn;
   // La prórroga corre el cierre lo mismo que corre el vencimiento.
   const corrimiento =
-    excepcion?.venceEn && tarea.venceEn ? excepcion.venceEn.getTime() - tarea.venceEn.getTime() : 0;
-  const cierra = tarea.cierraEn
-    ? new Date(tarea.cierraEn.getTime() + Math.max(0, corrimiento))
-    : tarea.aceptaTarde
-      ? null
-      : vence;
+    vence && tarea.venceEn ? Math.max(0, vence.getTime() - tarea.venceEn.getTime()) : 0;
+  const cierraDeclarado = tarea.cierraEn ? new Date(tarea.cierraEn.getTime() + corrimiento) : null;
+  // Sin entrega tarde, cierra al vencer aunque haya un cierre posterior declarado.
+  const cierra = !tarea.aceptaTarde
+    ? vence && cierraDeclarado
+      ? new Date(Math.min(vence.getTime(), cierraDeclarado.getTime()))
+      : (vence ?? cierraDeclarado)
+    : cierraDeclarado;
 
   if (cierra && t > cierra.getTime()) return { permitido: false, motivo: 'CERRADA' };
 
   const maximo =
-    tarea.intentosMax === null ? null : tarea.intentosMax + Math.max(0, excepcion?.intentosExtra ?? 0);
-  if (maximo !== null && intentosPrevios >= maximo) return { permitido: false, motivo: 'SIN_INTENTOS' };
+    tarea.intentosMax === null
+      ? null
+      : tarea.intentosMax + Math.max(0, excepcion?.intentosExtra ?? 0);
+  if (maximo !== null && intentosPrevios >= maximo)
+    return { permitido: false, motivo: 'SIN_INTENTOS' };
 
   return {
     permitido: true,
@@ -75,7 +85,8 @@ export function calificacionQueCuenta(
   const notas = calificaciones.filter((n): n is number => typeof n === 'number');
   if (notas.length === 0) return null;
   if (regla === 'MEJOR') return Math.max(...notas);
-  if (regla === 'PROMEDIO') return Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 100) / 100;
+  if (regla === 'PROMEDIO')
+    return Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 100) / 100;
   // ÚLTIMO = el último intento calificado, en el orden en que se mandaron.
   return notas[notas.length - 1];
 }
@@ -90,6 +101,10 @@ export const TIPOS_PERMITIDOS: Readonly<Record<string, string>> = Object.freeze(
   'audio/mpeg': 'mp3',
   'audio/mp4': 'm4a',
   'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'image/gif': 'gif',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
@@ -107,7 +122,7 @@ export function tipoPorFirma(b: Uint8Array): string | null {
     [...texto].every((c, i) => b[desde + i] === c.charCodeAt(0));
   if (ascii(0, '%PDF-')) return 'application/pdf';
   if (empieza(0xff, 0xd8, 0xff)) return 'image/jpeg';
-  if (empieza(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (empieza(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp';
   if (ascii(4, 'ftyp')) {
     const marca = String.fromCharCode(...b.slice(8, 12));
@@ -115,7 +130,12 @@ export function tipoPorFirma(b: Uint8Array): string | null {
     if (/^M4A/.test(marca)) return 'audio/mp4';
     return 'video/mp4';
   }
-  if (ascii(0, 'ID3') || empieza(0xff, 0xfb)) return 'audio/mpeg';
+  if (ascii(0, 'ID3') || empieza(0xff, 0xfb) || empieza(0xff, 0xf3) || empieza(0xff, 0xf2))
+    return 'audio/mpeg';
+  if (empieza(0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm';
+  if (ascii(0, 'OggS')) return 'audio/ogg';
+  if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'audio/wav';
+  if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif';
   if (empieza(0x50, 0x4b, 0x03, 0x04)) return 'application/zip'; // Office: se decide por el nombre, abajo
   return null;
 }
@@ -124,12 +144,17 @@ export function tipoAceptado(bytes: Uint8Array, nombre: string): string | null {
   const firma = tipoPorFirma(bytes);
   if (firma === 'application/zip') {
     const ext = nombre.toLowerCase().split('.').pop();
-    const office: Record<string, string> = {
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    const office: Record<string, [string, string]> = {
+      docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word/'],
+      xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xl/'],
+      pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'ppt/'],
     };
-    return ext && office[ext] ? office[ext] : null;
+    const tipo = ext ? office[ext] : undefined;
+    if (!tipo) return null;
+    // Un zip cualquiera renombrado no pasa: tiene que traer el índice de Office
+    // y la carpeta del programa que dice ser (los nombres viajan en claro en el zip).
+    const texto = Buffer.from(bytes).toString('latin1');
+    return texto.includes('[Content_Types].xml') && texto.includes(tipo[1]) ? tipo[0] : null;
   }
   return firma && TIPOS_PERMITIDOS[firma] ? firma : null;
 }

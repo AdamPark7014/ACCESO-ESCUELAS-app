@@ -76,7 +76,7 @@ describe('tipoAceptado', () => {
   it('reconoce PDF, JPG y PNG por sus primeros bytes', () => {
     expect(tipoAceptado(bytes('%PDF-1.7'), 'tarea.pdf')).toBe('application/pdf');
     expect(tipoAceptado(bytes(0xff, 0xd8, 0xff, 0xe0), 'foto.jpg')).toBe('image/jpeg');
-    expect(tipoAceptado(bytes(0x89, 0x50, 0x4e, 0x47), 'x.png')).toBe('image/png');
+    expect(tipoAceptado(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), 'x.png')).toBe('image/png');
   });
 
   it('un ejecutable renombrado a .pdf se rechaza', () => {
@@ -84,7 +84,10 @@ describe('tipoAceptado', () => {
   });
 
   it('un zip solo pasa si es Word, Excel o PowerPoint', () => {
-    expect(tipoAceptado(bytes(0x50, 0x4b, 0x03, 0x04), 'ensayo.docx')).toContain('wordprocessingml');
-    expect(tipoAceptado(bytes(0x50, 0x4b, 0x03, 0x04), 'juego.zip')).toBeNull();
+    const docx = bytes(0x50, 0x4b, 0x03, 0x04, '[Content_Types].xml', 'word/document.xml');
+    expect(tipoAceptado(docx, 'ensayo.docx')).toContain('wordprocessingml');
+    expect(tipoAceptado(docx, 'juego.zip')).toBeNull();
+    // Un zip cualquiera renombrado a .docx ya no pasa.
+    expect(tipoAceptado(bytes(0x50, 0x4b, 0x03, 0x04, 'juego.exe'), 'tarea.docx')).toBeNull();
   });
 });

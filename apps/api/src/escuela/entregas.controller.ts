@@ -10,6 +10,7 @@ import {
   Query,
   Res,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -21,6 +22,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { MAX_ARCHIVOS_POR_INTENTO, MAX_BYTES_ARCHIVO } from './dominio/intento';
 import { EntregasService, type ArchivoSubido } from './entregas.service';
+import { PuedeEnviarGuard } from './puede-enviar.guard';
 
 /** Fase 2 — entregas reales con archivo. */
 @ApiTags('entregas')
@@ -32,6 +34,7 @@ export class EntregasController {
   @Roles('ALUMNO', 'TUTOR')
   @Auditar('aula.intento.enviar')
   @Post('tareas/:tareaId/intentos')
+  @UseGuards(PuedeEnviarGuard)
   @UseInterceptors(
     FilesInterceptor('archivos', MAX_ARCHIVOS_POR_INTENTO, {
       limits: { fileSize: MAX_BYTES_ARCHIVO, files: MAX_ARCHIVOS_POR_INTENTO },
@@ -42,14 +45,16 @@ export class EntregasController {
     @Param('tenantId') tenantId: string,
     @Param('tareaId') tareaId: string,
     @Usuario() quien: UsuarioActual,
-    @Body() body: { alumnoId?: string; texto?: string },
+    @Body() body: { texto?: string },
+    @Query('alumnoId') alumnoId: string | undefined,
     @UploadedFiles() archivos: ArchivoSubido[] = [],
   ) {
+    // El alumno es el de la consulta: el mismo que revisó el guard antes de leer el cuerpo.
     return this.entregas.enviar(
       tenantId,
       quien,
       tareaId,
-      { alumnoId: body?.alumnoId ? String(body.alumnoId) : undefined, texto: body?.texto },
+      { alumnoId: alumnoId ? String(alumnoId) : undefined, texto: body?.texto },
       archivos ?? [],
     );
   }

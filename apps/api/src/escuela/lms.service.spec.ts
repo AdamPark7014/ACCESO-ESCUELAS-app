@@ -25,8 +25,11 @@ function prismaMock() {
     // T1-CALIFICAR
     tarea: {
       findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({}),
     },
+    intentoEntrega: { count: jest.fn().mockResolvedValue(0) },
+    excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
     entrega: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),

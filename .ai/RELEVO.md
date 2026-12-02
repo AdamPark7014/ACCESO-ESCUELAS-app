@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Auditoría de la Fase 2 (entregas con archivo) corregida. Sin desplegar.**
+  - La ruta vieja `POST tareas/:id/entregas` (marcar entregado) ya respeta apertura y cierre, y no sirve para tareas de archivo, texto o papel. `PATCH tareas/:id/entregas/:id` ya no escribe la nota si hay intentos (una sola vía: el intento).
+  - `calificar` en transacción: devueltos no cuentan, borrar la nota deja el intento ENVIADO sin fecha de revisión, el resumen se recalcula con `upsert` y toma la retroalimentación del último intento comentado. Cambiar `cuentaIntento` recalcula todos los resúmenes.
+  - `PuedeEnviarGuard` valida tarea, grupo, cierre e intentos ANTES de que multer lea el cuerpo (el tutor manda a su hijo en `?alumnoId=`). Archivos subidos dentro del try (sin huérfanos si falla el segundo). Recibo de 64 bits.
+  - Cifrado v2: `AE2` + huella de llave + AAD = llave del almacén; anillo con `ARCHIVOS_CLAVE_ANTERIOR` para rotar; la descarga compara el sha256 guardado. Solo `development`/`test` (o NODE_ENV vacío) arrancan sin `ARCHIVOS_CLAVE` (mín. 32), sin MinIO ni ClamAV. S3 con timeout de 60 s y 404 limpio; disco con separador. Antivirus con tope total de 60 s.
+  - Reglas: sin entrega tarde cierra al vencer aunque haya cierre declarado; una prórroga nunca acorta; la prórroga conserva lo que no se manda; borrar fechas se valida con el valor final. Tipos: Office solo con `[Content_Types].xml` y su carpeta, PNG con 8 bytes, MP3 FFF3/FFF2, webm, ogg, wav y gif. Nombres latin1 recuperados a UTF-8. `texto` y `observacion` fuera de la bitácora.
+  - Para el despliegue: clamd con `StreamMaxLength 30M` y `AlertExceedsMax yes`. Pendiente: retención (ciclo + 1 año), soporte de Range para video en iOS, `filename=` ASCII de respaldo, acceso a lo entregado tras cambio de grupo. 1016/1016.
+
 - **2026-12-02 (claude-code) — Fase 2: entregas reales con archivo (API). Sin desplegar.** Migración `20261202080000_entregas_reales`.
   - Reglas por tarea (`dominio/intento.ts`): `abreEn`, `venceEn`, `cierraEn`, `intentosMax` (1 por omisión), `aceptaTarde`, `cuentaIntento` (último, mejor, promedio), `tipoEntrega` (archivo, texto, ambos, papel), `puntos`. Prórroga por alumno (`ExcepcionTarea`) corre vencimiento y cierre y suma intentos.
   - `POST tenants/:t/tareas/:id/intentos` (ALUMNO o TUTOR por su hijo; multipart `archivos` hasta 5 de 25 MB + `texto`): tipo real por los primeros bytes, antivirus ClamAV por INSTREAM (`archivos/antivirus.ts`; en producción falla cerrado), archivo cifrado AES-256-GCM antes de salir de la API y guardado en MinIO con SigV4 propio (`archivos/almacen.ts`) o en disco en desarrollo; recibo `XXXX-XXXX`; `Entrega` sigue como resumen. Si la base rechaza el intento, los archivos subidos se borran.

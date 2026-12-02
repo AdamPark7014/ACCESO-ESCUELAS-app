@@ -20,7 +20,7 @@ export class AntivirusService {
   async revisar(datos: Buffer): Promise<ResultadoAntivirus> {
     const host = (this.config.get<string>('CLAMAV_HOST') ?? '').trim();
     if (!host) {
-      if ((this.config.get<string>('NODE_ENV') ?? '') === 'production') {
+      if (!['development', 'test', ''].includes(this.config.get<string>('NODE_ENV') ?? '')) {
         throw new ServiceUnavailableException(
           'El antivirus no está configurado: no se reciben archivos.',
         );
@@ -50,6 +50,12 @@ function instream(host: string, puerto: number, datos: Buffer, tiempoMs = 15_000
       s.destroy();
       rechazar(new Error('clamd no respondió'));
     });
+    // Tope total además del de inactividad: un escaneo eterno no retiene la petición.
+    const total = setTimeout(() => {
+      s.destroy();
+      rechazar(new Error('clamd tardó demasiado'));
+    }, 60_000);
+    s.on('close', () => clearTimeout(total));
     s.on('error', rechazar);
     s.on('data', (d) => (salida += d.toString()));
     s.on('end', () => resolver(salida.replace(/\0/g, '').trim()));

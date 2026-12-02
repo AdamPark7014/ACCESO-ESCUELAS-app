@@ -149,10 +149,12 @@ describe('Aula con sesión de ALUMNO', () => {
     const prisma = {
       alumno: { findFirst: jest.fn().mockResolvedValue({ grupoId: 'g-1' }) },
       tarea: {
+        findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue({ cursoId: 'c-1', curso: { grupoId: 'g-1' } }),
       },
       curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', tareas: [] }) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'al-1' }) },
+      excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
       entrega: {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockImplementation(({ create }) => Promise.resolve({ id: 'e-1', ...create })),

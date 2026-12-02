@@ -68,6 +68,7 @@ import { AlcancesController } from './alcances.controller';
 import { AlcancesService } from './alcances.service';
 import { EntregasController } from './entregas.controller';
 import { EntregasService } from './entregas.service';
+import { PuedeEnviarGuard } from './puede-enviar.guard';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 
@@ -132,6 +133,7 @@ import { AntivirusService } from './archivos/antivirus';
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1
     EntregasService, // ENTREGAS-F2
+    PuedeEnviarGuard, // ENTREGAS-F2
     AlmacenArchivosService, // ENTREGAS-F2
     AntivirusService, // ENTREGAS-F2
     NavegacionService, // B1-NAVEGACION

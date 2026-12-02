@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   createCipheriv,
@@ -9,7 +9,7 @@ import {
   randomBytes,
 } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 
 /**
  * Fase 2 — dónde viven los archivos de las entregas.
@@ -32,22 +32,46 @@ export interface Almacen {
   borrar(llave: string): Promise<void>;
 }
 
-const MAGIA = Buffer.from('AE1');
+/**
+ * Formato v2: `AE2` + huella de la llave (8 bytes) + IV (12) + etiqueta (16) +
+ * cuerpo. La huella deja rotar `ARCHIVOS_CLAVE` sin perder lo guardado (se
+ * descifra con la anterior, `ARCHIVOS_CLAVE_ANTERIOR`), y la llave del almacén
+ * va como dato autenticado (AAD): un archivo copiado a la llave de otro niño
+ * dentro del bucket no descifra (auditoría 02-12-2026).
+ */
+const MAGIA = Buffer.from('AE2');
+const CABECERA = 3 + 8 + 12 + 16;
 
-export function cifrarArchivo(datos: Buffer, clave: Buffer): Buffer {
+export const huellaDeLlave = (clave: Buffer) =>
+  createHash('sha256').update(clave).digest().subarray(0, 8);
+
+export function cifrarArchivo(datos: Buffer, clave: Buffer, llaveAlmacen = ''): Buffer {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', clave, iv);
+  const c = createCipheriv('aes-256-gcm', clave, iv, { authTagLength: 16 });
+  c.setAAD(Buffer.from(llaveAlmacen));
   const cuerpo = Buffer.concat([c.update(datos), c.final()]);
-  return Buffer.concat([MAGIA, iv, c.getAuthTag(), cuerpo]);
+  return Buffer.concat([MAGIA, huellaDeLlave(clave), iv, c.getAuthTag(), cuerpo]);
 }
 
-export function descifrarArchivo(guardado: Buffer, clave: Buffer): Buffer {
-  if (!guardado.subarray(0, 3).equals(MAGIA)) throw new Error('Archivo con formato desconocido');
-  const iv = guardado.subarray(3, 15);
-  const tag = guardado.subarray(15, 31);
-  const d = createDecipheriv('aes-256-gcm', clave, iv);
+export function descifrarArchivo(
+  guardado: Buffer,
+  claves: Buffer | Buffer[],
+  llaveAlmacen = '',
+): Buffer {
+  if (guardado.length < CABECERA || !guardado.subarray(0, 3).equals(MAGIA)) {
+    throw new Error('Archivo con formato desconocido');
+  }
+  const huella = guardado.subarray(3, 11);
+  const clave = (Array.isArray(claves) ? claves : [claves]).find((k) =>
+    huellaDeLlave(k).equals(huella),
+  );
+  if (!clave) throw new Error('El archivo se cifró con una llave que ya no está configurada');
+  const iv = guardado.subarray(11, 23);
+  const tag = guardado.subarray(23, 39);
+  const d = createDecipheriv('aes-256-gcm', clave, iv, { authTagLength: 16 });
+  d.setAAD(Buffer.from(llaveAlmacen));
   d.setAuthTag(tag);
-  return Buffer.concat([d.update(guardado.subarray(31)), d.final()]);
+  return Buffer.concat([d.update(guardado.subarray(CABECERA)), d.final()]);
 }
 
 export function llaveDeCifrado(secreto: string): Buffer {
@@ -59,8 +83,9 @@ export class AlmacenDisco implements Almacen {
   constructor(private readonly raiz: string) {}
 
   private ruta(llave: string) {
-    const r = resolve(this.raiz, llave);
-    if (!r.startsWith(resolve(this.raiz))) throw new Error('Llave fuera del almacén');
+    const raiz = resolve(this.raiz);
+    const r = resolve(raiz, llave);
+    if (!r.startsWith(raiz + sep)) throw new Error('Llave fuera del almacén');
     return r;
   }
 
@@ -97,7 +122,12 @@ export class AlmacenS3 implements Almacen {
   ) {}
 
   /** Cabeceras firmadas con SigV4. Exportado para probarlo contra un vector fijo. */
-  firmar(metodo: string, llave: string, cuerpo: Buffer | null, ahora = new Date()): { url: string; cabeceras: Record<string, string> } {
+  firmar(
+    metodo: string,
+    llave: string,
+    cuerpo: Buffer | null,
+    ahora = new Date(),
+  ): { url: string; cabeceras: Record<string, string> } {
     const url = new URL(
       `${this.cfg.endpoint.replace(/\/+$/, '')}/${this.cfg.bucket}/${llave.split('/').map(encodeURIComponent).join('/')}`,
     );
@@ -146,8 +176,14 @@ export class AlmacenS3 implements Almacen {
       method: metodo,
       headers: enviar,
       body: cuerpo ? new Uint8Array(cuerpo) : undefined,
+      signal: AbortSignal.timeout(60_000),
     });
+    if (metodo === 'GET' && res.status === 404) {
+      await res.arrayBuffer().catch(() => undefined);
+      throw new NotFoundException('El archivo ya no está en el almacén.');
+    }
     if (!res.ok && !(metodo === 'DELETE' && res.status === 404)) {
+      await res.arrayBuffer().catch(() => undefined);
       throw new Error(`Almacén respondió ${res.status} a ${metodo}`);
     }
     return res;
@@ -178,11 +214,21 @@ export class AlmacenArchivosService {
     return (this.config.get<string>(k) ?? '').trim();
   }
 
+  /**
+   * Solo desarrollo y pruebas pueden arrancar sin configuración explícita.
+   * Antes bastaba con que NODE_ENV no fuera «production» (p. ej. «staging»)
+   * para caer al disco y a una llave derivada (auditoría 02-12-2026).
+   */
   private produccion() {
-    return this.leerCfg('NODE_ENV') === 'production';
+    return !['development', 'test', ''].includes(this.leerCfg('NODE_ENV'));
   }
 
   clave(): Buffer {
+    return this.claves()[0];
+  }
+
+  /** La llave actual primero; la anterior solo para leer lo guardado antes de rotar. */
+  claves(): Buffer[] {
     const secreto = this.leerCfg('ARCHIVOS_CLAVE');
     if (!secreto) {
       if (this.produccion()) {
@@ -190,9 +236,15 @@ export class AlmacenArchivosService {
           'Falta ARCHIVOS_CLAVE: no se reciben archivos sin cifrado.',
         );
       }
-      return llaveDeCifrado(`dev-${this.leerCfg('JWT_SECRET') || 'local'}`);
+      return [llaveDeCifrado(`dev-${this.leerCfg('JWT_SECRET') || 'local'}`)];
     }
-    return llaveDeCifrado(secreto);
+    if (secreto.length < 32) {
+      throw new ServiceUnavailableException(
+        'ARCHIVOS_CLAVE es demasiado corta (mínimo 32 caracteres).',
+      );
+    }
+    const anterior = this.leerCfg('ARCHIVOS_CLAVE_ANTERIOR');
+    return [llaveDeCifrado(secreto), ...(anterior ? [llaveDeCifrado(anterior)] : [])];
   }
 
   private obtener(): Almacen {
@@ -227,11 +279,11 @@ export class AlmacenArchivosService {
   }
 
   async guardarCifrado(llave: string, datos: Buffer) {
-    await this.obtener().guardar(llave, cifrarArchivo(datos, this.clave()));
+    await this.obtener().guardar(llave, cifrarArchivo(datos, this.clave(), llave));
   }
 
   async leerDescifrado(llave: string) {
-    return descifrarArchivo(await this.obtener().leer(llave), this.clave());
+    return descifrarArchivo(await this.obtener().leer(llave), this.claves(), llave);
   }
 
   async borrar(llave: string) {

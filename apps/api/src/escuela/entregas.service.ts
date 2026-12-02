@@ -39,6 +39,15 @@ const MENSAJE_RECHAZO = {
 const ROLES_PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
 /**
+ * busboy (multer 2) decodifica el nombre del archivo como latin1: «Ñandú.pdf»
+ * llega con mojibake. Si al reinterpretarlo sale UTF-8 válido, ese es el nombre.
+ */
+export function nombreEnUtf8(nombre: string): string {
+  const reinterpretado = Buffer.from(nombre, 'latin1').toString('utf8');
+  return reinterpretado.includes('\uFFFD') ? nombre : reinterpretado;
+}
+
+/**
  * Fase 2 — entregas reales: intentos con archivo o texto, recibo, prórrogas
  * y calificación por intento. `Entrega` sigue siendo el resumen que leen la
  * bandeja del docente, el portal de familia y la boleta.
@@ -132,7 +141,7 @@ export class EntregasService {
           `«${a.originalname}» trae un virus y no se recibió.`,
         );
       }
-      const nombre = sanearCuerpoNotificacion(a.originalname)
+      const nombre = sanearCuerpoNotificacion(nombreEnUtf8(a.originalname))
         .replace(/[\\/\0]/g, '_')
         .slice(0, 180);
       listos.push({ nombre, tipo, datos: a.buffer, revision: r.estado });
@@ -186,14 +195,16 @@ export class EntregasService {
     const llaves = listos.map(
       () => `entregas/${tenantId}/${tareaId}/${alumnoId}/${randomBytes(16).toString('hex')}`,
     );
-    for (let i = 0; i < listos.length; i++)
-      await this.almacen.guardarCifrado(llaves[i], listos[i].datos);
-
-    const recibo = randomBytes(4)
+    // 64 bits: sin choques en la vida del plantel. «7F3A-91C2-04BD-E615».
+    const recibo = randomBytes(8)
       .toString('hex')
       .toUpperCase()
-      .replace(/^(.{4})/, '$1-');
+      .replace(/(.{4})(?=.)/g, '$1-');
     try {
+      // Dentro del try: si falla el archivo k, los 0..k-1 ya subidos se borran abajo.
+      for (let i = 0; i < listos.length; i++) {
+        await this.almacen.guardarCifrado(llaves[i], listos[i].datos);
+      }
       const intento = await this.prisma.$transaction(async (tx) => {
         const creado = await tx.intentoEntrega.create({
           data: {
@@ -299,7 +310,10 @@ export class EntregasService {
     return {
       intentos,
       excepcion,
-      puede: puedeEnviarIntento(tarea, intentos.length, new Date(), excepcion),
+      puede:
+        tarea.tipoEntrega === 'PAPEL'
+          ? null
+          : puedeEnviarIntento(tarea, intentos.length, new Date(), excepcion),
     };
   }
 
@@ -319,6 +333,10 @@ export class EntregasService {
     if (!archivo) throw new NotFoundException('Archivo no encontrado');
     await this.exigirLectura(tenantId, quien, archivo.intento.tarea, archivo.intento.alumnoId);
     const datos = await this.almacen.leerDescifrado(archivo.llave);
+    // La huella guardada al recibirlo tiene que coincidir con lo que sale del almacén.
+    if (createHash('sha256').update(datos).digest('hex') !== archivo.sha256) {
+      throw new UnprocessableEntityException('El archivo no coincide con el que se entregó.');
+    }
     return { nombre: archivo.nombre, tipo: archivo.tipo, datos };
   }
 
@@ -358,48 +376,77 @@ export class EntregasService {
         : dto.observacion
           ? sanearCuerpoNotificacion(String(dto.observacion)).trim().slice(0, 1000) || null
           : null;
-    const estado = dto.devolver
-      ? 'DEVUELTO'
-      : calificacion !== null
-        ? 'CALIFICADO'
-        : intento.estado;
+    const estado = dto.devolver ? 'DEVUELTO' : calificacion !== null ? 'CALIFICADO' : 'ENVIADO';
+    const revisado = calificacion !== null || observacion !== null || Boolean(dto.devolver);
 
-    const actualizado = await this.prisma.intentoEntrega.update({
-      where: { id: intento.id },
-      data: {
+    // Intento y resumen en una transacción: dos docentes a la vez no dejan un
+    // resumen que no corresponde a los intentos.
+    return this.prisma.$transaction(async (tx) => {
+      const actualizado = await tx.intentoEntrega.update({
+        where: { id: intento.id },
+        data: {
+          calificacion,
+          observacion,
+          estado,
+          calificadoEn: revisado ? new Date() : null,
+          calificadoPorId: revisado ? quien.id : null,
+        },
+      });
+      await this.recalcularResumen(
+        tx as never,
+        intento.tareaId,
+        intento.alumnoId,
+        intento.tarea.cuentaIntento as CuentaIntento,
+        quien.id,
+      );
+      return actualizado;
+    });
+  }
+
+  /**
+   * El resumen (`Entrega`: lo que ven boleta, bandeja y familia) sale de los
+   * intentos: los devueltos no cuentan, la nota sigue la regla de la tarea y la
+   * retroalimentación es la del último intento comentado.
+   */
+  async recalcularResumen(
+    tx: PrismaService,
+    tareaId: string,
+    alumnoId: string,
+    regla: CuentaIntento,
+    porId: string | null,
+  ) {
+    const intentos = await tx.intentoEntrega.findMany({
+      where: { tareaId, alumnoId },
+      orderBy: { numero: 'asc' },
+      select: { calificacion: true, observacion: true, estado: true, enviadoEn: true },
+    });
+    if (intentos.length === 0) return;
+    const vigentes = intentos.filter((i) => i.estado !== 'DEVUELTO');
+    const calificacion = calificacionQueCuenta(
+      vigentes.map((i) => i.calificacion),
+      regla,
+    );
+    const observacion = [...intentos].reverse().find((i) => i.observacion)?.observacion ?? null;
+    const revisada = calificacion !== null || observacion !== null;
+    const ultimo = intentos[intentos.length - 1];
+    await tx.entrega.upsert({
+      where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      update: {
         calificacion,
         observacion,
-        estado,
-        calificadoEn: new Date(),
-        calificadoPorId: quien.id,
+        calificadaEn: revisada ? new Date() : null,
+        calificadaPorId: revisada ? porId : null,
       },
-    });
-
-    // El resumen (lo que ven boleta, bandeja y familia) toma la regla de la tarea.
-    const todos = await this.prisma.intentoEntrega.findMany({
-      where: { tareaId: intento.tareaId, alumnoId: intento.alumnoId },
-      orderBy: { numero: 'asc' },
-      select: { calificacion: true, observacion: true },
-    });
-    const queCuenta = calificacionQueCuenta(
-      todos.map((t) => t.calificacion),
-      intento.tarea.cuentaIntento as CuentaIntento,
-    );
-    await this.prisma.entrega.update({
-      where: {
-        tareaId_alumnoId: {
-          tareaId: intento.tareaId,
-          alumnoId: intento.alumnoId,
-        },
-      },
-      data: {
-        calificacion: queCuenta,
+      create: {
+        tareaId,
+        alumnoId,
+        enviadaEn: ultimo.enviadoEn,
+        calificacion,
         observacion,
-        calificadaEn: new Date(),
-        calificadaPorId: quien.id,
+        calificadaEn: revisada ? new Date() : null,
+        calificadaPorId: revisada ? porId : null,
       },
     });
-    return actualizado;
   }
 
   async fijarExcepcion(
@@ -422,13 +469,22 @@ export class EntregasService {
       .trim()
       .slice(0, 300);
     if (!motivo) throw new BadRequestException('Escribe el motivo de la prórroga.');
-    const venceEn = dto.venceEn ? new Date(dto.venceEn) : null;
+    // Lo que no se manda se conserva: dar fecha no borra los intentos extra, ni al revés.
+    const previa = await this.prisma.excepcionTarea.findUnique({
+      where: { tareaId_alumnoId: { tareaId, alumnoId } },
+    });
+    const venceEn =
+      dto.venceEn === undefined
+        ? (previa?.venceEn ?? null)
+        : dto.venceEn
+          ? new Date(dto.venceEn)
+          : null;
     if (venceEn && Number.isNaN(venceEn.getTime()))
       throw new BadRequestException('Fecha inválida.');
-    const intentosExtra = Math.max(
-      0,
-      Math.min(10, Math.trunc(Number(dto.intentosExtra ?? 0)) || 0),
-    );
+    const intentosExtra =
+      dto.intentosExtra === undefined
+        ? (previa?.intentosExtra ?? 0)
+        : Math.max(0, Math.min(10, Math.trunc(Number(dto.intentosExtra)) || 0));
     if (!venceEn && intentosExtra === 0) {
       throw new BadRequestException('La prórroga necesita una fecha nueva o intentos extra.');
     }
@@ -491,9 +547,10 @@ export class EntregasService {
     if (abreEn !== undefined) data.abreEn = abreEn;
     if (venceEn !== undefined) data.venceEn = venceEn;
     if (cierraEn !== undefined) data.cierraEn = cierraEn;
-    const a = (abreEn ?? tarea.abreEn)?.getTime();
-    const ve = (venceEn ?? tarea.venceEn)?.getTime();
-    const ci = (cierraEn ?? tarea.cierraEn)?.getTime();
+    // `undefined` = no se toca; `null` = se borra. Validar con el valor que quedará.
+    const a = (abreEn !== undefined ? abreEn : tarea.abreEn)?.getTime();
+    const ve = (venceEn !== undefined ? venceEn : tarea.venceEn)?.getTime();
+    const ci = (cierraEn !== undefined ? cierraEn : tarea.cierraEn)?.getTime();
     if (a && ve && a >= ve)
       throw new BadRequestException('La tarea tiene que abrir antes de vencer.');
     if (ve && ci && ci < ve)
@@ -524,7 +581,61 @@ export class EntregasService {
         throw new BadRequestException('Tipo inválido.');
       data.tipoEntrega = dto.tipoEntrega;
     }
-    return this.prisma.tarea.update({ where: { id: tareaId }, data });
+    return this.prisma.$transaction(async (tx) => {
+      const actualizada = await tx.tarea.update({ where: { id: tareaId }, data });
+      // Cambiar qué intento cuenta recalcula de una vez los resúmenes de todos.
+      if (data.cuentaIntento && data.cuentaIntento !== tarea.cuentaIntento) {
+        const alumnos = await tx.intentoEntrega.findMany({
+          where: { tareaId },
+          distinct: ['alumnoId'],
+          select: { alumnoId: true },
+        });
+        for (const { alumnoId } of alumnos) {
+          await this.recalcularResumen(
+            tx as never,
+            tareaId,
+            alumnoId,
+            data.cuentaIntento as CuentaIntento,
+            quien.id,
+          );
+        }
+      }
+      return actualizada;
+    });
+  }
+
+  /**
+   * Se corre ANTES de que multer lea el cuerpo (desde un guard): una tarea
+   * cerrada, sin intentos o de otro grupo se rechaza sin cargar 125 MB en
+   * memoria (auditoría 02-12-2026).
+   */
+  async prevalidar(
+    tenantId: string,
+    quien: UsuarioActual,
+    tareaId: string,
+    alumnoIdPedido?: string,
+  ) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    const alumnoId = await this.alumnoQueEntrega(
+      tenantId,
+      quien,
+      tarea.curso.grupoId,
+      alumnoIdPedido,
+    );
+    if (tarea.tipoEntrega === 'PAPEL') {
+      throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
+    }
+    const [previos, excepcion] = await Promise.all([
+      this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } }),
+      this.prisma.excepcionTarea.findUnique({
+        where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      }),
+    ]);
+    const v = puedeEnviarIntento(tarea, previos, new Date(), excepcion);
+    if (!v.permitido) {
+      throw new ForbiddenException({ error: v.motivo, message: MENSAJE_RECHAZO[v.motivo] });
+    }
+    return true;
   }
 }
 

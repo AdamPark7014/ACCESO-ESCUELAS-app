@@ -3,6 +3,9 @@
  * la suite mínima no arrastre Prisma ni el contenedor DI.
  */
 const PROHIBIDOS = [
+  // Texto libre de menores (entregas y retroalimentación): no se guarda en la bitácora.
+  'texto',
+  'observacion',
   'password',
   'passwordactual',
   'passwordnueva',

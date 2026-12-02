@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { puntosMaximosRubrica, tutorPuedeEntregar } from './dominio/lms';
+import { puedeEnviarIntento } from './dominio/intento';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 
@@ -542,6 +543,28 @@ export class LmsService {
     // tiempo, o una ya registrada en papel por el maestro) ni pisar quién la
     // registró. El maestro y dirección sí pueden re-registrar.
     if (actor.rol === 'ALUMNO' || actor.rol === 'TUTOR') {
+      // ENTREGAS-F2 — «marcar entregado» sin contenido respeta las mismas reglas
+      // que un intento: no abre antes, no entra después del cierre, y una
+      // tarea que pide archivo o texto se entrega por intentos (auditoría 02-12).
+      const tarea = await this.prisma.tarea.findUnique({ where: { id: tareaId } });
+      if (tarea) {
+        if (tarea.tipoEntrega === 'ARCHIVO' || tarea.tipoEntrega === 'TEXTO') {
+          throw new BadRequestException('Esta tarea se entrega con archivo o texto, desde «Entregar».');
+        }
+        if (tarea.tipoEntrega === 'PAPEL') {
+          throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
+        }
+        const excepcion = await this.prisma.excepcionTarea.findUnique({
+          where: { tareaId_alumnoId: { tareaId, alumnoId } },
+        });
+        const v = puedeEnviarIntento({ ...tarea, intentosMax: null }, 0, new Date(), excepcion);
+        if (!v.permitido) {
+          throw new ForbiddenException({
+            error: v.motivo,
+            message: v.motivo === 'AUN_NO_ABRE' ? 'La tarea todavía no abre.' : 'La tarea ya cerró.',
+          });
+        }
+      }
       const previa = await this.prisma.entrega.findUnique({
         where: { tareaId_alumnoId: { tareaId, alumnoId } },
       });
@@ -719,6 +742,14 @@ export class LmsService {
     });
     if (!entrega) {
       throw new NotFoundException('Esa entrega no es de esta tarea');
+    }
+    // ENTREGAS-F2 — con intentos, la nota se pone en el intento y el resumen se
+    // recalcula; escribirla aquí la pisaría el siguiente intento calificado.
+    const conIntentos = await this.prisma.intentoEntrega.count({
+      where: { tareaId, alumno: { entregas: { some: { id: entregaId } } } },
+    });
+    if (conIntentos > 0) {
+      throw new BadRequestException('Esta entrega tiene intentos: califica el intento, no el resumen.');
     }
 
     const tocaNota = datos.calificacion !== undefined;
