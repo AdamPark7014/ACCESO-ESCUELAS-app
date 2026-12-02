@@ -1,7 +1,15 @@
 package mx.accesoescuelas.movil.datos
 
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
+import mx.accesoescuelas.movil.dominio.GrupoDelMaestro
+import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
+import mx.accesoescuelas.movil.dominio.PaseDeLista
+import mx.accesoescuelas.movil.dominio.PasoDelAlumno
+import mx.accesoescuelas.movil.dominio.TareaPorCalificar
 import mx.accesoescuelas.movil.dominio.MarcajeDelDia
 import mx.accesoescuelas.movil.dominio.RelojEscolar
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -47,6 +55,10 @@ interface FuenteDelPortal {
     suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno
     /** Manda un intento; devuelve el recibo y si llegó tarde. */
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
+    /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
+    suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
+    /** Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso. */
+    suspend fun marcarPresentes(tenantId: String, fecha: String, alumnoIds: List<String>, motivo: String): Pair<Int, Int>
 }
 
 /** Un archivo ya leído del teléfono, listo para subir. */
@@ -62,6 +74,7 @@ class RepositorioPortal(
     familia: ApiFamilia? = null,
     colegiaturas: ApiColegiaturas? = null,
     miAula: ApiMiAula? = null,
+    maestro: ApiMaestro? = null,
 ) : FuenteDelPortal {
 
     /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -74,6 +87,42 @@ class RepositorioPortal(
     private val colegiaturas: ApiColegiaturas =
         colegiaturas ?: ClienteApi.colegiaturas { almacen.token() }
     private val miAula: ApiMiAula = miAula ?: ClienteApi.miAula { almacen.token() }
+    private val maestro: ApiMaestro = maestro ?: ClienteApi.maestro { almacen.token() }
+
+    override suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro = coroutineScope {
+        // El día es el del colegio, no el del teléfono (RelojEscolar).
+        val zona = RelojEscolar.zonaOSuplente(runCatching { maestro.jornada(tenantId) }.getOrNull()?.zona)
+        val fecha = RelojEscolar.fechaEscolarDeHoy(zona, ahora)
+        val cursos = maestro.misCursos(tenantId).cursos
+        val bandeja = async { runCatching { maestro.miBandeja(tenantId).tareas }.getOrDefault(emptyList()) }
+        // Una petición por grupo, no por alumno.
+        val grupos = cursos.groupBy { it.grupoId }.map { (gid, cs) ->
+            async {
+                val roster = async { maestro.roster(tenantId, gid) }
+                val pasos = async { maestro.asistencia(tenantId, fecha, gid) }
+                GrupoDelMaestro(
+                    grupoId = gid,
+                    nombre = cs.first().grupo?.nombre ?: "Sin grupo",
+                    materias = cs.map { it.materia?.nombre ?: it.nombre }.distinct(),
+                    alumnos = PaseDeLista.lista(
+                        roster.await().filter { it.activo }.map { it.id to it.persona.nombre },
+                        pasos.await().map { PasoDelAlumno(it.alumnoId, it.ocurrioEn, it.sentido, it.clasificacion, it.origen) },
+                    ),
+                )
+            }
+        }.awaitAll().sortedBy { it.nombre }
+        JornadaDelMaestro(
+            fecha = fecha,
+            grupos = grupos,
+            porCalificar = bandeja.await().filter { it.porCalificar > 0 }
+                .map { TareaPorCalificar(it.id, it.titulo, it.curso, it.grupo, it.porCalificar) },
+        )
+    }
+
+    override suspend fun marcarPresentes(tenantId: String, fecha: String, alumnoIds: List<String>, motivo: String): Pair<Int, Int> {
+        val r = maestro.paseManual(tenantId, PeticionPaseManual(alumnoIds, fecha, "ENTRADA", motivo.trim()))
+        return r.creados to r.yaTenianPaso.size
+    }
 
     override suspend fun entregar(
         tenantId: String,

@@ -104,6 +104,9 @@ object ClienteApi {
     fun colegiaturas(proveedorDeToken: () -> String?): ApiColegiaturas =
         armar(proveedorDeToken).create(ApiColegiaturas::class.java)
 
+    fun maestro(proveedorDeToken: () -> String?): ApiMaestro =
+        armar(proveedorDeToken).create(ApiMaestro::class.java)
+
     /**
      * Entregar sube hasta 5 archivos de 25 MB y el servidor los revisa con el
      * antivirus uno por uno: 30 s no alcanzan. Y sin reintento silencioso: un

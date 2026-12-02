@@ -265,3 +265,70 @@ interface ApiMiAula {
     @GET("tenants/{tenantId}/mi-aula/promedios")
     suspend fun promedios(@Path("tenantId") tenantId: String): PromediosDto
 }
+
+/* ── El maestro: mis cursos, pase de lista y lo que falta calificar ──
+   (docentes.controller.ts, escuela.controller.ts, asistencia-manual.controller.ts) */
+
+@JsonClass(generateAdapter = true)
+data class MateriaDto(val nombre: String)
+
+@JsonClass(generateAdapter = true)
+data class CursoQueDoyDto(
+    val id: String,
+    val grupoId: String,
+    val nombre: String,
+    val grupo: GrupoDto? = null,
+    val materia: MateriaDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class MisCursosDto(val cursos: List<CursoQueDoyDto> = emptyList())
+
+@JsonClass(generateAdapter = true)
+data class AlumnoDelRosterDto(val id: String, val activo: Boolean = true, val persona: PersonaDto)
+
+@JsonClass(generateAdapter = true)
+data class TareaDeBandejaDto(
+    val id: String,
+    val titulo: String,
+    val curso: String,
+    val grupo: String? = null,
+    val porCalificar: Int = 0,
+)
+
+@JsonClass(generateAdapter = true)
+data class BandejaDto(val tareas: List<TareaDeBandejaDto> = emptyList())
+
+@JsonClass(generateAdapter = true)
+data class PeticionPaseManual(val alumnoIds: List<String>, val fecha: String, val sentido: String, val motivo: String)
+
+@JsonClass(generateAdapter = true)
+data class YaTeniaPasoDto(val alumnoId: String)
+
+@JsonClass(generateAdapter = true)
+data class RespuestaPaseManual(val creados: Int = 0, val yaTenianPaso: List<YaTeniaPasoDto> = emptyList())
+
+interface ApiMaestro {
+    @GET("tenants/{tenantId}/docentes/mis-cursos")
+    suspend fun misCursos(@Path("tenantId") tenantId: String): MisCursosDto
+
+    @GET("tenants/{tenantId}/docentes/mi-bandeja")
+    suspend fun miBandeja(@Path("tenantId") tenantId: String): BandejaDto
+
+    @GET("tenants/{tenantId}/asistencia/roster")
+    suspend fun roster(@Path("tenantId") tenantId: String, @Query("grupoId") grupoId: String): List<AlumnoDelRosterDto>
+
+    @GET("tenants/{tenantId}/asistencia")
+    suspend fun asistencia(
+        @Path("tenantId") tenantId: String,
+        @Query("fecha") fecha: String,
+        @Query("grupoId") grupoId: String,
+    ): List<MarcajeDto>
+
+    @GET("tenants/{tenantId}/jornada")
+    suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
+
+    /** Idempotente por alumno, día y sentido: pulsar dos veces no duplica. */
+    @POST("tenants/{tenantId}/asistencia/manual")
+    suspend fun paseManual(@Path("tenantId") tenantId: String, @Body cuerpo: PeticionPaseManual): RespuestaPaseManual
+}

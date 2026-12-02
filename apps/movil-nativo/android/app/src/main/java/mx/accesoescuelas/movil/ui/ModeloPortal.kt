@@ -14,6 +14,8 @@ import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.ReciboDeEntrega
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
+import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.dominio.Colegiaturas
@@ -54,6 +56,12 @@ data class EstadoPortal(
     val entregando: Boolean = false,
     val errorEntrega: String? = null,
     val recibo: ReciboDeEntrega? = null,
+    /** La jornada del maestro. `null` = todavía no se pide. */
+    val jornada: JornadaDelMaestro? = null,
+    val cargandoJornada: Boolean = false,
+    val errorJornada: String? = null,
+    val marcando: Boolean = false,
+    val avisoPase: String? = null,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -108,6 +116,10 @@ class ModeloPortal(
         val s = _estado.value.sesion ?: return
         if (s.rol == "ALUMNO") {
             cargarClases()
+            return
+        }
+        if (s.rol == "DOCENTE") {
+            cargarJornada()
             return
         }
         val tenant = s.tenantId
@@ -263,6 +275,7 @@ class ModeloPortal(
             if (antes.pestana == Pestana.PAGOS) cargarCuenta()
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
             else if (antes.sesion?.rol == "ALUMNO" && !antes.entregando) cargarClases()
+            else if (antes.sesion?.rol == "DOCENTE" && !antes.marcando) cargarJornada()
             return
         }
         _estado.value = antes.copy(pagoEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
@@ -333,6 +346,61 @@ class ModeloPortal(
                     if (sinRespuesta) cargarClases()
                 }
         }
+    }
+
+    fun cargarJornada() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId
+        if (tenant == null) {
+            _estado.value = antes.copy(errorJornada = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoJornada = true, errorJornada = null)
+        viewModelScope.launch {
+            runCatching { fuente.jornadaDelMaestro(tenant, ahora()) }
+                .onSuccess { j -> siSigue(token) { it.copy(jornada = j, cargandoJornada = false) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            cargandoJornada = false,
+                            errorJornada = MensajeDelServidor.de(err, "No pudimos traer tus grupos. Revisa tu conexión."),
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Marca presentes a mano. Idempotente en el servidor; aquí se evita el doble toque. */
+    fun marcarPresentes(alumnoIds: List<String>, motivo: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val fecha = antes.jornada?.fecha ?: return
+        if (antes.marcando || alumnoIds.isEmpty() || !PaseDeLista.motivoValido(motivo)) return
+        _estado.value = antes.copy(marcando = true, avisoPase = null)
+        viewModelScope.launch {
+            runCatching { fuente.marcarPresentes(tenant, fecha, alumnoIds, motivo) }
+                .onSuccess { (creados, yaTenian) ->
+                    siSigue(token) {
+                        it.copy(
+                            marcando = false,
+                            avisoPase = if (yaTenian == 0) "$creados marcados como presentes."
+                            else "$creados marcados. $yaTenian ya tenían paso y no se duplicaron.",
+                        )
+                    }
+                    cargarJornada()
+                }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(marcando = false, avisoPase = MensajeDelServidor.de(err, "No se pudo marcar. Inténtalo de nuevo."))
+                    }
+                }
+        }
+    }
+
+    fun cerrarAvisoPase() {
+        _estado.value = _estado.value.copy(avisoPase = null)
     }
 
     fun abrirEntrega(tareaId: String) {

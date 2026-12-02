@@ -169,6 +169,8 @@ private fun Portal(modelo: ModeloPortal) {
             when {
                 conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
                 alumno -> PantallaClases(estado, modelo)
+                // El maestro: pase de lista de sus grupos y lo que le falta calificar.
+                rol == "DOCENTE" -> PantallaMaestro(estado, modelo)
                 else -> PantallaHoy(estado, modelo)
             }
         }
