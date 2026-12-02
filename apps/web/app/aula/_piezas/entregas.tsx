@@ -22,6 +22,7 @@ import EditNoteIcon from '@mui/icons-material/EditNoteOutlined';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import AssignmentTurnedInOutlinedIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 
 import { Cargando, EstadoError, EstadoVacio, Iniciales, useAviso, usePermisos } from '../../../components/ui';
 import {
@@ -36,6 +37,7 @@ import {
 import { aulaEscolar } from '../../../lib/api';
 import { numero } from '../../../lib/formato';
 import { csvDeEntregas } from './entregas-csv';
+import { DialogoIntentos } from './intentos';
 import { fechaYHora } from '../../../lib/reloj';
 
 /**
@@ -203,6 +205,8 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
   const [resultados, setResultados] = React.useState<ResultadoEntrega[] | null>(null);
   /** Alumno cuya entrega en papel se está registrando. */
   const [registrando, setRegistrando] = React.useState<string | null>(null);
+  /** Alumno cuya entrega (archivos, intentos, rúbrica) está abierta. */
+  const [revisando, setRevisando] = React.useState<{ id: string; nombre: string } | null>(null);
   const aviso = useAviso();
 
   /**
@@ -548,6 +552,18 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           }
                           sx={{ width: { xs: '100%', sm: 150 } }}
                         />
+                        {f.entrego && (
+                          <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<FolderOpenOutlinedIcon />}
+                            onClick={() => setRevisando({ id: f.alumnoId, nombre: f.nombre })}
+                            sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                            aria-label={`Abrir la entrega de ${f.nombre}`}
+                          >
+                            Abrir la entrega
+                          </Button>
+                        )}
                         <Button
                           size="small"
                           variant="text"
@@ -698,6 +714,21 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                 </Button>
               </Stack>
         </Stack>
+        {revisando && datos && (
+          <DialogoIntentos
+            tenantId={tenantId}
+            tareaId={tareaId}
+            alumno={revisando}
+            rubrica={datos.rubrica}
+            onCerrar={(cambio) => {
+              setRevisando(null);
+              if (cambio) {
+                void cargar();
+                alGuardar?.();
+              }
+            }}
+          />
+        )}
       </CardContent>
     </Card>
   );

@@ -30,9 +30,15 @@ export interface TareaParaSeguir {
   /** Minutos del cuestionario si la tarea lo es (null = sin límite; undefined = no es cuestionario). */
   cuestionarioMinutos?: number | null;
   intentosUsados?: number;
+  /** De los usados, cuántos devolvió el maestro (no gastan el límite). */
+  intentosDevueltos?: number;
   intentosMax?: number | null;
+  /** Intentos extra de la prórroga del alumno. */
+  intentosExtra?: number;
   /** Retroalimentación del maestro en la nota que cuenta. */
   observacion?: string | null;
+  /** Lo que escribió el maestro al devolverla: qué hay que corregir. */
+  observacionDevuelta?: string | null;
 }
 
 export type Grupo = 'VENCIDA' | 'HOY' | 'PRONTO' | 'SIN_FECHA';
@@ -54,6 +60,10 @@ export interface ItemSigue {
   cuestionario?: { minutos: number | null };
   intentosUsados: number;
   intentosMax: number | null;
+  /** Intentos que le quedan con su prórroga, si se acepta; null = sin límite. */
+  restantes: number | null;
+  /** Si está devuelta: qué le pidió corregir el maestro. */
+  observacion: string | null;
 }
 
 export interface LoQueSigue {
@@ -91,19 +101,24 @@ export function loQueSigue(
         t.venceEnPropio && (!t.venceEn || t.venceEnPropio > t.venceEn)
           ? t.venceEnPropio
           : t.venceEn;
-      // La misma regla que decide si la API acepta el envío (incluye el
-      // corrimiento del cierre por la prórroga).
+      // La misma regla, con los mismos números, que decide si la API acepta el
+      // envío: intentos usados y devueltos, límite y prórroga. Antes se llamaba
+      // sin intentos y la pantalla ofrecía «Corregir» a quien el servidor
+      // rechazaba por «ya usaste tus intentos» (auditoría 02-12-2026).
       const veredicto = puedeEnviarIntento(
         {
           abreEn: t.abreEn,
           venceEn: t.venceEn,
           cierraEn: t.cierraEn,
-          intentosMax: null,
+          intentosMax: t.intentosMax ?? null,
           aceptaTarde: t.aceptaTarde,
         },
-        0,
+        t.intentosUsados ?? 0,
         ahora,
-        t.venceEnPropio ? { venceEn: t.venceEnPropio, intentosExtra: 0 } : null,
+        t.venceEnPropio || t.intentosExtra
+          ? { venceEn: t.venceEnPropio ?? null, intentosExtra: t.intentosExtra ?? 0 }
+          : null,
+        t.intentosDevueltos ?? 0,
       );
       const corrimiento =
         vence && t.venceEn ? Math.max(0, vence.getTime() - t.venceEn.getTime()) : 0;
@@ -122,6 +137,8 @@ export function loQueSigue(
           : {}),
         intentosUsados: t.intentosUsados ?? 0,
         intentosMax: t.intentosMax ?? null,
+        restantes: veredicto.permitido ? veredicto.restantes : null,
+        observacion: t.devuelta ? (t.observacionDevuelta ?? null) : null,
       };
       if (!vence) {
         r.sinFecha.push({ ...base, grupo: 'SIN_FECHA' });

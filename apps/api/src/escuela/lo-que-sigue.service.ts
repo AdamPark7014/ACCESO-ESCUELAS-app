@@ -35,7 +35,6 @@ export class LoQueSigueService {
         tipoEntrega: true,
         intentosMax: true,
         cuestionario: { select: { minutos: true } },
-        _count: { select: { intentos: { where: { alumnoId } } } },
         curso: { select: { nombre: true, materia: { select: { nombre: true } } } },
         entregas: {
           where: { alumnoId },
@@ -50,10 +49,9 @@ export class LoQueSigueService {
         intentos: {
           where: { alumnoId },
           orderBy: { numero: 'desc' },
-          take: 1,
-          select: { estado: true },
+          select: { estado: true, observacion: true },
         },
-        excepciones: { where: { alumnoId }, select: { venceEn: true } },
+        excepciones: { where: { alumnoId }, select: { venceEn: true, intentosExtra: true } },
       },
     });
 
@@ -73,8 +71,11 @@ export class LoQueSigueService {
         calificacion: t.entregas[0]?.calificacion ?? null,
         calificadaEn: t.entregas[0]?.calificadaEn ?? null,
         venceEnPropio: t.excepciones[0]?.venceEn ?? null,
+        intentosExtra: t.excepciones[0]?.intentosExtra ?? 0,
+        intentosDevueltos: t.intentos.filter((i) => i.estado === 'DEVUELTO').length,
+        observacionDevuelta: t.intentos[0]?.observacion ?? null,
         cuestionarioMinutos: t.cuestionario ? t.cuestionario.minutos : undefined,
-        intentosUsados: t._count.intentos,
+        intentosUsados: t.intentos.length,
         intentosMax: t.intentosMax,
         observacion: t.entregas[0]?.observacion ?? null,
       })),

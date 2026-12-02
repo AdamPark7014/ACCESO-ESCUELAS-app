@@ -362,11 +362,22 @@ export interface MaterialCurso {
   creadoEn: FechaIso;
 }
 
+export interface NivelRubrica {
+  id: string;
+  criterioId: string;
+  nombre: string;
+  puntos: number;
+  descripcion: string;
+  orden: number;
+}
+
 export interface CriterioRubrica {
   id: string;
   rubricaId: string;
   nombre: string;
   maxPuntos: number;
+  /** Solo cuando el servidor los incluye (bandeja de entregas, detalle de tarea). */
+  niveles?: NivelRubrica[];
 }
 
 export interface Rubrica {

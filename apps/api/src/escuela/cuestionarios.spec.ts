@@ -2,6 +2,10 @@ import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
 import { CuestionariosService } from './cuestionarios.service';
 
+/** `count` de intentos que distingue los devueltos (estado DEVUELTO): ninguno en estas pruebas. */
+const contarIntentos = (n: number) =>
+  jest.fn((a?: { where?: { estado?: string } }) => Promise.resolve(a?.where?.estado ? 0 : n));
+
 /** CUESTIONARIOS — se contestan en línea y se califican solos. */
 
 const alumno = { id: 'u-al', rol: 'ALUMNO', email: 'a@x.mx', tenantId: 't1', alumnoId: 'al-1' } as UsuarioActual;
@@ -31,7 +35,7 @@ function armar(over: { intento?: Record<string, unknown>; mostrar?: string; envi
       update: jest.fn(),
     },
     intentoEntrega: {
-      count: jest.fn().mockResolvedValue(0),
+      count: contarIntentos(0),
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'ie-1', ...data })),
     },
     entrega: { upsert: jest.fn() },
@@ -73,7 +77,7 @@ function armar(over: { intento?: Record<string, unknown>; mostrar?: string; envi
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'iq-n', ...data })),
       count: jest.fn().mockResolvedValue(over.enviados ?? 0),
     },
-    intentoEntrega: { count: jest.fn().mockResolvedValue(0) },
+    intentoEntrega: { count: contarIntentos(0) },
     excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     preguntaCuestionario: { create: jest.fn(), deleteMany: jest.fn() },
     $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -111,7 +115,7 @@ describe('CuestionariosService', () => {
 
   it('sin intentos restantes no abre otro', async () => {
     const { prisma, svc } = armar();
-    prisma.intentoEntrega.count.mockResolvedValue(1);
+    prisma.intentoEntrega.count.mockImplementation(contarIntentos(1));
     await expect(svc.iniciar('t1', alumno, 'ta-1', AHORA)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -159,7 +163,7 @@ describe('CuestionariosService', () => {
 
   it('un intento abierto que se quedó sin tiempo se cierra solo y no regala reloj', async () => {
     const { prisma, tx, svc } = armar({ intento: { limiteEn: new Date('2026-12-02T15:00:00Z') } });
-    prisma.intentoEntrega.count.mockResolvedValue(1); // ya se contó el cerrado
+    prisma.intentoEntrega.count.mockImplementation(contarIntentos(1)); // ya se contó el cerrado
     await expect(svc.iniciar('t1', alumno, 'ta-1', AHORA)).rejects.toBeInstanceOf(ForbiddenException);
     expect(tx.intentoCuestionario.updateMany.mock.calls[0][0].where).toEqual({ id: 'iq-1', enviadoEn: null });
     expect(tx.intentoEntrega.create.mock.calls[0][0].data).toMatchObject({ calificacion: 0, numero: 1 });
@@ -178,7 +182,7 @@ describe('CuestionariosService', () => {
 
   it('al enviar se vuelven a contar los intentos (no se pasa del máximo)', async () => {
     const { tx, svc } = armar({ intento: {} });
-    tx.intentoEntrega.count.mockResolvedValue(1);
+    tx.intentoEntrega.count.mockImplementation(contarIntentos(1));
     await expect(svc.enviar('t1', alumno, 'iq-1', {}, AHORA)).rejects.toBeInstanceOf(ForbiddenException);
     expect(tx.intentoEntrega.create).not.toHaveBeenCalled();
   });

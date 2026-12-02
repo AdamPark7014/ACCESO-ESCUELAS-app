@@ -6161,6 +6161,10 @@ export interface ItemQueSigue {
   cuestionario?: { minutos: number | null };
   intentosUsados: number;
   intentosMax: number | null;
+  /** Intentos que le quedan (con prórroga); null = sin límite o ya no se acepta. */
+  restantes: number | null;
+  /** Si está devuelta: qué le pidió corregir el maestro. */
+  observacion: string | null;
 }
 
 export interface LoQueSigueAlumno {
@@ -6235,4 +6239,109 @@ export const miAula = {
       method: 'POST',
       body: JSON.stringify({ respuestas }),
     }),
+  /** GET /cuestionario-intentos/:id — para saber cómo quedó uno que ya se envió (409). */
+  resultadoCuestionario: (t: string, intentoId: string) =>
+    pedir<{ calificacion: number; puntos: number; posibles: number }>(
+      `/tenants/${t}/cuestionario-intentos/${encodeURIComponent(intentoId)}`,
+    ),
+};
+
+/* ── Intentos vistos por el maestro (EntregasController) ─────────────────── */
+
+export interface ArchivoDeIntento {
+  id: string;
+  nombre: string;
+  tipo: string;
+  bytes: number;
+  /** LIMPIO = lo revisó el antivirus; SIN_REVISAR = no había antivirus al subirlo. */
+  revision: 'LIMPIO' | 'SIN_REVISAR' | string;
+}
+
+export interface IntentoDeEntrega {
+  id: string;
+  numero: number;
+  texto: string | null;
+  enviadoEn: string;
+  tarde: boolean;
+  recibo: string;
+  estado: 'ENVIADO' | 'CALIFICADO' | 'DEVUELTO' | string;
+  calificacion: number | null;
+  observacion: string | null;
+  calificadoEn: string | null;
+  archivos: ArchivoDeIntento[];
+  evaluaciones: Array<{
+    criterioId: string;
+    nivelId: string | null;
+    puntos: number | null;
+    comentario: string | null;
+    criterio: { nombre: string; maxPuntos: number };
+    nivel: { nombre: string } | null;
+  }>;
+}
+
+export interface IntentosDelAlumno {
+  intentos: IntentoDeEntrega[];
+  /** Prórroga o intentos extra que le dio el maestro a este alumno. */
+  excepcion: { venceEn: string | null; intentosExtra: number; motivo: string } | null;
+  /** `null` = la tarea se entrega en papel. */
+  puede:
+    | { permitido: true; tarde: boolean; numero: number; restantes: number | null }
+    | { permitido: false; motivo: string }
+    | null;
+}
+
+export const intentosDeTarea = {
+  /** GET /tareas/:id/intentos?alumnoId= — todos los intentos de un alumno, con archivos y rúbrica. */
+  lista: (t: string, tareaId: string, alumnoId: string) =>
+    pedir<IntentosDelAlumno>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos?alumnoId=${encodeURIComponent(alumnoId)}`,
+    ),
+  /** PATCH /intentos/:id — `devolver` lo regresa al alumno para que mande otro. */
+  calificar: (
+    t: string,
+    intentoId: string,
+    datos: { calificacion?: number | null; observacion?: string | null; devolver?: boolean },
+  ) =>
+    pedir<IntentoDeEntrega>(`/tenants/${t}/intentos/${encodeURIComponent(intentoId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+  /** PUT /intentos/:id/rubrica — lo enviado se suma a lo ya evaluado. */
+  rubrica: (
+    t: string,
+    intentoId: string,
+    criterios: Array<{ criterioId: string; nivelId: string; comentario?: string | null }>,
+  ) =>
+    pedir<{ completa: boolean; calificacion: number | null }>(
+      `/tenants/${t}/intentos/${encodeURIComponent(intentoId)}/rubrica`,
+      { method: 'PUT', body: JSON.stringify({ criterios }) },
+    ),
+  /**
+   * GET /archivos-entrega/:id con la sesión: un `<a href>` no manda el token,
+   * así que se baja como blob y se entrega al navegador con su nombre.
+   */
+  descargar: async (t: string, archivo: { id: string; nombre: string }) => {
+    const token = sesion.token();
+    const res = await fetch(`${BASE}/tenants/${t}/archivos-entrega/${encodeURIComponent(archivo.id)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    });
+    if (res.status === 401) {
+      sesion.cerrar();
+      throw new NoAutenticado();
+    }
+    if (!res.ok) {
+      const c = await res.json().catch(() => ({}) as Record<string, unknown>);
+      const m = (c as { message?: unknown }).message;
+      throw new ErrorApi(res.status, String(m ?? `HTTP ${res.status}`), c);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = archivo.nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
 };

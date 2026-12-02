@@ -61,6 +61,13 @@ export function puedeEnviarIntento(
   intentosPrevios: number,
   ahora: Date,
   excepcion?: ExcepcionAlumno | null,
+  /**
+   * Cuántos de los previos devolvió el maestro para corregir. No gastan el
+   * límite: devolver es pedir otro intento, y con `intentosMax` 1 (el valor por
+   * omisión) la tarea devuelta no se podía volver a mandar (auditoría 02-12-2026).
+   * El número del intento sí los cuenta, porque es único por alumno.
+   */
+  devueltos = 0,
 ): VeredictoIntento {
   const t = ahora.getTime();
   if (tarea.abreEn && t < tarea.abreEn.getTime())
@@ -76,14 +83,14 @@ export function puedeEnviarIntento(
     tarea.intentosMax === null
       ? null
       : tarea.intentosMax + Math.max(0, excepcion?.intentosExtra ?? 0);
-  if (maximo !== null && intentosPrevios >= maximo)
-    return { permitido: false, motivo: 'SIN_INTENTOS' };
+  const gastados = Math.max(0, intentosPrevios - Math.max(0, devueltos));
+  if (maximo !== null && gastados >= maximo) return { permitido: false, motivo: 'SIN_INTENTOS' };
 
   return {
     permitido: true,
     tarde: Boolean(vence && t > vence.getTime()),
     numero: intentosPrevios + 1,
-    restantes: maximo === null ? null : maximo - intentosPrevios - 1,
+    restantes: maximo === null ? null : maximo - gastados - 1,
   };
 }
 

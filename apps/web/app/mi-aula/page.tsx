@@ -22,6 +22,7 @@ import {
   type LoQueSigueAlumno,
   type PromediosAlumno,
 } from '../../lib/api';
+import { ZONA_ESCOLAR } from '../../lib/reloj';
 import { DialogoCuestionario } from './_piezas/cuestionario';
 import { DialogoEntregar } from './_piezas/entregar';
 
@@ -41,13 +42,13 @@ const FECHA = new Intl.DateTimeFormat('es-MX', {
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
-  timeZone: 'America/Mexico_City',
+  timeZone: ZONA_ESCOLAR,
 });
 const HOY = new Intl.DateTimeFormat('es-MX', {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
-  timeZone: 'America/Mexico_City',
+  timeZone: ZONA_ESCOLAR,
 });
 const cuando = (iso: string | null) => (iso ? FECHA.format(new Date(iso)) : 'sin fecha');
 
@@ -76,10 +77,10 @@ function detalle(i: ItemQueSigue): string {
     );
   }
   if (i.tipoEntrega === 'PAPEL') partes.push('se entrega en clase');
-  if (i.intentosMax !== null && i.intentosMax > 1 && i.intentosUsados > 0) {
-    partes.push(`intento ${i.intentosUsados + 1} de ${i.intentosMax}`);
+  if (i.seAcepta && i.restantes !== null && i.intentosUsados > 0) {
+    partes.push(i.restantes === 0 ? 'último intento' : `te quedan ${i.restantes + 1} intentos`);
   }
-  if (i.devuelta) partes.push('te la devolvieron para corregir');
+  if (i.devuelta) partes.push(i.seAcepta ? 'te la devolvieron para corregir' : 'devuelta; ya no se acepta');
   return partes.join(' · ');
 }
 
@@ -95,13 +96,15 @@ export default function MiAulaPage() {
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
     setError(null);
-    try {
-      const [s, p] = await Promise.all([miAula.loQueSigue(tenantId), miAula.promedios(tenantId)]);
-      setSigue(s);
-      setPromedios(p);
-    } catch (e) {
-      setError(e);
-    }
+    // Por separado: si los promedios fallan, lo que sigue (lo urgente) se ve igual.
+    const [s, p] = await Promise.allSettled([
+      miAula.loQueSigue(tenantId),
+      miAula.promedios(tenantId),
+    ]);
+    if (s.status === 'fulfilled') setSigue(s.value);
+    else setError(s.reason);
+    if (p.status === 'fulfilled') setPromedios(p.value);
+    else setPromedios({ periodo: null, cursos: [] });
   }, [tenantId]);
   React.useEffect(() => {
     if (yo?.rol === 'ALUMNO') void cargar();
@@ -123,14 +126,18 @@ export default function MiAulaPage() {
     );
   }
 
+  // Las vencidas que ya no se aceptan también salen (al final y sin botón):
+  // esconderlas decía «Estás al día» a quien debía tareas.
   const pendientes = sigue
     ? [
         ...sigue.vencidas.filter((v) => v.seAcepta),
         ...sigue.hoy,
         ...sigue.pronto,
         ...sigue.sinFecha,
+        ...sigue.vencidas.filter((v) => !v.seAcepta),
       ]
     : [];
+  const atrasadas = sigue?.vencidas.filter((v) => v.seAcepta && v.tipoEntrega !== 'PAPEL') ?? [];
   const primeraConAccion = pendientes.find((i) => etiquetaAccion(i))?.tareaId ?? null;
   const cursosConNota = (promedios?.cursos ?? []).filter((c) => c.total !== null);
   const promedioGeneral = cursosConNota.length
@@ -168,8 +175,8 @@ export default function MiAulaPage() {
           <Kpi
             cargando={!sigue}
             etiqueta="Atrasadas que aún se aceptan"
-            valor={sigue?.vencidas.filter((v) => v.seAcepta).length ?? 0}
-            tono={sigue?.vencidas.some((v) => v.seAcepta) ? 'aviso' : undefined}
+            valor={atrasadas.length}
+            tono={atrasadas.length ? 'aviso' : undefined}
           />
           <Kpi
             cargando={!promedios}
@@ -219,12 +226,18 @@ export default function MiAulaPage() {
                         {i.grupo === 'HOY' ? 'Vence hoy · ' : ''}
                         {detalle(i)}
                       </Typography>
+                      {i.devuelta && i.observacion && (
+                        <Typography variant="body2" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                          «{i.observacion}»
+                        </Typography>
+                      )}
                     </Box>
                     {accion && (
                       <Button
                         // Un solo botón principal: el de lo más urgente.
                         variant={i.tareaId === primeraConAccion ? 'contained' : 'outlined'}
                         onClick={() => setAbierta(i)}
+                        aria-label={`${accion}: ${i.titulo}`}
                         sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
                       >
                         {accion}

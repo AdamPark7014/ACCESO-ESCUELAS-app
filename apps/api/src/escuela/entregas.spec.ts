@@ -17,6 +17,10 @@ import {
 } from './archivos/almacen';
 import { EntregasService, nombreEnUtf8, type ArchivoSubido } from './entregas.service';
 
+/** `count` de intentos que distingue los devueltos (estado DEVUELTO): ninguno en estas pruebas. */
+const contarIntentos = (n: number) =>
+  jest.fn((a?: { where?: { estado?: string } }) => Promise.resolve(a?.where?.estado ? 0 : n));
+
 /** ENTREGAS-F2 — entregas reales con archivo, con los arreglos de su auditoría. */
 
 const PDF = Buffer.from('%PDF-1.7\n...contenido de la tarea...');
@@ -75,7 +79,7 @@ function armar(
     usuario: { findUnique: jest.fn().mockResolvedValue({ tutorId: 'tut-1' }) },
     relacionTutorAlumno: { findUnique: jest.fn().mockResolvedValue(null) },
     intentoEntrega: {
-      count: jest.fn().mockResolvedValue(over.previos ?? 0),
+      count: contarIntentos(over.previos ?? 0),
       findFirst: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
     },

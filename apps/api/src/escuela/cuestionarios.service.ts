@@ -232,13 +232,14 @@ export class CuestionariosService {
     }
 
     if (!intento) {
-      const [enviados, excepcion] = await Promise.all([
+      const [enviados, devueltos, excepcion] = await Promise.all([
         this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } }),
+        this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId, estado: 'DEVUELTO' } }),
         this.prisma.excepcionTarea.findUnique({
           where: { tareaId_alumnoId: { tareaId, alumnoId } },
         }),
       ]);
-      const v = puedeEnviarIntento(tarea, enviados, ahora, excepcion);
+      const v = puedeEnviarIntento(tarea, enviados, ahora, excepcion, devueltos);
       if (!v.permitido) {
         throw new ForbiddenException({
           error: v.motivo,
@@ -369,8 +370,12 @@ export class CuestionariosService {
         });
         if (tomado.count !== 1) throw new ConflictException('Este intento ya se envió.');
         const previos = await tx.intentoEntrega.count({ where: { tareaId, alumnoId } });
+        const devueltos = await tx.intentoEntrega.count({
+          where: { tareaId, alumnoId, estado: 'DEVUELTO' },
+        });
         // Se revisa otra vez aquí: entre abrir y enviar pudo entrar otro envío.
-        if (maximo !== null && previos >= maximo) {
+        // Los devueltos no gastan el límite (misma regla que puedeEnviarIntento).
+        if (maximo !== null && previos - devueltos >= maximo) {
           throw new ForbiddenException('Ya usaste todos tus intentos.');
         }
         const entrega = await tx.intentoEntrega.create({

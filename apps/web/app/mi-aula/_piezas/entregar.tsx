@@ -18,12 +18,12 @@ import AttachFileIcon from '@mui/icons-material/AttachFileOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 
 import { useAviso } from '../../../components/ui';
-import { miAula, type ItemQueSigue } from '../../../lib/api';
+import { ErrorApi, miAula, type ItemQueSigue } from '../../../lib/api';
 
 const MAX_ARCHIVOS = 5;
 const MAX_MB = 25;
 const ACEPTA =
-  '.pdf,.jpg,.jpeg,.png,.webp,.heic,.gif,.mp3,.m4a,.ogg,.wav,.mp4,.webm,.docx,.xlsx,.pptx';
+  '.pdf,.jpg,.jpeg,.png,.webp,.heic,.gif,.mp3,.m4a,.ogg,.wav,.mp4,.mov,.webm,.docx,.xlsx,.pptx';
 
 /**
  * Entregar una tarea: archivos (hasta 5 de 25 MB) y/o texto, según lo que
@@ -44,6 +44,8 @@ export function DialogoEntregar({
   const [texto, setTexto] = React.useState('');
   const [enviando, setEnviando] = React.useState(false);
   const [recibo, setRecibo] = React.useState<{ recibo: string; tarde: boolean } | null>(null);
+  /** El servidor la rechazó (cerró, sin intentos, ya no existe): al cerrar se recarga la lista. */
+  const [rechazada, setRechazada] = React.useState(false);
   const entrada = React.useRef<HTMLInputElement>(null);
 
   const pideArchivo = tarea.tipoEntrega === 'ARCHIVO' || tarea.tipoEntrega === 'AMBOS';
@@ -65,13 +67,19 @@ export function DialogoEntregar({
       setRecibo({ recibo: r.recibo, tarde: r.tarde });
     } catch (e) {
       aviso.desdeError(e);
+      if (e instanceof ErrorApi && [403, 404, 409].includes(e.status)) setRechazada(true);
     } finally {
       setEnviando(false);
     }
   };
+  // A medio envío no se cierra: cerrar sin recibo dejaba la tarea en la lista
+  // y el alumno la volvía a mandar (intento duplicado).
+  const cerrar = (cambio: boolean) => {
+    if (!enviando) onCerrar(cambio || rechazada);
+  };
 
   return (
-    <Dialog open onClose={() => onCerrar(Boolean(recibo))} maxWidth="sm" fullWidth>
+    <Dialog open onClose={() => cerrar(Boolean(recibo))} maxWidth="sm" fullWidth>
       <DialogTitle>{tarea.titulo}</DialogTitle>
       <DialogContent>
         {recibo ? (
@@ -95,10 +103,17 @@ export function DialogoEntregar({
           </Stack>
         ) : (
           <Stack spacing={2} sx={{ pt: 1 }}>
+            {tarea.devuelta && tarea.observacion && (
+              <Alert severity="info">
+                Tu maestro te pidió corregir: «{tarea.observacion}»
+              </Alert>
+            )}
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
               {tarea.curso}
-              {tarea.intentosMax !== null && tarea.intentosMax > 0
-                ? ` · intento ${tarea.intentosUsados + 1} de ${tarea.intentosMax}`
+              {tarea.restantes !== null
+                ? tarea.restantes === 0
+                  ? ' · es tu último intento'
+                  : ` · después de este te ${tarea.restantes === 1 ? 'queda 1 intento' : `quedan ${tarea.restantes} intentos`}`
                 : ''}
             </Typography>
             {pideTexto && (
@@ -121,7 +136,13 @@ export function DialogoEntregar({
                   hidden
                   onChange={(e) => {
                     const nuevos = Array.from(e.target.files ?? []);
-                    setArchivos((a) => [...a, ...nuevos].slice(0, MAX_ARCHIVOS));
+                    const todos = [...archivos, ...nuevos];
+                    if (todos.length > MAX_ARCHIVOS) {
+                      aviso.error(
+                        `Solo caben ${MAX_ARCHIVOS} archivos; se quedaron fuera ${todos.length - MAX_ARCHIVOS}.`,
+                      );
+                    }
+                    setArchivos(todos.slice(0, MAX_ARCHIVOS));
                     e.target.value = '';
                   }}
                 />
@@ -182,12 +203,14 @@ export function DialogoEntregar({
       </DialogContent>
       <DialogActions>
         {recibo ? (
-          <Button variant="contained" onClick={() => onCerrar(true)}>
+          <Button variant="contained" onClick={() => cerrar(true)}>
             Listo
           </Button>
         ) : (
           <>
-            <Button onClick={() => onCerrar(false)}>Cancelar</Button>
+            <Button disabled={enviando} onClick={() => cerrar(false)}>
+              Cancelar
+            </Button>
             <Button variant="contained" disabled={!listo} onClick={() => void enviar()}>
               {enviando ? 'Enviando…' : 'Entregar'}
             </Button>

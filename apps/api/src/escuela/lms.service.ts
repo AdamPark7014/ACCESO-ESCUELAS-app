@@ -637,7 +637,15 @@ export class LmsService {
             grupo: { select: { id: true, nombre: true } },
           },
         },
-        rubrica: { include: { criterios: { orderBy: { nombre: 'asc' } } } },
+        // Con niveles: la bandeja califica por rúbrica eligiendo el nivel de cada criterio.
+        rubrica: {
+          include: {
+            criterios: {
+              orderBy: { nombre: 'asc' },
+              include: { niveles: { orderBy: { orden: 'asc' } } },
+            },
+          },
+        },
       },
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');

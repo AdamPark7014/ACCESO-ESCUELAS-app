@@ -151,4 +151,26 @@ describe('loQueSigue', () => {
     expect(r.pronto.map((t) => t.tareaId)).toEqual(['dev']);
     expect(r.pronto[0].devuelta).toBe(true);
   });
+
+  it('ofrece el envío solo si la API lo va a aceptar: intentos, devueltos y prórroga', () => {
+    const vence = new Date('2026-12-05T05:59:00Z');
+    const r = loQueSigue(
+      [
+        // Devuelta con intentosMax 1: el devuelto no cuenta, se puede corregir.
+        tarea({ id: 'dev', venceEn: vence, entregada: true, devuelta: true, intentosUsados: 1, intentosDevueltos: 1, intentosMax: 1, observacionDevuelta: 'Falta la portada' }),
+        // Devuelta pero ya sin intentos (2 usados, 1 devuelto, máximo 1): no se ofrece.
+        tarea({ id: 'sin', venceEn: vence, entregada: true, devuelta: true, intentosUsados: 2, intentosDevueltos: 1, intentosMax: 1 }),
+        // Lo mismo con un intento extra de prórroga: sí se ofrece.
+        tarea({ id: 'extra', venceEn: vence, entregada: true, devuelta: true, intentosUsados: 2, intentosDevueltos: 1, intentosMax: 1, intentosExtra: 1 }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    const por = Object.fromEntries(r.pronto.map((t) => [t.tareaId, t]));
+    expect(por.dev.seAcepta).toBe(true);
+    expect(por.dev.restantes).toBe(0);
+    expect(por.dev.observacion).toBe('Falta la portada');
+    expect(por.sin.seAcepta).toBe(false);
+    expect(por.extra.seAcepta).toBe(true);
+  });
 });

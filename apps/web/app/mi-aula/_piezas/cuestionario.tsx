@@ -21,13 +21,16 @@ import {
 
 import { Cargando, EstadoError, useAviso } from '../../../components/ui';
 import {
+  ErrorApi,
   miAula,
   type ItemQueSigue,
   type PreguntaParaContestar,
   type RespuestaCuestionario,
 } from '../../../lib/api';
 
-type Fase = 'aviso' | 'cargando' | 'contestando' | 'enviando' | 'listo' | 'error';
+type Fase = 'aviso' | 'cargando' | 'contestando' | 'enviando' | 'listo' | 'tiempo' | 'error';
+
+const borradorDe = (id: string) => `ae-cuestionario-${id}`;
 
 /**
  * Contestar un cuestionario. El reloj corre desde que se abre (lo cuenta el
@@ -57,6 +60,11 @@ export function DialogoCuestionario({
     posibles: number;
   } | null>(null);
   const [restan, setRestan] = React.useState<number | null>(null);
+  /** Lo que se le anuncia al lector de pantalla: a los 5 min y al último minuto, no cada segundo. */
+  const [anuncio, setAnuncio] = React.useState('');
+  const [confirmarVacias, setConfirmarVacias] = React.useState(false);
+  /** El envío automático se intenta UNA vez: si falla, no se reintenta cada segundo. */
+  const autoEnviado = React.useRef(false);
 
   const empezar = async () => {
     setFase('cargando');
@@ -64,6 +72,14 @@ export function DialogoCuestionario({
       const r = await miAula.iniciarCuestionario(tenantId, tarea.tareaId);
       setIntento({ id: r.intentoId, limiteEn: r.limiteEn });
       setPreguntas(r.preguntas);
+      // Si recargó la página a medio cuestionario, el servidor le devuelve el
+      // mismo intento: se recupera lo que llevaba contestado.
+      try {
+        const guardado = localStorage.getItem(borradorDe(r.intentoId));
+        if (guardado) setResp(JSON.parse(guardado) as Record<string, RespuestaCuestionario>);
+      } catch {
+        /* sin almacenamiento: se empieza en blanco */
+      }
       setFase('contestando');
     } catch (e) {
       setError(e);
@@ -71,31 +87,83 @@ export function DialogoCuestionario({
     }
   };
 
-  const enviar = React.useCallback(async () => {
-    if (!intento) return;
-    setFase('enviando');
+  React.useEffect(() => {
+    if (!intento || fase !== 'contestando') return;
     try {
-      const r = await miAula.enviarCuestionario(tenantId, intento.id, resp);
+      localStorage.setItem(borradorDe(intento.id), JSON.stringify(resp));
+    } catch {
+      /* lleno o bloqueado: no pasa nada */
+    }
+  }, [resp, intento, fase]);
+
+  const terminar = React.useCallback(
+    (r: { calificacion: number; puntos: number; posibles: number }) => {
       setResultado(r);
       setFase('listo');
-    } catch (e) {
-      aviso.desdeError(e);
-      setFase('contestando');
-    }
-  }, [intento, resp, tenantId, aviso]);
+      if (intento) {
+        try {
+          localStorage.removeItem(borradorDe(intento.id));
+        } catch {
+          /* nada */
+        }
+      }
+    },
+    [intento],
+  );
 
-  // Reloj visible; al llegar a cero se envía lo que haya (el servidor da 30 s de gracia).
+  const enviar = React.useCallback(
+    async (automatico: boolean) => {
+      if (!intento) return;
+      setFase('enviando');
+      setConfirmarVacias(false);
+      try {
+        terminar(await miAula.enviarCuestionario(tenantId, intento.id, resp));
+      } catch (e) {
+        // 409 = ya estaba enviado (otra pestaña, o el servidor lo cerró solo):
+        // no es un error, se muestra cómo quedó.
+        if (e instanceof ErrorApi && e.status === 409) {
+          try {
+            terminar(await miAula.resultadoCuestionario(tenantId, intento.id));
+            return;
+          } catch {
+            /* cae al aviso de abajo */
+          }
+        }
+        if (automatico) {
+          setFase('tiempo');
+        } else {
+          aviso.desdeError(e);
+          setFase('contestando');
+        }
+      }
+    },
+    [intento, resp, tenantId, aviso, terminar],
+  );
+
+  // Reloj visible; al llegar a cero se envía lo que haya, una sola vez (el
+  // servidor da 30 s de gracia y, si no llega, lo cierra él con lo guardado).
   React.useEffect(() => {
     if (fase !== 'contestando' || !intento?.limiteEn) return;
     const fin = new Date(intento.limiteEn).getTime();
     const tic = () => {
       const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
       setRestan(s);
-      if (s === 0) void enviar();
+      if (s === 300) setAnuncio('Quedan 5 minutos.');
+      if (s === 60) setAnuncio('Queda 1 minuto.');
+      if (s === 0 && !autoEnviado.current) {
+        autoEnviado.current = true;
+        void enviar(true);
+      }
     };
     tic();
     const t = setInterval(tic, 1000);
-    return () => clearInterval(t);
+    // Con la pestaña de fondo el navegador frena los intervalos: al volver se
+    // revisa al momento.
+    document.addEventListener('visibilitychange', tic);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', tic);
+    };
   }, [fase, intento, enviar]);
 
   const contestadas = preguntas.filter((p) => {
@@ -108,7 +176,9 @@ export function DialogoCuestionario({
     <Dialog
       open
       onClose={() =>
-        fase === 'contestando' || fase === 'enviando' ? undefined : onCerrar(fase === 'listo')
+        fase === 'contestando' || fase === 'enviando' || fase === 'cargando'
+          ? undefined
+          : onCerrar(fase === 'listo' || fase === 'tiempo')
       }
       maxWidth="md"
       fullWidth
@@ -121,7 +191,7 @@ export function DialogoCuestionario({
             <Alert severity="info">
               {minutos
                 ? `Tienes ${minutos} minutos desde que empieces. Si cierras la ventana, el reloj sigue corriendo.`
-                : 'No tiene límite de tiempo, pero se envía una sola vez por intento.'}
+                : 'No tiene límite de minutos, pero si la tarea cierra antes de que envíes, se manda solo lo que lleves. Se envía una vez por intento.'}
             </Alert>
           </Stack>
         )}
@@ -139,12 +209,25 @@ export function DialogoCuestionario({
                     variant="caption"
                     className="ae-cifras"
                     sx={{ fontWeight: 700, color: restan < 60 ? 'var(--ae-peligro)' : undefined }}
-                    aria-live="polite"
+                    role="timer"
+                    aria-label={`Tiempo restante: ${Math.floor(restan / 60)} minutos ${restan % 60} segundos`}
                   >
                     {Math.floor(restan / 60)}:{String(restan % 60).padStart(2, '0')}
                   </Typography>
                 )}
               </Stack>
+              <Box
+                aria-live="assertive"
+                sx={{
+                  position: 'absolute',
+                  width: 1,
+                  height: 1,
+                  overflow: 'hidden',
+                  clip: 'rect(0 0 0 0)',
+                }}
+              >
+                {anuncio}
+              </Box>
               <LinearProgress
                 variant="determinate"
                 value={preguntas.length ? (contestadas / preguntas.length) * 100 : 0}
@@ -153,7 +236,7 @@ export function DialogoCuestionario({
               />
             </Box>
             {preguntas.map((p, n) => (
-              <Box key={p.id} component="fieldset" sx={{ border: 0, p: 0, m: 0 }}>
+              <Box key={p.id} component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
                 <Typography component="legend" variant="body2" fontWeight={600} sx={{ mb: 1 }}>
                   {n + 1}. {p.enunciado}{' '}
                   <Box component="span" sx={{ color: 'var(--ae-texto-suave)', fontWeight: 400 }}>
@@ -231,6 +314,19 @@ export function DialogoCuestionario({
             ))}
           </Stack>
         )}
+        {fase === 'tiempo' && (
+          <Alert severity="warning" sx={{ mt: 1 }}>
+            Se acabó el tiempo y no pudimos confirmar el envío desde aquí. El colegio guarda lo
+            que alcanzó a llegar y lo cierra solo; tu calificación aparecerá en «Mis clases».
+          </Alert>
+        )}
+        {confirmarVacias && fase === 'contestando' && (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            Te faltan {preguntas.length - contestadas}{' '}
+            {preguntas.length - contestadas === 1 ? 'pregunta' : 'preguntas'} por contestar. Las
+            vacías cuentan como incorrectas.
+          </Alert>
+        )}
         {fase === 'listo' && resultado && (
           <Stack spacing={1.5} sx={{ pt: 1 }} alignItems="flex-start">
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -256,12 +352,23 @@ export function DialogoCuestionario({
           </>
         )}
         {(fase === 'contestando' || fase === 'enviando') && (
-          <Button variant="contained" disabled={fase === 'enviando'} onClick={() => void enviar()}>
-            {fase === 'enviando' ? 'Enviando…' : 'Enviar respuestas'}
+          <Button
+            variant="contained"
+            disabled={fase === 'enviando'}
+            onClick={() => {
+              if (contestadas < preguntas.length && !confirmarVacias) setConfirmarVacias(true);
+              else void enviar(false);
+            }}
+          >
+            {fase === 'enviando'
+              ? 'Enviando…'
+              : confirmarVacias
+                ? 'Enviar de todos modos'
+                : 'Enviar respuestas'}
           </Button>
         )}
-        {(fase === 'listo' || fase === 'error') && (
-          <Button variant="contained" onClick={() => onCerrar(fase === 'listo')}>
+        {(fase === 'listo' || fase === 'error' || fase === 'tiempo') && (
+          <Button variant="contained" onClick={() => onCerrar(fase !== 'error')}>
             Cerrar
           </Button>
         )}

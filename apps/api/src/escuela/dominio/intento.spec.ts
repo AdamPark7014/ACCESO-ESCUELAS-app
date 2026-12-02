@@ -27,6 +27,21 @@ describe('puedeEnviarIntento', () => {
     expect(puedeEnviarIntento(base, 2, d('2026-12-02T20:00:00Z'))).toEqual({ permitido: false, motivo: 'SIN_INTENTOS' });
   });
 
+  it('un intento devuelto no gasta el límite, pero sí el número', () => {
+    // intentosMax 1 (lo de siempre) y el único intento devuelto: puede mandar el 2.
+    expect(puedeEnviarIntento({ ...base, intentosMax: 1 }, 1, d('2026-12-02T20:00:00Z'), null, 1)).toEqual({
+      permitido: true,
+      tarde: false,
+      numero: 2,
+      restantes: 0,
+    });
+    // Sin devolver, el mismo caso se rechaza.
+    expect(puedeEnviarIntento({ ...base, intentosMax: 1 }, 1, d('2026-12-02T20:00:00Z'))).toEqual({
+      permitido: false,
+      motivo: 'SIN_INTENTOS',
+    });
+  });
+
   it('si no acepta tarde, cierra al vencer', () => {
     expect(puedeEnviarIntento(base, 0, d('2026-12-03T06:00:00Z'))).toEqual({ permitido: false, motivo: 'CERRADA' });
   });

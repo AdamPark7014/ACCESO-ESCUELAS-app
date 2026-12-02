@@ -185,13 +185,14 @@ export class EntregasService {
       throw new BadRequestException('Esta tarea pide una respuesta escrita.');
     if (!texto && archivos.length === 0) throw new BadRequestException('La entrega está vacía.');
 
-    const [previos, excepcion] = await Promise.all([
+    const [previos, devueltos, excepcion] = await Promise.all([
       this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } }),
+      this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId, estado: 'DEVUELTO' } }),
       this.prisma.excepcionTarea.findUnique({
         where: { tareaId_alumnoId: { tareaId, alumnoId } },
       }),
     ]);
-    const v = puedeEnviarIntento(tarea, previos, ahora, excepcion);
+    const v = puedeEnviarIntento(tarea, previos, ahora, excepcion, devueltos);
     if (!v.permitido)
       throw new ForbiddenException({
         error: v.motivo,
@@ -302,6 +303,8 @@ export class EntregasService {
           evaluaciones: {
             select: {
               criterioId: true,
+              // El nivel elegido: la bandeja lo marca para corregir un solo criterio.
+              nivelId: true,
               puntos: true,
               comentario: true,
               criterio: { select: { nombre: true, maxPuntos: true } },
@@ -329,7 +332,13 @@ export class EntregasService {
       puede:
         tarea.tipoEntrega === 'PAPEL'
           ? null
-          : puedeEnviarIntento(tarea, intentos.length, new Date(), excepcion),
+          : puedeEnviarIntento(
+              tarea,
+              intentos.length,
+              new Date(),
+              excepcion,
+              intentos.filter((i) => i.estado === 'DEVUELTO').length,
+            ),
     };
   }
 
@@ -644,13 +653,14 @@ export class EntregasService {
     if (tarea.tipoEntrega === 'PAPEL') {
       throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
     }
-    const [previos, excepcion] = await Promise.all([
+    const [previos, devueltos, excepcion] = await Promise.all([
       this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } }),
+      this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId, estado: 'DEVUELTO' } }),
       this.prisma.excepcionTarea.findUnique({
         where: { tareaId_alumnoId: { tareaId, alumnoId } },
       }),
     ]);
-    const v = puedeEnviarIntento(tarea, previos, new Date(), excepcion);
+    const v = puedeEnviarIntento(tarea, previos, new Date(), excepcion, devueltos);
     if (!v.permitido) {
       throw new ForbiddenException({ error: v.motivo, message: MENSAJE_RECHAZO[v.motivo] });
     }
