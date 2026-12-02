@@ -314,6 +314,7 @@ export function nivelLegible(nivel: string): string {
     PRIMARIA: 'Primaria',
     SECUNDARIA: 'Secundaria',
     PREPARATORIA: 'Preparatoria',
+    UNIVERSIDAD: 'Universidad',
   };
   return mapa[nivel] ?? nivel;
 }

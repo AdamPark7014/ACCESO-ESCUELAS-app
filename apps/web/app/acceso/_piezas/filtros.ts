@@ -42,6 +42,7 @@ export const NIVELES_FILTRO: Array<{ valor: NivelEscolar; etiqueta: string }> = 
   { valor: 'PRIMARIA', etiqueta: 'Primaria' },
   { valor: 'SECUNDARIA', etiqueta: 'Secundaria' },
   { valor: 'PREPARATORIA', etiqueta: 'Preparatoria' },
+  { valor: 'UNIVERSIDAD', etiqueta: 'Universidad' },
 ];
 
 export interface Filtros {

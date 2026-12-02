@@ -466,6 +466,7 @@ const NIVELES: Array<{ v: NivelRegla; t: string }> = [
   { v: 'PRIMARIA', t: 'Primaria' },
   { v: 'SECUNDARIA', t: 'Secundaria' },
   { v: 'PREPARATORIA', t: 'Preparatoria' },
+  { v: 'UNIVERSIDAD', t: 'Universidad' },
 ];
 
 function Simulador({ tenantId, catalogos }: { tenantId: string; catalogos: Catalogos }) {

@@ -7,9 +7,7 @@
  * regla que el resto de propósitos (`evaluarConsentimiento`), sin el requisito
  * de medio escrito que solo aplica a biométricos.
  *
- * Universidad no pide consentimiento: el alumno es mayor de edad. El nivel
- * UNIVERSIDAD todavía no existe en el esquema; cuando entre, basta con
- * agregarlo a `NIVELES_SIN_TUTOR`.
+ * Universidad no pide consentimiento: el alumno es mayor de edad.
  */
 import {
   type AvisoVigente,
@@ -18,7 +16,7 @@ import {
   evaluarConsentimiento,
 } from './consentimiento';
 
-export const NIVELES_SIN_TUTOR: readonly string[] = Object.freeze([]);
+export const NIVELES_SIN_TUTOR: readonly string[] = Object.freeze(['UNIVERSIDAD']);
 
 export type MotivoCuentaAlumno = MotivoBloqueo | 'ALUMNO_INACTIVO';
 

@@ -289,7 +289,7 @@ export const api = {
         hctPersonId: string;
         familiaId: string;
         grupoId?: string;
-        nivel: 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
+        nivel: 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA' | 'UNIVERSIDAD';
         credencialAlterna?: boolean;
       },
     ) =>
@@ -1111,7 +1111,7 @@ export type EfectoRegla =
   | 'SILENCIAR_AVISO_TUTOR';
 export type SeveridadAlerta = 'INFO' | 'ATENCION' | 'URGENTE';
 export type TipoPersonaRegla = 'ALUMNO' | 'DOCENTE' | 'STAFF';
-export type NivelRegla = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
+export type NivelRegla = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA' | 'UNIVERSIDAD';
 
 export interface CamposRegla {
   nombre: string;

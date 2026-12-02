@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginacionDto } from './paginacion.dto';
 
-export const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'] as const;
+export const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'] as const;
 export type Nivel = (typeof NIVELES)[number];
 
 export const PENDIENTES_PADRON = ['sin-tutor', 'sin-autorizacion', 'sin-grupo'] as const;

@@ -37,12 +37,13 @@ import { hhmmLegible } from './reloj';
  * existe.
  */
 
-/** Los cuatro, en el orden en que se lee un colegio: de los pequeños a los grandes. */
+/** Los niveles, en el orden en que se lee un colegio: de los pequeños a los grandes. */
 export const NIVELES: readonly NivelEscolar[] = [
   'PREESCOLAR',
   'PRIMARIA',
   'SECUNDARIA',
   'PREPARATORIA',
+  'UNIVERSIDAD',
 ] as const;
 
 /** «PREESCOLAR» → «Preescolar». Misma regla que en el pase de lista. */

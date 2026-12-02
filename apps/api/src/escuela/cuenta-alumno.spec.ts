@@ -200,3 +200,36 @@ describe('Aula con sesión de ALUMNO', () => {
     await expect(ctrl.comentarios('t1', 'ta-9', alumno)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('Universidad (CUENTAS-F1)', () => {
+  it('abre la cuenta sin firma de tutor: el alumno es mayor de edad', async () => {
+    const prisma = prismaMock({ firmas: [] });
+    prisma.alumno.findFirst.mockResolvedValue({
+      id: 'al-u',
+      activo: true,
+      nivel: 'UNIVERSIDAD',
+      grupoId: 'g-u',
+      persona: { nombre: 'Luis Ramos' },
+      usuario: null,
+    });
+    const r = await servicio(prisma).cuentas.abrir('t1', 'al-u', ALTA);
+    expect(r.estado).toBe('CREADA');
+  });
+
+  it('no vincula a la familia con un alumno de universidad', async () => {
+    const { FamiliasService } = await import('./familias.service');
+    const prisma = {
+      familia: { findFirst: jest.fn().mockResolvedValue({ id: 'fam1', tenantId: 't1' }) },
+      tutor: { findFirst: jest.fn().mockResolvedValue({ id: 'tut1' }) },
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'al-u', familiaId: 'fam1', nivel: 'UNIVERSIDAD' }),
+      },
+      relacionTutorAlumno: { create: jest.fn() },
+    };
+    const svc = new FamiliasService(prisma as never, {} as never);
+    await expect(
+      svc.vincularAlumno('t1', 'fam1', { tutorId: 'tut1', alumnoId: 'al-u', parentesco: 'Padre' } as never),
+    ).rejects.toThrow('universidad');
+    expect(prisma.relacionTutorAlumno.create).not.toHaveBeenCalled();
+  });
+});

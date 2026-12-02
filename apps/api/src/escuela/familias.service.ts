@@ -661,6 +661,13 @@ export class FamiliasService {
     if (alumno.familiaId !== familiaId) {
       throw new BadRequestException('El alumno no pertenece a esta familia');
     }
+    // CUENTAS-F1 — decisión de Adam (01-12-2026): en universidad no hay cuenta
+    // de familia. El alumno es mayor de edad y decide él quién más ve sus datos.
+    if (alumno.nivel === 'UNIVERSIDAD') {
+      throw new BadRequestException(
+        'En universidad no se vincula a la familia: el alumno es mayor de edad y decide quién ve sus datos.',
+      );
+    }
 
     const parentesco = dto.parentesco?.trim();
     if (!parentesco) throw new BadRequestException('El parentesco es obligatorio');

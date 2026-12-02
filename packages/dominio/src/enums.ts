@@ -39,6 +39,7 @@ export const NIVELES_ESCOLARES = [
   'PRIMARIA',
   'SECUNDARIA',
   'PREPARATORIA',
+  'UNIVERSIDAD',
 ] as const;
 export type NivelEscolar = (typeof NIVELES_ESCOLARES)[number];
 export const NivelEscolar = enumerar(NIVELES_ESCOLARES);

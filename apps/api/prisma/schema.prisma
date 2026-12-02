@@ -322,6 +322,8 @@ enum NivelEscolar {
   PRIMARIA
   SECUNDARIA
   PREPARATORIA
+  /// Alumnos mayores de edad: sin cuenta de familia; el alumno decide quién más ve sus datos.
+  UNIVERSIDAD
 }
 
 enum PropositoConsentimiento {

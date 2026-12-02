@@ -19,7 +19,7 @@ import { EFECTOS } from '../dominio/orquestacion';
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const TIPOS = ['ALUMNO', 'DOCENTE', 'STAFF'] as const;
-const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'] as const;
+const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'] as const;
 const SENTIDOS = ['ENTRADA', 'SALIDA', 'CUALQUIERA'] as const;
 const CALENDARIOS = ['SIEMPRE', 'SOLO_LABORABLES', 'SOLO_NO_LABORABLES'] as const;
 const SEVERIDADES = ['INFO', 'ATENCION', 'URGENTE'] as const;

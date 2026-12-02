@@ -452,7 +452,7 @@ export function opcionesDeAusentes(lista: readonly AusenteDelDia[]): {
     if (a.grupo) grupos.add(a.grupo);
     else haySinGrupo = true;
   }
-  const ORDEN = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
+  const ORDEN = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'];
   return {
     niveles: [...niveles].sort((x, y) => ORDEN.indexOf(x) - ORDEN.indexOf(y)),
     grupos: [...grupos].sort((x, y) => x.localeCompare(y, 'es-MX', { numeric: true })),

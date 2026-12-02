@@ -18,6 +18,7 @@ export const NIVELES: readonly NivelEscolar[] = [
   'PRIMARIA',
   'SECUNDARIA',
   'PREPARATORIA',
+  'UNIVERSIDAD',
 ] as const;
 
 /**
@@ -37,6 +38,8 @@ export const JORNADA_POR_OMISION: Readonly<Record<NivelEscolar, JornadaEscolar>>
     PRIMARIA: { entradaDesde: '07:30', entradaHasta: '08:00' },
     SECUNDARIA: { entradaDesde: '06:45', entradaHasta: '07:15' },
     PREPARATORIA: { entradaDesde: '06:45', entradaHasta: '07:15' },
+    // Universidad no tiene campana única; la ventana es un punto de partida que cada plantel cambia.
+    UNIVERSIDAD: { entradaDesde: '07:00', entradaHasta: '07:30' },
   });
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;

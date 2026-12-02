@@ -33,6 +33,7 @@ import type { HijoPortalFamilia, NivelEscolar } from '@escuela/dominio';
 
 /** Del más grande al más chico. Fuera de la lista, al final. */
 const ORDEN_NIVEL: Record<NivelEscolar, number> = {
+  UNIVERSIDAD: -1,
   PREPARATORIA: 0,
   SECUNDARIA: 1,
   PRIMARIA: 2,

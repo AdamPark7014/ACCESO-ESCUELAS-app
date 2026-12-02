@@ -35,7 +35,7 @@ const alumno = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('JornadaService.leer', () => {
-  it('devuelve siempre los cuatro niveles, aunque la tabla esté vacía', async () => {
+  it('devuelve siempre todos los niveles, aunque la tabla esté vacía', async () => {
     const prisma = prismaMock();
     const r = await svc(prisma).leer('t1');
 
@@ -44,6 +44,7 @@ describe('JornadaService.leer', () => {
       'PRIMARIA',
       'SECUNDARIA',
       'PREPARATORIA',
+      'UNIVERSIDAD',
     ]);
     expect(r.zona).toBe('America/Mexico_City');
   });

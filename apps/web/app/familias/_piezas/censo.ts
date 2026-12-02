@@ -110,6 +110,7 @@ const NIVEL_LEGIBLE: Record<NivelEscolar, string> = {
   PRIMARIA: 'Primaria',
   SECUNDARIA: 'Secundaria',
   PREPARATORIA: 'Preparatoria',
+  UNIVERSIDAD: 'Universidad',
 };
 
 export const nivelLegible = (n: NivelEscolar): string => NIVEL_LEGIBLE[n] ?? n;

@@ -23,6 +23,7 @@ const JORNADA: Record<NivelEscolar, JornadaEscolar> = {
   PRIMARIA: { entradaDesde: '07:30', entradaHasta: '08:00' },
   SECUNDARIA: { entradaDesde: '06:45', entradaHasta: '07:15' },
   PREPARATORIA: { entradaDesde: '06:45', entradaHasta: '07:15' },
+  UNIVERSIDAD: { entradaDesde: '07:00', entradaHasta: '07:30' },
 };
 
 /** México central va a UTC-6 todo el año: 09:00 locales son las 15:00 UTC. */
@@ -500,6 +501,7 @@ describe('el informe que ve dirección', () => {
       PRIMARIA: '09:30',
       SECUNDARIA: '08:45',
       PREPARATORIA: '08:45',
+      UNIVERSIDAD: '09:00',
     });
   });
 });

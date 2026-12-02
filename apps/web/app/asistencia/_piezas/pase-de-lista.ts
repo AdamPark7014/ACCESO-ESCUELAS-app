@@ -370,7 +370,7 @@ export function porGrupo(filas: readonly FilaPase[]): FilaGrupo[] {
     if (f.estado === 'SIN_CLASIFICAR') g.sinClasificar++;
   }
 
-  const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
+  const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'];
   return [...mapa.values()]
     .map((g) => ({
       ...g,
@@ -424,7 +424,7 @@ export function nivelLegible(nivel: NivelEscolar | null): string {
  * pantalla las enseña todas o remite a la jornada.
  */
 export function nivelesDelPase(filas: readonly FilaPase[]): NivelEscolar[] {
-  const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'];
+  const ORDEN_NIVEL: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'];
   const vistos = new Set(filas.map((f) => f.nivel));
   return ORDEN_NIVEL.filter((n) => vistos.has(n));
 }

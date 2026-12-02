@@ -34,6 +34,7 @@ export const NIVEL_LEGIBLE: Record<NivelEscolar, string> = {
   PRIMARIA: 'Primaria',
   SECUNDARIA: 'Secundaria',
   PREPARATORIA: 'Preparatoria',
+  UNIVERSIDAD: 'Universidad',
 };
 
 /** Orden pedagógico, no alfabético: preescolar va antes que primaria. */
@@ -42,6 +43,7 @@ export const ORDEN_NIVEL: Record<NivelEscolar, number> = {
   PRIMARIA: 1,
   SECUNDARIA: 2,
   PREPARATORIA: 3,
+  UNIVERSIDAD: 4,
 };
 
 const FORMATO_NUMERO = new Intl.NumberFormat('es-MX');

@@ -32,6 +32,7 @@ export const ETIQUETA_NIVEL: Record<string, string> = {
   PRIMARIA: 'Primaria',
   SECUNDARIA: 'Secundaria',
   PREPARATORIA: 'Preparatoria',
+  UNIVERSIDAD: 'Universidad',
 };
 
 /** «Consejo técnico · solo preescolar», o «Vacaciones» si cierra todo el plantel. */

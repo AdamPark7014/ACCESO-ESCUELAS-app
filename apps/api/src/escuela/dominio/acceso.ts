@@ -9,7 +9,7 @@
  * motor registra y deja pasar, aunque el alumno esté dado de baja.
  */
 
-export type NivelEscolar = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA';
+export type NivelEscolar = 'PREESCOLAR' | 'PRIMARIA' | 'SECUNDARIA' | 'PREPARATORIA' | 'UNIVERSIDAD';
 /**
  * Credencial con la que se presentó la persona.
  *

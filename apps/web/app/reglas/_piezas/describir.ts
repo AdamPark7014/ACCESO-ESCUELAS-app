@@ -77,6 +77,7 @@ const NIVEL: Record<string, string> = {
   PRIMARIA: 'primaria',
   SECUNDARIA: 'secundaria',
   PREPARATORIA: 'preparatoria',
+  UNIVERSIDAD: 'universidad',
 };
 const TIPO: Record<string, string> = { ALUMNO: 'alumnos', DOCENTE: 'docentes', STAFF: 'personal' };
 export const DIAS_CORTOS = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];

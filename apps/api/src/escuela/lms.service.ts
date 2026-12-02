@@ -42,7 +42,7 @@ export const TIPOS_DIA_NO_LABORABLE = [
   'ASUETO_DEL_PLANTEL',
 ] as const;
 
-const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA'] as const;
+const NIVELES = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'] as const;
 
 /** Un evento cabe en una pantalla de teléfono y no dura más de dos meses. */
 const MAX_TITULO_EVENTO = 140;
