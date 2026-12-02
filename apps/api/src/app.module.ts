@@ -1,4 +1,5 @@
 import { ConsolaModule } from './consola/consola.controller';
+import { ControlModule } from './control/control.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -29,6 +30,7 @@ import { HealthModule } from './health/health.module';
     BitacoraModule,
     UsuariosModule,
     ConsolaModule,
+    ControlModule,
     // Global sink antes de Hikvision para que EventosService reciba ASISTENCIA_SINK.
     AsistenciaSinkModule,
     HikvisionModule,
