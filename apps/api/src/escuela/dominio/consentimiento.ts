@@ -12,6 +12,7 @@ export const PROPOSITOS = [
   'COMUNICACIONES',
   'LMS',
   'ANALITICA',
+  'CUENTA_ALUMNO',
 ] as const;
 export type Proposito = (typeof PROPOSITOS)[number];
 

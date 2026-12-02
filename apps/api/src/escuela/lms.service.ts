@@ -26,6 +26,12 @@ export interface AlcanceAula {
   grupoIds: string[];
   /** Si viene, manda sobre `grupoIds` para todo lo que sea un curso. */
   cursoIds?: string[];
+  /**
+   * CUENTAS-F1 — tutor y alumno: de quién puede ver entregas (nota y
+   * retroalimentación). Sin esto el detalle del curso devolvía las entregas
+   * de todo el grupo a cualquier padre del salón.
+   */
+  alumnoIds?: string[];
 }
 
 export const TIPOS_DIA_NO_LABORABLE = [
@@ -139,7 +145,7 @@ export class LmsService {
         tareas: {
           include: {
             comentarios: { orderBy: { creadoEn: 'asc' } },
-            entregas: true,
+            entregas: alcance?.alumnoIds ? { where: { alumnoId: { in: alcance.alumnoIds } } } : true,
             rubrica: { include: { criterios: true } },
           },
           orderBy: { titulo: 'asc' },
@@ -488,6 +494,17 @@ export class LmsService {
               ? 'No puedes entregar por un alumno que no está vinculado a tu expediente'
               : 'Tu usuario tutor no tiene expediente de familia',
         });
+      }
+    }
+
+    // CUENTAS-F1 — segunda llave: un alumno solo entrega por su propia ficha.
+    if (actor.rol === 'ALUMNO') {
+      const usuario = await this.prisma.usuario.findUnique({
+        where: { id: actor.usuarioId },
+        select: { alumnoId: true },
+      });
+      if (!usuario?.alumnoId || usuario.alumnoId !== alumnoId) {
+        throw new ForbiddenException('Solo puedes entregar tus propias tareas');
       }
     }
 

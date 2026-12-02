@@ -1,6 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
+/**
+ * Roles que se crean desde Usuarios. ALUMNO no está a propósito: su cuenta se
+ * abre desde la ficha del alumno (`POST /alumnos/:id/cuenta`), que exige el
+ * consentimiento del tutor; por aquí se saltaría esa puerta.
+ */
 export const ROLES = [
   'SUPER_ADMIN',
   'ADMIN',

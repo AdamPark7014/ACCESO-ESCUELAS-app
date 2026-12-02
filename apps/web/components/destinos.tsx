@@ -71,8 +71,10 @@ export interface Destino {
 
 export const DESTINOS: Destino[] = [
   // ── Principal ───────────────────────────────────────────────────────
-  { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
+  { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor && p.rol !== 'ALUMNO', grupo: 'principal', prioridad: 100 },
   { href: '/familia', palabras: 'hijos portal tutor inicio', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
+  // CUENTAS-F1 — la entrada del alumno con cuenta propia.
+  { href: '/mi-aula', palabras: 'alumno clases tareas calificaciones mis', etiqueta: 'Mis clases', icono: <HomeIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 100 },
   // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
   // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
   // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».

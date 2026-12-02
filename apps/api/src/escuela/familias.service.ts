@@ -706,6 +706,7 @@ export class FamiliasService {
     // desvincularlo. Si era el único, el rostro deja de estar autorizado.
     if (dto.puedeConsentir !== undefined) {
       await this.consentimientos.sincronizarEspejoBiometrico(alumnoId);
+      await this.consentimientos.sincronizarCuentaAlumno(alumnoId);
     }
     return actualizada;
   }
@@ -746,6 +747,8 @@ export class FamiliasService {
     // sigue ahí, pero ya no la respalda nadie con facultad.
     const siguePudiendoUsarRostro =
       await this.consentimientos.sincronizarEspejoBiometrico(alumnoId);
+    // Lo mismo con la cuenta propia del alumno: sin quien la autorice, se apaga.
+    await this.consentimientos.sincronizarCuentaAlumno(alumnoId);
 
     return {
       desvinculado: true,

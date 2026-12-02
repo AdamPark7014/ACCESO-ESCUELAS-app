@@ -29,6 +29,7 @@ export const ROLES_USUARIO = [
   'TUTOR',
   'OPERADOR',
   'RECEPCION',
+  'ALUMNO',
 ] as const;
 export type RolUsuario = (typeof ROLES_USUARIO)[number];
 export const RolUsuario = enumerar(ROLES_USUARIO);
@@ -79,6 +80,7 @@ export const PROPOSITOS_CONSENTIMIENTO = [
   'COMUNICACIONES',
   'LMS',
   'ANALITICA',
+  'CUENTA_ALUMNO',
 ] as const;
 export type PropositoConsentimiento = (typeof PROPOSITOS_CONSENTIMIENTO)[number];
 export const PropositoConsentimiento = enumerar(PROPOSITOS_CONSENTIMIENTO);

@@ -334,7 +334,9 @@ describe('nadie sale con cero destinos', () => {
 
   it('el tutor entra por su familia; el personal, por el panel', () => {
     assert.equal(resolverNavegacion(quien('TUTOR')).inicio, 'mi-familia');
-    for (const rol of ROLES_USUARIO.filter((r) => r !== 'TUTOR')) {
+    // CUENTAS-F1 — el alumno entra por sus clases, no por el panel del plantel.
+    assert.equal(resolverNavegacion(quien('ALUMNO')).inicio, 'mi-aula');
+    for (const rol of ROLES_USUARIO.filter((r) => r !== 'TUTOR' && r !== 'ALUMNO')) {
       assert.equal(resolverNavegacion(quien(rol)).inicio, 'panel', `Inicio de ${rol}`);
     }
   });
@@ -343,7 +345,7 @@ describe('nadie sale con cero destinos', () => {
     // `destinosDe` los mete a la fuerza si el filtro devolviera cero. Si
     // alguien borra una de las dos entradas, el respaldo deja de existir y la
     // garantía de arriba se cae en silencio.
-    for (const clave of ['panel', 'mi-familia']) {
+    for (const clave of ['panel', 'mi-familia', 'mi-aula']) {
       assert.ok(
         DESTINOS_NAVEGACION.some((d) => d.clave === clave),
         `Falta el destino base «${clave}»`,

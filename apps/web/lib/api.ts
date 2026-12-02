@@ -66,7 +66,15 @@ async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export type Rol = 'SUPER_ADMIN' | 'ADMIN' | 'DIRECTOR' | 'DOCENTE' | 'TUTOR' | 'OPERADOR' | 'RECEPCION';
+export type Rol =
+  | 'SUPER_ADMIN'
+  | 'ADMIN'
+  | 'DIRECTOR'
+  | 'DOCENTE'
+  | 'TUTOR'
+  | 'OPERADOR'
+  | 'RECEPCION'
+  | 'ALUMNO';
 
 export interface UsuarioSesion {
   id: string;

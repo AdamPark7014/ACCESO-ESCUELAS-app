@@ -26,7 +26,7 @@ import { PortalFamiliaService } from './portal-familia.service';
  */
 @ApiTags('aula')
 @ApiBearerAuth('jwt')
-@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
 @Controller('tenants/:tenantId')
 export class AulaController {
   constructor(
@@ -58,7 +58,23 @@ export class AulaController {
   ): Promise<AlcanceAula | undefined> {
     if (quien.rol === 'TUTOR') {
       const tutorId = this.familia.resolverTutorId(quien);
-      return { grupoIds: await this.lms.gruposDelTutor(tenantId, tutorId) };
+      const [grupoIds, hijos] = await Promise.all([
+        this.lms.gruposDelTutor(tenantId, tutorId),
+        this.prisma.alumno.findMany({
+          where: { tenantId, tutores: { some: { tutorId } } },
+          select: { id: true },
+        }),
+      ]);
+      return { grupoIds, alumnoIds: hijos.map((h) => h.id) };
+    }
+    // CUENTAS-F1 — el alumno ve el aula de su grupo, igual que su tutor la de él.
+    if (quien.rol === 'ALUMNO') {
+      if (!quien.alumnoId) return { grupoIds: [], alumnoIds: [] };
+      const alumno = await this.prisma.alumno.findFirst({
+        where: { id: quien.alumnoId, tenantId, activo: true },
+        select: { grupoId: true },
+      });
+      return { grupoIds: alumno?.grupoId ? [alumno.grupoId] : [], alumnoIds: [quien.alumnoId] };
     }
     if (quien.rol === 'DOCENTE') {
       const [cursoIds, grupoIds] = await Promise.all([
@@ -95,7 +111,7 @@ export class AulaController {
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
 
-    if (quien.rol === 'TUTOR') {
+    if (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') {
       const alcance = await this.alcanceDe(tenantId, quien);
       if (!alcance?.grupoIds.includes(tarea.curso.grupoId)) {
         throw new ForbiddenException('No puedes ver tareas de ese curso');
@@ -153,7 +169,7 @@ export class AulaController {
       }
       return;
     }
-    if (quien.rol === 'TUTOR') {
+    if (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') {
       const alcance = await this.alcanceDe(tenantId, quien);
       if (!alcance?.grupoIds.includes(rubrica.curso!.grupoId)) {
         throw new ForbiddenException('No puedes ver rúbricas de ese curso');
@@ -248,7 +264,7 @@ export class AulaController {
     return this.lms.comentarios(tareaId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/comentarios')
   async comentar(
     @Param('tenantId') tenantId: string,
@@ -434,7 +450,7 @@ export class AulaController {
     return this.lms.borrarDiaNoLaborable(tenantId, diaId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/entregas')
   async entregar(
     @Param('tenantId') tenantId: string,
@@ -443,6 +459,13 @@ export class AulaController {
     @Body() body: { alumnoId: string },
   ) {
     const cursoId = await this.exigirTarea(tenantId, tareaId, quien);
+    // CUENTAS-F1 — el alumno solo entrega lo suyo, diga lo que diga el cuerpo.
+    if (quien.rol === 'ALUMNO') {
+      if (!quien.alumnoId || (body?.alumnoId && body.alumnoId !== quien.alumnoId)) {
+        throw new ForbiddenException('Solo puedes entregar tus propias tareas');
+      }
+      return this.lms.entregar(tareaId, quien.alumnoId, { usuarioId: quien.id, rol: quien.rol });
+    }
     if (quien.rol === 'DOCENTE') {
       const alumno = await this.prisma.alumno.findFirst({
         where: {

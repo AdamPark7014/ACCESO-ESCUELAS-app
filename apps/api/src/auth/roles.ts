@@ -13,5 +13,6 @@ export const ROLES_USUARIO = [
   'TUTOR',
   'OPERADOR',
   'RECEPCION',
+  'ALUMNO',
 ] as const;
 export type RolUsuario = (typeof ROLES_USUARIO)[number];

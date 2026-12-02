@@ -219,6 +219,7 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   OPERADOR: 'Operación',
   RECEPCION: 'Recepción',
   TUTOR: 'Familia',
+  ALUMNO: 'Alumno',
 };
 
 /** La etiqueta, tolerando un rol que aún no se conoce. */
@@ -236,7 +237,7 @@ export function permisosDe(rol: Rol | undefined): Permisos {
   return {
     rol,
     esTutor: rol === 'TUTOR',
-    esStaff: rol !== undefined && rol !== 'TUTOR',
+    esStaff: rol !== undefined && rol !== 'TUTOR' && rol !== 'ALUMNO',
     esSuperAdmin: rol === 'SUPER_ADMIN',
 
     puedeAbrirPuertas: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
@@ -254,7 +255,7 @@ export function permisosDe(rol: Rol | undefined): Permisos {
     puedeDarAccesoAlPortal: es(rol, 'ADMIN', 'DIRECTOR', 'OPERADOR'),
     puedeBorrarTutor: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeVerAsistencia: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'),
-    puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'),
+    puedeVerAula: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'),
     puedeDarClase: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),
     puedeCrearCursos: es(rol, 'ADMIN', 'DIRECTOR'),
     puedeCapturarCalificaciones: es(rol, 'ADMIN', 'DIRECTOR', 'DOCENTE'),

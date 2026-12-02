@@ -261,6 +261,7 @@ export const PROPOSITO_LEGIBLE: Record<ConsentimientoDelExpediente['proposito'],
   LMS: 'Aula digital',
   IMAGEN_ALUMNO: 'Fotos y video de actividades',
   ANALITICA: 'Estadísticas del plantel',
+  CUENTA_ALUMNO: 'Cuenta propia del alumno',
 };
 
 export const MEDIO_LEGIBLE: Record<ConsentimientoDelExpediente['medio'], string> = {

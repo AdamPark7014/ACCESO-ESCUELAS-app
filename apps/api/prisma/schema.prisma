@@ -39,6 +39,9 @@ enum RolUsuario {
   OPERADOR
   /// Solo da de alta visitas.
   RECEPCION
+  /// Alumno con cuenta propia: ve y entrega lo suyo, nada más. Se abre desde
+  /// control escolar y, si es menor, solo con `CUENTA_ALUMNO` del tutor.
+  ALUMNO
 }
 
 model Tenant {
@@ -126,6 +129,9 @@ model Usuario {
   /// Si el rol es TUTOR, apunta al expediente de familia.
   tutorId      String?    @unique
   tutor        Tutor?     @relation(fields: [tutorId], references: [id], onDelete: SetNull)
+  /// Si el rol es ALUMNO, apunta a su ficha. Una cuenta por alumno.
+  alumnoId     String?    @unique
+  alumno       Alumno?    @relation(fields: [alumnoId], references: [id], onDelete: SetNull)
   comentarios  ComentarioTarea[]
   condonaciones CargoPlataforma[] @relation("CondonadoPor")
   pagosRegistrados CargoPlataforma[] @relation("PagoRegistradoPor")
@@ -324,6 +330,8 @@ enum PropositoConsentimiento {
   COMUNICACIONES
   LMS
   ANALITICA
+  /// El tutor autoriza que su hijo tenga cuenta propia en la plataforma.
+  CUENTA_ALUMNO
 }
 
 enum EstadoConsentimiento {
@@ -481,6 +489,7 @@ model Alumno {
   justificantes     Justificante[]
   avisos            Notificacion[]
   solicitudesArco   SolicitudArco[]
+  usuario           Usuario?
 
   @@index([tenantId])
   @@index([familiaId])

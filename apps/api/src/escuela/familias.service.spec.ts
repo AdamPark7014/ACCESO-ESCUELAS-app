@@ -13,7 +13,10 @@ import { FamiliasService } from './familias.service';
  * exista: lo que hace de verdad se prueba en `consentimiento`.
  */
 function consentimientosFalsos() {
-  return { sincronizarEspejoBiometrico: jest.fn().mockResolvedValue(false) };
+  return {
+    sincronizarEspejoBiometrico: jest.fn().mockResolvedValue(false),
+    sincronizarCuentaAlumno: jest.fn().mockResolvedValue(false),
+  };
 }
 
 describe('FamiliasService — alta de tutores', () => {

@@ -62,6 +62,8 @@ import { MateriasController } from './materias.controller';
 import { MateriasService } from './materias.service';
 import { PeriodosController } from './periodos.controller';
 import { PeriodosService } from './periodos.service';
+import { CuentaAlumnoController, MiAulaController } from './cuenta-alumno.controller';
+import { CuentaAlumnoService } from './cuenta-alumno.service';
 
 @Module({
   imports: [HikvisionModule, AsistenciaSinkModule],
@@ -88,6 +90,8 @@ import { PeriodosService } from './periodos.service';
     NavegacionController, // B1-NAVEGACION
     ReglasAccesoController, // ORQUESTACION
     AlertasAccesoController, // ORQUESTACION
+    CuentaAlumnoController, // CUENTAS-F1
+    MiAulaController, // CUENTAS-F1
   ],
   providers: [
     AlumnosService,
@@ -117,6 +121,7 @@ import { PeriodosService } from './periodos.service';
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
     ExpedienteService, // T1-EXPEDIENTE
     AsistenciaManualService, // T1-DOCENTE
+    CuentaAlumnoService, // CUENTAS-F1
     NavegacionService, // B1-NAVEGACION
     ReglasAccesoService, // ORQUESTACION
     AlertasAccesoService, // ORQUESTACION

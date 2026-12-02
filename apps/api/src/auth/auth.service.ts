@@ -80,6 +80,7 @@ export class AuthService implements OnModuleInit {
       rol: usuario.rol,
       tid: usuario.tenantId,
       tutorId: usuario.tutorId,
+      alumnoId: usuario.alumnoId,
     };
 
     await this.bitacora.registrar({
@@ -110,6 +111,7 @@ export class AuthService implements OnModuleInit {
         rol: usuario.rol,
         tenantId: usuario.tenantId,
         tutorId: usuario.tutorId,
+        alumnoId: usuario.alumnoId,
       },
     };
   }
@@ -143,6 +145,7 @@ export class AuthService implements OnModuleInit {
       rol: usuario.rol,
       tenantId: usuario.tenantId,
       tutorId: usuario.tutorId,
+      alumnoId: usuario.alumnoId,
     };
   }
 

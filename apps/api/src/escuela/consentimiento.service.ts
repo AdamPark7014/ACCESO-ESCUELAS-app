@@ -7,6 +7,7 @@ import {
   hayConsentimientoFacialVigente,
   puedeEnrolarRostro,
 } from './dominio/consentimiento';
+import { cuentaAlumnoSigueAutorizada } from './dominio/cuenta-alumno';
 
 @Injectable()
 export class ConsentimientoService {
@@ -103,6 +104,9 @@ export class ConsentimientoService {
       // acabó. Se recalcula desde lo que queda vivo.
       await this.sincronizarEspejoBiometrico(c.alumnoId);
     }
+    if (c.proposito === 'CUENTA_ALUMNO') {
+      await this.sincronizarCuentaAlumno(c.alumnoId);
+    }
     return c;
   }
 
@@ -124,6 +128,24 @@ export class ConsentimientoService {
    * Llámalo desde cualquier sitio que cambie quién puede consentir por un
    * alumno. Es idempotente y barato.
    */
+  /**
+   * Apaga la cuenta propia del alumno si ya ningún tutor con facultad la
+   * autoriza. Mismo criterio que el espejo biométrico: se recalcula desde las
+   * firmas vivas, así que revocar la del padre no apaga la cuenta si la madre
+   * sigue autorizando. Idempotente; llamarlo donde cambie quién consiente.
+   */
+  async sincronizarCuentaAlumno(alumnoId: string): Promise<boolean> {
+    const alumno = await this.prisma.alumno.findUnique({
+      where: { id: alumnoId },
+      select: { nivel: true, usuario: { select: { id: true, activo: true } } },
+    });
+    if (!alumno?.usuario?.activo) return false;
+    const vistas = await this.vistasDeAlumno(alumnoId);
+    if (cuentaAlumnoSigueAutorizada(alumno.nivel, vistas)) return true;
+    await this.prisma.usuario.update({ where: { id: alumno.usuario.id }, data: { activo: false } });
+    return false;
+  }
+
   async sincronizarEspejoBiometrico(alumnoId: string): Promise<boolean> {
     const alumno = await this.prisma.alumno.findUnique({ where: { id: alumnoId } });
     if (!alumno) return false;

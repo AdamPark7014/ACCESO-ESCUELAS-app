@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Fase 1 de cuentas: el alumno ya puede tener cuenta propia (API). Sin desplegar.** Plan aprobado por Adam el 01-12: https://claude.ai/artifact/QebX1H1yvmTZasfhjqjy83 (decisiones: guardar archivos de menores cifrados en MinIO del Hetzner, QR o sesión del tutor hasta 3.º de primaria, universidad sin familias con acceso compartido opcional).
+  - Esquema: rol `ALUMNO`, consentimiento `CUENTA_ALUMNO`, `Usuario.alumnoId` único. Migración `20261202030000_cuenta_de_alumno` (solo agrega).
+  - API: `GET/POST/DELETE tenants/:t/alumnos/:id/cuenta` (ADMIN, DIRECTOR) abre, reabre o apaga la cuenta; un menor solo con `CUENTA_ALUMNO` vigente de un tutor con facultad. Revocar esa firma, quitar la facultad o desvincular al tutor apaga la cuenta si nadie más autoriza (`ConsentimientoService.sincronizarCuentaAlumno`). `GET tenants/:t/mi-aula` (ALUMNO) devuelve sus cursos y tareas con su entrega. En el aula el alumno ve su grupo y entrega solo por sí mismo (dos llaves: controlador y `LmsService.entregar`).
+  - Fuga cerrada de paso: `GET cursos/:id` devolvía a cualquier TUTOR las entregas (nota y retroalimentación) de todo el grupo; ahora solo las de sus hijos (`AlcanceAula.alumnoIds`).
+  - Navegación: destino `mi-aula` («Mis clases») para ALUMNO; el alumno no es `esStaff`. La página web `/mi-aula` y la app aún NO existen: falta boceto y visto bueno de Adam.
+  - Pruebas: API 923/923 (21 nuevas en `cuenta-alumno.spec.ts` y `dominio/cuenta-alumno.spec.ts`), typecheck en verde. La migración no se aplicó a una base real todavía.
+  - Siguiente: nivel `UNIVERSIDAD` (toca jornadas por nivel), `Organizacion` + `AsignacionDeAlcance` (coordinador, titular, dirección general), invitaciones y recuperación de contraseña, luego Fase 2 (archivos y entregas reales). Brechas extra del estudio de otras plataformas: https://claude.ai/artifact/2owVQTLcne2rFJgcVSDXnE
+
 - **2026-11-25 (claude-code) — El seed ya no trae contraseña de ejemplo (pedido de Adam). Sin desplegar.** Pide `SEED_ADMIN_PASSWORD` de 12 caracteres o más y se detiene si falta (probado en base desechable). API 899/899. Pendiente: las guías y `scripts/smoke-piloto.ps1` aún citan la vieja; si una cuenta del piloto la usa, cambiarla.
 
 - **2026-11-15 (claude-code) — Dependencias al día con Node 26.13.1 / npm 12.2.2 (solo parches y menores). NO desplegado.**

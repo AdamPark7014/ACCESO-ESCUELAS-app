@@ -174,7 +174,7 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** GET asistencia → todos menos RECEPCION. */
     puedeVerAsistencia: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'TUTOR'],
     /** AulaController (clase). Ni OPERADOR ni RECEPCION. */
-    puedeVerAula: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    puedeVerAula: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'],
     /** Enseñar: tareas, materiales, rúbricas, calendario por curso. */
     puedeDarClase: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** POST /cursos. El docente opera cursos ya dados de alta. */
@@ -327,6 +327,7 @@ export const ETIQUETA_ROL: Readonly<Record<RolUsuario, string>> = Object.freeze(
   OPERADOR: 'Operación',
   RECEPCION: 'Recepción',
   TUTOR: 'Familia',
+  ALUMNO: 'Alumno',
 });
 
 /** La etiqueta, tolerando un rol que aún no se conoce. */
@@ -350,7 +351,8 @@ export interface BanderasRol {
 export function banderasDe(rol: RolUsuario | undefined): BanderasRol {
   return {
     esTutor: rol === 'TUTOR',
-    esStaff: rol !== undefined && rol !== 'TUTOR',
+    // El alumno tampoco es personal del colegio (CUENTAS-F1).
+    esStaff: rol !== undefined && rol !== 'TUTOR' && rol !== 'ALUMNO',
     esSuperAdmin: rol === 'SUPER_ADMIN',
   };
 }
@@ -423,7 +425,7 @@ interface ReglaDestino extends DestinoNavegacion {
    * banderas de identidad, porque hay destinos que no son una capacidad sino
    * una audiencia (`/familia` es del tutor, `/` es de todos los demás).
    */
-  visible: (c: Capacidades, quien: { esTutor: boolean }) => boolean;
+  visible: (c: Capacidades, quien: { esTutor: boolean; esAlumno: boolean }) => boolean;
 }
 
 /**
@@ -441,7 +443,7 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     etiqueta: 'Panel',
     grupo: 'principal',
     prioridad: 100,
-    visible: (_c, q) => !q.esTutor,
+    visible: (_c, q) => !q.esTutor && !q.esAlumno,
   },
   {
     clave: 'mi-familia',
@@ -450,6 +452,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'principal',
     prioridad: 100,
     visible: (_c, q) => q.esTutor,
+  },
+  {
+    // CUENTAS-F1 — la entrada del alumno con cuenta propia.
+    clave: 'mi-aula',
+    ruta: '/mi-aula',
+    etiqueta: 'Mis clases',
+    grupo: 'principal',
+    prioridad: 100,
+    visible: (_c, q) => q.esAlumno,
   },
   {
     clave: 'mi-jornada',
@@ -641,8 +652,8 @@ export const DESTINOS_NAVEGACION: readonly DestinoNavegacion[] = Object.freeze(
  * menos un sitio a donde ir, y no depende de que la matriz de arriba esté
  * bien: si el filtro devolviera cero, `destinosDe` mete este a la fuerza.
  */
-function destinoBase(esTutor: boolean): ReglaDestino {
-  const clave = esTutor ? 'mi-familia' : 'panel';
+function destinoBase(esTutor: boolean, esAlumno = false): ReglaDestino {
+  const clave = esTutor ? 'mi-familia' : esAlumno ? 'mi-aula' : 'panel';
   const base = DESTINOS.find((d) => d.clave === clave);
   // No puede faltar: `DESTINOS` es una constante de este archivo. Si alguien
   // borra una de las dos entradas, que reviente aquí y no en el teléfono.
@@ -673,10 +684,11 @@ export function destinosDe(rol: RolUsuario | undefined): DestinoNavegacion[] {
   // Por `banderasDe` y no por un `rol === 'TUTOR'` suelto: el archivo entero
   // existe para que una comparación de rol se escriba UNA vez.
   const { esTutor } = banderasDe(rol);
-  const quien = { esTutor };
+  const esAlumno = rol === 'ALUMNO';
+  const quien = { esTutor, esAlumno };
 
   const visibles = DESTINOS.filter((d) => d.visible(capacidades, quien));
-  const elegidos = visibles.length > 0 ? visibles : [destinoBase(esTutor)];
+  const elegidos = visibles.length > 0 ? visibles : [destinoBase(esTutor, esAlumno)];
 
   return GRUPOS_NAVEGACION.flatMap((grupo) =>
     elegidos.filter((d) => d.grupo === grupo).map(sinPredicado),
@@ -734,7 +746,7 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       clave: g,
       etiqueta: ETIQUETA_GRUPO[g],
     })),
-    inicio: (destinos.find((d) => d.clave === destinoBase(banderas.esTutor).clave) ?? destinos[0])
+    inicio: (destinos.find((d) => d.clave === destinoBase(banderas.esTutor, rol === 'ALUMNO').clave) ?? destinos[0])
       .clave,
     destacados: [...destinos]
       .sort((a, b) => b.prioridad - a.prioridad)

@@ -9,6 +9,8 @@ export interface JwtPayload {
   tid: string | null;
   /** Expediente de familia si el rol es TUTOR (se revalida en DB). */
   tutorId?: string | null;
+  /** Ficha del alumno si el rol es ALUMNO (se revalida en DB). */
+  alumnoId?: string | null;
 }
 
 /** Lo que queda colgado en `request.usuario` tras pasar el guard. */
@@ -21,4 +23,6 @@ export interface UsuarioActual {
   tenantId: string | null;
   /** Expediente de familia; null/undefined si no hay vínculo. */
   tutorId?: string | null;
+  /** Ficha del alumno con cuenta propia; null/undefined si no es ALUMNO. */
+  alumnoId?: string | null;
 }

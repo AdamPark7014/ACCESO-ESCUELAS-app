@@ -50,6 +50,10 @@ export const ROL: Record<Rol, DescripcionRol> = {
     etiqueta: ETIQUETA_ROL.TUTOR,
     resumen: 'El portal de un padre o madre. Solo ve a sus propios hijos.',
   },
+  ALUMNO: {
+    etiqueta: ETIQUETA_ROL.ALUMNO,
+    resumen: 'Cuenta propia del alumno: sus clases, tareas y calificaciones. Se abre desde su ficha.',
+  },
 };
 
 /**
@@ -57,7 +61,8 @@ export const ROL: Record<Rol, DescripcionRol> = {
  *
  * `TUTOR` no está: una cuenta de familia se crea junto con el expediente del
  * tutor, en Familias, porque sin ese expediente la cuenta entra al portal y no
- * ve a ningún hijo. `SUPER_ADMIN` tampoco: el servidor solo deja crearlo a
+ * ve a ningún hijo. `ALUMNO` tampoco: se abre desde la ficha del alumno, que
+ * exige el consentimiento del tutor. `SUPER_ADMIN` tampoco: el servidor solo deja crearlo a
  * otro superadministrador y no es una figura del plantel.
  */
 export const ROLES_DEL_PANEL: Rol[] = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'];
