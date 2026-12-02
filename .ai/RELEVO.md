@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code) — La jornada del maestro en la app nativa, con su auditoría. Sin desplegar.**
+  - `2a6c159` Android, `59fc6c9` iOS, `f1cd275` + `82fc2bd` auditoría. El DOCENTE entra a «Mi jornada»: pase de lista por grupo con los mismos estados y textos que la web (`dominio/PaseDeLista`), avisos de fin de semana y de lector callado, «Elegir a los N sin paso», marcar presentes con motivo (POST asistencia/manual) y «Por calificar» (mi-bandeja) con lo más atrasado primero.
+  - API (`asistencia-manual.service.ts`): un paso descartado por el lector o fallido ya no cuenta como «ya tenía paso»; antes la web y la app ofrecían marcarlo y el servidor no creaba nada.
+  - Android compila y pasa (7 `PaseDeListaTest`). iOS sin compilar (sin Mac). Consola multi-SaaS: otro hilo escribirá `apps/api/src/control/*` (adaptador /control/v1) sin tocar ConsolaService; se le avisó que `exigir` pide SUPER_ADMIN real con 2FA en producción.
+  - Pendiente: días no laborables en la app (endpoint), calificar desde el teléfono, titular de grupo sin materia no ve su grupo (también en la web), revisión a ojo en emulador.
+
 - **2026-12-02 noche (claude-code) — «Mis clases» del alumno en la app nativa, con su auditoría. Sin desplegar.**
   - `10f490e` Android, `8a9bbb1` iOS, `abae191` auditoría. El ALUMNO entra a Clases | Pagos (sin «Hoy»). Lo que sigue con su botón, entrega con archivos (Android: selector de documentos; iOS: Archivos y Fotos) o texto según `tipoEntrega`, recibo, calificaciones nuevas y promedios. El cuestionario se contesta en la web (no hay URL de la web en la app; pendiente).
   - Subidas: Android con cliente propio (180 s, sin reintento silencioso); iOS con `ClienteApi.sesionDeSubida` (900 s). Sin respuesta → «no sabemos si llegó» y se recarga la lista antes de reintentar.
