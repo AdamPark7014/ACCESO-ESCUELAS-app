@@ -1,0 +1,294 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { UsuarioActual } from '../auth/tipos';
+import { PrismaService } from '../prisma/prisma.service';
+import { DocentesService } from './docentes.service';
+import { promedioDeAlumno, revisarPesos, type NotaLibro } from './dominio/libro';
+import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+
+/**
+ * Libro de calificaciones ponderado (P1 del informe de brechas).
+ *
+ * La calificación del periodo se sigue capturando por la ruta de siempre
+ * (`calificaciones.controller`), que es la que alimenta la boleta: el libro la
+ * SUGIERE con las categorías y el docente la confirma o la ajusta. Así hay un
+ * solo escritor de la boleta.
+ */
+@Injectable()
+export class LibroService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly docentes: DocentesService,
+  ) {}
+
+  private async exigirCurso(tenantId: string, cursoId: string, quien: UsuarioActual) {
+    const curso = await this.prisma.curso.findFirst({
+      where: { id: cursoId, tenantId },
+      select: { id: true, grupoId: true, grupo: { select: { cicloId: true } } },
+    });
+    if (!curso) throw new NotFoundException('Curso no encontrado');
+    if (!(await this.docentes.puedeConCurso(tenantId, cursoId, quien))) {
+      throw new ForbiddenException('El libro lo ve quien da el curso o dirección.');
+    }
+    return curso;
+  }
+
+  // ── Categorías ───────────────────────────────────────────────────────────
+
+  async categorias(tenantId: string, cursoId: string, quien: UsuarioActual) {
+    await this.exigirCurso(tenantId, cursoId, quien);
+    return this.prisma.categoriaEvaluacion.findMany({
+      where: { cursoId },
+      orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
+    });
+  }
+
+  async guardarCategoria(
+    tenantId: string,
+    cursoId: string,
+    quien: UsuarioActual,
+    dto: { id?: string; nombre?: string; peso?: number; orden?: number },
+  ) {
+    await this.exigirCurso(tenantId, cursoId, quien);
+    const nombre = sanearCuerpoNotificacion(String(dto.nombre ?? ''))
+      .trim()
+      .slice(0, 60);
+    if (!nombre) throw new BadRequestException('La categoría necesita un nombre.');
+    const peso = Number(dto.peso);
+    const otras = await this.prisma.categoriaEvaluacion.findMany({
+      where: { cursoId, ...(dto.id ? { id: { not: dto.id } } : {}) },
+      select: { peso: true },
+    });
+    const error = revisarPesos([...otras.map((o) => o.peso), peso]);
+    if (error) throw new BadRequestException(error);
+    const data = { nombre, peso, orden: Number.isInteger(dto.orden) ? Number(dto.orden) : 0 };
+    try {
+      if (dto.id) {
+        const actual = await this.prisma.categoriaEvaluacion.findFirst({
+          where: { id: dto.id, cursoId },
+          select: { id: true },
+        });
+        if (!actual) throw new NotFoundException('Categoría no encontrada en este curso.');
+        return await this.prisma.categoriaEvaluacion.update({ where: { id: dto.id }, data });
+      }
+      return await this.prisma.categoriaEvaluacion.create({ data: { ...data, tenantId, cursoId } });
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'P2002') {
+        throw new ConflictException('Ya hay una categoría con ese nombre en el curso.');
+      }
+      throw e;
+    }
+  }
+
+  async borrarCategoria(tenantId: string, cursoId: string, id: string, quien: UsuarioActual) {
+    await this.exigirCurso(tenantId, cursoId, quien);
+    const r = await this.prisma.categoriaEvaluacion.deleteMany({ where: { id, cursoId } });
+    if (r.count === 0) throw new NotFoundException('Categoría no encontrada en este curso.');
+    return { borrada: true };
+  }
+
+  async asignarCategoria(
+    tenantId: string,
+    tareaId: string,
+    categoriaId: string | null,
+    quien: UsuarioActual,
+  ) {
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId, curso: { tenantId } },
+      select: { id: true, cursoId: true },
+    });
+    if (!tarea) throw new NotFoundException('Tarea no encontrada');
+    await this.exigirCurso(tenantId, tarea.cursoId, quien);
+    if (categoriaId) {
+      const cat = await this.prisma.categoriaEvaluacion.findFirst({
+        where: { id: categoriaId, cursoId: tarea.cursoId },
+        select: { id: true },
+      });
+      if (!cat) throw new BadRequestException('Esa categoría no es de este curso.');
+    }
+    return this.prisma.tarea.update({ where: { id: tareaId }, data: { categoriaId } });
+  }
+
+  async exentar(
+    tenantId: string,
+    tareaId: string,
+    alumnoId: string,
+    exenta: boolean,
+    quien: UsuarioActual,
+  ) {
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId, curso: { tenantId } },
+      select: { id: true, cursoId: true, curso: { select: { grupoId: true } } },
+    });
+    if (!tarea) throw new NotFoundException('Tarea no encontrada');
+    await this.exigirCurso(tenantId, tarea.cursoId, quien);
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId, grupoId: tarea.curso.grupoId },
+      select: { id: true },
+    });
+    if (!alumno) throw new NotFoundException('El alumno no es de este curso.');
+    return this.prisma.entrega.upsert({
+      where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      update: { exenta },
+      create: { tareaId, alumnoId, exenta, registradaPorId: quien.id },
+    });
+  }
+
+  // ── El libro ─────────────────────────────────────────────────────────────
+
+  private async periodo(tenantId: string, cicloId: string, periodoId?: string, ahora = new Date()) {
+    if (periodoId) {
+      const p = await this.prisma.periodoEvaluacion.findFirst({
+        where: { id: periodoId, tenantId, cicloId },
+      });
+      if (!p) throw new NotFoundException('Periodo no encontrado en el ciclo del curso.');
+      return p;
+    }
+    // Sin periodo: el que contiene hoy, o el último que ya empezó.
+    return (
+      (await this.prisma.periodoEvaluacion.findFirst({
+        where: { tenantId, cicloId, inicia: { lte: ahora }, termina: { gte: ahora } },
+      })) ??
+      (await this.prisma.periodoEvaluacion.findFirst({
+        where: { tenantId, cicloId, inicia: { lte: ahora } },
+        orderBy: { inicia: 'desc' },
+      }))
+    );
+  }
+
+  /** Alumnos × tareas del periodo, promedio por categoría y calificación sugerida. */
+  async libro(
+    tenantId: string,
+    cursoId: string,
+    quien: UsuarioActual,
+    periodoId?: string,
+    ahora = new Date(),
+  ) {
+    const curso = await this.exigirCurso(tenantId, cursoId, quien);
+    const periodo = await this.periodo(tenantId, curso.grupo.cicloId, periodoId, ahora);
+    const [categorias, tareas, alumnos] = await Promise.all([
+      this.prisma.categoriaEvaluacion.findMany({
+        where: { cursoId },
+        orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
+      }),
+      this.prisma.tarea.findMany({
+        where: {
+          cursoId,
+          // Sin periodos configurados, entran todas; con periodo, las que vencen en él.
+          ...(periodo ? { venceEn: { gte: periodo.inicia, lte: periodo.termina } } : {}),
+        },
+        orderBy: [{ venceEn: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          titulo: true,
+          venceEn: true,
+          puntos: true,
+          categoriaId: true,
+          entregas: { select: { alumnoId: true, calificacion: true, exenta: true } },
+          excepciones: { select: { alumnoId: true, venceEn: true } },
+        },
+      }),
+      this.prisma.alumno.findMany({
+        where: { tenantId, grupoId: curso.grupoId, activo: true },
+        select: { id: true, persona: { select: { nombre: true } } },
+        orderBy: { persona: { nombre: 'asc' } },
+      }),
+    ]);
+
+    const filas = alumnos.map((a) => {
+      const notas = new Map<string, NotaLibro>();
+      for (const t of tareas) {
+        const e = t.entregas.find((x) => x.alumnoId === a.id);
+        const ex = t.excepciones.find((x) => x.alumnoId === a.id);
+        notas.set(t.id, {
+          calificacion: e?.calificacion ?? null,
+          exenta: e?.exenta ?? false,
+          entregada: Boolean(e),
+          venceEnPropio: ex?.venceEn ?? null,
+        });
+      }
+      const p = promedioDeAlumno(categorias, tareas, notas, ahora);
+      return {
+        alumnoId: a.id,
+        nombre: a.persona.nombre,
+        celdas: tareas.map((t) => ({
+          tareaId: t.id,
+          calificacion: notas.get(t.id)!.calificacion,
+          exenta: notas.get(t.id)!.exenta,
+          entregada: notas.get(t.id)!.entregada,
+        })),
+        porCategoria: p.porCategoria,
+        sugerida: p.total,
+      };
+    });
+
+    return {
+      periodo: periodo
+        ? {
+            id: periodo.id,
+            nombre: periodo.nombre,
+            inicia: periodo.inicia,
+            termina: periodo.termina,
+          }
+        : null,
+      categorias,
+      sumaPesos: categorias.reduce((s, c) => s + c.peso, 0),
+      tareas: tareas.map(({ entregas: _e, excepciones: _x, ...t }) => t),
+      alumnos: filas,
+    };
+  }
+
+  /** El promedio de un alumno en cada uno de sus cursos (para él o su familia). */
+  async promediosDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId, activo: true },
+      select: { grupoId: true, grupo: { select: { cicloId: true } } },
+    });
+    if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
+    const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
+    const cursos = await this.prisma.curso.findMany({
+      where: { tenantId, grupoId: alumno.grupoId },
+      orderBy: { nombre: 'asc' },
+      select: {
+        id: true,
+        nombre: true,
+        materia: { select: { nombre: true } },
+        categorias: true,
+        tareas: {
+          where: periodo ? { venceEn: { gte: periodo.inicia, lte: periodo.termina } } : {},
+          select: {
+            id: true,
+            venceEn: true,
+            puntos: true,
+            categoriaId: true,
+            entregas: { where: { alumnoId }, select: { calificacion: true, exenta: true } },
+            excepciones: { where: { alumnoId }, select: { venceEn: true } },
+          },
+        },
+      },
+    });
+    return {
+      periodo: periodo ? { id: periodo.id, nombre: periodo.nombre } : null,
+      cursos: cursos.map((c) => {
+        const notas = new Map<string, NotaLibro>(
+          c.tareas.map((t) => [
+            t.id,
+            {
+              calificacion: t.entregas[0]?.calificacion ?? null,
+              exenta: t.entregas[0]?.exenta ?? false,
+              entregada: t.entregas.length > 0,
+              venceEnPropio: t.excepciones[0]?.venceEn ?? null,
+            },
+          ]),
+        );
+        const p = promedioDeAlumno(c.categorias, c.tareas, notas, ahora);
+        return { cursoId: c.id, curso: c.materia?.nombre ?? c.nombre, ...p };
+      }),
+    };
+  }
+}

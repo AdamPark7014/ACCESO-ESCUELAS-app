@@ -766,6 +766,7 @@ model Curso {
   eventos         EventoCalendario[]
   calificaciones  Calificacion[]
   rubricas        Rubrica[]
+  categorias      CategoriaEvaluacion[]
 
   @@index([tenantId])
 }
@@ -789,6 +790,9 @@ model Tarea {
   aceptaTarde  Boolean       @default(true)
   cuentaIntento CuentaIntento @default(ULTIMO)
   tipoEntrega  TipoEntrega   @default(AMBOS)
+  /// Categoría del libro de calificaciones (Tareas, Exámenes, Proyecto…).
+  categoriaId  String?
+  categoria    CategoriaEvaluacion? @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
 
   curso       Curso     @relation(fields: [cursoId], references: [id], onDelete: Cascade)
   rubrica     Rubrica?  @relation(fields: [rubricaId], references: [id], onDelete: SetNull)
@@ -797,6 +801,22 @@ model Tarea {
   materiales  MaterialCurso[]
   intentos    IntentoEntrega[]
   excepciones ExcepcionTarea[]
+}
+
+/// Categoría del libro de un curso con su peso (los de un curso suman 100).
+model CategoriaEvaluacion {
+  id        String  @id @default(cuid())
+  tenantId  String
+  cursoId   String
+  nombre    String
+  peso      Float
+  orden     Int     @default(0)
+
+  curso     Curso   @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  tareas    Tarea[]
+
+  @@unique([cursoId, nombre])
+  @@index([tenantId])
 }
 
 enum CuentaIntento {
@@ -908,6 +928,8 @@ model Entrega {
   /// diferencia solo se podía reconstruir yendo a `Bitacora`.
   /// NULL = entrega sin autor registrado (las anteriores a esta columna).
   registradaPorId String?
+  /// Exenta: no cuenta para el promedio (enfermedad, intercambio, ajuste razonable).
+  exenta        Boolean   @default(false)
 
   tarea         Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno        Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)

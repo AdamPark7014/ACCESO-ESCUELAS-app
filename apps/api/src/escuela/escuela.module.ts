@@ -70,6 +70,8 @@ import { EntregasController } from './entregas.controller';
 import { EntregasService } from './entregas.service';
 import { PuedeEnviarGuard } from './puede-enviar.guard';
 import { LoQueSigueService } from './lo-que-sigue.service';
+import { LibroController } from './libro.controller';
+import { LibroService } from './libro.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 
@@ -102,6 +104,7 @@ import { AntivirusService } from './archivos/antivirus';
     MiAulaController, // CUENTAS-F1
     AlcancesController, // CUENTAS-F1
     EntregasController, // ENTREGAS-F2
+    LibroController, // LIBRO
   ],
   providers: [
     AlumnosService,
@@ -136,6 +139,7 @@ import { AntivirusService } from './archivos/antivirus';
     EntregasService, // ENTREGAS-F2
     PuedeEnviarGuard, // ENTREGAS-F2
     LoQueSigueService, // LO-QUE-SIGUE
+    LibroService, // LIBRO
     AlmacenArchivosService, // ENTREGAS-F2
     AntivirusService, // ENTREGAS-F2
     NavegacionService, // B1-NAVEGACION
