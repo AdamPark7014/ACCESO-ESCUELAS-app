@@ -16,3 +16,5 @@ ALTER TABLE "Tarea" ADD COLUMN "categoriaId" TEXT;
 ALTER TABLE "Tarea" ADD CONSTRAINT "Tarea_categoriaId_fkey" FOREIGN KEY ("categoriaId") REFERENCES "CategoriaEvaluacion"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE "Entrega" ADD COLUMN "exenta" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Entrega" ADD COLUMN "creadaPorExencion" BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX "Tarea_categoriaId_idx" ON "Tarea"("categoriaId");

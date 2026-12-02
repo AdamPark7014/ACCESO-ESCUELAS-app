@@ -70,11 +70,10 @@ describe('LibroService', () => {
     const r = await svc.libro('t1', 'c-1', docente, undefined, AHORA);
     expect(r.alumnos[0].sugerida).toBe(78);
     expect(r.periodo?.nombre).toBe('2.º periodo');
-    // Solo las tareas que vencen dentro del periodo.
-    expect(prisma.tarea.findMany.mock.calls[0][0].where.venceEn).toEqual({
-      gte: new Date('2026-11-01T00:00:00Z'),
-      lte: new Date('2026-12-20T00:00:00Z'),
-    });
+    // Por día del colegio: incluye el último día completo y las tareas sin fecha.
+    const where = prisma.tarea.findMany.mock.calls[0][0].where;
+    expect(where.OR[0].venceEn.lt).toEqual(new Date('2026-12-21T06:00:00Z'));
+    expect(where.OR[1]).toEqual({ venceEn: null });
   });
 
   it('no exenta a un alumno que no es del curso', async () => {
@@ -83,6 +82,35 @@ describe('LibroService', () => {
     prisma.alumno.findFirst.mockResolvedValue(null);
     await expect(svc.exentar('t1', 't1', 'al-otro', true, docente)).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.entrega.upsert).not.toHaveBeenCalled();
+  });
+
+  it('un examen del último día a las 23:59 de Puebla es de ese periodo', async () => {
+    const { filtroDePeriodo } = await import('./libro.service');
+    const f = filtroDePeriodo({
+      inicia: new Date('2026-11-01T00:00:00Z'),
+      termina: new Date('2026-11-30T00:00:00Z'),
+    }) as { OR: Array<{ venceEn: { gte: Date; lt: Date } }> };
+    const examen = new Date('2026-12-01T05:59:00Z'); // 30-nov 23:59 en Puebla
+    expect(examen >= f.OR[0].venceEn.gte && examen < f.OR[0].venceEn.lt).toBe(true);
+  });
+
+  it('no borra una categoría con tareas dentro', async () => {
+    const { prisma, svc } = armar();
+    (prisma.tarea as Record<string, unknown>).count = jest.fn().mockResolvedValue(3);
+    await expect(svc.borrarCategoria('t1', 'c-1', 'cat-1', docente)).rejects.toThrow('3 tarea');
+    expect(prisma.categoriaEvaluacion.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('des-exentar quita la fila que solo existía por la exención', async () => {
+    const { prisma, svc } = armar();
+    prisma.tarea.findFirst.mockResolvedValue({ id: 't1', cursoId: 'c-1', curso: { grupoId: 'g-1' } });
+    prisma.alumno.findFirst.mockResolvedValue({ id: 'al-1' });
+    const extra = prisma as unknown as Record<string, any>;
+    extra.entrega.findUnique = jest.fn().mockResolvedValue({ id: 'e-1', creadaPorExencion: true, calificacion: null });
+    extra.entrega.delete = jest.fn();
+    extra.intentoEntrega = { count: jest.fn().mockResolvedValue(0) };
+    await svc.exentar('t1', 't1', 'al-1', false, docente);
+    expect(extra.entrega.delete).toHaveBeenCalledWith({ where: { id: 'e-1' } });
   });
 
   it('una categoría de otro curso no se asigna a la tarea', async () => {

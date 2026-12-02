@@ -77,7 +77,7 @@ describe('loQueSigue', () => {
     expect(r.vencidas.find((t) => t.tareaId === 'abierta')?.aceptaHasta).toBe(
       '2026-12-04T05:59:00.000Z',
     );
-    expect(r.vencidas.find((t) => t.tareaId === 'cerrada')?.aceptaHasta).toBeNull();
+    expect(r.vencidas.find((t) => t.tareaId === 'cerrada')).toMatchObject({ seAcepta: false, aceptaHasta: null });
   });
 
   it('la prórroga del alumno cuenta', () => {
@@ -121,5 +121,34 @@ describe('loQueSigue', () => {
       ZONA,
     );
     expect(r.recientes.map((t) => t.tareaId)).toEqual(['b', 'a']);
+  });
+
+  it('la prórroga también corre el cierre de la entrega tarde', () => {
+    // Vence el 1, cierra el 4, prórroga al 8: el 9 todavía se acepta hasta el 11.
+    const r = loQueSigue(
+      [
+        tarea({
+          venceEn: new Date('2026-12-01T05:59:00Z'),
+          cierraEn: new Date('2026-12-04T05:59:00Z'),
+          venceEnPropio: new Date('2026-12-08T05:59:00Z'),
+        }),
+      ],
+      new Date('2026-12-09T16:00:00Z'),
+      ZONA,
+    );
+    expect(r.vencidas[0]).toMatchObject({ seAcepta: true, aceptaHasta: '2026-12-11T05:59:00.000Z' });
+  });
+
+  it('una devuelta vuelve a ser pendiente y una exenta no lo es', () => {
+    const r = loQueSigue(
+      [
+        tarea({ id: 'dev', venceEn: new Date('2026-12-05T05:59:00Z'), entregada: true, devuelta: true }),
+        tarea({ id: 'exe', venceEn: new Date('2026-12-05T05:59:00Z'), exenta: true }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    expect(r.pronto.map((t) => t.tareaId)).toEqual(['dev']);
+    expect(r.pronto[0].devuelta).toBe(true);
   });
 });

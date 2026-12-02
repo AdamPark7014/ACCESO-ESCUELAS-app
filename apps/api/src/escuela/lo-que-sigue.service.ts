@@ -20,7 +20,11 @@ export class LoQueSigueService {
     if (!alumno.grupoId) return loQueSigue([], ahora, zonaEscolar());
 
     const tareas = await this.prisma.tarea.findMany({
-      where: { curso: { tenantId, grupoId: alumno.grupoId } },
+      where: {
+        curso: { tenantId, grupoId: alumno.grupoId },
+        // Lo que venció hace más de 60 días no es «lo que sigue» (salvo sin fecha).
+        OR: [{ venceEn: null }, { venceEn: { gte: new Date(ahora.getTime() - 60 * 86_400_000) } }],
+      },
       select: {
         id: true,
         titulo: true,
@@ -32,7 +36,13 @@ export class LoQueSigueService {
         curso: { select: { nombre: true, materia: { select: { nombre: true } } } },
         entregas: {
           where: { alumnoId },
-          select: { calificacion: true, calificadaEn: true },
+          select: { calificacion: true, calificadaEn: true, exenta: true, creadaPorExencion: true },
+        },
+        intentos: {
+          where: { alumnoId },
+          orderBy: { numero: 'desc' },
+          take: 1,
+          select: { estado: true },
         },
         excepciones: { where: { alumnoId }, select: { venceEn: true } },
       },
@@ -48,7 +58,9 @@ export class LoQueSigueService {
         cierraEn: t.cierraEn,
         aceptaTarde: t.aceptaTarde,
         tipoEntrega: t.tipoEntrega,
-        entregada: t.entregas.length > 0,
+        entregada: t.entregas.length > 0 && !t.entregas[0].creadaPorExencion,
+        exenta: t.entregas[0]?.exenta ?? false,
+        devuelta: t.intentos[0]?.estado === 'DEVUELTO',
         calificacion: t.entregas[0]?.calificacion ?? null,
         calificadaEn: t.entregas[0]?.calificadaEn ?? null,
         venceEnPropio: t.excepciones[0]?.venceEn ?? null,

@@ -105,7 +105,8 @@ export class LibroController {
     @Usuario() quien: UsuarioActual,
     @Body() body: { exenta?: boolean },
   ) {
-    return this.libro.exentar(tenantId, tareaId, alumnoId, body?.exenta !== false, quien);
+    const exenta = !(body?.exenta === false || String(body?.exenta) === 'false');
+    return this.libro.exentar(tenantId, tareaId, alumnoId, exenta, quien);
   }
 
   @Roles('ALUMNO')
@@ -125,11 +126,15 @@ export class LibroController {
     @Param('alumnoId') alumnoId: string,
     @Usuario() quien: UsuarioActual,
   ) {
-    await this.familia.exigirAlumnoDelTutor(
+    const relacion = await this.familia.exigirAlumnoDelTutor(
       tenantId,
       this.familia.resolverTutorId(quien),
       alumnoId,
     );
+    // En universidad el alumno decide quién ve sus datos (decisión de Adam 01-12).
+    if (relacion.alumno.nivel === 'UNIVERSIDAD') {
+      throw new ForbiddenException('En universidad el alumno decide quién ve sus calificaciones.');
+    }
     return this.libro.promediosDeAlumno(tenantId, alumnoId);
   }
 }

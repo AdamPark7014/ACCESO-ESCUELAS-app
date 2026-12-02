@@ -693,7 +693,7 @@ export class EntregasService {
       .trim()
       .slice(0, 60);
     if (!nombre) throw new BadRequestException('El nivel necesita un nombre.');
-    const puntos = Number(dto.puntos);
+    const puntos = dto.puntos === null || dto.puntos === undefined ? NaN : Number(dto.puntos);
     if (!Number.isFinite(puntos) || puntos < 0 || puntos > criterio.maxPuntos) {
       throw new BadRequestException(`Los puntos del nivel van de 0 a ${criterio.maxPuntos}.`);
     }
@@ -745,10 +745,31 @@ export class EntregasService {
           comentario: c?.comentario == null ? null : sanearCuerpoNotificacion(String(c.comentario)),
         }))
       : [];
-    const r = calificarConRubrica(criterios, elecciones);
+    // Corregir un solo criterio no borra los demás: lo enviado se suma a lo ya
+    // evaluado, y la completitud se mide con todo (auditoría 02-12-2026).
+    const previas = await this.prisma.evaluacionCriterio.findMany({
+      where: { intentoId, criterioId: { in: criterios.map((c) => c.id) }, nivelId: { not: null } },
+      select: { criterioId: true, nivelId: true, comentario: true },
+    });
+    const enviados = new Set(elecciones.map((e) => e.criterioId));
+    const todas = [
+      ...previas
+        .filter((p) => !enviados.has(p.criterioId))
+        .map((p) => ({
+          criterioId: p.criterioId,
+          nivelId: p.nivelId as string,
+          comentario: p.comentario,
+        })),
+      ...elecciones,
+    ];
+    const r = calificarConRubrica(criterios, todas);
     if (!r.ok) throw new BadRequestException(r.error);
 
     return this.prisma.$transaction(async (tx) => {
+      // Si la tarea cambió de rúbrica, las evaluaciones de la anterior se quitan.
+      await tx.evaluacionCriterio.deleteMany({
+        where: { intentoId, criterioId: { notIn: criterios.map((c) => c.id) } },
+      });
       for (const e of r.evaluaciones) {
         await tx.evaluacionCriterio.upsert({
           where: { intentoId_criterioId: { intentoId, criterioId: e.criterioId } },
@@ -763,7 +784,8 @@ export class EntregasService {
             ? {}
             : {
                 calificacion: r.calificacion,
-                estado: 'CALIFICADO',
+                // Un intento devuelto sigue devuelto aunque se califique con la rúbrica.
+                estado: intento.estado === 'DEVUELTO' ? 'DEVUELTO' : 'CALIFICADO',
                 calificadoEn: new Date(),
                 calificadoPorId: quien.id,
               },

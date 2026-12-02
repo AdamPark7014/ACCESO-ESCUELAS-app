@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
@@ -32,7 +32,10 @@ export class PortalFamiliaController {
     @Usuario() usuario: UsuarioActual,
   ) {
     const tutorId = this.portal.resolverTutorId(usuario);
-    await this.portal.exigirAlumnoDelTutor(tenantId, tutorId, alumnoId);
+    const relacion = await this.portal.exigirAlumnoDelTutor(tenantId, tutorId, alumnoId);
+    if (relacion.alumno.nivel === 'UNIVERSIDAD') {
+      throw new ForbiddenException('En universidad el alumno decide quién ve sus datos.');
+    }
     return this.loQueSigue.deAlumno(tenantId, alumnoId);
   }
 

@@ -386,7 +386,8 @@ describe('rúbrica por niveles', () => {
     prisma.criterioRubrica = { findMany: jest.fn().mockResolvedValue(criterios), findFirst: jest.fn() };
     prisma.rubrica = { findFirst: jest.fn().mockResolvedValue({ id: 'rb-1', cursoId: 'c-1' }) };
     prisma.nivelRubrica = { create: jest.fn() };
-    (base.tx as Record<string, unknown>).evaluacionCriterio = { upsert: jest.fn() };
+    prisma.evaluacionCriterio = { findMany: jest.fn().mockResolvedValue([]) };
+    (base.tx as Record<string, unknown>).evaluacionCriterio = { upsert: jest.fn(), deleteMany: jest.fn() };
     return base;
   }
 
@@ -412,6 +413,23 @@ describe('rúbrica por niveles', () => {
     });
     expect(r).toMatchObject({ completa: false, calificacion: null });
     expect(tx.intentoEntrega.update.mock.calls[0][0].data).toEqual({});
+  });
+
+  it('corregir un solo criterio recalcula con lo ya evaluado (no se queda la nota vieja)', async () => {
+    const { prisma, tx, docentes, svc } = conRubrica();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    (prisma as any).evaluacionCriterio.findMany.mockResolvedValue([
+      { criterioId: 'cr-1', nivelId: 'n-4', comentario: null },
+      { criterioId: 'cr-2', nivelId: 'n-6', comentario: null },
+    ]);
+    const r = await svc.calificarIntentoConRubrica('t1', docente, 'i-3', {
+      criterios: [{ criterioId: 'cr-2', nivelId: 'n-3' }],
+    });
+    expect(r).toMatchObject({ completa: true, calificacion: 70 });
+    expect((tx as any).evaluacionCriterio.deleteMany.mock.calls[0][0].where).toEqual({
+      intentoId: 'i-3',
+      criterioId: { notIn: ['cr-1', 'cr-2'] },
+    });
   });
 
   it('un docente de otro curso no califica con rúbrica', async () => {

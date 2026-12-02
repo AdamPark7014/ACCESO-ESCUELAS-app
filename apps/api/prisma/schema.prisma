@@ -804,6 +804,8 @@ model Tarea {
   excepciones ExcepcionTarea[]
   cuestionario Cuestionario?
   intentosCuestionario IntentoCuestionario[]
+
+  @@index([categoriaId])
 }
 
 enum CuandoRespuestas {
@@ -986,6 +988,8 @@ model Entrega {
   registradaPorId String?
   /// Exenta: no cuenta para el promedio (enfermedad, intercambio, ajuste razonable).
   exenta        Boolean   @default(false)
+  /// La fila existe solo porque se exentó: no es una entrega de verdad.
+  creadaPorExencion Boolean @default(false)
 
   tarea         Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno        Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
@@ -1223,6 +1227,7 @@ model EvaluacionCriterio {
   nivel      NivelRubrica?   @relation(fields: [nivelId], references: [id], onDelete: SetNull)
 
   @@unique([intentoId, criterioId])
+  @@index([criterioId])
 }
 
 model EventoCalendario {

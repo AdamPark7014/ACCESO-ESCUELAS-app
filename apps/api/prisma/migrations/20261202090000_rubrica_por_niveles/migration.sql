@@ -21,6 +21,7 @@ CREATE TABLE "EvaluacionCriterio" (
     CONSTRAINT "EvaluacionCriterio_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "EvaluacionCriterio_intentoId_criterioId_key" ON "EvaluacionCriterio"("intentoId", "criterioId");
+CREATE INDEX "EvaluacionCriterio_criterioId_idx" ON "EvaluacionCriterio"("criterioId");
 ALTER TABLE "EvaluacionCriterio" ADD CONSTRAINT "EvaluacionCriterio_intentoId_fkey" FOREIGN KEY ("intentoId") REFERENCES "IntentoEntrega"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "EvaluacionCriterio" ADD CONSTRAINT "EvaluacionCriterio_criterioId_fkey" FOREIGN KEY ("criterioId") REFERENCES "CriterioRubrica"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "EvaluacionCriterio" ADD CONSTRAINT "EvaluacionCriterio_nivelId_fkey" FOREIGN KEY ("nivelId") REFERENCES "NivelRubrica"("id") ON DELETE SET NULL ON UPDATE CASCADE;

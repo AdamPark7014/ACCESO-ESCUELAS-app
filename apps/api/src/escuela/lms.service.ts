@@ -158,11 +158,11 @@ export class LmsService {
               : alcance?.cursoIds && !alcance.cursoIdsCalificables?.includes(cursoId)
                 ? false
                 : true,
-            rubrica: { include: { criterios: true } },
+            rubrica: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } },
           },
           orderBy: { titulo: 'asc' },
         },
-        rubricas: { include: { criterios: true } },
+        rubricas: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } },
       },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
@@ -856,7 +856,7 @@ export class LmsService {
     return this.prisma.tarea.update({
       where: { id: tareaId },
       data: { rubricaId },
-      include: { rubrica: { include: { criterios: true } } },
+      include: { rubrica: { include: { criterios: { include: { niveles: { orderBy: { orden: 'asc' } } } } } } },
     });
   }
 }

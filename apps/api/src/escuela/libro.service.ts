@@ -10,6 +10,29 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
 import { promedioDeAlumno, revisarPesos, type NotaLibro } from './dominio/libro';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+
+/**
+ * Las tareas de un periodo, por día del calendario del colegio: un examen que
+ * vence el último día a las 23:59 en Puebla es de ese periodo aunque en UTC
+ * ya sea el día siguiente (auditoría 02-12-2026). Las tareas sin fecha entran
+ * en todos los periodos y solo cuentan si tienen calificación.
+ */
+export function filtroDePeriodo(periodo: { inicia: Date; termina: Date } | null) {
+  if (!periodo) return {};
+  const zona = zonaEscolar();
+  return {
+    OR: [
+      {
+        venceEn: {
+          gte: ventanaDelDia(periodo.inicia, zona).inicio,
+          lt: ventanaDelDia(periodo.termina, zona).fin,
+        },
+      },
+      { venceEn: null },
+    ],
+  };
+}
 
 /**
  * Libro de calificaciones ponderado (P1 del informe de brechas).
@@ -87,6 +110,13 @@ export class LibroService {
 
   async borrarCategoria(tenantId: string, cursoId: string, id: string, quien: UsuarioActual) {
     await this.exigirCurso(tenantId, cursoId, quien);
+    // Borrarla con tareas dentro las sacaría del promedio sin que nadie lo note.
+    const conTareas = await this.prisma.tarea.count({ where: { categoriaId: id, cursoId } });
+    if (conTareas > 0) {
+      throw new ConflictException(
+        `La categoría tiene ${conTareas} tarea(s). Pásalas a otra categoría antes de borrarla.`,
+      );
+    }
     const r = await this.prisma.categoriaEvaluacion.deleteMany({ where: { id, cursoId } });
     if (r.count === 0) throw new NotFoundException('Categoría no encontrada en este curso.');
     return { borrada: true };
@@ -132,10 +162,26 @@ export class LibroService {
       select: { id: true },
     });
     if (!alumno) throw new NotFoundException('El alumno no es de este curso.');
-    return this.prisma.entrega.upsert({
+    const previa = await this.prisma.entrega.findUnique({
       where: { tareaId_alumnoId: { tareaId, alumnoId } },
-      update: { exenta },
-      create: { tareaId, alumnoId, exenta, registradaPorId: quien.id },
+      select: { id: true, creadaPorExencion: true, calificacion: true },
+    });
+    if (!exenta) {
+      if (!previa) return { exenta: false };
+      // Si la fila solo existía por la exención y no hay trabajo, se quita:
+      // si no, el alumno aparecería como «entregó» sin haber entregado nada.
+      const intentos = await this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } });
+      if (previa.creadaPorExencion && intentos === 0 && previa.calificacion === null) {
+        await this.prisma.entrega.delete({ where: { id: previa.id } });
+        return { exenta: false };
+      }
+      return this.prisma.entrega.update({ where: { id: previa.id }, data: { exenta: false } });
+    }
+    if (previa) {
+      return this.prisma.entrega.update({ where: { id: previa.id }, data: { exenta: true } });
+    }
+    return this.prisma.entrega.create({
+      data: { tareaId, alumnoId, exenta: true, creadaPorExencion: true, registradaPorId: quien.id },
     });
   }
 
@@ -153,6 +199,8 @@ export class LibroService {
     return (
       (await this.prisma.periodoEvaluacion.findFirst({
         where: { tenantId, cicloId, inicia: { lte: ahora }, termina: { gte: ahora } },
+        // Con periodos traslapados, siempre el mismo: el que empezó más tarde.
+        orderBy: { inicia: 'desc' },
       })) ??
       (await this.prisma.periodoEvaluacion.findFirst({
         where: { tenantId, cicloId, inicia: { lte: ahora } },
@@ -180,7 +228,7 @@ export class LibroService {
         where: {
           cursoId,
           // Sin periodos configurados, entran todas; con periodo, las que vencen en él.
-          ...(periodo ? { venceEn: { gte: periodo.inicia, lte: periodo.termina } } : {}),
+          ...filtroDePeriodo(periodo),
         },
         orderBy: [{ venceEn: 'asc' }, { id: 'asc' }],
         select: {
@@ -189,7 +237,9 @@ export class LibroService {
           venceEn: true,
           puntos: true,
           categoriaId: true,
-          entregas: { select: { alumnoId: true, calificacion: true, exenta: true } },
+          entregas: {
+            select: { alumnoId: true, calificacion: true, exenta: true, creadaPorExencion: true },
+          },
           excepciones: { select: { alumnoId: true, venceEn: true } },
         },
       }),
@@ -208,7 +258,7 @@ export class LibroService {
         notas.set(t.id, {
           calificacion: e?.calificacion ?? null,
           exenta: e?.exenta ?? false,
-          entregada: Boolean(e),
+          entregada: Boolean(e) && !e?.creadaPorExencion,
           venceEnPropio: ex?.venceEn ?? null,
         });
       }
@@ -238,6 +288,8 @@ export class LibroService {
         : null,
       categorias,
       sumaPesos: categorias.reduce((s, c) => s + c.peso, 0),
+      // Con categorías, las tareas sin categoría no cuentan para el total: se avisa.
+      sinCategoria: categorias.length > 0 ? tareas.filter((t) => !t.categoriaId).length : 0,
       tareas: tareas.map(({ entregas: _e, excepciones: _x, ...t }) => t),
       alumnos: filas,
     };
@@ -260,13 +312,16 @@ export class LibroService {
         materia: { select: { nombre: true } },
         categorias: true,
         tareas: {
-          where: periodo ? { venceEn: { gte: periodo.inicia, lte: periodo.termina } } : {},
+          where: filtroDePeriodo(periodo),
           select: {
             id: true,
             venceEn: true,
             puntos: true,
             categoriaId: true,
-            entregas: { where: { alumnoId }, select: { calificacion: true, exenta: true } },
+            entregas: {
+              where: { alumnoId },
+              select: { calificacion: true, exenta: true, creadaPorExencion: true },
+            },
             excepciones: { where: { alumnoId }, select: { venceEn: true } },
           },
         },
@@ -281,7 +336,7 @@ export class LibroService {
             {
               calificacion: t.entregas[0]?.calificacion ?? null,
               exenta: t.entregas[0]?.exenta ?? false,
-              entregada: t.entregas.length > 0,
+              entregada: t.entregas.length > 0 && !t.entregas[0].creadaPorExencion,
               venceEnPropio: t.excepciones[0]?.venceEn ?? null,
             },
           ]),
