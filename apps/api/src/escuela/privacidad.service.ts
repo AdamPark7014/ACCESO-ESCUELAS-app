@@ -381,6 +381,7 @@ export class PrivacidadService {
       // CUENTAS-F1 — la cuenta propia del alumno no se borra con la ficha (la
       // FK es SET NULL para no perder la bitácora): se apaga y se anonimiza
       // antes, para que no quede una sesión viva con su nombre y su correo.
+      await tx.tokenAcceso.deleteMany({ where: { usuario: { alumnoId: alumno.id } } });
       await tx.usuario.updateMany({
         where: { alumnoId: alumno.id },
         data: {

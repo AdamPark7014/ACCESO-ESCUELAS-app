@@ -2,13 +2,13 @@ import { BadRequestException, ForbiddenException, UnauthorizedException } from '
 import * as bcrypt from 'bcryptjs';
 import { AccesoService, hashToken } from './acceso.service';
 import { AuthService } from './auth.service';
-import { INTENTOS_MAXIMOS, estaBloqueado, trasFallo } from './bloqueo';
+import { INTENTOS_MAXIMOS, estaBloqueado, registrarFallo, trasFallo } from './bloqueo';
 
-/** CUENTAS-F1 — bloqueo por intentos, recuperación e invitación. */
+/** CUENTAS-F1 — bloqueo por intentos, recuperación e invitación (con los arreglos de la auditoría). */
 
 const AHORA = new Date('2026-12-02T15:00:00Z');
 
-describe('bloqueo por intentos', () => {
+describe('bloqueo por intentos (reglas puras)', () => {
   it('cierra la cuenta 15 minutos al quinto fallo seguido', () => {
     let e = { intentosFallidos: 0, bloqueadoHasta: null as Date | null };
     for (let i = 0; i < INTENTOS_MAXIMOS; i++) e = trasFallo(e, AHORA);
@@ -16,10 +16,52 @@ describe('bloqueo por intentos', () => {
     expect(estaBloqueado(e, AHORA)).toBe(true);
   });
 
-  it('al vencer el bloqueo el contador empieza de cero (un fallo no lo vuelve a cerrar)', () => {
+  it('al vencer el bloqueo el contador empieza de cero', () => {
     const vencido = { intentosFallidos: 4, bloqueadoHasta: new Date('2026-12-02T14:00:00Z') };
-    const e = trasFallo(vencido, AHORA);
-    expect(e).toEqual({ intentosFallidos: 1, bloqueadoHasta: null });
+    expect(trasFallo(vencido, AHORA)).toEqual({ intentosFallidos: 1, bloqueadoHasta: null });
+  });
+});
+
+describe('registrarFallo (en la base)', () => {
+  /** Simula Postgres: el incremento es atómico porque lo hace la base. */
+  function base(inicial: { intentosFallidos: number; bloqueadoHasta: Date | null }) {
+    const fila = { ...inicial };
+    const prisma = {
+      usuario: {
+        updateMany: jest.fn(async ({ where, data }: { where: Record<string, any>; data: any }) => {
+          const vence = where.bloqueadoHasta?.lte;
+          if (vence && !(fila.bloqueadoHasta && fila.bloqueadoHasta <= vence)) return { count: 0 };
+          if (where.intentosFallidos?.gte && fila.intentosFallidos < where.intentosFallidos.gte) {
+            return { count: 0 };
+          }
+          Object.assign(fila, data);
+          return { count: 1 };
+        }),
+        update: jest.fn(async ({ data }: { data: any }) => {
+          fila.intentosFallidos += data.intentosFallidos.increment;
+          return { intentosFallidos: fila.intentosFallidos };
+        }),
+      },
+    };
+    return { fila, prisma };
+  }
+
+  it('incrementa en la base (increment), no escribe un valor leído antes', async () => {
+    const { prisma } = base({ intentosFallidos: 0, bloqueadoHasta: null });
+    await registrarFallo(prisma, 'u1', AHORA);
+    expect(prisma.usuario.update.mock.calls[0][0].data).toEqual({ intentosFallidos: { increment: 1 } });
+  });
+
+  it('una ráfaga de 10 intentos en paralelo sí cierra la cuenta', async () => {
+    const { fila, prisma } = base({ intentosFallidos: 0, bloqueadoHasta: null });
+    await Promise.all(Array.from({ length: 10 }, () => registrarFallo(prisma, 'u1', AHORA)));
+    expect(fila.bloqueadoHasta).not.toBeNull();
+  });
+
+  it('un bloqueo vencido se limpia antes de contar', async () => {
+    const { fila, prisma } = base({ intentosFallidos: 3, bloqueadoHasta: new Date('2026-12-02T14:00:00Z') });
+    await registrarFallo(prisma, 'u1', AHORA);
+    expect(fila).toEqual({ intentosFallidos: 1, bloqueadoHasta: null });
   });
 });
 
@@ -38,12 +80,14 @@ describe('login con bloqueo', () => {
       passwordHash,
       intentosFallidos: 0,
       bloqueadoHasta: null,
+      totpActivo: false,
       ...over,
     };
     const prisma = {
       usuario: {
         findUnique: jest.fn().mockResolvedValue(usuario),
-        update: jest.fn().mockResolvedValue(usuario),
+        update: jest.fn().mockResolvedValue({ intentosFallidos: 1 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
     const jwt = { signAsync: jest.fn().mockResolvedValue('jwt') };
@@ -52,10 +96,10 @@ describe('login con bloqueo', () => {
     return { prisma, svc, bitacora };
   }
 
-  it('una contraseña mala suma un intento', async () => {
+  it('una contraseña mala cuenta un fallo en la base', async () => {
     const { prisma, svc } = await armar();
     await expect(svc.login('ana@colegio.mx', 'mala')).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(prisma.usuario.update.mock.calls[0][0].data).toEqual({ intentosFallidos: 1, bloqueadoHasta: null });
+    expect(prisma.usuario.update.mock.calls[0][0].data).toEqual({ intentosFallidos: { increment: 1 } });
   });
 
   it('con la cuenta bloqueada ni la contraseña buena entra, y se audita el motivo', async () => {
@@ -74,27 +118,51 @@ describe('login con bloqueo', () => {
       bloqueadoHasta: null,
     });
   });
+
+  it('un correo inexistente cuesta lo mismo que una cuenta real (bcrypt de verdad)', async () => {
+    const { prisma, svc } = await armar();
+    prisma.usuario.findUnique.mockResolvedValue(null);
+    const t0 = Date.now();
+    await expect(svc.login('nadie@x.mx', 'algo')).rejects.toBeInstanceOf(UnauthorizedException);
+    // El señuelo viejo respondía en menos de 1 ms; un bcrypt de costo 10 tarda decenas.
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(15);
+  });
 });
 
 describe('AccesoService', () => {
-  function armar(opts: { usuario?: unknown; token?: unknown } = {}) {
+  function armar(opts: { usuario?: unknown; token?: unknown; reciente?: boolean; tomado?: number } = {}) {
+    const tx = {
+      tokenAcceso: { updateMany: jest.fn().mockResolvedValue({ count: opts.tomado ?? 1 }) },
+      usuario: { update: jest.fn().mockResolvedValue({}) },
+    };
     const prisma = {
       usuario: {
         findUnique: jest.fn().mockResolvedValue(opts.usuario ?? null),
         findFirst: jest.fn().mockResolvedValue(opts.usuario ?? null),
-        update: jest.fn().mockResolvedValue({}),
       },
       tokenAcceso: {
         create: jest.fn().mockResolvedValue({}),
+        findFirst: jest.fn().mockResolvedValue(opts.reciente ? { id: 'previo' } : null),
         findUnique: jest.fn().mockResolvedValue(opts.token ?? null),
-        updateMany: jest.fn().mockResolvedValue({}),
       },
-      $transaction: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     const correo = { enviarTransaccional: jest.fn().mockResolvedValue({ ok: true }) };
-    const config = { get: () => 'https://colegio.mx/' };
-    return { prisma, correo, svc: new AccesoService(prisma as never, correo as never, config as never) };
+    const config = { get: (k: string) => (k === 'PUBLIC_WEB_URL' ? 'https://colegio.mx/' : '') };
+    const bitacora = { registrar: jest.fn() };
+    const svc = new AccesoService(prisma as never, correo as never, config as never, bitacora as never);
+    return { prisma, tx, correo, bitacora, svc };
   }
+  const activa = { id: 'u1', email: 'ana@colegio.mx', nombre: 'Ana', activo: true, rol: 'DOCENTE', tenantId: 't1' };
+  const token = (over: Record<string, unknown> = {}) => ({
+    id: 'tk1',
+    usuarioId: 'u1',
+    tipo: 'RECUPERACION',
+    usadoEn: null,
+    expiraEn: new Date(Date.now() + 1e6),
+    usuario: { ...activa },
+    ...over,
+  });
 
   it('pedir recuperación de un correo que no existe contesta igual y no manda nada', async () => {
     const { correo, svc } = armar();
@@ -102,40 +170,66 @@ describe('AccesoService', () => {
     expect(correo.enviarTransaccional).not.toHaveBeenCalled();
   });
 
-  it('guarda solo el hash del token y manda el enlace en claro por correo', async () => {
-    const { prisma, correo, svc } = armar({
-      usuario: { id: 'u1', email: 'ana@colegio.mx', nombre: 'Ana', activo: true },
-    });
+  it('guarda solo el hash, el token va en el fragmento del enlace y queda en la bitácora', async () => {
+    const { prisma, correo, bitacora, svc } = armar({ usuario: activa });
     await svc.solicitarRecuperacion('Ana@Colegio.mx');
     const guardado = prisma.tokenAcceso.create.mock.calls[0][0].data;
     const texto: string = correo.enviarTransaccional.mock.calls[0][2];
-    const token = /token=([\w-]+)/.exec(texto)![1];
-    expect(guardado.hashToken).toBe(hashToken(token));
-    expect(guardado.hashToken).not.toBe(token);
-    expect(texto).toContain('https://colegio.mx/restablecer?token=');
+    const t = /#token=([\w-]+)/.exec(texto)![1];
+    expect(guardado.hashToken).toBe(hashToken(t));
+    expect(texto).toContain('https://colegio.mx/restablecer#token=');
+    expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ tenantId: 't1', accion: 'auth.recuperar-enviado' });
   });
 
-  it('un enlace vencido o usado no sirve', async () => {
-    const { svc } = armar({
-      token: { usuarioId: 'u1', tipo: 'RECUPERACION', usadoEn: new Date(), expiraEn: new Date(Date.now() + 1e6), usuario: { activo: true } },
-    });
+  it('no manda otro enlace si ya salió uno hace menos de 5 minutos', async () => {
+    const { correo, svc } = armar({ usuario: activa, reciente: true });
+    await svc.solicitarRecuperacion('ana@colegio.mx');
+    expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+  });
+
+  it('un enlace usado no sirve', async () => {
+    const { svc } = armar({ token: token({ usadoEn: new Date() }) });
     await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('canjear fija la contraseña, limpia el bloqueo y no enciende una cuenta apagada', async () => {
-    const { prisma, svc } = armar({
-      token: { usuarioId: 'u1', tipo: 'INVITACION', usadoEn: null, expiraEn: new Date(Date.now() + 1e6), usuario: { activo: false } },
+  it('un enlace vencido no sirve', async () => {
+    const { svc } = armar({ token: token({ expiraEn: new Date(Date.now() - 1000) }) });
+    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('una recuperación de una cuenta apagada no sirve', async () => {
+    const { svc } = armar({ token: token({ usuario: { ...activa, activo: false } }) });
+    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('de dos canjes simultáneos solo gana uno', async () => {
+    const { tx, svc } = armar({ token: token(), tomado: 0 });
+    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.usuario.update).not.toHaveBeenCalled();
+  });
+
+  it('canjear fija la contraseña, cierra sesiones, invalida los demás enlaces y no enciende la cuenta', async () => {
+    const { tx, svc } = armar({
+      token: token({ tipo: 'INVITACION', usuario: { ...activa, activo: false } }),
     });
     const r = await svc.fijarPassword('tok', 'contraseña-larga');
     expect(r).toEqual({ ok: true, cuentaActiva: false });
-    const data = prisma.usuario.update.mock.calls[0][0].data;
+    const data = tx.usuario.update.mock.calls[0][0].data;
     expect(data).not.toHaveProperty('activo');
-    expect(data).toMatchObject({ intentosFallidos: 0, bloqueadoHasta: null });
+    expect(data).toMatchObject({ intentosFallidos: 0, bloqueadoHasta: null, sesionesValidasDesde: expect.any(Date) });
+    expect(tx.tokenAcceso.updateMany.mock.calls[1][0].where).toEqual({ usuarioId: 'u1', usadoEn: null });
+  });
+
+  it('invitar busca al usuario dentro del plantel', async () => {
+    const { prisma, svc } = armar({ usuario: { ...activa, rol: 'DOCENTE' } });
+    const admin = { id: 'a', rol: 'ADMIN', email: 'a@b.mx', tenantId: 't1' } as never;
+    await svc.invitar(admin, 't1', 'u1');
+    expect(prisma.usuario.findFirst.mock.calls[0][0].where).toEqual({ id: 'u1', tenantId: 't1' });
   });
 
   it('dirección no invita a administración', async () => {
-    const { svc } = armar({ usuario: { id: 'u2', email: 'a@b.mx', nombre: 'A', rol: 'ADMIN' } });
+    const { svc } = armar({ usuario: { ...activa, rol: 'ADMIN' } });
     const director = { id: 'd', rol: 'DIRECTOR', email: 'd@b.mx', tenantId: 't1' } as never;
-    await expect(svc.invitar(director, 't1', 'u2')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

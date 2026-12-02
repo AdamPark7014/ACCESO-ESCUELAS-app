@@ -32,6 +32,13 @@ export interface AlcanceAula {
    * de todo el grupo a cualquier padre del salón.
    */
   alumnoIds?: string[];
+  /**
+   * Docente: los cursos que da (puede ver notas y retroalimentación). Los que
+   * solo ve por un papel con alcance (coordinador, titular) llegan sin
+   * entregas: la nota de cada alumno se consulta en boletas, y la observación
+   * es privada entre el alumno y quien da la materia (auditoría 02-12-2026).
+   */
+  cursoIdsCalificables?: string[];
 }
 
 export const TIPOS_DIA_NO_LABORABLE = [
@@ -145,7 +152,11 @@ export class LmsService {
         tareas: {
           include: {
             comentarios: { orderBy: { creadoEn: 'asc' } },
-            entregas: alcance?.alumnoIds ? { where: { alumnoId: { in: alcance.alumnoIds } } } : true,
+            entregas: alcance?.alumnoIds
+              ? { where: { alumnoId: { in: alcance.alumnoIds } } }
+              : alcance?.cursoIds && !alcance.cursoIdsCalificables?.includes(cursoId)
+                ? false
+                : true,
             rubrica: { include: { criterios: true } },
           },
           orderBy: { titulo: 'asc' },

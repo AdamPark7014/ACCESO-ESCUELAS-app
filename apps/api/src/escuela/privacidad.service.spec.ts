@@ -20,6 +20,12 @@ function actor(
 }
 
 function prismaBase() {
+  const base = armarBase();
+  base.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(base.tx));
+  return base;
+}
+
+function armarBase() {
   return {
     solicitudArco: {
       findMany: jest.fn(),
@@ -41,15 +47,15 @@ function prismaBase() {
     nivelAccesoAsignacion: { count: jest.fn() },
     constanciaCancelacion: { create: jest.fn() },
     persona: { delete: jest.fn() },
-    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({
-        constanciaCancelacion: { create: jest.fn() },
-        usuario: { updateMany: jest.fn() },
-        alumno: { delete: jest.fn() },
-        persona: { delete: jest.fn() },
-        solicitudArco: { update: jest.fn() },
-      }),
-    ),
+    tx: {
+      constanciaCancelacion: { create: jest.fn() },
+      usuario: { updateMany: jest.fn() },
+      tokenAcceso: { deleteMany: jest.fn() },
+      alumno: { delete: jest.fn() },
+      persona: { delete: jest.fn() },
+      solicitudArco: { update: jest.fn() },
+    },
+    $transaction: jest.fn(),
   };
 }
 
@@ -196,6 +202,12 @@ describe('PrivacidadService', () => {
 
     expect(borrarPersona).toHaveBeenCalledWith('hct-1');
     expect(out.estado).toBe('EJECUTADA');
+    // CUENTAS-F1 — la cuenta propia del alumno se apaga y se anonimiza, y sus enlaces se borran.
+    expect(prisma.tx.usuario.updateMany).toHaveBeenCalledWith({
+      where: { alumnoId: 'al-1' },
+      data: expect.objectContaining({ activo: false, nombre: 'Cuenta cancelada (ARCO)', passwordHash: '!' }),
+    });
+    expect(prisma.tx.tokenAcceso.deleteMany).toHaveBeenCalled();
     expect(out.hctBorrado).toBe(false);
     expect(out.hctError).toMatch(/HCT caído/);
     expect(out.inventario.photoData).toBe(0);

@@ -76,7 +76,11 @@ describe('DocentesService: lectura con alcance', () => {
           ),
         ),
       },
-      grupoEscolar: { findMany: jest.fn().mockResolvedValue([{ id: 'sec-1' }, { id: 'sec-2' }]) },
+      grupoEscolar: {
+        findMany: jest.fn().mockImplementation(({ where }) =>
+          Promise.resolve(where.id ? where.id.in.map((id: string) => ({ id })) : [{ id: 'sec-1' }, { id: 'sec-2' }]),
+        ),
+      },
       asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(asignaciones) },
     };
     return { prisma, svc: new DocentesService(prisma as never) };
@@ -114,5 +118,36 @@ describe('DocentesService: lectura con alcance', () => {
     const svc = new DocentesService(prisma as never);
     const docente = { id: 'u1', rol: 'DOCENTE', email: 'a@b.c', tenantId: 't1' } as never;
     expect(await svc.puedeConCurso('t1', 'curso-de-g7', docente)).toBe(false);
+  });
+});
+
+describe('Lo que un papel con alcance NO da', () => {
+  it('el coordinador ve el curso del nivel pero sin las notas ni la retroalimentación', async () => {
+    const { LmsService } = await import('./lms.service');
+    const prisma = { curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-nivel' }) } };
+    const lms = new LmsService(prisma as never);
+    await lms.curso('t1', 'c-nivel', { grupoIds: ['g1'], cursoIds: ['c-propio', 'c-nivel'], cursoIdsCalificables: ['c-propio'] });
+    expect(prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas).toBe(false);
+  });
+
+  it('en el curso que sí da, ve las entregas', async () => {
+    const { LmsService } = await import('./lms.service');
+    const prisma = { curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-propio' }) } };
+    const lms = new LmsService(prisma as never);
+    await lms.curso('t1', 'c-propio', { grupoIds: ['g1'], cursoIds: ['c-propio'], cursoIdsCalificables: ['c-propio'] });
+    expect(prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas).toBe(true);
+  });
+
+  it('terminar dos veces no reescribe la fecha de fin', async () => {
+    const hasta = new Date('2026-11-01T00:00:00Z');
+    const prisma = {
+      asignacionDeAlcance: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'as1', hasta }),
+        update: jest.fn(),
+      },
+    };
+    const r = await new AlcancesService(prisma as never).terminar('t1', 'as1');
+    expect(r).toMatchObject({ hasta });
+    expect(prisma.asignacionDeAlcance.update).not.toHaveBeenCalled();
   });
 });

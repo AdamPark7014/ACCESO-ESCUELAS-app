@@ -55,7 +55,8 @@ describe('login con 2FA', () => {
     const prisma = {
       usuario: {
         findUnique: jest.fn().mockResolvedValue(usuario),
-        update: jest.fn().mockResolvedValue(usuario),
+        update: jest.fn().mockResolvedValue({ ...usuario, intentosFallidos: 1 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
     const jwt = new JwtService({ secret: SECRETO_JWT, signOptions: { expiresIn: '8h' } });
@@ -83,7 +84,7 @@ describe('login con 2FA', () => {
     const { prisma, svc } = await armar();
     const { desafio } = (await svc.login('dir@colegio.mx', 'buena-contraseña')) as { desafio: string };
     await expect(svc.verificar2fa(desafio, '000000')).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(prisma.usuario.update.mock.calls.at(-1)[0].data).toEqual({ intentosFallidos: 1, bloqueadoHasta: null });
+    expect(prisma.usuario.update.mock.calls.at(-1)[0].data).toEqual({ intentosFallidos: { increment: 1 } });
   });
 
   it('un token emitido antes de cambiar la contraseña ya no vale', async () => {

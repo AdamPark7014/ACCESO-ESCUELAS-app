@@ -29,7 +29,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Manda un enlace para restablecer la contraseña (misma respuesta exista o no)' })
   recuperar(@Body() body: { email?: string }) {
-    return this.acceso.solicitarRecuperacion(body?.email ?? '');
+    return this.acceso.solicitarRecuperacion(String(body?.email ?? ''));
   }
 
   @Auditar('auth.fijar-password')
@@ -39,7 +39,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Canjea un enlace de invitación o recuperación y fija la contraseña' })
   fijarPassword(@Body() body: { token?: string; password?: string }) {
-    return this.acceso.fijarPassword(body?.token ?? '', body?.password ?? '');
+    return this.acceso.fijarPassword(String(body?.token ?? ''), String(body?.password ?? ''));
   }
 
   // Lo audita AuthService, que sí sabe a qué tenant pertenece quien entra.

@@ -10,6 +10,7 @@ type Nivel = (typeof NIVELES)[number];
  * CUENTAS-F1 — papeles con alcance: coordinador de un nivel y titular de un
  * grupo. Se dan a cuentas DOCENTE (pueden no dar clase) y amplían solo lo que
  * VEN; calificar o publicar sigue exigiendo dar el curso o ser dirección.
+ * Única escritura: el TITULAR puede pasar lista a su grupo (asistencia manual).
  */
 @Injectable()
 export class AlcancesService {
@@ -35,6 +36,13 @@ export class AlcancesService {
     dto: { usuarioId?: string; papel?: string; nivel?: string; grupoId?: string; hasta?: string },
     creadoPorId: string,
   ) {
+    dto = {
+      usuarioId: dto.usuarioId == null ? undefined : String(dto.usuarioId),
+      papel: dto.papel == null ? undefined : String(dto.papel),
+      nivel: dto.nivel == null ? undefined : String(dto.nivel),
+      grupoId: dto.grupoId == null ? undefined : String(dto.grupoId),
+      hasta: dto.hasta == null ? undefined : String(dto.hasta),
+    };
     if (!dto.papel || !(PAPELES_ALCANCE as readonly string[]).includes(dto.papel)) {
       throw new BadRequestException('Papel inválido: COORDINADOR_NIVEL o TITULAR_GRUPO.');
     }
@@ -87,9 +95,10 @@ export class AlcancesService {
   async terminar(tenantId: string, id: string) {
     const a = await this.prisma.asignacionDeAlcance.findFirst({
       where: { id, tenantId },
-      select: { id: true },
     });
     if (!a) throw new NotFoundException('Asignación no encontrada.');
+    // Una ya terminada se deja como está: reescribir `hasta` falsearía el historial.
+    if (a.hasta && a.hasta.getTime() <= Date.now()) return a;
     return this.prisma.asignacionDeAlcance.update({ where: { id }, data: { hasta: new Date() } });
   }
 }

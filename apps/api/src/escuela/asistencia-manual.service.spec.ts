@@ -193,6 +193,8 @@ describe('AsistenciaManualService — alcance del docente', () => {
     // La vigencia se pregunta donde se pregunta siempre, no comparando contra
     // el campo legado `Curso.docenteUsuarioId`.
     expect(docentes.grupoIdsQueDa).toHaveBeenCalledWith('t1', 'u-doc');
+    // Pasar lista: lo que da y su titularidad, nunca la coordinación de un nivel.
+    expect(docentes.grupoIdsDeAlcance).toHaveBeenCalledWith('t1', 'u-doc', expect.any(Date), ['TITULAR_GRUPO']);
     expect(prisma.asistenciaMarcaje.create).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Segunda auditoría (alcances y acceso) corregida. Sin desplegar.**
+  - Bloqueo: el conteo de fallos ahora es atómico en la base (`registrarFallo`, `increment`); antes una ráfaga en paralelo lo burlaba. También cuenta los fallos al cambiar la contraseña propia.
+  - Login: hash señuelo real de costo 10 (el anterior delataba por tiempo qué correos existen).
+  - Recuperación: un enlace cada 5 min por cuenta, envío sin esperar al proveedor, bitácora con usuario y plantel (`auth.recuperar-enviado`, `auth.password-restablecida`, `auth.invitacion-aceptada`), token en el fragmento `#token=` (no llega a logs ni Referer), 503 en producción sin `PUBLIC_WEB_URL`, canje atómico (de dos canjes simultáneos gana uno).
+  - Alcances: el coordinador o titular ve los cursos del nivel o grupo SIN entregas (nota y retroalimentación solo en los que da, `cursoIdsCalificables`); el grupo del titular también debe ser del ciclo vigente; terminar una asignación ya terminada no reescribe la fecha. Única escritura de un papel con alcance: el titular pasa lista a su grupo.
+  - ARCO borra los enlaces de la cuenta del alumno. Entradas de texto se convierten a cadena antes de validar.
+  - Pendiente conocido: `TRUST_PROXY_HOPS` en producción para que el throttle sea por IP y no global; sesión renovable. 976/976 en API.
+
 - **2026-12-02 (claude-code) — Verificación en dos pasos (TOTP) y cierre de sesiones anteriores (API). Sin desplegar.** Migración `20261202070000_dos_pasos`.
   - TOTP propio con `node:crypto` (`auth/totp.ts`, probado con los vectores del RFC 6238); secreto cifrado AES-256-GCM con llave HKDF de `JWT_SECRET` (rotar `JWT_SECRET` invalida los secretos de 2FA: hay que reactivarlos).
   - Login: con `totpActivo` devuelve `{requiere2fa, desafio}` (JWT de 5 min con `tipo:'2fa'`, que `validarToken` rechaza como sesión) y `POST auth/2fa/verificar` lo canjea; los códigos malos suman al bloqueo. `POST auth/2fa/iniciar|confirmar|desactivar` (desactivar exige código). Respuesta de login trae `debeActivar2fa` para SUPER_ADMIN, ADMIN y DIRECTOR sin 2FA (no se obliga todavía).

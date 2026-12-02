@@ -77,12 +77,13 @@ export class AulaController {
       return { grupoIds: alumno?.grupoId ? [alumno.grupoId] : [], alumnoIds: [quien.alumnoId] };
     }
     if (quien.rol === 'DOCENTE') {
-      const [cursoIds, grupoIds] = await Promise.all([
+      const [cursoIds, grupoIds, cursoIdsCalificables] = await Promise.all([
         // Lectura: lo que da más lo de sus papeles con alcance (coordinador, titular).
         this.docentes.cursoIdsDeLectura(tenantId, quien.id),
         this.docentes.grupoIdsVigentes(tenantId, quien.id),
+        this.docentes.cursoIdsVigentes(tenantId, quien.id),
       ]);
-      return { grupoIds, cursoIds };
+      return { grupoIds, cursoIds, cursoIdsCalificables };
     }
     return undefined;
   }

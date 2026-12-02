@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { estaBloqueado, registrarFallo } from '../auth/bloqueo';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RolUsuario } from '../auth/roles';
 import type { UsuarioActual } from '../auth/tipos';
@@ -160,7 +161,12 @@ export class UsuariosService {
   async cambiarPasswordPropia(quien: UsuarioActual, actual: string, nueva: string) {
     const usuario = await this.prisma.usuario.findUniqueOrThrow({ where: { id: quien.id } });
 
+    if (estaBloqueado(usuario, new Date())) {
+      throw new ForbiddenException('La cuenta está bloqueada unos minutos por intentos fallidos.');
+    }
     if (!(await bcrypt.compare(actual, usuario.passwordHash))) {
+      // Con un token robado no se puede adivinar la contraseña actual sin freno.
+      await registrarFallo(this.prisma as never, usuario.id, new Date());
       throw new ForbiddenException('La contraseña actual no coincide');
     }
     if (actual === nueva) {

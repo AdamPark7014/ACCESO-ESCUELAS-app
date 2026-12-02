@@ -133,9 +133,18 @@ export class DocentesService {
       select: { papel: true, nivel: true, grupoId: true },
     });
     if (asignaciones.length === 0) return [];
-    const directos = asignaciones
+    const idsDirectos = asignaciones
       .map((a) => a.grupoId)
       .filter((g): g is string => typeof g === 'string');
+    // El grupo del titular también tiene que ser del ciclo vigente.
+    const directos = idsDirectos.length
+      ? (
+          await this.prisma.grupoEscolar.findMany({
+            where: { tenantId, id: { in: idsDirectos }, ciclo: { vigente: true } },
+            select: { id: true },
+          })
+        ).map((g) => g.id)
+      : [];
     const niveles = asignaciones
       .filter((a) => a.papel === 'COORDINADOR_NIVEL' && a.nivel)
       .map((a) => a.nivel!);
