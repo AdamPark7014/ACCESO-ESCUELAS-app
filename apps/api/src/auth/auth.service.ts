@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
+import { SIN_BLOQUEO, estaBloqueado, trasFallo } from './bloqueo';
 import type { JwtPayload, UsuarioActual } from './tipos';
 
 export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
@@ -50,8 +51,18 @@ export class AuthService implements OnModuleInit {
     // si no, el tiempo de respuesta delata qué correos están dados de alta.
     const hash = usuario?.passwordHash ?? '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin';
     const coincide = await bcrypt.compare(password, hash);
+    const ahora = new Date();
+    // CUENTAS-F1 — bloqueo por intentos: con la cuenta cerrada ni la contraseña
+    // buena entra, y el mensaje es el mismo para no confirmar que la cuenta existe.
+    const bloqueada = usuario ? estaBloqueado(usuario, ahora) : false;
 
-    if (!usuario || !coincide || !usuario.activo) {
+    if (!usuario || !coincide || !usuario.activo || bloqueada) {
+      if (usuario && !coincide && !bloqueada) {
+        await this.prisma.usuario.update({
+          where: { id: usuario.id },
+          data: trasFallo(usuario, ahora),
+        });
+      }
       await this.bitacora.registrar({
         tenantId: usuario?.tenantId ?? null,
         accion: 'auth.login-fallido',
@@ -62,7 +73,13 @@ export class AuthService implements OnModuleInit {
         duracionMs: 0,
         detalle: {
           email: email.toLowerCase().trim(),
-          motivo: !usuario ? 'usuario-inexistente' : !coincide ? 'password-incorrecta' : 'cuenta-inactiva',
+          motivo: !usuario
+            ? 'usuario-inexistente'
+            : bloqueada
+              ? 'cuenta-bloqueada'
+              : !coincide
+                ? 'password-incorrecta'
+                : 'cuenta-inactiva',
         },
         ...contexto,
       });
@@ -71,7 +88,7 @@ export class AuthService implements OnModuleInit {
 
     await this.prisma.usuario.update({
       where: { id: usuario.id },
-      data: { ultimoAcceso: new Date() },
+      data: { ultimoAcceso: ahora, ...SIN_BLOQUEO },
     });
 
     const payload: JwtPayload = {

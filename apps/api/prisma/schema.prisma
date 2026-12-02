@@ -121,6 +121,10 @@ model Usuario {
   activo       Boolean    @default(true)
   ultimoAcceso DateTime?
   creadoEn     DateTime   @default(now())
+  /// Intentos fallidos seguidos dentro de la ventana actual (CUENTAS-F1).
+  intentosFallidos Int       @default(0)
+  /// Mientras esté en el futuro, el login se niega aunque la contraseña sea buena.
+  bloqueadoHasta   DateTime?
 
   /// Null solo para SUPER_ADMIN: es el único que no pertenece a un tenant.
   tenantId     String?
@@ -143,6 +147,7 @@ model Usuario {
   dispositivosPush    DispositivoPush[]
   sesiones            SesionUsuario[]
   alcances            AsignacionDeAlcance[] @relation("AlcanceDeUsuario")
+  tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
 }
@@ -1136,6 +1141,27 @@ model DocenteCurso {
 
   @@unique([cursoId, usuarioId, papel])
   @@index([tenantId, usuarioId])
+}
+
+enum TipoTokenAcceso {
+  INVITACION
+  RECUPERACION
+}
+
+/// Enlace de un solo uso para fijar contraseña. Solo se guarda el SHA-256 del
+/// token: quien lea la base no puede entrar por nadie.
+model TokenAcceso {
+  id        String          @id @default(cuid())
+  usuarioId String
+  tipo      TipoTokenAcceso
+  hashToken String          @unique
+  expiraEn  DateTime
+  usadoEn   DateTime?
+  creadoEn  DateTime        @default(now())
+
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
 }
 
 /// Papeles con alcance (Fase 1 del plan de cuentas). Se suman al rol DOCENTE:

@@ -161,6 +161,28 @@ export class CorreoEnviador implements Enviador {
     ].join('\n');
   }
 
+  /**
+   * CUENTAS-F1 — correo de cuenta (invitación, recuperación de contraseña).
+   * Mismo proveedor, mismo remitente verificado y mismo modo bitácora que los
+   * avisos, pero sin el pie de preferencias de la familia: no es un aviso que
+   * se pueda apagar, es la única forma de entrar.
+   */
+  async enviarTransaccional(para: string, asunto: string, texto: string): Promise<ResultadoEnvio> {
+    const proveedor = this.proveedor();
+    if (proveedor === null) return { ok: false, permanente: true, error: 'No hay correo configurado.' };
+    const destino = (para ?? '').trim();
+    if (!destino.includes('@')) return { ok: false, permanente: true, error: 'Correo inválido.' };
+    const limpio = sanearCuerpoNotificacion(asunto).slice(0, 180);
+    if (proveedor === 'bitacora') {
+      // Nunca se registra el texto: lleva el enlace con el token.
+      this.logger.log(`Correo de cuenta (modo bitácora, NO enviado) asunto=${limpio}`);
+      return { ok: true, skipped: true };
+    }
+    const remitente = this.remitenteVerificado();
+    if ('error' in remitente) return { ok: false, permanente: true, error: remitente.error };
+    return this.enviarPorResend(destino, remitente.valor, limpio, texto);
+  }
+
   private async enviarPorResend(
     para: string,
     remitente: string,

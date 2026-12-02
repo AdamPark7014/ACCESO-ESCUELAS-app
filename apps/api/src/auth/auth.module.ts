@@ -7,6 +7,9 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { TenantGuard } from './guards/tenant.guard';
 import { UsuariosModule } from '../usuarios/usuarios.module';
+import { CorreoEnviador } from '../escuela/mensajeria/correo';
+import { AccesoService } from './acceso.service';
+import { InvitacionesController } from './invitaciones.controller';
 
 @Global()
 @Module({
@@ -22,8 +25,8 @@ import { UsuariosModule } from '../usuarios/usuarios.module';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard, TenantGuard],
-  exports: [AuthService, JwtAuthGuard, RolesGuard, TenantGuard],
+  controllers: [AuthController, InvitacionesController],
+  providers: [AuthService, AccesoService, CorreoEnviador, JwtAuthGuard, RolesGuard, TenantGuard],
+  exports: [AuthService, AccesoService, JwtAuthGuard, RolesGuard, TenantGuard],
 })
 export class AuthModule {}

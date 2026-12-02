@@ -135,6 +135,10 @@ export const TIPOS_DIA_NO_LABORABLE = [
 export type TipoDiaNoLaborable = (typeof TIPOS_DIA_NO_LABORABLE)[number];
 export const TipoDiaNoLaborable = enumerar(TIPOS_DIA_NO_LABORABLE);
 
+export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION'] as const;
+export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
+export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);
+
 export const PAPELES_ALCANCE = ['COORDINADOR_NIVEL', 'TITULAR_GRUPO'] as const;
 export type PapelAlcance = (typeof PAPELES_ALCANCE)[number];
 export const PapelAlcance = enumerar(PAPELES_ALCANCE);
