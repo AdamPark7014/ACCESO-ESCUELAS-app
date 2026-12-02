@@ -96,6 +96,43 @@ final class ClienteApi {
         return try await ejecutar(peticion)
     }
 
+    /// Un archivo para subir en `multipart/form-data`.
+    struct ParteArchivo {
+        let campo: String
+        let nombre: String
+        let tipo: String
+        let datos: Data
+    }
+
+    /// `multipart/form-data` con archivos y campos de texto (entregas).
+    func publicarFormulario(_ ruta: String, archivos: [ParteArchivo], campos: [String: String]) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: [:], metodo: "POST")
+        let limite = "Limite-\(UUID().uuidString)"
+        peticion.setValue("application/json", forHTTPHeaderField: "Accept")
+        peticion.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")
+        var cuerpo = Data()
+        func linea(_ s: String) { cuerpo.append(s.data(using: .utf8)!) }
+        for (campo, valor) in campos {
+            linea("--\(limite)\r\n")
+            linea("Content-Disposition: form-data; name=\"\(campo)\"\r\n\r\n")
+            linea("\(valor)\r\n")
+        }
+        for a in archivos {
+            // Comillas fuera del nombre: un nombre con «"» rompería la cabecera.
+            let nombre = a.nombre.replacingOccurrences(of: "\"", with: "'")
+            linea("--\(limite)\r\n")
+            linea("Content-Disposition: form-data; name=\"\(a.campo)\"; filename=\"\(nombre)\"\r\n")
+            linea("Content-Type: \(a.tipo)\r\n\r\n")
+            cuerpo.append(a.datos)
+            linea("\r\n")
+        }
+        linea("--\(limite)--\r\n")
+        peticion.httpBody = cuerpo
+        // Subir 5 archivos de 25 MB con mala señal no cabe en 15 segundos.
+        peticion.timeoutInterval = 120
+        return try await ejecutar(peticion)
+    }
+
     // MARK: - Cocina interna
 
     private func construir(

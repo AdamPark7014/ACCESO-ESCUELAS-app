@@ -23,11 +23,18 @@ struct EstadoPortal: Equatable {
     /// Pago abierto en la pasarela: al volver se pregunta cómo quedó.
     var pagoEnCurso: String?
     var resultadoPago: ResultadoPago?
+    /// Mis clases del alumno. `nil` = todavía no se pide.
+    var clases: ClasesDelAlumno?
+    var cargandoClases: Bool = false
+    var errorClases: String?
+    var entregando: Bool = false
+    var errorEntrega: String?
+    var recibo: ReciboDeEntrega?
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
-enum Pestana: Equatable { case hoy, pagos }
+enum Pestana: Equatable { case hoy, clases, pagos }
 
 /// El estado del portal.
 ///
@@ -98,6 +105,11 @@ final class ModeloPortal: ObservableObject {
 
     func refrescar() {
         guard let sesion = estado.sesion else { return }
+        // El día de los hijos no aplica al alumno (el servidor le daría 403).
+        if sesion.rol == "ALUMNO" {
+            cargarClases()
+            return
+        }
         guard let tenant = sesion.tenantId else {
             publicar { var e = $0; e.error = Textos.hijosSinTenant; return e }
             return
@@ -134,6 +146,7 @@ final class ModeloPortal: ObservableObject {
         publicar { var e = $0; e.pestana = p; return e }
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
         if p == .pagos { cargarCuenta() }
+        if p == .clases { cargarClases() }
     }
 
     /// Escribe el resultado solo si la sesión sigue siendo la que lo pidió:
@@ -255,6 +268,44 @@ final class ModeloPortal: ObservableObject {
             self.siSigue(token) { var e = $0; e.resultadoPago = final; return e }
             self.cargarCuenta()
         }
+    }
+
+    func cargarClases() {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoClases = true; e.errorClases = nil; return e }
+        Task {
+            do {
+                let c = try await self.fuente.clasesDelAlumno(tenantId: tenant)
+                self.siSigue(token) { var e = $0; e.clases = c; e.cargandoClases = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus tareas. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoClases = false; e.errorClases = m; return e }
+            }
+        }
+    }
+
+    /// Manda el intento. Bloquea el doble toque; el recibo es la prueba de qué y cuándo.
+    func entregar(tareaId: String, archivos: [ArchivoParaSubir], texto: String?) {
+        guard let tenant = estado.sesion?.tenantId, !estado.entregando else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.entregando = true; e.errorEntrega = nil; e.recibo = nil; return e }
+        Task {
+            do {
+                let r = try await self.fuente.entregar(tenantId: tenant, tareaId: tareaId, archivos: archivos, texto: texto)
+                self.siSigue(token) { var e = $0; e.entregando = false; e.recibo = r; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo entregar. Revisa tu conexión e inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.entregando = false; e.errorEntrega = m; return e }
+            }
+        }
+    }
+
+    /// Se cierra la entrega; si hubo recibo, se recargan las tareas.
+    func cerrarEntrega() {
+        let hubo = estado.recibo != nil
+        publicar { var e = $0; e.recibo = nil; e.errorEntrega = nil; return e }
+        if hubo { cargarClases() }
     }
 
     func cerrarResultado() {

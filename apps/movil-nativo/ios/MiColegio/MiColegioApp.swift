@@ -39,7 +39,20 @@ private struct Raiz: View {
         Group {
             if modelo.estado.sesion == nil {
                 PantallaAcceso(modelo: modelo)
-            } else if modelo.estado.sesion?.rol == "TUTOR" || modelo.estado.sesion?.rol == "ALUMNO" {
+            } else if modelo.estado.sesion?.rol == "ALUMNO" {
+                // El alumno no tiene «Hoy» (es el día de los hijos): su portada son sus clases.
+                TabView(selection: Binding(
+                    get: { modelo.estado.pestana == .pagos ? Pestana.pagos : Pestana.clases },
+                    set: { modelo.irA($0) }
+                )) {
+                    PantallaClases(modelo: modelo)
+                        .tabItem { Label("Clases", systemImage: "book") }
+                        .tag(Pestana.clases)
+                    PantallaPagos(modelo: modelo)
+                        .tabItem { Label("Pagos", systemImage: "doc.text") }
+                        .tag(Pestana.pagos)
+                }
+            } else if modelo.estado.sesion?.rol == "TUTOR" {
                 // Mismo permiso que la web: paga el tutor y el alumno (el servidor
                 // solo lo deja si es de universidad; si no, la pantalla lo explica).
                 TabView(selection: Binding(

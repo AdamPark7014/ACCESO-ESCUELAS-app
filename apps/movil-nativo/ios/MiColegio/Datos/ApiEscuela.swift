@@ -264,6 +264,104 @@ extension EstadoDeCuentaDto {
     }
 }
 
+// MARK: - Mis clases del alumno (mi-aula.controller.ts / libro.controller.ts)
+
+struct CuestionarioDeItemDto: Decodable { let minutos: Int? }
+
+struct ItemSigueDto: Decodable {
+    let tareaId: String
+    let titulo: String
+    let curso: String
+    let venceEn: String?
+    let grupo: String
+    let seAcepta: Bool?
+    let aceptaHasta: String?
+    let devuelta: Bool?
+    let tipoEntrega: String?
+    let cuestionario: CuestionarioDeItemDto?
+    let intentosUsados: Int?
+    let restantes: Int?
+    let observacion: String?
+}
+
+struct RecienteDto: Decodable {
+    let tareaId: String
+    let titulo: String
+    let curso: String
+    let calificacion: Double
+    let observacion: String?
+}
+
+struct LoQueSigueDto: Decodable {
+    let vencidas: [ItemSigueDto]?
+    let hoy: [ItemSigueDto]?
+    let pronto: [ItemSigueDto]?
+    let sinFecha: [ItemSigueDto]?
+    let recientes: [RecienteDto]?
+}
+
+struct PeriodoDto: Decodable { let id: String; let nombre: String }
+struct PromedioCursoDto: Decodable { let cursoId: String; let curso: String; let total: Double? }
+struct PromediosDto: Decodable { let periodo: PeriodoDto?; let cursos: [PromedioCursoDto]? }
+struct ReciboDeEntregaDto: Decodable { let recibo: String; let tarde: Bool? }
+
+struct ApiMiAula {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func loQueSigue(tenantId: String) async throws -> LoQueSigueDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/lo-que-sigue")
+        return try decodificar(LoQueSigueDto.self, datos)
+    }
+
+    func promedios(tenantId: String) async throws -> PromediosDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/promedios")
+        return try decodificar(PromediosDto.self, datos)
+    }
+
+    /// El servidor revisa el tipo real, el antivirus, los intentos y el cierre.
+    func entregar(tenantId: String, tareaId: String, archivos: [ClienteApi.ParteArchivo], texto: String?) async throws -> ReciboDeEntregaDto {
+        var campos: [String: String] = [:]
+        if let t = texto, !t.isEmpty { campos["texto"] = t }
+        let datos = try await cliente.publicarFormulario(
+            "tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/intentos",
+            archivos: archivos,
+            campos: campos
+        )
+        return try decodificar(ReciboDeEntregaDto.self, datos)
+    }
+}
+
+private extension ItemSigueDto {
+    func aDominio() -> TareaQueSigue {
+        TareaQueSigue(
+            tareaId: tareaId, titulo: titulo, curso: curso, venceEn: venceEn,
+            grupo: GrupoTarea(rawValue: grupo) ?? .sinFecha,
+            seAcepta: seAcepta ?? false, aceptaHasta: aceptaHasta, devuelta: devuelta ?? false,
+            enPapel: tipoEntrega == "PAPEL", esCuestionario: cuestionario != nil,
+            minutosCuestionario: cuestionario?.minutos, intentosUsados: intentosUsados ?? 0,
+            restantes: restantes, observacion: observacion
+        )
+    }
+}
+
+extension LoQueSigueDto {
+    /// Mismo orden que la web: lo atrasado que se acepta, hoy, pronto, sin fecha y, al final, lo cerrado.
+    func aDominio(promedios: PromediosDto?) -> ClasesDelAlumno {
+        let v = vencidas ?? []
+        let orden = v.filter { $0.seAcepta == true } + (hoy ?? []) + (pronto ?? []) + (sinFecha ?? []) + v.filter { $0.seAcepta != true }
+        return ClasesDelAlumno(
+            pendientes: orden.map { $0.aDominio() },
+            recientes: (recientes ?? []).map {
+                CalificacionNueva(tareaId: $0.tareaId, titulo: $0.titulo, curso: $0.curso, calificacion: $0.calificacion, observacion: $0.observacion)
+            },
+            periodo: promedios?.periodo?.nombre,
+            promedios: (promedios?.cursos ?? []).map { PromedioMateria(curso: $0.curso, total: $0.total) }
+        )
+    }
+}
+
 // MARK: - Cocina compartida
 
 /// El identificador de plantel entra en la ruta, así que se codifica. Hoy son

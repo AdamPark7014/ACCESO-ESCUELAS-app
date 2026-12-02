@@ -33,6 +33,22 @@ protocol FuenteDelPortal {
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
     /// `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`…
     func estadoDePago(tenantId: String, pagoId: String) async throws -> String
+    /// Lo que sigue, calificaciones nuevas y promedios del alumno con cuenta propia.
+    func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno
+    /// Manda un intento; devuelve el recibo y si llegó tarde.
+    func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
+}
+
+/// Un archivo ya leído del teléfono, listo para subir.
+struct ArchivoParaSubir: Equatable {
+    let nombre: String
+    let tipo: String
+    let datos: Data
+}
+
+struct ReciboDeEntrega: Equatable {
+    let recibo: String
+    let tarde: Bool
 }
 
 struct InicioDePago: Equatable {
@@ -46,6 +62,7 @@ final class RepositorioPortal: FuenteDelPortal {
     private let acceso: ApiAcceso
     private let familia: ApiFamilia
     private let colegiaturas: ApiColegiaturas
+    private let miAula: ApiMiAula
 
     init(
         almacen: AlmacenDeSesion,
@@ -67,6 +84,22 @@ final class RepositorioPortal: FuenteDelPortal {
         self.colegiaturas = colegiaturas ?? ApiColegiaturas(
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
+        self.miAula = ApiMiAula(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+    }
+
+    func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno {
+        // Los promedios pueden fallar sin tumbar lo urgente (lo que sigue).
+        let sigue = try await miAula.loQueSigue(tenantId: tenantId)
+        let promedios = try? await miAula.promedios(tenantId: tenantId)
+        return sigue.aDominio(promedios: promedios)
+    }
+
+    func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega {
+        let partes = archivos.map {
+            ClienteApi.ParteArchivo(campo: "archivos", nombre: $0.nombre, tipo: $0.tipo, datos: $0.datos)
+        }
+        let r = try await miAula.entregar(tenantId: tenantId, tareaId: tareaId, archivos: partes, texto: texto)
+        return ReciboDeEntrega(recibo: r.recibo, tarde: r.tarde ?? false)
     }
 
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia {
