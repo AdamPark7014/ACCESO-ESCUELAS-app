@@ -8,7 +8,7 @@ import {
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
-import { promedioDeAlumno, revisarPesos, type NotaLibro } from './dominio/libro';
+import { promedioDeAlumno, revisarPesos, valorQueCuenta, type NotaLibro } from './dominio/libro';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 
@@ -98,6 +98,19 @@ export class LibroService {
         });
         if (!actual) throw new NotFoundException('Categoría no encontrada en este curso.');
         return await this.prisma.categoriaEvaluacion.update({ where: { id: dto.id }, data });
+      }
+      if (otras.length === 0) {
+        // La primera categoría se queda con las tareas que ya había: si no,
+        // todas pesarían 0 y el promedio del grupo (y el que ven las familias)
+        // desaparecería hasta asignarlas una por una (auditoría 02-12-2026).
+        return await this.prisma.$transaction(async (tx) => {
+          const creada = await tx.categoriaEvaluacion.create({ data: { ...data, tenantId, cursoId } });
+          await tx.tarea.updateMany({
+            where: { cursoId, categoriaId: null },
+            data: { categoriaId: creada.id },
+          });
+          return creada;
+        });
       }
       return await this.prisma.categoriaEvaluacion.create({ data: { ...data, tenantId, cursoId } });
     } catch (e) {
@@ -241,6 +254,10 @@ export class LibroService {
             select: { alumnoId: true, calificacion: true, exenta: true, creadaPorExencion: true },
           },
           excepciones: { select: { alumnoId: true, venceEn: true } },
+          intentos: {
+            orderBy: { numero: 'desc' },
+            select: { alumnoId: true, estado: true },
+          },
         },
       }),
       this.prisma.alumno.findMany({
@@ -266,12 +283,36 @@ export class LibroService {
       return {
         alumnoId: a.id,
         nombre: a.persona.nombre,
-        celdas: tareas.map((t) => ({
-          tareaId: t.id,
-          calificacion: notas.get(t.id)!.calificacion,
-          exenta: notas.get(t.id)!.exenta,
-          entregada: notas.get(t.id)!.entregada,
-        })),
+        // La celda trae lo que CUENTA (`valor`, con la prórroga de ese alumno)
+        // y en qué estado está: la pantalla solo lo pinta. Antes la pantalla
+        // ponía «0» con la fecha general y no con la prórroga (auditoría 02-12).
+        celdas: tareas.map((t) => {
+          const n = notas.get(t.id)!;
+          const devuelta =
+            (t.intentos ?? []).find((i) => i.alumnoId === a.id)?.estado === 'DEVUELTO';
+          const valor = valorQueCuenta(t, n, ahora);
+          const estado = n.exenta
+            ? 'EXENTA'
+            : devuelta
+              ? 'DEVUELTA'
+              : n.calificacion !== null
+                ? 'CALIFICADA'
+                : n.entregada
+                  ? 'POR_CALIFICAR'
+                  : valor === 0
+                    ? 'SIN_ENTREGAR'
+                    : n.venceEnPropio
+                      ? 'CON_PRORROGA'
+                      : 'PENDIENTE';
+          return {
+            tareaId: t.id,
+            calificacion: n.calificacion,
+            exenta: n.exenta,
+            entregada: n.entregada,
+            valor,
+            estado,
+          };
+        }),
         porCategoria: p.porCategoria,
         sugerida: p.total,
       };
@@ -287,10 +328,10 @@ export class LibroService {
           }
         : null,
       categorias,
-      sumaPesos: categorias.reduce((s, c) => s + c.peso, 0),
+      sumaPesos: Math.round(categorias.reduce((s, c) => s + c.peso, 0) * 100) / 100,
       // Con categorías, las tareas sin categoría no cuentan para el total: se avisa.
       sinCategoria: categorias.length > 0 ? tareas.filter((t) => !t.categoriaId).length : 0,
-      tareas: tareas.map(({ entregas: _e, excepciones: _x, ...t }) => t),
+      tareas: tareas.map(({ entregas: _e, excepciones: _x, intentos: _i, ...t }) => t),
       alumnos: filas,
     };
   }

@@ -286,6 +286,31 @@ describe('calificar un intento', () => {
       calificadoEn: null,
     });
   });
+
+  it('guardar sobre un intento devuelto lo deja devuelto (el alumno no pierde la corrección)', async () => {
+    const { prisma, tx, docentes, svc } = armar({ intentosResumen: [{ calificacion: 6, observacion: 'Falta la conclusión', estado: 'DEVUELTO' }] });
+    docentes.puedeConCurso.mockResolvedValue(true);
+    prisma.intentoEntrega.findFirst.mockResolvedValue({ ...intento, estado: 'DEVUELTO', observacion: 'Falta la conclusión' });
+    await svc.calificar('t1', docente, 'i-2', { calificacion: 6, observacion: 'Falta la conclusión.' });
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toMatchObject({ estado: 'DEVUELTO' });
+  });
+
+  it('solo `devolver: false` le quita la devolución', async () => {
+    const { prisma, tx, docentes, svc } = armar({ intentosResumen: [{ calificacion: 6, observacion: null, estado: 'CALIFICADO' }] });
+    docentes.puedeConCurso.mockResolvedValue(true);
+    prisma.intentoEntrega.findFirst.mockResolvedValue({ ...intento, estado: 'DEVUELTO' });
+    await svc.calificar('t1', docente, 'i-2', { calificacion: 6, devolver: false });
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toMatchObject({ estado: 'CALIFICADO' });
+  });
+
+  it('devolver sin decir qué corregir se rechaza', async () => {
+    const { prisma, docentes, svc } = armar();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    prisma.intentoEntrega.findFirst.mockResolvedValue(intento);
+    await expect(svc.calificar('t1', docente, 'i-2', { devolver: true })).rejects.toThrow(
+      'escribe qué tiene que corregir',
+    );
+  });
 });
 
 describe('prórrogas y reglas', () => {

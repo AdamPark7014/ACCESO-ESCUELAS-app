@@ -28,7 +28,7 @@ function prismaMock() {
       findUnique: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({}),
     },
-    intentoEntrega: { count: jest.fn().mockResolvedValue(0) },
+    intentoEntrega: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
     excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
     entrega: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -466,7 +466,7 @@ describe('LmsService: la lista de entregas de una tarea', () => {
     });
   });
 
-  it('no hace una consulta por alumno: tres consultas y ni una más', async () => {
+  it('no hace una consulta por alumno: cuatro consultas y ni una más', async () => {
     const prisma = conMatricula(prismaMock(), [
       entregaDe('e-1', 'al-1'),
       entregaDe('e-2', 'al-2'),
@@ -478,6 +478,8 @@ describe('LmsService: la lista de entregas de una tarea', () => {
     expect(prisma.tarea.findFirst).toHaveBeenCalledTimes(1);
     expect(prisma.entrega.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.alumno.findMany).toHaveBeenCalledTimes(1);
+    // Los intentos de toda la tarea, de una vez: quién se califica en la entrega.
+    expect(prisma.intentoEntrega.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('quien entregó y ya no está en el grupo sigue en la lista, marcado', async () => {

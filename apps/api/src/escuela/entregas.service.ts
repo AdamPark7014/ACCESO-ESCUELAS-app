@@ -249,7 +249,8 @@ export class EntregasService {
         });
         await tx.entrega.upsert({
           where: { tareaId_alumnoId: { tareaId, alumnoId } },
-          update: { enviadaEn: ahora, registradaPorId: quien.id },
+          // Si estaba exento y entregó igual, ya es una entrega de verdad.
+          update: { enviadaEn: ahora, registradaPorId: quien.id, creadaPorExencion: false },
           create: {
             tareaId,
             alumnoId,
@@ -401,8 +402,17 @@ export class EntregasService {
         : dto.observacion
           ? sanearCuerpoNotificacion(String(dto.observacion)).trim().slice(0, 1000) || null
           : null;
-    const estado = dto.devolver ? 'DEVUELTO' : calificacion !== null ? 'CALIFICADO' : 'ENVIADO';
-    const revisado = calificacion !== null || observacion !== null || Boolean(dto.devolver);
+    // Devuelto se queda devuelto aunque se corrija la nota o el texto: solo
+    // `devolver: false` explícito se lo reabre al maestro. Antes cualquier
+    // «Guardar» lo regresaba a ENVIADO y el alumno perdía la corrección
+    // (auditoría 02-12-2026).
+    const sigueDevuelto =
+      dto.devolver === true || (intento.estado === 'DEVUELTO' && dto.devolver !== false);
+    if (dto.devolver === true && !observacion) {
+      throw new BadRequestException('Para devolverla, escribe qué tiene que corregir.');
+    }
+    const estado = sigueDevuelto ? 'DEVUELTO' : calificacion !== null ? 'CALIFICADO' : 'ENVIADO';
+    const revisado = calificacion !== null || observacion !== null || sigueDevuelto;
 
     // Intento y resumen en una transacción: dos docentes a la vez no dejan un
     // resumen que no corresponde a los intentos.
@@ -772,7 +782,10 @@ export class EntregasService {
         })),
       ...elecciones,
     ];
-    const r = calificarConRubrica(criterios, todas);
+    // Un criterio sin niveles no se puede elegir: no debe impedir que la
+    // rúbrica quede completa ni que salga la nota.
+    const conNiveles = criterios.filter((c) => (c.niveles ?? []).length > 0);
+    const r = calificarConRubrica(conNiveles, todas.filter((t) => conNiveles.some((c) => c.id === t.criterioId)));
     if (!r.ok) throw new BadRequestException(r.error);
 
     return this.prisma.$transaction(async (tx) => {

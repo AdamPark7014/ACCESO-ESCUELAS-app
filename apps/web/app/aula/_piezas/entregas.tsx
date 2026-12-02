@@ -529,6 +529,24 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                         alignItems={{ sm: 'center' }}
                         sx={{ pl: { sm: 5.5 } }}
                       >
+                        {/* Lo que llegó por la plataforma se califica en el intento: el
+                            servidor rechaza la nota del resumen (auditoría 02-12). */}
+                        {f.conIntentos ? (
+                          <Typography
+                            variant="body2"
+                            className="ae-cifras"
+                            sx={{
+                              width: { sm: 150 },
+                              color: f.devuelta ? 'var(--ae-aviso)' : undefined,
+                            }}
+                          >
+                            {f.devuelta
+                              ? 'Devuelta: espera la corrección'
+                              : f.calificacion !== null
+                                ? `Calificación: ${f.calificacion}`
+                                : 'Por calificar'}
+                          </Typography>
+                        ) : (
                         <TextField
                           size="small"
                           label="Calificación"
@@ -552,10 +570,11 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           }
                           sx={{ width: { xs: '100%', sm: 150 } }}
                         />
+                        )}
                         {f.entrego && (
                           <Button
                             size="small"
-                            variant="text"
+                            variant={f.conIntentos && !f.devuelta && f.calificacion === null ? 'outlined' : 'text'}
                             startIcon={<FolderOpenOutlinedIcon />}
                             onClick={() => setRevisando({ id: f.alumnoId, nombre: f.nombre })}
                             sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
@@ -564,6 +583,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                             Abrir la entrega
                           </Button>
                         )}
+                        {!f.conIntentos && (
                         <Button
                           size="small"
                           variant="text"
@@ -579,6 +599,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                               ? 'Ver la nota escrita'
                               : 'Escribirle algo'}
                         </Button>
+                        )}
                         {!f.entrego && f.enElGrupo && (
                           <Button
                             size="small"

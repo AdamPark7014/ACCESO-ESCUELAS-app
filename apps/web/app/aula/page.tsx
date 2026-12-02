@@ -62,6 +62,7 @@ import {
 import { numero } from '../../lib/formato';
 import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
 import { Entregas } from './_piezas/entregas';
+import { DialogoConstructorCuestionario } from './_piezas/constructor-cuestionario';
 import { Hilo } from './_piezas/hilo';
 import { Rubricas } from './_piezas/rubricas';
 
@@ -175,6 +176,8 @@ export default function PantallaAula() {
   const [errorDetalle, setErrorDetalle] = React.useState<unknown>(null);
 
   const [tareaId, setTareaId] = React.useState<string | null>(null);
+  /** Tarea cuyo cuestionario se está armando. */
+  const [armando, setArmando] = React.useState<{ id: string; titulo: string } | null>(null);
   React.useEffect(() => {
     // En un efecto y no en el valor inicial: el servidor no tiene URL y el
     // primer render tiene que coincidir con el suyo.
@@ -1050,6 +1053,16 @@ export default function PantallaAula() {
                           />
                         )}
                       </Stack>
+                      {puedeEditarCurso && (
+                        <Button
+                          variant="outlined"
+                          startIcon={<AssignmentIcon />}
+                          onClick={() => setArmando({ id: tarea.id, titulo: tarea.titulo })}
+                          sx={{ mt: 2 }}
+                        >
+                          Cuestionario en línea
+                        </Button>
+                      )}
                     </CardContent>
                   </Card>
 
@@ -1252,6 +1265,16 @@ export default function PantallaAula() {
           )}
         </Stack>
       </Box>
+      {armando && tenantId && (
+        <DialogoConstructorCuestionario
+          tenantId={tenantId}
+          tarea={armando}
+          onCerrar={(cambio) => {
+            setArmando(null);
+            if (cambio && cursoId) void cargarDetalle(cursoId);
+          }}
+        />
+      )}
     </Pagina>
   );
 }

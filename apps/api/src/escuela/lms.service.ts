@@ -240,15 +240,23 @@ export class LmsService {
     };
   }
 
-  crearTarea(
+  async crearTarea(
     cursoId: string,
     titulo: string,
     descripcion: string,
     venceEn?: Date,
     rubricaId?: string,
   ) {
+    // Si el curso pondera por categorías, la tarea nueva entra en la primera:
+    // sin categoría no contaría para el promedio y nadie lo notaría. El
+    // maestro la cambia en el libro.
+    const primera = await this.prisma.categoriaEvaluacion.findFirst({
+      where: { cursoId },
+      orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
+      select: { id: true },
+    });
     return this.prisma.tarea.create({
-      data: { cursoId, titulo, descripcion, venceEn, rubricaId },
+      data: { cursoId, titulo, descripcion, venceEn, rubricaId, categoriaId: primera?.id ?? null },
     });
   }
 
@@ -681,6 +689,15 @@ export class LmsService {
     });
 
     const porAlumno = new Map(entregas.map((e) => [e.alumnoId, e]));
+    // Quién entregó por la plataforma (con intentos) y si el último está
+    // devuelto: esas filas se califican abriendo la entrega, no aquí.
+    const intentos = await this.prisma.intentoEntrega.findMany({
+      where: { tareaId: tarea.id },
+      orderBy: { numero: 'desc' },
+      select: { alumnoId: true, estado: true },
+    });
+    const ultimoEstado = new Map<string, string>();
+    for (const i of intentos) if (!ultimoEstado.has(i.alumnoId)) ultimoEstado.set(i.alumnoId, i.estado);
 
     const filas = alumnos
       .map((a) => {
@@ -701,6 +718,8 @@ export class LmsService {
           calificadaEn: entrega?.calificadaEn ?? null,
           calificadaPor: entrega?.calificadaPor ?? null,
           registradaPor: entrega?.registradaPor ?? null,
+          conIntentos: ultimoEstado.has(a.id),
+          devuelta: ultimoEstado.get(a.id) === 'DEVUELTO',
         };
       })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -721,7 +740,8 @@ export class LmsService {
         sinEntregar: filas.filter((f) => f.enElGrupo && !f.entrego).length,
         calificadas: conNota.length,
         /** Entregó y sigue sin nota: es la cola de trabajo del maestro. */
-        porCalificar: filas.filter((f) => f.entrego && f.calificacion === null).length,
+        porCalificar: filas.filter((f) => f.entrego && f.calificacion === null && !f.devuelta)
+          .length,
         fueraDePlazo: filas.filter((f) => f.fueraDePlazo === true).length,
         promedio: conNota.length > 0 ? redondearCalificacion(suma / conNota.length) : null,
       },

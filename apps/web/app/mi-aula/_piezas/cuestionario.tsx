@@ -129,7 +129,10 @@ export function DialogoCuestionario({
             /* cae al aviso de abajo */
           }
         }
-        if (automatico) {
+        // Sin tiempo, un reintento fallido vuelve al aviso (con su botón), no
+        // a un formulario con el reloj en cero.
+        if (automatico || (restan !== null && restan <= 0)) {
+          if (!automatico) aviso.desdeError(e);
           setFase('tiempo');
         } else {
           aviso.desdeError(e);
@@ -137,7 +140,7 @@ export function DialogoCuestionario({
         }
       }
     },
-    [intento, resp, tenantId, aviso, terminar],
+    [intento, resp, tenantId, aviso, terminar, restan],
   );
 
   // Reloj visible; al llegar a cero se envía lo que haya, una sola vez (el
@@ -316,11 +319,12 @@ export function DialogoCuestionario({
         )}
         {fase === 'tiempo' && (
           <Alert severity="warning" sx={{ mt: 1 }}>
-            Se acabó el tiempo y no pudimos confirmar el envío desde aquí. El colegio guarda lo
-            que alcanzó a llegar y lo cierra solo; tu calificación aparecerá en «Mis clases».
+            Se acabó el tiempo y tus respuestas no se pudieron enviar (revisa tu conexión). Toca
+            «Reintentar el envío» ahora: hay unos segundos de gracia. Si no entra, avísale a tu
+            maestro.
           </Alert>
         )}
-        {confirmarVacias && fase === 'contestando' && (
+        {confirmarVacias && fase === 'contestando' && contestadas < preguntas.length && (
           <Alert severity="warning" sx={{ mt: 2 }}>
             Te faltan {preguntas.length - contestadas}{' '}
             {preguntas.length - contestadas === 1 ? 'pregunta' : 'preguntas'} por contestar. Las
@@ -362,10 +366,13 @@ export function DialogoCuestionario({
           >
             {fase === 'enviando'
               ? 'Enviando…'
-              : confirmarVacias
+              : confirmarVacias && contestadas < preguntas.length
                 ? 'Enviar de todos modos'
                 : 'Enviar respuestas'}
           </Button>
+        )}
+        {fase === 'tiempo' && (
+          <Button onClick={() => void enviar(false)}>Reintentar el envío</Button>
         )}
         {(fase === 'listo' || fase === 'error' || fase === 'tiempo') && (
           <Button variant="contained" onClick={() => onCerrar(fase !== 'error')}>

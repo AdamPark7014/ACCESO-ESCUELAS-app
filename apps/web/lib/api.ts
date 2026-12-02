@@ -5390,6 +5390,10 @@ export interface FilaDeEntrega {
   calificadaEn: string | null;
   calificadaPor: AutorDeLaNota | null;
   registradaPor: (AutorDeLaNota & { rol: string }) | null;
+  /** Entregó por la plataforma: se califica abriendo la entrega, no aquí. */
+  conIntentos?: boolean;
+  /** Su último intento está devuelto: espera la corrección del alumno. */
+  devuelta?: boolean;
 }
 
 export interface ResumenDeEntregas {
@@ -6379,6 +6383,16 @@ export interface LibroDelCurso {
       calificacion: number | null;
       exenta: boolean;
       entregada: boolean;
+      /** Lo que cuenta para el promedio (con la prórroga del alumno); null = no cuenta. */
+      valor: number | null;
+      estado:
+        | 'CALIFICADA'
+        | 'POR_CALIFICAR'
+        | 'DEVUELTA'
+        | 'EXENTA'
+        | 'SIN_ENTREGAR'
+        | 'CON_PRORROGA'
+        | 'PENDIENTE';
     }>;
     porCategoria: Array<{
       categoriaId: string | null;
@@ -6423,5 +6437,78 @@ export const libroDeCalificaciones = {
     pedir<unknown>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/exentas/${encodeURIComponent(alumnoId)}`,
       { method: 'PUT', body: JSON.stringify({ exenta }) },
+    ),
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CONSTRUCTOR DE CUESTIONARIOS — lo arma el maestro (CuestionariosController)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type TipoPreguntaCuestionario =
+  | 'OPCION_MULTIPLE'
+  | 'VERDADERO_FALSO'
+  | 'RESPUESTA_CORTA'
+  | 'NUMERICA';
+
+export interface PreguntaDelDocente {
+  id: string;
+  tipo: TipoPreguntaCuestionario;
+  enunciado: string;
+  puntos: number;
+  opciones: Array<{ id: string; texto: string }> | null;
+  /** Opción múltiple: ids; V/F: boolean; corta: textos aceptados; numérica: {valor, tolerancia}. */
+  correcta: unknown;
+  orden: number;
+}
+
+export interface CuestionarioDelDocente {
+  id: string;
+  tareaId: string;
+  minutos: number | null;
+  mezclar: boolean;
+  mostrarRespuestas: 'AL_ENVIAR' | 'AL_CERRAR' | 'NUNCA';
+  preguntas: PreguntaDelDocente[];
+}
+
+export const constructorCuestionario = {
+  /** GET — `null` si la tarea todavía no es cuestionario. */
+  ver: (t: string, tareaId: string) =>
+    pedir<CuestionarioDelDocente | null>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario`,
+    ).catch((e: unknown) => {
+      // Nest contesta `null` con el cuerpo vacío: eso es «todavía no es cuestionario».
+      if (e instanceof SyntaxError) return null;
+      throw e;
+    }),
+  /** PUT — lo crea o lo ajusta. Con alumnos dentro solo cambia cuándo ven las respuestas. */
+  configurar: (
+    t: string,
+    tareaId: string,
+    datos: { minutos: number | null; mezclar: boolean; mostrarRespuestas: string },
+  ) =>
+    pedir<Omit<CuestionarioDelDocente, 'preguntas'>>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario`,
+      { method: 'PUT', body: JSON.stringify(datos) },
+    ),
+  agregarPregunta: (
+    t: string,
+    tareaId: string,
+    datos: {
+      tipo: TipoPreguntaCuestionario;
+      enunciado: string;
+      puntos: number;
+      opciones?: Array<{ id: string; texto: string }>;
+      correcta: unknown;
+      orden: number;
+    },
+  ) =>
+    pedir<PreguntaDelDocente>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/preguntas`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
+  borrarPregunta: (t: string, tareaId: string, preguntaId: string) =>
+    pedir<{ borrada: true }>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/preguntas/${encodeURIComponent(preguntaId)}`,
+      { method: 'DELETE' },
     ),
 };
