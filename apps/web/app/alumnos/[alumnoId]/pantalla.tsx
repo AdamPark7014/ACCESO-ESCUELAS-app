@@ -54,6 +54,7 @@ import {
 import { numero, pesos } from '../../../lib/formato';
 import { fechaMedia } from '../../../lib/reloj';
 import { NIVEL_LEGIBLE } from '../_piezas/padron';
+import { BloqueFichaMedica, ChipAlertaMedica, useFichaMedica } from '../_piezas/bloque-ficha-medica';
 import {
   ESTADO_CARGO_LEGIBLE,
   MEDIO_LEGIBLE,
@@ -229,6 +230,8 @@ function ExpedienteCargado({
   const tareas = lecturaDeTareas(exp.tareas);
   const saldo = lecturaDelSaldo(exp.dinero);
   const grupos = React.useMemo(() => agruparTareas(exp.tareas.lista), [exp.tareas.lista]);
+  const ficha = useFichaMedica(alumno.id);
+  const nombrePila = alumno.nombre.split(' ')[0] ?? alumno.nombre;
 
   return (
     <Pagina
@@ -264,6 +267,7 @@ function ExpedienteCargado({
                   }
                 />
                 <Chip size="small" variant="outlined" label={exp.familia.nombre} />
+                <ChipAlertaMedica ficha={ficha} />
               </Stack>
               <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'var(--ae-texto-suave)' }}>
                 En el padrón desde el {fechaMedia(alumno.inscritoEn)}. Esta plataforma no guarda
@@ -317,6 +321,10 @@ function ExpedienteCargado({
       <BloqueCalificaciones exp={exp} />
       <BloqueTareas exp={exp} grupos={grupos} />
       <BloqueFamilia exp={exp} />
+      {/* Junto a la familia: comparten «a quién llamar». La alerta grave ya va junto al nombre. */}
+      <Box id="salud" sx={{ scrollMarginTop: 80 }}>
+        <BloqueFichaMedica ficha={ficha} nombrePila={nombrePila} />
+      </Box>
       <BloqueDinero exp={exp} />
       <BloquePermisos exp={exp} onRecargar={onRecargar} />
     </Pagina>

@@ -91,6 +91,14 @@ const PROPOSITOS: Proposito[] = [
     para: 'Para que use la plataforma de tareas, materiales y calificaciones del colegio.',
   },
   {
+    id: 'DATOS_SALUD',
+    titulo: 'Ficha médica',
+    para: 'Para que la dirección pueda capturar y actualizar sus alergias, medicamentos y contactos de emergencia.',
+    letraChica:
+      'Tú puedes llenar la ficha tú mismo sin esto. La ven la dirección, sus maestros (sin seguro ni médico) ' +
+      'y tu familia, y cada consulta queda registrada.',
+  },
+  {
     id: 'IMAGEN_ALUMNO',
     titulo: 'Fotos y video de actividades',
     para: 'Para el festival, el periódico mural y las publicaciones del colegio.',

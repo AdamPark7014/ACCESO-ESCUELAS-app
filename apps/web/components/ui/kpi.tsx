@@ -139,7 +139,9 @@ export function Kpi({
              * correcto para «algo enfocable que no navega» es un botón, no un
              * icono con tabindex.
              */
-            <Tooltip title={detalle}>
+            // En el teléfono no hay «pasar el ratón»: sin `enterTouchDelay` la
+            // ayuda pedía mantener el dedo un segundo y nadie lo sabe.
+            <Tooltip title={detalle} enterTouchDelay={0} leaveTouchDelay={5000}>
               <Box
                 component="button"
                 type="button"
@@ -152,6 +154,10 @@ export function Kpi({
                   // queda pequeño; lo que crece es el área que se puede tocar.
                   minWidth: 24,
                   minHeight: 24,
+                  // En táctil el área sube a 44 px (HIG) sin mover el diseño:
+                  // crece hacia fuera con margen negativo.
+                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px' },
+                  '&:hover, &:active': { backgroundColor: 'var(--ae-superficie-hundida)', color: 'var(--ae-texto-suave)' },
                   p: 0,
                   border: 0,
                   background: 'none',
