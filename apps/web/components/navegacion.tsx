@@ -221,7 +221,7 @@ function EnlacesDelMenu({
             onClick={onNavegar}
             selected={estaActivo('/familia/avisos', ruta)}
             aria-current={estaActivo('/familia/avisos', ruta) ? 'page' : undefined}
-            sx={{ mb: 0.25 }}
+            sx={{ mb: 0.25, minHeight: 48, '@media (pointer: coarse)': { mb: 1 } }}
           >
             <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
               <Badge badgeContent={avisos} color="error" max={99}>
@@ -240,7 +240,7 @@ function EnlacesDelMenu({
             onClick={onNavegar}
             selected={estaActivo('/familia/justificantes', ruta)}
             aria-current={estaActivo('/familia/justificantes', ruta) ? 'page' : undefined}
-            sx={{ mb: 0.25 }}
+            sx={{ mb: 0.25, minHeight: 48, '@media (pointer: coarse)': { mb: 1 } }}
           >
             <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
               <EventBusyIcon />
@@ -732,7 +732,8 @@ export function Chasis({
                 key={d.href}
                 component={Link}
                 href={d.href}
-                label={d.etiqueta}
+                // El rótulo se corta en pantallas angostas: el `title` lo deja leer entero.
+                label={<span title={d.etiqueta}>{d.etiqueta}</span>}
                 icon={d.icono}
                 aria-current={estaActivo(d.href, ruta) ? 'page' : undefined}
                 sx={ESTILO_PESTANA}

@@ -284,7 +284,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         styleOverrides: {
           // Un icono de 24 px con 8 px de padding es un objetivo de 40: por
           // debajo del mínimo táctil. Se sube el área, no el icono.
-          root: { minWidth: m.objetivo, minHeight: m.objetivo },
+          // El padding cuadra el icono de 24 al objetivo exacto (36 en escritorio,
+          // 44 al tacto): con el de MUI salían 40 en escritorio (capataz).
+          root: { minWidth: m.objetivo, minHeight: m.objetivo, padding: (m.objetivo - 24) / 2 },
+          sizeSmall: { padding: 5 },
         },
       },
 
@@ -301,6 +304,17 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         },
       },
       MuiTabs: { styleOverrides: { root: { minHeight: m.objetivo } } },
+      // El paginador de las tablas: su selector de «filas por página» medía 32 px.
+      MuiTablePagination: {
+        styleOverrides: {
+          select: {
+            minHeight: m.objetivo - 8,
+            display: 'flex',
+            alignItems: 'center',
+            '@media (pointer: coarse)': { minHeight: 44, boxSizing: 'border-box' },
+          },
+        },
+      },
       MuiTab: {
         styleOverrides: {
           root: {

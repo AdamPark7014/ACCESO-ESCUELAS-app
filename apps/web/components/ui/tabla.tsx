@@ -318,6 +318,14 @@ function TablaBase<T extends GridValidRowModel>({
   const estilo = React.useMemo(
     () => ({
       ...ESTILO_BASE,
+      // Al tacto, el selector de «filas por página» medía 32 px (capataz).
+      '@media (pointer: coarse)': {
+        '& .MuiTablePagination-input .MuiSelect-select.MuiTablePagination-select': {
+          lineHeight: '44px',
+          paddingTop: 0,
+          paddingBottom: 0,
+        },
+      },
       height: alto ?? altoAuto,
       ...(hayClic ? ESTILO_FILA_PULSABLE : null),
     }),

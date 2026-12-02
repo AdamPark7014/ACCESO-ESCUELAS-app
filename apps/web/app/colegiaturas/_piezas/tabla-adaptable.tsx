@@ -71,7 +71,7 @@ export function TablaAdaptable<T extends GridValidRowModel>(
               {m.detalle && (
                 <Typography
                   component="div"
-                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-xs)' }}
+                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
                 >
                   {m.detalle}
                 </Typography>

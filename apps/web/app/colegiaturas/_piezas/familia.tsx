@@ -208,7 +208,7 @@ export function VistaFamilia() {
                 <Stack direction="row" spacing={1.5} alignItems="center">
                   <CheckCircleIcon sx={{ color: 'var(--ae-exito)' }} aria-hidden />
                   <Box>
-                    <Typography variant="h5" component="p">
+                    <Typography variant="h4" component="p">
                       Estás al corriente
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -246,15 +246,16 @@ export function VistaFamilia() {
                   Sin pendientes.
                 </Typography>
               ) : (
-                <Paper variant="outlined">
-                  {h.pendientes.map((p, i) => (
-                    <React.Fragment key={p.id}>
-                      {i > 0 && <Divider />}
+                // Una tarjeta por cargo: una sola caja con todos ocupaba casi
+                // toda la pantalla del teléfono (capataz).
+                <Stack spacing={1}>
+                  {h.pendientes.map((p) => (
+                    <Paper key={p.id} variant="outlined">
                       <Stack
                         direction="row"
                         alignItems="center"
                         spacing={1.5}
-                        sx={{ px: 1.5, py: 1.25, minHeight: 56 }}
+                        sx={{ px: 1.5, py: 1, minHeight: 56 }}
                       >
                         <FormControlLabel
                           sx={{ m: 0, flex: 1, minWidth: 0, alignItems: 'flex-start' }}
@@ -291,9 +292,9 @@ export function VistaFamilia() {
                           {pesos(p.totalCentavos)}
                         </Typography>
                       </Stack>
-                    </React.Fragment>
+                    </Paper>
                   ))}
-                </Paper>
+                </Stack>
               )}
             </Seccion>
           ))}
@@ -312,7 +313,7 @@ export function VistaFamilia() {
                   <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
                     {elegidos.size} cargo(s) elegido(s)
                   </Typography>
-                  <Typography variant="h5" component="p" className="ae-cifras">
+                  <Typography variant="h4" component="p" className="ae-cifras">
                     {pesos(totalElegido)}
                   </Typography>
                 </Box>
