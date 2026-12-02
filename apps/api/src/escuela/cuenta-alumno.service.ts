@@ -4,11 +4,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-} from "@nestjs/common";
-import * as bcrypt from "bcryptjs";
-import { PrismaService } from "../prisma/prisma.service";
-import { ConsentimientoService } from "./consentimiento.service";
-import { puedeAbrirCuentaAlumno } from "./dominio/cuenta-alumno";
+} from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+import { PrismaService } from '../prisma/prisma.service';
+import { ConsentimientoService } from './consentimiento.service';
+import { puedeAbrirCuentaAlumno } from './dominio/cuenta-alumno';
 
 const USUARIO_PUBLICO = {
   id: true,
@@ -49,7 +49,7 @@ export class CuentaAlumnoService {
         usuario: { select: USUARIO_PUBLICO },
       },
     });
-    if (!alumno) throw new NotFoundException("Alumno no encontrado");
+    if (!alumno) throw new NotFoundException('Alumno no encontrado');
     return alumno;
   }
 
@@ -79,34 +79,24 @@ export class CuentaAlumnoService {
     };
   }
 
-  async abrir(
-    tenantId: string,
-    alumnoId: string,
-    dto: { email?: string; password?: string },
-  ) {
-    const email = dto.email?.toLowerCase().trim() ?? "";
+  async abrir(tenantId: string, alumnoId: string, dto: { email?: string; password?: string }) {
+    const email = dto.email?.toLowerCase().trim() ?? '';
     if (!CORREO.test(email))
-      throw new BadRequestException("Escribe un correo válido para el alumno.");
-    if (
-      !dto.password ||
-      dto.password.length < 10 ||
-      dto.password.length > 128
-    ) {
-      throw new BadRequestException(
-        "La contraseña debe tener entre 10 y 128 caracteres.",
-      );
+      throw new BadRequestException('Escribe un correo válido para el alumno.');
+    if (!dto.password || dto.password.length < 10 || dto.password.length > 128) {
+      throw new BadRequestException('La contraseña debe tener entre 10 y 128 caracteres.');
     }
 
     const alumno = await this.exigirAlumno(tenantId, alumnoId);
     const v = await this.veredicto(tenantId, alumno);
     if (!v.permitido) {
       throw new ForbiddenException({
-        error: "consentimiento_requerido",
+        error: 'consentimiento_requerido',
         motivo: v.motivo,
         message:
-          v.motivo === "ALUMNO_INACTIVO"
-            ? "El alumno está dado de baja."
-            : "Falta que un tutor autorice la cuenta del alumno (consentimiento «Cuenta del alumno»).",
+          v.motivo === 'ALUMNO_INACTIVO'
+            ? 'El alumno está dado de baja.'
+            : 'Falta que un tutor autorice la cuenta del alumno (consentimiento «Cuenta del alumno»).',
       });
     }
 
@@ -114,7 +104,7 @@ export class CuentaAlumnoService {
 
     if (alumno.usuario) {
       if (alumno.usuario.activo) {
-        throw new ConflictException("El alumno ya tiene cuenta activa.");
+        throw new ConflictException('El alumno ya tiene cuenta activa.');
       }
       // Reabrir: misma intención, contraseña nueva porque quien la sabía puede no ser quien la pide.
       await this.exigirCorreoLibre(email, alumno.usuario.id);
@@ -123,7 +113,7 @@ export class CuentaAlumnoService {
         data: { activo: true, passwordHash, email },
         select: USUARIO_PUBLICO,
       });
-      return { estado: "REACTIVADA" as const, usuario };
+      return { estado: 'REACTIVADA' as const, usuario };
     }
 
     await this.exigirCorreoLibre(email);
@@ -133,7 +123,7 @@ export class CuentaAlumnoService {
           email,
           nombre: alumno.persona.nombre,
           passwordHash,
-          rol: "ALUMNO",
+          rol: 'ALUMNO',
           tenantId,
           alumnoId: alumno.id,
         },
@@ -141,27 +131,24 @@ export class CuentaAlumnoService {
       })
       .catch((e: unknown) => {
         // Dos altas a la vez: el índice único gana la carrera y aquí se dice con un 409.
-        if ((e as { code?: string })?.code === "P2002") {
-          throw new ConflictException(
-            "Ese correo o esa ficha ya tienen cuenta.",
-          );
+        if ((e as { code?: string })?.code === 'P2002') {
+          throw new ConflictException('Ese correo o esa ficha ya tienen cuenta.');
         }
         throw e;
       });
-    return { estado: "CREADA" as const, usuario };
+    return { estado: 'CREADA' as const, usuario };
   }
 
   /** Apagar, nunca borrar: la bitácora y las entregas siguen apuntando a la cuenta. */
   async cerrar(tenantId: string, alumnoId: string) {
     const alumno = await this.exigirAlumno(tenantId, alumnoId);
-    if (!alumno.usuario)
-      throw new NotFoundException("El alumno no tiene cuenta.");
+    if (!alumno.usuario) throw new NotFoundException('El alumno no tiene cuenta.');
     const usuario = await this.prisma.usuario.update({
       where: { id: alumno.usuario.id },
       data: { activo: false },
       select: USUARIO_PUBLICO,
     });
-    return { estado: "CERRADA" as const, usuario };
+    return { estado: 'CERRADA' as const, usuario };
   }
 
   /**
@@ -179,7 +166,7 @@ export class CuentaAlumnoService {
         persona: { select: { nombre: true } },
       },
     });
-    if (!alumno) throw new NotFoundException("Alumno no encontrado");
+    if (!alumno) throw new NotFoundException('Alumno no encontrado');
     if (!alumno.grupoId) {
       return {
         alumno: {
@@ -192,13 +179,13 @@ export class CuentaAlumnoService {
     }
     const cursos = await this.prisma.curso.findMany({
       where: { tenantId, grupoId: alumno.grupoId },
-      orderBy: { nombre: "asc" },
+      orderBy: { nombre: 'asc' },
       select: {
         id: true,
         nombre: true,
         materia: { select: { nombre: true } },
         tareas: {
-          orderBy: [{ venceEn: "asc" }, { id: "asc" }],
+          orderBy: [{ venceEn: 'asc' }, { id: 'asc' }],
           select: {
             id: true,
             titulo: true,
@@ -243,7 +230,7 @@ export class CuentaAlumnoService {
       select: { id: true },
     });
     if (otro && otro.id !== salvoUsuarioId) {
-      throw new ConflictException("Ese correo ya lo usa otra cuenta.");
+      throw new ConflictException('Ese correo ya lo usa otra cuenta.');
     }
   }
 }

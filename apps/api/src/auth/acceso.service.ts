@@ -5,17 +5,17 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
-} from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import * as bcrypt from "bcryptjs";
-import { createHash, randomBytes } from "node:crypto";
-import { PrismaService } from "../prisma/prisma.service";
-import { BitacoraService } from "../auditoria/bitacora.service";
-import { CorreoEnviador } from "../escuela/mensajeria/correo";
-import { SIN_BLOQUEO } from "./bloqueo";
-import type { UsuarioActual } from "./tipos";
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { BitacoraService } from '../auditoria/bitacora.service';
+import { CorreoEnviador } from '../escuela/mensajeria/correo';
+import { SIN_BLOQUEO } from './bloqueo';
+import type { UsuarioActual } from './tipos';
 
-type TipoToken = "INVITACION" | "RECUPERACION";
+type TipoToken = 'INVITACION' | 'RECUPERACION';
 
 /** Cuánto vive cada enlace. Recuperar es corto: lo pide alguien que ya está esperando. */
 export const VIGENCIA_MS: Readonly<Record<TipoToken, number>> = Object.freeze({
@@ -23,8 +23,7 @@ export const VIGENCIA_MS: Readonly<Record<TipoToken, number>> = Object.freeze({
   RECUPERACION: 30 * 60 * 1000,
 });
 
-export const hashToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /**
  * CUENTAS-F1 — invitaciones y recuperación de contraseña con enlaces de un
@@ -55,16 +54,11 @@ export class AccesoService {
    * Sin `PUBLIC_WEB_URL` en producción no se emiten enlaces rotos.
    */
   private enlace(token: string, tipo: TipoToken): string {
-    const base = (this.config.get<string>("PUBLIC_WEB_URL") ?? "").replace(
-      /\/+$/,
-      "",
-    );
-    if (!base && this.config.get<string>("NODE_ENV") === "production") {
-      throw new ServiceUnavailableException(
-        "Falta PUBLIC_WEB_URL: no se pueden armar enlaces.",
-      );
+    const base = (this.config.get<string>('PUBLIC_WEB_URL') ?? '').replace(/\/+$/, '');
+    if (!base && this.config.get<string>('NODE_ENV') === 'production') {
+      throw new ServiceUnavailableException('Falta PUBLIC_WEB_URL: no se pueden armar enlaces.');
     }
-    const ruta = tipo === "INVITACION" ? "bienvenida" : "restablecer";
+    const ruta = tipo === 'INVITACION' ? 'bienvenida' : 'restablecer';
     return `${base}/${ruta}#token=${token}`;
   }
 
@@ -87,8 +81,8 @@ export class AccesoService {
       },
       tenantId: usuario.tenantId,
       accion,
-      metodo: "POST",
-      ruta: "/api/auth",
+      metodo: 'POST',
+      ruta: '/api/auth',
       exito,
       codigo: exito ? 200 : 400,
       duracionMs: 0,
@@ -96,7 +90,7 @@ export class AccesoService {
   }
 
   private async emitir(usuarioId: string, tipo: TipoToken) {
-    const token = randomBytes(32).toString("base64url");
+    const token = randomBytes(32).toString('base64url');
     await this.prisma.tokenAcceso.create({
       data: {
         usuarioId,
@@ -110,7 +104,7 @@ export class AccesoService {
 
   /** Respuesta idéntica para correos que existen y que no: no se confirma quién tiene cuenta. */
   async solicitarRecuperacion(email: string) {
-    const correo = (email ?? "").toLowerCase().trim();
+    const correo = (email ?? '').toLowerCase().trim();
     const usuario = correo
       ? await this.prisma.usuario.findUnique({
           where: { email: correo },
@@ -130,37 +124,33 @@ export class AccesoService {
     const reciente = await this.prisma.tokenAcceso.findFirst({
       where: {
         usuarioId: usuario.id,
-        tipo: "RECUPERACION",
+        tipo: 'RECUPERACION',
         creadoEn: { gt: new Date(Date.now() - 5 * 60_000) },
       },
       select: { id: true },
     });
     if (reciente) return { ok: true };
-    const token = await this.emitir(usuario.id, "RECUPERACION");
-    await this.anotar("auth.recuperar-enviado", usuario);
+    const token = await this.emitir(usuario.id, 'RECUPERACION');
+    await this.anotar('auth.recuperar-enviado', usuario);
     // Sin esperar al proveedor: la respuesta tarda lo mismo exista o no la cuenta.
     void this.correo
       .enviarTransaccional(
         usuario.email,
-        "Restablece tu contraseña",
+        'Restablece tu contraseña',
         [
           `Hola ${usuario.nombre}:`,
-          "",
-          "Alguien pidió restablecer la contraseña de tu cuenta. Si fuiste tú, abre este enlace en los próximos 30 minutos:",
-          this.enlace(token, "RECUPERACION"),
-          "",
-          "Si no lo pediste, ignora este correo: tu contraseña sigue igual.",
-        ].join("\n"),
+          '',
+          'Alguien pidió restablecer la contraseña de tu cuenta. Si fuiste tú, abre este enlace en los próximos 30 minutos:',
+          this.enlace(token, 'RECUPERACION'),
+          '',
+          'Si no lo pediste, ignora este correo: tu contraseña sigue igual.',
+        ].join('\n'),
       )
       .then((r) => {
         if (!r.ok)
-          this.logger.warn(
-            `No salió el correo de recuperación: ${r.error ?? "sin detalle"}`,
-          );
+          this.logger.warn(`No salió el correo de recuperación: ${r.error ?? 'sin detalle'}`);
       })
-      .catch((e: unknown) =>
-        this.logger.warn(`Error al mandar la recuperación: ${String(e)}`),
-      );
+      .catch((e: unknown) => this.logger.warn(`Error al mandar la recuperación: ${String(e)}`));
     return { ok: true };
   }
 
@@ -176,40 +166,33 @@ export class AccesoService {
         tenantId: true,
       },
     });
-    if (!destino)
-      throw new NotFoundException("Usuario no encontrado en este plantel.");
-    if (destino.rol === "SUPER_ADMIN")
-      throw new ForbiddenException("No se invita a un superadministrador.");
-    if (quien.rol === "DIRECTOR" && destino.rol === "ADMIN") {
-      throw new ForbiddenException("Dirección no invita a administración.");
+    if (!destino) throw new NotFoundException('Usuario no encontrado en este plantel.');
+    if (destino.rol === 'SUPER_ADMIN')
+      throw new ForbiddenException('No se invita a un superadministrador.');
+    if (quien.rol === 'DIRECTOR' && destino.rol === 'ADMIN') {
+      throw new ForbiddenException('Dirección no invita a administración.');
     }
-    const token = await this.emitir(destino.id, "INVITACION");
+    const token = await this.emitir(destino.id, 'INVITACION');
     const r = await this.correo.enviarTransaccional(
       destino.email,
-      "Tu cuenta en la plataforma del colegio",
+      'Tu cuenta en la plataforma del colegio',
       [
         `Hola ${destino.nombre}:`,
-        "",
-        "El colegio te dio de alta. Abre este enlace en los próximos 3 días para elegir tu contraseña:",
-        this.enlace(token, "INVITACION"),
-      ].join("\n"),
+        '',
+        'El colegio te dio de alta. Abre este enlace en los próximos 3 días para elegir tu contraseña:',
+        this.enlace(token, 'INVITACION'),
+      ].join('\n'),
     );
     return {
       enviado: r.ok && !r.skipped,
-      motivo: r.ok ? (r.skipped ? "modo bitácora" : null) : r.error,
+      motivo: r.ok ? (r.skipped ? 'modo bitácora' : null) : r.error,
     };
   }
 
   /** Canjea un enlace (invitación o recuperación) y fija la contraseña. */
   async fijarPassword(token: string, password: string) {
-    if (
-      typeof password !== "string" ||
-      password.length < 10 ||
-      password.length > 128
-    ) {
-      throw new BadRequestException(
-        "La contraseña debe tener entre 10 y 128 caracteres.",
-      );
+    if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
+      throw new BadRequestException('La contraseña debe tener entre 10 y 128 caracteres.');
     }
     const fila = token
       ? await this.prisma.tokenAcceso.findUnique({
@@ -229,14 +212,10 @@ export class AccesoService {
       : null;
     const ahora = new Date();
     if (!fila || fila.usadoEn || fila.expiraEn.getTime() <= ahora.getTime()) {
-      throw new BadRequestException(
-        "El enlace ya no es válido. Pide uno nuevo.",
-      );
+      throw new BadRequestException('El enlace ya no es válido. Pide uno nuevo.');
     }
-    if (fila.tipo === "RECUPERACION" && !fila.usuario.activo) {
-      throw new BadRequestException(
-        "El enlace ya no es válido. Pide uno nuevo.",
-      );
+    if (fila.tipo === 'RECUPERACION' && !fila.usuario.activo) {
+      throw new BadRequestException('El enlace ya no es válido. Pide uno nuevo.');
     }
     const passwordHash = await bcrypt.hash(String(password), 10);
     await this.prisma.$transaction(async (tx) => {
@@ -246,9 +225,7 @@ export class AccesoService {
         data: { usadoEn: ahora },
       });
       if (tomado.count !== 1) {
-        throw new BadRequestException(
-          "El enlace ya no es válido. Pide uno nuevo.",
-        );
+        throw new BadRequestException('El enlace ya no es válido. Pide uno nuevo.');
       }
       await tx.usuario.update({
         where: { id: fila.usuarioId },
@@ -260,9 +237,7 @@ export class AccesoService {
       });
     });
     await this.anotar(
-      fila.tipo === "INVITACION"
-        ? "auth.invitacion-aceptada"
-        : "auth.password-restablecida",
+      fila.tipo === 'INVITACION' ? 'auth.invitacion-aceptada' : 'auth.password-restablecida',
       fila.usuario,
     );
     return { ok: true, cuentaActiva: fila.usuario.activo };

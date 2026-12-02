@@ -1,0 +1,531 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
+import type { UsuarioActual } from '../auth/tipos';
+import { PrismaService } from '../prisma/prisma.service';
+import { AlmacenArchivosService } from './archivos/almacen';
+import { AntivirusService } from './archivos/antivirus';
+import { DocentesService } from './docentes.service';
+import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
+import {
+  MAX_ARCHIVOS_POR_INTENTO,
+  MAX_BYTES_ARCHIVO,
+  TIPOS_PERMITIDOS,
+  calificacionQueCuenta,
+  puedeEnviarIntento,
+  tipoAceptado,
+  type CuentaIntento,
+} from './dominio/intento';
+import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+
+/** Lo mínimo de un archivo recibido por multer (memoria). */
+export interface ArchivoSubido {
+  originalname: string;
+  size: number;
+  buffer: Buffer;
+}
+
+const MENSAJE_RECHAZO = {
+  AUN_NO_ABRE: 'La tarea todavía no abre.',
+  CERRADA: 'La tarea ya cerró y no acepta entregas.',
+  SIN_INTENTOS: 'Ya usaste todos tus intentos de esta tarea.',
+} as const;
+
+const ROLES_PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
+
+/**
+ * Fase 2 — entregas reales: intentos con archivo o texto, recibo, prórrogas
+ * y calificación por intento. `Entrega` sigue siendo el resumen que leen la
+ * bandeja del docente, el portal de familia y la boleta.
+ */
+@Injectable()
+export class EntregasService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly almacen: AlmacenArchivosService,
+    private readonly antivirus: AntivirusService,
+    private readonly docentes: DocentesService,
+  ) {}
+
+  private async tareaDelPlantel(tenantId: string, tareaId: string) {
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId, curso: { tenantId } },
+      include: { curso: { select: { id: true, grupoId: true } } },
+    });
+    if (!tarea) throw new NotFoundException('Tarea no encontrada');
+    return tarea;
+  }
+
+  /**
+   * De quién es el intento: el alumno con su sesión, el tutor por su hijo, y
+   * en ambos casos el alumno tiene que estar en el grupo del curso.
+   */
+  private async alumnoQueEntrega(
+    tenantId: string,
+    quien: UsuarioActual,
+    grupoId: string,
+    alumnoIdPedido?: string,
+  ): Promise<string> {
+    let alumnoId: string | undefined;
+    if (quien.rol === 'ALUMNO') {
+      if (!quien.alumnoId || (alumnoIdPedido && alumnoIdPedido !== quien.alumnoId)) {
+        throw new ForbiddenException('Solo puedes entregar tus propias tareas');
+      }
+      alumnoId = quien.alumnoId;
+    } else if (quien.rol === 'TUTOR') {
+      const usuario = await this.prisma.usuario.findUnique({
+        where: { id: quien.id },
+        select: { tutorId: true },
+      });
+      const relacion =
+        usuario?.tutorId && alumnoIdPedido
+          ? await this.prisma.relacionTutorAlumno.findUnique({
+              where: {
+                tutorId_alumnoId: {
+                  tutorId: usuario.tutorId,
+                  alumnoId: alumnoIdPedido,
+                },
+              },
+            })
+          : null;
+      if (!relacion) throw new ForbiddenException('Ese alumno no está vinculado a tu expediente');
+      alumnoId = alumnoIdPedido;
+    } else {
+      throw new ForbiddenException('Las entregas las manda el alumno o su familia.');
+    }
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId, activo: true, grupoId },
+      select: { id: true },
+    });
+    if (!alumno) throw new ForbiddenException('Esa tarea no es del grupo del alumno');
+    return alumno.id;
+  }
+
+  private async verificarArchivos(archivos: ArchivoSubido[]) {
+    if (archivos.length > MAX_ARCHIVOS_POR_INTENTO) {
+      throw new BadRequestException(`Máximo ${MAX_ARCHIVOS_POR_INTENTO} archivos por entrega.`);
+    }
+    const listos: Array<{
+      nombre: string;
+      tipo: string;
+      datos: Buffer;
+      revision: 'LIMPIO' | 'SIN_REVISAR';
+    }> = [];
+    for (const a of archivos) {
+      if (a.size > MAX_BYTES_ARCHIVO || a.buffer.length > MAX_BYTES_ARCHIVO) {
+        throw new BadRequestException(`«${a.originalname}» pasa de 25 MB.`);
+      }
+      const tipo = tipoAceptado(a.buffer, a.originalname);
+      if (!tipo) {
+        throw new UnprocessableEntityException(
+          `«${a.originalname}» no es un tipo aceptado (PDF, imagen, Word, Excel, PowerPoint, audio o video).`,
+        );
+      }
+      const r = await this.antivirus.revisar(a.buffer);
+      if (r.estado === 'INFECTADO') {
+        throw new UnprocessableEntityException(
+          `«${a.originalname}» trae un virus y no se recibió.`,
+        );
+      }
+      const nombre = sanearCuerpoNotificacion(a.originalname)
+        .replace(/[\\/\0]/g, '_')
+        .slice(0, 180);
+      listos.push({ nombre, tipo, datos: a.buffer, revision: r.estado });
+    }
+    return listos;
+  }
+
+  async enviar(
+    tenantId: string,
+    quien: UsuarioActual,
+    tareaId: string,
+    dto: { alumnoId?: string; texto?: string },
+    archivos: ArchivoSubido[],
+    ahora = new Date(),
+  ) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    const alumnoId = await this.alumnoQueEntrega(
+      tenantId,
+      quien,
+      tarea.curso.grupoId,
+      dto.alumnoId,
+    );
+
+    if (tarea.tipoEntrega === 'PAPEL') {
+      throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
+    }
+    const texto = dto.texto
+      ? sanearCuerpoNotificacion(String(dto.texto)).trim().slice(0, 20_000)
+      : '';
+    if (tarea.tipoEntrega === 'ARCHIVO' && archivos.length === 0) {
+      throw new BadRequestException('Esta tarea pide al menos un archivo.');
+    }
+    if (tarea.tipoEntrega === 'TEXTO' && !texto)
+      throw new BadRequestException('Esta tarea pide una respuesta escrita.');
+    if (!texto && archivos.length === 0) throw new BadRequestException('La entrega está vacía.');
+
+    const [previos, excepcion] = await Promise.all([
+      this.prisma.intentoEntrega.count({ where: { tareaId, alumnoId } }),
+      this.prisma.excepcionTarea.findUnique({
+        where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      }),
+    ]);
+    const v = puedeEnviarIntento(tarea, previos, ahora, excepcion);
+    if (!v.permitido)
+      throw new ForbiddenException({
+        error: v.motivo,
+        message: MENSAJE_RECHAZO[v.motivo],
+      });
+
+    const listos = await this.verificarArchivos(archivos);
+    const llaves = listos.map(
+      () => `entregas/${tenantId}/${tareaId}/${alumnoId}/${randomBytes(16).toString('hex')}`,
+    );
+    for (let i = 0; i < listos.length; i++)
+      await this.almacen.guardarCifrado(llaves[i], listos[i].datos);
+
+    const recibo = randomBytes(4)
+      .toString('hex')
+      .toUpperCase()
+      .replace(/^(.{4})/, '$1-');
+    try {
+      const intento = await this.prisma.$transaction(async (tx) => {
+        const creado = await tx.intentoEntrega.create({
+          data: {
+            tareaId,
+            alumnoId,
+            numero: v.numero,
+            texto: texto || null,
+            enviadoEn: ahora,
+            tarde: v.tarde,
+            recibo,
+            enviadoPorId: quien.id,
+            archivos: {
+              create: listos.map((a, i) => ({
+                llave: llaves[i],
+                nombre: a.nombre,
+                tipo: a.tipo,
+                bytes: a.datos.length,
+                sha256: createHash('sha256').update(a.datos).digest('hex'),
+                revision: a.revision,
+              })),
+            },
+          },
+          include: {
+            archivos: {
+              select: {
+                id: true,
+                nombre: true,
+                tipo: true,
+                bytes: true,
+                revision: true,
+              },
+            },
+          },
+        });
+        await tx.entrega.upsert({
+          where: { tareaId_alumnoId: { tareaId, alumnoId } },
+          update: { enviadaEn: ahora, registradaPorId: quien.id },
+          create: {
+            tareaId,
+            alumnoId,
+            enviadaEn: ahora,
+            registradaPorId: quien.id,
+          },
+        });
+        return creado;
+      });
+      return { ...intento, restantes: v.restantes };
+    } catch (e) {
+      // Si la base no aceptó el intento (p. ej. dos envíos a la vez con el mismo
+      // número), los archivos ya subidos no se quedan huérfanos en el almacén.
+      await Promise.all(llaves.map((l) => this.almacen.borrar(l).catch(() => undefined)));
+      if ((e as { code?: string })?.code === 'P2002') {
+        throw new ForbiddenException('Ya se estaba enviando otro intento. Revisa tus entregas.');
+      }
+      throw e;
+    }
+  }
+
+  /** Quién puede ver los intentos de un alumno en una tarea. */
+  private async exigirLectura(
+    tenantId: string,
+    quien: UsuarioActual,
+    tarea: { curso: { id: string; grupoId: string } },
+    alumnoId: string,
+  ) {
+    if (ROLES_PLANTEL.has(quien.rol)) return;
+    if (quien.rol === 'DOCENTE') {
+      if (await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien)) return;
+      throw new ForbiddenException('Solo ves las entregas de los cursos que das.');
+    }
+    if (quien.rol === 'ALUMNO' || quien.rol === 'TUTOR') {
+      await this.alumnoQueEntrega(tenantId, quien, tarea.curso.grupoId, alumnoId);
+      return;
+    }
+    throw new ForbiddenException();
+  }
+
+  async listar(tenantId: string, quien: UsuarioActual, tareaId: string, alumnoIdPedido?: string) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    const alumnoId = quien.rol === 'ALUMNO' ? (quien.alumnoId ?? '') : (alumnoIdPedido ?? '');
+    if (!alumnoId) throw new BadRequestException('Indica el alumno.');
+    await this.exigirLectura(tenantId, quien, tarea, alumnoId);
+    const [intentos, excepcion] = await Promise.all([
+      this.prisma.intentoEntrega.findMany({
+        where: { tareaId, alumnoId },
+        orderBy: { numero: 'asc' },
+        include: {
+          archivos: {
+            select: {
+              id: true,
+              nombre: true,
+              tipo: true,
+              bytes: true,
+              revision: true,
+            },
+          },
+        },
+      }),
+      this.prisma.excepcionTarea.findUnique({
+        where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      }),
+    ]);
+    return {
+      intentos,
+      excepcion,
+      puede: puedeEnviarIntento(tarea, intentos.length, new Date(), excepcion),
+    };
+  }
+
+  async descargar(tenantId: string, quien: UsuarioActual, archivoId: string) {
+    const archivo = await this.prisma.archivoEntrega.findFirst({
+      where: { id: archivoId, intento: { tarea: { curso: { tenantId } } } },
+      include: {
+        intento: {
+          include: {
+            tarea: {
+              include: { curso: { select: { id: true, grupoId: true } } },
+            },
+          },
+        },
+      },
+    });
+    if (!archivo) throw new NotFoundException('Archivo no encontrado');
+    await this.exigirLectura(tenantId, quien, archivo.intento.tarea, archivo.intento.alumnoId);
+    const datos = await this.almacen.leerDescifrado(archivo.llave);
+    return { nombre: archivo.nombre, tipo: archivo.tipo, datos };
+  }
+
+  /** Calificar, comentar o devolver un intento; recalcula la nota que cuenta. */
+  async calificar(
+    tenantId: string,
+    quien: UsuarioActual,
+    intentoId: string,
+    dto: {
+      calificacion?: number | string | null;
+      observacion?: string | null;
+      devolver?: boolean;
+    },
+  ) {
+    const intento = await this.prisma.intentoEntrega.findFirst({
+      where: { id: intentoId, tarea: { curso: { tenantId } } },
+      include: {
+        tarea: { include: { curso: { select: { id: true, grupoId: true } } } },
+      },
+    });
+    if (!intento) throw new NotFoundException('Intento no encontrado');
+    if (!(await this.docentes.puedeConCurso(tenantId, intento.tarea.curso.id, quien))) {
+      throw new ForbiddenException('Solo califica quien da el curso o dirección.');
+    }
+    let calificacion = intento.calificacion;
+    if (dto.calificacion !== undefined) {
+      if (dto.calificacion === null) calificacion = null;
+      else {
+        const l = validarCalificacion(dto.calificacion);
+        if (!l.ok) throw new BadRequestException(l.mensaje);
+        calificacion = redondearCalificacion(l.valor);
+      }
+    }
+    const observacion =
+      dto.observacion === undefined
+        ? intento.observacion
+        : dto.observacion
+          ? sanearCuerpoNotificacion(String(dto.observacion)).trim().slice(0, 1000) || null
+          : null;
+    const estado = dto.devolver
+      ? 'DEVUELTO'
+      : calificacion !== null
+        ? 'CALIFICADO'
+        : intento.estado;
+
+    const actualizado = await this.prisma.intentoEntrega.update({
+      where: { id: intento.id },
+      data: {
+        calificacion,
+        observacion,
+        estado,
+        calificadoEn: new Date(),
+        calificadoPorId: quien.id,
+      },
+    });
+
+    // El resumen (lo que ven boleta, bandeja y familia) toma la regla de la tarea.
+    const todos = await this.prisma.intentoEntrega.findMany({
+      where: { tareaId: intento.tareaId, alumnoId: intento.alumnoId },
+      orderBy: { numero: 'asc' },
+      select: { calificacion: true, observacion: true },
+    });
+    const queCuenta = calificacionQueCuenta(
+      todos.map((t) => t.calificacion),
+      intento.tarea.cuentaIntento as CuentaIntento,
+    );
+    await this.prisma.entrega.update({
+      where: {
+        tareaId_alumnoId: {
+          tareaId: intento.tareaId,
+          alumnoId: intento.alumnoId,
+        },
+      },
+      data: {
+        calificacion: queCuenta,
+        observacion,
+        calificadaEn: new Date(),
+        calificadaPorId: quien.id,
+      },
+    });
+    return actualizado;
+  }
+
+  async fijarExcepcion(
+    tenantId: string,
+    quien: UsuarioActual,
+    tareaId: string,
+    alumnoId: string,
+    dto: { venceEn?: string | null; intentosExtra?: number; motivo?: string },
+  ) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    if (!(await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien))) {
+      throw new ForbiddenException('Solo da prórrogas quien da el curso o dirección.');
+    }
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId, grupoId: tarea.curso.grupoId },
+      select: { id: true },
+    });
+    if (!alumno) throw new NotFoundException('El alumno no es de este curso.');
+    const motivo = sanearCuerpoNotificacion(String(dto.motivo ?? ''))
+      .trim()
+      .slice(0, 300);
+    if (!motivo) throw new BadRequestException('Escribe el motivo de la prórroga.');
+    const venceEn = dto.venceEn ? new Date(dto.venceEn) : null;
+    if (venceEn && Number.isNaN(venceEn.getTime()))
+      throw new BadRequestException('Fecha inválida.');
+    const intentosExtra = Math.max(
+      0,
+      Math.min(10, Math.trunc(Number(dto.intentosExtra ?? 0)) || 0),
+    );
+    if (!venceEn && intentosExtra === 0) {
+      throw new BadRequestException('La prórroga necesita una fecha nueva o intentos extra.');
+    }
+    return this.prisma.excepcionTarea.upsert({
+      where: { tareaId_alumnoId: { tareaId, alumnoId } },
+      update: { venceEn, intentosExtra, motivo, autorizadoPorId: quien.id },
+      create: {
+        tareaId,
+        alumnoId,
+        venceEn,
+        intentosExtra,
+        motivo,
+        autorizadoPorId: quien.id,
+      },
+    });
+  }
+
+  async quitarExcepcion(tenantId: string, quien: UsuarioActual, tareaId: string, alumnoId: string) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    if (!(await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien))) {
+      throw new ForbiddenException();
+    }
+    await this.prisma.excepcionTarea.deleteMany({
+      where: { tareaId, alumnoId },
+    });
+    return { quitada: true };
+  }
+
+  /** Reglas de entrega de una tarea (fechas, intentos, qué intento cuenta). */
+  async fijarReglas(
+    tenantId: string,
+    quien: UsuarioActual,
+    tareaId: string,
+    dto: {
+      puntos?: number | null;
+      abreEn?: string | null;
+      venceEn?: string | null;
+      cierraEn?: string | null;
+      intentosMax?: number | null;
+      aceptaTarde?: boolean;
+      cuentaIntento?: string;
+      tipoEntrega?: string;
+    },
+  ) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    if (!(await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien))) {
+      throw new ForbiddenException('Solo cambia la tarea quien da el curso o dirección.');
+    }
+    const fecha = (v: string | null | undefined) => {
+      if (v === undefined) return undefined;
+      if (v === null || v === '') return null;
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) throw new BadRequestException('Fecha inválida.');
+      return d;
+    };
+    const data: Record<string, unknown> = {};
+    const abreEn = fecha(dto.abreEn);
+    const venceEn = fecha(dto.venceEn);
+    const cierraEn = fecha(dto.cierraEn);
+    if (abreEn !== undefined) data.abreEn = abreEn;
+    if (venceEn !== undefined) data.venceEn = venceEn;
+    if (cierraEn !== undefined) data.cierraEn = cierraEn;
+    const a = (abreEn ?? tarea.abreEn)?.getTime();
+    const ve = (venceEn ?? tarea.venceEn)?.getTime();
+    const ci = (cierraEn ?? tarea.cierraEn)?.getTime();
+    if (a && ve && a >= ve)
+      throw new BadRequestException('La tarea tiene que abrir antes de vencer.');
+    if (ve && ci && ci < ve)
+      throw new BadRequestException('El cierre no puede ser antes del vencimiento.');
+    if (dto.puntos !== undefined) {
+      if (dto.puntos !== null && !(Number(dto.puntos) > 0 && Number(dto.puntos) <= 1000)) {
+        throw new BadRequestException('Los puntos van de 1 a 1000.');
+      }
+      data.puntos = dto.puntos === null ? null : Number(dto.puntos);
+    }
+    if (dto.intentosMax !== undefined) {
+      if (
+        dto.intentosMax !== null &&
+        !(Number.isInteger(dto.intentosMax) && dto.intentosMax >= 1 && dto.intentosMax <= 20)
+      ) {
+        throw new BadRequestException('Los intentos van de 1 a 20, o sin límite.');
+      }
+      data.intentosMax = dto.intentosMax;
+    }
+    if (dto.aceptaTarde !== undefined) data.aceptaTarde = Boolean(dto.aceptaTarde);
+    if (dto.cuentaIntento !== undefined) {
+      if (!['ULTIMO', 'MEJOR', 'PROMEDIO'].includes(dto.cuentaIntento))
+        throw new BadRequestException('Regla inválida.');
+      data.cuentaIntento = dto.cuentaIntento;
+    }
+    if (dto.tipoEntrega !== undefined) {
+      if (!['ARCHIVO', 'TEXTO', 'AMBOS', 'PAPEL'].includes(dto.tipoEntrega))
+        throw new BadRequestException('Tipo inválido.');
+      data.tipoEntrega = dto.tipoEntrega;
+    }
+    return this.prisma.tarea.update({ where: { id: tareaId }, data });
+  }
+}
+
+export { TIPOS_PERMITIDOS };

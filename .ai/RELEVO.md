@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Fase 2: entregas reales con archivo (API). Sin desplegar.** Migración `20261202080000_entregas_reales`.
+  - Reglas por tarea (`dominio/intento.ts`): `abreEn`, `venceEn`, `cierraEn`, `intentosMax` (1 por omisión), `aceptaTarde`, `cuentaIntento` (último, mejor, promedio), `tipoEntrega` (archivo, texto, ambos, papel), `puntos`. Prórroga por alumno (`ExcepcionTarea`) corre vencimiento y cierre y suma intentos.
+  - `POST tenants/:t/tareas/:id/intentos` (ALUMNO o TUTOR por su hijo; multipart `archivos` hasta 5 de 25 MB + `texto`): tipo real por los primeros bytes, antivirus ClamAV por INSTREAM (`archivos/antivirus.ts`; en producción falla cerrado), archivo cifrado AES-256-GCM antes de salir de la API y guardado en MinIO con SigV4 propio (`archivos/almacen.ts`) o en disco en desarrollo; recibo `XXXX-XXXX`; `Entrega` sigue como resumen. Si la base rechaza el intento, los archivos subidos se borran.
+  - `GET .../intentos?alumnoId=`, `GET archivos-entrega/:id` (descifra al vuelo, `nosniff`, `no-store`), `PATCH intentos/:id` (calificar, comentar, devolver; recalcula la nota que cuenta), `PUT/DELETE tareas/:id/excepciones/:alumnoId`, `PATCH tareas/:id/reglas`. Escribir: quien da el curso o dirección.
+  - Variables nuevas en `.env.example` (ARCHIVOS_CLAVE, ALMACEN*, CLAMAV*). No probado contra un MinIO real (Docker apagado en la laptop): verificar PUT/GET al instalar MinIO en el Hetzner. Pendiente: retención (borrar al cerrar el ciclo + 1 año), pantallas web y app. 1001/1001.
+
 - **2026-12-02 (claude-code) — Segunda auditoría (alcances y acceso) corregida. Sin desplegar.**
   - Bloqueo: el conteo de fallos ahora es atómico en la base (`registrarFallo`, `increment`); antes una ráfaga en paralelo lo burlaba. También cuenta los fallos al cambiar la contraseña propia.
   - Login: hash señuelo real de costo 10 (el anterior delataba por tiempo qué correos existen).

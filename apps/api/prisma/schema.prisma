@@ -505,6 +505,8 @@ model Alumno {
   avisos            Notificacion[]
   solicitudesArco   SolicitudArco[]
   usuario           Usuario?
+  intentos          IntentoEntrega[]
+  excepciones       ExcepcionTarea[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -775,12 +777,109 @@ model Tarea {
   descripcion String    @default("")
   venceEn     DateTime?
   rubricaId   String?
+  // ── Fase 2: entregas reales. Las reglas viven en `dominio/intento.ts`. ──
+  /// Puntos que vale la tarea (para el libro con categorías).
+  puntos       Float?
+  /// Antes de esta fecha no se acepta ningún intento.
+  abreEn       DateTime?
+  /// Después ya no se acepta, ni tarde. Null + !aceptaTarde = cierra al vencer.
+  cierraEn     DateTime?
+  /// Cuántos envíos tiene cada alumno. Null = sin límite.
+  intentosMax  Int?          @default(1)
+  aceptaTarde  Boolean       @default(true)
+  cuentaIntento CuentaIntento @default(ULTIMO)
+  tipoEntrega  TipoEntrega   @default(AMBOS)
 
   curso       Curso     @relation(fields: [cursoId], references: [id], onDelete: Cascade)
   rubrica     Rubrica?  @relation(fields: [rubricaId], references: [id], onDelete: SetNull)
   entregas    Entrega[]
   comentarios ComentarioTarea[]
   materiales  MaterialCurso[]
+  intentos    IntentoEntrega[]
+  excepciones ExcepcionTarea[]
+}
+
+enum CuentaIntento {
+  ULTIMO
+  MEJOR
+  PROMEDIO
+}
+
+enum TipoEntrega {
+  ARCHIVO
+  TEXTO
+  AMBOS
+  PAPEL
+}
+
+enum EstadoIntento {
+  ENVIADO
+  DEVUELTO
+  CALIFICADO
+}
+
+enum RevisionArchivo {
+  LIMPIO
+  SIN_REVISAR
+}
+
+/// Un envío de un alumno. `Entrega` queda como resumen (el intento que cuenta).
+model IntentoEntrega {
+  id            String        @id @default(cuid())
+  tareaId       String
+  alumnoId      String
+  numero        Int
+  texto         String?
+  enviadoEn     DateTime      @default(now())
+  tarde         Boolean       @default(false)
+  /// Recibo que ve el alumno y su familia: prueba de qué se mandó y cuándo.
+  recibo        String        @unique
+  /// Alumno, tutor o docente que lo mandó.
+  enviadoPorId  String
+  estado        EstadoIntento @default(ENVIADO)
+  calificacion  Float?
+  observacion   String?
+  calificadoEn  DateTime?
+  calificadoPorId String?
+
+  tarea         Tarea           @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno        Alumno          @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  archivos      ArchivoEntrega[]
+
+  @@unique([tareaId, alumnoId, numero])
+  @@index([alumnoId])
+}
+
+/// El archivo vive cifrado en el almacén (MinIO o disco); aquí solo su ficha.
+model ArchivoEntrega {
+  id         String          @id @default(cuid())
+  intentoId  String
+  llave      String          @unique
+  nombre     String
+  tipo       String
+  bytes      Int
+  sha256     String
+  revision   RevisionArchivo
+  creadoEn   DateTime        @default(now())
+
+  intento    IntentoEntrega  @relation(fields: [intentoId], references: [id], onDelete: Cascade)
+}
+
+/// Prórroga o intentos extra para un alumno en una tarea.
+model ExcepcionTarea {
+  id              String    @id @default(cuid())
+  tareaId         String
+  alumnoId        String
+  venceEn         DateTime?
+  intentosExtra   Int       @default(0)
+  motivo          String
+  autorizadoPorId String
+  creadoEn        DateTime  @default(now())
+
+  tarea           Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno          Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([tareaId, alumnoId])
 }
 
 /// Lo que un alumno entregó de una tarea, y lo que el maestro le respondió.

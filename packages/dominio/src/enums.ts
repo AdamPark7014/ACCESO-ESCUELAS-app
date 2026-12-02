@@ -135,6 +135,22 @@ export const TIPOS_DIA_NO_LABORABLE = [
 export type TipoDiaNoLaborable = (typeof TIPOS_DIA_NO_LABORABLE)[number];
 export const TipoDiaNoLaborable = enumerar(TIPOS_DIA_NO_LABORABLE);
 
+export const CUENTAS_INTENTO = ['ULTIMO', 'MEJOR', 'PROMEDIO'] as const;
+export type CuentaIntento = (typeof CUENTAS_INTENTO)[number];
+export const CuentaIntento = enumerar(CUENTAS_INTENTO);
+
+export const TIPOS_ENTREGA = ['ARCHIVO', 'TEXTO', 'AMBOS', 'PAPEL'] as const;
+export type TipoEntrega = (typeof TIPOS_ENTREGA)[number];
+export const TipoEntrega = enumerar(TIPOS_ENTREGA);
+
+export const ESTADOS_INTENTO = ['ENVIADO', 'DEVUELTO', 'CALIFICADO'] as const;
+export type EstadoIntento = (typeof ESTADOS_INTENTO)[number];
+export const EstadoIntento = enumerar(ESTADOS_INTENTO);
+
+export const REVISIONES_ARCHIVO = ['LIMPIO', 'SIN_REVISAR'] as const;
+export type RevisionArchivo = (typeof REVISIONES_ARCHIVO)[number];
+export const RevisionArchivo = enumerar(REVISIONES_ARCHIVO);
+
 export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION'] as const;
 export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
 export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);

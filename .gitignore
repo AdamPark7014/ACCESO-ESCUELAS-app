@@ -67,3 +67,4 @@ apps/movil-nativo/ios/**/Info.plist
 *.mobileprovision
 AuthKey_*
 .ai/index/
+.almacen/

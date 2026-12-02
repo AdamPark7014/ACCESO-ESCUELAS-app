@@ -66,6 +66,10 @@ import { CuentaAlumnoController, MiAulaController } from './cuenta-alumno.contro
 import { CuentaAlumnoService } from './cuenta-alumno.service';
 import { AlcancesController } from './alcances.controller';
 import { AlcancesService } from './alcances.service';
+import { EntregasController } from './entregas.controller';
+import { EntregasService } from './entregas.service';
+import { AlmacenArchivosService } from './archivos/almacen';
+import { AntivirusService } from './archivos/antivirus';
 
 @Module({
   imports: [HikvisionModule, AsistenciaSinkModule],
@@ -95,6 +99,7 @@ import { AlcancesService } from './alcances.service';
     CuentaAlumnoController, // CUENTAS-F1
     MiAulaController, // CUENTAS-F1
     AlcancesController, // CUENTAS-F1
+    EntregasController, // ENTREGAS-F2
   ],
   providers: [
     AlumnosService,
@@ -126,6 +131,9 @@ import { AlcancesService } from './alcances.service';
     AsistenciaManualService, // T1-DOCENTE
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1
+    EntregasService, // ENTREGAS-F2
+    AlmacenArchivosService, // ENTREGAS-F2
+    AntivirusService, // ENTREGAS-F2
     NavegacionService, // B1-NAVEGACION
     ReglasAccesoService, // ORQUESTACION
     AlertasAccesoService, // ORQUESTACION
