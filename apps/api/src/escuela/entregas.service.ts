@@ -22,6 +22,7 @@ import {
   type CuentaIntento,
 } from './dominio/intento';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+import { calificarConRubrica } from './dominio/rubrica';
 
 /** Lo mínimo de un archivo recibido por multer (memoria). */
 export interface ArchivoSubido {
@@ -292,6 +293,15 @@ export class EntregasService {
         where: { tareaId, alumnoId },
         orderBy: { numero: 'asc' },
         include: {
+          evaluaciones: {
+            select: {
+              criterioId: true,
+              puntos: true,
+              comentario: true,
+              criterio: { select: { nombre: true, maxPuntos: true } },
+              nivel: { select: { nombre: true } },
+            },
+          },
           archivos: {
             select: {
               id: true,
@@ -636,6 +646,130 @@ export class EntregasService {
       throw new ForbiddenException({ error: v.motivo, message: MENSAJE_RECHAZO[v.motivo] });
     }
     return true;
+  }
+
+  // ── Rúbrica por niveles ────────────────────────────────────────────────
+
+  /** Quién escribe una rúbrica: la de un curso, quien lo da; la del plantel, dirección. */
+  private async exigirRubricaEscribible(tenantId: string, quien: UsuarioActual, rubricaId: string) {
+    const rubrica = await this.prisma.rubrica.findFirst({
+      where: { id: rubricaId, tenantId },
+      select: { id: true, cursoId: true },
+    });
+    if (!rubrica) throw new NotFoundException('Rúbrica no encontrada');
+    if (rubrica.cursoId) {
+      if (!(await this.docentes.puedeConCurso(tenantId, rubrica.cursoId, quien))) {
+        throw new ForbiddenException('Solo cambia la rúbrica quien da el curso o dirección.');
+      }
+    } else if (!ROLES_PLANTEL.has(quien.rol)) {
+      throw new ForbiddenException('Las rúbricas del plantel solo las cambia dirección.');
+    }
+    return rubrica;
+  }
+
+  async agregarNivel(
+    tenantId: string,
+    quien: UsuarioActual,
+    rubricaId: string,
+    criterioId: string,
+    dto: { nombre?: string; puntos?: number; descripcion?: string; orden?: number },
+  ) {
+    await this.exigirRubricaEscribible(tenantId, quien, rubricaId);
+    const criterio = await this.prisma.criterioRubrica.findFirst({
+      where: { id: criterioId, rubricaId },
+      select: { id: true, maxPuntos: true },
+    });
+    if (!criterio) throw new NotFoundException('Criterio no encontrado en esta rúbrica.');
+    const nombre = sanearCuerpoNotificacion(String(dto.nombre ?? ''))
+      .trim()
+      .slice(0, 60);
+    if (!nombre) throw new BadRequestException('El nivel necesita un nombre.');
+    const puntos = Number(dto.puntos);
+    if (!Number.isFinite(puntos) || puntos < 0 || puntos > criterio.maxPuntos) {
+      throw new BadRequestException(`Los puntos del nivel van de 0 a ${criterio.maxPuntos}.`);
+    }
+    return this.prisma.nivelRubrica.create({
+      data: {
+        criterioId,
+        nombre,
+        puntos,
+        descripcion: sanearCuerpoNotificacion(String(dto.descripcion ?? ''))
+          .trim()
+          .slice(0, 400),
+        orden: Number.isInteger(dto.orden) ? Number(dto.orden) : 0,
+      },
+    });
+  }
+
+  /**
+   * Califica un intento con la rúbrica de su tarea, criterio por criterio. Si
+   * la rúbrica queda completa, su resultado es la calificación del intento.
+   */
+  async calificarIntentoConRubrica(
+    tenantId: string,
+    quien: UsuarioActual,
+    intentoId: string,
+    dto: { criterios?: Array<{ criterioId: string; nivelId: string; comentario?: string | null }> },
+  ) {
+    const intento = await this.prisma.intentoEntrega.findFirst({
+      where: { id: intentoId, tarea: { curso: { tenantId } } },
+      include: { tarea: { include: { curso: { select: { id: true, grupoId: true } } } } },
+    });
+    if (!intento) throw new NotFoundException('Intento no encontrado');
+    if (!(await this.docentes.puedeConCurso(tenantId, intento.tarea.curso.id, quien))) {
+      throw new ForbiddenException('Solo califica quien da el curso o dirección.');
+    }
+    if (!intento.tarea.rubricaId) throw new BadRequestException('Esta tarea no tiene rúbrica.');
+    const criterios = await this.prisma.criterioRubrica.findMany({
+      where: { rubricaId: intento.tarea.rubricaId },
+      select: {
+        id: true,
+        nombre: true,
+        maxPuntos: true,
+        niveles: { select: { id: true, puntos: true } },
+      },
+    });
+    const elecciones = Array.isArray(dto.criterios)
+      ? dto.criterios.map((c) => ({
+          criterioId: String(c?.criterioId ?? ''),
+          nivelId: String(c?.nivelId ?? ''),
+          comentario: c?.comentario == null ? null : sanearCuerpoNotificacion(String(c.comentario)),
+        }))
+      : [];
+    const r = calificarConRubrica(criterios, elecciones);
+    if (!r.ok) throw new BadRequestException(r.error);
+
+    return this.prisma.$transaction(async (tx) => {
+      for (const e of r.evaluaciones) {
+        await tx.evaluacionCriterio.upsert({
+          where: { intentoId_criterioId: { intentoId, criterioId: e.criterioId } },
+          update: { nivelId: e.nivelId, puntos: e.puntos, comentario: e.comentario },
+          create: { intentoId, ...e },
+        });
+      }
+      const actualizado = await tx.intentoEntrega.update({
+        where: { id: intentoId },
+        data:
+          r.calificacion === null
+            ? {}
+            : {
+                calificacion: r.calificacion,
+                estado: 'CALIFICADO',
+                calificadoEn: new Date(),
+                calificadoPorId: quien.id,
+              },
+      });
+      if (r.calificacion !== null) {
+        await this.recalcularResumen(
+          tx as never,
+          intento.tareaId,
+          intento.alumnoId,
+          intento.tarea.cuentaIntento as CuentaIntento,
+          quien.id,
+        );
+      }
+      return { intento: actualizado, completa: r.completa, calificacion: r.calificacion };
+    });
   }
 }
 

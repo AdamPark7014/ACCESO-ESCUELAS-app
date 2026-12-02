@@ -39,13 +39,22 @@ describe('loQueSigue', () => {
   });
 
   it('lo entregado no aparece como pendiente', () => {
-    const r = loQueSigue([tarea({ venceEn: new Date('2026-12-03T05:59:00Z'), entregada: true })], AHORA, ZONA);
+    const r = loQueSigue(
+      [tarea({ venceEn: new Date('2026-12-03T05:59:00Z'), entregada: true })],
+      AHORA,
+      ZONA,
+    );
     expect(r.hoy).toEqual([]);
   });
 
   it('lo que todavía no abre no aparece', () => {
     const r = loQueSigue(
-      [tarea({ abreEn: new Date('2026-12-04T14:00:00Z'), venceEn: new Date('2026-12-05T05:59:00Z') })],
+      [
+        tarea({
+          abreEn: new Date('2026-12-04T14:00:00Z'),
+          venceEn: new Date('2026-12-05T05:59:00Z'),
+        }),
+      ],
       AHORA,
       ZONA,
     );
@@ -55,19 +64,30 @@ describe('loQueSigue', () => {
   it('una vencida dice hasta cuándo se acepta tarde, o que ya no', () => {
     const r = loQueSigue(
       [
-        tarea({ id: 'abierta', venceEn: new Date('2026-12-01T05:59:00Z'), cierraEn: new Date('2026-12-04T05:59:00Z') }),
+        tarea({
+          id: 'abierta',
+          venceEn: new Date('2026-12-01T05:59:00Z'),
+          cierraEn: new Date('2026-12-04T05:59:00Z'),
+        }),
         tarea({ id: 'cerrada', venceEn: new Date('2026-12-01T05:59:00Z'), aceptaTarde: false }),
       ],
       AHORA,
       ZONA,
     );
-    expect(r.vencidas.find((t) => t.tareaId === 'abierta')?.aceptaHasta).toBe('2026-12-04T05:59:00.000Z');
+    expect(r.vencidas.find((t) => t.tareaId === 'abierta')?.aceptaHasta).toBe(
+      '2026-12-04T05:59:00.000Z',
+    );
     expect(r.vencidas.find((t) => t.tareaId === 'cerrada')?.aceptaHasta).toBeNull();
   });
 
   it('la prórroga del alumno cuenta', () => {
     const r = loQueSigue(
-      [tarea({ venceEn: new Date('2026-12-01T05:59:00Z'), venceEnPropio: new Date('2026-12-03T05:59:00Z') })],
+      [
+        tarea({
+          venceEn: new Date('2026-12-01T05:59:00Z'),
+          venceEnPropio: new Date('2026-12-03T05:59:00Z'),
+        }),
+      ],
       AHORA,
       ZONA,
     );
@@ -78,9 +98,24 @@ describe('loQueSigue', () => {
   it('calificaciones de las últimas dos semanas, la más nueva primero', () => {
     const r = loQueSigue(
       [
-        tarea({ id: 'a', entregada: true, calificacion: 9, calificadaEn: new Date('2026-11-30T12:00:00Z') }),
-        tarea({ id: 'b', entregada: true, calificacion: 8, calificadaEn: new Date('2026-12-01T12:00:00Z') }),
-        tarea({ id: 'vieja', entregada: true, calificacion: 7, calificadaEn: new Date('2026-11-01T12:00:00Z') }),
+        tarea({
+          id: 'a',
+          entregada: true,
+          calificacion: 9,
+          calificadaEn: new Date('2026-11-30T12:00:00Z'),
+        }),
+        tarea({
+          id: 'b',
+          entregada: true,
+          calificacion: 8,
+          calificadaEn: new Date('2026-12-01T12:00:00Z'),
+        }),
+        tarea({
+          id: 'vieja',
+          entregada: true,
+          calificacion: 7,
+          calificadaEn: new Date('2026-11-01T12:00:00Z'),
+        }),
       ],
       AHORA,
       ZONA,

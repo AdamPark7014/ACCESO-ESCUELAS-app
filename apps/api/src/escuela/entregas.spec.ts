@@ -366,3 +366,67 @@ describe('almacén y nombres', () => {
     expect(nombreEnUtf8('tarea.pdf')).toBe('tarea.pdf');
   });
 });
+
+describe('rúbrica por niveles', () => {
+  const intentoConRubrica = {
+    id: 'i-3',
+    tareaId: 'ta-1',
+    alumnoId: 'al-1',
+    tarea: { rubricaId: 'rb-1', cuentaIntento: 'ULTIMO', curso: { id: 'c-1', grupoId: 'g-1' } },
+  };
+  const criterios = [
+    { id: 'cr-1', nombre: 'Tesis', maxPuntos: 4, niveles: [{ id: 'n-4', puntos: 4 }, { id: 'n-2', puntos: 2 }] },
+    { id: 'cr-2', nombre: 'Argumentos', maxPuntos: 6, niveles: [{ id: 'n-6', puntos: 6 }, { id: 'n-3', puntos: 3 }] },
+  ];
+
+  function conRubrica() {
+    const base = armar({ intentosResumen: [{ calificacion: 70, observacion: null, estado: 'CALIFICADO' }] });
+    const prisma = base.prisma as typeof base.prisma & Record<string, unknown>;
+    base.prisma.intentoEntrega.findFirst.mockResolvedValue(intentoConRubrica);
+    prisma.criterioRubrica = { findMany: jest.fn().mockResolvedValue(criterios), findFirst: jest.fn() };
+    prisma.rubrica = { findFirst: jest.fn().mockResolvedValue({ id: 'rb-1', cursoId: 'c-1' }) };
+    prisma.nivelRubrica = { create: jest.fn() };
+    (base.tx as Record<string, unknown>).evaluacionCriterio = { upsert: jest.fn() };
+    return base;
+  }
+
+  it('completa: guarda cada criterio y la calificación sale de los niveles', async () => {
+    const { tx, docentes, svc } = conRubrica();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    const r = await svc.calificarIntentoConRubrica('t1', docente, 'i-3', {
+      criterios: [
+        { criterioId: 'cr-1', nivelId: 'n-4' },
+        { criterioId: 'cr-2', nivelId: 'n-3', comentario: 'Falta evidencia' },
+      ],
+    });
+    expect(r).toMatchObject({ completa: true, calificacion: 70 });
+    expect((tx as any).evaluacionCriterio.upsert).toHaveBeenCalledTimes(2);
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toMatchObject({ calificacion: 70, estado: 'CALIFICADO' });
+  });
+
+  it('incompleta: guarda lo evaluado y no toca la calificación', async () => {
+    const { tx, docentes, svc } = conRubrica();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    const r = await svc.calificarIntentoConRubrica('t1', docente, 'i-3', {
+      criterios: [{ criterioId: 'cr-1', nivelId: 'n-2' }],
+    });
+    expect(r).toMatchObject({ completa: false, calificacion: null });
+    expect(tx.intentoEntrega.update.mock.calls[0][0].data).toEqual({});
+  });
+
+  it('un docente de otro curso no califica con rúbrica', async () => {
+    const { svc } = conRubrica();
+    await expect(
+      svc.calificarIntentoConRubrica('t1', docente, 'i-3', { criterios: [] }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('un nivel no puede valer más que su criterio', async () => {
+    const { prisma, docentes, svc } = conRubrica();
+    docentes.puedeConCurso.mockResolvedValue(true);
+    (prisma as any).criterioRubrica.findFirst.mockResolvedValue({ id: 'cr-1', maxPuntos: 4 });
+    await expect(
+      svc.agregarNivel('t1', docente, 'rb-1', 'cr-1', { nombre: 'Destacado', puntos: 5 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

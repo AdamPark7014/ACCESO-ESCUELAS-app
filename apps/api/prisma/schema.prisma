@@ -845,6 +845,7 @@ model IntentoEntrega {
   tarea         Tarea           @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno        Alumno          @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
   archivos      ArchivoEntrega[]
+  evaluaciones  EvaluacionCriterio[]
 
   @@unique([tareaId, alumnoId, numero])
   @@index([alumnoId])
@@ -1111,6 +1112,39 @@ model CriterioRubrica {
   maxPuntos Int
 
   rubrica   Rubrica @relation(fields: [rubricaId], references: [id], onDelete: Cascade)
+  niveles   NivelRubrica[]
+  evaluaciones EvaluacionCriterio[]
+}
+
+/// Nivel de desempeño de un criterio («Destacado», «Competente», «En proceso»).
+model NivelRubrica {
+  id          String @id @default(cuid())
+  criterioId  String
+  nombre      String
+  puntos      Float
+  descripcion String @default("")
+  orden       Int    @default(0)
+
+  criterio    CriterioRubrica @relation(fields: [criterioId], references: [id], onDelete: Cascade)
+  evaluaciones EvaluacionCriterio[]
+
+  @@index([criterioId])
+}
+
+/// Cómo quedó un criterio en un intento: el nivel elegido y un comentario.
+model EvaluacionCriterio {
+  id         String  @id @default(cuid())
+  intentoId  String
+  criterioId String
+  nivelId    String?
+  puntos     Float
+  comentario String?
+
+  intento    IntentoEntrega  @relation(fields: [intentoId], references: [id], onDelete: Cascade)
+  criterio   CriterioRubrica @relation(fields: [criterioId], references: [id], onDelete: Cascade)
+  nivel      NivelRubrica?   @relation(fields: [nivelId], references: [id], onDelete: SetNull)
+
+  @@unique([intentoId, criterioId])
 }
 
 model EventoCalendario {

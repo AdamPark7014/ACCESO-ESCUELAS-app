@@ -61,7 +61,9 @@ export class EntregasController {
 
   @Roles('ALUMNO', 'TUTOR', 'DOCENTE', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Get('tareas/:tareaId/intentos')
-  @ApiOperation({ summary: 'Intentos de un alumno en una tarea, con su prórroga y si puede mandar otro' })
+  @ApiOperation({
+    summary: 'Intentos de un alumno en una tarea, con su prórroga y si puede mandar otro',
+  })
   listar(
     @Param('tenantId') tenantId: string,
     @Param('tareaId') tareaId: string,
@@ -83,7 +85,10 @@ export class EntregasController {
   ) {
     const a = await this.entregas.descargar(tenantId, quien, archivoId);
     res.setHeader('Content-Type', a.tipo);
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(a.nombre)}`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(a.nombre)}`,
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(a.datos);
@@ -97,7 +102,12 @@ export class EntregasController {
     @Param('tenantId') tenantId: string,
     @Param('intentoId') intentoId: string,
     @Usuario() quien: UsuarioActual,
-    @Body() body: { calificacion?: number | string | null; observacion?: string | null; devolver?: boolean },
+    @Body()
+    body: {
+      calificacion?: number | string | null;
+      observacion?: string | null;
+      devolver?: boolean;
+    },
   ) {
     return this.entregas.calificar(tenantId, quien, intentoId, body ?? {});
   }
@@ -139,5 +149,35 @@ export class EntregasController {
     @Body() body: Record<string, never>,
   ) {
     return this.entregas.fijarReglas(tenantId, quien, tareaId, body ?? {});
+  }
+
+  @Roles('DOCENTE', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('aula.rubrica.nivel')
+  @Post('rubricas/:rubricaId/criterios/:criterioId/niveles')
+  @ApiOperation({ summary: 'Agrega un nivel de desempeño a un criterio' })
+  agregarNivel(
+    @Param('tenantId') tenantId: string,
+    @Param('rubricaId') rubricaId: string,
+    @Param('criterioId') criterioId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { nombre?: string; puntos?: number; descripcion?: string; orden?: number },
+  ) {
+    return this.entregas.agregarNivel(tenantId, quien, rubricaId, criterioId, body ?? {});
+  }
+
+  @Roles('DOCENTE', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('aula.intento.rubrica')
+  @Put('intentos/:intentoId/rubrica')
+  @ApiOperation({ summary: 'Califica un intento criterio por criterio con la rúbrica de la tarea' })
+  calificarConRubrica(
+    @Param('tenantId') tenantId: string,
+    @Param('intentoId') intentoId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body()
+    body: {
+      criterios?: Array<{ criterioId: string; nivelId: string; comentario?: string | null }>;
+    },
+  ) {
+    return this.entregas.calificarIntentoConRubrica(tenantId, quien, intentoId, body ?? {});
   }
 }

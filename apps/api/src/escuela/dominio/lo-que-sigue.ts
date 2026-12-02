@@ -42,7 +42,13 @@ export interface LoQueSigue {
   pronto: ItemSigue[];
   sinFecha: ItemSigue[];
   /** Calificaciones de los últimos 14 días, la más nueva primero. */
-  recientes: Array<{ tareaId: string; titulo: string; curso: string; calificacion: number; calificadaEn: string }>;
+  recientes: Array<{
+    tareaId: string;
+    titulo: string;
+    curso: string;
+    calificacion: number;
+    calificadaEn: string;
+  }>;
 }
 
 const DIA = 86_400_000;
@@ -60,7 +66,10 @@ export function loQueSigue(
     // Las de papel aparecen igual: el alumno tiene que llevarlas a clase.
     if (t.abreEn && t.abreEn > ahora) continue;
     if (!t.entregada) {
-      const vence = t.venceEnPropio && (!t.venceEn || t.venceEnPropio > t.venceEn) ? t.venceEnPropio : t.venceEn;
+      const vence =
+        t.venceEnPropio && (!t.venceEn || t.venceEnPropio > t.venceEn)
+          ? t.venceEnPropio
+          : t.venceEn;
       const base = {
         tareaId: t.id,
         titulo: t.titulo,
@@ -75,7 +84,13 @@ export function loQueSigue(
         r.vencidas.push({
           ...base,
           grupo: 'VENCIDA',
-          aceptaHasta: t.aceptaTarde ? (cierre && cierre > ahora ? cierre.toISOString() : cierre ? null : 'SIN_CIERRE') : null,
+          aceptaHasta: t.aceptaTarde
+            ? cierre && cierre > ahora
+              ? cierre.toISOString()
+              : cierre
+                ? null
+                : 'SIN_CIERRE'
+            : null,
         });
       } else if (fechaEnZona(vence, zona) === hoy) {
         r.hoy.push({ ...base, grupo: 'HOY', aceptaHasta: null });
@@ -83,7 +98,11 @@ export function loQueSigue(
         r.pronto.push({ ...base, grupo: 'PRONTO', aceptaHasta: null });
       }
     }
-    if (t.calificacion !== null && t.calificadaEn && ahora.getTime() - t.calificadaEn.getTime() <= 14 * DIA) {
+    if (
+      t.calificacion !== null &&
+      t.calificadaEn &&
+      ahora.getTime() - t.calificadaEn.getTime() <= 14 * DIA
+    ) {
       r.recientes.push({
         tareaId: t.id,
         titulo: t.titulo,
