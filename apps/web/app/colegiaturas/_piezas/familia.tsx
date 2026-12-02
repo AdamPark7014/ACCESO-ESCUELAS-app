@@ -218,7 +218,7 @@ export function VistaFamilia() {
                 </Stack>
               ) : (
                 <Stack spacing={0.5}>
-                  <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                     Por pagar hoy
                   </Typography>
                   <Typography variant="h4" component="p" className="ae-cifras">
@@ -311,7 +311,7 @@ export function VistaFamilia() {
               >
                 <Box>
                   <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {elegidos.size} cargo(s) elegido(s)
+                    {elegidos.size === 1 ? '1 cargo elegido' : `${elegidos.size} cargos elegidos`}
                   </Typography>
                   <Typography variant="h4" component="p" className="ae-cifras">
                     {pesos(totalElegido)}

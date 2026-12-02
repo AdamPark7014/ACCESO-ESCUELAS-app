@@ -75,15 +75,25 @@ export function MarcasCargo({
   const partes: React.ReactNode[] = [];
   if (vencido) {
     partes.push(
-      <Box key="v" component="span" sx={{ color: 'var(--ae-aviso)', fontWeight: 600 }}>
+      <Box
+        key="v"
+        component="span"
+        sx={{ color: 'var(--ae-aviso)', fontWeight: 600, whiteSpace: 'nowrap' }}
+      >
         Vencido
       </Box>,
     );
   }
-  if (recargoCentavos > 0) partes.push(<span key="r">recargo {pesos(recargoCentavos)}</span>);
+  if (recargoCentavos > 0) {
+    partes.push(
+      <Box key="r" component="span" sx={{ whiteSpace: 'nowrap' }}>
+        recargo {pesos(recargoCentavos)}
+      </Box>,
+    );
+  }
   if (descuentoCentavos > 0) {
     partes.push(
-      <Box key="b" component="span" sx={{ color: 'var(--ae-exito)' }}>
+      <Box key="b" component="span" sx={{ color: 'var(--ae-exito)', whiteSpace: 'nowrap' }}>
         beca −{pesos(descuentoCentavos)}
       </Box>,
     );
