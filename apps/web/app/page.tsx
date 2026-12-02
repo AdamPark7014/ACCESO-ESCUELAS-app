@@ -41,6 +41,10 @@ import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import ScienceIcon from '@mui/icons-material/ScienceOutlined';
 import ExpandIcon from '@mui/icons-material/ExpandMoreOutlined';
 import EventIcon from '@mui/icons-material/EventOutlined';
+import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
+import RuleIcon from '@mui/icons-material/RuleOutlined';
+import GradingIcon from '@mui/icons-material/GradingOutlined';
+import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 
 import type {
   CursoConTareas,
@@ -302,6 +306,26 @@ function esHoy(iso: string): boolean {
   return fechaEscolarDeHoy(new Date(iso)) === fechaEscolarDeHoy();
 }
 
+/** Lo primero de cada papel de un solo ámbito, en orden. */
+const ORDEN_ATAJOS: Record<string, string[]> = {
+  CAJA: ['/colegiaturas'],
+  PREFECTO: ['/inasistencia', '/justificantes', '/caseta', '/asistencia'],
+  ORIENTADOR: ['/inasistencia', '/justificantes', '/asistencia'],
+  CONTROL_ESCOLAR: ['/alumnos', '/boletas', '/academico', '/asistencia'],
+  DIRECTOR_ACADEMICO: ['/academico', '/boletas', '/inasistencia', '/aula'],
+  RECTOR: ['/inasistencia', '/colegiaturas', '/academico', '/cobranza'],
+};
+
+/** La frase de la portada para cada papel: qué viene a resolver aquí. */
+const LEMA_PAPEL: Record<string, string> = {
+  CAJA: 'Cobros del día, pagos en caja y estados de cuenta.',
+  PREFECTO: 'Entradas, faltas, retardos y justificantes de hoy.',
+  ORIENTADOR: 'Faltas, justificantes y los alumnos que necesitan seguimiento.',
+  CONTROL_ESCOLAR: 'Inscripciones, grupos, expedientes y boletas.',
+  DIRECTOR_ACADEMICO: 'Cómo van los grupos, las materias y las boletas.',
+  RECTOR: 'Cómo va la institución hoy: asistencia, académico y cobranza.',
+};
+
 export default function Panel() {
   const usuario = useUsuario();
   const permisos = usePermisos();
@@ -371,6 +395,8 @@ export default function Panel() {
    * del plantel entero, no la de sus grupos.
    */
   const esDocentePuro = puedeDarClase && !puedeCobrar;
+  /** El papel de quien mira: decide el orden de los atajos y la frase de arriba. */
+  const rolPortada = usuario?.rol ?? null;
 
   /**
    * ¿Este rol puede consultar alguna fuente de alerta?
@@ -984,7 +1010,8 @@ export default function Panel() {
       ];
     }
 
-    const comunes: PropsKpi[] = [
+    // Caja no mira torniquetes: su número es el de la ventanilla de cobro.
+    const comunes: PropsKpi[] = rolPortada === 'CAJA' ? [] : [
       {
         etiqueta: 'Pasos de hoy',
         valor: marcajes !== null ? numero(marcajes) : '—',
@@ -1201,6 +1228,7 @@ export default function Panel() {
 
     return tablero;
   }, [
+    rolPortada,
     esTutor,
     resumen,
     salud,
@@ -1248,6 +1276,28 @@ export default function Panel() {
       if (puedeVerInasistencia) {
         l.push({ href: '/inasistencia', etiqueta: 'Quién faltó hoy', icono: <PersonOffIcon /> });
       }
+      // Los papeles de un solo ámbito (caja, prefectura, control escolar,
+      // orientación, dirección académica) tienen su pantalla del día; sin
+      // esto su portada no llevaba a ninguna parte (02-12-2026).
+      if (permisos.puedeCobrarColegiaturas || permisos.puedeAdministrarColegiaturas) {
+        l.push({
+          href: '/colegiaturas',
+          etiqueta: rolPortada === 'CAJA' ? 'Cobrar en caja' : 'Colegiaturas',
+          icono: <ReceiptIcon />,
+        });
+      }
+      if (permisos.puedeVerJustificantes) {
+        l.push({ href: '/justificantes', etiqueta: 'Justificantes', icono: <RuleIcon /> });
+      }
+      if (permisos.puedeGestionarAlumnos) {
+        l.push({ href: '/alumnos', etiqueta: 'Alumnos', icono: <PeopleIcon /> });
+      }
+      if (permisos.puedePublicarBoletas || permisos.puedeVerBoletasNoPublicadas) {
+        l.push({ href: '/boletas', etiqueta: 'Boletas', icono: <GradingIcon /> });
+      }
+      if (permisos.puedeGestionarProgramas || permisos.puedeVerCatalogoMaterias) {
+        l.push({ href: '/academico', etiqueta: 'Académico', icono: <AccountTreeIcon /> });
+      }
       if (puedeVerColaAvisos && avisosRotos > 0) {
         l.push({ href: '/avisos', etiqueta: 'Avisos sin entregar', icono: <CampaignIcon /> });
       }
@@ -1266,11 +1316,28 @@ export default function Panel() {
       if (puedeVerAsistencia) {
         l.push({ href: '/asistencia', etiqueta: 'Asistencia de hoy', icono: <FactCheckIcon /> });
       }
+      // Cada papel pone primero lo suyo; lo demás conserva el orden de urgencia.
+      const orden = ORDEN_ATAJOS[rolPortada ?? ''] ?? [];
+      const peso = (href: string) => {
+        const i = orden.indexOf(href);
+        return i === -1 ? orden.length : i;
+      };
+      const unicos = l.filter((a, i) => l.findIndex((b) => b.href === a.href) === i);
+      unicos.sort((a, b) => peso(a.href) - peso(b.href));
       // Cuatro es el tope: una fila de atajos más larga deja de ser un atajo
       // y se convierte en un segundo menú peor que el de la izquierda.
-      return l.slice(0, 4);
+      return unicos.slice(0, 4);
     },
     [
+      rolPortada,
+      permisos.puedeCobrarColegiaturas,
+      permisos.puedeAdministrarColegiaturas,
+      permisos.puedeVerJustificantes,
+      permisos.puedeGestionarAlumnos,
+      permisos.puedePublicarBoletas,
+      permisos.puedeVerBoletasNoPublicadas,
+      permisos.puedeGestionarProgramas,
+      permisos.puedeVerCatalogoMaterias,
       esTutor,
       permisos.puedeOperarCaseta,
       puedeVerAsistencia,
@@ -1317,9 +1384,12 @@ export default function Panel() {
   const saludo = usuario?.nombre?.trim().split(' ')[0];
   const hoy = fechaLarga(new Date(), { conAno: false });
   const finDeSemana = esFinDeSemana();
+  const hola = saludo ? `Hola, ${saludo}. ` : '';
   const descripcion = esTutor
-    ? `${saludo ? `Hola, ${saludo}. ` : ''}Todo lo de abajo es de tu familia, no del colegio entero.`
-    : esDocentePuro
+    ? `${hola}Todo lo de abajo es de tu familia, no del colegio entero.`
+    : rolPortada && LEMA_PAPEL[rolPortada]
+      ? `${hola}${LEMA_PAPEL[rolPortada]}`
+      : esDocentePuro
       ? `${saludo ? `Hola, ${saludo}. ` : ''}Cómo van tus grupos hoy y lo que hay que atender.`
       : `${saludo ? `Hola, ${saludo}. ` : ''}Cómo va el plantel y lo que hay que atender hoy.`;
 
