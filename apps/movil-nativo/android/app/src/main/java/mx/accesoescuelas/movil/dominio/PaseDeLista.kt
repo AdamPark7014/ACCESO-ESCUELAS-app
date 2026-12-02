@@ -1,18 +1,23 @@
 package mx.accesoescuelas.movil.dominio
 
+import java.text.Collator
+import java.util.Locale
+
 /**
  * El pase de lista del maestro desde el teléfono.
  *
- * Espejo de `apps/web/app/docente/_piezas/mi-jornada.ts` (`construirPaseDocente`).
- * Las trampas son las mismas que en la web y en el portal de la familia:
+ * Espejo de `apps/web/app/docente/_piezas/mi-jornada.ts` (`construirPaseDocente`,
+ * `ETIQUETA_ESTADO`, `sospechaDeLector`, `colaPorCalificar`). Mismos estados,
+ * mismo orden y mismos textos que la web:
  *
  * - Un **retardo no es una falta**.
  * - Un paso **a mano** cuenta como asistencia, nunca como puntualidad.
- * - Solo se ofrece marcar a quien **no tiene entrada** (o tiene una que el
- *   lector descartó): marcar encima de un paso del torniquete lo duplicaría.
+ * - Una entrada del torniquete sin juzgar es «Sin clasificar», no «Presente».
+ * - Solo se ofrece marcar a quien no tiene entrada o el lector la descartó (el
+ *   servidor ya no toma un paso descartado como «ya tenía paso»).
  */
 
-enum class EstadoEnLista { FALTA, SIN_ENTRADA, DESCARTADO, RETARDO, PRESENTE, MARCADO_A_MANO }
+enum class EstadoEnLista { FALTA, RETARDO, DESCARTADO, SIN_CLASIFICAR, SIN_ENTRADA, MARCADO_A_MANO, PRESENTE }
 
 data class PasoDelAlumno(val alumnoId: String, val ocurrioEn: String, val sentido: String, val clasificacion: String?, val origen: String?)
 
@@ -32,22 +37,42 @@ data class GrupoDelMaestro(
     val alumnos: List<AlumnoEnLista>,
 ) {
     val presentes: Int get() = alumnos.count { it.estado != EstadoEnLista.FALTA && it.estado != EstadoEnLista.DESCARTADO }
+    val descartados: Int get() = alumnos.count { it.estado == EstadoEnLista.DESCARTADO }
+    val sinPaso: List<String> get() = alumnos.filter { it.marcable }.map { it.alumnoId }
 }
 
-data class TareaPorCalificar(val tareaId: String, val titulo: String, val curso: String, val grupo: String?, val porCalificar: Int)
+data class TareaPorCalificar(
+    val tareaId: String,
+    val titulo: String,
+    val curso: String,
+    val grupo: String?,
+    val porCalificar: Int,
+    val venceEn: String?,
+)
 
 data class JornadaDelMaestro(
     val fecha: String,
     val grupos: List<GrupoDelMaestro>,
-    val porCalificar: List<TareaPorCalificar>,
+    /** `null` = no se pudo saber (falló la consulta), que no es «nada pendiente». */
+    val porCalificar: List<TareaPorCalificar>?,
+    val finDeSemana: Boolean = false,
 )
+
+/** ¿El lector funciona? Igual que la web: un grupo «callado» no es lo mismo que cero presentes. */
+sealed class Lector {
+    object Normal : Lector()
+    /** Ningún grupo tiene paso: día no laborable o lector apagado, no se distingue. */
+    object SinSenal : Lector()
+    /** Estos grupos (con alumnos) no tienen ni un paso, y el resto sí. */
+    class Callados(val grupos: List<String>) : Lector()
+}
 
 object PaseDeLista {
 
-    private val ORDEN = listOf(
-        EstadoEnLista.FALTA, EstadoEnLista.DESCARTADO, EstadoEnLista.SIN_ENTRADA,
-        EstadoEnLista.RETARDO, EstadoEnLista.MARCADO_A_MANO, EstadoEnLista.PRESENTE,
-    )
+    const val MINIMO_PARA_SOSPECHAR = 5
+    const val MAX_POR_CALIFICAR = 6
+
+    private val orden = Collator.getInstance(Locale.forLanguageTag("es-MX")).apply { strength = Collator.PRIMARY }
 
     fun estado(pasos: List<PasoDelAlumno>): EstadoEnLista {
         if (pasos.isEmpty()) return EstadoEnLista.FALTA
@@ -60,28 +85,54 @@ object PaseDeLista {
             "RETARDO" -> EstadoEnLista.RETARDO
             "ENTRADA" -> EstadoEnLista.PRESENTE
             "NINGUNA" -> EstadoEnLista.DESCARTADO
-            else -> EstadoEnLista.PRESENTE
+            else -> EstadoEnLista.SIN_CLASIFICAR
         }
     }
 
-    /** La lista del grupo: primero quien falta, luego por nombre. */
+    /** La lista del grupo: por estado (primero quien falta) y luego por nombre en español. */
     fun lista(alumnos: List<Pair<String, String>>, pasos: List<PasoDelAlumno>): List<AlumnoEnLista> {
         val porAlumno = pasos.groupBy { it.alumnoId }
         return alumnos.map { (id, nombre) ->
             val e = estado(porAlumno[id].orEmpty())
             AlumnoEnLista(id, nombre, e, e == EstadoEnLista.FALTA || e == EstadoEnLista.DESCARTADO)
-        }.sortedWith(compareBy<AlumnoEnLista>({ ORDEN.indexOf(it.estado) }, { it.nombre }))
+        }.sortedWith { a, b ->
+            val p = a.estado.ordinal - b.estado.ordinal
+            if (p != 0) p else orden.compare(a.nombre, b.nombre)
+        }
     }
 
+    fun ordenarPorNombre(nombres: List<GrupoDelMaestro>) = nombres.sortedWith { a, b -> orden.compare(a.nombre, b.nombre) }
+
     fun etiqueta(e: EstadoEnLista): String = when (e) {
-        EstadoEnLista.FALTA -> "Sin paso hoy"
-        EstadoEnLista.SIN_ENTRADA -> "Solo salida"
-        EstadoEnLista.DESCARTADO -> "El lector lo descartó"
+        EstadoEnLista.FALTA -> "Sin registro"
         EstadoEnLista.RETARDO -> "Retardo"
-        EstadoEnLista.PRESENTE -> "Presente"
+        EstadoEnLista.DESCARTADO -> "Paso descartado"
+        EstadoEnLista.SIN_CLASIFICAR -> "Sin clasificar"
+        EstadoEnLista.SIN_ENTRADA -> "Solo salida"
         EstadoEnLista.MARCADO_A_MANO -> "Marcado a mano"
+        EstadoEnLista.PRESENTE -> "Presente"
     }
+
+    fun lector(grupos: List<GrupoDelMaestro>): Lector {
+        val conAlumnos = grupos.filter { it.alumnos.size >= MINIMO_PARA_SOSPECHAR }
+        val hablo = { g: GrupoDelMaestro -> g.presentes > 0 || g.descartados > 0 }
+        val callados = conAlumnos.filter { !hablo(it) }
+        if (callados.isEmpty()) return Lector.Normal
+        if (conAlumnos.none(hablo)) return Lector.SinSenal
+        return Lector.Callados(callados.map { it.grupoId })
+    }
+
+    /** Lo más atrasado primero, como la web; las que no vencen, al final. */
+    fun colaPorCalificar(t: List<TareaPorCalificar>): List<TareaPorCalificar> =
+        t.filter { it.porCalificar > 0 }.sortedWith(compareBy(nullsLast()) { it.venceEn })
 
     /** El servidor exige motivo de al menos 3 letras. */
     fun motivoValido(m: String) = m.trim().length >= 3
+
+    fun textoResultado(creados: Int, yaTenian: Int): String {
+        val a = if (creados == 1) "1 alumno marcado como presente." else "$creados alumnos marcados como presentes."
+        if (yaTenian == 0) return a
+        val b = if (yaTenian == 1) "1 ya tenía paso y no se duplicó." else "$yaTenian ya tenían paso y no se duplicaron."
+        return "$a $b"
+    }
 }

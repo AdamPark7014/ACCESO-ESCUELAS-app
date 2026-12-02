@@ -138,6 +138,15 @@ describe('AsistenciaManualService — idempotencia', () => {
     ]);
   });
 
+  it('un paso que el lector descartó no cuenta como «ya tenía paso»', async () => {
+    const prisma = prismaMock();
+    const { svc } = servicio(prisma);
+    await svc.registrar('t1', docente, cuerpo());
+    const filtro = prisma.asistenciaMarcaje.findFirst.mock.calls[0][0].where;
+    expect(filtro.exitoso).toBe(true);
+    expect(filtro.OR).toEqual([{ clasificacion: null }, { clasificacion: { not: 'NINGUNA' } }]);
+  });
+
   it('no duplica a quien el torniquete YA vio, y dice que fue el torniquete', async () => {
     const prisma = prismaMock();
     prisma.asistenciaMarcaje.findFirst.mockResolvedValue({

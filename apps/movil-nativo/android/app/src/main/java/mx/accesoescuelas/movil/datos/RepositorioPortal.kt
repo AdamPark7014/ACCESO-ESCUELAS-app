@@ -94,7 +94,8 @@ class RepositorioPortal(
         val zona = RelojEscolar.zonaOSuplente(runCatching { maestro.jornada(tenantId) }.getOrNull()?.zona)
         val fecha = RelojEscolar.fechaEscolarDeHoy(zona, ahora)
         val cursos = maestro.misCursos(tenantId).cursos
-        val bandeja = async { runCatching { maestro.miBandeja(tenantId).tareas }.getOrDefault(emptyList()) }
+        // Si falla, `null`: no es lo mismo que «nada por calificar».
+        val bandeja = async { runCatching { maestro.miBandeja(tenantId).tareas }.getOrNull() }
         // Una petición por grupo, no por alumno.
         val grupos = cursos.groupBy { it.grupoId }.map { (gid, cs) ->
             async {
@@ -110,12 +111,16 @@ class RepositorioPortal(
                     ),
                 )
             }
-        }.awaitAll().sortedBy { it.nombre }
+        }.awaitAll()
         JornadaDelMaestro(
             fecha = fecha,
-            grupos = grupos,
-            porCalificar = bandeja.await().filter { it.porCalificar > 0 }
-                .map { TareaPorCalificar(it.id, it.titulo, it.curso, it.grupo, it.porCalificar) },
+            grupos = PaseDeLista.ordenarPorNombre(grupos),
+            porCalificar = bandeja.await()?.let { lista ->
+                PaseDeLista.colaPorCalificar(
+                    lista.map { TareaPorCalificar(it.id, it.titulo, it.curso, it.grupo, it.porCalificar, it.venceEn) },
+                )
+            },
+            finDeSemana = RelojEscolar.esFinDeSemana(zona, ahora),
         )
     }
 

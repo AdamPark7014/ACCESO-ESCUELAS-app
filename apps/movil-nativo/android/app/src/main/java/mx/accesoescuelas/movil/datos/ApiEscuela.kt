@@ -294,6 +294,7 @@ data class TareaDeBandejaDto(
     val curso: String,
     val grupo: String? = null,
     val porCalificar: Int = 0,
+    val venceEn: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

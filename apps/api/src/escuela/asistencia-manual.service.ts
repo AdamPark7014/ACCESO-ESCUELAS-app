@@ -185,6 +185,12 @@ export class AsistenciaManualService {
             alumnoId: alumno.id,
             sentido,
             ocurrioEn: { gte: inicio, lt: fin },
+            // Un paso que el lector descartó (no reconoció la cara) o que falló
+            // no prueba que el niño vino: no debe impedir marcarlo a mano.
+            // Antes la app y la web lo ofrecían, el maestro lo marcaba y aquí
+            // salía «ya tenía paso» sin crear nada (auditoría 02-12-2026).
+            exitoso: true,
+            OR: [{ clasificacion: null }, { clasificacion: { not: 'NINGUNA' } }],
           },
           select: { id: true, origen: true, ocurrioEn: true },
           orderBy: { ocurrioEn: 'asc' },

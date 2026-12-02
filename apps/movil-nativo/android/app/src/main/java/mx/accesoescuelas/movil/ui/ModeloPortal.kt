@@ -62,6 +62,7 @@ data class EstadoPortal(
     val errorJornada: String? = null,
     val marcando: Boolean = false,
     val avisoPase: String? = null,
+    val avisoPaseError: Boolean = false,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -385,15 +386,23 @@ class ModeloPortal(
                     siSigue(token) {
                         it.copy(
                             marcando = false,
-                            avisoPase = if (yaTenian == 0) "$creados marcados como presentes."
-                            else "$creados marcados. $yaTenian ya tenían paso y no se duplicaron.",
+                            avisoPase = PaseDeLista.textoResultado(creados, yaTenian),
+                            avisoPaseError = false,
                         )
                     }
-                    cargarJornada()
+                    if (_estado.value.sesion?.token == token) cargarJornada()
                 }
                 .onFailure { err ->
+                    // Con o sin respuesta, la lista se pone al día antes de reintentar.
+                    if (_estado.value.sesion?.token == token) cargarJornada()
                     siSigue(token) {
-                        it.copy(marcando = false, avisoPase = MensajeDelServidor.de(err, "No se pudo marcar. Inténtalo de nuevo."))
+                        it.copy(
+                            marcando = false,
+                            avisoPaseError = true,
+                            avisoPase = if (MensajeDelServidor.estado(err) == null)
+                                "Se cortó la conexión. Revisa la lista: puede que sí se hayan marcado."
+                            else MensajeDelServidor.de(err, "No se pudo marcar. Revisa la lista e inténtalo de nuevo."),
+                        )
                     }
                 }
         }

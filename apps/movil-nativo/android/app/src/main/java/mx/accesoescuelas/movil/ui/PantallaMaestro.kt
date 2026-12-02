@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -42,26 +44,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.dominio.AlumnoEnLista
 import mx.accesoescuelas.movil.dominio.EstadoEnLista
+import mx.accesoescuelas.movil.dominio.Lector
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 
 /**
  * La jornada del maestro en el teléfono: pase de lista de sus grupos y lo que
  * le falta calificar. Espejo de `apps/web/app/docente` (Mi jornada).
  *
- * Calificar con rúbrica y archivos se hace en la web: en el teléfono el
- * maestro pasa lista en el salón y ve cuánto le falta.
+ * El pase va primero (es lo de la mañana); calificar con rúbrica y archivos
+ * se hace en la web.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     val jornada = estado.jornada
-    // Lo marcado vive en ids (sobrevive a girar el teléfono).
+    // Lo marcado vive en ids (sobrevive a girar el teléfono). No se borra al
+    // pulsar «Marcar»: si falla, sigue elegido; si funciona, esos alumnos dejan
+    // de ser marcables y salen solos de la selección.
     var elegidos by rememberSaveable { mutableStateOf(setOf<String>()) }
     var pidiendoMotivo by rememberSaveable { mutableStateOf(false) }
     var motivo by rememberSaveable { mutableStateOf("") }
-    // Lo que ya no es marcable (se marcó o llegó por el torniquete) sale de la selección.
-    val marcables = jornada?.grupos?.flatMap { g -> g.alumnos.filter { it.marcable }.map { it.alumnoId } }.orEmpty().toSet()
+    var verTodas by rememberSaveable { mutableStateOf(false) }
+    val marcables = jornada?.grupos?.flatMap { it.sinPaso }.orEmpty().toSet()
     val seleccion = elegidos.intersect(marcables)
+    val lector = jornada?.let { PaseDeLista.lector(it.grupos) } ?: Lector.Normal
 
     Scaffold(
         topBar = {
@@ -104,44 +110,30 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
             }
             estado.errorJornada?.let {
                 Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.cargarJornada() }) { Text("Reintentar") }
-                    }
-                }
+                Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
             }
             estado.avisoPase?.let {
                 Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(it, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-                        TextButton(onClick = { modelo.cerrarAvisoPase() }) { Text("Cerrar") }
-                    }
-                }
+                Aviso(
+                    it,
+                    if (estado.avisoPaseError) MaterialTheme.colorScheme.error else Acceso.Permitido,
+                    alCerrar = { modelo.cerrarAvisoPase() },
+                )
             }
             if (jornada != null) {
-                if (jornada.porCalificar.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text("Por calificar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                    Text(
-                        "Se califican en la página del colegio, en Aula.",
-                        style = MaterialTheme.typography.bodySmall,
+                // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
+                if (jornada.finDeSemana) {
+                    Spacer(Modifier.height(12.dp))
+                    Aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", Acceso.SinJuzgar)
+                } else if (lector is Lector.SinSenal) {
+                    Spacer(Modifier.height(12.dp))
+                    Aviso(
+                        "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
+                            "funcionando. Pregunta en dirección antes de dar faltas.",
+                        Acceso.Retardo,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        jornada.porCalificar.forEachIndexed { i, t ->
-                            if (i > 0) HorizontalDivider()
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(t.titulo, fontWeight = FontWeight.SemiBold)
-                                    Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                }
-                                Text("${t.porCalificar}", style = MaterialTheme.typography.titleMedium, color = Acceso.Retardo)
-                            }
-                        }
-                    }
                 }
+
                 if (jornada.grupos.isEmpty()) {
                     Spacer(Modifier.height(24.dp))
                     Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
@@ -154,12 +146,64 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
+                    if (lector is Lector.Callados && g.grupoId in lector.grupos) {
+                        Text(
+                            "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de dar faltas.",
+                            color = Acceso.Retardo,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    val sinPaso = g.sinPaso.filter { it !in seleccion }
+                    if (sinPaso.isNotEmpty() && !jornada.finDeSemana) {
+                        TextButton(onClick = { elegidos = elegidos + sinPaso }, enabled = !estado.marcando) {
+                            Text(if (sinPaso.size == 1) "Elegir al que no tiene paso" else "Elegir a los ${sinPaso.size} sin paso")
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
                     Card(Modifier.fillMaxWidth()) {
                         g.alumnos.forEachIndexed { i, a ->
                             if (i > 0) HorizontalDivider()
-                            RenglonAlumno(a, a.alumnoId in seleccion, !estado.marcando) {
+                            RenglonAlumno(a, a.alumnoId in seleccion, !estado.marcando && !jornada.finDeSemana) {
                                 elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+                Text("Por calificar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                val cola = jornada.porCalificar
+                when {
+                    cola == null -> Text(
+                        "No se pudo saber qué hay por calificar. Actualiza o revísalo en Aula.",
+                        color = Acceso.Retardo,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    cola.isEmpty() -> Text("Estás al corriente.", style = MaterialTheme.typography.bodySmall)
+                    else -> {
+                        Text("Lo más atrasado primero. Se califican en la página del colegio, en Aula.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        val visibles = if (verTodas) cola else cola.take(PaseDeLista.MAX_POR_CALIFICAR)
+                        Card(Modifier.fillMaxWidth()) {
+                            visibles.forEachIndexed { i, t ->
+                                if (i > 0) HorizontalDivider()
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t.titulo, fontWeight = FontWeight.SemiBold)
+                                        Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text(
+                                        "${t.porCalificar}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Acceso.Retardo,
+                                        modifier = Modifier.semantics { contentDescription = "${t.porCalificar} por calificar" },
+                                    )
+                                }
+                            }
+                        }
+                        if (cola.size > PaseDeLista.MAX_POR_CALIFICAR && !verTodas) {
+                            TextButton(onClick = { verTodas = true }) {
+                                Text("Ver las ${cola.size - PaseDeLista.MAX_POR_CALIFICAR} restantes")
                             }
                         }
                     }
@@ -174,7 +218,8 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
         }
     }
 
-    if (pidiendoMotivo) {
+    // Sin selección (se refrescó o se restauró la app) no hay nada que confirmar.
+    if (pidiendoMotivo && seleccion.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { pidiendoMotivo = false },
             title = { Text(if (seleccion.size == 1) "Marcar a un alumno como presente" else "Marcar a ${seleccion.size} alumnos como presentes") },
@@ -198,14 +243,28 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     onClick = {
                         modelo.marcarPresentes(seleccion.toList(), motivo)
                         pidiendoMotivo = false
-                        elegidos = emptySet()
-                        motivo = ""
                     },
                     enabled = PaseDeLista.motivoValido(motivo) && !estado.marcando,
                 ) { Text("Marcar") }
             },
             dismissButton = { TextButton(onClick = { pidiendoMotivo = false }) { Text("Cancelar") } },
         )
+    }
+}
+
+@Composable
+private fun Aviso(
+    texto: String,
+    color: androidx.compose.ui.graphics.Color,
+    alCerrar: (() -> Unit)? = null,
+    alReintentar: (() -> Unit)? = null,
+) {
+    Card(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(texto, color = color, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+            alReintentar?.let { TextButton(onClick = it) { Text("Reintentar") } }
+            alCerrar?.let { TextButton(onClick = it) { Text("Cerrar") } }
+        }
     }
 }
 
@@ -220,11 +279,13 @@ private fun RenglonAlumno(a: AlumnoEnLista, elegido: Boolean, activo: Boolean, a
     val base = Modifier.fillMaxWidth().heightIn(min = 56.dp)
     Row(
         (if (a.marcable) base.toggleable(value = elegido, enabled = activo, role = Role.Checkbox, onValueChange = { alternar() }) else base)
-            .padding(start = 4.dp, end = 16.dp),
+            .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (a.marcable) Checkbox(checked = elegido, onCheckedChange = null, enabled = activo)
-        else Spacer(Modifier.padding(start = 44.dp))
+        // El mismo ancho con o sin casilla: los nombres quedan alineados.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (a.marcable) Checkbox(checked = elegido, onCheckedChange = null, enabled = activo)
+        }
         Text(a.nombre, modifier = Modifier.weight(1f))
         // Estado con palabra, no solo color.
         Text(PaseDeLista.etiqueta(a.estado), color = color, style = MaterialTheme.typography.bodySmall)
