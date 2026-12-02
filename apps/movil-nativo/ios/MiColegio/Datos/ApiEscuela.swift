@@ -362,6 +362,86 @@ extension LoQueSigueDto {
     }
 }
 
+// MARK: - El maestro: mis cursos, pase de lista y por calificar
+
+struct MateriaDto: Decodable { let nombre: String }
+
+struct CursoQueDoyDto: Decodable {
+    let id: String
+    let grupoId: String
+    let nombre: String
+    let grupo: GrupoDto?
+    let materia: MateriaDto?
+}
+
+struct MisCursosDto: Decodable { let cursos: [CursoQueDoyDto]? }
+
+struct AlumnoDelRosterDto: Decodable {
+    let id: String
+    let activo: Bool?
+    let persona: PersonaDto
+}
+
+struct TareaDeBandejaDto: Decodable {
+    let id: String
+    let titulo: String
+    let curso: String
+    let grupo: String?
+    let porCalificar: Int?
+}
+
+struct BandejaDto: Decodable { let tareas: [TareaDeBandejaDto]? }
+
+struct PeticionPaseManual: Encodable {
+    let alumnoIds: [String]
+    let fecha: String
+    let sentido: String
+    let motivo: String
+}
+
+struct YaTeniaPasoDto: Decodable { let alumnoId: String }
+struct RespuestaPaseManual: Decodable { let creados: Int?; let yaTenianPaso: [YaTeniaPasoDto]? }
+
+struct ApiMaestro {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func misCursos(tenantId: String) async throws -> [CursoQueDoyDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/docentes/mis-cursos")
+        return try decodificar(MisCursosDto.self, datos).cursos ?? []
+    }
+
+    func miBandeja(tenantId: String) async throws -> [TareaDeBandejaDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/docentes/mi-bandeja")
+        return try decodificar(BandejaDto.self, datos).tareas ?? []
+    }
+
+    func roster(tenantId: String, grupoId: String) async throws -> [AlumnoDelRosterDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/asistencia/roster", consulta: ["grupoId": grupoId])
+        return try decodificar([AlumnoDelRosterDto].self, datos)
+    }
+
+    func asistencia(tenantId: String, fecha: String, grupoId: String) async throws -> [MarcajeDto] {
+        let datos = try await cliente.obtener(
+            "tenants/\(segmento(tenantId))/asistencia",
+            consulta: ["fecha": fecha, "grupoId": grupoId]
+        )
+        return try decodificar([MarcajeDto].self, datos)
+    }
+
+    func jornada(tenantId: String) async throws -> JornadaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/jornada")
+        return try decodificar(JornadaDto.self, datos)
+    }
+
+    /// Idempotente por alumno, día y sentido: pulsar dos veces no duplica.
+    func paseManual(tenantId: String, _ cuerpo: PeticionPaseManual) async throws -> RespuestaPaseManual {
+        let datos = try await cliente.publicar("tenants/\(segmento(tenantId))/asistencia/manual", cuerpo: cuerpo)
+        return try decodificar(RespuestaPaseManual.self, datos)
+    }
+}
+
 // MARK: - Cocina compartida
 
 /// El identificador de plantel entra en la ruta, así que se codifica. Hoy son

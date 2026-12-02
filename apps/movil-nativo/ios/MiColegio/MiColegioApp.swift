@@ -52,6 +52,9 @@ private struct Raiz: View {
                         .tabItem { Label("Pagos", systemImage: "doc.text") }
                         .tag(Pestana.pagos)
                 }
+            } else if modelo.estado.sesion?.rol == "DOCENTE" {
+                // El maestro: pase de lista de sus grupos y lo que le falta calificar.
+                PantallaMaestro(modelo: modelo)
             } else if modelo.estado.sesion?.rol == "TUTOR" {
                 // Mismo permiso que la web: paga el tutor y el alumno (el servidor
                 // solo lo deja si es de universidad; si no, la pantalla lo explica).

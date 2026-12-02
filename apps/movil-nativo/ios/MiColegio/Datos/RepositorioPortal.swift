@@ -37,6 +37,10 @@ protocol FuenteDelPortal {
     func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno
     /// Manda un intento; devuelve el recibo y si llegó tarde.
     func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
+    /// Los grupos del maestro con el pase de hoy y lo que falta calificar.
+    func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
+    /// Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso.
+    func marcarPresentes(tenantId: String, fecha: String, alumnoIds: [String], motivo: String) async throws -> (creados: Int, yaTenian: Int)
 }
 
 /// Un archivo ya leído del teléfono, listo para subir.
@@ -63,6 +67,7 @@ final class RepositorioPortal: FuenteDelPortal {
     private let familia: ApiFamilia
     private let colegiaturas: ApiColegiaturas
     private let miAula: ApiMiAula
+    private let maestro: ApiMaestro
 
     init(
         almacen: AlmacenDeSesion,
@@ -85,6 +90,59 @@ final class RepositorioPortal: FuenteDelPortal {
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
         self.miAula = ApiMiAula(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+        self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+    }
+
+    func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro {
+        // El día es el del colegio, no el del teléfono.
+        let zona = RelojEscolar.zonaOSuplente((try? await maestro.jornada(tenantId: tenantId))?.zona)
+        let fecha = RelojEscolar.fechaEscolarDeHoy(zona: zona, ahora: ahora)
+        let cursos = try await maestro.misCursos(tenantId: tenantId)
+        let porGrupo = Dictionary(grouping: cursos, by: { $0.grupoId })
+        var grupos: [GrupoDelMaestro] = []
+        // Una petición por grupo, no por alumno.
+        try await withThrowingTaskGroup(of: GrupoDelMaestro.self) { grupo in
+            for (gid, cs) in porGrupo {
+                grupo.addTask {
+                    async let roster = self.maestro.roster(tenantId: tenantId, grupoId: gid)
+                    async let pasos = self.maestro.asistencia(tenantId: tenantId, fecha: fecha, grupoId: gid)
+                    let alumnos = try await roster.filter { $0.activo ?? true }.map { (id: $0.id, nombre: $0.persona.nombre) }
+                    let marcajes = try await pasos.map {
+                        PasoDelAlumno(alumnoId: $0.alumnoId, ocurrioEn: $0.ocurrioEn, sentido: $0.sentido,
+                                      clasificacion: $0.clasificacion, origen: $0.origen)
+                    }
+                    var materias: [String] = []
+                    for c in cs {
+                        let m = c.materia?.nombre ?? c.nombre
+                        if !materias.contains(m) { materias.append(m) }
+                    }
+                    return GrupoDelMaestro(
+                        grupoId: gid,
+                        nombre: cs.first?.grupo?.nombre ?? "Sin grupo",
+                        materias: materias,
+                        alumnos: PaseDeLista.lista(alumnos, marcajes)
+                    )
+                }
+            }
+            for try await g in grupo { grupos.append(g) }
+        }
+        let bandeja = (try? await maestro.miBandeja(tenantId: tenantId)) ?? []
+        return JornadaDelMaestro(
+            fecha: fecha,
+            grupos: grupos.sorted { $0.nombre < $1.nombre },
+            porCalificar: bandeja.filter { ($0.porCalificar ?? 0) > 0 }.map {
+                TareaPorCalificar(tareaId: $0.id, titulo: $0.titulo, curso: $0.curso, grupo: $0.grupo, porCalificar: $0.porCalificar ?? 0)
+            }
+        )
+    }
+
+    func marcarPresentes(tenantId: String, fecha: String, alumnoIds: [String], motivo: String) async throws -> (creados: Int, yaTenian: Int) {
+        let r = try await maestro.paseManual(
+            tenantId: tenantId,
+            PeticionPaseManual(alumnoIds: alumnoIds, fecha: fecha, sentido: "ENTRADA",
+                               motivo: motivo.trimmingCharacters(in: .whitespacesAndNewlines))
+        )
+        return (r.creados ?? 0, r.yaTenianPaso?.count ?? 0)
     }
 
     func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno {

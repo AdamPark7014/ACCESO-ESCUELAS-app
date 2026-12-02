@@ -30,6 +30,12 @@ struct EstadoPortal: Equatable {
     var entregando: Bool = false
     var errorEntrega: String?
     var recibo: ReciboDeEntrega?
+    /// La jornada del maestro. `nil` = todavía no se pide.
+    var jornada: JornadaDelMaestro?
+    var cargandoJornada: Bool = false
+    var errorJornada: String?
+    var marcando: Bool = false
+    var avisoPase: String?
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
@@ -108,6 +114,10 @@ final class ModeloPortal: ObservableObject {
         // El día de los hijos no aplica al alumno (el servidor le daría 403).
         if sesion.rol == "ALUMNO" {
             cargarClases()
+            return
+        }
+        if sesion.rol == "DOCENTE" {
+            cargarJornada()
             return
         }
         guard let tenant = sesion.tenantId else {
@@ -253,6 +263,7 @@ final class ModeloPortal: ObservableObject {
             if estado.pestana == .pagos { cargarCuenta() }
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
             else if estado.sesion?.rol == "ALUMNO" && !estado.entregando { cargarClases() }
+            else if estado.sesion?.rol == "DOCENTE" && !estado.marcando { cargarJornada() }
             return
         }
         let token = estado.sesion?.token
@@ -319,6 +330,49 @@ final class ModeloPortal: ObservableObject {
         let hubo = estado.recibo != nil
         publicar { var e = $0; e.recibo = nil; e.errorEntrega = nil; return e }
         if hubo { cargarClases() }
+    }
+
+    func cargarJornada() {
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorJornada = Textos.hijosSinTenant; return e }
+            return
+        }
+        let token = estado.sesion?.token
+        let instante = ahora()
+        publicar { var e = $0; e.cargandoJornada = true; e.errorJornada = nil; return e }
+        Task {
+            do {
+                let j = try await self.fuente.jornadaDelMaestro(tenantId: tenant, ahora: instante)
+                self.siSigue(token) { var e = $0; e.jornada = j; e.cargandoJornada = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus grupos. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoJornada = false; e.errorJornada = m; return e }
+            }
+        }
+    }
+
+    /// Marca presentes a mano. Idempotente en el servidor; aquí se evita el doble toque.
+    func marcarPresentes(alumnoIds: [String], motivo: String) {
+        guard let tenant = estado.sesion?.tenantId, let fecha = estado.jornada?.fecha,
+              !estado.marcando, !alumnoIds.isEmpty, PaseDeLista.motivoValido(motivo) else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.marcando = true; e.avisoPase = nil; return e }
+        Task {
+            do {
+                let r = try await self.fuente.marcarPresentes(tenantId: tenant, fecha: fecha, alumnoIds: alumnoIds, motivo: motivo)
+                let texto = r.yaTenian == 0 ? "\(r.creados) marcados como presentes."
+                    : "\(r.creados) marcados. \(r.yaTenian) ya tenían paso y no se duplicaron."
+                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = texto; return e }
+                self.cargarJornada()
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo marcar. Inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.marcando = false; e.avisoPase = m; return e }
+            }
+        }
+    }
+
+    func cerrarAvisoPase() {
+        publicar { var e = $0; e.avisoPase = nil; return e }
     }
 
     func cerrarResultado() {
