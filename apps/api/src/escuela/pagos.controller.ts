@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
@@ -47,7 +47,12 @@ export class PagosController {
   @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })
   @ApiQuery({ name: 'estado', required: false, enum: ESTADOS_CARGO })
   @ApiQuery({ name: 'cicloId', required: false, type: String })
-  @ApiQuery({ name: 'q', required: false, type: String, description: 'Alumno o familia (sin acento fiable aún)' })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    type: String,
+    description: 'Alumno o familia (sin acento fiable aún)',
+  })
   listar(
     @Param('tenantId') tenantId: string,
     @Usuario() actor: UsuarioActual,
@@ -94,5 +99,22 @@ export class PagosController {
     @Usuario() actor: UsuarioActual,
   ) {
     return this.pagos.condonar(tenantId, cargoId, body?.motivo ?? '', actor);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Post('conciliar')
+  @ApiOperation({ summary: 'Pregunta a la pasarela por los pagos pendientes cuyo aviso no llegó' })
+  conciliar(@Param('tenantId') tenantId: string, @Usuario() actor: UsuarioActual) {
+    return this.pagos.conciliar(tenantId, actor);
+  }
+
+  @Get('cargos/:cargoId/comprobante')
+  @ApiOperation({ summary: 'Comprobante de un cargo pagado' })
+  comprobante(
+    @Param('tenantId') tenantId: string,
+    @Param('cargoId') cargoId: string,
+    @Usuario() actor: UsuarioActual,
+  ) {
+    return this.pagos.comprobante(tenantId, cargoId, actor);
   }
 }

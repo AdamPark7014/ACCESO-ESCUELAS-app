@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { EstadoCargo, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
@@ -176,7 +176,9 @@ export class PagosService {
       alumnoId: string;
     },
   ) {
-    if (cargo.estado !== 'PENDIENTE') {
+    // Vencer no borra la deuda: un cargo VENCIDO también se puede pagar
+    // (el webhook ya lo saldaba; el checkout lo negaba).
+    if (cargo.estado !== 'PENDIENTE' && cargo.estado !== 'VENCIDO') {
       throw new BadRequestException('El cargo no está pendiente de pago');
     }
     if (actor.rol === 'TUTOR') {
@@ -627,23 +629,30 @@ export class PagosService {
       throw new ServiceUnavailableException('El colegio no tiene configurada la pasarela STRIPE');
     }
 
-    const idempotencyKey = `stripe:${cargo.id}`;
-    let intento = await this.prisma.pagoIntento.findUnique({
-      where: { idempotencyKey },
-    });
-    if (!intento) {
-      intento = await this.prisma.pagoIntento.create({
-        data: {
-          tenantId,
-          cargoId: cargo.id,
-          proveedor: 'STRIPE',
-          estado: 'PENDIENTE',
-          idempotencyKey,
-        },
-      });
-    } else if (intento.estado === 'PAGADO') {
-      throw new BadRequestException('Este cargo ya tiene un cobro Stripe registrado');
+    const abierta = await this.sesionAbierta(cargo.id, 'STRIPE');
+    if (abierta) {
+      return {
+        modo: 'STRIPE' as const,
+        proveedor: 'STRIPE' as const,
+        intento: abierta,
+        checkoutUrl: abierta.checkoutUrl as string,
+        mensaje: 'Sesión Stripe Checkout abierta (se reutiliza)',
+      };
     }
+    await this.cerrarSesionesViejas(cargo.id, 'STRIPE', key);
+    // Una llave por intento: con `stripe:{cargo}` una sesión vencida no se
+    // podía reintentar en 24 h (Stripe devuelve la respuesta guardada).
+    const idempotencyKey = `stripe:${cargo.id}:${randomBytes(6).toString('hex')}`;
+    const intento = await this.prisma.pagoIntento.create({
+      data: {
+        tenantId,
+        cargoId: cargo.id,
+        proveedor: 'STRIPE',
+        estado: 'PENDIENTE',
+        idempotencyKey,
+      },
+    });
+    const expiraEn = new Date(Date.now() + 60 * 60_000);
 
     const body = new URLSearchParams();
     body.set('mode', 'payment');
@@ -660,6 +669,7 @@ export class PagosService {
       `Acceso escuelas — ${cargo.alumno.persona?.nombre ?? cargo.id}`,
     );
     body.set('line_items[0][quantity]', '1');
+    body.set('expires_at', String(Math.floor(expiraEn.getTime() / 1000)));
 
     const res = await this.fetchPasarela('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
@@ -680,14 +690,12 @@ export class PagosService {
         where: { id: intento.id },
         data: { estado: 'FALLIDO' },
       });
-      throw new BadRequestException(
-        data.error?.message ?? 'Stripe rechazó la sesión de checkout',
-      );
+      throw new BadRequestException(data.error?.message ?? 'Stripe rechazó la sesión de checkout');
     }
 
     const actualizado = await this.prisma.pagoIntento.update({
       where: { id: intento.id },
-      data: { idExterno: data.id },
+      data: { idExterno: data.id, checkoutUrl: data.url, expiraEn },
     });
 
     return {
@@ -715,23 +723,29 @@ export class PagosService {
       );
     }
 
-    const idempotencyKey = `mp:${cargo.id}`;
-    let intento = await this.prisma.pagoIntento.findUnique({
-      where: { idempotencyKey },
-    });
-    if (!intento) {
-      intento = await this.prisma.pagoIntento.create({
-        data: {
-          tenantId,
-          cargoId: cargo.id,
-          proveedor: 'MERCADOPAGO',
-          estado: 'PENDIENTE',
-          idempotencyKey,
-        },
-      });
-    } else if (intento.estado === 'PAGADO') {
-      throw new BadRequestException('Este cargo ya tiene un cobro Mercado Pago registrado');
+    const abierta = await this.sesionAbierta(cargo.id, 'MERCADOPAGO');
+    if (abierta) {
+      return {
+        modo: 'MERCADOPAGO' as const,
+        proveedor: 'MERCADOPAGO' as const,
+        intento: abierta,
+        checkoutUrl: abierta.checkoutUrl as string,
+        mensaje: 'Preferencia Mercado Pago abierta (se reutiliza)',
+      };
     }
+    await this.cerrarSesionesViejas(cargo.id, 'MERCADOPAGO', token);
+    const idempotencyKey = `mp:${cargo.id}:${randomBytes(6).toString('hex')}`;
+    const intento = await this.prisma.pagoIntento.create({
+      data: {
+        tenantId,
+        cargoId: cargo.id,
+        proveedor: 'MERCADOPAGO',
+        estado: 'PENDIENTE',
+        idempotencyKey,
+      },
+    });
+    const expiraEn = new Date(Date.now() + 24 * 60 * 60_000);
+    const apiPublica = (this.config.get<string>('PUBLIC_API_URL') ?? '').replace(/\/+$/, '');
 
     const payload = {
       external_reference: intento.id,
@@ -750,7 +764,10 @@ export class PagosService {
         pending: `${this.webBase()}/cobranza?pago=pending&cargo=${cargo.id}`,
       },
       auto_return: 'approved',
-      notification_url: undefined as string | undefined,
+      // Sin esto había que dar de alta el webhook a mano en el panel de MP.
+      notification_url: apiPublica ? `${apiPublica}/api/webhooks/pagos/mercadopago` : undefined,
+      expires: true,
+      expiration_date_to: expiraEn.toISOString(),
     };
 
     const res = await this.fetchPasarela('https://api.mercadopago.com/checkout/preferences', {
@@ -776,9 +793,10 @@ export class PagosService {
       throw new BadRequestException(data.message ?? 'Mercado Pago rechazó la preferencia');
     }
 
+    const checkoutUrl = data.init_point ?? data.sandbox_init_point ?? null;
     const actualizado = await this.prisma.pagoIntento.update({
       where: { id: intento.id },
-      data: { idExterno: String(data.id) },
+      data: { idExterno: String(data.id), checkoutUrl, expiraEn },
     });
 
     return {
@@ -790,12 +808,172 @@ export class PagosService {
     };
   }
 
-  async condonar(
-    tenantId: string,
+  /** Una sesión de la pasarela que sigue abierta (con al menos 5 minutos por delante). */
+  private async sesionAbierta(cargoId: string, proveedor: 'STRIPE' | 'MERCADOPAGO') {
+    return this.prisma.pagoIntento.findFirst({
+      where: {
+        cargoId,
+        proveedor,
+        estado: 'PENDIENTE',
+        checkoutUrl: { not: null },
+        expiraEn: { gt: new Date(Date.now() + 5 * 60_000) },
+      },
+      orderBy: { creadoEn: 'desc' },
+    });
+  }
+
+  /**
+   * Antes de abrir una sesión nueva, cierra las viejas para que la familia no
+   * pague dos veces el mismo cargo con dos enlaces distintos. En Stripe se
+   * piden expirar de verdad; en Mercado Pago la preferencia ya caduca sola.
+   */
+  private async cerrarSesionesViejas(
     cargoId: string,
-    motivo: string,
-    actor: UsuarioActual,
+    proveedor: 'STRIPE' | 'MERCADOPAGO',
+    llave: string,
   ) {
+    const viejas = await this.prisma.pagoIntento.findMany({
+      where: { cargoId, proveedor, estado: { in: ['CREADO', 'PENDIENTE'] } },
+      select: { id: true, idExterno: true },
+    });
+    for (const v of viejas) {
+      if (proveedor === 'STRIPE' && v.idExterno) {
+        await this.fetchPasarela(
+          `https://api.stripe.com/v1/checkout/sessions/${v.idExterno}/expire`,
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${llave}` },
+          },
+        ).catch(() => undefined);
+      }
+      await this.prisma.pagoIntento.updateMany({
+        where: { id: v.id, estado: { in: ['CREADO', 'PENDIENTE'] } },
+        data: { estado: 'CANCELADO' },
+      });
+    }
+  }
+
+  /**
+   * Conciliación: pregunta a la pasarela por los intentos que siguen
+   * pendientes, por si se perdió el aviso (webhook caído, servidor reiniciado).
+   * Lo que esté pagado se aplica por el mismo camino que un webhook.
+   */
+  async conciliar(tenantId: string, actor: UsuarioActual, ahora = new Date()) {
+    if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(actor.rol)) {
+      throw new ForbiddenException('La conciliación la corre administración o dirección.');
+    }
+    const pendientes = await this.prisma.pagoIntento.findMany({
+      where: {
+        tenantId,
+        estado: 'PENDIENTE',
+        idExterno: { not: null },
+        proveedor: { in: ['STRIPE', 'MERCADOPAGO'] },
+        creadoEn: {
+          gte: new Date(ahora.getTime() - 7 * 86_400_000),
+          lte: new Date(ahora.getTime() - 10 * 60_000),
+        },
+      },
+      take: 200,
+    });
+    const resumen = { revisados: 0, aplicados: 0, sinPago: 0, errores: 0 };
+    for (const i of pendientes) {
+      resumen.revisados++;
+      try {
+        if (i.proveedor === 'STRIPE') {
+          const key = this.stripeKey();
+          if (!key) break;
+          const res = await this.fetchPasarela(
+            `https://api.stripe.com/v1/checkout/sessions/${i.idExterno}`,
+            {
+              headers: { Authorization: `Bearer ${key}` },
+            },
+          );
+          const s = (await res.json()) as {
+            payment_status?: string;
+            status?: string;
+            amount_total?: number;
+            currency?: string;
+            id?: string;
+          };
+          if (res.ok && s.payment_status === 'paid') {
+            const r = await this.aplicarPagoConfirmado(i.id, {
+              canal: 'pagoswebhook.stripe',
+              montoCentavos: s.amount_total,
+              moneda: s.currency,
+              referencia: s.id,
+              tenantId,
+            });
+            if (r.aplicado) resumen.aplicados++;
+          } else if (res.ok && s.status === 'expired') {
+            await this.prisma.pagoIntento.updateMany({
+              where: { id: i.id, estado: 'PENDIENTE' },
+              data: { estado: 'CANCELADO' },
+            });
+            resumen.sinPago++;
+          } else resumen.sinPago++;
+        } else {
+          const token = this.mpToken();
+          if (!token) break;
+          const res = await this.fetchPasarela(
+            `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(i.id)}&status=approved`,
+            { headers: { Authorization: `Bearer ${token}` } },
+          );
+          const d = (await res.json()) as {
+            results?: Array<{ id: number; transaction_amount?: number; currency_id?: string }>;
+          };
+          const pago = res.ok ? d.results?.[0] : undefined;
+          if (pago) {
+            const r = await this.aplicarPagoConfirmado(i.id, {
+              canal: 'pagoswebhook.mercadopago',
+              montoCentavos:
+                typeof pago.transaction_amount === 'number'
+                  ? Math.round(pago.transaction_amount * 100)
+                  : undefined,
+              moneda: pago.currency_id,
+              referencia: String(pago.id),
+              tenantId,
+            });
+            if (r.aplicado) resumen.aplicados++;
+          } else resumen.sinPago++;
+        }
+      } catch {
+        resumen.errores++;
+      }
+    }
+    return resumen;
+  }
+
+  /** Comprobante de un cargo pagado: lo que la familia guarda y caja puede reimprimir. */
+  async comprobante(tenantId: string, cargoId: string, actor: UsuarioActual) {
+    const alcance = await this.alcanceDeCargos(tenantId, actor);
+    if (!alcance) throw new ForbiddenException('No puedes ver este comprobante');
+    const cargo = await this.prisma.cargoPlataforma.findFirst({
+      where: { id: cargoId, ...alcance },
+      include: {
+        alumno: { select: { persona: { select: { nombre: true } } } },
+        ciclo: { select: { nombre: true } },
+        tenant: { select: { nombre: true } },
+        intentos: { where: { estado: 'PAGADO' }, orderBy: { pagadoEn: 'asc' }, take: 1 },
+      },
+    });
+    if (!cargo) throw new NotFoundException('Cargo no encontrado');
+    if (cargo.estado !== 'PAGADO')
+      throw new BadRequestException('Este cargo todavía no está pagado.');
+    const intento = cargo.intentos[0];
+    return {
+      folio: (intento?.id ?? cargo.id).slice(-10).toUpperCase(),
+      colegio: cargo.tenant.nombre,
+      alumno: cargo.alumno?.persona?.nombre ?? null,
+      concepto: `Cuota de plataforma ${cargo.ciclo?.nombre ?? ''}`.trim(),
+      montoCentavos: intento?.montoCentavos ?? cargo.montoCentavos,
+      moneda: cargo.moneda,
+      pagadoEn: intento?.pagadoEn ?? cargo.pagadoEn,
+      medio: intento?.proveedor ?? (cargo.pagoSimulado ? 'DEMO' : null),
+      referencia: intento?.referenciaExterna ?? null,
+    };
+  }
+
+  async condonar(tenantId: string, cargoId: string, motivo: string, actor: UsuarioActual) {
     const roles = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'];
     if (!roles.includes(actor.rol)) {
       throw new ForbiddenException('Solo ADMIN o DIRECTOR pueden condonar');
@@ -857,6 +1035,8 @@ export class PagosService {
       montoCentavos?: number;
       moneda?: string;
       referencia?: string;
+      /** El plantel que dice el metadata del pago; tiene que ser el del intento. */
+      tenantId?: string;
     },
   ): Promise<{
     aplicado: boolean;
@@ -866,7 +1046,8 @@ export class PagosService {
       | 'aviso-repetido'
       | 'cobro-duplicado'
       | 'cargo-condonado'
-      | 'monto-no-cuadra';
+      | 'monto-no-cuadra'
+      | 'tenant-no-cuadra';
     intentoId?: string;
     cargoId?: string;
   }> {
@@ -881,7 +1062,7 @@ export class PagosService {
 
     const cargo = intento.cargo;
     const conflicto = async (
-      resultado: 'cobro-duplicado' | 'cargo-condonado' | 'monto-no-cuadra',
+      resultado: 'cobro-duplicado' | 'cargo-condonado' | 'monto-no-cuadra' | 'tenant-no-cuadra',
       mensaje: string,
       detalle: Record<string, unknown>,
     ) => {
@@ -906,13 +1087,18 @@ export class PagosService {
       return { aplicado: false, resultado, intentoId: intento.id, cargoId: intento.cargoId };
     };
 
+    if (aviso.tenantId !== undefined && aviso.tenantId !== intento.tenantId) {
+      return conflicto('tenant-no-cuadra', 'El aviso dice otro plantel que el del intento', {
+        recibidoTenantId: aviso.tenantId,
+      });
+    }
+
     // El importe se comprueba ANTES que nada: un aviso que no cuadra no debe
     // ni cerrar el intento.
     if (
       aviso.montoCentavos !== undefined &&
       (aviso.montoCentavos !== cargo.montoCentavos ||
-        (aviso.moneda !== undefined &&
-          aviso.moneda.toUpperCase() !== cargo.moneda.toUpperCase()))
+        (aviso.moneda !== undefined && aviso.moneda.toUpperCase() !== cargo.moneda.toUpperCase()))
     ) {
       return conflicto('monto-no-cuadra', 'El importe confirmado no coincide con el cargo', {
         esperadoCentavos: cargo.montoCentavos,
@@ -967,7 +1153,12 @@ export class PagosService {
       });
       const intentoOk = await tx.pagoIntento.updateMany({
         where: { id: intento.id, estado: { not: 'PAGADO' } },
-        data: { estado: 'PAGADO' },
+        data: {
+          estado: 'PAGADO',
+          pagadoEn: new Date(),
+          montoCentavos: aviso.montoCentavos ?? cargo.montoCentavos,
+          referenciaExterna: aviso.referencia ?? null,
+        },
       });
       return cargoOk.count === 1 && intentoOk.count === 1;
     });
@@ -1150,6 +1341,21 @@ export class PagosService {
   }) {
     const tipo = evento.type ?? '';
     const obj = evento.data?.object ?? {};
+    // Una sesión que venció o un pago OXXO que no se hizo: el intento queda
+    // marcado para que la pantalla diga la verdad y se pueda reintentar.
+    if (tipo === 'checkout.session.expired' || tipo === 'checkout.session.async_payment_failed') {
+      const meta = (obj.metadata ?? {}) as Record<string, string>;
+      const id =
+        meta.intentoId ??
+        (typeof obj.client_reference_id === 'string' ? obj.client_reference_id : undefined);
+      if (id) {
+        await this.prisma.pagoIntento.updateMany({
+          where: { id, estado: { in: ['CREADO', 'PENDIENTE'] } },
+          data: { estado: tipo === 'checkout.session.expired' ? 'CANCELADO' : 'FALLIDO' },
+        });
+      }
+      return { ok: true, tipo, marcado: Boolean(id) };
+    }
     const esSesion =
       tipo === 'checkout.session.completed' || tipo === 'checkout.session.async_payment_succeeded';
     if (!esSesion && tipo !== 'payment_intent.succeeded') {
@@ -1178,6 +1384,7 @@ export class PagosService {
       montoCentavos: typeof bruto === 'number' ? bruto : undefined,
       moneda: typeof obj.currency === 'string' ? obj.currency : undefined,
       referencia: typeof obj.id === 'string' ? obj.id : undefined,
+      tenantId: typeof meta.tenantId === 'string' ? meta.tenantId : undefined,
     });
     return { ok: salida.aplicado, tipo, ...salida };
   }
@@ -1208,6 +1415,13 @@ export class PagosService {
       transaction_amount?: number;
       currency_id?: string;
     };
+    if (pago.external_reference && (pago.status === 'rejected' || pago.status === 'cancelled')) {
+      await this.prisma.pagoIntento.updateMany({
+        where: { id: pago.external_reference, estado: { in: ['CREADO', 'PENDIENTE'] } },
+        data: { estado: pago.status === 'rejected' ? 'FALLIDO' : 'CANCELADO' },
+      });
+      return { ok: false, status: pago.status };
+    }
     if (pago.status !== 'approved' || !pago.external_reference) {
       return { ok: false, status: pago.status };
     }

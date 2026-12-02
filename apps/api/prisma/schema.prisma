@@ -1142,6 +1142,14 @@ model PagoIntento {
   idExterno       String?
   idempotencyKey  String            @unique
   creadoEn        DateTime          @default(now())
+  /// Enlace de la pasarela mientras siga abierto: volver a pulsar «Pagar» lo
+  /// reutiliza en vez de abrir otra sesión (y arriesgar cobrar dos veces).
+  checkoutUrl     String?
+  expiraEn        DateTime?
+  /// Lo que confirmó la pasarela: para el comprobante y la conciliación.
+  montoCentavos   Int?
+  pagadoEn        DateTime?
+  referenciaExterna String?
 
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cargo           CargoPlataforma  @relation(fields: [cargoId], references: [id], onDelete: Cascade)
