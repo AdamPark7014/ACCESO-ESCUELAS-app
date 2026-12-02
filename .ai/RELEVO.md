@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Auditoría rigurosa con base y API reales. Sin desplegar.**
+  - `473a486`: la API compilada no arrancaba desde septiembre (`@escuela/dominio` sin `dist`); paquete con exports condicionales, dependencia en la API, mapper de Jest y Dockerfile que lo compila y copia. Pruebas de punta a punta nuevas: `scripts/e2e/flujos.mjs` + `otro-plantel.cjs`, guía en `docs/PRUEBAS-E2E.md`.
+  - `fe32a7e`: recorrido de 41 pantallas por seis papeles (`scripts/e2e/pantallas.cjs`) y cuatro huecos matriz↔API cerrados: marca para ALUMNO, ALUMNO de `/` a `/mi-aula`, DOCENTE lee ciclos, capacidad `puedeVerSaludLectores` (sin recepción) para conexión y reenrolamiento. `packages/dominio/src/contrato-api.spec.ts` cruza cada `@Roles` con `@Ambito(...AMBITO_DE_CAPACIDAD.x)` contra la matriz (dos diferencias a propósito documentadas).
+  - `5f610be`: familia y alumno ya no ven tareas antes de `abreEn` (ni su material ni conteos) y la lista de cursos ya no les da el conteo de entregas del grupo.
+  - Verificado: 28 migraciones limpias, 80/80 flujos, 41 pantallas sin errores (único 403: alumno de primaria en estado de cuenta, explicado en pantalla), 1191 pruebas de la API, typecheck verde.
+  - Informe para Adam (Claude Doc): https://claude.ai/artifact/7xvioX388ecNEEN73USgKt — matriz contra Blackboard/Canvas/Classroom/PowerSchool. Siguiente recomendado: ficha médica y de emergencia, conducta/incidencias, horario y asistencia por clase, notas en borrador y comentario privado, material con archivo.
+  - Para repetir: Postgres 17 desechable en 55477 (`C:\dev	emporal\pg-e2e-escuelas`), API en 3477, web `NEXT_DIST_DIR=.next-e2e` en 3478 (ignoradas en `.gitignore`); `next dev` reescribe `apps/web/tsconfig.json`: no commitearlo.
+  - Notado, no tocado: la entrada de abajo y el commit `6c2365f` dicen «consola de Zynora»; Adam aclaró que esta plataforma no es de Zynora.
+
 - **2026-12-02 noche (claude-code, hilo «consola central multi-SaaS») — Adaptador `/control/v1` para la consola de Zynora. Sin desplegar ni conectar.**
   - `6c2365f`: `apps/api/src/control/` (archivos nuevos) + una línea en `app.module.ts`. Rutas `ALL /api/control/v1/*`, públicas para el JWT y autenticadas por firma Ed25519 de la consola sobre el cuerpo crudo (`rawBody`). Traducen el contrato a `ConsolaService` (alta, editar), que **no se tocó**; `ControlModule` provee su propia instancia (dependencias globales).
   - `manifiesto.ts`: campos de una escuela tal como los acepta `ConsolaService` (clave, ciclo, cuota, política, comisión y mínima, marca; alumnos, cuentas y cobro en línea de solo lectura). Capacidades: suspender (`activo=false`), libro de cobros (un cobro y su comisión por `PagoColegio` PAGADO) y métricas por día. Sin baja ni «entrar como soporte».
