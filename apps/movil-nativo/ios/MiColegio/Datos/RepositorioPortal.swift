@@ -28,6 +28,9 @@ struct DiaDeLaFamilia: Equatable {
 protocol FuenteDelPortal {
     func entrar(correo: String, contrasena: String) async throws -> Sesion
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
+    func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia
+    /// Devuelve la dirección de la pasarela; la app la abre en el navegador.
+    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> String
 }
 
 final class RepositorioPortal: FuenteDelPortal {
@@ -35,8 +38,14 @@ final class RepositorioPortal: FuenteDelPortal {
     private let almacen: AlmacenDeSesion
     private let acceso: ApiAcceso
     private let familia: ApiFamilia
+    private let colegiaturas: ApiColegiaturas
 
-    init(almacen: AlmacenDeSesion, acceso: ApiAcceso = ApiAcceso(), familia: ApiFamilia? = nil) {
+    init(
+        almacen: AlmacenDeSesion,
+        acceso: ApiAcceso = ApiAcceso(),
+        familia: ApiFamilia? = nil,
+        colegiaturas: ApiColegiaturas? = nil
+    ) {
         self.almacen = almacen
         self.acceso = acceso
         /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -48,6 +57,17 @@ final class RepositorioPortal: FuenteDelPortal {
         self.familia = familia ?? ApiFamilia(
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
+        self.colegiaturas = colegiaturas ?? ApiColegiaturas(
+            cliente: ClienteApi(proveedorDeToken: { almacen.token() })
+        )
+    }
+
+    func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia {
+        try await colegiaturas.estadoDeCuenta(tenantId: tenantId).aDominio()
+    }
+
+    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> String {
+        try await colegiaturas.pagar(tenantId: tenantId, cargoIds: cargoIds, medio: medio).checkoutUrl
     }
 
     func entrar(correo: String, contrasena: String) async throws -> Sesion {

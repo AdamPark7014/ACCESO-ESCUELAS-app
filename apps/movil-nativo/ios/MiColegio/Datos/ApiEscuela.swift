@@ -145,6 +145,113 @@ struct ApiFamilia {
     }
 }
 
+// MARK: - Colegiaturas (colegiaturas.controller.ts)
+//
+// Todo monto llega en centavos enteros y lo calcula el servidor: la app solo
+// elige qué cargos pagar y con qué pasarela. Opcionales donde Kotlin pone un
+// valor por omisión: una clave ausente no debe tumbar toda la respuesta.
+
+struct PendienteColegioDto: Decodable {
+    let id: String
+    let descripcion: String
+    let tipo: String?
+    let venceEn: String
+    let moneda: String?
+    let baseCentavos: Int64
+    let descuentoCentavos: Int64?
+    let recargoCentavos: Int64?
+    let totalCentavos: Int64
+    let vencido: Bool?
+}
+
+struct PagadoColegioDto: Decodable {
+    let id: String
+    let descripcion: String
+    let pagadoEn: String?
+    let pagoId: String?
+    let montoCentavos: Int64
+}
+
+struct HijoEnCuentaDto: Decodable {
+    let alumnoId: String
+    let nombre: String?
+    let grupo: String?
+    let pendientes: [PendienteColegioDto]?
+    let pagados: [PagadoColegioDto]?
+}
+
+/// `GET /colegiaturas/estado-de-cuenta`: al TUTOR le llegan solo sus hijos.
+struct EstadoDeCuentaDto: Decodable {
+    let hijos: [HijoEnCuentaDto]?
+    let totalHoyCentavos: Int64?
+    let vencidoCentavos: Int64?
+    let mediosEnLinea: [String]?
+}
+
+struct PeticionPago: Encodable {
+    let cargoIds: [String]
+    let medio: String
+}
+
+struct RespuestaPago: Decodable {
+    let pagoId: String
+    let checkoutUrl: String
+}
+
+struct ApiColegiaturas {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func estadoDeCuenta(tenantId: String) async throws -> EstadoDeCuentaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/colegiaturas/estado-de-cuenta")
+        return try decodificar(EstadoDeCuentaDto.self, datos)
+    }
+
+    /// Crea (o reutiliza) la sesión de cobro; la app abre `checkoutUrl` en el navegador.
+    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> RespuestaPago {
+        let datos = try await cliente.publicar(
+            "tenants/\(segmento(tenantId))/colegiaturas/pagar",
+            cuerpo: PeticionPago(cargoIds: cargoIds, medio: medio)
+        )
+        return try decodificar(RespuestaPago.self, datos)
+    }
+}
+
+extension EstadoDeCuentaDto {
+    /// Del contrato del servidor al modelo de la pantalla.
+    func aDominio() -> CuentaDeLaFamilia {
+        CuentaDeLaFamilia(
+            hijos: (hijos ?? []).map { h in
+                HijoConCuenta(
+                    alumnoId: h.alumnoId,
+                    nombre: h.nombre ?? "Sin nombre",
+                    grupo: h.grupo,
+                    pendientes: (h.pendientes ?? []).map { c in
+                        CargoPorPagar(
+                            id: c.id,
+                            descripcion: c.descripcion,
+                            venceEn: c.venceEn,
+                            moneda: c.moneda ?? "MXN",
+                            baseCentavos: c.baseCentavos,
+                            descuentoCentavos: c.descuentoCentavos ?? 0,
+                            recargoCentavos: c.recargoCentavos ?? 0,
+                            totalCentavos: c.totalCentavos,
+                            vencido: c.vencido ?? false
+                        )
+                    },
+                    pagados: (h.pagados ?? []).map {
+                        PagoHecho(id: $0.id, descripcion: $0.descripcion, pagadoEn: $0.pagadoEn, montoCentavos: $0.montoCentavos)
+                    }
+                )
+            },
+            totalHoyCentavos: totalHoyCentavos ?? 0,
+            vencidoCentavos: vencidoCentavos ?? 0,
+            mediosEnLinea: (mediosEnLinea ?? []).filter { $0 == "STRIPE" || $0 == "MERCADOPAGO" }
+        )
+    }
+}
+
 // MARK: - Cocina compartida
 
 /// El identificador de plantel entra en la ruta, así que se codifica. Hoy son

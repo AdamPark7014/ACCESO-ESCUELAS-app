@@ -32,14 +32,40 @@ struct MiColegioApp: App {
 /// Quién se pinta: el acceso o el día.
 private struct Raiz: View {
     @ObservedObject var modelo: ModeloPortal
+    @Environment(\.openURL) private var abrir
+    @Environment(\.scenePhase) private var fase
 
     var body: some View {
         Group {
             if modelo.estado.sesion == nil {
                 PantallaAcceso(modelo: modelo)
+            } else if modelo.estado.sesion?.rol == "TUTOR" {
+                // Pagos es de la familia: el tutor paga las colegiaturas de sus hijos.
+                TabView(selection: Binding(
+                    get: { modelo.estado.pestana },
+                    set: { modelo.irA($0) }
+                )) {
+                    PantallaHoy(modelo: modelo)
+                        .tabItem { Label("Hoy", systemImage: "house") }
+                        .tag(Pestana.hoy)
+                    PantallaPagos(modelo: modelo)
+                        .tabItem { Label("Pagos", systemImage: "doc.text") }
+                        .tag(Pestana.pagos)
+                }
             } else {
                 PantallaHoy(modelo: modelo)
             }
+        }
+        // La pasarela se abre en el navegador (Stripe o Mercado Pago); la app no
+        // toca datos de tarjeta. Se abre una vez y se marca como abierta.
+        .onChange(of: modelo.estado.abrirPasarela) { url in
+            guard let url = url else { return }
+            modelo.pasarelaAbierta()
+            abrir(url)
+        }
+        // Al volver de la pasarela con Pagos a la vista, se recarga solo.
+        .onChange(of: fase) { nueva in
+            if nueva == .active && modelo.estado.pestana == .pagos { modelo.cargarCuenta() }
         }
         // Al abrir con sesión guardada se pide el día sin que nadie pulse nada.
         .task(id: modelo.estado.sesion?.token) {

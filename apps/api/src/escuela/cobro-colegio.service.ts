@@ -542,8 +542,8 @@ export class CobroColegioService {
     const p = new URLSearchParams();
     p.set('mode', 'payment');
     p.set('locale', 'es-419');
-    p.set('success_url', `${this.webBase()}/familia/pagos?pago=ok&id=${pagoId}`);
-    p.set('cancel_url', `${this.webBase()}/familia/pagos?pago=cancelado&id=${pagoId}`);
+    p.set('success_url', `${this.webBase()}/colegiaturas?pago=ok&id=${pagoId}`);
+    p.set('cancel_url', `${this.webBase()}/colegiaturas?pago=cancelado&id=${pagoId}`);
     p.set('client_reference_id', pagoId);
     p.set('metadata[tipo]', 'colegiatura');
     p.set('metadata[pagoId]', pagoId);
@@ -601,9 +601,9 @@ export class CobroColegioService {
         })),
         marketplace_fee: comision / 100,
         back_urls: {
-          success: `${this.webBase()}/familia/pagos?pago=ok&id=${pagoId}`,
-          failure: `${this.webBase()}/familia/pagos?pago=fallo&id=${pagoId}`,
-          pending: `${this.webBase()}/familia/pagos?pago=pendiente&id=${pagoId}`,
+          success: `${this.webBase()}/colegiaturas?pago=ok&id=${pagoId}`,
+          failure: `${this.webBase()}/colegiaturas?pago=fallo&id=${pagoId}`,
+          pending: `${this.webBase()}/colegiaturas?pago=pendiente&id=${pagoId}`,
         },
         auto_return: 'approved',
         // `source_news=webhooks`: que llegue como webhook firmado y no como IPN.

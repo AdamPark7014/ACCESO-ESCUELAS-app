@@ -10,7 +10,19 @@ struct EstadoPortal: Equatable {
     var error: String?
     /// Cuándo se trajo lo que se está viendo.
     var traidoEn: Date?
+    var pestana: Pestana = .hoy
+    /// Estado de cuenta de colegiaturas. `nil` = todavía no se pide.
+    var cuenta: CuentaDeLaFamilia?
+    var cargandoCuenta: Bool = false
+    var errorCuenta: String?
+    /// Cargos marcados para pagar.
+    var elegidos: Set<String> = []
+    var pagando: Bool = false
+    /// Dirección de la pasarela que la vista debe abrir una vez.
+    var abrirPasarela: URL?
 }
+
+enum Pestana: Equatable { case hoy, pagos }
 
 /// El estado del portal.
 ///
@@ -111,6 +123,77 @@ final class ModeloPortal: ObservableObject {
                 }
             }
         }
+    }
+
+    func irA(_ p: Pestana) {
+        publicar { var e = $0; e.pestana = p; return e }
+        if p == .pagos && estado.cuenta == nil { cargarCuenta() }
+    }
+
+    /// Pide el estado de cuenta. Al volver de la pasarela también se llama.
+    func cargarCuenta() {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        publicar { var e = $0; e.cargandoCuenta = true; e.errorCuenta = nil; return e }
+        Task {
+            do {
+                let c = try await self.fuente.cuentaDeLaFamilia(tenantId: tenant)
+                self.publicar {
+                    var e = $0
+                    // La primera vez se marca lo vencido; después se respeta lo
+                    // que la familia eligió, menos lo que ya no está.
+                    e.elegidos = e.cuenta == nil ? Colegiaturas.seleccionInicial(c) : Colegiaturas.depurar(c, e.elegidos)
+                    e.cuenta = c
+                    e.cargandoCuenta = false
+                    return e
+                }
+            } catch {
+                self.publicar {
+                    var e = $0
+                    e.cargandoCuenta = false
+                    e.errorCuenta = "No pudimos traer tu estado de cuenta. Revisa tu conexión."
+                    return e
+                }
+            }
+        }
+    }
+
+    func alternar(_ cargoId: String) {
+        publicar {
+            var e = $0
+            if e.elegidos.contains(cargoId) { e.elegidos.remove(cargoId) } else { e.elegidos.insert(cargoId) }
+            return e
+        }
+    }
+
+    /// Crea la sesión de cobro y deja la dirección para que la vista la abra.
+    func pagar(medio: String) {
+        guard let tenant = estado.sesion?.tenantId, let cuenta = estado.cuenta else { return }
+        if estado.pagando { return } // doble toque
+        let elegidos = estado.elegidos
+        let total = Colegiaturas.totalElegido(cuenta, elegidos)
+        if let motivo = Colegiaturas.impedimento(medio: medio, totalCentavos: total, elegidos: elegidos.count) {
+            publicar { var e = $0; e.errorCuenta = motivo; return e }
+            return
+        }
+        publicar { var e = $0; e.pagando = true; e.errorCuenta = nil; return e }
+        Task {
+            do {
+                let url = try await self.fuente.pagar(tenantId: tenant, cargoIds: Array(elegidos), medio: medio)
+                self.publicar { var e = $0; e.pagando = false; e.abrirPasarela = URL(string: url); return e }
+            } catch {
+                self.publicar {
+                    var e = $0
+                    e.pagando = false
+                    e.errorCuenta = "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo."
+                    return e
+                }
+            }
+        }
+    }
+
+    /// La vista ya abrió la pasarela: no se vuelve a abrir.
+    func pasarelaAbierta() {
+        publicar { var e = $0; e.abrirPasarela = nil; return e }
     }
 
     func salir() {

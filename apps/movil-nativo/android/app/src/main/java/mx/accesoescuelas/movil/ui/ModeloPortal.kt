@@ -11,7 +11,11 @@ import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.Sesion
+import mx.accesoescuelas.movil.dominio.Colegiaturas
+import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
+
+enum class Pestana { HOY, PAGOS }
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -22,6 +26,16 @@ data class EstadoPortal(
     val error: String? = null,
     /** Cuándo se trajo lo que se está viendo. */
     val traidoEn: Instant? = null,
+    val pestana: Pestana = Pestana.HOY,
+    /** Estado de cuenta de colegiaturas. `null` = todavía no se pide. */
+    val cuenta: CuentaDeLaFamilia? = null,
+    val cargandoCuenta: Boolean = false,
+    val errorCuenta: String? = null,
+    /** Cargos marcados para pagar. */
+    val elegidos: Set<String> = emptySet(),
+    val pagando: Boolean = false,
+    /** Dirección de la pasarela que la pantalla debe abrir una vez. */
+    val abrirPasarela: String? = null,
 )
 
 /**
@@ -101,6 +115,76 @@ class ModeloPortal(
                     )
                 }
         }
+    }
+
+    fun irA(p: Pestana) {
+        _estado.value = _estado.value.copy(pestana = p)
+        if (p == Pestana.PAGOS && _estado.value.cuenta == null) cargarCuenta()
+    }
+
+    /**
+     * Pide el estado de cuenta. Al volver de la pasarela también se llama: lo
+     * que se pagó desaparece de pendientes y de lo elegido.
+     */
+    fun cargarCuenta() {
+        val tenant = _estado.value.sesion?.tenantId ?: return
+        _estado.value = _estado.value.copy(cargandoCuenta = true, errorCuenta = null)
+        viewModelScope.launch {
+            runCatching { fuente.cuentaDeLaFamilia(tenant) }
+                .onSuccess { c ->
+                    val antes = _estado.value
+                    _estado.value = antes.copy(
+                        cuenta = c,
+                        cargandoCuenta = false,
+                        // La primera vez se marca lo vencido; después se respeta
+                        // lo que la familia eligió, menos lo que ya no está.
+                        elegidos = if (antes.cuenta == null) Colegiaturas.seleccionInicial(c)
+                        else Colegiaturas.depurar(c, antes.elegidos),
+                    )
+                }
+                .onFailure {
+                    _estado.value = _estado.value.copy(
+                        cargandoCuenta = false,
+                        errorCuenta = "No pudimos traer tu estado de cuenta. Revisa tu conexión.",
+                    )
+                }
+        }
+    }
+
+    fun alternar(cargoId: String) {
+        val e = _estado.value.elegidos
+        _estado.value = _estado.value.copy(elegidos = if (cargoId in e) e - cargoId else e + cargoId)
+    }
+
+    /** Crea la sesión de cobro y deja la dirección para que la pantalla la abra. */
+    fun pagar(medio: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val cuenta = antes.cuenta ?: return
+        if (antes.pagando) return // doble toque
+        val total = Colegiaturas.totalElegido(cuenta, antes.elegidos)
+        Colegiaturas.impedimento(medio, total, antes.elegidos.size)?.let {
+            _estado.value = antes.copy(errorCuenta = it)
+            return
+        }
+        _estado.value = antes.copy(pagando = true, errorCuenta = null)
+        viewModelScope.launch {
+            runCatching { fuente.pagar(tenant, antes.elegidos.toList(), medio) }
+                .onSuccess { url ->
+                    _estado.value = _estado.value.copy(pagando = false, abrirPasarela = url)
+                }
+                .onFailure {
+                    _estado.value = _estado.value.copy(
+                        pagando = false,
+                        errorCuenta = "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo.",
+                    )
+                }
+        }
+    }
+
+    /** La pantalla ya abrió la pasarela: no se vuelve a abrir al girar el teléfono. */
+    fun pasarelaAbierta() {
+        _estado.value = _estado.value.copy(abrirPasarela = null)
     }
 
     fun salir() {

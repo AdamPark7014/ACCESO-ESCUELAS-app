@@ -1,5 +1,6 @@
 package mx.accesoescuelas.movil.datos
 
+import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import mx.accesoescuelas.movil.dominio.MarcajeDelDia
 import mx.accesoescuelas.movil.dominio.RelojEscolar
 import java.time.Instant
@@ -34,12 +35,16 @@ data class DiaDeLaFamilia(
 interface FuenteDelPortal {
     suspend fun entrar(correo: String, contrasena: String): Sesion
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
+    suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia
+    /** Devuelve la dirección de la pasarela; la app la abre en el navegador. */
+    suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): String
 }
 
 class RepositorioPortal(
     private val almacen: AlmacenSesion,
     private val acceso: ApiAcceso = ClienteApi.acceso,
     familia: ApiFamilia? = null,
+    colegiaturas: ApiColegiaturas? = null,
 ) : FuenteDelPortal {
 
     /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -49,6 +54,14 @@ class RepositorioPortal(
        token nuevo. Pasarle `almacen.token()` —el valor— habría congelado el
        primero para toda la vida del proceso. */
     private val familia: ApiFamilia = familia ?: ClienteApi.familia { almacen.token() }
+    private val colegiaturas: ApiColegiaturas =
+        colegiaturas ?: ClienteApi.colegiaturas { almacen.token() }
+
+    override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia =
+        colegiaturas.estadoDeCuenta(tenantId).aDominio()
+
+    override suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): String =
+        colegiaturas.pagar(tenantId, PeticionPago(cargoIds, medio)).checkoutUrl
 
     override suspend fun entrar(correo: String, contrasena: String): Sesion {
         val r = acceso.entrar(PeticionAcceso(correo.trim().lowercase(), contrasena))

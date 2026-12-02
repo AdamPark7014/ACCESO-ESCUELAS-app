@@ -100,4 +100,7 @@ object ClienteApi {
     /** Con token vigente en cada petición. */
     fun familia(proveedorDeToken: () -> String?): ApiFamilia =
         armar(proveedorDeToken).create(ApiFamilia::class.java)
+
+    fun colegiaturas(proveedorDeToken: () -> String?): ApiColegiaturas =
+        armar(proveedorDeToken).create(ApiColegiaturas::class.java)
 }

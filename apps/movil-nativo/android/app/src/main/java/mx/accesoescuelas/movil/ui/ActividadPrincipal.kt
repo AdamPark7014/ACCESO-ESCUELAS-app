@@ -1,5 +1,7 @@
 package mx.accesoescuelas.movil.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +25,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -88,7 +99,61 @@ private fun Portal(modelo: ModeloPortal) {
         if (estado.sesion != null && estado.dia == null) modelo.refrescar()
     }
 
-    if (estado.sesion == null) PantallaAcceso(estado, modelo) else PantallaHoy(estado, modelo)
+    if (estado.sesion == null) {
+        PantallaAcceso(estado, modelo)
+        return
+    }
+
+    // La pasarela se abre en el navegador (Stripe o Mercado Pago); la app no
+    // toca datos de tarjeta. Se abre una sola vez y se marca como abierta.
+    val contexto = LocalContext.current
+    LaunchedEffect(estado.abrirPasarela) {
+        val url = estado.abrirPasarela ?: return@LaunchedEffect
+        modelo.pasarelaAbierta()
+        runCatching {
+            contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+    // Al volver de la pasarela (o de cualquier app) con Pagos a la vista, se
+    // recarga: lo pagado desaparece sin que nadie pulse nada.
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(ciclo) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME && modelo.estado.value.pestana == Pestana.PAGOS) {
+                modelo.cargarCuenta()
+            }
+        }
+        ciclo.addObserver(observador)
+        onDispose { ciclo.removeObserver(observador) }
+    }
+
+    // Pagos es de la familia: el tutor paga las colegiaturas de sus hijos.
+    val conPagos = estado.sesion?.rol == "TUTOR"
+    Scaffold(
+        bottomBar = {
+            if (conPagos) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = estado.pestana == Pestana.HOY,
+                        onClick = { modelo.irA(Pestana.HOY) },
+                        icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
+                        label = { Text("Hoy") },
+                    )
+                    NavigationBarItem(
+                        selected = estado.pestana == Pestana.PAGOS,
+                        onClick = { modelo.irA(Pestana.PAGOS) },
+                        icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
+                        label = { Text("Pagos") },
+                    )
+                }
+            }
+        },
+    ) { relleno ->
+        Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
+            if (conPagos && estado.pestana == Pestana.PAGOS) PantallaPagos(estado, modelo)
+            else PantallaHoy(estado, modelo)
+        }
+    }
 }
 
 @Composable

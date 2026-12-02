@@ -120,3 +120,77 @@ interface ApiFamilia {
     @GET("tenants/{tenantId}/jornada")
     suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
 }
+
+/* ── Colegiaturas: estado de cuenta y pago en línea (colegiaturas.controller.ts) ──
+   Todo monto llega en centavos enteros y lo calcula el servidor (beca, recargo,
+   vencido): la app solo elige qué cargos pagar y con qué pasarela. */
+
+@JsonClass(generateAdapter = true)
+data class PendienteColegioDto(
+    val id: String,
+    val descripcion: String,
+    val tipo: String,
+    val venceEn: String,
+    val moneda: String = "MXN",
+    val baseCentavos: Long,
+    val descuentoCentavos: Long = 0,
+    val recargoCentavos: Long = 0,
+    val totalCentavos: Long,
+    val vencido: Boolean = false,
+)
+
+@JsonClass(generateAdapter = true)
+data class PagadoColegioDto(
+    val id: String,
+    val descripcion: String,
+    val pagadoEn: String? = null,
+    val pagoId: String? = null,
+    val montoCentavos: Long,
+)
+
+@JsonClass(generateAdapter = true)
+data class HijoEnCuentaDto(
+    val alumnoId: String,
+    val nombre: String? = null,
+    val grupo: String? = null,
+    val pendientes: List<PendienteColegioDto> = emptyList(),
+    val pagados: List<PagadoColegioDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class ReglaDeRecargoDto(val recargo: Boolean = false, val diasGracia: Int = 0)
+
+/** `GET /colegiaturas/estado-de-cuenta`: al TUTOR le llegan solo sus hijos. */
+@JsonClass(generateAdapter = true)
+data class EstadoDeCuentaDto(
+    val hijos: List<HijoEnCuentaDto> = emptyList(),
+    val totalHoyCentavos: Long = 0,
+    val vencidoCentavos: Long = 0,
+    /** Las pasarelas que el colegio tiene conectadas: `STRIPE`, `MERCADOPAGO`. */
+    val mediosEnLinea: List<String> = emptyList(),
+    val regla: ReglaDeRecargoDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PeticionPago(val cargoIds: List<String>, val medio: String)
+
+@JsonClass(generateAdapter = true)
+data class RespuestaPago(val pagoId: String, val checkoutUrl: String, val reutilizada: Boolean = false)
+
+@JsonClass(generateAdapter = true)
+data class EstadoDePagoDto(val pagoId: String, val estado: String, val montoCentavos: Long = 0)
+
+interface ApiColegiaturas {
+    @GET("tenants/{tenantId}/colegiaturas/estado-de-cuenta")
+    suspend fun estadoDeCuenta(@Path("tenantId") tenantId: String): EstadoDeCuentaDto
+
+    /** Crea (o reutiliza) la sesión de cobro; la app abre `checkoutUrl` en el navegador. */
+    @POST("tenants/{tenantId}/colegiaturas/pagar")
+    suspend fun pagar(@Path("tenantId") tenantId: String, @Body cuerpo: PeticionPago): RespuestaPago
+
+    @GET("tenants/{tenantId}/colegiaturas/pagos/{pagoId}")
+    suspend fun estadoDePago(
+        @Path("tenantId") tenantId: String,
+        @Path("pagoId") pagoId: String,
+    ): EstadoDePagoDto
+}
