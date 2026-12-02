@@ -328,7 +328,8 @@ export class EscuelaController {
   // (webhooks públicos: PagosWebhookController)
 
   // WEB-COBRO — listado de ciclos para emitir cargos / publicar boletas
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  // El maestro también: su jornada dice qué periodo está abierto (solo lectura).
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeListarCiclos)
   @Get('ciclos')
   listarCiclos(@Param('tenantId') tenantId: string) {

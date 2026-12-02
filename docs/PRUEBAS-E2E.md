@@ -42,3 +42,19 @@ y una API compilada que no arranca.
 - Pase de lista a mano: idempotente y con motivo.
 - Permisos por papel y **aislamiento entre planteles** (incluido usar el id de otro plantel en la ruta propia).
 - **Carreras**: 6 envíos simultáneos con un intento → entra uno; 4 cobros simultáneos del mismo cargo → se cobra una vez; 5 aperturas del cuestionario → un solo reloj; 4 envíos → cuenta uno. Ninguno revienta con 500.
+
+## Recorrido de pantallas por papel
+
+Con la web apuntando a la API real (`NEXT_PUBLIC_API_URL=http://127.0.0.1:3477/api NEXT_DIST_DIR=.next-e2e npx next dev -p 3478`
+y `CORS_ORIGENES=http://localhost:3478` en la API):
+
+```bash
+E2E_WEB=http://localhost:3478 E2E_PASSWORD='<la de la semilla>' E2E_ALUMNO='<correo del alumno que crea flujos.mjs>' node scripts/e2e/pantallas.cjs
+```
+
+Entra por el formulario como administración, dirección, maestro, tutor, recepción y alumno, y abre sus pantallas
+(41 al 02-12-2026). Falla si una pantalla truena, pinta un error o la API contesta 5xx o un 4xx que no sea de permisos.
+Los 403/404 salen aparte: una pantalla que pide algo que su papel no puede ver es un hueco entre la matriz y la API.
+El primer recorrido encontró cuatro (marca del alumno, panel del alumno, ciclos del maestro, salud de lectores en
+recepción); quedaron cerrados y `packages/dominio/src/contrato-api.spec.ts` cruza ahora la matriz con los `@Roles`.
+Único 403 esperado: el alumno de primaria en `colegiaturas/estado-de-cuenta` (paga su familia; la pantalla lo explica).

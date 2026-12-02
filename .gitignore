@@ -30,6 +30,8 @@ dist-b2/
 .next-perf/
 .next-perf2/
 .next-perf-*/
+.next-e2e/
+.next-e2e-*/
 dist-*/
 
 # ── App móvil nativa (apps/movil-nativo) ────────────────────────────────────

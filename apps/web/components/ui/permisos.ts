@@ -48,6 +48,8 @@ export interface Permisos {
   puedeAbrirPuertas: boolean;
   /** GET /plataforma/sitios → ADMIN, DIRECTOR, OPERADOR, RECEPCION (DOCENTE fuera). */
   puedeVerAcceso: boolean;
+  /** GET /plataforma/conexion y /reenrolamiento-pendiente → ADMIN, DIRECTOR, OPERADOR (sin recepción). */
+  puedeVerSaludLectores: boolean;
   /** GET /accesos/eventos → mismos que sitios; sin DOCENTE (PII plantel). */
   puedeVerEventos: boolean;
   /** PATCH /plataforma/puertas/:id y espejar niveles → ADMIN, DIRECTOR. */

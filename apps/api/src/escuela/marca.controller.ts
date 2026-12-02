@@ -25,7 +25,7 @@ import { Ambito } from '../auth/decoradores/ambito.decorator';
 export class MarcaController {
   constructor(private readonly marca: MarcaService) {}
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Ambito(...AMBITOS)
   @Get()
   @ApiOperation({ summary: 'Colores, logo y nombre corto del plantel' })

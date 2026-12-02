@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { esFinDeSemana, fechaCorta, fechaEscolarDeHoy, fechaLarga, hora } from '../lib/reloj';
@@ -326,7 +327,23 @@ const LEMA_PAPEL: Record<string, string> = {
   RECTOR: 'Cómo va la institución hoy: asistencia, académico y cobranza.',
 };
 
+/**
+ * El alumno no tiene panel de plantel: su portada es `/mi-aula`. Antes caía
+ * aquí y pedía `/resumen` (403 en cada entrada) para pintar recuentos que no
+ * son suyos. Componente aparte para no condicionar los hooks del panel.
+ */
 export default function Panel() {
+  const usuario = useUsuario();
+  const router = useRouter();
+  const esAlumno = usuario?.rol === 'ALUMNO';
+  React.useEffect(() => {
+    if (esAlumno) router.replace('/mi-aula');
+  }, [esAlumno, router]);
+  if (esAlumno) return null;
+  return <PanelPlantel />;
+}
+
+function PanelPlantel() {
   const usuario = useUsuario();
   const permisos = usePermisos();
   const aviso = useAviso();
@@ -387,7 +404,7 @@ export default function Panel() {
    * (`ADMIN`, `DIRECTOR`, `OPERADOR`), pero son controladores distintos y
    * conviene que se lea en el sitio donde se decide, no de memoria.
    */
-  const puedeVerReenrolamiento = puedeVerAcceso;
+  const puedeVerReenrolamiento = permisos.puedeVerSaludLectores;
 
   /**
    * Quien da clase y NO lleva la cobranza: el docente. Dirección y
@@ -440,7 +457,7 @@ export default function Panel() {
     }
 
     Promise.all([
-      // El resumen lo pueden pedir los siete roles (ResumenController). Al
+      // El resumen lo pueden pedir los roles de plantel (ResumenController; el alumno no llega aquí). Al
       // tutor le llega contado sobre su familia, no sobre el plantel.
       pedir(true, () => panelPortada.resumen(tenantId)),
       // /health/escuela solo exige tener tenant, pero los recuentos son de
@@ -455,7 +472,7 @@ export default function Panel() {
       // enseñarlos es medio segundo regalado en la pantalla que más se abre.
       pedir(esDocentePuro, () => panelPortada.cursos(tenantId)),
       pedir(puedeAbrirPuertas, () => api.sitios()),
-      pedir(puedeVerAcceso, () => api.conexion()),
+      pedir(permisos.puedeVerSaludLectores, () => api.conexion()),
       /*
        * T1-DIRECCION — las tres que faltaban.
        *

@@ -47,6 +47,7 @@ export const CAPACIDADES = [
   // Acceso físico
   'puedeAbrirPuertas',
   'puedeVerAcceso',
+  'puedeVerSaludLectores',
   'puedeVerEventos',
   'puedeConfigurarPuertas',
   'puedeOperarCaseta',
@@ -129,6 +130,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeAbrirPuertas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
     /** GET /plataforma/sitios → DOCENTE fuera: el inventario es del plantel. */
     puedeVerAcceso: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    /** Conexión con la plataforma de lectores y rostros por reenrolar (no recepción). */
+    puedeVerSaludLectores: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
     /** GET /accesos/eventos → los mismos que sitios; sin DOCENTE (PII plantel). */
     puedeVerEventos: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
     /** PATCH /plataforma/puertas/:id y espejar niveles. */
@@ -252,7 +255,7 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** GET cobranza/cargos (el tutor solo los suyos). */
     puedeVerCargos: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
     /** GET /ciclos: emitir cargos, publicar boletas. */
-    puedeListarCiclos: ['ADMIN', 'DIRECTOR'],
+    puedeListarCiclos: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** POST cargos/:id/condonar. Exige motivo escrito. */
     puedeCondonar: ['ADMIN', 'DIRECTOR'],
     /** POST cargos/:id/checkout. */
@@ -364,6 +367,7 @@ export function rolEfectivo(
 export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>> = Object.freeze({
   puedeAbrirPuertas: ['acceso'],
   puedeVerAcceso: ['acceso'],
+  puedeVerSaludLectores: ['acceso'],
   puedeVerEventos: ['acceso'],
   puedeConfigurarPuertas: ['acceso'],
   puedeOperarCaseta: ['acceso'],
@@ -397,7 +401,7 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeAtenderAlertasPuerta: ['acceso', 'disciplina'],
   puedeCobrar: ['dinero'],
   puedeVerCargos: ['dinero', 'caja'],
-  puedeListarCiclos: ['control-escolar', 'dinero'],
+  puedeListarCiclos: ['control-escolar', 'dinero', 'academico'],
   puedeCondonar: ['dinero'],
   puedePagar: ['dinero', 'caja'],
   puedeAdministrarColegiaturas: ['dinero'],
