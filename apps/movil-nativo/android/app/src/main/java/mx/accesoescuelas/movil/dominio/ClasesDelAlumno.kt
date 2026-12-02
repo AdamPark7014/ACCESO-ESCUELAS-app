@@ -18,6 +18,8 @@ data class TareaQueSigue(
     val seAcepta: Boolean,
     val aceptaHasta: String?,
     val devuelta: Boolean,
+    /** ARCHIVO, TEXTO, AMBOS o PAPEL: qué pidió el maestro. */
+    val tipoEntrega: String,
     val enPapel: Boolean,
     /** `null` = no es cuestionario; si lo es, sus minutos (o `null` sin límite dentro). */
     val esCuestionario: Boolean,
@@ -80,6 +82,30 @@ object MisClases {
         if (t.devuelta) partes += if (t.seAcepta) "te la devolvieron para corregir" else "devuelta; ya no se acepta"
         return partes.joinToString(" · ")
     }
+
+    fun pideArchivo(t: TareaQueSigue) = t.tipoEntrega == "ARCHIVO" || t.tipoEntrega == "AMBOS"
+    fun pideTexto(t: TareaQueSigue) = t.tipoEntrega == "TEXTO" || t.tipoEntrega == "AMBOS"
+
+    /** Lo mismo que exige el servidor: ARCHIVO pide archivo, TEXTO pide texto, AMBOS alguno. */
+    fun puedeEnviar(t: TareaQueSigue, archivos: Int, texto: String): Boolean = when (t.tipoEntrega) {
+        "ARCHIVO" -> archivos > 0
+        "TEXTO" -> texto.isNotBlank()
+        else -> archivos > 0 || texto.isNotBlank()
+    }
+
+    /** Lo que acepta el servidor (por firma); se revisa antes de leer el archivo. */
+    val EXTENSIONES = setOf(
+        "pdf", "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "mp3", "m4a", "ogg", "wav",
+        "mp4", "mov", "webm", "docx", "xlsx", "pptx",
+    )
+    const val TEXTO_TIPOS = "PDF, foto, audio, video, Word, Excel o PowerPoint"
+
+    fun extensionAceptada(nombre: String): Boolean =
+        nombre.substringAfterLast('.', "").lowercase() in EXTENSIONES
+
+    /** La tarea del botón principal: la primera con algo que hacer aquí (un cuestionario no). */
+    fun principal(p: List<TareaQueSigue>): String? =
+        p.firstOrNull { accion(it) != null && !it.esCuestionario }?.tareaId
 
     /** Promedio general: el de las materias con nota, a un decimal. */
     fun promedioGeneral(p: List<PromedioMateria>): Double? {

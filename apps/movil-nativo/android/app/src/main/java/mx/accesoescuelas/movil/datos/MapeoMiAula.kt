@@ -15,6 +15,7 @@ private fun ItemSigueDto.aDominio() = TareaQueSigue(
     seAcepta = seAcepta,
     aceptaHasta = aceptaHasta,
     devuelta = devuelta,
+    tipoEntrega = tipoEntrega,
     enPapel = tipoEntrega == "PAPEL",
     esCuestionario = cuestionario != null,
     minutosCuestionario = cuestionario?.minutos,

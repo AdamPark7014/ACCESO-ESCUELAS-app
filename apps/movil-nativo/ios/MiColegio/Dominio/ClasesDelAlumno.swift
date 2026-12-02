@@ -15,6 +15,8 @@ struct TareaQueSigue: Equatable, Identifiable {
     let seAcepta: Bool
     let aceptaHasta: String?
     let devuelta: Bool
+    /// ARCHIVO, TEXTO, AMBOS o PAPEL: qué pidió el maestro.
+    let tipoEntrega: String
     let enPapel: Bool
     let esCuestionario: Bool
     let minutosCuestionario: Int?
@@ -35,9 +37,11 @@ struct CalificacionNueva: Equatable, Identifiable {
 }
 
 struct PromedioMateria: Equatable, Identifiable {
+    /// El curso, no la materia: dos cursos pueden llamarse igual.
+    let cursoId: String
     let curso: String
     let total: Double?
-    var id: String { curso }
+    var id: String { cursoId }
 }
 
 struct ClasesDelAlumno: Equatable {
@@ -80,6 +84,36 @@ enum MisClases {
         return partes.joined(separator: " · ")
     }
 
+    static func pideArchivo(_ t: TareaQueSigue) -> Bool { t.tipoEntrega == "ARCHIVO" || t.tipoEntrega == "AMBOS" }
+    static func pideTexto(_ t: TareaQueSigue) -> Bool { t.tipoEntrega == "TEXTO" || t.tipoEntrega == "AMBOS" }
+
+    /// Lo mismo que exige el servidor: ARCHIVO pide archivo, TEXTO pide texto, AMBOS alguno.
+    static func puedeEnviar(_ t: TareaQueSigue, archivos: Int, texto: String) -> Bool {
+        let hayTexto = !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        switch t.tipoEntrega {
+        case "ARCHIVO": return archivos > 0
+        case "TEXTO": return hayTexto
+        default: return archivos > 0 || hayTexto
+        }
+    }
+
+    /// Lo que acepta el servidor (por firma); se revisa antes de leer el archivo.
+    static let extensiones: Set<String> = [
+        "pdf", "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "mp3", "m4a", "ogg", "wav",
+        "mp4", "mov", "webm", "docx", "xlsx", "pptx",
+    ]
+    static let textoTipos = "PDF, foto, audio, video, Word, Excel o PowerPoint"
+
+    static func extensionAceptada(_ nombre: String) -> Bool {
+        let ext = (nombre as NSString).pathExtension.lowercased()
+        return extensiones.contains(ext)
+    }
+
+    /// La tarea del botón principal: la primera con algo que hacer aquí (un cuestionario no).
+    static func principal(_ p: [TareaQueSigue]) -> String? {
+        p.first { accion($0) != nil && !$0.esCuestionario }?.tareaId
+    }
+
     /// Promedio general: el de las materias con nota, a un decimal.
     static func promedioGeneral(_ p: [PromedioMateria]) -> Double? {
         let con = p.compactMap { $0.total }
@@ -87,7 +121,13 @@ enum MisClases {
         return (con.reduce(0, +) / Double(con.count) * 10).rounded() / 10
     }
 
+    /// Como la web: sin decimales de más («8.75» no se redondea a «8.8»).
     static func numero(_ n: Double) -> String {
-        n.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(n)) : String(format: "%.1f", n)
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.minimumFractionDigits = 0
+        f.maximumFractionDigits = 2
+        f.usesGroupingSeparator = false
+        return f.string(from: NSNumber(value: n)) ?? String(n)
     }
 }

@@ -104,6 +104,22 @@ object ClienteApi {
     fun colegiaturas(proveedorDeToken: () -> String?): ApiColegiaturas =
         armar(proveedorDeToken).create(ApiColegiaturas::class.java)
 
+    /**
+     * Entregar sube hasta 5 archivos de 25 MB y el servidor los revisa con el
+     * antivirus uno por uno: 30 s no alcanzan. Y sin reintento silencioso: un
+     * POST repetido por OkHttp duplicaba el intento (auditoría 02-12-2026).
+     */
     fun miAula(proveedorDeToken: () -> String?): ApiMiAula =
-        armar(proveedorDeToken).create(ApiMiAula::class.java)
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL.trimEnd('/') + "/")
+            .client(
+                cliente(proveedorDeToken).newBuilder()
+                    .writeTimeout(180, TimeUnit.SECONDS)
+                    .readTimeout(180, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(false)
+                    .build(),
+            )
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(ApiMiAula::class.java)
 }

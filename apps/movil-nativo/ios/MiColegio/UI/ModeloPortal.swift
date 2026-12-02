@@ -251,6 +251,8 @@ final class ModeloPortal: ObservableObject {
     func alVolver() {
         guard let pagoId = estado.pagoEnCurso, let tenant = estado.sesion?.tenantId else {
             if estado.pestana == .pagos { cargarCuenta() }
+            // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
+            else if estado.sesion?.rol == "ALUMNO" && !estado.entregando { cargarClases() }
             return
         }
         let token = estado.sesion?.token
@@ -271,7 +273,10 @@ final class ModeloPortal: ObservableObject {
     }
 
     func cargarClases() {
-        guard let tenant = estado.sesion?.tenantId else { return }
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorClases = Textos.hijosSinTenant; return e }
+            return
+        }
         let token = estado.sesion?.token
         publicar { var e = $0; e.cargandoClases = true; e.errorClases = nil; return e }
         Task {
@@ -294,9 +299,17 @@ final class ModeloPortal: ObservableObject {
             do {
                 let r = try await self.fuente.entregar(tenantId: tenant, tareaId: tareaId, archivos: archivos, texto: texto)
                 self.siSigue(token) { var e = $0; e.entregando = false; e.recibo = r; return e }
+                // La lista se pone al día ya: la tarea entregada deja de ofrecer «Entregar».
+                self.cargarClases()
             } catch {
-                let m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo entregar. Revisa tu conexión e inténtalo de nuevo.")
+                // Sin respuesta (señal, tiempo) no se sabe si llegó: se revisa la
+                // lista antes de ofrecer reintentar, para no duplicar el intento.
+                let sinRespuesta = Colegiaturas.codigo(de: error) == nil
+                let m = sinRespuesta
+                    ? "Se cortó la conexión y no sabemos si llegó. Revisa la lista antes de volver a entregar."
+                    : Colegiaturas.mensaje(de: error, respaldo: "No se pudo entregar. Inténtalo de nuevo.")
                 self.siSigue(token) { var e = $0; e.entregando = false; e.errorEntrega = m; return e }
+                if sinRespuesta { self.cargarClases() }
             }
         }
     }

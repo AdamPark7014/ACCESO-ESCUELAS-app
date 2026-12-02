@@ -10,7 +10,8 @@ final class MisClasesTests: XCTestCase {
     ) -> TareaQueSigue {
         TareaQueSigue(
             tareaId: "t", titulo: "Ecuaciones", curso: "Matemáticas", venceEn: "2026-12-10T05:59:59.000Z",
-            grupo: grupo, seAcepta: seAcepta, aceptaHasta: nil, devuelta: devuelta, enPapel: enPapel,
+            grupo: grupo, seAcepta: seAcepta, aceptaHasta: nil, devuelta: devuelta,
+            tipoEntrega: enPapel ? "PAPEL" : "AMBOS", enPapel: enPapel,
             esCuestionario: cuestionario, minutosCuestionario: cuestionario ? 20 : nil,
             intentosUsados: usados, restantes: restantes, observacion: nil
         )
@@ -36,8 +37,20 @@ final class MisClasesTests: XCTestCase {
     }
 
     func testElPromedioGeneralSoloCuentaMateriasConNota() {
-        let p = [PromedioMateria(curso: "Mate", total: 88.5), PromedioMateria(curso: "Español", total: 92), PromedioMateria(curso: "EF", total: nil)]
+        let p = [PromedioMateria(cursoId: "c1", curso: "Mate", total: 88.5), PromedioMateria(cursoId: "c2", curso: "Español", total: 92),
+                 PromedioMateria(cursoId: "c3", curso: "EF", total: nil)]
         XCTAssertEqual(MisClases.promedioGeneral(p)!, 90.3, accuracy: 0.0001)
-        XCTAssertNil(MisClases.promedioGeneral([PromedioMateria(curso: "EF", total: nil)]))
+        XCTAssertNil(MisClases.promedioGeneral([PromedioMateria(cursoId: "c3", curso: "EF", total: nil)]))
+    }
+
+    func testLaEntregaPideLoMismoQueElServidor() {
+        let archivo = TareaQueSigue(tareaId: "a", titulo: "x", curso: "y", venceEn: nil, grupo: .pronto, seAcepta: true,
+                                    aceptaHasta: nil, devuelta: false, tipoEntrega: "ARCHIVO", enPapel: false, esCuestionario: false,
+                                    minutosCuestionario: nil, intentosUsados: 0, restantes: nil, observacion: nil)
+        XCTAssertFalse(MisClases.puedeEnviar(archivo, archivos: 0, texto: "solo texto"))
+        XCTAssertTrue(MisClases.puedeEnviar(archivo, archivos: 1, texto: ""))
+        XCTAssertTrue(MisClases.extensionAceptada("cuaderno.HEIC"))
+        XCTAssertFalse(MisClases.extensionAceptada("tarea.pages"))
+        XCTAssertEqual(MisClases.numero(8.75), "8.75")
     }
 }

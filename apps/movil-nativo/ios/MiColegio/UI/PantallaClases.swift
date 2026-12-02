@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,9 +11,7 @@ struct PantallaClases: View {
     @State private var abierta: TareaQueSigue?
 
     private var clases: ClasesDelAlumno? { modelo.estado.clases }
-    private var primera: String? {
-        clases?.pendientes.first { MisClases.accion($0) != nil }?.tareaId
-    }
+    private var primera: String? { clases.flatMap { MisClases.principal($0.pendientes) } }
 
     var body: some View {
         NavigationStack {
@@ -159,6 +158,8 @@ private struct HojaEntregar: View {
     @State private var texto = ""
     @State private var archivos: [ArchivoParaSubir] = []
     @State private var eligiendo = false
+    @State private var fotos: [PhotosPickerItem] = []
+    @State private var leyendo = false
     @State private var aviso: String?
 
     private let maxArchivos = 5
@@ -179,16 +180,32 @@ private struct HojaEntregar: View {
                         Section { Text("Tu maestro te pidió corregir: «\(o)»") }
                     }
                     Section(header: Text(tarea.curso)) {
-                        TextField("Tu respuesta (opcional si adjuntas)", text: $texto, axis: .vertical)
-                            .lineLimit(3...10)
-                            .disabled(modelo.estado.entregando)
-                        Button("Adjuntar archivo") { eligiendo = true }
-                            .disabled(modelo.estado.entregando || archivos.count >= maxArchivos)
+                        // Solo lo que pidió el maestro, como la web.
+                        if MisClases.pideTexto(tarea) {
+                            TextField(tarea.tipoEntrega == "AMBOS" ? "Tu respuesta (opcional si adjuntas)" : "Tu respuesta",
+                                      text: $texto, axis: .vertical)
+                                .lineLimit(3...10)
+                                .disabled(modelo.estado.entregando)
+                                .onChange(of: texto) { t in if t.count > 20_000 { texto = String(t.prefix(20_000)) } }
+                        }
+                        if MisClases.pideArchivo(tarea) {
+                            // La foto del cuaderno vive en Fotos, no en Archivos.
+                            PhotosPicker(selection: $fotos, maxSelectionCount: maxArchivos - archivos.count, matching: .images) {
+                                Text("Adjuntar foto")
+                            }
+                            .disabled(modelo.estado.entregando || leyendo || archivos.count >= maxArchivos)
+                            Button(leyendo ? "Leyendo…" : "Adjuntar archivo") { eligiendo = true }
+                                .disabled(modelo.estado.entregando || leyendo || archivos.count >= maxArchivos)
+                            Text("\(MisClases.textoTipos). Hasta \(maxArchivos) archivos de 25 MB.")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
                         ForEach(Array(archivos.enumerated()), id: \.offset) { i, a in
                             HStack {
                                 Text("\(a.nombre) · \(String(format: "%.1f", Double(a.datos.count) / 1024 / 1024)) MB").lineLimit(1)
                                 Spacer()
-                                Button("Quitar") { archivos.remove(at: i) }.disabled(modelo.estado.entregando)
+                                Button("Quitar") { archivos.remove(at: i) }
+                                    .disabled(modelo.estado.entregando)
+                                    .accessibilityLabel("Quitar \(a.nombre)")
                             }
                         }
                     }
@@ -213,27 +230,76 @@ private struct HojaEntregar: View {
                         Button("Listo", action: cerrar)
                     } else {
                         Button(modelo.estado.entregando ? "Enviando…" : "Entregar") {
+                            aviso = nil // un aviso viejo no debe tapar el error real del servidor
                             let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
-                            modelo.entregar(tareaId: tarea.tareaId, archivos: archivos, texto: t.isEmpty ? nil : t)
+                            modelo.entregar(tareaId: tarea.tareaId, archivos: archivos,
+                                            texto: t.isEmpty || !MisClases.pideTexto(tarea) ? nil : t)
                         }
-                        .disabled(modelo.estado.entregando
-                                  || (archivos.isEmpty && texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                        .disabled(modelo.estado.entregando || leyendo
+                                  || !MisClases.puedeEnviar(tarea, archivos: archivos.count, texto: texto))
                     }
                 }
             }
             .fileImporter(isPresented: $eligiendo, allowedContentTypes: [.item], allowsMultipleSelection: true) { resultado in
                 aviso = nil
                 guard case let .success(urls) = resultado else { return }
-                for u in urls {
-                    if archivos.count >= maxArchivos { aviso = "Solo caben \(maxArchivos) archivos."; break }
-                    let acceso = u.startAccessingSecurityScopedResource()
-                    defer { if acceso { u.stopAccessingSecurityScopedResource() } }
-                    guard let datos = try? Data(contentsOf: u) else { aviso = "No se pudo leer «\(u.lastPathComponent)»."; continue }
-                    if datos.count > maxBytes { aviso = "«\(u.lastPathComponent)» pasa de 25 MB. Comprímelo o elige otro."; continue }
-                    let tipo = UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                    archivos.append(ArchivoParaSubir(nombre: u.lastPathComponent, tipo: tipo, datos: datos))
+                leyendo = true
+                Task {
+                    for u in urls {
+                        if archivos.count >= maxArchivos { aviso = "Solo caben \(maxArchivos) archivos."; break }
+                        switch await leer(u) {
+                        case let .success(a): archivos.append(a)
+                        case let .failure(m): aviso = m.texto
+                        }
+                    }
+                    leyendo = false
+                }
+            }
+            .onChange(of: fotos) { elegidas in
+                guard !elegidas.isEmpty else { return }
+                leyendo = true
+                Task {
+                    for (i, item) in elegidas.enumerated() {
+                        if archivos.count >= maxArchivos { aviso = "Solo caben \(maxArchivos) archivos."; break }
+                        guard let datos = try? await item.loadTransferable(type: Data.self) else {
+                            aviso = "No se pudo leer una foto."; continue
+                        }
+                        if datos.count > maxBytes { aviso = "Una foto pasa de 25 MB."; continue }
+                        let tipo = item.supportedContentTypes.first
+                        let ext = tipo?.preferredFilenameExtension ?? "jpg"
+                        let mime = tipo?.preferredMIMEType ?? "image/jpeg"
+                        archivos.append(ArchivoParaSubir(nombre: "foto-\(i + 1).\(ext)", tipo: mime, datos: datos))
+                    }
+                    fotos = []
+                    leyendo = false
                 }
             }
         }
     }
+}
+
+private struct MotivoDeLectura: Error { let texto: String }
+
+/// Revisa tipo y tamaño ANTES de leer y lee fuera del hilo principal.
+private func leer(_ u: URL) async -> Result<ArchivoParaSubir, MotivoDeLectura> {
+    await Task.detached(priority: .userInitiated) { () -> Result<ArchivoParaSubir, MotivoDeLectura> in
+        let nombre = u.lastPathComponent
+        guard MisClases.extensionAceptada(nombre) else {
+            return .failure(MotivoDeLectura(texto: "«\(nombre)» no se puede entregar. Se aceptan: \(MisClases.textoTipos)."))
+        }
+        let acceso = u.startAccessingSecurityScopedResource()
+        defer { if acceso { u.stopAccessingSecurityScopedResource() } }
+        let tamano = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if tamano > 25 * 1024 * 1024 {
+            return .failure(MotivoDeLectura(texto: "«\(nombre)» pasa de 25 MB. Comprímelo o elige otro."))
+        }
+        guard let datos = try? Data(contentsOf: u) else {
+            return .failure(MotivoDeLectura(texto: "No se pudo leer «\(nombre)»."))
+        }
+        if datos.count > 25 * 1024 * 1024 {
+            return .failure(MotivoDeLectura(texto: "«\(nombre)» pasa de 25 MB. Comprímelo o elige otro."))
+        }
+        let tipo = UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        return .success(ArchivoParaSubir(nombre: nombre, tipo: tipo, datos: datos))
+    }.value
 }

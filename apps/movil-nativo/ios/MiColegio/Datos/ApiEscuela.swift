@@ -339,7 +339,7 @@ private extension ItemSigueDto {
             tareaId: tareaId, titulo: titulo, curso: curso, venceEn: venceEn,
             grupo: GrupoTarea(rawValue: grupo) ?? .sinFecha,
             seAcepta: seAcepta ?? false, aceptaHasta: aceptaHasta, devuelta: devuelta ?? false,
-            enPapel: tipoEntrega == "PAPEL", esCuestionario: cuestionario != nil,
+            tipoEntrega: tipoEntrega ?? "ARCHIVO", enPapel: tipoEntrega == "PAPEL", esCuestionario: cuestionario != nil,
             minutosCuestionario: cuestionario?.minutos, intentosUsados: intentosUsados ?? 0,
             restantes: restantes, observacion: observacion
         )
@@ -357,7 +357,7 @@ extension LoQueSigueDto {
                 CalificacionNueva(tareaId: $0.tareaId, titulo: $0.titulo, curso: $0.curso, calificacion: $0.calificacion, observacion: $0.observacion)
             },
             periodo: promedios?.periodo?.nombre,
-            promedios: (promedios?.cursos ?? []).map { PromedioMateria(curso: $0.curso, total: $0.total) }
+            promedios: (promedios?.cursos ?? []).map { PromedioMateria(cursoId: $0.cursoId, curso: $0.curso, total: $0.total) }
         )
     }
 }

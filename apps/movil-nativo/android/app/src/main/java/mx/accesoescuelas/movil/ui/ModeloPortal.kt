@@ -48,7 +48,9 @@ data class EstadoPortal(
     val clases: ClasesDelAlumno? = null,
     val cargandoClases: Boolean = false,
     val errorClases: String? = null,
-    /** Tarea que se está entregando y su resultado. */
+    /** Tarea con el diálogo de entrega abierto (sobrevive a girar el teléfono). */
+    val entregaAbierta: String? = null,
+    /** Envío en curso y su resultado: son de `entregaAbierta`. */
     val entregando: Boolean = false,
     val errorEntrega: String? = null,
     val recibo: ReciboDeEntrega? = null,
@@ -259,6 +261,8 @@ class ModeloPortal(
         val token = antes.sesion?.token
         if (pagoId == null || tenant == null) {
             if (antes.pestana == Pestana.PAGOS) cargarCuenta()
+            // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
+            else if (antes.sesion?.rol == "ALUMNO" && !antes.entregando) cargarClases()
             return
         }
         _estado.value = antes.copy(pagoEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
@@ -278,7 +282,11 @@ class ModeloPortal(
 
     fun cargarClases() {
         val antes = _estado.value
-        val tenant = antes.sesion?.tenantId ?: return
+        val tenant = antes.sesion?.tenantId
+        if (tenant == null) {
+            _estado.value = antes.copy(errorClases = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
         val token = antes.sesion.token
         _estado.value = antes.copy(cargandoClases = true, errorClases = null)
         viewModelScope.launch {
@@ -301,26 +309,41 @@ class ModeloPortal(
         val tenant = antes.sesion?.tenantId ?: return
         val token = antes.sesion.token
         if (antes.entregando) return
+        if (antes.entregaAbierta != tareaId) return
         _estado.value = antes.copy(entregando = true, errorEntrega = null, recibo = null)
         viewModelScope.launch {
             runCatching { fuente.entregar(tenant, tareaId, archivos, texto) }
-                .onSuccess { r -> siSigue(token) { it.copy(entregando = false, recibo = r) } }
+                .onSuccess { r ->
+                    siSigue(token) { it.copy(entregando = false, recibo = r) }
+                    // La lista se pone al día ya: la tarea entregada deja de ofrecer «Entregar».
+                    cargarClases()
+                }
                 .onFailure { err ->
+                    // Sin respuesta (señal, tiempo) no se sabe si llegó: se revisa la
+                    // lista antes de ofrecer reintentar, para no duplicar el intento.
+                    val sinRespuesta = MensajeDelServidor.estado(err) == null
                     siSigue(token) {
                         it.copy(
                             entregando = false,
-                            errorEntrega = MensajeDelServidor.de(err, "No se pudo entregar. Revisa tu conexión e inténtalo de nuevo."),
+                            errorEntrega = if (sinRespuesta)
+                                "Se cortó la conexión y no sabemos si llegó. Revisa la lista antes de volver a entregar."
+                            else MensajeDelServidor.de(err, "No se pudo entregar. Inténtalo de nuevo."),
                         )
                     }
+                    if (sinRespuesta) cargarClases()
                 }
         }
     }
 
-    /** Se cierra el diálogo de entrega; si hubo recibo, se recargan las tareas. */
+    fun abrirEntrega(tareaId: String) {
+        if (_estado.value.entregando) return
+        _estado.value = _estado.value.copy(entregaAbierta = tareaId, recibo = null, errorEntrega = null)
+    }
+
+    /** Se cierra el diálogo de entrega (nunca a medio envío). */
     fun cerrarEntrega() {
-        val hubo = _estado.value.recibo != null
-        _estado.value = _estado.value.copy(recibo = null, errorEntrega = null)
-        if (hubo) cargarClases()
+        if (_estado.value.entregando) return
+        _estado.value = _estado.value.copy(entregaAbierta = null, recibo = null, errorEntrega = null)
     }
 
     fun cerrarResultado() {

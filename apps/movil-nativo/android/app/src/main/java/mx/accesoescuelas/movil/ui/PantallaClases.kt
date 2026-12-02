@@ -41,7 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -65,8 +70,10 @@ private const val MAX_BYTES = 25L * 1024 * 1024
 @Composable
 fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
     val clases = estado.clases
-    var abierta by remember { mutableStateOf<TareaQueSigue?>(null) }
-    val primera = clases?.pendientes?.firstOrNull { MisClases.accion(it) != null }?.tareaId
+    // La tarea abierta vive en el modelo: girar el teléfono no pierde el diálogo
+    // ni deja el recibo de una tarea pegado en otra.
+    val abierta = clases?.pendientes?.firstOrNull { it.tareaId == estado.entregaAbierta }
+    val primera = clases?.pendientes?.let { MisClases.principal(it) }
 
     Scaffold(
         topBar = {
@@ -119,7 +126,7 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
                     Card(Modifier.fillMaxWidth()) {
                         clases.pendientes.forEachIndexed { i, t ->
                             if (i > 0) HorizontalDivider()
-                            RenglonTarea(t, principal = t.tareaId == primera) { abierta = t }
+                            RenglonTarea(t, principal = t.tareaId == primera) { modelo.abrirEntrega(t.tareaId) }
                         }
                     }
                 }
@@ -159,10 +166,18 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
                             clases.promedios.forEachIndexed { i, p ->
                                 if (i > 0) HorizontalDivider()
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(p.curso, modifier = Modifier.width(120.dp), maxLines = 1)
+                                    Text(
+                                        p.curso,
+                                        modifier = Modifier.width(120.dp),
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
                                     LinearProgressIndicator(
                                         progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
-                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 8.dp)
+                                            .semantics { contentDescription = "Promedio de ${p.curso}" },
                                     )
                                     Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
                                 }
@@ -180,16 +195,14 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
             tarea = t,
             estado = estado,
             alEntregar = { archivos, texto -> modelo.entregar(t.tareaId, archivos, texto) },
-            alCerrar = {
-                abierta = null
-                modelo.cerrarEntrega()
-            },
+            alCerrar = { modelo.cerrarEntrega() },
         )
     }
 }
 
+/** Como la web: sin decimales de más («8.75» no se redondea a «8.8»). */
 private fun numero(n: Double): String =
-    if (n % 1.0 == 0.0) n.toLong().toString() else String.format(java.util.Locale.US, "%.1f", n)
+    java.math.BigDecimal(n).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 @Composable
 private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: () -> Unit) {
@@ -233,41 +246,38 @@ private fun DialogoEntregar(
     val archivos = remember { mutableStateListOf<ArchivoParaSubir>() }
     var texto by rememberSaveable { mutableStateOf("") }
     var aviso by remember { mutableStateOf<String?>(null) }
+    val alcance = rememberCoroutineScope()
+    var leyendo by remember { mutableStateOf(false) }
     val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         aviso = null
-        for (u in uris) {
-            if (archivos.size >= MAX_ARCHIVOS) {
-                aviso = "Solo caben $MAX_ARCHIVOS archivos."
-                break
+        if (uris.isNotEmpty()) {
+            // Se lee fuera del hilo principal: un archivo de 25 MB en Drive congelaba la app.
+            leyendo = true
+            alcance.launch {
+                for (u in uris) {
+                    if (archivos.size >= MAX_ARCHIVOS) {
+                        aviso = "Solo caben $MAX_ARCHIVOS archivos."
+                        break
+                    }
+                    when (val leido = withContext(Dispatchers.IO) { leerArchivo(contexto, u) }) {
+                        is Lectura.Bien -> archivos += leido.archivo
+                        is Lectura.Mal -> aviso = leido.motivo
+                    }
+                }
+                leyendo = false
             }
-            val (nombre, tamano) = contexto.contentResolver.query(u, null, null, null, null)?.use { c ->
-                val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val s = c.getColumnIndex(OpenableColumns.SIZE)
-                if (c.moveToFirst()) (if (n >= 0) c.getString(n) else "archivo") to (if (s >= 0) c.getLong(s) else 0L)
-                else "archivo" to 0L
-            } ?: ("archivo" to 0L)
-            if (tamano > MAX_BYTES) {
-                aviso = "«$nombre» pasa de 25 MB. Comprímelo o elige otro."
-                continue
-            }
-            val bytes = runCatching { contexto.contentResolver.openInputStream(u)?.use { it.readBytes() } }.getOrNull()
-            if (bytes == null) {
-                aviso = "No se pudo leer «$nombre»."
-                continue
-            }
-            val tipo = contexto.contentResolver.getType(u) ?: "application/octet-stream"
-            archivos += ArchivoParaSubir(nombre, tipo, bytes)
         }
     }
     val recibo = estado.recibo
-    val listo = !estado.entregando && (archivos.isNotEmpty() || texto.isNotBlank())
+    val listo = !estado.entregando && !leyendo && MisClases.puedeEnviar(tarea, archivos.size, texto)
 
     AlertDialog(
         // A medio envío no se cierra: cerrar sin recibo hacía reenviar y duplicar el intento.
         onDismissRequest = { if (!estado.entregando) alCerrar() },
         title = { Text(tarea.titulo) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Con teclado, en horizontal o con 5 archivos no cabe: se desplaza.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (recibo != null) {
                     Text(
                         "Entregada${if (recibo.tarde) " (tarde)" else ""}. Tu maestro ya la puede ver.",
@@ -282,19 +292,30 @@ private fun DialogoEntregar(
                         Text("Tu maestro te pidió corregir: «${tarea.observacion}»")
                     }
                     Text(tarea.curso, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = texto,
-                        onValueChange = { if (it.length <= 20_000) texto = it },
-                        label = { Text("Tu respuesta (opcional si adjuntas)") },
-                        minLines = 3,
-                        enabled = !estado.entregando,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
-                        onClick = { selector.launch(arrayOf("*/*")) },
-                        enabled = !estado.entregando && archivos.size < MAX_ARCHIVOS,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text("Adjuntar archivo") }
+                    // Solo lo que pidió el maestro, como la web.
+                    if (MisClases.pideTexto(tarea)) {
+                        OutlinedTextField(
+                            value = texto,
+                            onValueChange = { if (it.length <= 20_000) texto = it },
+                            label = {
+                                Text(if (tarea.tipoEntrega == "AMBOS") "Tu respuesta (opcional si adjuntas)" else "Tu respuesta")
+                            },
+                            minLines = 3,
+                            enabled = !estado.entregando,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (MisClases.pideArchivo(tarea)) {
+                        OutlinedButton(
+                            onClick = { selector.launch(arrayOf("*/*")) },
+                            enabled = !estado.entregando && !leyendo && archivos.size < MAX_ARCHIVOS,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (leyendo) "Leyendo…" else "Adjuntar archivo") }
+                        Text(
+                            "${MisClases.TEXTO_TIPOS}. Hasta $MAX_ARCHIVOS archivos de 25 MB.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     archivos.forEachIndexed { i, a ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -302,7 +323,11 @@ private fun DialogoEntregar(
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                             )
-                            TextButton(onClick = { archivos.removeAt(i) }, enabled = !estado.entregando) { Text("Quitar") }
+                            TextButton(
+                                onClick = { archivos.removeAt(i) },
+                                enabled = !estado.entregando,
+                                modifier = Modifier.semantics { contentDescription = "Quitar ${a.nombre}" },
+                            ) { Text("Quitar") }
                         }
                     }
                     if (tarea.grupo == GrupoTarea.VENCIDA) Text("Ya venció: se entrega como tarde.", color = Acceso.Retardo)
@@ -316,7 +341,16 @@ private fun DialogoEntregar(
             if (recibo != null) {
                 Button(onClick = alCerrar) { Text("Listo") }
             } else {
-                Button(onClick = { alEntregar(archivos.toList(), texto.trim().ifBlank { null }) }, enabled = listo) {
+                Button(
+                    onClick = {
+                        aviso = null // un aviso viejo no debe tapar el error real del servidor
+                        alEntregar(
+                            archivos.toList(),
+                            texto.trim().ifBlank { null }.takeIf { MisClases.pideTexto(tarea) },
+                        )
+                    },
+                    enabled = listo,
+                ) {
                     Text(if (estado.entregando) "Enviando…" else "Entregar")
                 }
             }
@@ -325,4 +359,48 @@ private fun DialogoEntregar(
             if (recibo == null) TextButton(onClick = alCerrar, enabled = !estado.entregando) { Text("Cancelar") }
         },
     )
+}
+
+private sealed class Lectura {
+    class Bien(val archivo: ArchivoParaSubir) : Lectura()
+    class Mal(val motivo: String) : Lectura()
+}
+
+/** Revisa nombre, tipo y tamaño ANTES de leer; lee con tope aunque el proveedor no diga el tamaño. */
+private fun leerArchivo(contexto: android.content.Context, u: Uri): Lectura {
+    var nombre = "archivo"
+    var tamano = -1L
+    contexto.contentResolver.query(u, null, null, null, null)?.use { c ->
+        val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        val s = c.getColumnIndex(OpenableColumns.SIZE)
+        if (c.moveToFirst()) {
+            if (n >= 0) nombre = c.getString(n) ?: "archivo"
+            if (s >= 0 && !c.isNull(s)) tamano = c.getLong(s)
+        }
+    }
+    if (!MisClases.extensionAceptada(nombre)) {
+        return Lectura.Mal("«$nombre» no se puede entregar. Se aceptan: ${MisClases.TEXTO_TIPOS}.")
+    }
+    val muyGrande = Lectura.Mal("«$nombre» pasa de 25 MB. Comprímelo o elige otro.")
+    if (tamano > MAX_BYTES) return muyGrande
+    val entrada = runCatching { contexto.contentResolver.openInputStream(u) }.getOrNull()
+        ?: return Lectura.Mal("No se pudo leer «$nombre».")
+    val salida = java.io.ByteArrayOutputStream()
+    try {
+        entrada.use {
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val leidos = it.read(buf)
+                if (leidos < 0) break
+                total += leidos
+                if (total > MAX_BYTES) return muyGrande
+                salida.write(buf, 0, leidos)
+            }
+        }
+    } catch (e: java.io.IOException) {
+        return Lectura.Mal("No se pudo leer «$nombre».")
+    }
+    val tipo = contexto.contentResolver.getType(u) ?: "application/octet-stream"
+    return Lectura.Bien(ArchivoParaSubir(nombre, tipo, salida.toByteArray()))
 }

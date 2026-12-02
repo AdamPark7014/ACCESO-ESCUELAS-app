@@ -118,8 +118,11 @@ final class ClienteApi {
             linea("\(valor)\r\n")
         }
         for a in archivos {
-            // Comillas fuera del nombre: un nombre con «"» rompería la cabecera.
-            let nombre = a.nombre.replacingOccurrences(of: "\"", with: "'")
+            // Ni comillas ni saltos de línea: romperían la cabecera.
+            let nombre = a.nombre
+                .replacingOccurrences(of: "\"", with: "'")
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
             linea("--\(limite)\r\n")
             linea("Content-Disposition: form-data; name=\"\(a.campo)\"; filename=\"\(nombre)\"\r\n")
             linea("Content-Type: \(a.tipo)\r\n\r\n")
@@ -128,10 +131,21 @@ final class ClienteApi {
         }
         linea("--\(limite)--\r\n")
         peticion.httpBody = cuerpo
-        // Subir 5 archivos de 25 MB con mala señal no cabe en 15 segundos.
-        peticion.timeoutInterval = 120
-        return try await ejecutar(peticion)
+        peticion.timeoutInterval = 180
+        // Sesión aparte: la normal corta TODA transferencia a los 30 s
+        // (`timeoutIntervalForResource`), y una foto grande con mala señal más el
+        // antivirus del servidor pasan de eso. El alumno reintentaba y duplicaba
+        // el intento (auditoría 02-12-2026).
+        return try await ejecutar(peticion, sesion: ClienteApi.sesionDeSubida)
     }
+
+    private static let sesionDeSubida: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 180
+        cfg.timeoutIntervalForResource = 900
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
 
     // MARK: - Cocina interna
 
@@ -166,11 +180,11 @@ final class ClienteApi {
         return peticion
     }
 
-    private func ejecutar(_ peticion: URLRequest) async throws -> Data {
+    private func ejecutar(_ peticion: URLRequest, sesion: URLSession? = nil) async throws -> Data {
         let datos: Data
         let respuesta: URLResponse
         do {
-            (datos, respuesta) = try await sesionUrl.data(for: peticion)
+            (datos, respuesta) = try await (sesion ?? sesionUrl).data(for: peticion)
         } catch {
             throw ErrorApi.transporte(error)
         }
