@@ -16,9 +16,7 @@
  */
 
 function enumerar<const T extends readonly string[]>(valores: T) {
-  return Object.freeze(
-    Object.fromEntries(valores.map((v) => [v, v])) as { [K in T[number]]: K },
-  );
+  return Object.freeze(Object.fromEntries(valores.map((v) => [v, v])) as { [K in T[number]]: K });
 }
 
 export const ROLES_USUARIO = [
@@ -56,22 +54,11 @@ export const SENTIDOS_PASO = ['ENTRADA', 'SALIDA', 'DESCONOCIDO'] as const;
 export type SentidoPaso = (typeof SENTIDOS_PASO)[number];
 export const SentidoPaso = enumerar(SENTIDOS_PASO);
 
-export const TIPOS_ARCO = [
-  'ACCESO',
-  'RECTIFICACION',
-  'CANCELACION',
-  'OPOSICION',
-] as const;
+export const TIPOS_ARCO = ['ACCESO', 'RECTIFICACION', 'CANCELACION', 'OPOSICION'] as const;
 export type TipoArco = (typeof TIPOS_ARCO)[number];
 export const TipoArco = enumerar(TIPOS_ARCO);
 
-export const ESTADOS_ARCO = [
-  'RECIBIDA',
-  'EN_TRAMITE',
-  'CONCEDIDA',
-  'NEGADA',
-  'EJECUTADA',
-] as const;
+export const ESTADOS_ARCO = ['RECIBIDA', 'EN_TRAMITE', 'CONCEDIDA', 'NEGADA', 'EJECUTADA'] as const;
 export type EstadoArco = (typeof ESTADOS_ARCO)[number];
 export const EstadoArco = enumerar(ESTADOS_ARCO);
 
@@ -284,7 +271,11 @@ export const SENTIDOS_REGLA_ACCESO = ['ENTRADA', 'SALIDA', 'CUALQUIERA'] as cons
 export type SentidoReglaAcceso = (typeof SENTIDOS_REGLA_ACCESO)[number];
 export const SentidoReglaAcceso = enumerar(SENTIDOS_REGLA_ACCESO);
 
-export const CALENDARIOS_REGLA_ACCESO = ['SIEMPRE', 'SOLO_LABORABLES', 'SOLO_NO_LABORABLES'] as const;
+export const CALENDARIOS_REGLA_ACCESO = [
+  'SIEMPRE',
+  'SOLO_LABORABLES',
+  'SOLO_NO_LABORABLES',
+] as const;
 export type CalendarioReglaAcceso = (typeof CALENDARIOS_REGLA_ACCESO)[number];
 export const CalendarioReglaAcceso = enumerar(CALENDARIOS_REGLA_ACCESO);
 
@@ -301,5 +292,43 @@ export const EstadoAlertaAcceso = enumerar(ESTADOS_ALERTA_ACCESO);
  * Origen: `apps/api/src/escuela/dominio/lms.ts`.
  */
 export type VeredictoEntregaTutor =
-  | { ok: true }
-  | { ok: false; codigo: 'TUTOR_SIN_EXPEDIENTE' | 'ALUMNO_NO_VINCULADO' };
+  { ok: true } | { ok: false; codigo: 'TUTOR_SIN_EXPEDIENTE' | 'ALUMNO_NO_VINCULADO' };
+
+export const TIPOS_CONCEPTO = [
+  'COLEGIATURA',
+  'INSCRIPCION',
+  'REINSCRIPCION',
+  'MATERIALES',
+  'UNIFORME',
+  'TRANSPORTE',
+  'EXAMEN',
+  'OTRO',
+] as const;
+export type TipoConcepto = (typeof TIPOS_CONCEPTO)[number];
+export const TipoConcepto = enumerar(TIPOS_CONCEPTO);
+
+export const ESTADOS_CARGO_FAMILIA = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'CONDONADO'] as const;
+export type EstadoCargoFamilia = (typeof ESTADOS_CARGO_FAMILIA)[number];
+export const EstadoCargoFamilia = enumerar(ESTADOS_CARGO_FAMILIA);
+
+export const RECARGO_MODOS = ['NINGUNO', 'FIJO', 'PORCENTAJE'] as const;
+export type RecargoModo = (typeof RECARGO_MODOS)[number];
+export const RecargoModo = enumerar(RECARGO_MODOS);
+
+export const MEDIOS_PAGO_COLEGIO = [
+  'STRIPE',
+  'MERCADOPAGO',
+  'EFECTIVO',
+  'TRANSFERENCIA',
+  'TERMINAL',
+] as const;
+export type MedioPagoColegio = (typeof MEDIOS_PAGO_COLEGIO)[number];
+export const MedioPagoColegio = enumerar(MEDIOS_PAGO_COLEGIO);
+
+export const ESTADOS_PAGO_COLEGIO = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'FALLIDO'] as const;
+export type EstadoPagoColegio = (typeof ESTADOS_PAGO_COLEGIO)[number];
+export const EstadoPagoColegio = enumerar(ESTADOS_PAGO_COLEGIO);
+
+export const ESTADOS_CUENTA_COBRO = ['PENDIENTE', 'ACTIVA', 'RESTRINGIDA', 'DESCONECTADA'] as const;
+export type EstadoCuentaCobro = (typeof ESTADOS_CUENTA_COBRO)[number];
+export const EstadoCuentaCobro = enumerar(ESTADOS_CUENTA_COBRO);

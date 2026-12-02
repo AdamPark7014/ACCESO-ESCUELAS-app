@@ -32,6 +32,12 @@ import {
   PAPELES_ALCANCE,
   TIPOS_TOKEN_ACCESO,
   CUANDO_RESPUESTAS,
+  TIPOS_CONCEPTO,
+  ESTADOS_CARGO_FAMILIA,
+  RECARGO_MODOS,
+  MEDIOS_PAGO_COLEGIO,
+  ESTADOS_PAGO_COLEGIO,
+  ESTADOS_CUENTA_COBRO,
   CUENTAS_INTENTO,
   TIPOS_ENTREGA,
   ESTADOS_INTENTO,
@@ -53,10 +59,7 @@ import {
 } from './enums';
 
 const RAIZ = join(__dirname, '..', '..', '..');
-const SCHEMA = readFileSync(
-  join(RAIZ, 'apps', 'api', 'prisma', 'schema.prisma'),
-  'utf8',
-);
+const SCHEMA = readFileSync(join(RAIZ, 'apps', 'api', 'prisma', 'schema.prisma'), 'utf8');
 
 /** Miembros de un `enum X { ... }` del schema, ignorando comentarios `///`. */
 function miembrosPrisma(nombre: string): string[] {
@@ -95,6 +98,12 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['PapelAlcance', PAPELES_ALCANCE],
   ['TipoTokenAcceso', TIPOS_TOKEN_ACCESO],
   ['CuandoRespuestas', CUANDO_RESPUESTAS],
+  ['TipoConcepto', TIPOS_CONCEPTO],
+  ['EstadoCargoFamilia', ESTADOS_CARGO_FAMILIA],
+  ['RecargoModo', RECARGO_MODOS],
+  ['MedioPagoColegio', MEDIOS_PAGO_COLEGIO],
+  ['EstadoPagoColegio', ESTADOS_PAGO_COLEGIO],
+  ['EstadoCuentaCobro', ESTADOS_CUENTA_COBRO],
   ['CuentaIntento', CUENTAS_INTENTO],
   ['TipoEntrega', TIPOS_ENTREGA],
   ['EstadoIntento', ESTADOS_INTENTO],

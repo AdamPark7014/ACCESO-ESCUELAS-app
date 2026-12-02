@@ -1357,10 +1357,19 @@ export class PagosService {
    * Verifica Stripe-Signature (v1) sobre el cuerpo crudo.
    * @see https://docs.stripe.com/webhooks/signatures
    */
-  verificarFirmaStripe(rawBody: Buffer | string, header: string | undefined) {
-    const secret = this.stripeWebhookSecret();
+  verificarFirmaStripe(
+    rawBody: Buffer | string,
+    header: string | undefined,
+    secretoPropio?: string,
+  ) {
+    // `secretoPropio`: el del endpoint de Connect (eventos de las cuentas de los colegios).
+    const secret = secretoPropio === undefined ? this.stripeWebhookSecret() : secretoPropio.trim();
     if (!secret) {
-      throw new UnauthorizedException('STRIPE_WEBHOOK_SECRET no configurado');
+      throw new UnauthorizedException(
+        secretoPropio === undefined
+          ? 'STRIPE_WEBHOOK_SECRET no configurado'
+          : 'STRIPE_CONNECT_WEBHOOK_SECRET no configurado',
+      );
     }
     if (!header) throw new UnauthorizedException('Falta Stripe-Signature');
 

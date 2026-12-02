@@ -3,6 +3,7 @@ import {
   Controller,
   Headers,
   Logger,
+  Param,
   Post,
   Req,
   type RawBodyRequest,
@@ -12,6 +13,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Publico } from '../auth/decoradores/publico.decorator';
 import { NoAuditar } from '../auditoria/decoradores/auditar.decorator';
+import { ConfigService } from '@nestjs/config';
+import { CobroColegioService } from './cobro-colegio.service';
 import { PagosService } from './pagos.service';
 
 /**
@@ -40,7 +43,11 @@ import { PagosService } from './pagos.service';
 export class PagosWebhookController {
   private readonly logger = new Logger(PagosWebhookController.name);
 
-  constructor(private readonly pagos: PagosService) {}
+  constructor(
+    private readonly pagos: PagosService,
+    private readonly cobroColegio: CobroColegioService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Post('stripe')
   async stripe(
@@ -52,8 +59,7 @@ export class PagosWebhookController {
     // respaldo re-serializa y por tanto casi nunca casará con la firma: falla
     // cerrado, que es la dirección correcta en la que fallar.
     const raw =
-      req.rawBody ??
-      Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8');
+      req.rawBody ?? Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8');
     this.pagos.verificarFirmaStripe(raw, firma);
     const out = await this.pagos.procesarWebhookStripe(body);
     this.logger.log(`Stripe webhook: ${JSON.stringify(out)}`);
@@ -70,9 +76,49 @@ export class PagosWebhookController {
       action?: string;
     },
   ) {
-    this.pagos.verificarFirmaMercadoPago(headers, body.data?.id != null ? String(body.data.id) : undefined);
+    this.pagos.verificarFirmaMercadoPago(
+      headers,
+      body.data?.id != null ? String(body.data.id) : undefined,
+    );
     const out = await this.pagos.procesarWebhookMercadoPago(body);
     this.logger.log(`MP webhook: ${JSON.stringify(out)}`);
+    return out;
+  }
+
+  /**
+   * Eventos de las cuentas Stripe de los colegios (Connect): alta terminada y
+   * cobros de colegiaturas. Endpoint aparte con su propio secreto.
+   */
+  @Post('stripe-connect')
+  async stripeConnect(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('stripe-signature') firma: string | undefined,
+    @Body() body: { type?: string; account?: string; data?: { object?: Record<string, unknown> } },
+  ) {
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(body), 'utf8');
+    this.pagos.verificarFirmaStripe(
+      raw,
+      firma,
+      this.config.get<string>('STRIPE_CONNECT_WEBHOOK_SECRET') ?? '',
+    );
+    const out = await this.cobroColegio.webhookStripeConnect(body);
+    this.logger.log(`Stripe Connect webhook: ${JSON.stringify(out)}`);
+    return out;
+  }
+
+  /** Avisos de Mercado Pago de los cobros de colegiaturas de un colegio. */
+  @Post('mercadopago-colegio/:tenantId')
+  async mercadopagoColegio(
+    @Param('tenantId') tenantId: string,
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() body: { data?: { id?: string | number }; type?: string },
+  ) {
+    this.pagos.verificarFirmaMercadoPago(
+      headers,
+      body.data?.id != null ? String(body.data.id) : undefined,
+    );
+    const out = await this.cobroColegio.webhookMercadoPago(tenantId, body);
+    this.logger.log(`MP colegio webhook: ${JSON.stringify(out)}`);
     return out;
   }
 }

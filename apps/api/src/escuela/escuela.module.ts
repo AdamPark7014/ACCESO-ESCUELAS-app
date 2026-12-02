@@ -11,6 +11,9 @@ import { AulaController } from './aula.controller';
 import { CalificacionesController } from './calificaciones.controller';
 import { CalificacionesService } from './calificaciones.service';
 import { CobranzaService } from './cobranza.service';
+import { CobroColegioService } from './cobro-colegio.service';
+import { ColegiaturasController } from './colegiaturas.controller';
+import { ColegiaturasService } from './colegiaturas.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { EscuelaController } from './escuela.controller';
@@ -31,7 +34,10 @@ import { NavegacionService } from './navegacion.service';
 // ORQUESTACION — reglas de acceso del plantel y alertas de puerta. El
 // OrquestacionService lo provee AsistenciaSinkModule (@Global).
 import { AlertasAccesoService } from './orquestacion/alertas-acceso.service';
-import { AlertasAccesoController, ReglasAccesoController } from './orquestacion/orquestacion.controller';
+import {
+  AlertasAccesoController,
+  ReglasAccesoController,
+} from './orquestacion/orquestacion.controller';
 import { ReglasAccesoService } from './orquestacion/reglas-acceso.service';
 import { NivelesService } from './niveles.service';
 import { PagosController } from './pagos.controller';
@@ -81,6 +87,7 @@ import { AntivirusService } from './archivos/antivirus';
   imports: [HikvisionModule, AsistenciaSinkModule],
   controllers: [
     EscuelaController,
+    ColegiaturasController,
     AulaController,
     PortalFamiliaController,
     PagosController,
@@ -114,6 +121,8 @@ import { AntivirusService } from './archivos/antivirus';
     AsistenciaService,
     CalificacionesService,
     CobranzaService,
+    ColegiaturasService,
+    CobroColegioService,
     ConsentimientoService,
     EnrolamientoService,
     FamiliasService,

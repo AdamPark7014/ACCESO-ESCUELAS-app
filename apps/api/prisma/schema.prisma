@@ -107,6 +107,12 @@ model Tenant {
   reglasAcceso        ReglaAcceso[]
   alertasAcceso       AlertaAcceso[]
   alcances            AsignacionDeAlcance[]
+  configCobro         ConfigCobroColegio?
+  cuentasCobro        CuentaCobroColegio[]
+  conceptosCobro      ConceptoCobro[]
+  cargosFamilia       CargoFamilia[]
+  becas               Beca[]
+  pagosColegio        PagoColegio[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -508,6 +514,8 @@ model Alumno {
   intentos          IntentoEntrega[]
   excepciones       ExcepcionTarea[]
   intentosCuestionario IntentoCuestionario[]
+  cargosFamilia     CargoFamilia[]
+  becas             Beca[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -1721,4 +1729,227 @@ model AlertaAcceso {
   @@unique([eventoAccesoId, reglaId])
   @@index([tenantId, estado, ocurrioEn])
   @@index([personaId, ocurrioEn])
+}
+
+
+// ─── Colegiaturas: lo que el colegio cobra a las familias ───────────────────
+// Decisión de Adam (02-12-2026): la plataforma cobra en línea a nombre del
+// colegio (Stripe Connect con cargos directos, Mercado Pago Marketplace) y se
+// queda con una comisión configurable (1 % por omisión). Independiente de la
+// cuota de plataforma (`CargoPlataforma`, ADR-0007).
+
+enum TipoConcepto {
+  COLEGIATURA
+  INSCRIPCION
+  REINSCRIPCION
+  MATERIALES
+  UNIFORME
+  TRANSPORTE
+  EXAMEN
+  OTRO
+}
+
+enum EstadoCargoFamilia {
+  PENDIENTE
+  PAGADO
+  /// Sustituido (p. ej. partido en un plan de pagos) o cancelado por el colegio.
+  CANCELADO
+  CONDONADO
+}
+
+enum RecargoModo {
+  NINGUNO
+  FIJO
+  PORCENTAJE
+}
+
+enum MedioPagoColegio {
+  STRIPE
+  MERCADOPAGO
+  EFECTIVO
+  TRANSFERENCIA
+  TERMINAL
+}
+
+enum EstadoPagoColegio {
+  PENDIENTE
+  PAGADO
+  CANCELADO
+  FALLIDO
+}
+
+enum EstadoCuentaCobro {
+  /// Alta empezada: falta que el colegio termine sus datos en la pasarela.
+  PENDIENTE
+  ACTIVA
+  /// La pasarela pidió más datos o suspendió cobros.
+  RESTRINGIDA
+  DESCONECTADA
+}
+
+/// Reglas de cobro del colegio. `comisionBps` lo fija la plataforma, no el colegio.
+model ConfigCobroColegio {
+  id                 String      @id @default(cuid())
+  tenantId           String      @unique
+  /// Comisión de la plataforma por cobro en línea, en puntos base (100 = 1 %).
+  comisionBps        Int         @default(100)
+  comisionMinCentavos Int        @default(0)
+  recargoModo        RecargoModo @default(NINGUNO)
+  /// FIJO: centavos. PORCENTAJE: puntos base.
+  recargoValor       Int         @default(0)
+  recargoDiasGracia  Int         @default(0)
+  recargoMensual     Boolean     @default(false)
+  /// Tope del recargo acumulado en puntos base del monto (0 = sin tope).
+  recargoTopeBps     Int         @default(0)
+  ultimoFolio        Int         @default(0)
+  actualizadoEn      DateTime    @updatedAt
+
+  tenant             Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// La cuenta del colegio en cada pasarela. El dinero llega ahí, no a la plataforma.
+model CuentaCobroColegio {
+  id                    String            @id @default(cuid())
+  tenantId              String
+  proveedor             MedioPagoColegio
+  estado                EstadoCuentaCobro @default(PENDIENTE)
+  stripeAccountId       String?           @unique
+  mpUserId              String?
+  /// Tokens OAuth de Mercado Pago, cifrados (AES-256-GCM, AAD = tenantId).
+  mpAccessTokenCifrado  String?
+  mpRefreshTokenCifrado String?
+  mpTokenExpiraEn       DateTime?
+  cobrosHabilitados     Boolean           @default(false)
+  creadoEn              DateTime          @default(now())
+  actualizadoEn         DateTime          @updatedAt
+
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, proveedor])
+}
+
+model ConceptoCobro {
+  id            String        @id @default(cuid())
+  tenantId      String
+  nombre        String
+  tipo          TipoConcepto
+  montoCentavos Int
+  moneda        String        @default("MXN")
+  /// Nivel al que aplica por omisión al generar cargos (null = todos).
+  nivel         NivelEscolar?
+  aplicaRecargo Boolean       @default(true)
+  /// Si las becas lo descuentan (uniformes y materiales suelen no serlo).
+  becable       Boolean       @default(true)
+  activo        Boolean       @default(true)
+  creadoEn      DateTime      @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cargos        CargoFamilia[]
+
+  @@index([tenantId])
+}
+
+model CargoFamilia {
+  id                String             @id @default(cuid())
+  tenantId          String
+  alumnoId          String
+  conceptoId        String
+  cicloId           String?
+  descripcion       String
+  /// «2026-09» para cobros mensuales; vacío para cobros únicos.
+  periodo           String             @default("")
+  montoCentavos     Int
+  descuentoCentavos Int                @default(0)
+  becaId            String?
+  moneda            String             @default("MXN")
+  venceEn           DateTime
+  estado            EstadoCargoFamilia @default(PENDIENTE)
+  pagadoEn          DateTime?
+  planId            String?
+  parcialidad       Int?
+  /// Cargo del que salió esta parcialidad (plan de pagos).
+  origenId          String?
+  motivoCondonacion String?
+  condonadoPorId    String?
+  creadoPorId       String?
+  creadoEn          DateTime           @default(now())
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno            Alumno             @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  concepto          ConceptoCobro      @relation(fields: [conceptoId], references: [id], onDelete: Restrict)
+  lineas            PagoColegioLinea[]
+
+  /// Generar dos veces el mismo mes no duplica (las parcialidades llevan su número en `periodo`).
+  @@unique([alumnoId, conceptoId, periodo])
+  @@index([tenantId, estado])
+  @@index([tenantId, venceEn])
+}
+
+model Beca {
+  id            String         @id @default(cuid())
+  tenantId      String
+  alumnoId      String
+  nombre        String
+  /// PORCENTAJE (valor en puntos base) o MONTO (valor en centavos por cargo).
+  tipo          String
+  valor         Int
+  /// Tipos de concepto que descuenta.
+  tipos         TipoConcepto[]
+  desde         DateTime
+  hasta         DateTime?
+  activa        Boolean        @default(true)
+  motivo        String?
+  aprobadaPorId String?
+  creadoEn      DateTime       @default(now())
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno        Alumno         @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, alumnoId])
+}
+
+/// Un pago: en línea (una sesión de la pasarela) o registrado en caja.
+model PagoColegio {
+  id                String            @id @default(cuid())
+  tenantId          String
+  medio             MedioPagoColegio
+  estado            EstadoPagoColegio @default(PENDIENTE)
+  montoCentavos     Int
+  /// Comisión de la plataforma (solo en línea).
+  comisionCentavos  Int               @default(0)
+  moneda            String            @default("MXN")
+  /// Quién lo pagó en línea (usuario tutor o alumno universitario) o quién lo registró en caja.
+  usuarioId         String?
+  idempotencyKey    String            @unique
+  idExterno         String?
+  checkoutUrl       String?
+  expiraEn          DateTime?
+  referenciaExterna String?
+  pagadoEn          DateTime?
+  folio             Int?
+  /// El cobro entró pero algún cargo ya estaba pagado por otra vía: toca devolver.
+  requiereDevolucion Boolean          @default(false)
+  creadoEn          DateTime          @default(now())
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lineas            PagoColegioLinea[]
+
+  @@index([tenantId, estado])
+  @@unique([tenantId, folio])
+}
+
+model PagoColegioLinea {
+  id                String       @id @default(cuid())
+  pagoId            String
+  cargoId           String
+  baseCentavos      Int
+  descuentoCentavos Int
+  recargoCentavos   Int
+  totalCentavos     Int
+
+  pago              PagoColegio  @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  cargo             CargoFamilia @relation(fields: [cargoId], references: [id], onDelete: Cascade)
+
+  @@unique([pagoId, cargoId])
+  @@index([cargoId])
 }
