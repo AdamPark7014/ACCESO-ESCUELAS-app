@@ -186,6 +186,18 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       h5: { fontSize: 'var(--ae-texto-lg)', fontWeight: 600, lineHeight: 1.35 },
       h6: { fontSize: 'var(--ae-texto-base)', fontWeight: 600, lineHeight: 1.4 },
       button: { textTransform: 'none', fontWeight: 600 },
+      // El texto corrido también sale de la escala, no de multiplicar `fontSize`:
+      // con táctil (16) MUI daba cuerpo de 18.5 y leyendas de 13.5, fuera de los
+      // peldaños (capataz, 02-12-2026). Cómoda sí escala: es la de letra grande.
+      ...(densidad === 'comoda'
+        ? {}
+        : {
+            body1: { fontSize: 'var(--ae-texto-base)' },
+            body2: { fontSize: 'var(--ae-texto-sm)' },
+            subtitle1: { fontSize: 'var(--ae-texto-base)' },
+            subtitle2: { fontSize: 'var(--ae-texto-sm)' },
+            caption: { fontSize: 'var(--ae-texto-xs)' },
+          }),
       overline: {
         textTransform: 'uppercase',
         letterSpacing: 'var(--ae-tracking-ancho)',

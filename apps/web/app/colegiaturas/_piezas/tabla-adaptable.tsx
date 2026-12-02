@@ -65,13 +65,13 @@ export function TablaAdaptable<T extends GridValidRowModel>(
             sx={{ px: 2, py: 1.5, width: '100%', textAlign: 'left' }}
           >
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography fontWeight={600} sx={{ fontSize: 'var(--ae-texto-base)' }}>
+              <Typography fontWeight={600} sx={{ fontSize: 'var(--ae-texto-sm)' }}>
                 {m.titulo}
               </Typography>
               {m.detalle && (
                 <Typography
                   component="div"
-                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
+                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-xs)' }}
                 >
                   {m.detalle}
                 </Typography>
@@ -80,7 +80,7 @@ export function TablaAdaptable<T extends GridValidRowModel>(
             {m.cifra && (
               <Typography
                 className="ae-cifras"
-                sx={{ whiteSpace: 'nowrap', fontSize: 'var(--ae-texto-base)' }}
+                sx={{ whiteSpace: 'nowrap', fontSize: 'var(--ae-texto-sm)' }}
               >
                 {m.cifra}
               </Typography>
