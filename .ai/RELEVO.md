@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code, hilo «consola central multi-SaaS») — Adaptador `/control/v1` para la consola de Zynora. Sin desplegar ni conectar.**
+  - `6c2365f`: `apps/api/src/control/` (archivos nuevos) + una línea en `app.module.ts`. Rutas `ALL /api/control/v1/*`, públicas para el JWT y autenticadas por firma Ed25519 de la consola sobre el cuerpo crudo (`rawBody`). Traducen el contrato a `ConsolaService` (alta, editar), que **no se tocó**; `ControlModule` provee su propia instancia (dependencias globales).
+  - `manifiesto.ts`: campos de una escuela tal como los acepta `ConsolaService` (clave, ciclo, cuota, política, comisión y mínima, marca; alumnos, cuentas y cobro en línea de solo lectura). Capacidades: suspender (`activo=false`), libro de cobros (un cobro y su comisión por `PagoColegio` PAGADO) y métricas por día. Sin baja ni «entrar como soporte».
+  - `contrato/` es COPIA de `ZYNORA-CONSOLA-app/packages/contrato` (no se edita aquí).
+  - Variables para conectarlo: `CONTROL_LLAVE_CONSOLA` (PEM público de la consola; `\n` escapados valen) y `CONTROL_ACTOR_ID` (id de un SUPER_ADMIN real con 2FA; la bitácora queda a su nombre). Sin ellas responde 503. Alta repetida con misma clave y mismo admin devuelve la misma escuela (idempotente sin tabla nueva).
+  - 12 pruebas nuevas (`control.service.spec.ts`); suite de la API 1191/1191; tipos verdes.
+
 - **2026-12-02 noche (claude-code) — La jornada del maestro en la app nativa, con su auditoría. Sin desplegar.**
   - `2a6c159` Android, `59fc6c9` iOS, `f1cd275` + `82fc2bd` auditoría. El DOCENTE entra a «Mi jornada»: pase de lista por grupo con los mismos estados y textos que la web (`dominio/PaseDeLista`), avisos de fin de semana y de lector callado, «Elegir a los N sin paso», marcar presentes con motivo (POST asistencia/manual) y «Por calificar» (mi-bandeja) con lo más atrasado primero.
   - API (`asistencia-manual.service.ts`): un paso descartado por el lector o fallido ya no cuenta como «ya tenía paso»; antes la web y la app ofrecían marcarlo y el servidor no creaba nada.
