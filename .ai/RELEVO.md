@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 (claude-code) — Verificación en dos pasos (TOTP) y cierre de sesiones anteriores (API). Sin desplegar.** Migración `20261202070000_dos_pasos`.
+  - TOTP propio con `node:crypto` (`auth/totp.ts`, probado con los vectores del RFC 6238); secreto cifrado AES-256-GCM con llave HKDF de `JWT_SECRET` (rotar `JWT_SECRET` invalida los secretos de 2FA: hay que reactivarlos).
+  - Login: con `totpActivo` devuelve `{requiere2fa, desafio}` (JWT de 5 min con `tipo:'2fa'`, que `validarToken` rechaza como sesión) y `POST auth/2fa/verificar` lo canjea; los códigos malos suman al bloqueo. `POST auth/2fa/iniciar|confirmar|desactivar` (desactivar exige código). Respuesta de login trae `debeActivar2fa` para SUPER_ADMIN, ADMIN y DIRECTOR sin 2FA (no se obliga todavía).
+  - `Usuario.sesionesValidasDesde`: activar 2FA, canjear un enlace de recuperación o que dirección reponga la contraseña cierran los tokens anteriores.
+  - Pendiente web: pantalla del segundo paso en el login, alta de 2FA con QR en /cuenta, `/bienvenida` y `/restablecer`. Sesión renovable (refresh) sigue pendiente. 964/964.
+
 - **2026-12-02 (claude-code) — Bloqueo por intentos, recuperación de contraseña e invitaciones (API). Sin desplegar.** Migración `20261202060000_bloqueo_y_tokens`.
   - Login: 5 fallos seguidos cierran la cuenta 15 min; al vencer, el contador vuelve a cero (`auth/bloqueo.ts`); con bloqueo ni la contraseña buena entra y la bitácora dice `cuenta-bloqueada`.
   - `POST auth/recuperar` (misma respuesta exista o no el correo, 5/min) y `POST auth/fijar-password` (canjea invitación o recuperación; invalida los demás enlaces; no enciende cuentas apagadas). `POST tenants/:t/usuarios/:id/invitacion` (ADMIN, DIRECTOR; dirección no invita a administración). Token de 32 bytes, solo se guarda su SHA-256; 72 h invitación, 30 min recuperación. Enlaces a `PUBLIC_WEB_URL/bienvenida` y `/restablecer`.

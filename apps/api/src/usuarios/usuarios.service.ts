@@ -147,7 +147,11 @@ export class UsuariosService {
 
     await this.prisma.usuario.update({
       where: { id },
-      data: { passwordHash: await bcrypt.hash(passwordNueva, 10) },
+      data: {
+        passwordHash: await bcrypt.hash(passwordNueva, 10),
+        // CUENTAS-F1 — la contraseña repuesta por dirección cierra las sesiones abiertas.
+        sesionesValidasDesde: new Date(),
+      },
     });
     return { ok: true };
   }

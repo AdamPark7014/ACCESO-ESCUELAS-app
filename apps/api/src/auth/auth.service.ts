@@ -1,13 +1,17 @@
-import { Injectable, Logger, UnauthorizedException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, UnauthorizedException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { SIN_BLOQUEO, estaBloqueado, trasFallo } from './bloqueo';
+import { cifrar, descifrar, nuevoSecreto, uriOtpauth, verificarCodigo } from './totp';
 import type { JwtPayload, UsuarioActual } from './tipos';
 
 export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
+
+/** Roles a los que la plataforma pide verificación en dos pasos (decisión del plan de cuentas). */
+export const ROLES_CON_2FA = new Set(['SUPER_ADMIN', 'ADMIN', 'DIRECTOR']);
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -86,6 +90,64 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
+    // CUENTAS-F1 — con 2FA la contraseña sola no basta: se entrega un desafío
+    // de 5 minutos que no sirve como sesión y se canjea con el código.
+    if (usuario.totpActivo) {
+      return {
+        requiere2fa: true as const,
+        desafio: await this.jwt.signAsync({ sub: usuario.id, tipo: '2fa' }, { expiresIn: '5m' }),
+      };
+    }
+    return this.emitirSesion(usuario, ahora, contexto);
+  }
+
+  /** Segundo paso del login con 2FA. Los códigos malos cuentan para el bloqueo. */
+  async verificar2fa(desafio: string, codigo: string, contexto?: { ip?: string; userAgent?: string }) {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(desafio);
+    } catch {
+      throw new UnauthorizedException('El desafío venció. Vuelve a entrar.');
+    }
+    if (payload.tipo !== '2fa') throw new UnauthorizedException('Desafío inválido');
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: payload.sub } });
+    const ahora = new Date();
+    if (!usuario || !usuario.activo || !usuario.totpActivo || !usuario.totpSecreto || estaBloqueado(usuario, ahora)) {
+      throw new UnauthorizedException('Credenciales inválidas');
+    }
+    const secreto = descifrar(usuario.totpSecreto, this.config.get<string>('JWT_SECRET', SECRETO_INSEGURO));
+    if (!verificarCodigo(secreto, codigo)) {
+      await this.prisma.usuario.update({ where: { id: usuario.id }, data: trasFallo(usuario, ahora) });
+      await this.bitacora.registrar({
+        tenantId: usuario.tenantId,
+        accion: 'auth.2fa-fallido',
+        metodo: 'POST',
+        ruta: '/api/auth/2fa/verificar',
+        exito: false,
+        codigo: 401,
+        duracionMs: 0,
+        detalle: { email: usuario.email },
+        ...contexto,
+      });
+      throw new UnauthorizedException('Código incorrecto');
+    }
+    return this.emitirSesion(usuario, ahora, contexto);
+  }
+
+  private async emitirSesion(
+    usuario: {
+      id: string;
+      email: string;
+      nombre: string;
+      rol: JwtPayload['rol'];
+      tenantId: string | null;
+      tutorId: string | null;
+      alumnoId: string | null;
+      totpActivo?: boolean;
+    },
+    ahora: Date,
+    contexto?: { ip?: string; userAgent?: string },
+  ) {
     await this.prisma.usuario.update({
       where: { id: usuario.id },
       data: { ultimoAcceso: ahora, ...SIN_BLOQUEO },
@@ -130,6 +192,8 @@ export class AuthService implements OnModuleInit {
         tutorId: usuario.tutorId,
         alumnoId: usuario.alumnoId,
       },
+      // Dirección debería tener 2FA; la web lo pide si falta (ROLES_CON_2FA).
+      debeActivar2fa: ROLES_CON_2FA.has(usuario.rol) && !usuario.totpActivo,
     };
   }
 
@@ -148,12 +212,22 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Token inválido o expirado');
     }
 
+    // Un desafío de 2FA no es una sesión.
+    if (payload.tipo) throw new UnauthorizedException('Token inválido o expirado');
+
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: payload.sub },
       include: { alumno: { select: { activo: true } } },
     });
     if (!usuario || !usuario.activo) {
       throw new UnauthorizedException('La cuenta ya no está activa');
+    }
+    // Cambiar la contraseña o activar 2FA cierra las sesiones abiertas antes.
+    if (
+      usuario.sesionesValidasDesde &&
+      (payload.iat ?? 0) * 1000 < usuario.sesionesValidasDesde.getTime() - 1000
+    ) {
+      throw new UnauthorizedException('La sesión se cerró. Vuelve a entrar.');
     }
     // CUENTAS-F1 — la baja del alumno corta su sesión aunque nadie apague la cuenta.
     if (usuario.rol === 'ALUMNO' && !usuario.alumno?.activo) {
@@ -171,6 +245,57 @@ export class AuthService implements OnModuleInit {
       tutorId: usuario.tutorId,
       alumnoId: usuario.alumnoId,
     };
+  }
+
+  // ── Alta y baja de 2FA (con sesión) ──────────────────────────────────────
+
+  private secretoJwt() {
+    return this.config.get<string>('JWT_SECRET', SECRETO_INSEGURO);
+  }
+
+  /** Genera un secreto nuevo (todavía inactivo) y devuelve la URI para el QR. */
+  async iniciar2fa(usuarioId: string) {
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId } });
+    if (!usuario) throw new UnauthorizedException();
+    if (usuario.totpActivo) throw new BadRequestException('La verificación en dos pasos ya está activa.');
+    const secreto = nuevoSecreto();
+    await this.prisma.usuario.update({
+      where: { id: usuarioId },
+      data: { totpSecreto: cifrar(secreto, this.secretoJwt()) },
+    });
+    return { secreto, otpauth: uriOtpauth(secreto, usuario.email) };
+  }
+
+  /** Activa 2FA si el código de la app coincide; cierra las demás sesiones. */
+  async confirmar2fa(usuarioId: string, codigo: string) {
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId } });
+    if (!usuario?.totpSecreto || usuario.totpActivo) {
+      throw new BadRequestException('Primero inicia la verificación en dos pasos.');
+    }
+    if (!verificarCodigo(descifrar(usuario.totpSecreto, this.secretoJwt()), codigo)) {
+      throw new BadRequestException('El código no coincide. Revisa la hora del teléfono y vuelve a intentar.');
+    }
+    await this.prisma.usuario.update({
+      where: { id: usuarioId },
+      data: { totpActivo: true, sesionesValidasDesde: new Date() },
+    });
+    return { activo: true };
+  }
+
+  /** Apagar 2FA exige un código vigente: con la sesión robada sola no se apaga. */
+  async desactivar2fa(usuarioId: string, codigo: string) {
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId } });
+    if (!usuario?.totpActivo || !usuario.totpSecreto) {
+      throw new BadRequestException('La verificación en dos pasos no está activa.');
+    }
+    if (!verificarCodigo(descifrar(usuario.totpSecreto, this.secretoJwt()), codigo)) {
+      throw new BadRequestException('Código incorrecto.');
+    }
+    await this.prisma.usuario.update({
+      where: { id: usuarioId },
+      data: { totpActivo: false, totpSecreto: null },
+    });
+    return { activo: false };
   }
 
   static async hashear(password: string): Promise<string> {

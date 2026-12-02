@@ -56,6 +56,44 @@ export class AuthController {
     });
   }
 
+  // CUENTAS-F1 — verificación en dos pasos.
+  @NoAuditar()
+  @Publico()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('2fa/verificar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Segundo paso del login: canjea el desafío con el código de la app' })
+  verificar2fa(@Body() body: { desafio?: string; codigo?: string }, @Req() req: Request) {
+    return this.auth.verificar2fa(body?.desafio ?? '', body?.codigo ?? '', {
+      ip: ((req.headers['x-forwarded-for'] as string)?.split(',')[0] ?? req.ip)?.trim(),
+      userAgent: req.headers['user-agent'],
+    });
+  }
+
+  @Auditar('auth.2fa-iniciar')
+  @Post('2fa/iniciar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Genera el secreto y la URI del QR (todavía inactivo)' })
+  iniciar2fa(@Usuario() usuario: UsuarioActual) {
+    return this.auth.iniciar2fa(usuario.id);
+  }
+
+  @Auditar('auth.2fa-confirmar')
+  @Post('2fa/confirmar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Activa la verificación en dos pasos con un código de la app' })
+  confirmar2fa(@Usuario() usuario: UsuarioActual, @Body() body: { codigo?: string }) {
+    return this.auth.confirmar2fa(usuario.id, body?.codigo ?? '');
+  }
+
+  @Auditar('auth.2fa-desactivar')
+  @Post('2fa/desactivar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Apaga la verificación en dos pasos (exige un código vigente)' })
+  desactivar2fa(@Usuario() usuario: UsuarioActual, @Body() body: { codigo?: string }) {
+    return this.auth.desactivar2fa(usuario.id, body?.codigo ?? '');
+  }
+
   @Get('yo')
   @ApiOperation({ summary: 'Quién soy según mi token (y si sigo activo)' })
   yo(@Usuario() usuario: UsuarioActual) {

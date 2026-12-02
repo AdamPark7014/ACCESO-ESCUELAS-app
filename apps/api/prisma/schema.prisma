@@ -125,6 +125,11 @@ model Usuario {
   intentosFallidos Int       @default(0)
   /// Mientras esté en el futuro, el login se niega aunque la contraseña sea buena.
   bloqueadoHasta   DateTime?
+  /// Secreto TOTP cifrado (AES-256-GCM). Se guarda al iniciar el alta y vale cuando `totpActivo`.
+  totpSecreto      String?
+  totpActivo       Boolean   @default(false)
+  /// Tokens emitidos antes de esta fecha ya no valen (cambio de contraseña, alta de 2FA).
+  sesionesValidasDesde DateTime?
 
   /// Null solo para SUPER_ADMIN: es el único que no pertenece a un tenant.
   tenantId     String?

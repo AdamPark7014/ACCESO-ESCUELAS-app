@@ -139,7 +139,7 @@ export class AccesoService {
     await this.prisma.$transaction([
       this.prisma.usuario.update({
         where: { id: fila.usuarioId },
-        data: { passwordHash, ...SIN_BLOQUEO },
+        data: { passwordHash, ...SIN_BLOQUEO, sesionesValidasDesde: ahora },
       }),
       this.prisma.tokenAcceso.updateMany({
         where: { usuarioId: fila.usuarioId, usadoEn: null },

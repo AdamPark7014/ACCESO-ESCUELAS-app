@@ -11,6 +11,10 @@ export interface JwtPayload {
   tutorId?: string | null;
   /** Ficha del alumno si el rol es ALUMNO (se revalida en DB). */
   alumnoId?: string | null;
+  /** Solo en el desafío de 2FA: ese token NO es una sesión. */
+  tipo?: '2fa';
+  /** Emitido en (segundos). Lo pone jsonwebtoken. */
+  iat?: number;
 }
 
 /** Lo que queda colgado en `request.usuario` tras pasar el guard. */
