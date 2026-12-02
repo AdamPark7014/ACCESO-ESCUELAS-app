@@ -1,0 +1,328 @@
+package mx.accesoescuelas.movil.ui
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import mx.accesoescuelas.movil.datos.ArchivoParaSubir
+import mx.accesoescuelas.movil.dominio.Colegiaturas
+import mx.accesoescuelas.movil.dominio.GrupoTarea
+import mx.accesoescuelas.movil.dominio.MisClases
+import mx.accesoescuelas.movil.dominio.TareaQueSigue
+
+private const val MAX_ARCHIVOS = 5
+private const val MAX_BYTES = 25L * 1024 * 1024
+
+/**
+ * «Mis clases» del alumno: qué me toca, cómo me fue y cómo voy.
+ * Espejo de `apps/web/app/mi-aula/page.tsx`. Se entrega aquí mismo (archivos
+ * del teléfono o texto); el cuestionario se contesta en la página del colegio.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
+    val clases = estado.clases
+    var abierta by remember { mutableStateOf<TareaQueSigue?>(null) }
+    val primera = clases?.pendientes?.firstOrNull { MisClases.accion(it) != null }?.tareaId
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Mis clases") },
+                actions = {
+                    TextButton(onClick = { modelo.cargarClases() }, enabled = !estado.cargandoClases) {
+                        Text("Actualizar")
+                    }
+                    TextButton(onClick = { modelo.salir() }) { Text("Salir") }
+                },
+            )
+        },
+    ) { relleno ->
+        Column(
+            Modifier
+                .padding(relleno)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            if (clases == null && estado.cargandoClases) {
+                Spacer(Modifier.height(48.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            estado.errorClases?.let {
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { modelo.cargarClases() }) { Text("Reintentar") }
+                    }
+                }
+            }
+            if (clases != null) {
+                Spacer(Modifier.height(16.dp))
+                Text("Lo que sigue", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                if (clases.pendientes.isEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Estás al día", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                } else {
+                    Card(Modifier.fillMaxWidth()) {
+                        clases.pendientes.forEachIndexed { i, t ->
+                            if (i > 0) HorizontalDivider()
+                            RenglonTarea(t, principal = t.tareaId == primera) { abierta = t }
+                        }
+                    }
+                }
+
+                if (clases.recientes.isNotEmpty()) {
+                    Spacer(Modifier.height(24.dp))
+                    Text("Calificaciones nuevas", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    clases.recientes.forEach { r ->
+                        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.titulo, fontWeight = FontWeight.SemiBold)
+                                    Text(r.curso, style = MaterialTheme.typography.bodySmall)
+                                    r.observacion?.let {
+                                        Text("«$it»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(numero(r.calificacion), style = MaterialTheme.typography.headlineSmall)
+                            }
+                        }
+                    }
+                }
+
+                if (clases.promedios.isNotEmpty()) {
+                    Spacer(Modifier.height(24.dp))
+                    Text("Promedio por materia", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        listOfNotNull(clases.periodo, MisClases.promedioGeneral(clases.promedios)?.let { "general ${numero(it)}" })
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            clases.promedios.forEachIndexed { i, p ->
+                                if (i > 0) HorizontalDivider()
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(p.curso, modifier = Modifier.width(120.dp), maxLines = 1)
+                                    LinearProgressIndicator(
+                                        progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
+                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    )
+                                    Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    abierta?.let { t ->
+        DialogoEntregar(
+            tarea = t,
+            estado = estado,
+            alEntregar = { archivos, texto -> modelo.entregar(t.tareaId, archivos, texto) },
+            alCerrar = {
+                abierta = null
+                modelo.cerrarEntrega()
+            },
+        )
+    }
+}
+
+private fun numero(n: Double): String =
+    if (n % 1.0 == 0.0) n.toLong().toString() else String.format(java.util.Locale.US, "%.1f", n)
+
+@Composable
+private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: () -> Unit) {
+    val accion = MisClases.accion(t)
+    val urgente = t.grupo == GrupoTarea.VENCIDA || t.grupo == GrupoTarea.HOY
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(t.titulo, fontWeight = FontWeight.SemiBold)
+        Text(
+            MisClases.detalle(t) { Colegiaturas.fechaCorta(it) },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (urgente) Acceso.Retardo else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (t.devuelta && t.observacion != null) {
+            Text("«${t.observacion}»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (accion != null && t.esCuestionario) {
+            Text(
+                "El cuestionario se contesta en la página del colegio, con el reloj a la vista.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else if (accion != null) {
+            Spacer(Modifier.height(8.dp))
+            // Un solo botón principal: el de lo más urgente.
+            if (principal) {
+                Button(onClick = abrir, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
+            } else {
+                OutlinedButton(onClick = abrir, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogoEntregar(
+    tarea: TareaQueSigue,
+    estado: EstadoPortal,
+    alEntregar: (List<ArchivoParaSubir>, String?) -> Unit,
+    alCerrar: () -> Unit,
+) {
+    val contexto = LocalContext.current
+    val archivos = remember { mutableStateListOf<ArchivoParaSubir>() }
+    var texto by rememberSaveable { mutableStateOf("") }
+    var aviso by remember { mutableStateOf<String?>(null) }
+    val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        aviso = null
+        for (u in uris) {
+            if (archivos.size >= MAX_ARCHIVOS) {
+                aviso = "Solo caben $MAX_ARCHIVOS archivos."
+                break
+            }
+            val (nombre, tamano) = contexto.contentResolver.query(u, null, null, null, null)?.use { c ->
+                val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val s = c.getColumnIndex(OpenableColumns.SIZE)
+                if (c.moveToFirst()) (if (n >= 0) c.getString(n) else "archivo") to (if (s >= 0) c.getLong(s) else 0L)
+                else "archivo" to 0L
+            } ?: ("archivo" to 0L)
+            if (tamano > MAX_BYTES) {
+                aviso = "«$nombre» pasa de 25 MB. Comprímelo o elige otro."
+                continue
+            }
+            val bytes = runCatching { contexto.contentResolver.openInputStream(u)?.use { it.readBytes() } }.getOrNull()
+            if (bytes == null) {
+                aviso = "No se pudo leer «$nombre»."
+                continue
+            }
+            val tipo = contexto.contentResolver.getType(u) ?: "application/octet-stream"
+            archivos += ArchivoParaSubir(nombre, tipo, bytes)
+        }
+    }
+    val recibo = estado.recibo
+    val listo = !estado.entregando && (archivos.isNotEmpty() || texto.isNotBlank())
+
+    AlertDialog(
+        // A medio envío no se cierra: cerrar sin recibo hacía reenviar y duplicar el intento.
+        onDismissRequest = { if (!estado.entregando) alCerrar() },
+        title = { Text(tarea.titulo) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (recibo != null) {
+                    Text(
+                        "Entregada${if (recibo.tarde) " (tarde)" else ""}. Tu maestro ya la puede ver.",
+                        color = Acceso.Permitido,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Text("Recibo: ${recibo.recibo}", fontWeight = FontWeight.Bold)
+                    Text("Guárdalo: es la prueba de qué mandaste y a qué hora.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    if (tarea.devuelta && tarea.observacion != null) {
+                        Text("Tu maestro te pidió corregir: «${tarea.observacion}»")
+                    }
+                    Text(tarea.curso, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = texto,
+                        onValueChange = { if (it.length <= 20_000) texto = it },
+                        label = { Text("Tu respuesta (opcional si adjuntas)") },
+                        minLines = 3,
+                        enabled = !estado.entregando,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { selector.launch(arrayOf("*/*")) },
+                        enabled = !estado.entregando && archivos.size < MAX_ARCHIVOS,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text("Adjuntar archivo") }
+                    archivos.forEachIndexed { i, a ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${a.nombre} · ${"%.1f".format(a.bytes.size / 1024.0 / 1024.0)} MB",
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            TextButton(onClick = { archivos.removeAt(i) }, enabled = !estado.entregando) { Text("Quitar") }
+                        }
+                    }
+                    if (tarea.grupo == GrupoTarea.VENCIDA) Text("Ya venció: se entrega como tarde.", color = Acceso.Retardo)
+                    (aviso ?: estado.errorEntrega)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (recibo != null) {
+                Button(onClick = alCerrar) { Text("Listo") }
+            } else {
+                Button(onClick = { alEntregar(archivos.toList(), texto.trim().ifBlank { null }) }, enabled = listo) {
+                    Text(if (estado.entregando) "Enviando…" else "Entregar")
+                }
+            }
+        },
+        dismissButton = {
+            if (recibo == null) TextButton(onClick = alCerrar, enabled = !estado.entregando) { Text("Cancelar") }
+        },
+    )
+}

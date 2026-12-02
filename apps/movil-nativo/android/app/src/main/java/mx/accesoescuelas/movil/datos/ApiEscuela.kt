@@ -190,3 +190,78 @@ interface ApiColegiaturas {
         @Path("pagoId") pagoId: String,
     ): EstadoDePagoDto
 }
+
+/* ── Mis clases del alumno (mi-aula.controller.ts / libro.controller.ts) ──
+   La regla (qué vence, si se acepta, cuántos intentos quedan) la decide el
+   servidor con la prórroga del alumno: la app solo pinta. */
+
+@JsonClass(generateAdapter = true)
+data class CuestionarioDeItemDto(val minutos: Int? = null)
+
+@JsonClass(generateAdapter = true)
+data class ItemSigueDto(
+    val tareaId: String,
+    val titulo: String,
+    val curso: String,
+    val venceEn: String? = null,
+    /** VENCIDA, HOY, PRONTO o SIN_FECHA. */
+    val grupo: String,
+    val seAcepta: Boolean = false,
+    val aceptaHasta: String? = null,
+    val devuelta: Boolean = false,
+    val tipoEntrega: String = "ARCHIVO",
+    val cuestionario: CuestionarioDeItemDto? = null,
+    val intentosUsados: Int = 0,
+    val intentosMax: Int? = null,
+    val restantes: Int? = null,
+    val observacion: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class RecienteDto(
+    val tareaId: String,
+    val titulo: String,
+    val curso: String,
+    val calificacion: Double,
+    val calificadaEn: String,
+    val observacion: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class LoQueSigueDto(
+    val vencidas: List<ItemSigueDto> = emptyList(),
+    val hoy: List<ItemSigueDto> = emptyList(),
+    val pronto: List<ItemSigueDto> = emptyList(),
+    val sinFecha: List<ItemSigueDto> = emptyList(),
+    val recientes: List<RecienteDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class PeriodoDto(val id: String, val nombre: String)
+
+@JsonClass(generateAdapter = true)
+data class PromedioCursoDto(val cursoId: String, val curso: String, val total: Double? = null)
+
+@JsonClass(generateAdapter = true)
+data class PromediosDto(val periodo: PeriodoDto? = null, val cursos: List<PromedioCursoDto> = emptyList())
+
+@JsonClass(generateAdapter = true)
+data class ReciboDeEntregaDto(val id: String, val recibo: String, val numero: Int = 1, val tarde: Boolean = false)
+
+interface ApiMiAula {
+    /** El servidor revisa el tipo real, el antivirus, los intentos y el cierre. */
+    @retrofit2.http.Multipart
+    @POST("tenants/{tenantId}/tareas/{tareaId}/intentos")
+    suspend fun entregar(
+        @Path("tenantId") tenantId: String,
+        @Path("tareaId") tareaId: String,
+        @retrofit2.http.Part archivos: List<okhttp3.MultipartBody.Part>,
+        @retrofit2.http.Part("texto") texto: okhttp3.RequestBody?,
+    ): ReciboDeEntregaDto
+
+    @GET("tenants/{tenantId}/mi-aula/lo-que-sigue")
+    suspend fun loQueSigue(@Path("tenantId") tenantId: String): LoQueSigueDto
+
+    @GET("tenants/{tenantId}/mi-aula/promedios")
+    suspend fun promedios(@Path("tenantId") tenantId: String): PromediosDto
+}

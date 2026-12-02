@@ -1,0 +1,33 @@
+package mx.accesoescuelas.movil.datos
+
+import mx.accesoescuelas.movil.dominio.CalificacionNueva
+import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.GrupoTarea
+import mx.accesoescuelas.movil.dominio.PromedioMateria
+import mx.accesoescuelas.movil.dominio.TareaQueSigue
+
+private fun ItemSigueDto.aDominio() = TareaQueSigue(
+    tareaId = tareaId,
+    titulo = titulo,
+    curso = curso,
+    venceEn = venceEn,
+    grupo = runCatching { GrupoTarea.valueOf(grupo) }.getOrDefault(GrupoTarea.SIN_FECHA),
+    seAcepta = seAcepta,
+    aceptaHasta = aceptaHasta,
+    devuelta = devuelta,
+    enPapel = tipoEntrega == "PAPEL",
+    esCuestionario = cuestionario != null,
+    minutosCuestionario = cuestionario?.minutos,
+    intentosUsados = intentosUsados,
+    restantes = restantes,
+    observacion = observacion,
+)
+
+/** Mismo orden que la web: lo atrasado que se acepta, hoy, pronto, sin fecha y, al final, lo cerrado. */
+fun LoQueSigueDto.aDominio(promedios: PromediosDto?) = ClasesDelAlumno(
+    pendientes = (vencidas.filter { it.seAcepta } + hoy + pronto + sinFecha + vencidas.filter { !it.seAcepta })
+        .map { it.aDominio() },
+    recientes = recientes.map { CalificacionNueva(it.tareaId, it.titulo, it.curso, it.calificacion, it.observacion) },
+    periodo = promedios?.periodo?.nombre,
+    promedios = promedios?.cursos.orEmpty().map { PromedioMateria(it.curso, it.total) },
+)

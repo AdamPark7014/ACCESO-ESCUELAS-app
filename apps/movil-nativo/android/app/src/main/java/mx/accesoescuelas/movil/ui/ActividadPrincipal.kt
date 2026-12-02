@@ -128,21 +128,35 @@ private fun Portal(modelo: ModeloPortal) {
 
     // Mismo permiso que la web: paga el tutor, y el alumno (el servidor solo lo
     // deja si es de universidad; si no, la pantalla lo explica).
-    val conPagos = estado.sesion?.rol == "TUTOR" || estado.sesion?.rol == "ALUMNO"
-    // Atrás desde Pagos vuelve a Hoy, no cierra la app.
-    BackHandler(enabled = conPagos && estado.pestana == Pestana.PAGOS) { modelo.irA(Pestana.HOY) }
+    val rol = estado.sesion?.rol
+    val alumno = rol == "ALUMNO"
+    val conPagos = rol == "TUTOR" || alumno
+    // El alumno no tiene «Hoy» (eso es el día de los hijos): su portada son sus clases.
+    val inicio = if (alumno) Pestana.CLASES else Pestana.HOY
+    val pestana = if (alumno && estado.pestana == Pestana.HOY) Pestana.CLASES else estado.pestana
+    // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
+    BackHandler(enabled = conPagos && pestana != inicio) { modelo.irA(inicio) }
     Scaffold(
         bottomBar = {
             if (conPagos) {
                 NavigationBar {
+                    if (alumno) {
+                        NavigationBarItem(
+                            selected = pestana == Pestana.CLASES,
+                            onClick = { modelo.irA(Pestana.CLASES) },
+                            icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
+                            label = { Text("Clases") },
+                        )
+                    } else {
+                        NavigationBarItem(
+                            selected = pestana == Pestana.HOY,
+                            onClick = { modelo.irA(Pestana.HOY) },
+                            icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
+                            label = { Text("Hoy") },
+                        )
+                    }
                     NavigationBarItem(
-                        selected = estado.pestana == Pestana.HOY,
-                        onClick = { modelo.irA(Pestana.HOY) },
-                        icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
-                        label = { Text("Hoy") },
-                    )
-                    NavigationBarItem(
-                        selected = estado.pestana == Pestana.PAGOS,
+                        selected = pestana == Pestana.PAGOS,
                         onClick = { modelo.irA(Pestana.PAGOS) },
                         icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
                         label = { Text("Pagos") },
@@ -152,8 +166,11 @@ private fun Portal(modelo: ModeloPortal) {
         },
     ) { relleno ->
         Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
-            if (conPagos && estado.pestana == Pestana.PAGOS) PantallaPagos(estado, modelo)
-            else PantallaHoy(estado, modelo)
+            when {
+                conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
+                alumno -> PantallaClases(estado, modelo)
+                else -> PantallaHoy(estado, modelo)
+            }
         }
     }
 }

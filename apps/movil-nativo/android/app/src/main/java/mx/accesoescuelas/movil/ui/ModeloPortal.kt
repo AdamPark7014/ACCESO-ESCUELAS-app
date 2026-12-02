@@ -10,14 +10,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
+import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
+import mx.accesoescuelas.movil.datos.ReciboDeEntrega
+import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
 
-enum class Pestana { HOY, PAGOS }
+enum class Pestana { HOY, CLASES, PAGOS }
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -41,6 +44,14 @@ data class EstadoPortal(
     /** Pago abierto en la pasarela: al volver se pregunta cómo quedó. */
     val pagoEnCurso: String? = null,
     val resultadoPago: ResultadoPago? = null,
+    /** Mis clases del alumno. `null` = todavía no se pide. */
+    val clases: ClasesDelAlumno? = null,
+    val cargandoClases: Boolean = false,
+    val errorClases: String? = null,
+    /** Tarea que se está entregando y su resultado. */
+    val entregando: Boolean = false,
+    val errorEntrega: String? = null,
+    val recibo: ReciboDeEntrega? = null,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -93,6 +104,10 @@ class ModeloPortal(
 
     fun refrescar() {
         val s = _estado.value.sesion ?: return
+        if (s.rol == "ALUMNO") {
+            cargarClases()
+            return
+        }
         val tenant = s.tenantId
         if (tenant == null) {
             _estado.value = _estado.value.copy(
@@ -126,6 +141,7 @@ class ModeloPortal(
 
     fun irA(p: Pestana) {
         _estado.value = _estado.value.copy(pestana = p)
+        if (p == Pestana.CLASES) cargarClases()
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
         // el botón diría un monto distinto al que cobra la pasarela. Lo anterior
         // se queda a la vista mientras llega lo nuevo.
@@ -258,6 +274,53 @@ class ModeloPortal(
             siSigue(token) { it.copy(resultadoPago = resultado) }
             cargarCuenta()
         }
+    }
+
+    fun cargarClases() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoClases = true, errorClases = null)
+        viewModelScope.launch {
+            runCatching { fuente.clasesDelAlumno(tenant) }
+                .onSuccess { c -> siSigue(token) { it.copy(clases = c, cargandoClases = false) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            cargandoClases = false,
+                            errorClases = MensajeDelServidor.de(err, "No pudimos traer tus tareas. Revisa tu conexión."),
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Manda el intento. Bloquea el doble toque; el recibo es la prueba de qué y cuándo. */
+    fun entregar(tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        if (antes.entregando) return
+        _estado.value = antes.copy(entregando = true, errorEntrega = null, recibo = null)
+        viewModelScope.launch {
+            runCatching { fuente.entregar(tenant, tareaId, archivos, texto) }
+                .onSuccess { r -> siSigue(token) { it.copy(entregando = false, recibo = r) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            entregando = false,
+                            errorEntrega = MensajeDelServidor.de(err, "No se pudo entregar. Revisa tu conexión e inténtalo de nuevo."),
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Se cierra el diálogo de entrega; si hubo recibo, se recargan las tareas. */
+    fun cerrarEntrega() {
+        val hubo = _estado.value.recibo != null
+        _estado.value = _estado.value.copy(recibo = null, errorEntrega = null)
+        if (hubo) cargarClases()
     }
 
     fun cerrarResultado() {

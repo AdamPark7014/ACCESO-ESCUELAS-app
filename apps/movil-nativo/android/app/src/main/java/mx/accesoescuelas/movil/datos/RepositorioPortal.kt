@@ -1,8 +1,11 @@
 package mx.accesoescuelas.movil.datos
 
+import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import mx.accesoescuelas.movil.dominio.MarcajeDelDia
 import mx.accesoescuelas.movil.dominio.RelojEscolar
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.Instant
 import java.time.ZoneId
 
@@ -40,7 +43,16 @@ interface FuenteDelPortal {
     suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago
     /** `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`… */
     suspend fun estadoDePago(tenantId: String, pagoId: String): String
+    /** Lo que sigue, calificaciones nuevas y promedios del alumno con cuenta propia. */
+    suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno
+    /** Manda un intento; devuelve el recibo y si llegó tarde. */
+    suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
 }
+
+/** Un archivo ya leído del teléfono, listo para subir. */
+class ArchivoParaSubir(val nombre: String, val tipo: String, val bytes: ByteArray)
+
+data class ReciboDeEntrega(val recibo: String, val tarde: Boolean)
 
 data class InicioDePago(val pagoId: String, val url: String)
 
@@ -49,6 +61,7 @@ class RepositorioPortal(
     private val acceso: ApiAcceso = ClienteApi.acceso,
     familia: ApiFamilia? = null,
     colegiaturas: ApiColegiaturas? = null,
+    miAula: ApiMiAula? = null,
 ) : FuenteDelPortal {
 
     /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -60,6 +73,34 @@ class RepositorioPortal(
     private val familia: ApiFamilia = familia ?: ClienteApi.familia { almacen.token() }
     private val colegiaturas: ApiColegiaturas =
         colegiaturas ?: ClienteApi.colegiaturas { almacen.token() }
+    private val miAula: ApiMiAula = miAula ?: ClienteApi.miAula { almacen.token() }
+
+    override suspend fun entregar(
+        tenantId: String,
+        tareaId: String,
+        archivos: List<ArchivoParaSubir>,
+        texto: String?,
+    ): ReciboDeEntrega {
+        val partes = archivos.map { a ->
+            okhttp3.MultipartBody.Part.createFormData(
+                "archivos",
+                a.nombre,
+                a.bytes.toRequestBody(a.tipo.toMediaTypeOrNull()),
+            )
+        }
+        val cuerpoTexto = texto?.takeIf { it.isNotBlank() }?.let {
+            it.toRequestBody("text/plain; charset=utf-8".toMediaTypeOrNull())
+        }
+        val r = miAula.entregar(tenantId, tareaId, partes, cuerpoTexto)
+        return ReciboDeEntrega(r.recibo, r.tarde)
+    }
+
+    override suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno {
+        // Los promedios pueden fallar sin tumbar lo urgente (lo que sigue).
+        val sigue = miAula.loQueSigue(tenantId)
+        val promedios = runCatching { miAula.promedios(tenantId) }.getOrNull()
+        return sigue.aDominio(promedios)
+    }
 
     override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia =
         colegiaturas.estadoDeCuenta(tenantId).aDominio()
