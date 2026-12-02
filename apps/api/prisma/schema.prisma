@@ -507,6 +507,7 @@ model Alumno {
   usuario           Usuario?
   intentos          IntentoEntrega[]
   excepciones       ExcepcionTarea[]
+  intentosCuestionario IntentoCuestionario[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -801,6 +802,61 @@ model Tarea {
   materiales  MaterialCurso[]
   intentos    IntentoEntrega[]
   excepciones ExcepcionTarea[]
+  cuestionario Cuestionario?
+  intentosCuestionario IntentoCuestionario[]
+}
+
+enum CuandoRespuestas {
+  AL_ENVIAR
+  AL_CERRAR
+  NUNCA
+}
+
+/// Una tarea que se contesta en línea y se califica sola.
+model Cuestionario {
+  id                String           @id @default(cuid())
+  tareaId           String           @unique
+  /// Tiempo para contestar desde que se abre. Null = sin límite.
+  minutos           Int?
+  mezclar           Boolean          @default(true)
+  mostrarRespuestas CuandoRespuestas @default(AL_CERRAR)
+
+  tarea             Tarea            @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  preguntas         PreguntaCuestionario[]
+}
+
+model PreguntaCuestionario {
+  id             String @id @default(cuid())
+  cuestionarioId String
+  /// OPCION_MULTIPLE, VERDADERO_FALSO, RESPUESTA_CORTA o NUMERICA.
+  tipo           String
+  enunciado      String
+  puntos         Float
+  opciones       Json?
+  correcta       Json
+  orden          Int    @default(0)
+
+  cuestionario   Cuestionario @relation(fields: [cuestionarioId], references: [id], onDelete: Cascade)
+
+  @@index([cuestionarioId])
+}
+
+/// Un intento de contestar: se abre (corre el reloj) y se envía una vez.
+model IntentoCuestionario {
+  id               String    @id @default(cuid())
+  tareaId          String
+  alumnoId         String
+  iniciadoEn       DateTime  @default(now())
+  /// Hasta cuándo se acepta el envío (minutos del cuestionario o cierre de la tarea).
+  limiteEn         DateTime?
+  enviadoEn        DateTime?
+  respuestas       Json?
+  intentoEntregaId String?   @unique
+
+  tarea            Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno           Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@index([tareaId, alumnoId])
 }
 
 /// Categoría del libro de un curso con su peso (los de un curso suman 100).

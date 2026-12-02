@@ -546,8 +546,14 @@ export class LmsService {
       // ENTREGAS-F2 — «marcar entregado» sin contenido respeta las mismas reglas
       // que un intento: no abre antes, no entra después del cierre, y una
       // tarea que pide archivo o texto se entrega por intentos (auditoría 02-12).
-      const tarea = await this.prisma.tarea.findUnique({ where: { id: tareaId } });
+      const tarea = await this.prisma.tarea.findUnique({
+        where: { id: tareaId },
+        include: { cuestionario: { select: { id: true } } },
+      });
       if (tarea) {
+        if (tarea.cuestionario) {
+          throw new BadRequestException('Esta tarea es un cuestionario: se contesta en línea.');
+        }
         if (tarea.tipoEntrega === 'ARCHIVO' || tarea.tipoEntrega === 'TEXTO') {
           throw new BadRequestException('Esta tarea se entrega con archivo o texto, desde «Entregar».');
         }

@@ -151,6 +151,10 @@ export const REVISIONES_ARCHIVO = ['LIMPIO', 'SIN_REVISAR'] as const;
 export type RevisionArchivo = (typeof REVISIONES_ARCHIVO)[number];
 export const RevisionArchivo = enumerar(REVISIONES_ARCHIVO);
 
+export const CUANDO_RESPUESTAS = ['AL_ENVIAR', 'AL_CERRAR', 'NUNCA'] as const;
+export type CuandoRespuestas = (typeof CUANDO_RESPUESTAS)[number];
+export const CuandoRespuestas = enumerar(CUANDO_RESPUESTAS);
+
 export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION'] as const;
 export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
 export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);

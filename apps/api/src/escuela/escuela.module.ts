@@ -72,6 +72,8 @@ import { PuedeEnviarGuard } from './puede-enviar.guard';
 import { LoQueSigueService } from './lo-que-sigue.service';
 import { LibroController } from './libro.controller';
 import { LibroService } from './libro.service';
+import { CuestionariosController } from './cuestionarios.controller';
+import { CuestionariosService } from './cuestionarios.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 
@@ -105,6 +107,7 @@ import { AntivirusService } from './archivos/antivirus';
     AlcancesController, // CUENTAS-F1
     EntregasController, // ENTREGAS-F2
     LibroController, // LIBRO
+    CuestionariosController, // CUESTIONARIOS
   ],
   providers: [
     AlumnosService,
@@ -140,6 +143,7 @@ import { AntivirusService } from './archivos/antivirus';
     PuedeEnviarGuard, // ENTREGAS-F2
     LoQueSigueService, // LO-QUE-SIGUE
     LibroService, // LIBRO
+    CuestionariosService, // CUESTIONARIOS
     AlmacenArchivosService, // ENTREGAS-F2
     AntivirusService, // ENTREGAS-F2
     NavegacionService, // B1-NAVEGACION

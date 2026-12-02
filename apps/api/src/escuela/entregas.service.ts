@@ -62,10 +62,13 @@ export class EntregasService {
     private readonly docentes: DocentesService,
   ) {}
 
-  private async tareaDelPlantel(tenantId: string, tareaId: string) {
+  async tareaDelPlantel(tenantId: string, tareaId: string) {
     const tarea = await this.prisma.tarea.findFirst({
       where: { id: tareaId, curso: { tenantId } },
-      include: { curso: { select: { id: true, grupoId: true } } },
+      include: {
+        curso: { select: { id: true, grupoId: true } },
+        cuestionario: { select: { id: true } },
+      },
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
     return tarea;
@@ -75,7 +78,7 @@ export class EntregasService {
    * De quién es el intento: el alumno con su sesión, el tutor por su hijo, y
    * en ambos casos el alumno tiene que estar en el grupo del curso.
    */
-  private async alumnoQueEntrega(
+  async alumnoQueEntrega(
     tenantId: string,
     quien: UsuarioActual,
     grupoId: string,
@@ -166,6 +169,9 @@ export class EntregasService {
       dto.alumnoId,
     );
 
+    if (tarea.cuestionario) {
+      throw new BadRequestException('Esta tarea es un cuestionario: se contesta en línea.');
+    }
     if (tarea.tipoEntrega === 'PAPEL') {
       throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
     }
@@ -632,6 +638,9 @@ export class EntregasService {
       tarea.curso.grupoId,
       alumnoIdPedido,
     );
+    if (tarea.cuestionario) {
+      throw new BadRequestException('Esta tarea es un cuestionario: se contesta en línea.');
+    }
     if (tarea.tipoEntrega === 'PAPEL') {
       throw new BadRequestException('Esta tarea se entrega en papel; la registra el maestro.');
     }
