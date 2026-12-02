@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code) — «Mis clases» del alumno en la app nativa, con su auditoría. Sin desplegar.**
+  - `10f490e` Android, `8a9bbb1` iOS, `abae191` auditoría. El ALUMNO entra a Clases | Pagos (sin «Hoy»). Lo que sigue con su botón, entrega con archivos (Android: selector de documentos; iOS: Archivos y Fotos) o texto según `tipoEntrega`, recibo, calificaciones nuevas y promedios. El cuestionario se contesta en la web (no hay URL de la web en la app; pendiente).
+  - Subidas: Android con cliente propio (180 s, sin reintento silencioso); iOS con `ClienteApi.sesionDeSubida` (900 s). Sin respuesta → «no sabemos si llegó» y se recarga la lista antes de reintentar.
+  - Android compila y pasa (6 pruebas `MisClasesTest` + 7 `ColegiaturasTest`). iOS sin compilar (sin Mac).
+  - Pendiente: app del maestro; cuestionario dentro de la app; cámara en Android; subida por streaming (hoy los archivos van en memoria, con tope de 25 MB c/u); revisión a ojo en emulador.
+
 - **2026-12-02 noche (claude-code) — Pagos de colegiaturas en la app nativa (Android e iOS) con su auditoría. Sin desplegar.**
   - `af96f43` + `a3a743a`: pestaña Pagos (Hoy | Pagos) para TUTOR y ALUMNO. Estado de cuenta por hijo, lo vencido marcado, centavos enteros, fechas en la zona del colegio (`Colegiaturas.fechaCorta`), pasarela solo Stripe/Mercado Pago por https (`esPasarelaValida`), y al volver se pregunta `pagos/:id` 6 veces (pagado / en proceso / sin cobro). Las respuestas tardías no se escriben si cambió la sesión (`siSigue(token)`). Errores con el `message` del servidor junto al botón.
   - Android compila y pasa (`./gradlew.bat testDebugUnitTest assembleDebug` en `apps/movil-nativo/android`; 7 pruebas de `ColegiaturasTest`). **iOS no se compiló** (sin Mac): revisado a mano y con llaves balanceadas; corre en `.github/workflows/ios-pruebas.yml` (manual, macOS) cuando haya minutos.
