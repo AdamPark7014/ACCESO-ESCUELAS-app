@@ -1,0 +1,90 @@
+import { loQueSigue, type TareaParaSeguir } from './lo-que-sigue';
+
+const ZONA = 'America/Mexico_City';
+// Martes 2 de diciembre de 2026, 10:00 en Puebla (16:00 UTC).
+const AHORA = new Date('2026-12-02T16:00:00Z');
+
+const tarea = (over: Partial<TareaParaSeguir>): TareaParaSeguir => ({
+  id: 'ta',
+  titulo: 'Tarea',
+  curso: 'Matemáticas',
+  venceEn: null,
+  abreEn: null,
+  cierraEn: null,
+  aceptaTarde: true,
+  tipoEntrega: 'AMBOS',
+  entregada: false,
+  calificacion: null,
+  calificadaEn: null,
+  ...over,
+});
+
+describe('loQueSigue', () => {
+  it('reparte en vencida, hoy y pronto con el día del colegio', () => {
+    const r = loQueSigue(
+      [
+        // 23:59 de hoy en Puebla = 05:59 UTC de mañana: sigue siendo «hoy».
+        tarea({ id: 'hoy', venceEn: new Date('2026-12-03T05:59:00Z') }),
+        tarea({ id: 'pronto', venceEn: new Date('2026-12-05T05:59:00Z') }),
+        tarea({ id: 'vencida', venceEn: new Date('2026-12-01T05:59:00Z') }),
+        tarea({ id: 'lejana', venceEn: new Date('2026-12-30T05:59:00Z') }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    expect(r.hoy.map((t) => t.tareaId)).toEqual(['hoy']);
+    expect(r.pronto.map((t) => t.tareaId)).toEqual(['pronto']);
+    expect(r.vencidas.map((t) => t.tareaId)).toEqual(['vencida']);
+    expect([...r.hoy, ...r.pronto, ...r.vencidas].some((t) => t.tareaId === 'lejana')).toBe(false);
+  });
+
+  it('lo entregado no aparece como pendiente', () => {
+    const r = loQueSigue([tarea({ venceEn: new Date('2026-12-03T05:59:00Z'), entregada: true })], AHORA, ZONA);
+    expect(r.hoy).toEqual([]);
+  });
+
+  it('lo que todavía no abre no aparece', () => {
+    const r = loQueSigue(
+      [tarea({ abreEn: new Date('2026-12-04T14:00:00Z'), venceEn: new Date('2026-12-05T05:59:00Z') })],
+      AHORA,
+      ZONA,
+    );
+    expect(r.pronto).toEqual([]);
+  });
+
+  it('una vencida dice hasta cuándo se acepta tarde, o que ya no', () => {
+    const r = loQueSigue(
+      [
+        tarea({ id: 'abierta', venceEn: new Date('2026-12-01T05:59:00Z'), cierraEn: new Date('2026-12-04T05:59:00Z') }),
+        tarea({ id: 'cerrada', venceEn: new Date('2026-12-01T05:59:00Z'), aceptaTarde: false }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    expect(r.vencidas.find((t) => t.tareaId === 'abierta')?.aceptaHasta).toBe('2026-12-04T05:59:00.000Z');
+    expect(r.vencidas.find((t) => t.tareaId === 'cerrada')?.aceptaHasta).toBeNull();
+  });
+
+  it('la prórroga del alumno cuenta', () => {
+    const r = loQueSigue(
+      [tarea({ venceEn: new Date('2026-12-01T05:59:00Z'), venceEnPropio: new Date('2026-12-03T05:59:00Z') })],
+      AHORA,
+      ZONA,
+    );
+    expect(r.hoy).toHaveLength(1);
+    expect(r.vencidas).toHaveLength(0);
+  });
+
+  it('calificaciones de las últimas dos semanas, la más nueva primero', () => {
+    const r = loQueSigue(
+      [
+        tarea({ id: 'a', entregada: true, calificacion: 9, calificadaEn: new Date('2026-11-30T12:00:00Z') }),
+        tarea({ id: 'b', entregada: true, calificacion: 8, calificadaEn: new Date('2026-12-01T12:00:00Z') }),
+        tarea({ id: 'vieja', entregada: true, calificacion: 7, calificadaEn: new Date('2026-11-01T12:00:00Z') }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    expect(r.recientes.map((t) => t.tareaId)).toEqual(['b', 'a']);
+  });
+});

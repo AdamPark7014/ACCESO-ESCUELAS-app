@@ -5,6 +5,7 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CuentaAlumnoService } from './cuenta-alumno.service';
+import { LoQueSigueService } from './lo-que-sigue.service';
 
 /**
  * Abrir, ver y cerrar la cuenta propia de un alumno. Control escolar y
@@ -48,7 +49,19 @@ export class CuentaAlumnoController {
 @Roles('ALUMNO')
 @Controller('tenants/:tenantId/mi-aula')
 export class MiAulaController {
-  constructor(private readonly cuentas: CuentaAlumnoService) {}
+  constructor(
+    private readonly cuentas: CuentaAlumnoService,
+    private readonly loQueSigue: LoQueSigueService,
+  ) {}
+
+  @Get('lo-que-sigue')
+  @ApiOperation({ summary: 'Vencida, vence hoy, pronto y calificaciones recientes' })
+  pendientes(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    if (!quien.alumnoId) {
+      throw new ForbiddenException('Tu cuenta no está ligada a una ficha de alumno.');
+    }
+    return this.loQueSigue.deAlumno(tenantId, quien.alumnoId);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Mis cursos y tareas con mi entrega, nota y retroalimentación' })
