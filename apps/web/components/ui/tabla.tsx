@@ -151,8 +151,9 @@ const ESTILO_BASE = {
   '--DataGrid-overlayHeight': '220px',
   '& .MuiDataGrid-columnHeaders': { backgroundColor: 'var(--ae-superficie-hundida)' },
   '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
-  // 12 px a los lados (rejilla de 4; el DataGrid traía 10).
-  '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': { paddingLeft: 12, paddingRight: 12 },
+  // OJO: no tocar el padding de celdas y encabezados. El DataGrid calcula los
+  // anchos con su padding de 10 px; cambiarlo corrió las columnas y escondió
+  // la última (visto a ojo el 02-12-2026, aunque el capataz subía la nota).
   '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
     outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
     // Hacia dentro: en el borde de la tabla, un anillo hacia fuera se lo come
