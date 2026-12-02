@@ -41,7 +41,8 @@ export class DigestSemanalService {
       .map((s) => s.trim())
       .filter(Boolean);
     const tenants = await this.prisma.tenant.findMany({
-      where: allow.length > 0 ? { id: { in: allow } } : undefined,
+      // Una escuela suspendida desde la consola no manda avisos.
+      where: allow.length > 0 ? { id: { in: allow }, activo: true } : { activo: true },
       select: { id: true },
     });
     for (const t of tenants) {

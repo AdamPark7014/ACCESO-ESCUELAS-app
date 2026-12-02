@@ -87,7 +87,10 @@ export class InasistenciaService {
    * Es la misma función que usa `ejecutar`: lo que dirección ve en la
    * previsualización es exactamente lo que se mandaría, no una aproximación.
    */
-  async detectar(tenantId: string, opciones: OpcionesDeteccion = {}): Promise<ResultadoInasistencia> {
+  async detectar(
+    tenantId: string,
+    opciones: OpcionesDeteccion = {},
+  ): Promise<ResultadoInasistencia> {
     await this.exigirPlantel(tenantId);
     const zona = zonaEscolar();
     const fecha = this.fechaValida(opciones.fecha, zona);
@@ -95,7 +98,10 @@ export class InasistenciaService {
 
     const jornadaPorNivel = await this.jornadaPorNivel(tenantId);
     const ahora = this.momentoDeCorte({ fecha, zona, jornadaPorNivel, toleranciaMin, opciones });
-    const puertasIgnoradas = await this.puertasIgnoradasEfectivas(tenantId, opciones.puertasIgnoradas);
+    const puertasIgnoradas = await this.puertasIgnoradasEfectivas(
+      tenantId,
+      opciones.puertasIgnoradas,
+    );
 
     const [alumnos, presentes, justificantes, feriados, puertas] = await Promise.all([
       this.alumnosDelPlantel(tenantId),
@@ -152,7 +158,9 @@ export class InasistenciaService {
       select: { configInasistencia: true },
     });
     if (!t) throw new NotFoundException('Plantel no encontrado');
-    return { puertasIgnoradas: this.parseConfigInasistencia(t.configInasistencia).puertasIgnoradas ?? [] };
+    return {
+      puertasIgnoradas: this.parseConfigInasistencia(t.configInasistencia).puertasIgnoradas ?? [],
+    };
   }
 
   /**
@@ -267,7 +275,8 @@ export class InasistenciaService {
       .map((s) => s.trim())
       .filter(Boolean);
     const tenants = await this.prisma.tenant.findMany({
-      where: allow.length > 0 ? { id: { in: allow } } : undefined,
+      // Una escuela suspendida desde la consola no manda avisos.
+      where: allow.length > 0 ? { id: { in: allow }, activo: true } : { activo: true },
       select: { id: true },
     });
     for (const t of tenants) {
@@ -296,11 +305,7 @@ export class InasistenciaService {
    * candado que salta apaga los avisos, y un apagón silencioso se parece
    * demasiado a que todo va bien.
    */
-  async resumen(
-    tenantId: string,
-    opciones: OpcionesDeteccion = {},
-    quien?: UsuarioActual,
-  ) {
+  async resumen(tenantId: string, opciones: OpcionesDeteccion = {}, quien?: UsuarioActual) {
     const informe = await this.detectar(tenantId, opciones);
 
     const enCola = await this.prisma.notificacion.groupBy({
@@ -313,7 +318,10 @@ export class InasistenciaService {
       _count: { _all: true },
     });
 
-    const porMotivo = new Map<string, { motivo: string; cuantos: number; detalle: string; alumnos: string[] }>();
+    const porMotivo = new Map<
+      string,
+      { motivo: string; cuantos: number; detalle: string; alumnos: string[] }
+    >();
     for (const b of informe.bloqueados) {
       const acc = porMotivo.get(b.motivo) ?? {
         motivo: b.motivo,
@@ -332,16 +340,17 @@ export class InasistenciaService {
     let avisables = informe.avisables;
     let bloqueados = informe.bloqueados;
     if (quien?.rol === 'DOCENTE') {
-      const grupoIds = new Set(
-        await this.docentes.grupoIdsVigentes(tenantId, quien.id),
-      );
+      const grupoIds = new Set(await this.docentes.grupoIdsVigentes(tenantId, quien.id));
       ausentes = ausentes.filter((a) => a.grupoId && grupoIds.has(a.grupoId));
       const ids = new Set(ausentes.map((a) => a.alumnoId));
       avisables = avisables.filter((a) => ids.has(a.alumnoId));
       bloqueados = bloqueados.filter((b) => ids.has(b.ausente.alumnoId));
     }
 
-    const porMotivoFiltrado = new Map<string, { motivo: string; cuantos: number; detalle: string; alumnos: string[] }>();
+    const porMotivoFiltrado = new Map<
+      string,
+      { motivo: string; cuantos: number; detalle: string; alumnos: string[] }
+    >();
     for (const b of bloqueados) {
       const acc = porMotivoFiltrado.get(b.motivo) ?? {
         motivo: b.motivo,
@@ -388,15 +397,14 @@ export class InasistenciaService {
         grupo: a.grupoNombre,
         horaCorte: a.horaCorte,
         avisado: avisables.some((x) => x.alumnoId === a.alumnoId),
-        motivoRetencion:
-          bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
+        motivoRetencion: bloqueados.find((b) => b.ausente.alumnoId === a.alumnoId)?.motivo ?? null,
         /**
          * A quién se llama y a qué número. `null` cuando el expediente no
          * tiene tutor —el mismo caso que el motivo `SIN_TUTOR`— y `telefono`
          * nulo cuando lo tiene pero nadie capturó el número: son dos averías
          * distintas del expediente y la pantalla las dice distinto.
          */
-        tutor: a.tutorId ? tutores.get(a.tutorId) ?? null : null,
+        tutor: a.tutorId ? (tutores.get(a.tutorId) ?? null) : null,
       })),
     };
   }
@@ -448,10 +456,7 @@ export class InasistenciaService {
    *     ids `cuid()` distintos  → 3 filas
    *     id determinista         → 2 filas (la segunda no entra)
    */
-  async sembrarCalendario(
-    tenantId: string,
-    opciones: { incluirEstimados?: boolean } = {},
-  ) {
+  async sembrarCalendario(tenantId: string, opciones: { incluirEstimados?: boolean } = {}) {
     await this.exigirPlantel(tenantId);
     const dias = calendarioOficial2026_2027(opciones);
 
@@ -562,15 +567,14 @@ export class InasistenciaService {
     const ids = o.puertasIgnoradas;
     if (!Array.isArray(ids)) return {};
     return {
-      puertasIgnoradas: [...new Set(ids.filter((x): x is string => typeof x === 'string' && x.length > 0))],
+      puertasIgnoradas: [
+        ...new Set(ids.filter((x): x is string => typeof x === 'string' && x.length > 0)),
+      ],
     };
   }
 
   /** Persistidas ∪ las del DTO de esta corrida (sin duplicados). */
-  private async puertasIgnoradasEfectivas(
-    tenantId: string,
-    delDto?: string[],
-  ): Promise<string[]> {
+  private async puertasIgnoradasEfectivas(tenantId: string, delDto?: string[]): Promise<string[]> {
     const { puertasIgnoradas } = await this.leerCandados(tenantId);
     const extra = delDto ?? [];
     return [...new Set([...puertasIgnoradas, ...extra])];
@@ -777,9 +781,7 @@ export class InasistenciaService {
     }));
   }
 
-  private tutorPrincipal(
-    tutores: { tutorId: string; puedeConsentir: boolean }[],
-  ): string | null {
+  private tutorPrincipal(tutores: { tutorId: string; puedeConsentir: boolean }[]): string | null {
     return tutores[0]?.tutorId ?? null;
   }
 

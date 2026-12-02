@@ -71,7 +71,12 @@ export class AuthService implements OnModuleInit {
   async login(email: string, password: string, contexto?: { ip?: string; userAgent?: string }) {
     const usuario = await this.prisma.usuario.findUnique({
       where: { email: email.toLowerCase().trim() },
+      include: { tenant: { select: { activo: true } } },
     });
+    // Escuela suspendida desde la consola: su gente no entra (SUPER_ADMIN no tiene escuela).
+    const escuelaSuspendida = Boolean(
+      usuario?.tenantId && usuario.tenant && !usuario.tenant.activo,
+    );
 
     // Mismo error y mismo costo para usuario inexistente y contraseña mala:
     // si no, el tiempo de respuesta delata qué correos están dados de alta.
@@ -82,7 +87,7 @@ export class AuthService implements OnModuleInit {
     // buena entra, y el mensaje es el mismo para no confirmar que la cuenta existe.
     const bloqueada = usuario ? estaBloqueado(usuario, ahora) : false;
 
-    if (!usuario || !coincide || !usuario.activo || bloqueada) {
+    if (!usuario || !coincide || !usuario.activo || bloqueada || escuelaSuspendida) {
       if (usuario && !coincide && !bloqueada) {
         await registrarFallo(this.prisma as never, usuario.id, ahora);
       }
@@ -251,10 +256,14 @@ export class AuthService implements OnModuleInit {
 
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: payload.sub },
-      include: { alumno: { select: { activo: true } } },
+      include: { alumno: { select: { activo: true } }, tenant: { select: { activo: true } } },
     });
     if (!usuario || !usuario.activo) {
       throw new UnauthorizedException('La cuenta ya no está activa');
+    }
+    // Suspender una escuela desde la consola corta las sesiones abiertas en el siguiente request.
+    if (usuario.tenantId && usuario.tenant && !usuario.tenant.activo) {
+      throw new UnauthorizedException('La escuela está suspendida. Comunícate con la plataforma.');
     }
     // Cambiar la contraseña o activar 2FA cierra las sesiones abiertas antes.
     if (

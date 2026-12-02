@@ -11,10 +11,13 @@ import { randomBytes } from 'node:crypto';
 import { AccesoService } from '../auth/acceso.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
+import { ventanaDelDia, zonaEscolar, fechaEnZona } from '../escuela/dominio/zona-escolar';
 import { PrismaService } from '../prisma/prisma.service';
 
 const POLITICAS: PoliticaCobro[] = ['ESCUELA', 'FAMILIA', 'HIBRIDO'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
+const CUOTA = 'La cuota anual va de $0 a $100,000 por alumno.';
+const COMISION = 'La comisión va de 0 % a 10 %.';
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
 export interface AltaEscuela {
@@ -46,15 +49,29 @@ export class ConsolaService {
     private readonly bitacora: BitacoraService,
   ) {}
 
-  private exigir(actor: UsuarioActual) {
+  private async exigir(actor: UsuarioActual) {
     if (actor.rol !== 'SUPER_ADMIN') {
       throw new ForbiddenException('La consola de la plataforma es solo para Zynora.');
+    }
+    // Desde aquí se dan de alta escuelas y se fijan comisiones: fuera de
+    // desarrollo y pruebas, sin segundo paso no se entra.
+    const entorno = (process.env.NODE_ENV ?? '').toLowerCase();
+    if (!['', 'development', 'test'].includes(entorno)) {
+      const u = await this.prisma.usuario.findUnique({
+        where: { id: actor.id },
+        select: { totpActivo: true },
+      });
+      if (!u?.totpActivo) {
+        throw new ForbiddenException('Activa la verificación en dos pasos para usar la consola.');
+      }
     }
   }
 
   async escuelas(actor: UsuarioActual, ahora = new Date()) {
-    this.exigir(actor);
-    const inicioMes = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
+    await this.exigir(actor);
+    // El mes es el del colegio (Puebla), no el de UTC.
+    const [anio, mes] = fechaEnZona(ahora, zonaEscolar()).split('-');
+    const inicioMes = ventanaDelDia(`${anio}-${mes}-01`, zonaEscolar()).inicio;
     const [tenants, alumnos, usuarios, cuentas, configs, comisiones, cuotas] = await Promise.all([
       this.prisma.tenant.findMany({
         select: {
@@ -131,7 +148,7 @@ export class ConsolaService {
   }
 
   async escuela(actor: UsuarioActual, id: string) {
-    this.exigir(actor);
+    await this.exigir(actor);
     const t = await this.prisma.tenant.findUnique({
       where: { id },
       include: {
@@ -161,8 +178,13 @@ export class ConsolaService {
 
   private validarFechas(ciclo?: { nombre?: string; inicia?: string; termina?: string }) {
     const nombre = String(ciclo?.nombre ?? '').trim();
-    const inicia = new Date(String(ciclo?.inicia ?? ''));
-    const termina = new Date(String(ciclo?.termina ?? ''));
+    // Mediodía UTC: «24 de agosto» no se lee como el 23 en la zona del colegio.
+    const aFecha = (v?: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''))
+        ? new Date(`${v}T12:00:00Z`)
+        : new Date(String(v ?? ''));
+    const inicia = aFecha(ciclo?.inicia);
+    const termina = aFecha(ciclo?.termina);
     if (nombre.length < 4 || nombre.length > 40) {
       throw new BadRequestException('El ciclo necesita nombre (ej. 2026-2027).');
     }
@@ -172,17 +194,25 @@ export class ConsolaService {
     return { nombre, inicia, termina };
   }
 
-  private entero(v: unknown, min: number, max: number, campo: string) {
-    const x = Number(v);
-    if (!Number.isInteger(x) || x < min || x > max) {
-      throw new BadRequestException(`${campo} va de ${min} a ${max}.`);
+  /** Solo números de verdad: un campo vacío no se vuelve «0 %» ni «$0» en silencio. */
+  private entero(v: unknown, min: number, max: number, mensaje: string) {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+      throw new BadRequestException(mensaje);
     }
-    return x;
+    return v;
+  }
+
+  private color(v: unknown) {
+    if (v === undefined) return undefined;
+    if (v === null || v === '') return null;
+    if (typeof v !== 'string' || !COLOR.test(v))
+      throw new BadRequestException('El color va como #RRGGBB.');
+    return v;
   }
 
   /** Alta completa de una escuela en una transacción, más la invitación a su administrador. */
   async alta(actor: UsuarioActual, dto: AltaEscuela) {
-    this.exigir(actor);
+    await this.exigir(actor);
     const nombre = String(dto.nombre ?? '').trim();
     if (nombre.length < 3 || nombre.length > 150) {
       throw new BadRequestException('El nombre de la escuela va de 3 a 150 letras.');
@@ -196,11 +226,9 @@ export class ConsolaService {
     const politica = (dto.politicaCobro ?? 'HIBRIDO') as PoliticaCobro;
     if (!POLITICAS.includes(politica))
       throw new BadRequestException('Política de cobro desconocida.');
-    const cuota = this.entero(dto.montoAnualCentavos ?? 30_000, 0, 10_000_000, 'La cuota anual');
-    const comision = this.entero(dto.comisionBps ?? 100, 0, 1_000, 'La comisión (puntos base)');
-    if (dto.colorPrimario && !COLOR.test(dto.colorPrimario)) {
-      throw new BadRequestException('El color va como #RRGGBB.');
-    }
+    const cuota = this.entero(dto.montoAnualCentavos ?? 30_000, 0, 10_000_000, CUOTA);
+    const comision = this.entero(dto.comisionBps ?? 100, 0, 1_000, COMISION);
+    const color = this.color(dto.colorPrimario);
     const ciclo = this.validarFechas(dto.ciclo);
     const adminNombre = String(dto.admin?.nombre ?? '').trim();
     const adminEmail = String(dto.admin?.email ?? '')
@@ -219,30 +247,40 @@ export class ConsolaService {
 
     // Contraseña imposible: entra por la invitación, nunca con una clave que alguien conozca.
     const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
-    const creado = await this.prisma.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({
-        data: {
-          nombre,
-          slug,
-          politicaCobro: politica,
-          montoAnualCentavos: cuota,
-          marcaNombreCorto: dto.nombreCorto ? String(dto.nombreCorto).trim().slice(0, 40) : null,
-          marcaColorPrimario: dto.colorPrimario ?? null,
-        },
+    const creado = await this.prisma
+      .$transaction(async (tx) => {
+        const tenant = await tx.tenant.create({
+          data: {
+            nombre,
+            slug,
+            politicaCobro: politica,
+            montoAnualCentavos: cuota,
+            marcaNombreCorto: dto.nombreCorto ? String(dto.nombreCorto).trim().slice(0, 40) : null,
+            marcaColorPrimario: color ?? null,
+          },
+        });
+        await tx.cicloEscolar.create({ data: { tenantId: tenant.id, ...ciclo, vigente: true } });
+        await tx.configCobroColegio.create({
+          data: { tenantId: tenant.id, comisionBps: comision },
+        });
+        const admin = await tx.usuario.create({
+          data: {
+            tenantId: tenant.id,
+            nombre: adminNombre,
+            email: adminEmail,
+            rol: 'ADMIN',
+            passwordHash,
+          },
+        });
+        return { tenant, admin };
+      })
+      .catch((e: unknown) => {
+        // Dos altas a la vez con la misma clave o el mismo correo: 409, no 500.
+        if ((e as { code?: string })?.code === 'P2002') {
+          throw new ConflictException('Esa clave de escuela o ese correo ya se usaron. Recarga.');
+        }
+        throw e;
       });
-      await tx.cicloEscolar.create({ data: { tenantId: tenant.id, ...ciclo, vigente: true } });
-      await tx.configCobroColegio.create({ data: { tenantId: tenant.id, comisionBps: comision } });
-      const admin = await tx.usuario.create({
-        data: {
-          tenantId: tenant.id,
-          nombre: adminNombre,
-          email: adminEmail,
-          rol: 'ADMIN',
-          passwordHash,
-        },
-      });
-      return { tenant, admin };
-    });
 
     const invitacion = await this.acceso
       .invitar(actor, creado.tenant.id, creado.admin.id)
@@ -272,8 +310,17 @@ export class ConsolaService {
       colorPrimario?: string | null;
     },
   ) {
-    this.exigir(actor);
-    const actual = await this.prisma.tenant.findUnique({ where: { id }, select: { id: true } });
+    await this.exigir(actor);
+    const actual = await this.prisma.tenant.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        activo: true,
+        montoAnualCentavos: true,
+        politicaCobro: true,
+        configCobro: { select: { comisionBps: true, comisionMinCentavos: true } },
+      },
+    });
     if (!actual) throw new NotFoundException('Escuela no encontrada');
     const data: Prisma.TenantUpdateInput = {};
     if (dto.nombre !== undefined) {
@@ -281,7 +328,10 @@ export class ConsolaService {
       if (n.length < 3 || n.length > 150) throw new BadRequestException('Nombre inválido.');
       data.nombre = n;
     }
-    if (dto.activo !== undefined) data.activo = Boolean(dto.activo);
+    if (dto.activo !== undefined) {
+      if (typeof dto.activo !== 'boolean') throw new BadRequestException('Estado inválido.');
+      data.activo = dto.activo;
+    }
     if (dto.politicaCobro !== undefined) {
       if (!POLITICAS.includes(dto.politicaCobro as PoliticaCobro)) {
         throw new BadRequestException('Política de cobro desconocida.');
@@ -289,28 +339,24 @@ export class ConsolaService {
       data.politicaCobro = dto.politicaCobro as PoliticaCobro;
     }
     if (dto.montoAnualCentavos !== undefined) {
-      data.montoAnualCentavos = this.entero(
-        dto.montoAnualCentavos,
-        0,
-        10_000_000,
-        'La cuota anual',
-      );
+      data.montoAnualCentavos = this.entero(dto.montoAnualCentavos, 0, 10_000_000, CUOTA);
     }
     if (dto.nombreCorto !== undefined) {
       data.marcaNombreCorto = dto.nombreCorto ? String(dto.nombreCorto).trim().slice(0, 40) : null;
     }
-    if (dto.colorPrimario !== undefined) {
-      if (dto.colorPrimario && !COLOR.test(dto.colorPrimario)) {
-        throw new BadRequestException('El color va como #RRGGBB.');
-      }
-      data.marcaColorPrimario = dto.colorPrimario || null;
-    }
+    const color = this.color(dto.colorPrimario);
+    if (color !== undefined) data.marcaColorPrimario = color;
     const cobro: Prisma.ConfigCobroColegioUpdateInput = {};
     if (dto.comisionBps !== undefined) {
-      cobro.comisionBps = this.entero(dto.comisionBps, 0, 1_000, 'La comisión (puntos base)');
+      cobro.comisionBps = this.entero(dto.comisionBps, 0, 1_000, COMISION);
     }
     if (dto.comisionMinCentavos !== undefined) {
-      cobro.comisionMinCentavos = this.entero(dto.comisionMinCentavos, 0, 1_000, 'El mínimo');
+      cobro.comisionMinCentavos = this.entero(
+        dto.comisionMinCentavos,
+        0,
+        1_000,
+        'La comisión mínima va de $0 a $10.',
+      );
     }
     await this.prisma.$transaction(async (tx) => {
       if (Object.keys(data).length) await tx.tenant.update({ where: { id }, data });
@@ -324,14 +370,22 @@ export class ConsolaService {
     });
     await this.registrar(actor, 'consola.editar-escuela', {
       tenantId: id,
-      cambios: [...Object.keys(data), ...Object.keys(cobro)],
+      // Antes y después de lo que importa para el dinero y el acceso.
+      antes: {
+        activo: actual.activo,
+        montoAnualCentavos: actual.montoAnualCentavos,
+        politicaCobro: actual.politicaCobro,
+        comisionBps: actual.configCobro?.comisionBps ?? null,
+        comisionMinCentavos: actual.configCobro?.comisionMinCentavos ?? null,
+      },
+      despues: { ...data, ...cobro },
     });
     return this.escuela(actor, id);
   }
 
   /** Reenvía la invitación a un administrador de la escuela (no reveal del enlace). */
   async reinvitar(actor: UsuarioActual, tenantId: string, usuarioId: string) {
-    this.exigir(actor);
+    await this.exigir(actor);
     return this.acceso.invitar(actor, tenantId, usuarioId);
   }
 

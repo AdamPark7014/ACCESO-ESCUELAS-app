@@ -5939,6 +5939,11 @@ export const colegiaturas = {
     pedir<{ url: string }>(`${rutaCol(t)}/cuentas/stripe`, conCuerpo({})),
   autorizarMercadoPago: (t: string) =>
     pedir<{ url: string }>(`${rutaCol(t)}/cuentas/mercadopago/autorizar`),
+  conectarMercadoPago: (t: string, code: string, state: string) =>
+    pedir<{ conectada: boolean }>(
+      `${rutaCol(t)}/cuentas/mercadopago/conectar`,
+      conCuerpo({ code, state }),
+    ),
   conceptos: (t: string) => pedir<ConceptoCobro[]>(`${rutaCol(t)}/conceptos`),
   crearConcepto: (t: string, c: Partial<ConceptoCobro>) =>
     pedir<ConceptoCobro>(`${rutaCol(t)}/conceptos`, conCuerpo(c)),

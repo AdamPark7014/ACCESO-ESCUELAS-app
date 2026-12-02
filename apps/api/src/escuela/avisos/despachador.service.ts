@@ -232,6 +232,8 @@ export class DespachadorAvisosService {
             estado: 'PENDIENTE',
             enviadaEn: null,
             OR: [{ proximoIntentoEn: null }, { proximoIntentoEn: { lte: ahora } }],
+            // Escuela suspendida: sus avisos esperan hasta que se reactive.
+            tenant: { activo: true },
           },
           orderBy: { creadoEn: 'asc' },
           take: lote,
@@ -360,9 +362,7 @@ export class DespachadorAvisosService {
       preferencia: ctx.preferencias.get(`${fila.tutorId}|${fila.tipo}`) ?? null,
     });
     if (efectivos.bajaVoluntaria) {
-      return descartar(
-        `El tutor desactivó los avisos de tipo ${fila.tipo} en sus preferencias.`,
-      );
+      return descartar(`El tutor desactivó los avisos de tipo ${fila.tipo} en sus preferencias.`);
     }
 
     const destino: DestinoAviso = {
@@ -384,8 +384,7 @@ export class DespachadorAvisosService {
       const eleccion = elegirCanal(efectivos.canales, fila.tipo, {
         tieneTelefono: Boolean((tutor.telefono ?? '').trim()),
         tieneCorreo: Boolean((tutor.email ?? '').includes('@')),
-        whatsappDisponible:
-          (ctx.usoWhatsApp.get(fila.tenantId) ?? 0) < ctx.topeWhatsApp,
+        whatsappDisponible: (ctx.usoWhatsApp.get(fila.tenantId) ?? 0) < ctx.topeWhatsApp,
         yaProbados: probados,
       });
 

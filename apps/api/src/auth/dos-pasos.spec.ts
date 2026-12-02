@@ -93,6 +93,15 @@ describe('login con 2FA', () => {
     await expect(svc.validarToken(viejo)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it('una escuela suspendida desde la consola no entra ni sigue con su sesión', async () => {
+    const { svc, jwt } = await armar({ totpActivo: false, tenant: { activo: false } });
+    await expect(svc.login('dir@colegio.mx', 'buena-contraseña')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    const token = await jwt.signAsync({ sub: 'u1', email: 'dir@colegio.mx', rol: 'DIRECTOR', tid: 't1' });
+    await expect(svc.validarToken(token)).rejects.toThrow('suspendida');
+  });
+
   it('dirección sin 2FA entra pero se le pide activarla', async () => {
     const { svc } = await armar({ totpActivo: false });
     const r = (await svc.login('dir@colegio.mx', 'buena-contraseña')) as { debeActivar2fa?: boolean };

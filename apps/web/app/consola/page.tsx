@@ -25,6 +25,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import LockIcon from '@mui/icons-material/LockOutlined';
 
 import {
+  Cargando,
   EstadoError,
   EstadoVacio,
   FilaKpis,
@@ -34,6 +35,7 @@ import {
   Seccion,
   Tabla,
   useAviso,
+  useConfirmar,
   usePermisos,
   type GridColDef,
 } from '../../components/ui';
@@ -227,7 +229,8 @@ export default function ConsolaPage() {
       }
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
-      {escuelas === null && !error ? (
+      {/* Con error no se pintan ceros ni «no hay escuelas»: sería mentir. */}
+      {error != null ? null : escuelas === null ? (
         <KpisEsqueleto />
       ) : (
         <FilaKpis>
@@ -261,27 +264,29 @@ export default function ConsolaPage() {
         </FilaKpis>
       )}
 
-      <Seccion titulo="Escuelas">
-        <Tabla
-          filas={escuelas ?? []}
-          columnas={columnas}
-          cargando={escuelas === null && !error}
-          etiqueta="Escuelas de la plataforma"
-          buscar="Buscar escuela o clave…"
-          exportar="escuelas"
-          onClicFila={(f) => setAbierta(f.id)}
-          vacio={{
-            titulo: 'Todavía no hay escuelas',
-            descripcion:
-              'Da de alta la primera: escuela, ciclo, cuota, comisión y su administrador en un solo paso.',
-            accion: (
-              <Button variant="contained" onClick={() => setAlta(true)}>
-                Dar de alta escuela
-              </Button>
-            ),
-          }}
-        />
-      </Seccion>
+      {error == null && (
+        <Seccion titulo="Escuelas">
+          <Tabla
+            filas={escuelas ?? []}
+            columnas={columnas}
+            cargando={escuelas === null && !error}
+            etiqueta="Escuelas de la plataforma"
+            buscar="Buscar escuela o clave…"
+            exportar="escuelas"
+            onClicFila={(f) => setAbierta(f.id)}
+            vacio={{
+              titulo: 'Todavía no hay escuelas',
+              descripcion:
+                'Da de alta la primera: escuela, ciclo, cuota, comisión y su administrador en un solo paso.',
+              accion: (
+                <Button variant="contained" onClick={() => setAlta(true)}>
+                  Dar de alta escuela
+                </Button>
+              ),
+            }}
+          />
+        </Seccion>
+      )}
 
       {abierta && (
         <PanelEscuela
@@ -295,12 +300,17 @@ export default function ConsolaPage() {
           onCerrar={() => setAlta(false)}
           onCreada={(id, enviado) => {
             setAlta(false);
-            aviso.exito(
-              enviado
-                ? 'Le llegó la invitación al administrador para elegir su contraseña.'
-                : 'La invitación no salió por correo: reenvíala desde el panel de la escuela.',
-              'Escuela dada de alta',
-            );
+            if (enviado) {
+              aviso.exito(
+                'Se envió la invitación al administrador para elegir su contraseña.',
+                'Escuela dada de alta',
+              );
+            } else {
+              aviso.aviso(
+                'La escuela quedó dada de alta, pero la invitación no salió por correo: reenvíala desde su panel.',
+                'Falta la invitación',
+              );
+            }
             void cargar();
             setAbierta(id);
           }}
@@ -318,8 +328,8 @@ function slugDe(nombre: string) {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, '');
 }
 
 function DialogoAlta({
@@ -525,6 +535,8 @@ function PanelEscuela({
     activo: true,
   });
   const [guardando, setGuardando] = React.useState(false);
+  const [ocupado, setOcupado] = React.useState<string | null>(null);
+  const confirmar = useConfirmar();
 
   const cargar = React.useCallback(async () => {
     try {
@@ -546,12 +558,29 @@ function PanelEscuela({
   }, [cargar]);
 
   const guardar = async () => {
+    const numeros = [form.cuota, form.comision, form.minimo].map((v) =>
+      v.trim() === '' ? NaN : Number(v),
+    );
+    if (numeros.some((n) => !Number.isFinite(n) || n < 0)) {
+      aviso.error('Llena cuota, comisión y mínimo con números (pueden ser 0).');
+      return;
+    }
+    if (d?.activo && !form.activo) {
+      const r = await confirmar({
+        titulo: `¿Suspender ${d.nombre}?`,
+        descripcion:
+          'Su personal y sus familias dejan de entrar en su siguiente clic y no salen avisos. Se reactiva aquí mismo.',
+        textoConfirmar: 'Suspender',
+        destructivo: true,
+      });
+      if (!r.confirmado) return;
+    }
     setGuardando(true);
     try {
       await consola.editar(id, {
-        montoAnualCentavos: Math.round(Number(form.cuota) * 100),
-        comisionBps: Math.round(Number(form.comision) * 100),
-        comisionMinCentavos: Math.round(Number(form.minimo) * 100),
+        montoAnualCentavos: Math.round(numeros[0] * 100),
+        comisionBps: Math.round(numeros[1] * 100),
+        comisionMinCentavos: Math.round(numeros[2] * 100),
         politicaCobro: form.politica,
         activo: form.activo,
       });
@@ -566,14 +595,21 @@ function PanelEscuela({
   };
 
   const conectar = async (proveedor: 'STRIPE' | 'MERCADOPAGO') => {
+    // La pestaña se abre antes de esperar al servidor: después el navegador la bloquea.
+    const pestana = window.open('', '_blank');
+    setOcupado(proveedor);
     try {
       const r =
         proveedor === 'STRIPE'
           ? await colegiaturas.conectarStripe(id)
           : await colegiaturas.autorizarMercadoPago(id);
-      window.open(r.url, '_blank', 'noopener');
+      if (pestana) pestana.location.href = r.url;
+      else window.location.assign(r.url);
     } catch (e) {
+      pestana?.close();
       aviso.desdeError(e);
+    } finally {
+      setOcupado(null);
     }
   };
 
@@ -601,6 +637,7 @@ function PanelEscuela({
           </IconButton>
         </Stack>
         {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+        {!d && error == null && <Cargando etiqueta="Cargando la escuela…" alto={240} />}
         {d && (
           <>
             <Stack spacing={2}>
@@ -652,6 +689,10 @@ function PanelEscuela({
                 }
                 label={form.activo ? 'Escuela activa' : 'Escuela suspendida'}
               />
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                La cuota nueva aplica a los cargos que se emitan desde hoy; los ya emitidos no
+                cambian.
+              </Typography>
               <Box>
                 <Button variant="contained" onClick={() => void guardar()} disabled={guardando}>
                   {guardando ? 'Guardando…' : 'Guardar cambios'}
@@ -668,11 +709,19 @@ function PanelEscuela({
                 bancaria).
               </Typography>
               <Stack direction="row" spacing={1}>
-                <Button variant="outlined" onClick={() => void conectar('STRIPE')}>
-                  Conectar Stripe
+                <Button
+                  variant="outlined"
+                  disabled={ocupado !== null}
+                  onClick={() => void conectar('STRIPE')}
+                >
+                  {ocupado === 'STRIPE' ? 'Abriendo…' : 'Conectar Stripe'}
                 </Button>
-                <Button variant="outlined" onClick={() => void conectar('MERCADOPAGO')}>
-                  Conectar Mercado Pago
+                <Button
+                  variant="outlined"
+                  disabled={ocupado !== null}
+                  onClick={() => void conectar('MERCADOPAGO')}
+                >
+                  {ocupado === 'MERCADOPAGO' ? 'Abriendo…' : 'Conectar Mercado Pago'}
                 </Button>
               </Stack>
             </Stack>
@@ -703,17 +752,21 @@ function PanelEscuela({
                   {!u.ultimoAcceso && (
                     <Button
                       size="small"
+                      disabled={ocupado === u.id}
                       onClick={async () => {
+                        setOcupado(u.id);
                         try {
                           const r = await consola.reinvitar(id, u.id);
                           if (r.enviado) aviso.exito(`Invitación reenviada a ${u.email}.`);
                           else aviso.aviso(`No salió el correo: ${r.motivo ?? 'sin detalle'}.`);
                         } catch (e) {
                           aviso.desdeError(e);
+                        } finally {
+                          setOcupado(null);
                         }
                       }}
                     >
-                      Reenviar invitación
+                      {ocupado === u.id ? 'Enviando…' : 'Reenviar invitación'}
                     </Button>
                   )}
                 </Stack>

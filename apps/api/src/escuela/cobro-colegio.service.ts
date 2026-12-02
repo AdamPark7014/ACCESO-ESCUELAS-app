@@ -236,8 +236,10 @@ export class CobroColegioService {
     }
     const l = new URLSearchParams();
     l.set('account', cuenta.stripeAccountId!);
-    l.set('refresh_url', `${this.webBase()}/cobranza/cuenta?stripe=reintentar`);
-    l.set('return_url', `${this.webBase()}/cobranza/cuenta?stripe=listo`);
+    // Vuelve a donde se pidió: la consola de Zynora o la pantalla del colegio.
+    const vuelta = actor.rol === 'SUPER_ADMIN' ? '/consola' : '/colegiaturas';
+    l.set('refresh_url', `${this.webBase()}${vuelta}?cuenta=stripe-reintentar`);
+    l.set('return_url', `${this.webBase()}${vuelta}?cuenta=stripe-listo`);
     l.set('type', 'account_onboarding');
     const link = await this.stripe('POST', '/account_links', l);
     if (!link.ok || typeof link.data.url !== 'string') {

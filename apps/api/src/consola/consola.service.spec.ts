@@ -107,4 +107,21 @@ describe('ConsolaService', () => {
     });
     expect(tx.configCobroColegio.upsert.mock.calls[0][0].update).toEqual({ comisionBps: 80 });
   });
+
+  it('un campo vacío no se guarda como comisión 0 % o cuota $0', async () => {
+    const { prisma, svc } = armar();
+    prisma.tenant.findUnique.mockResolvedValue({ id: 't1', activo: true, configCobro: null });
+    await expect(svc.editar(zynora, 't1', { comisionBps: '' as never })).rejects.toThrow(
+      '0 % a 10 %',
+    );
+    await expect(svc.editar(zynora, 't1', { activo: 'false' as never })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('dos altas a la vez con la misma clave dan 409, no 500', async () => {
+    const { prisma, svc } = armar();
+    prisma.$transaction.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }));
+    await expect(svc.alta(zynora, alta)).rejects.toBeInstanceOf(ConflictException);
+  });
 });

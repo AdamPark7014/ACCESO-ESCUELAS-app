@@ -77,7 +77,12 @@ export function MarcasCargo({
         <Chip size="small" variant="outlined" label={`Recargo ${pesos(recargoCentavos)}`} />
       )}
       {descuentoCentavos > 0 && (
-        <Chip size="small" color="success" variant="outlined" label={`Beca −${pesos(descuentoCentavos)}`} />
+        <Chip
+          size="small"
+          color="success"
+          variant="outlined"
+          label={`Beca −${pesos(descuentoCentavos)}`}
+        />
       )}
     </Stack>
   );
@@ -96,10 +101,7 @@ export function DialogoRecibo({
   const [r, setR] = React.useState<ReciboColegio | null>(null);
   const [error, setError] = React.useState<unknown>(null);
   React.useEffect(() => {
-    colegiaturas
-      .recibo(tenantId, pagoId)
-      .then(setR)
-      .catch(setError);
+    colegiaturas.recibo(tenantId, pagoId).then(setR).catch(setError);
   }, [tenantId, pagoId]);
 
   return (

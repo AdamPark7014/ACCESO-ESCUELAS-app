@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Module, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthModule } from '../auth/auth.module';
-import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
@@ -10,7 +9,6 @@ import { ConsolaService, type AltaEscuela } from './consola.service';
 /** Consola central de Zynora: todas las escuelas. Solo SUPER_ADMIN. */
 @ApiTags('consola')
 @Roles('SUPER_ADMIN')
-@Ambito('gobierno')
 @Controller('consola')
 export class ConsolaController {
   constructor(private readonly consola: ConsolaService) {}
