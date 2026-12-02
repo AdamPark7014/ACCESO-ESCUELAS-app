@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-02 tarde (claude-code) — Auditoría del maestro y del libro corregida, constructor de cuestionarios y portada por papel. Sin desplegar.**
+  - `6cdea43` portada por papel (atajos y frase de caja, prefectura, orientación, control escolar, dirección académica, rectoría; caja sin pasos de torniquete).
+  - `6add91b` auditoría: un intento devuelto se queda devuelto al guardar (solo `devolver:false` lo reabre; devolver exige observación), la nota no se pisa (remontaje con la llave del servidor y bandera «tecleada»), criterios sin niveles no bloquean, bandeja sin nota rápida en filas con intentos (`conIntentos`, `devuelta`), libro con `valor`/`estado` por celda desde el servidor (prórroga incluida), la primera categoría adopta las tareas y las nuevas entran en la primera, selector de periodo, CSV sin fórmulas. Constructor de cuestionarios en `app/aula/_piezas/constructor-cuestionario.tsx` (botón «Cuestionario en línea» en la tarea).
+  - La consola multi-SaaS la construye otro hilo como repo aparte; la lógica de alta/editar debe quedarse en `ConsolaService` para su adaptador `/control/v1`. `/consola` se queda de respaldo.
+  - Pendiente: P3 de la auditoría (comentario de rúbrica sin tope, PUT rúbrica no atómico, exentar sin transacción, autoguardado del cuestionario en servidor), app nativa (familia: estado de cuenta y pagar; alumno: mis clases; maestro). 1178/1178.
+
 - **2026-12-02 (claude-code) — Profesor: entrega abierta y libro de calificaciones; la plataforma no es Zynora. Sin desplegar.**
   - Marca: Adam aclaró que esta plataforma y su consola son de otra marca, todavía sin nombre. Se quitó «Zynora» de textos, errores y comentarios; usar «la plataforma» / «el operador» hasta que diga el nombre. La app sigue llamándose «Acceso Escuelas».
   - Bandeja del maestro: «Abrir la entrega» (`app/aula/_piezas/intentos.tsx`) con intentos, archivos con descarga autenticada, rúbrica por niveles, nota, retroalimentación y «Devolver para corregir». Un intento devuelto ya no gasta el límite (`puedeEnviarIntento(..., devueltos)`), y «lo que sigue» decide con intentos, devueltos y prórroga reales (auditoría de Mis clases).
