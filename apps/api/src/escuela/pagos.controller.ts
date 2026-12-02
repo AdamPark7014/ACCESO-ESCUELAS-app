@@ -108,6 +108,7 @@ export class PagosController {
     return this.pagos.conciliar(tenantId, actor);
   }
 
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
   @Get('cargos/:cargoId/comprobante')
   @ApiOperation({ summary: 'Comprobante de un cargo pagado' })
   comprobante(

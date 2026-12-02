@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService } from './pagos.service';
 
@@ -62,9 +62,20 @@ describe('checkout con reintento', () => {
     expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
   });
 
+  it('la sesión reutilizable tiene que seguir abierta al menos 5 minutos más', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.findFirst.mockResolvedValue({ id: 'pi-1', checkoutUrl: 'https://u' });
+    await svc.checkout('t1', 'cargo-1', 'STRIPE', admin);
+    const where = prisma.pagoIntento.findFirst.mock.calls[0][0].where;
+    expect(where).toMatchObject({ cargoId: 'cargo-1', estado: 'PENDIENTE', checkoutUrl: { not: null } });
+    expect(where.expiraEn.gt.getTime()).toBeGreaterThan(Date.now() + 4 * 60_000);
+  });
+
   it('una sesión nueva expira las viejas y usa una llave propia (se puede reintentar)', async () => {
     const { prisma, svc } = armar();
-    prisma.pagoIntento.findMany.mockResolvedValue([{ id: 'pi-viejo', idExterno: 'cs_viejo' }]);
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-viejo', idExterno: 'cs_viejo', proveedor: 'STRIPE', creadoEn: new Date(0), tenantId: 't1' },
+    ]);
     const f = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(respuesta({}))
@@ -79,6 +90,66 @@ describe('checkout con reintento', () => {
     const cuerpo = String((f.mock.calls[1][1] as RequestInit).body);
     expect(cuerpo).toContain('expires_at=');
     expect((r as { checkoutUrl?: string }).checkoutUrl).toBe('https://checkout.stripe.com/nuevo');
+  });
+
+  it('dos «Pagar» a la vez: el segundo recibe 409 y no pisa al primero', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-vuelo', idExterno: null, proveedor: 'STRIPE', creadoEn: new Date(), tenantId: 't1' },
+    ]);
+    const f = jest.spyOn(global, 'fetch');
+    await expect(svc.checkout('t1', 'cargo-1', 'STRIPE', admin)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.pagoIntento.updateMany).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('si el índice único ya tiene un intento abierto, 409 en vez de una segunda sesión', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.create.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }));
+    const f = jest.spyOn(global, 'fetch');
+    await expect(svc.checkout('t1', 'cargo-1', 'STRIPE', admin)).rejects.toBeInstanceOf(ConflictException);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('si Stripe no deja expirar porque ya se pagó, aplica el pago y no abre otra', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-viejo', idExterno: 'cs_viejo', proveedor: 'STRIPE', creadoEn: new Date(0), tenantId: 't1' },
+    ]);
+    prisma.pagoIntento.findUnique.mockResolvedValue({ id: 'pi-viejo', tenantId: 't1', cargoId: 'cargo-1', estado: 'PENDIENTE', cargo });
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(respuesta({ error: {} }, false))
+      .mockResolvedValueOnce(respuesta({ id: 'cs_viejo', status: 'complete', payment_status: 'paid', amount_total: 30000, currency: 'mxn' }));
+    await expect(svc.checkout('t1', 'cargo-1', 'STRIPE', admin)).rejects.toThrow('ya se pagó');
+    expect(prisma.cargoPlataforma.updateMany).toHaveBeenCalled();
+    expect(prisma.pagoIntento.create).not.toHaveBeenCalled();
+  });
+
+  it('un vale de OXXO en camino impide abrir otra sesión', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-viejo', idExterno: 'cs_viejo', proveedor: 'STRIPE', creadoEn: new Date(0), tenantId: 't1' },
+    ]);
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(respuesta({ error: {} }, false))
+      .mockResolvedValueOnce(respuesta({ id: 'cs_viejo', status: 'complete', payment_status: 'unpaid' }));
+    await expect(svc.checkout('t1', 'cargo-1', 'STRIPE', admin)).rejects.toThrow('OXXO');
+    expect(prisma.pagoIntento.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('pasar de Stripe a Mercado Pago cierra también el enlace de Stripe', async () => {
+    const { prisma, svc } = armar();
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-viejo', idExterno: 'cs_viejo', proveedor: 'STRIPE', creadoEn: new Date(0), tenantId: 't1' },
+    ]);
+    const f = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(respuesta({}))
+      .mockResolvedValueOnce(respuesta({ id: 'pref-1', init_point: 'https://mp.com/p' }));
+    await svc.checkout('t1', 'cargo-1', 'MERCADOPAGO', admin);
+    expect(String(f.mock.calls[0][0])).toContain('/checkout/sessions/cs_viejo/expire');
   });
 
   it('Mercado Pago avisa a nuestra API y la preferencia caduca', async () => {
@@ -146,4 +217,44 @@ describe('conciliación y comprobante', () => {
     prisma.cargoPlataforma.findFirst.mockResolvedValue({ ...cargo, tenant: { nombre: 'Colegio' }, ciclo: { nombre: '2026-2027' }, intentos: [] });
     await expect(svc.comprobante('t1', 'cargo-1', admin)).rejects.toBeInstanceOf(BadRequestException);
   });
+
+describe('conciliación: casos que se perdían', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sin llave de Stripe no deja sin revisar los de Mercado Pago', async () => {
+    const { prisma, svc } = armar();
+    (svc as any).config = { get: jest.fn((k: string, d?: string) => (k === 'STRIPE_SECRET_KEY' ? '' : k === 'MERCADOPAGO_ACCESS_TOKEN' ? 'TEST-x' : d ?? '')) };
+    prisma.pagoIntento.findMany.mockResolvedValue([
+      { id: 'pi-s', proveedor: 'STRIPE', idExterno: 'cs_1', estado: 'PENDIENTE' },
+      { id: 'pi-m', proveedor: 'MERCADOPAGO', idExterno: 'pref', estado: 'CANCELADO' },
+    ]);
+    prisma.pagoIntento.findUnique.mockResolvedValue({ id: 'pi-m', tenantId: 't1', cargoId: 'cargo-1', estado: 'CANCELADO', cargo });
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      respuesta({ results: [{ id: 9, transaction_amount: 300, currency_id: 'MXN' }] }),
+    );
+    const r = await svc.conciliar('t1', admin);
+    expect(r).toMatchObject({ revisados: 2, aplicados: 1, errores: 1 });
+    expect(prisma.pagoIntento.findMany.mock.calls[0][0].where.estado).toEqual({ in: ['PENDIENTE', 'CANCELADO', 'FALLIDO'] });
+  });
+
+  it('un tutor no corre la conciliación', async () => {
+    const { svc } = armar();
+    const tutor = { id: 'u-t', rol: 'TUTOR', email: 't@x.mx', tenantId: 't1' } as UsuarioActual;
+    await expect(svc.conciliar('t1', tutor)).rejects.toThrow('administración');
+  });
+
+  it('el comprobante de un pago DEMO dice que es simulado', async () => {
+    const { prisma, svc } = armar();
+    prisma.cargoPlataforma.findFirst.mockResolvedValue({
+      ...cargo,
+      estado: 'PAGADO',
+      pagoSimulado: true,
+      tenant: { nombre: 'Colegio' },
+      ciclo: { nombre: '2026-2027' },
+      intentos: [{ id: 'pi-demo', proveedor: 'DEMO', montoCentavos: null, pagadoEn: null, referenciaExterna: null }],
+    });
+    const r = await svc.comprobante('t1', 'cargo-1', admin);
+    expect(r.simulado).toBe(true);
+  });
+});
 });

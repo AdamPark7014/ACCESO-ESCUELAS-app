@@ -1155,6 +1155,7 @@ model PagoIntento {
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cargo           CargoPlataforma  @relation(fields: [cargoId], references: [id], onDelete: Cascade)
 
+  /// Índice único parcial en la migración 20261202140000: un solo intento CREADO o PENDIENTE por cargo.
   @@index([cargoId])
 }
 

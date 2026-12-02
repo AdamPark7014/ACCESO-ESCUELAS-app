@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -639,19 +640,11 @@ export class PagosService {
         mensaje: 'Sesión Stripe Checkout abierta (se reutiliza)',
       };
     }
-    await this.cerrarSesionesViejas(cargo.id, 'STRIPE', key);
+    await this.cerrarSesionesViejas(cargo.id);
     // Una llave por intento: con `stripe:{cargo}` una sesión vencida no se
     // podía reintentar en 24 h (Stripe devuelve la respuesta guardada).
     const idempotencyKey = `stripe:${cargo.id}:${randomBytes(6).toString('hex')}`;
-    const intento = await this.prisma.pagoIntento.create({
-      data: {
-        tenantId,
-        cargoId: cargo.id,
-        proveedor: 'STRIPE',
-        estado: 'PENDIENTE',
-        idempotencyKey,
-      },
-    });
+    const intento = await this.crearIntentoUnico(tenantId, cargo.id, 'STRIPE', idempotencyKey);
     const expiraEn = new Date(Date.now() + 60 * 60_000);
 
     const body = new URLSearchParams();
@@ -733,17 +726,9 @@ export class PagosService {
         mensaje: 'Preferencia Mercado Pago abierta (se reutiliza)',
       };
     }
-    await this.cerrarSesionesViejas(cargo.id, 'MERCADOPAGO', token);
+    await this.cerrarSesionesViejas(cargo.id);
     const idempotencyKey = `mp:${cargo.id}:${randomBytes(6).toString('hex')}`;
-    const intento = await this.prisma.pagoIntento.create({
-      data: {
-        tenantId,
-        cargoId: cargo.id,
-        proveedor: 'MERCADOPAGO',
-        estado: 'PENDIENTE',
-        idempotencyKey,
-      },
-    });
+    const intento = await this.crearIntentoUnico(tenantId, cargo.id, 'MERCADOPAGO', idempotencyKey);
     const expiraEn = new Date(Date.now() + 24 * 60 * 60_000);
     const apiPublica = (this.config.get<string>('PUBLIC_API_URL') ?? '').replace(/\/+$/, '');
 
@@ -823,34 +808,153 @@ export class PagosService {
   }
 
   /**
-   * Antes de abrir una sesión nueva, cierra las viejas para que la familia no
-   * pague dos veces el mismo cargo con dos enlaces distintos. En Stripe se
-   * piden expirar de verdad; en Mercado Pago la preferencia ya caduca sola.
+   * Crea el intento abierto del cargo. El índice único parcial (un solo
+   * intento CREADO o PENDIENTE por cargo) hace que dos «Pagar» a la vez no
+   * abran dos sesiones cobrables: el segundo recibe 409.
    */
-  private async cerrarSesionesViejas(
+  private async crearIntentoUnico(
+    tenantId: string,
     cargoId: string,
     proveedor: 'STRIPE' | 'MERCADOPAGO',
-    llave: string,
+    idempotencyKey: string,
   ) {
+    try {
+      return await this.prisma.pagoIntento.create({
+        data: { tenantId, cargoId, proveedor, estado: 'PENDIENTE', idempotencyKey },
+      });
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'P2002') {
+        throw new ConflictException(
+          'Ya se está abriendo un pago de este cargo. Espera unos segundos.',
+        );
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Antes de abrir una sesión nueva cierra TODAS las abiertas del cargo, de
+   * cualquier pasarela, para que no queden dos enlaces cobrables. Solo marca
+   * CANCELADO lo que la pasarela confirmó cerrado; si una ya se pagó, aplica
+   * el pago; si hay un pago en curso (vale de OXXO), no abre otra.
+   */
+  private async cerrarSesionesViejas(cargoId: string, ahora = new Date()) {
     const viejas = await this.prisma.pagoIntento.findMany({
-      where: { cargoId, proveedor, estado: { in: ['CREADO', 'PENDIENTE'] } },
-      select: { id: true, idExterno: true },
+      where: { cargoId, estado: { in: ['CREADO', 'PENDIENTE'] } },
+      select: { id: true, idExterno: true, proveedor: true, creadoEn: true, tenantId: true },
     });
     for (const v of viejas) {
-      if (proveedor === 'STRIPE' && v.idExterno) {
-        await this.fetchPasarela(
-          `https://api.stripe.com/v1/checkout/sessions/${v.idExterno}/expire`,
-          {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${llave}` },
-          },
-        ).catch(() => undefined);
+      if (!v.idExterno) {
+        // Otra petición la está abriendo ahora mismo: no se le pisa.
+        if (ahora.getTime() - v.creadoEn.getTime() < 60_000) {
+          throw new ConflictException(
+            'Ya se está abriendo un pago de este cargo. Espera unos segundos.',
+          );
+        }
+      } else if (v.proveedor === 'STRIPE') {
+        await this.cerrarSesionStripe(v.id, v.idExterno, v.tenantId);
+      } else if (v.proveedor === 'MERCADOPAGO') {
+        await this.cerrarPreferenciaMp(v.id, v.idExterno, v.tenantId);
       }
       await this.prisma.pagoIntento.updateMany({
         where: { id: v.id, estado: { in: ['CREADO', 'PENDIENTE'] } },
         data: { estado: 'CANCELADO' },
       });
     }
+  }
+
+  private async cerrarSesionStripe(intentoId: string, sesionId: string, tenantId: string) {
+    const key = this.stripeKey();
+    if (!key)
+      throw new ServiceUnavailableException('Sin llave de Stripe para cerrar la sesión anterior.');
+    const exp = await this.fetchPasarela(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sesionId)}/expire`,
+      { method: 'POST', headers: { Authorization: `Bearer ${key}` } },
+    );
+    if (exp.ok) return;
+    // No se pudo expirar: ¿por qué? Se pregunta antes de abrir otra.
+    const res = await this.fetchPasarela(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sesionId)}`,
+      { headers: { Authorization: `Bearer ${key}` } },
+    );
+    const ses = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      payment_status?: string;
+      amount_total?: number;
+      currency?: string;
+      id?: string;
+    };
+    if (!res.ok) throw new ServiceUnavailableException('Stripe no respondió; intenta de nuevo.');
+    if (ses.payment_status === 'paid') {
+      await this.aplicarPagoConfirmado(intentoId, {
+        canal: 'pagoswebhook.stripe',
+        montoCentavos: ses.amount_total,
+        moneda: ses.currency,
+        referencia: ses.id,
+        tenantId,
+      });
+      throw new ConflictException('Este cargo ya se pagó. Recarga la página.');
+    }
+    if (ses.status === 'expired') return;
+    // complete + unpaid = vale de OXXO o transferencia en camino.
+    throw new ConflictException(
+      'Hay un pago en proceso para este cargo (por ejemplo un vale de OXXO). Espera a que se acredite o venza.',
+    );
+  }
+
+  private async cerrarPreferenciaMp(intentoId: string, preferenciaId: string, tenantId: string) {
+    const token = this.mpToken();
+    if (!token)
+      throw new ServiceUnavailableException(
+        'Sin token de Mercado Pago para cerrar la preferencia anterior.',
+      );
+    // Si ya hubo un pago aprobado, se aplica en vez de abrir otra.
+    const busq = await this.fetchPasarela(
+      `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(intentoId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!busq.ok)
+      throw new ServiceUnavailableException('Mercado Pago no respondió; intenta de nuevo.');
+    const d = (await busq.json().catch(() => ({}))) as {
+      results?: Array<{
+        id: number;
+        status?: string;
+        transaction_amount?: number;
+        currency_id?: string;
+      }>;
+    };
+    const aprobado = d.results?.find((r) => r.status === 'approved');
+    if (aprobado) {
+      await this.aplicarPagoConfirmado(intentoId, {
+        canal: 'pagoswebhook.mercadopago',
+        montoCentavos:
+          typeof aprobado.transaction_amount === 'number'
+            ? Math.round(aprobado.transaction_amount * 100)
+            : undefined,
+        moneda: aprobado.currency_id,
+        referencia: String(aprobado.id),
+        tenantId,
+      });
+      throw new ConflictException('Este cargo ya se pagó. Recarga la página.');
+    }
+    if (d.results?.some((r) => r.status === 'pending' || r.status === 'in_process')) {
+      throw new ConflictException(
+        'Hay un pago en proceso para este cargo (por ejemplo en OXXO). Espera a que se acredite o venza.',
+      );
+    }
+    // La preferencia sigue cobrable hasta su fecha: se vence ya.
+    const put = await this.fetchPasarela(
+      `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(preferenciaId)}`,
+      {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expires: true, expiration_date_to: new Date().toISOString() }),
+      },
+    );
+    if (!put.ok)
+      throw new ServiceUnavailableException(
+        'No se pudo cerrar el enlace anterior de Mercado Pago.',
+      );
   }
 
   /**
@@ -862,10 +966,12 @@ export class PagosService {
     if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(actor.rol)) {
       throw new ForbiddenException('La conciliación la corre administración o dirección.');
     }
+    // También los cancelados y fallidos recientes: un pago pudo entrar a una
+    // sesión ya cancelada aquí y el aviso perderse.
     const pendientes = await this.prisma.pagoIntento.findMany({
       where: {
         tenantId,
-        estado: 'PENDIENTE',
+        estado: { in: ['PENDIENTE', 'CANCELADO', 'FALLIDO'] },
         idExterno: { not: null },
         proveedor: { in: ['STRIPE', 'MERCADOPAGO'] },
         creadoEn: {
@@ -873,15 +979,33 @@ export class PagosService {
           lte: new Date(ahora.getTime() - 10 * 60_000),
         },
       },
-      take: 200,
+      orderBy: { creadoEn: 'desc' },
+      take: 100,
     });
     const resumen = { revisados: 0, aplicados: 0, sinPago: 0, errores: 0 };
-    for (const i of pendientes) {
+    // De cinco en cinco: 100 consultas en fila con 15 s de tope serían 25 min.
+    for (let k = 0; k < pendientes.length; k += 5) {
+      await Promise.all(
+        pendientes.slice(k, k + 5).map((i) => this.conciliarUno(i, tenantId, resumen)),
+      );
+    }
+    return resumen;
+  }
+
+  private async conciliarUno(
+    i: { id: string; proveedor: string; idExterno: string | null; estado: string },
+    tenantId: string,
+    resumen: { revisados: number; aplicados: number; sinPago: number; errores: number },
+  ) {
+    {
       resumen.revisados++;
       try {
         if (i.proveedor === 'STRIPE') {
           const key = this.stripeKey();
-          if (!key) break;
+          if (!key) {
+            resumen.errores++;
+            return;
+          }
           const res = await this.fetchPasarela(
             `https://api.stripe.com/v1/checkout/sessions/${i.idExterno}`,
             {
@@ -913,7 +1037,10 @@ export class PagosService {
           } else resumen.sinPago++;
         } else {
           const token = this.mpToken();
-          if (!token) break;
+          if (!token) {
+            resumen.errores++;
+            return;
+          }
           const res = await this.fetchPasarela(
             `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(i.id)}&status=approved`,
             { headers: { Authorization: `Bearer ${token}` } },
@@ -940,7 +1067,6 @@ export class PagosService {
         resumen.errores++;
       }
     }
-    return resumen;
   }
 
   /** Comprobante de un cargo pagado: lo que la familia guarda y caja puede reimprimir. */
@@ -970,6 +1096,8 @@ export class PagosService {
       pagadoEn: intento?.pagadoEn ?? cargo.pagadoEn,
       medio: intento?.proveedor ?? (cargo.pagoSimulado ? 'DEMO' : null),
       referencia: intento?.referenciaExterna ?? null,
+      /** Un pago DEMO no es comprobante de nada: la pantalla lo marca. */
+      simulado: Boolean(cargo.pagoSimulado || intento?.proveedor === 'DEMO'),
     };
   }
 
@@ -993,6 +1121,9 @@ export class PagosService {
     if (cargo.estado === 'PAGADO') {
       throw new BadRequestException('No se puede condonar un cargo ya pagado');
     }
+    // Que no quede un enlace cobrable de un cargo que ya no se debe. Si hay
+    // un pago en curso o ya entró, se avisa en vez de condonar a ciegas.
+    await this.cerrarSesionesViejas(cargo.id);
 
     return this.prisma.cargoPlataforma.update({
       where: { id: cargo.id },
@@ -1396,6 +1527,9 @@ export class PagosService {
   }) {
     const paymentId = body.data?.id;
     if (!paymentId) return { ignorado: true, motivo: 'sin-payment-id' };
+    // Con notification_url llegan también merchant_order y otros: solo interesa el pago.
+    if (body.type && body.type !== 'payment')
+      return { ignorado: true, motivo: `tipo-${body.type}` };
 
     const token = this.mpToken();
     if (!token) {
@@ -1415,11 +1549,9 @@ export class PagosService {
       transaction_amount?: number;
       currency_id?: string;
     };
-    if (pago.external_reference && (pago.status === 'rejected' || pago.status === 'cancelled')) {
-      await this.prisma.pagoIntento.updateMany({
-        where: { id: pago.external_reference, estado: { in: ['CREADO', 'PENDIENTE'] } },
-        data: { estado: pago.status === 'rejected' ? 'FALLIDO' : 'CANCELADO' },
-      });
+    // Una tarjeta rechazada no cierra la preferencia: la familia puede
+    // reintentar con otra en el mismo enlace, así que el intento sigue abierto.
+    if (pago.status === 'rejected' || pago.status === 'cancelled') {
       return { ok: false, status: pago.status };
     }
     if (pago.status !== 'approved' || !pago.external_reference) {
