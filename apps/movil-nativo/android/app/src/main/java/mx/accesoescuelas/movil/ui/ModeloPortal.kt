@@ -6,10 +6,12 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
+import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
@@ -36,7 +38,12 @@ data class EstadoPortal(
     val pagando: Boolean = false,
     /** Dirección de la pasarela que la pantalla debe abrir una vez. */
     val abrirPasarela: String? = null,
+    /** Pago abierto en la pasarela: al volver se pregunta cómo quedó. */
+    val pagoEnCurso: String? = null,
+    val resultadoPago: ResultadoPago? = null,
 )
+
+enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
 
 /**
  * El estado del portal.
@@ -119,7 +126,16 @@ class ModeloPortal(
 
     fun irA(p: Pestana) {
         _estado.value = _estado.value.copy(pestana = p)
-        if (p == Pestana.PAGOS && _estado.value.cuenta == null) cargarCuenta()
+        // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
+        // el botón diría un monto distinto al que cobra la pasarela. Lo anterior
+        // se queda a la vista mientras llega lo nuevo.
+        if (p == Pestana.PAGOS) cargarCuenta()
+    }
+
+    /** Escribe el resultado solo si la sesión sigue siendo la misma que lo pidió. */
+    private inline fun siSigue(token: String?, cambio: (EstadoPortal) -> EstadoPortal) {
+        val actual = _estado.value
+        if (token != null && actual.sesion?.token == token) _estado.value = cambio(actual)
     }
 
     /**
@@ -127,26 +143,34 @@ class ModeloPortal(
      * que se pagó desaparece de pendientes y de lo elegido.
      */
     fun cargarCuenta() {
-        val tenant = _estado.value.sesion?.tenantId ?: return
-        _estado.value = _estado.value.copy(cargandoCuenta = true, errorCuenta = null)
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId
+        val token = antes.sesion?.token
+        if (tenant == null) {
+            _estado.value = antes.copy(errorCuenta = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
+        _estado.value = antes.copy(cargandoCuenta = true, errorCuenta = null)
         viewModelScope.launch {
             runCatching { fuente.cuentaDeLaFamilia(tenant) }
                 .onSuccess { c ->
-                    val antes = _estado.value
-                    _estado.value = antes.copy(
-                        cuenta = c,
-                        cargandoCuenta = false,
-                        // La primera vez se marca lo vencido; después se respeta
-                        // lo que la familia eligió, menos lo que ya no está.
-                        elegidos = if (antes.cuenta == null) Colegiaturas.seleccionInicial(c)
-                        else Colegiaturas.depurar(c, antes.elegidos),
-                    )
+                    siSigue(token) { e ->
+                        e.copy(
+                            cuenta = c,
+                            cargandoCuenta = false,
+                            // La primera vez se marca lo vencido; después se respeta
+                            // lo que la familia eligió, menos lo que ya no está.
+                            elegidos = if (e.cuenta == null) Colegiaturas.seleccionInicial(c)
+                            else Colegiaturas.depurar(c, e.elegidos),
+                        )
+                    }
                 }
-                .onFailure {
-                    _estado.value = _estado.value.copy(
-                        cargandoCuenta = false,
-                        errorCuenta = "No pudimos traer tu estado de cuenta. Revisa tu conexión.",
-                    )
+                .onFailure { err ->
+                    val alumno = _estado.value.sesion?.rol == "ALUMNO"
+                    val mensaje = if (alumno && MensajeDelServidor.estado(err) == 403)
+                        "Los pagos de tu colegiatura los ve tu familia."
+                    else MensajeDelServidor.de(err, "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
+                    siSigue(token) { it.copy(cargandoCuenta = false, errorCuenta = mensaje) }
                 }
         }
     }
@@ -160,6 +184,7 @@ class ModeloPortal(
     fun pagar(medio: String) {
         val antes = _estado.value
         val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
         val cuenta = antes.cuenta ?: return
         if (antes.pagando) return // doble toque
         val total = Colegiaturas.totalElegido(cuenta, antes.elegidos)
@@ -167,17 +192,28 @@ class ModeloPortal(
             _estado.value = antes.copy(errorCuenta = it)
             return
         }
-        _estado.value = antes.copy(pagando = true, errorCuenta = null)
+        _estado.value = antes.copy(pagando = true, errorCuenta = null, resultadoPago = null)
         viewModelScope.launch {
             runCatching { fuente.pagar(tenant, antes.elegidos.toList(), medio) }
-                .onSuccess { url ->
-                    _estado.value = _estado.value.copy(pagando = false, abrirPasarela = url)
+                .onSuccess { inicio ->
+                    siSigue(token) {
+                        if (!Colegiaturas.esPasarelaValida(inicio.url)) {
+                            it.copy(pagando = false, errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió.")
+                        } else {
+                            it.copy(pagando = false, abrirPasarela = inicio.url, pagoEnCurso = inicio.pagoId)
+                        }
+                    }
                 }
-                .onFailure {
-                    _estado.value = _estado.value.copy(
-                        pagando = false,
-                        errorCuenta = "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo.",
-                    )
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            pagando = false,
+                            errorCuenta = MensajeDelServidor.de(
+                                err,
+                                "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo.",
+                            ),
+                        )
+                    }
                 }
         }
     }
@@ -185,6 +221,47 @@ class ModeloPortal(
     /** La pantalla ya abrió la pasarela: no se vuelve a abrir al girar el teléfono. */
     fun pasarelaAbierta() {
         _estado.value = _estado.value.copy(abrirPasarela = null)
+    }
+
+    /** No hubo navegador para abrirla: se dice, y el pago queda sin cobrar. */
+    fun pasarelaNoSeAbrio() {
+        _estado.value = _estado.value.copy(
+            pagoEnCurso = null,
+            errorCuenta = "No pudimos abrir el navegador para pagar. Inténtalo de nuevo.",
+        )
+    }
+
+    /**
+     * Al volver a la app con un pago en curso: se pregunta unas veces si ya se
+     * acreditó (el webhook puede tardar), igual que la web. Sin esto el cargo
+     * seguía «pendiente» y con el botón de pagar activo.
+     */
+    fun alVolver() {
+        val antes = _estado.value
+        val pagoId = antes.pagoEnCurso
+        val tenant = antes.sesion?.tenantId
+        val token = antes.sesion?.token
+        if (pagoId == null || tenant == null) {
+            if (antes.pestana == Pestana.PAGOS) cargarCuenta()
+            return
+        }
+        _estado.value = antes.copy(pagoEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
+        viewModelScope.launch {
+            var resultado = ResultadoPago.SIN_COBRO
+            for (i in 0 until 6) {
+                val e = runCatching { fuente.estadoDePago(tenant, pagoId) }.getOrNull()
+                if (e == "PAGADO") { resultado = ResultadoPago.PAGADO; break }
+                if (e == "CANCELADO" || e == "FALLIDO") { resultado = ResultadoPago.SIN_COBRO; break }
+                if (e == "PENDIENTE") resultado = ResultadoPago.EN_PROCESO
+                delay(2_500)
+            }
+            siSigue(token) { it.copy(resultadoPago = resultado) }
+            cargarCuenta()
+        }
+    }
+
+    fun cerrarResultado() {
+        _estado.value = _estado.value.copy(resultadoPago = null)
     }
 
     fun salir() {

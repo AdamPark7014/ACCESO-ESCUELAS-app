@@ -57,4 +57,19 @@ class ColegiaturasTest {
         assertEquals("\$1,234,567.89", Colegiaturas.pesos(123_456_789))
         assertEquals("-\$12.00", Colegiaturas.pesos(-1_200))
     }
+
+    @Test
+    fun `la fecha de vencimiento es la del colegio y no un día de más`() {
+        // Vence al terminar el 9 de diciembre en México: en UTC ya es el 10.
+        assertEquals("9 dic 2026", Colegiaturas.fechaCorta("2026-12-10T05:59:59.000Z"))
+    }
+
+    @Test
+    fun `solo se abre una pasarela conocida y por https`() {
+        org.junit.Assert.assertTrue(Colegiaturas.esPasarelaValida("https://checkout.stripe.com/c/pay/cs_test_1"))
+        org.junit.Assert.assertTrue(Colegiaturas.esPasarelaValida("https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1"))
+        org.junit.Assert.assertFalse(Colegiaturas.esPasarelaValida("http://checkout.stripe.com/x"))
+        org.junit.Assert.assertFalse(Colegiaturas.esPasarelaValida("https://otromercadopago.com/x"))
+        org.junit.Assert.assertFalse(Colegiaturas.esPasarelaValida("https://ejemplo.com/stripe.com"))
+    }
 }

@@ -36,9 +36,13 @@ interface FuenteDelPortal {
     suspend fun entrar(correo: String, contrasena: String): Sesion
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
     suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia
-    /** Devuelve la dirección de la pasarela; la app la abre en el navegador. */
-    suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): String
+    /** Crea la sesión de cobro; la app abre la dirección en el navegador. */
+    suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago
+    /** `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`… */
+    suspend fun estadoDePago(tenantId: String, pagoId: String): String
 }
+
+data class InicioDePago(val pagoId: String, val url: String)
 
 class RepositorioPortal(
     private val almacen: AlmacenSesion,
@@ -60,8 +64,11 @@ class RepositorioPortal(
     override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia =
         colegiaturas.estadoDeCuenta(tenantId).aDominio()
 
-    override suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): String =
-        colegiaturas.pagar(tenantId, PeticionPago(cargoIds, medio)).checkoutUrl
+    override suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago =
+        colegiaturas.pagar(tenantId, PeticionPago(cargoIds, medio)).let { InicioDePago(it.pagoId, it.checkoutUrl) }
+
+    override suspend fun estadoDePago(tenantId: String, pagoId: String): String =
+        colegiaturas.estadoDePago(tenantId, pagoId).estado
 
     override suspend fun entrar(correo: String, contrasena: String): Sesion {
         val r = acceso.entrar(PeticionAcceso(correo.trim().lowercase(), contrasena))

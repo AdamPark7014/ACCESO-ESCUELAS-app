@@ -20,7 +20,12 @@ struct EstadoPortal: Equatable {
     var pagando: Bool = false
     /// Dirección de la pasarela que la vista debe abrir una vez.
     var abrirPasarela: URL?
+    /// Pago abierto en la pasarela: al volver se pregunta cómo quedó.
+    var pagoEnCurso: String?
+    var resultadoPago: ResultadoPago?
 }
+
+enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
 enum Pestana: Equatable { case hoy, pagos }
 
@@ -127,32 +132,44 @@ final class ModeloPortal: ObservableObject {
 
     func irA(_ p: Pestana) {
         publicar { var e = $0; e.pestana = p; return e }
-        if p == .pagos && estado.cuenta == nil { cargarCuenta() }
+        // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
+        if p == .pagos { cargarCuenta() }
+    }
+
+    /// Escribe el resultado solo si la sesión sigue siendo la que lo pidió:
+    /// en un teléfono compartido, la respuesta tardía de una familia no puede
+    /// quedar en la pantalla de la siguiente.
+    private func siSigue(_ token: String?, _ cambio: @escaping (EstadoPortal) -> EstadoPortal) {
+        publicar { e in
+            guard let token = token, e.sesion?.token == token else { return e }
+            return cambio(e)
+        }
     }
 
     /// Pide el estado de cuenta. Al volver de la pasarela también se llama.
     func cargarCuenta() {
-        guard let tenant = estado.sesion?.tenantId else { return }
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorCuenta = Textos.hijosSinTenant; return e }
+            return
+        }
+        let token = estado.sesion?.token
+        let esAlumno = estado.sesion?.rol == "ALUMNO"
         publicar { var e = $0; e.cargandoCuenta = true; e.errorCuenta = nil; return e }
         Task {
             do {
                 let c = try await self.fuente.cuentaDeLaFamilia(tenantId: tenant)
-                self.publicar {
+                self.siSigue(token) {
                     var e = $0
-                    // La primera vez se marca lo vencido; después se respeta lo
-                    // que la familia eligió, menos lo que ya no está.
                     e.elegidos = e.cuenta == nil ? Colegiaturas.seleccionInicial(c) : Colegiaturas.depurar(c, e.elegidos)
                     e.cuenta = c
                     e.cargandoCuenta = false
                     return e
                 }
             } catch {
-                self.publicar {
-                    var e = $0
-                    e.cargandoCuenta = false
-                    e.errorCuenta = "No pudimos traer tu estado de cuenta. Revisa tu conexión."
-                    return e
-                }
+                let mensaje = esAlumno && Colegiaturas.codigo(de: error) == 403
+                    ? "Los pagos de tu colegiatura los ve tu familia."
+                    : Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoCuenta = false; e.errorCuenta = mensaje; return e }
             }
         }
     }
@@ -169,24 +186,34 @@ final class ModeloPortal: ObservableObject {
     func pagar(medio: String) {
         guard let tenant = estado.sesion?.tenantId, let cuenta = estado.cuenta else { return }
         if estado.pagando { return } // doble toque
+        let token = estado.sesion?.token
         let elegidos = estado.elegidos
         let total = Colegiaturas.totalElegido(cuenta, elegidos)
         if let motivo = Colegiaturas.impedimento(medio: medio, totalCentavos: total, elegidos: elegidos.count) {
             publicar { var e = $0; e.errorCuenta = motivo; return e }
             return
         }
-        publicar { var e = $0; e.pagando = true; e.errorCuenta = nil; return e }
+        publicar { var e = $0; e.pagando = true; e.errorCuenta = nil; e.resultadoPago = nil; return e }
         Task {
             do {
-                let url = try await self.fuente.pagar(tenantId: tenant, cargoIds: Array(elegidos), medio: medio)
-                self.publicar { var e = $0; e.pagando = false; e.abrirPasarela = URL(string: url); return e }
-            } catch {
-                self.publicar {
+                let inicio = try await self.fuente.pagar(tenantId: tenant, cargoIds: Array(elegidos), medio: medio)
+                self.siSigue(token) {
                     var e = $0
                     e.pagando = false
-                    e.errorCuenta = "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo."
+                    if let url = URL(string: inicio.url), Colegiaturas.esPasarelaValida(url) {
+                        e.abrirPasarela = url
+                        e.pagoEnCurso = inicio.pagoId
+                    } else {
+                        e.errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió."
+                    }
                     return e
                 }
+            } catch {
+                let mensaje = Colegiaturas.mensaje(
+                    de: error,
+                    respaldo: "No se pudo iniciar el pago. Puede que algún cargo ya esté pagado: actualiza e inténtalo de nuevo."
+                )
+                self.siSigue(token) { var e = $0; e.pagando = false; e.errorCuenta = mensaje; return e }
             }
         }
     }
@@ -194,6 +221,44 @@ final class ModeloPortal: ObservableObject {
     /// La vista ya abrió la pasarela: no se vuelve a abrir.
     func pasarelaAbierta() {
         publicar { var e = $0; e.abrirPasarela = nil; return e }
+    }
+
+    /// No hubo forma de abrirla: se dice, y el pago queda sin cobrar.
+    func pasarelaNoSeAbrio() {
+        publicar {
+            var e = $0
+            e.pagoEnCurso = nil
+            e.errorCuenta = "No pudimos abrir el navegador para pagar. Inténtalo de nuevo."
+            return e
+        }
+    }
+
+    /// Al volver a la app con un pago en curso se pregunta unas veces si ya se
+    /// acreditó (el webhook puede tardar), igual que la web.
+    func alVolver() {
+        guard let pagoId = estado.pagoEnCurso, let tenant = estado.sesion?.tenantId else {
+            if estado.pestana == .pagos { cargarCuenta() }
+            return
+        }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.pagoEnCurso = nil; e.resultadoPago = .confirmando; return e }
+        Task {
+            var resultado = ResultadoPago.sinCobro
+            for _ in 0..<6 {
+                let estadoPago = try? await self.fuente.estadoDePago(tenantId: tenant, pagoId: pagoId)
+                if estadoPago == "PAGADO" { resultado = .pagado; break }
+                if estadoPago == "CANCELADO" || estadoPago == "FALLIDO" { resultado = .sinCobro; break }
+                if estadoPago == "PENDIENTE" { resultado = .enProceso }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+            }
+            let final = resultado
+            self.siSigue(token) { var e = $0; e.resultadoPago = final; return e }
+            self.cargarCuenta()
+        }
+    }
+
+    func cerrarResultado() {
+        publicar { var e = $0; e.resultadoPago = nil; return e }
     }
 
     func salir() {

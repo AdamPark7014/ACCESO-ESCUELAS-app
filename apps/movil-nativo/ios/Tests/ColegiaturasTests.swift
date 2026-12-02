@@ -51,4 +51,16 @@ final class ColegiaturasTests: XCTestCase {
         XCTAssertEqual(Colegiaturas.pesos(123_456_789), "$1,234,567.89")
         XCTAssertEqual(Colegiaturas.pesos(-1_200), "-$12.00")
     }
+
+    func testLaFechaEsLaDelColegioYNoUnDiaDeMas() {
+        // Vence al terminar el 9 de diciembre en México: en UTC ya es el 10.
+        XCTAssertEqual(Colegiaturas.fechaCorta("2026-12-10T05:59:59.000Z"), "9 dic 2026")
+    }
+
+    func testSoloSeAbreUnaPasarelaConocidaPorHttps() {
+        XCTAssertTrue(Colegiaturas.esPasarelaValida(URL(string: "https://checkout.stripe.com/c/pay/cs_test_1")!))
+        XCTAssertTrue(Colegiaturas.esPasarelaValida(URL(string: "https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=1")!))
+        XCTAssertFalse(Colegiaturas.esPasarelaValida(URL(string: "http://checkout.stripe.com/x")!))
+        XCTAssertFalse(Colegiaturas.esPasarelaValida(URL(string: "https://otromercadopago.com/x")!))
+    }
 }

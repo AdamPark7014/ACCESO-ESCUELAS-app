@@ -216,6 +216,18 @@ struct ApiColegiaturas {
         )
         return try decodificar(RespuestaPago.self, datos)
     }
+
+    func estadoDePago(tenantId: String, pagoId: String) async throws -> String {
+        let datos = try await cliente.obtener(
+            "tenants/\(segmento(tenantId))/colegiaturas/pagos/\(segmento(pagoId))"
+        )
+        return try decodificar(EstadoDePagoDto.self, datos).estado
+    }
+}
+
+struct EstadoDePagoDto: Decodable {
+    let pagoId: String
+    let estado: String
 }
 
 extension EstadoDeCuentaDto {

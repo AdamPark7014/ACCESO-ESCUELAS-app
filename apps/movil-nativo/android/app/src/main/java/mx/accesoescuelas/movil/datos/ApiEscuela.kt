@@ -157,9 +157,6 @@ data class HijoEnCuentaDto(
     val pagados: List<PagadoColegioDto> = emptyList(),
 )
 
-@JsonClass(generateAdapter = true)
-data class ReglaDeRecargoDto(val recargo: Boolean = false, val diasGracia: Int = 0)
-
 /** `GET /colegiaturas/estado-de-cuenta`: al TUTOR le llegan solo sus hijos. */
 @JsonClass(generateAdapter = true)
 data class EstadoDeCuentaDto(
@@ -168,7 +165,6 @@ data class EstadoDeCuentaDto(
     val vencidoCentavos: Long = 0,
     /** Las pasarelas que el colegio tiene conectadas: `STRIPE`, `MERCADOPAGO`. */
     val mediosEnLinea: List<String> = emptyList(),
-    val regla: ReglaDeRecargoDto? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -178,7 +174,7 @@ data class PeticionPago(val cargoIds: List<String>, val medio: String)
 data class RespuestaPago(val pagoId: String, val checkoutUrl: String, val reutilizada: Boolean = false)
 
 @JsonClass(generateAdapter = true)
-data class EstadoDePagoDto(val pagoId: String, val estado: String, val montoCentavos: Long = 0)
+data class EstadoDePagoDto(val pagoId: String, val estado: String)
 
 interface ApiColegiaturas {
     @GET("tenants/{tenantId}/colegiaturas/estado-de-cuenta")

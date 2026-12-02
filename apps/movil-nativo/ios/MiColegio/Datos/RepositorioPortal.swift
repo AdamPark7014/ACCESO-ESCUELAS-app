@@ -29,8 +29,15 @@ protocol FuenteDelPortal {
     func entrar(correo: String, contrasena: String) async throws -> Sesion
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia
-    /// Devuelve la dirección de la pasarela; la app la abre en el navegador.
-    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> String
+    /// Crea la sesión de cobro; la app abre la dirección en el navegador.
+    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
+    /// `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`…
+    func estadoDePago(tenantId: String, pagoId: String) async throws -> String
+}
+
+struct InicioDePago: Equatable {
+    let pagoId: String
+    let url: String
 }
 
 final class RepositorioPortal: FuenteDelPortal {
@@ -66,8 +73,13 @@ final class RepositorioPortal: FuenteDelPortal {
         try await colegiaturas.estadoDeCuenta(tenantId: tenantId).aDominio()
     }
 
-    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> String {
-        try await colegiaturas.pagar(tenantId: tenantId, cargoIds: cargoIds, medio: medio).checkoutUrl
+    func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago {
+        let r = try await colegiaturas.pagar(tenantId: tenantId, cargoIds: cargoIds, medio: medio)
+        return InicioDePago(pagoId: r.pagoId, url: r.checkoutUrl)
+    }
+
+    func estadoDePago(tenantId: String, pagoId: String) async throws -> String {
+        try await colegiaturas.estadoDePago(tenantId: tenantId, pagoId: pagoId)
     }
 
     func entrar(correo: String, contrasena: String) async throws -> Sesion {

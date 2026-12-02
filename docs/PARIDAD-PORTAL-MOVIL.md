@@ -46,7 +46,7 @@ mano, a las siete y media de la mañana. Está razonado en la cabecera de
 | 1 | **Hoy** — ¿llegó? ¿a qué hora? | `familia/hijos`, `asistencia?fecha=`, `jornada` | **Hecho.** Tres estados de puntualidad; el día en zona del colegio. |
 | 1b | **Avisar una ausencia** | `justificantes` (listar/registrar/quitar) | De 1 a 5 días, desde ayer. Los topes los pone el servidor: no los repitas. |
 | 2 | **Avisos** | `familia/notificaciones`, `.../leer` | Etiquetados **por hijo** (`alumnoId`); con tres hijos, una bandeja indistinta no sirve. |
-| 3 | **Pagos** | `cobranza/cargos` | Desglose **por hijo**, no lista plana de cargos. Centavos enteros, nunca coma flotante. |
+| 3 | **Pagos** | `colegiaturas/estado-de-cuenta`, `colegiaturas/pagar`, `colegiaturas/pagos/:id` | **Hecho (02-12-2026).** Por hijo, centavos enteros, lo vencido marcado, pasarela en el navegador (solo Stripe/Mercado Pago por https) y al volver se pregunta cómo quedó el pago. Fechas en la zona del colegio. |
 | 4 | **Próximas entregas** | `cursos` | Ventana de 21 días. **No afirma que entregó**: el conteo del servidor es del grupo. |
 | 4b | **Calificaciones** | `alumnos/:id/calificaciones` | Desglose por materia. **Acotado al periodo**, jamás a la vida escolar entera. |
 | 4c | **Lo que viene** | `calendario`, `inasistencia/calendario` | Los días sin clases van **arriba** de los eventos, y solo los del nivel del hijo. |

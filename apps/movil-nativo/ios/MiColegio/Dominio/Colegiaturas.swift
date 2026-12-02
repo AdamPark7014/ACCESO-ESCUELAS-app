@@ -81,10 +81,47 @@ enum Colegiaturas {
 
     static func etiquetaMedio(_ medio: String) -> String {
         switch medio {
-        case "STRIPE": return "Tarjeta"
+        case "STRIPE": return "tarjeta"
         case "MERCADOPAGO": return "Mercado Pago"
         default: return medio
         }
+    }
+
+    /// «2026-12-10T05:59:59Z» → «9 dic 2026», en la zona del colegio. Cortar la
+    /// cadena decía un día de más (el servidor guarda el fin del día en México,
+    /// que en UTC ya es el día siguiente).
+    static func fechaCorta(_ iso: String, zona: TimeZone = TimeZone(identifier: "America/Mexico_City")!) -> String {
+        let lector = ISO8601DateFormatter()
+        lector.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fecha = lector.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+        guard let fecha = fecha else { return String(iso.prefix(10)) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.timeZone = zona
+        f.dateFormat = "d MMM yyyy"
+        return f.string(from: fecha).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// Solo se abre una pasarela conocida y por https.
+    static func esPasarelaValida(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        let conocidos = ["stripe.com", "mercadopago.com.mx", "mercadopago.com", "mercadolibre.com"]
+        return conocidos.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// El texto que el servidor ya redactó (`message` de Nest), o el de respaldo.
+    static func mensaje(de error: Error, respaldo: String) -> String {
+        guard case let .http(_, cuerpo)? = error as? ErrorApi,
+              let datos = cuerpo?.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: datos) as? [String: Any],
+              let m = json["message"] as? String, !m.isEmpty, m.count < 300
+        else { return respaldo }
+        return m
+    }
+
+    static func codigo(de error: Error) -> Int? {
+        if case let .http(c, _)? = error as? ErrorApi { return c }
+        return nil
     }
 
     /// `123456` → «$1,234.56». Sin coma flotante: pesos y centavos por separado.

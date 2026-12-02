@@ -61,6 +61,10 @@ function useRetorno(tenantId: string | null, recargar: () => void) {
   const pagoId = params.get('id');
   const resultado = params.get('pago');
   const [estado, setEstado] = React.useState<'esperando' | 'pagado' | 'pendiente' | null>(null);
+  // `recargar` llega nuevo en cada render: va por ref para que el efecto no se
+  // vuelva a disparar con cada pintada (preguntaba sin fin; auditoría 02-12).
+  const recargarRef = React.useRef(recargar);
+  recargarRef.current = recargar;
 
   React.useEffect(() => {
     if (!tenantId || !pagoId || !resultado) return;
@@ -75,7 +79,7 @@ function useRetorno(tenantId: string | null, recargar: () => void) {
         if (!vivo) return;
         if (r.estado === 'PAGADO') {
           setEstado('pagado');
-          recargar();
+          recargarRef.current();
           return;
         }
       } catch {
@@ -88,7 +92,7 @@ function useRetorno(tenantId: string | null, recargar: () => void) {
     return () => {
       vivo = false;
     };
-  }, [tenantId, pagoId, resultado, recargar]);
+  }, [tenantId, pagoId, resultado]);
 
   return { estado, resultado, pagoId };
 }

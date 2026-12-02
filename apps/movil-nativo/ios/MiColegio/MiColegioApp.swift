@@ -39,8 +39,9 @@ private struct Raiz: View {
         Group {
             if modelo.estado.sesion == nil {
                 PantallaAcceso(modelo: modelo)
-            } else if modelo.estado.sesion?.rol == "TUTOR" {
-                // Pagos es de la familia: el tutor paga las colegiaturas de sus hijos.
+            } else if modelo.estado.sesion?.rol == "TUTOR" || modelo.estado.sesion?.rol == "ALUMNO" {
+                // Mismo permiso que la web: paga el tutor y el alumno (el servidor
+                // solo lo deja si es de universidad; si no, la pantalla lo explica).
                 TabView(selection: Binding(
                     get: { modelo.estado.pestana },
                     set: { modelo.irA($0) }
@@ -61,12 +62,18 @@ private struct Raiz: View {
         .onChange(of: modelo.estado.abrirPasarela) { url in
             guard let url = url else { return }
             modelo.pasarelaAbierta()
-            abrir(url)
+            abrir(url) { abierto in
+                if !abierto { modelo.pasarelaNoSeAbrio() }
+            }
         }
         // Al volver de la pasarela con Pagos a la vista, se recarga solo.
         .onChange(of: fase) { nueva in
-            if nueva == .active && modelo.estado.pestana == .pagos { modelo.cargarCuenta() }
+            if nueva == .active { modelo.alVolver() }
         }
+        // Solo tema claro por ahora: las superficies son blancas y en modo
+        // oscuro el texto del sistema quedaba blanco sobre blanco (montos
+        // invisibles). Cuando haya tema oscuro de verdad, se quita.
+        .preferredColorScheme(.light)
         // Al abrir con sesión guardada se pide el día sin que nadie pulse nada.
         .task(id: modelo.estado.sesion?.token) {
             if modelo.estado.sesion != nil && modelo.estado.dia == nil {

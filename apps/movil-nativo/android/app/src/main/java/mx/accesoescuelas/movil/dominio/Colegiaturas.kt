@@ -2,6 +2,9 @@ package mx.accesoescuelas.movil.dominio
 
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -86,9 +89,31 @@ object Colegiaturas {
     }
 
     fun etiquetaMedio(medio: String): String = when (medio) {
-        "STRIPE" -> "Tarjeta"
+        "STRIPE" -> "tarjeta"
         "MERCADOPAGO" -> "Mercado Pago"
         else -> medio
+    }
+
+    private val zonaColegio: ZoneId = ZoneId.of("America/Mexico_City")
+    private val formatoFecha = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es-MX"))
+
+    /**
+     * «2026-12-10T05:59:59Z» → «9 dic 2026». El servidor guarda el vencimiento
+     * al terminar el día en México (23:59:59), que en UTC ya es el día
+     * siguiente: cortar la cadena decía un día de más y la familia pagaba con
+     * recargo (auditoría 02-12-2026).
+     */
+    fun fechaCorta(iso: String, zona: ZoneId = zonaColegio): String =
+        runCatching { formatoFecha.format(Instant.parse(iso).atZone(zona)).replace(".", "") }
+            .getOrElse { iso.take(10) }
+
+    /** Solo se abre una pasarela conocida y por https: nada que llegue de otro lado. */
+    fun esPasarelaValida(url: String): Boolean {
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        val host = u.host?.lowercase() ?: return false
+        // Dominio exacto o subdominio: «otromercadopago.com» no pasa.
+        val conocidos = listOf("stripe.com", "mercadopago.com.mx", "mercadopago.com", "mercadolibre.com")
+        return u.scheme == "https" && conocidos.any { host == it || host.endsWith(".$it") }
     }
 
     private val formato = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US))

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -110,25 +111,26 @@ private fun Portal(modelo: ModeloPortal) {
     LaunchedEffect(estado.abrirPasarela) {
         val url = estado.abrirPasarela ?: return@LaunchedEffect
         modelo.pasarelaAbierta()
-        runCatching {
-            contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
+        runCatching { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { modelo.pasarelaNoSeAbrio() }
     }
     // Al volver de la pasarela (o de cualquier app) con Pagos a la vista, se
     // recarga: lo pagado desaparece sin que nadie pulse nada.
     val ciclo = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(ciclo) {
         val observador = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_RESUME && modelo.estado.value.pestana == Pestana.PAGOS) {
-                modelo.cargarCuenta()
-            }
+            // Con un pago en curso pregunta cómo quedó; si no, recarga la cuenta.
+            if (evento == Lifecycle.Event.ON_RESUME) modelo.alVolver()
         }
         ciclo.addObserver(observador)
         onDispose { ciclo.removeObserver(observador) }
     }
 
-    // Pagos es de la familia: el tutor paga las colegiaturas de sus hijos.
-    val conPagos = estado.sesion?.rol == "TUTOR"
+    // Mismo permiso que la web: paga el tutor, y el alumno (el servidor solo lo
+    // deja si es de universidad; si no, la pantalla lo explica).
+    val conPagos = estado.sesion?.rol == "TUTOR" || estado.sesion?.rol == "ALUMNO"
+    // Atrás desde Pagos vuelve a Hoy, no cierra la app.
+    BackHandler(enabled = conPagos && estado.pestana == Pestana.PAGOS) { modelo.irA(Pestana.HOY) }
     Scaffold(
         bottomBar = {
             if (conPagos) {
