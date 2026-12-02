@@ -50,6 +50,7 @@ import {
 } from '../../../lib/api';
 import { numero, pesos } from '../../../lib/formato';
 import { VistaCaja } from './caja';
+import { TablaAdaptable } from './tabla-adaptable';
 import { ETIQUETA_MEDIO, ETIQUETA_TIPO, fechaCorta } from './comun';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -144,7 +145,12 @@ function Resumen() {
         />
       </FilaKpis>
       <Seccion titulo="Cómo pagaron">
-        <Tabla
+        <TablaAdaptable
+          movil={(f) => ({
+            titulo: ETIQUETA_MEDIO[f.medio],
+            detalle: `${numero(f.pagos)} pagos`,
+            cifra: pesos(f.centavos),
+          })}
           filas={r.cobrado.map((c) => ({ id: c.medio, ...c }))}
           columnas={[
             {
@@ -170,7 +176,12 @@ function Resumen() {
         />
       </Seccion>
       <Seccion titulo="Atraso por grupo" descripcion="Cargos vencidos sin pagar, de hoy.">
-        <Tabla
+        <TablaAdaptable
+          movil={(f) => ({
+            titulo: f.grupo,
+            detalle: `${numero(f.alumnos)} alumnos`,
+            cifra: pesos(f.centavos),
+          })}
           filas={r.morosidad.map((m) => ({ id: m.grupo, ...m }))}
           columnas={[
             { field: 'grupo', headerName: 'Grupo', flex: 1 },
@@ -301,7 +312,26 @@ function Cargos() {
         <MenuItem value="CONDONADO">Condonados</MenuItem>
         <MenuItem value="CANCELADO">Cancelados</MenuItem>
       </TextField>
-      <Tabla
+      <TablaAdaptable
+        movil={(f) => ({
+          titulo: f.alumnoNombre ?? 'Alumno',
+          detalle: `${f.descripcion} · vence ${fechaCorta(f.venceEn)}`,
+          cifra: pesos(f.desglose?.totalCentavos ?? f.montoCentavos - f.descuentoCentavos),
+          accion:
+            f.estado === 'PENDIENTE' ? (
+              <Stack direction="row">
+                <IconButton
+                  onClick={() => setPlan(f)}
+                  aria-label={`Plan de pagos de ${f.descripcion}`}
+                >
+                  <EventRepeatIcon fontSize="small" />
+                </IconButton>
+                <IconButton onClick={() => setCondonar(f)} aria-label={`Condonar ${f.descripcion}`}>
+                  <HandshakeIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+            ) : undefined,
+        })}
         filas={filas ?? []}
         columnas={columnas}
         cargando={filas === null && !error}
@@ -486,7 +516,17 @@ function Conceptos() {
           Nuevo concepto
         </Button>
       </Box>
-      <Tabla
+      <TablaAdaptable
+        movil={(f) => ({
+          titulo: f.nombre,
+          detalle: `${ETIQUETA_TIPO[f.tipo]}${f.activo ? '' : ' · inactivo'}`,
+          cifra: pesos(f.montoCentavos),
+          accion: f.activo ? (
+            <Button size="small" onClick={() => setGenerar(f)}>
+              Generar
+            </Button>
+          ) : undefined,
+        })}
         filas={filas ?? []}
         cargando={filas === null && !error}
         etiqueta="Conceptos de cobro"
@@ -825,7 +865,11 @@ function Becas() {
           Nueva beca
         </Button>
       </Box>
-      <Tabla
+      <TablaAdaptable
+        movil={(f) => ({
+          titulo: f.alumno.persona?.nombre ?? 'Alumno',
+          detalle: `${f.nombre} · ${f.tipo === 'PORCENTAJE' ? `${f.valor / 100} %` : pesos(f.valor)}${f.activa ? '' : ' · inactiva'}`,
+        })}
         filas={filas ?? []}
         cargando={filas === null && !error}
         etiqueta="Becas"

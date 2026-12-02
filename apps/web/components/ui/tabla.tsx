@@ -102,6 +102,10 @@ function BarraDeTabla(props: object) {
       {buscar ? (
         <GridToolbarQuickFilter
           placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista…'}
+          // El placeholder se va al escribir: el nombre accesible se queda.
+          inputProps={{
+            'aria-label': typeof buscar === 'string' ? buscar.replace(/…$/, '') : 'Buscar en la lista',
+          }}
           debounceMs={200}
           quickFilterParser={(v) => v.split(/\s+/).filter(Boolean)}
           sx={{ flex: '1 1 240px', maxWidth: 420, pb: 0, '& input': { fontSize: 'var(--ae-texto-sm)' } }}

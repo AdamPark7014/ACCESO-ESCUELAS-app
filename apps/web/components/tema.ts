@@ -217,6 +217,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
               outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
               outlineOffset: 'var(--ae-foco-separacion)',
             },
+            // En el teléfono el toque tiene que notarse (capataz, 02-12-2026).
+            // `prefers-reduced-motion` ya apaga transiciones en globals.
+            transition: 'transform var(--ae-dur-rapida) var(--ae-curva)',
+            '&:active:not(:disabled)': { transform: 'scale(0.98)' },
           },
         },
       },

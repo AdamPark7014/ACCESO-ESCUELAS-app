@@ -282,7 +282,7 @@ export const PARES_CONTRASTE: readonly ParContraste[] = [
   { texto: '--ae-texto', fondo: '--ae-superficie', nivel: 'AA', donde: 'texto dentro de una tarjeta' },
   { texto: '--ae-texto-suave', fondo: '--ae-fondo', nivel: 'AA', donde: 'texto secundario' },
   { texto: '--ae-texto-suave', fondo: '--ae-superficie', nivel: 'AA', donde: 'texto secundario en tarjeta' },
-  { texto: '--ae-texto-tenue', fondo: '--ae-superficie', nivel: 'AA-grande', donde: 'etiquetas de columna y pies de tabla' },
+  { texto: '--ae-texto-tenue', fondo: '--ae-superficie', nivel: 'AA', donde: 'etiquetas del menú, de columna y pies de tabla' },
 
   // Marca como TINTA sobre fondo claro. El par que caza el amarillo.
   { texto: '--ae-primario-texto', fondo: '--ae-superficie', nivel: 'AA', donde: 'enlace o cifra de marca en una tarjeta' },

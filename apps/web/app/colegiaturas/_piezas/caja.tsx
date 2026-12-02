@@ -176,7 +176,12 @@ export function VistaCaja() {
           </li>
         )}
         renderInput={(p) => (
-          <TextField {...p} label="Alumno que viene a pagar" placeholder="Escribe su nombre" />
+          <TextField
+            {...p}
+            label="Alumno que viene a pagar"
+            InputLabelProps={{ ...p.InputLabelProps, shrink: true }}
+            sx={{ '& .MuiInputBase-root': { minHeight: 44 } }}
+          />
         )}
         noOptionsText={
           deudores?.length === 0 ? 'Nadie tiene cargos pendientes' : 'Sin coincidencias'
@@ -234,7 +239,7 @@ export function VistaCaja() {
                           descuentoCentavos={p.descuentoCentavos}
                         />
                       </Box>
-                      <Typography variant="body1" className="ae-cifras">
+                      <Typography variant="body2" className="ae-cifras">
                         {pesos(p.totalCentavos)}
                       </Typography>
                     </Stack>

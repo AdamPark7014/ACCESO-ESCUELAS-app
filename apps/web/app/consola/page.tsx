@@ -48,6 +48,7 @@ import {
   type PoliticaCobroPlataforma,
 } from '../../lib/api';
 import { numero, pesos } from '../../lib/formato';
+import { TablaAdaptable } from '../colegiaturas/_piezas/tabla-adaptable';
 
 /* ══════════════════════════════════════════════════════════════════════════
    CONSOLA DE ESCUELAS — Zynora opera todas las escuelas desde aquí
@@ -266,7 +267,12 @@ export default function ConsolaPage() {
 
       {error == null && (
         <Seccion titulo="Escuelas">
-          <Tabla
+          <TablaAdaptable
+            movil={(f) => ({
+              titulo: f.nombre,
+              detalle: `${numero(f.alumnosActivos)} alumnos · comisión ${porcentajeBps(f.comisionBps)} · ${f.activo ? 'activa' : 'suspendida'}`,
+              cifra: pesos(f.mes.cobradoCentavos),
+            })}
             filas={escuelas ?? []}
             columnas={columnas}
             cargando={escuelas === null && !error}

@@ -33,7 +33,8 @@
 
   --ae-texto: var(--marca-neutro-950);
   --ae-texto-suave: var(--marca-neutro-700);
-  --ae-texto-tenue: var(--marca-neutro-500);
+  /* 600 y no 500: el menú lo usa en letra de 11–12 px y ahí 4.06:1 no alcanza (capataz, 02-12-2026). */
+  --ae-texto-tenue: var(--marca-neutro-600);
   --ae-texto-invertido: var(--marca-neutro-0);
 
   --ae-borde: var(--marca-neutro-200);

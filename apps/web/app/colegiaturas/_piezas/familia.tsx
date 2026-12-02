@@ -221,7 +221,7 @@ export function VistaFamilia() {
                   <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
                     Por pagar hoy
                   </Typography>
-                  <Typography variant="h3" component="p" className="ae-cifras">
+                  <Typography variant="h4" component="p" className="ae-cifras">
                     {pesos(datos.totalHoyCentavos)}
                   </Typography>
                   {datos.vencidoCentavos > 0 && (
@@ -284,7 +284,7 @@ export function VistaFamilia() {
                           }
                         />
                         <Typography
-                          variant="body1"
+                          variant="body2"
                           className="ae-cifras"
                           sx={{ whiteSpace: 'nowrap' }}
                         >
