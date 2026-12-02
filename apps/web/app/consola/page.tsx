@@ -30,7 +30,6 @@ import {
   EstadoVacio,
   FilaKpis,
   Kpi,
-  KpisEsqueleto,
   Pagina,
   Seccion,
   Tabla,
@@ -231,32 +230,37 @@ export default function ConsolaPage() {
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
       {/* Con error no se pintan ceros ni «no hay escuelas»: sería mentir. */}
-      {error != null ? null : escuelas === null ? (
-        <KpisEsqueleto />
-      ) : (
+      {/* Las tarjetas se pintan desde el principio (en modo «cargando») para que
+          la página no salte al llegar los datos. */}
+      {error != null ? null : (
         <FilaKpis>
           <Kpi
+            cargando={escuelas === null}
             etiqueta="Escuelas activas"
             valor={numero(totales.activas)}
             ayuda={`de ${numero(escuelas?.length ?? 0)} dadas de alta`}
           />
           <Kpi
+            cargando={escuelas === null}
             etiqueta="Alumnos"
             valor={numero(totales.alumnos)}
             ayuda="activos en todas las escuelas"
           />
           <Kpi
+            cargando={escuelas === null}
             etiqueta="Cobrado este mes"
             valor={pesos(totales.cobrado)}
             ayuda="colegiaturas en línea y en caja"
           />
           <Kpi
+            cargando={escuelas === null}
             etiqueta="Comisión del mes"
             valor={pesos(totales.comision)}
             ayuda="lo que se queda la plataforma"
             tono="exito"
           />
           <Kpi
+            cargando={escuelas === null}
             etiqueta="Sin cobro en línea"
             valor={numero(totales.sinCobro)}
             ayuda="escuelas que aún no conectan Stripe ni Mercado Pago"

@@ -3,9 +3,9 @@
 import * as React from 'react';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
+  ButtonBase,
   Checkbox,
   Divider,
   MenuItem,
@@ -59,6 +59,7 @@ export function VistaCaja() {
   const [recibido, setRecibido] = React.useState('');
   const [registrando, setRegistrando] = React.useState(false);
   const [recibo, setRecibo] = React.useState<string | null>(null);
+  const [busqueda, setBusqueda] = React.useState('');
 
   const cargarDeudores = React.useCallback(async () => {
     if (!tenantId) return;
@@ -105,6 +106,18 @@ export function VistaCaja() {
   );
 
   const pendientes = cuenta?.hijos.flatMap((h) => h.pendientes) ?? [];
+  const sinAcentos = (t: string) =>
+    t
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  // Sin escribir nada: los diez que más deben. Escribiendo: por nombre o grupo.
+  const coincidencias = (() => {
+    const lista = deudores ?? [];
+    const q = sinAcentos(busqueda.trim());
+    if (!q) return [...lista].sort((a, b) => b.centavos - a.centavos).slice(0, 10);
+    return lista.filter((d) => sinAcentos(`${d.nombre} ${d.grupo ?? ''}`).includes(q)).slice(0, 20);
+  })();
   const total = pendientes
     .filter((p) => elegidos.has(p.id))
     .reduce((s, p) => s + p.totalCentavos, 0);
@@ -144,49 +157,101 @@ export function VistaCaja() {
   return (
     <Stack spacing={3}>
       {error != null && <EstadoError error={error} onReintentar={() => void cargarDeudores()} />}
-      <Autocomplete
-        options={deudores ?? []}
-        loading={deudores === null && !error}
-        value={alumno}
-        onChange={(_e, v) => {
-          setAlumno(v);
-          if (v) void cargarCuenta(v.alumnoId);
-          else setCuenta(null);
-        }}
-        getOptionLabel={(o) => o.nombre}
-        isOptionEqualToValue={(a, b) => a.alumnoId === b.alumnoId}
-        renderOption={(props, o) => (
-          <li {...props} key={o.alumnoId}>
-            <Stack
-              direction="row"
-              justifyContent="space-between"
-              sx={{ width: '100%' }}
-              spacing={2}
+      {/* Buscador propio y no Autocomplete: el botón «abrir» de MUI quedaba
+          encima del campo (capataz) y la cajera ve de un vistazo quién debe. */}
+      {alumno ? (
+        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={600}>
+              {alumno.nombre}
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+              {alumno.grupo ?? 'Sin grupo'}
+            </Typography>
+          </Box>
+          <Button
+            onClick={() => {
+              setAlumno(null);
+              setCuenta(null);
+            }}
+          >
+            Cambiar de alumno
+          </Button>
+        </Stack>
+      ) : (
+        <>
+          {/* Etiqueta encima y no flotando: la flotante se enciman con el campo (capataz). */}
+          <Box>
+            <Typography
+              component="label"
+              htmlFor="caja-buscar"
+              variant="body2"
+              fontWeight={600}
+              sx={{ display: 'block', mb: 0.75 }}
             >
-              <Box>
-                <Typography variant="body2">{o.nombre}</Typography>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  {o.grupo ?? 'Sin grupo'}
-                </Typography>
-              </Box>
-              <Typography variant="body2" className="ae-cifras">
-                {pesos(o.centavos)}
-              </Typography>
-            </Stack>
-          </li>
-        )}
-        renderInput={(p) => (
-          <TextField
-            {...p}
-            label="Alumno que viene a pagar"
-            InputLabelProps={{ ...p.InputLabelProps, shrink: true }}
-            sx={{ '& .MuiInputBase-root': { minHeight: 44 } }}
-          />
-        )}
-        noOptionsText={
-          deudores?.length === 0 ? 'Nadie tiene cargos pendientes' : 'Sin coincidencias'
-        }
-      />
+              Alumno que viene a pagar
+            </Typography>
+            <TextField
+              id="caja-buscar"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              autoComplete="off"
+              placeholder="Nombre o grupo"
+              sx={{ '& .MuiInputBase-root': { minHeight: { xs: 44, sm: 36 } } }}
+            />
+          </Box>
+          {deudores === null && !error && <Cargando etiqueta="Cargando adeudos…" alto={120} />}
+          {coincidencias.length > 0 && (
+            <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              {coincidencias.map((o, i) => (
+                <li key={o.alumnoId}>
+                  {i > 0 && <Divider component="div" />}
+                  <ButtonBase
+                    onClick={() => {
+                      setAlumno(o);
+                      setBusqueda('');
+                      void cargarCuenta(o.alumnoId);
+                    }}
+                    sx={{
+                      width: '100%',
+                      minHeight: { xs: 52, sm: 36 },
+                      px: 2,
+                      py: { xs: 1, sm: 0.5 },
+                      '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                      justifyContent: 'space-between',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {/* En escritorio, una sola línea (fila de 36 px); en el teléfono, dos. */}
+                    <Box
+                      sx={{
+                        minWidth: 0,
+                        display: 'flex',
+                        flexDirection: { xs: 'column', sm: 'row' },
+                        gap: { sm: 1 },
+                        alignItems: { sm: 'baseline' },
+                      }}
+                    >
+                      <Typography variant="body2">{o.nombre}</Typography>
+                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        {o.grupo ?? 'Sin grupo'}
+                      </Typography>
+                    </Box>
+                    <Typography variant="body2" className="ae-cifras">
+                      {pesos(o.centavos)}
+                    </Typography>
+                  </ButtonBase>
+                </li>
+              ))}
+            </Paper>
+          )}
+          {busqueda.trim() && deudores?.length !== 0 && coincidencias.length === 0 && (
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Nadie con adeudo se llama así.
+            </Typography>
+          )}
+        </>
+      )}
 
       {!alumno && deudores?.length === 0 && (
         <EstadoVacio
@@ -253,7 +318,9 @@ export function VistaCaja() {
             <Paper variant="outlined" sx={{ p: 2, borderRadius: '14px' }}>
               <Stack spacing={2}>
                 <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                  <Typography variant="subtitle1">Total a cobrar</Typography>
+                  <Typography variant="body2" fontWeight={600}>
+                    Total a cobrar
+                  </Typography>
                   <Typography variant="h5" component="p" className="ae-cifras">
                     {pesos(total)}
                   </Typography>

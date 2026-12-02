@@ -297,7 +297,7 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
         >
           {/* Las iniciales son adorno: el nombre ya va en el aria-label del botón. */}
           <Box aria-hidden sx={{ display: 'flex' }}>
-            <Iniciales nombre={nombre} tamano={compacto ? 32 : 36} />
+            <Iniciales nombre={nombre} tamano={compacto ? 32 : 28} />
           </Box>
         </IconButton>
       </Tooltip>
@@ -442,7 +442,7 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
         alignItems: 'center',
         gap: 1,
         width: '100%',
-        minHeight: 40,
+        minHeight: 36,
         px: 1.5,
         border: '1px solid var(--ae-borde)',
         borderRadius: 'var(--ae-radio-md)',

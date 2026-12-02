@@ -288,11 +288,11 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
             : {}),
         },
       },
-      MuiTabs: { styleOverrides: { root: { minHeight: m.objetivo + 4 } } },
+      MuiTabs: { styleOverrides: { root: { minHeight: m.objetivo } } },
       MuiTab: {
         styleOverrides: {
           root: {
-            minHeight: m.objetivo + 4,
+            minHeight: m.objetivo,
             '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' },
           },
         },
