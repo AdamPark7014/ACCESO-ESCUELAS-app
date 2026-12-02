@@ -55,7 +55,9 @@ export function ProveedorDensidad({
     }
     // Sin elección previa: el móvil manda táctil. El papá abre esto en el
     // coche y los objetivos de 40 px no se aciertan con el pulgar.
-    if (window.matchMedia('(max-width: 599px)').matches) setDensidad('tactil');
+    // También una tablet táctil (iPad en la caseta, tablet de la maestra): el
+    // dedo pide 44 px aunque la pantalla sea ancha (capataz, 02-12-2026).
+    if (window.matchMedia('(max-width: 599px), (pointer: coarse)').matches) setDensidad('tactil');
   }, []);
 
   const cambiar = React.useCallback((d: Densidad) => {

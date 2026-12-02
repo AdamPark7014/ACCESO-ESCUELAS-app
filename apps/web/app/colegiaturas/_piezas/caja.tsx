@@ -197,7 +197,12 @@ export function VistaCaja() {
               onChange={(e) => setBusqueda(e.target.value)}
               autoComplete="off"
               placeholder="Nombre o grupo"
-              sx={{ '& .MuiInputBase-root': { minHeight: { xs: 44, sm: 36 } } }}
+              sx={{
+                '& .MuiInputBase-root': {
+                  minHeight: 36,
+                  '@media (pointer: coarse)': { minHeight: 44 },
+                },
+              }}
             />
           </Box>
           {deudores === null && !error && <Cargando etiqueta="Cargando adeudos…" alto={120} />}
@@ -214,9 +219,10 @@ export function VistaCaja() {
                     }}
                     sx={{
                       width: '100%',
-                      minHeight: { xs: 52, sm: 36 },
+                      minHeight: 36,
+                      '@media (pointer: coarse)': { minHeight: 52, py: 1 },
                       px: 2,
-                      py: { xs: 1, sm: 0.5 },
+                      py: 0.5,
                       '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
                       justifyContent: 'space-between',
                       textAlign: 'left',
@@ -370,7 +376,7 @@ export function VistaCaja() {
                     variant="contained"
                     onClick={() => void registrar()}
                     disabled={!listo || registrando}
-                    sx={{ minHeight: { xs: 44, sm: 36 } }}
+                    sx={{ minHeight: 36, '@media (pointer: coarse)': { minHeight: 44 } }}
                   >
                     {registrando ? 'Registrando…' : `Registrar pago de ${pesos(total)}`}
                   </Button>

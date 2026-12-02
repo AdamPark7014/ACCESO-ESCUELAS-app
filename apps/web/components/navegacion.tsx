@@ -153,6 +153,8 @@ function EnlacesDelMenu({
                   aria-current={activo ? 'page' : undefined}
                   sx={{
                     mb: 0.25,
+                    // Al tacto, 8 px entre destinos: si no, el dedo toca el de al lado.
+                    '@media (pointer: coarse)': { mb: 1 },
                     // Renglones de 48 px: la meta del menú en el teléfono.
                     minHeight: 48,
                     color: activo ? 'var(--ae-primario-texto)' : 'var(--ae-texto-suave)',
@@ -443,6 +445,7 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
         gap: 1,
         width: '100%',
         minHeight: 36,
+        '@media (pointer: coarse)': { minHeight: 44 },
         px: 1.5,
         border: '1px solid var(--ae-borde)',
         borderRadius: 'var(--ae-radio-md)',
@@ -657,7 +660,7 @@ export function Chasis({
               >
                 <MenuIcon />
               </IconButton>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
                 <Marca tamano={28} conNombre />
               </Box>
               <IconButton onClick={paleta.abrir} aria-label="Buscar pantalla o acción">

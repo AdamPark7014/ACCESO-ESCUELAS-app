@@ -324,7 +324,7 @@ export function VistaFamilia() {
                         variant={i === 0 ? 'contained' : 'outlined'}
                         disabled={elegidos.size === 0 || pagando !== null}
                         onClick={() => void pagar(m)}
-                        sx={{ minHeight: { xs: 44, sm: 36 } }}
+                        sx={{ minHeight: 36, '@media (pointer: coarse)': { minHeight: 44 } }}
                       >
                         {pagando === m ? 'Abriendo la pasarela…' : NOMBRE_MEDIO[m]}
                       </Button>

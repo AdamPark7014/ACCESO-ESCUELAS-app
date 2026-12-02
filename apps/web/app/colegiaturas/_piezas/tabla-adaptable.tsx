@@ -28,11 +28,15 @@ export interface FilaMovil {
  * de lado en 390 px saca columnas de la pantalla (capataz, 02-12-2026).
  */
 export function TablaAdaptable<T extends GridValidRowModel>(
-  props: PropsTabla<T> & { movil: (fila: T) => FilaMovil },
+  props: PropsTabla<T> & {
+    movil: (fila: T) => FilaMovil;
+    /** Hasta qué ancho se pinta como lista (tablas con muchas columnas: 'lg'). */
+    listaHasta?: 'sm' | 'md' | 'lg';
+  },
 ) {
   const tema = useTheme();
-  const esMovil = useMediaQuery(tema.breakpoints.down('sm'));
-  const { movil, ...tabla } = props;
+  const { movil, listaHasta = 'sm', ...tabla } = props;
+  const esMovil = useMediaQuery(tema.breakpoints.down(listaHasta));
   if (!esMovil) return <Tabla {...tabla} />;
   if (tabla.cargando) return <FilasEsqueleto n={4} />;
   if (!tabla.filas.length) {

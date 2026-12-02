@@ -185,19 +185,6 @@ export default function ConsolaPage() {
       valueFormatter: (v: number) => pesos(v),
     },
     {
-      field: 'comisionBps',
-      headerName: 'Comisión',
-      width: 100,
-      valueFormatter: (v: number) => porcentajeBps(v),
-    },
-    {
-      field: 'montoAnualCentavos',
-      headerName: 'Cuota anual',
-      type: 'number',
-      width: 120,
-      valueFormatter: (v: number) => pesos(v),
-    },
-    {
       field: 'cuentasCobro',
       headerName: 'Cobro en línea',
       flex: 1.2,
@@ -272,6 +259,7 @@ export default function ConsolaPage() {
       {error == null && (
         <Seccion titulo="Escuelas">
           <TablaAdaptable
+            listaHasta="lg"
             movil={(f) => ({
               titulo: f.nombre,
               detalle: `${numero(f.alumnosActivos)} alumnos · comisión ${porcentajeBps(f.comisionBps)} · ${f.activo ? 'activa' : 'suspendida'}`,
