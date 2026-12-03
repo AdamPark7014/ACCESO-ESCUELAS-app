@@ -171,6 +171,7 @@ export default function PantallaAula() {
   const [grupos, setGrupos] = React.useState<GrupoConCiclo[]>([]);
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[]>([]);
   const [hijoPrivado, setHijoPrivado] = React.useState('');
+  const entradaArchivo = React.useRef<HTMLInputElement>(null);
 
   // Enlace directo desde «Mi jornada»: /aula?curso=…&tarea=… aterriza en la
   // tarea por calificar. Se lee de `location` y no con `useSearchParams` para
@@ -709,7 +710,7 @@ export default function PantallaAula() {
               ) : (
                 <Stack
                   component="ul"
-                  spacing={0.5}
+                  spacing={1}
                   className="ae-scroll-fino"
                   sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 460, overflowY: 'auto' }}
                 >
@@ -962,9 +963,11 @@ export default function PantallaAula() {
                           </Stack>
                         </Box>
                         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mt: 1.5 }}>
-                          <Button component="label" variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'}>
+                          <Button variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'} onClick={() => entradaArchivo.current?.click()}>
                             {enviando === 'archivo' ? 'Subiendo…' : 'Subir archivo'}
-                            <input
+                          </Button>
+                          <input
+                              ref={entradaArchivo}
                               hidden
                               type="file"
                               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*"
@@ -974,7 +977,6 @@ export default function PantallaAula() {
                                 if (f) void subirMaterial(f);
                               }}
                             />
-                          </Button>
                           <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
                             PDF, Office, imagen, audio o video de hasta 25 MB. Se revisa con antivirus y se guarda cifrado.
                           </Typography>

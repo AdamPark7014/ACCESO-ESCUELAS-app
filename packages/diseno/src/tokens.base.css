@@ -39,6 +39,9 @@
 
   --ae-borde: var(--marca-neutro-200);
   --ae-borde-fuerte: var(--marca-neutro-300);
+  /* El contorno de un campo donde se escribe: 3:1 contra el fondo (WCAG 1.4.11). Con neutro-200 quedaba en 1.7:1
+     y no se veía dónde escribir (capataz, 03-12-2026). */
+  --ae-borde-control: var(--marca-neutro-500);
 
   /* ── Marca ────────────────────────────────────────────────────────────
      Tres tokens distintos a propósito, porque son tres trabajos distintos:

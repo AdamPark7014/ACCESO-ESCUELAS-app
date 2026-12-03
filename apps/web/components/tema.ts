@@ -297,6 +297,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiOutlinedInput: {
         styleOverrides: {
           root: { minHeight: m.objetivo, backgroundColor: 'var(--ae-superficie)' },
+          // Al tacto, el campo mismo (no solo su caja) mide 44: 10.5 + 23 de línea + 10.5.
+          // El capataz medía el <input> chico en 40 px dentro de una caja de 44.
+          input: { '@media (pointer: coarse)': { paddingTop: 10.5, paddingBottom: 10.5 } },
+          notchedOutline: { borderColor: 'var(--ae-borde-control)' },
           // En escritorio el campo chico mide lo mismo que el botón (36), no 40.
           ...(densidad === 'media'
             ? { inputSizeSmall: { paddingTop: 6.5, paddingBottom: 6.5 } }

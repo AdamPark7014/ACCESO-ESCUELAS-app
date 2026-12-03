@@ -488,11 +488,14 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                               variant="body2"
                               title={`Abrir el expediente de ${f.nombre}`}
                               sx={{
-                                display: 'inline-block',
+                                display: 'inline-flex',
+                                alignItems: 'center',
                                 fontWeight: 700,
                                 color: 'var(--ae-enlace)',
                                 textDecoration: 'none',
                                 '&:hover': { textDecoration: 'underline' },
+                                // Al tacto, el nombre se toca para abrir el expediente: 44 px de alto.
+                                '@media (pointer: coarse)': { minHeight: 44 },
                               }}
                             >
                               {f.nombre}
@@ -586,7 +589,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                             variant={f.conIntentos && !f.devuelta && f.calificacion === null ? 'outlined' : 'text'}
                             startIcon={<FolderOpenOutlinedIcon />}
                             onClick={() => setRevisando({ id: f.alumnoId, nombre: f.nombre })}
-                            sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                            sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, justifyContent: { xs: 'flex-start', sm: 'center' } }}
                             aria-label={`Abrir la entrega de ${f.nombre}`}
                           >
                             Abrir la entrega
@@ -597,7 +600,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           variant="text"
                           startIcon={<LockIcon />}
                           onClick={() => setPrivado({ id: f.alumnoId, nombre: f.nombre })}
-                          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                          sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, justifyContent: { xs: 'flex-start', sm: 'center' } }}
                           aria-label={`Mensaje privado con ${f.nombre}`}
                         >
                           Mensaje privado
@@ -610,7 +613,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           onClick={() =>
                             setAbiertas((s) => ({ ...s, [f.alumnoId]: !s[f.alumnoId] }))
                           }
-                          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                          sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, justifyContent: { xs: 'flex-start', sm: 'center' } }}
                         >
                           {abiertas[f.alumnoId]
                             ? 'Ocultar la nota escrita'
@@ -626,7 +629,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                             startIcon={<AssignmentTurnedInOutlinedIcon />}
                             disabled={guardando || registrando !== null}
                             onClick={() => void registrarEntrega(f.alumnoId, f.nombre)}
-                            sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                            sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, justifyContent: { xs: 'flex-start', sm: 'center' } }}
                             aria-label={`Registrar que ${f.nombre} entregó en papel`}
                           >
                             {registrando === f.alumnoId ? 'Registrando…' : 'Entregó en papel'}
