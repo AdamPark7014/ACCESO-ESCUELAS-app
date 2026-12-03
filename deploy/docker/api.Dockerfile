@@ -1,4 +1,6 @@
 FROM node:22-alpine AS build
+# Prisma necesita OpenSSL para detectar su motor (sin él, migrate falla: «Could not parse schema engine response»).
+RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json ./
 COPY apps/api/package.json apps/api/
@@ -12,6 +14,7 @@ RUN npm run build --workspace=packages/hct-client \
  && npm run build --workspace=apps/api
 
 FROM node:22-alpine
+RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
