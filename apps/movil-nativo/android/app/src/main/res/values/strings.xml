@@ -7,7 +7,7 @@
   tiene por qué.
 -->
 <resources>
-    <string name="nombre_app">Mi colegio</string>
+    <string name="nombre_app">QuillSlate</string>
 
     <!-- Acceso -->
     <string name="acceso_titulo">Entra con tu cuenta</string>

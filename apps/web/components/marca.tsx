@@ -31,7 +31,7 @@ export function Marca({
   nombre?: string;
 }) {
   const { marca } = useMarcaColegio();
-  const rotulo = nombre ?? marca?.nombre ?? 'Acceso Escuelas';
+  const rotulo = nombre ?? marca?.nombre ?? 'QuillSlate';
 
   const icono = marca?.logo ? (
     <Box
@@ -54,7 +54,7 @@ export function Marca({
       component="svg"
       viewBox="0 0 48 48"
       // Con el nombre al lado, el icono es decoración: si conservara su
-      // `role="img" aria-label`, el chasis anunciaría «Acceso Escuelas Acceso
+      // `role="img" aria-label`, el chasis anunciaría «QuillSlate QuillSlate
       // Escuelas» en cada página. Suelto sí es la única marca que hay, y
       // entonces tiene que nombrarse.
       {...(conNombre ? { 'aria-hidden': true } : { role: 'img', 'aria-label': rotulo })}

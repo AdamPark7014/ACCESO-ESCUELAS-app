@@ -659,7 +659,7 @@ export class PagosService {
     body.set('line_items[0][price_data][unit_amount]', String(cargo.montoCentavos));
     body.set(
       'line_items[0][price_data][product_data][name]',
-      `Acceso escuelas — ${cargo.alumno.persona?.nombre ?? cargo.id}`,
+      `QuillSlate — ${cargo.alumno.persona?.nombre ?? cargo.id}`,
     );
     body.set('line_items[0][quantity]', '1');
     body.set('expires_at', String(Math.floor(expiraEn.getTime() / 1000)));
@@ -737,7 +737,7 @@ export class PagosService {
       metadata: { cargoId: cargo.id, intentoId: intento.id, tenantId },
       items: [
         {
-          title: `Acceso escuelas — ${cargo.alumno.persona?.nombre ?? cargo.id}`,
+          title: `QuillSlate — ${cargo.alumno.persona?.nombre ?? cargo.id}`,
           quantity: 1,
           currency_id: cargo.moneda,
           unit_price: cargo.montoCentavos / 100,

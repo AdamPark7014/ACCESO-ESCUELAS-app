@@ -47,7 +47,7 @@ targets:
       # añadir la suya, y Apple rechaza el binario si falta.
       path: MiColegio/Info.plist
       properties:
-        CFBundleDisplayName: Mi colegio
+        CFBundleDisplayName: QuillSlate
         UILaunchScreen: {}
         # La clave del plist se llama `URLBaseApi` porque es la que lee
         # `Configuracion.textoDeLaUrlBase`. El ajuste de compilación sí se

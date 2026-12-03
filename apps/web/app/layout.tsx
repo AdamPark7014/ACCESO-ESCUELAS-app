@@ -25,13 +25,13 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Acceso Escuelas',
-    template: '%s · Acceso Escuelas',
+    default: 'QuillSlate',
+    template: '%s · QuillSlate',
   },
   description: 'Acceso facial, asistencia, aula y cobranza para colegios — sobre Hik-Connect for Teams.',
-  applicationName: 'Acceso Escuelas',
+  applicationName: 'QuillSlate',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Acceso Escuelas', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'QuillSlate', statusBarStyle: 'default' },
   icons: {
     icon: [
       { url: '/icono.svg', type: 'image/svg+xml' },

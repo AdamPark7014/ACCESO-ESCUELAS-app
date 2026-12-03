@@ -10,7 +10,7 @@ import Foundation
 /// Los que llevan hueco son funciones, no cadenas con `%@`: el compilador
 /// comprueba que se les pasa el argumento, cosa que un formato no hace.
 enum Textos {
-    static let nombreApp = "Mi colegio"
+    static let nombreApp = "QuillSlate"
 
     // Acceso
     static let accesoTitulo = "Entra con tu cuenta"

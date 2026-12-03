@@ -53,8 +53,8 @@ import { MARCA_BASE } from '@escuela/diseno';
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Acceso Escuelas',
-    short_name: 'Acceso',
+    name: 'QuillSlate',
+    short_name: 'QuillSlate',
     description:
       'Control de acceso, asistencia, aula y cobranza del colegio. Para familias y personal.',
     lang: 'es-MX',
