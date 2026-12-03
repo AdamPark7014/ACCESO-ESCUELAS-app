@@ -21,6 +21,7 @@ import {
   TIPOS_INCIDENCIA,
   GRAVEDADES_INCIDENCIA,
   ESTADOS_INCIDENCIA,
+  ESTADOS_ASISTENCIA_CLASE,
   ESTADOS_ARCO,
   ESTADOS_AVISO,
   ESTADOS_CARGO,
@@ -125,6 +126,7 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['TipoIncidencia', TIPOS_INCIDENCIA],
   ['GravedadIncidencia', GRAVEDADES_INCIDENCIA],
   ['EstadoIncidencia', ESTADOS_INCIDENCIA],
+  ['EstadoAsistenciaClase', ESTADOS_ASISTENCIA_CLASE],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

@@ -128,6 +128,8 @@ model Tenant {
   programas           ProgramaAcademico[]
   fichasMedicas       FichaMedica[]
   incidencias         Incidencia[]
+  bloquesHorario      BloqueHorario[]
+  asistenciasClase    AsistenciaClase[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -177,6 +179,7 @@ model Usuario {
   incidenciasReportadas     Incidencia[] @relation("IncidenciaReportadaPor")
   incidenciasCerradas       Incidencia[] @relation("IncidenciaCerradaPor")
   seguimientosIncidencia    SeguimientoIncidencia[]
+  asistenciasClaseTomadas   AsistenciaClase[] @relation("AsistenciaClaseTomadaPor")
   tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
@@ -544,6 +547,7 @@ model Alumno {
   becas             Beca[]
   fichaMedica       FichaMedica?
   incidencias       Incidencia[]
+  asistenciasClase  AsistenciaClase[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -836,6 +840,8 @@ model Curso {
   calificaciones  Calificacion[]
   rubricas        Rubrica[]
   categorias      CategoriaEvaluacion[]
+  horario         BloqueHorario[]
+  asistencias     AsistenciaClase[]
 
   @@index([tenantId])
 }
@@ -2108,4 +2114,56 @@ model SeguimientoIncidencia {
   autor        Usuario?   @relation(fields: [autorId], references: [id], onDelete: SetNull)
 
   @@index([incidenciaId, creadoEn])
+}
+
+/// Un bloque del horario semanal: qué materia (curso) da clase, qué día y a
+/// qué hora. Sin choques de grupo ni de maestro (lo valida `dominio/horario.ts`;
+/// la base no puede expresar «no se enciman» con un índice).
+model BloqueHorario {
+  id         String   @id @default(cuid())
+  tenantId   String
+  cursoId    String
+  /// 1 = lunes … 7 = domingo (ISO 8601).
+  dia        Int
+  /// «HH:MM» en la hora del colegio.
+  inicio     String
+  fin        String
+  aula       String   @default("")
+  creadoEn   DateTime @default(now())
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  curso      Curso  @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, dia])
+  @@index([cursoId])
+}
+
+enum EstadoAsistenciaClase {
+  PRESENTE
+  RETARDO
+  FALTA
+  JUSTIFICADA
+}
+
+/// Pase de lista de una clase (secundaria en adelante: la falta es por
+/// materia, no por día). Uno por alumno, materia y día del calendario escolar.
+model AsistenciaClase {
+  id            String                @id @default(cuid())
+  tenantId      String
+  cursoId       String
+  alumnoId      String
+  /// «AAAA-MM-DD», día del colegio.
+  fecha         String
+  estado        EstadoAsistenciaClase
+  tomadaPorId   String?
+  actualizadaEn DateTime              @default(now()) @updatedAt
+
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  curso         Curso    @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  alumno        Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  tomadaPor     Usuario? @relation("AsistenciaClaseTomadaPor", fields: [tomadaPorId], references: [id], onDelete: SetNull)
+
+  @@unique([cursoId, alumnoId, fecha])
+  @@index([tenantId, fecha])
+  @@index([alumnoId, fecha])
 }

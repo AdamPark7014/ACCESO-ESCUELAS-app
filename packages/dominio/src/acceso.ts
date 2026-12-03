@@ -57,6 +57,9 @@ export const CAPACIDADES = [
   'puedeVerFichaMedica',
   'puedeVerIncidencias',
   'puedeReportarIncidencias',
+  'puedeVerHorario',
+  'puedeEditarHorario',
+  'puedePasarListaClase',
   'puedeGestionarAlumnos',
   'puedeVerFamilias',
   'puedeGestionarFamilias',
@@ -170,6 +173,12 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
     /** Levantar un reporte. Prefectura entra como DIRECTOR por su ámbito «disciplina». */
     puedeReportarIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** Horario semanal (horario.controller.ts): cada quien el de sus grupos. */
+    puedeVerHorario: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'],
+    /** Armar el horario: dirección y control escolar / dirección académica por su ámbito. */
+    puedeEditarHorario: ['ADMIN', 'DIRECTOR'],
+    /** Pase de lista por clase: quien da la materia, o dirección. */
+    puedePasarListaClase: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
     puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
@@ -385,6 +394,9 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeVerFichaMedica: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
   puedeVerIncidencias: ['disciplina', 'orientacion'],
   puedeReportarIncidencias: ['disciplina'],
+  puedeVerHorario: ['academico', 'control-escolar', 'disciplina', 'orientacion'],
+  puedeEditarHorario: ['academico', 'control-escolar'],
+  puedePasarListaClase: ['academico'],
   puedeGestionarAlumnos: ['control-escolar'],
   puedeVerFamilias: ['control-escolar', 'orientacion', 'caja'],
   puedeGestionarFamilias: ['control-escolar'],

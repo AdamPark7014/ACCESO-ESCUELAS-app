@@ -25,6 +25,8 @@ import { FichaMedicaController } from './ficha-medica.controller';
 import { FichaMedicaService } from './ficha-medica.service';
 import { IncidenciasController } from './incidencias.controller';
 import { IncidenciasService } from './incidencias.service';
+import { HorarioController } from './horario.controller';
+import { HorarioService } from './horario.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
@@ -113,6 +115,7 @@ import { AntivirusService } from './archivos/antivirus';
     ExpedienteController, // T1-EXPEDIENTE
     FichaMedicaController,
     IncidenciasController,
+    HorarioController,
     AsistenciaManualController, // T1-DOCENTE
     NavegacionController, // B1-NAVEGACION
     ReglasAccesoController, // ORQUESTACION
@@ -156,6 +159,7 @@ import { AntivirusService } from './archivos/antivirus';
     ExpedienteService, // T1-EXPEDIENTE
     FichaMedicaService,
     IncidenciasService,
+    HorarioService,
     AsistenciaManualService, // T1-DOCENTE
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1

@@ -356,3 +356,7 @@ export const GravedadIncidencia = enumerar(GRAVEDADES_INCIDENCIA);
 export const ESTADOS_INCIDENCIA = ['ABIERTA', 'EN_SEGUIMIENTO', 'CERRADA'] as const;
 export type EstadoIncidencia = (typeof ESTADOS_INCIDENCIA)[number];
 export const EstadoIncidencia = enumerar(ESTADOS_INCIDENCIA);
+
+export const ESTADOS_ASISTENCIA_CLASE = ['PRESENTE', 'RETARDO', 'FALTA', 'JUSTIFICADA'] as const;
+export type EstadoAsistenciaClase = (typeof ESTADOS_ASISTENCIA_CLASE)[number];
+export const EstadoAsistenciaClase = enumerar(ESTADOS_ASISTENCIA_CLASE);

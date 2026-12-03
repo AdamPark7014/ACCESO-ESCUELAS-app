@@ -54,6 +54,12 @@ export interface Permisos {
   puedeVerIncidencias: boolean;
   /** POST incidencias → ADMIN, DIRECTOR (y prefectura), DOCENTE. */
   puedeReportarIncidencias: boolean;
+  /** GET horario → todos los del aula (cada quien sus grupos). */
+  puedeVerHorario: boolean;
+  /** POST/DELETE horario → dirección y control escolar. */
+  puedeEditarHorario: boolean;
+  /** PUT cursos/:id/pase/:fecha → quien da la materia, o dirección. */
+  puedePasarListaClase: boolean;
   /** GET /plataforma/conexion y /reenrolamiento-pendiente → ADMIN, DIRECTOR, OPERADOR (sin recepción). */
   puedeVerSaludLectores: boolean;
   /** GET /accesos/eventos → mismos que sitios; sin DOCENTE (PII plantel). */

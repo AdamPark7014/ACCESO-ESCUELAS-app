@@ -529,6 +529,53 @@ async function main() {
   ok(bitInc.status === 200 && JSON.stringify(bitInc.datos).includes('incidencias.crear') && !JSON.stringify(bitInc.datos).includes(marca),
     'la bitácora registra el reporte sin copiar lo que pasó', bitInc.status);
 
+  /* ── 7d. Horario y pase de lista por clase ── */
+  seccion('Horario y asistencia por clase');
+  const diaClase = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(hoy);
+  const diaHoy = ((new Date(`${diaClase}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  // Hueco de las 6:00 a 6:50: nada de la semilla vive ahí.
+  const bloque = { cursoId: curso.id, dia: diaHoy, inicio: '06:00', fin: '06:50', aula: 'A-1' };
+  const carreraBloques = await Promise.all([1, 2, 3].map(() => pedir(admin.token, 'POST', `/tenants/${T}/horario`, bloque)));
+  const creados = carreraBloques.filter((r) => r.status < 300);
+  ok(creados.length === 1 && carreraBloques.filter((r) => r.status === 409).length === 2,
+    'tres altas simultáneas del mismo hueco: entra una, las otras chocan (409)', carreraBloques.map((r) => r.status));
+  const bloqueId = creados[0]?.datos?.id;
+  const encimado = await pedir(admin.token, 'POST', `/tenants/${T}/horario`, { ...bloque, inicio: '06:30', fin: '07:20' });
+  ok(encimado.status === 409 && /grupo ya tiene/.test(encimado.datos?.message ?? ''), 'un bloque que se encima en el mismo grupo se rechaza y dice con qué', encimado.datos);
+  const pegado = await pedir(admin.token, 'POST', `/tenants/${T}/horario`, { ...bloque, inicio: '06:50', fin: '07:00' });
+  ok(pegado.status < 300, 'terminar 6:50 y empezar 6:50 no es choque', pegado.status);
+  if (pegado.datos?.id) await pedir(admin.token, 'DELETE', `/tenants/${T}/horario/${pegado.datos.id}`);
+  const horDoc = await pedir(docente.token, 'GET', `/tenants/${T}/horario?mio=1`);
+  ok((horDoc.datos ?? []).some((b) => b.id === bloqueId), 'el maestro ve la clase en su semana', horDoc.status);
+  const horTut = await pedir(tutor.token, 'GET', `/tenants/${T}/horario`);
+  ok((horTut.datos ?? []).some((b) => b.id === bloqueId), 'la familia ve el horario del grupo de su hijo', horTut.status);
+  const horAlu = await pedir(alumno.token, 'GET', `/tenants/${T}/horario`);
+  ok((horAlu.datos ?? []).some((b) => b.id === bloqueId), 'el alumno ve su horario', horAlu.status);
+  const horRec = await pedir(recepcion.token, 'GET', `/tenants/${T}/horario`);
+  ok(horRec.status === 403, 'recepción NO ve el horario', horRec.status);
+  const docCrea = await pedir(docente.token, 'POST', `/tenants/${T}/horario`, { ...bloque, inicio: '05:00', fin: '05:50' });
+  ok(docCrea.status === 403, 'el maestro NO arma el horario', docCrea.status);
+  const pase0 = await pedir(docente.token, 'GET', `/tenants/${T}/cursos/${curso.id}/pase/${diaClase}`);
+  ok(pase0.status === 200 && pase0.datos.enHorario === true && pase0.datos.alumnos.some((a) => a.id === hijo.id),
+    'el maestro abre el pase de hoy con la lista de su grupo', pase0.datos?.enHorario);
+  const pase1 = await pedir(docente.token, 'PUT', `/tenants/${T}/cursos/${curso.id}/pase/${diaClase}`, { marcas: [{ alumnoId: hijo.id, estado: 'FALTA' }] });
+  ok(pase1.status === 200 && pase1.datos.alumnos.find((a) => a.id === hijo.id)?.estado === 'FALTA', 'el maestro marca la falta en su clase', pase1.status);
+  const pase2 = await pedir(docente.token, 'PUT', `/tenants/${T}/cursos/${curso.id}/pase/${diaClase}`, { marcas: [{ alumnoId: hijo.id, estado: 'RETARDO' }] });
+  ok(pase2.status === 200 && pase2.datos.alumnos.find((a) => a.id === hijo.id)?.estado === 'RETARDO', 'corregir el pase lo cambia, no lo duplica', pase2.status);
+  const futuro = await pedir(docente.token, 'PUT', `/tenants/${T}/cursos/${curso.id}/pase/2099-01-01`, { marcas: [{ alumnoId: hijo.id, estado: 'FALTA' }] });
+  ok(futuro.status === 400, 'no se pasa lista de un día futuro', futuro.status);
+  const viejo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(hoy.getTime() - 10 * 86_400_000));
+  const tardeDoc = await pedir(docente.token, 'PUT', `/tenants/${T}/cursos/${curso.id}/pase/${viejo}`, { marcas: [{ alumnoId: hijo.id, estado: 'FALTA' }] });
+  ok(tardeDoc.status === 400, 'pasados 7 días el maestro ya no corrige (lo hace dirección)', tardeDoc.status);
+  if (process.env.E2E_OTRO) {
+    const ajenoPase = await pedir(docente.token, 'PUT', `/tenants/${T}/cursos/${curso.id}/pase/${diaClase}`, { marcas: [{ alumnoId: JSON.parse(process.env.E2E_OTRO).alumnoId, estado: 'FALTA' }] });
+    ok(ajenoPase.status === 400, 'no se marca a un alumno que no es del grupo', ajenoPase.status);
+  }
+  const resumen = await pedir(tutor.token, 'GET', `/tenants/${T}/alumnos/${hijo.id}/asistencia-por-materia`);
+  ok(resumen.status === 200 && (resumen.datos ?? []).some((m) => m.cursoId === curso.id && m.retardos >= 1),
+    'la familia ve retardos y faltas por materia', resumen.datos);
+  await pedir(admin.token, 'DELETE', `/tenants/${T}/horario/${bloqueId}`);
+
   /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
   if (process.env.E2E_OTRO) {
     seccion('Aislamiento entre planteles');
