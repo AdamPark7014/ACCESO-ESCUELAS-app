@@ -60,6 +60,7 @@ import type {
 import {
   api,
   arcoAbierta,
+  colegiaturas,
   avisosEscolares,
   inasistenciaEscolar,
   normalizarError,
@@ -69,6 +70,7 @@ import {
   type ResumenColaAvisos,
   type ResumenInasistencia,
   type Sitio,
+  type ReporteColegio,
   type TotalesDeCobranza,
 } from '../lib/api';
 /*
@@ -98,6 +100,7 @@ import {
   usePermisos,
   type PropsKpi,
 } from '../components/ui';
+import { nombreDePila } from '../lib/nombre';
 
 /* ══════════════════════════════════════════════════════════════════════════
    LA PORTADA
@@ -174,6 +177,8 @@ interface Datos {
   colaAvisos: Traido<ResumenColaAvisos>;
   /** T1-DIRECCION — el dinero en centavos, del mismo sitio que `/cobranza`. */
   dinero: Traido<TotalesDeCobranza>;
+  /** Colegiaturas del colegio (no la cuota de la plataforma): cobrado del mes y vencido. */
+  colegio: Traido<ReporteColegio>;
 }
 
 const TODO_CARGANDO: Datos = {
@@ -189,6 +194,7 @@ const TODO_CARGANDO: Datos = {
   inasistencia: CARGANDO,
   colaAvisos: CARGANDO,
   dinero: CARGANDO,
+  colegio: CARGANDO,
 };
 
 /** Cuántos nombres caben en una alerta antes de dejar de ser una alerta. */
@@ -412,6 +418,9 @@ function PanelPlantel() {
    * del plantel entero, no la de sus grupos.
    */
   const esDocentePuro = puedeDarClase && !puedeCobrar;
+  /** Dirección, administración y caja ven las colegiaturas del colegio en la portada. */
+  const puedeVerColegiaturas =
+    !esTutor && (permisos.puedeAdministrarColegiaturas || permisos.puedeCobrarColegiaturas);
   /** El papel de quien mira: decide el orden de los atajos y la frase de arriba. */
   const rolPortada = usuario?.rol ?? null;
 
@@ -491,6 +500,13 @@ function PanelPlantel() {
       pedir(puedeVerInasistencia, () => inasistenciaEscolar.resumen(tenantId)),
       pedir(puedeVerColaAvisos, () => avisosEscolares.cola(tenantId)),
       pedir(puedeVerCargos && (puedeCobrar || esTutor), () => panelDinero.totales(tenantId)),
+      // Colegiaturas: lo que de verdad cobra el colegio. Del día 1 del mes a mañana.
+      pedir(puedeVerColegiaturas, () => {
+        const hoy = new Date();
+        const inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+        const manana = new Date(hoy.getTime() + 86_400_000);
+        return colegiaturas.reporte(tenantId, inicio.toISOString(), manana.toISOString());
+      }),
     ]).then(
       ([
         resumen,
@@ -505,6 +521,7 @@ function PanelPlantel() {
         inasistencia,
         colaAvisos,
         dinero,
+        colegio,
       ]) => {
         if (!vivo) return;
         setDatos({
@@ -520,6 +537,7 @@ function PanelPlantel() {
           inasistencia,
           colaAvisos,
           dinero,
+          colegio,
         });
         setActualizadoEn(new Date());
         setRefrescando(false);
@@ -544,6 +562,7 @@ function PanelPlantel() {
     puedeVerColaAvisos,
     puedeVerCargos,
     puedeCobrar,
+    puedeVerColegiaturas,
     esTutor,
   ]);
 
@@ -634,6 +653,16 @@ function PanelPlantel() {
     () => (inasistencia ? ordenarAusentes(porLlamar(inasistencia.detalle)) : []),
     [inasistencia],
   );
+
+  /** Colegiaturas: cobrado del mes (con su comisión) y lo vencido por cobrar. */
+  const colegio = React.useMemo(() => {
+    const r = dato(datos.colegio);
+    if (!r) return null;
+    const cobradoMes = r.cobrado.reduce((s, m) => s + m.centavos, 0);
+    const vencido = r.morosidad.reduce((s, g) => s + g.centavos, 0);
+    const alumnosVencidos = r.morosidad.reduce((s, g) => s + g.alumnos, 0);
+    return { cobradoMes, vencido, alumnosVencidos, hayMovimiento: cobradoMes > 0 || vencido > 0 };
+  }, [datos.colegio]);
 
   /** Los totales de cobranza del servidor, en el tipo de `/cobranza`. */
   const totalesDinero = React.useMemo(() => {
@@ -1062,9 +1091,11 @@ function PanelPlantel() {
         etiqueta: 'Faltaron hoy',
         valor: ausencias ? numero(ausencias.ausencias) : '—',
         ayuda: ausencias
-          ? ausencias.porLlamar > 0
-            ? `${numero(ausencias.porLlamar)} sin avisar a la familia`
-            : 'a todas las familias se les avisa'
+          ? ausencias.ausencias === 0
+            ? 'hoy no ha faltado nadie'
+            : ausencias.porLlamar > 0
+              ? `${numero(ausencias.porLlamar)} sin avisar a la familia`
+              : 'todas las familias ya están avisadas'
           : 'no se pudo leer la inasistencia de hoy',
         tono: ausencias && ausencias.porLlamar > 0 ? 'aviso' : 'neutro',
         icono: <PersonOffIcon />,
@@ -1168,7 +1199,20 @@ function PanelPlantel() {
      * que `/cobranza` (`GET /cobranza/cargos` con su sobre de totales). No se
      * suman aquí: ver el bloque T1-DIRECCION de `lib/api.ts`.
      */
-    if (puedeCobrar) {
+    if (colegio?.hayMovimiento) {
+      tablero.push({
+        etiqueta: 'Colegiaturas vencidas',
+        valor: pesos(colegio.vencido),
+        ayuda: `${numero(colegio.alumnosVencidos)} ${plural(colegio.alumnosVencidos, 'alumno', 'alumnos')} con adeudo · este mes se han cobrado ${pesos(colegio.cobradoMes)}`,
+        tono: colegio.vencido > 0 ? 'aviso' : 'exito',
+        icono: <PaymentsIcon />,
+        href: '/colegiaturas',
+        etiquetaEnlace: 'Abrir colegiaturas',
+        detalle:
+          'Colegiaturas, inscripciones y demás cargos del colegio que ya pasaron su fecha de pago, sin contar becas. Lo cobrado es del día 1 del mes a hoy, en línea, en caja o por transferencia.',
+      });
+    }
+    if (puedeCobrar && !colegio?.hayMovimiento) {
       const cargosPorCobrar = totalesDinero
         ? totalesDinero.porEstado.PENDIENTE + totalesDinero.porEstado.VENCIDO
         : null;
@@ -1256,6 +1300,7 @@ function PanelPlantel() {
     visitasAhora,
     ausencias,
     totalesDinero,
+    colegio,
     datos.puertas,
     puedeCobrar,
     puedeDarClase,
@@ -1398,7 +1443,7 @@ function PanelPlantel() {
 
   /* ── Pintura ────────────────────────────────────────────────────────── */
 
-  const saludo = usuario?.nombre?.trim().split(' ')[0];
+  const saludo = nombreDePila(usuario?.nombre);
   const hoy = fechaLarga(new Date(), { conAno: false });
   const finDeSemana = esFinDeSemana();
   const hola = saludo ? `Hola, ${saludo}. ` : '';

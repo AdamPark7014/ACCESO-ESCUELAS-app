@@ -25,6 +25,7 @@ import {
 import { ZONA_ESCOLAR } from '../../lib/reloj';
 import { DialogoCuestionario } from './_piezas/cuestionario';
 import { DialogoEntregar } from './_piezas/entregar';
+import { nombreDePila } from '../../lib/nombre';
 
 /* ══════════════════════════════════════════════════════════════════════════
    MIS CLASES — la portada del alumno con cuenta propia (boceto v2 aprobado)
@@ -145,7 +146,7 @@ export default function MiAulaPage() {
         (cursosConNota.reduce((s, c) => s + (c.total ?? 0), 0) / cursosConNota.length) * 10,
       ) / 10
     : null;
-  const nombre = (yo?.nombre ?? '').split(' ')[0];
+  const nombre = nombreDePila(yo?.nombre);
 
   return (
     <Pagina

@@ -76,6 +76,7 @@ type NotaDeHijo = [string, { materias: MateriaDelHijo[]; promedio: number | null
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
 import { useJornada } from '../../lib/jornada';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
+import { nombreDePila } from '../../lib/nombre';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL PORTAL DEL QUE PAGA
@@ -349,7 +350,7 @@ export default function PortalFamiliaPage() {
 
   return (
     <Pagina
-      titulo={yo?.nombre ? `Hola, ${yo.nombre.split(' ')[0]}` : 'Mi familia'}
+      titulo={nombreDePila(yo?.nombre) ? `Hola, ${nombreDePila(yo?.nombre)}` : 'Mi familia'}
       descripcion={`${fechaLarga()} · así va el día de tus hijos.`}
     >
       {hijos !== null && hijos.length > 0 && <ResumenPendientes pendientes={pendientes} />}
