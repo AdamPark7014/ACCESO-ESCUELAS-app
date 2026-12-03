@@ -43,6 +43,10 @@ const PROHIBIDOS = [
   'seguropoliza',
   'mediconombre',
   'medicotelefono',
+  // Incidencias: lo que pasó con un menor se lee en el sistema, no en la bitácora.
+  'descripcion',
+  'medidas',
+  'cierre',
 ];
 
 export function sanear(valor: unknown, profundidad = 0): unknown {

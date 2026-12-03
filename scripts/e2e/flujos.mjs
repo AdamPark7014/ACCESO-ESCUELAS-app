@@ -480,6 +480,55 @@ async function main() {
   ok(bit.status === 200 && bitTexto.includes('ficha-medica.guardar') && !bitTexto.includes(`Penicilina ${marca}`) && !bitTexto.includes(`POL-${marca}`),
     'la bitácora registra quién la guardó sin copiar ningún dato de salud', bit.status);
 
+  /* ── 7c. Conducta e incidencias ── */
+  seccion('Conducta e incidencias');
+  const reporte = {
+    alumnoId: hijo.id,
+    tipo: 'CONDUCTA',
+    gravedad: 'MODERADA',
+    ocurrioEn: new Date(hoy.getTime() - 60 * 60_000).toISOString(),
+    lugar: 'Patio',
+    descripcion: `Empujó a un compañero en la fila ${marca}.`,
+    medidas: 'Se habló con él en el momento.',
+  };
+  const malo = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias`, { ...reporte, descripcion: 'mal', ocurrioEn: enDias(2) });
+  ok(malo.status === 400 && (malo.datos?.errores ?? []).length === 2, 'un reporte mal llenado se rechaza con sus errores', malo);
+  const inc = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias`, reporte);
+  ok(inc.status < 300 && inc.datos?.estado === 'ABIERTA', 'el maestro levanta un reporte de un alumno de su grupo', inc);
+  const incId = inc.datos?.id;
+  const ajenoDoc = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias`, { ...reporte, alumnoId: process.env.E2E_OTRO ? JSON.parse(process.env.E2E_OTRO).alumnoId : 'x' });
+  ok(ajenoDoc.status === 404 || ajenoDoc.status === 403, 'el maestro NO reporta a un alumno que no es suyo', ajenoDoc.status);
+  const verTutorAntes = await pedir(tutor.token, 'GET', `/tenants/${T}/incidencias/${incId}`);
+  const listaTutorAntes = await pedir(tutor.token, 'GET', `/tenants/${T}/incidencias`);
+  ok(verTutorAntes.status === 404 && !(listaTutorAntes.datos ?? []).some((x) => x.id === incId),
+    'la familia NO ve el reporte mientras la escuela no le avisa', verTutorAntes.status);
+  const verRecep = await pedir(recepcion.token, 'GET', `/tenants/${T}/incidencias`);
+  ok(verRecep.status === 403, 'recepción NO ve incidencias', verRecep.status);
+  const avisarDoc = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias/${incId}/avisar`);
+  ok(avisarDoc.status === 403, 'el maestro NO avisa a la familia por su cuenta (lo decide prefectura o dirección)', avisarDoc.status);
+  const seg = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias/${incId}/seguimiento`, { texto: 'Hablé con él al día siguiente.' });
+  ok(seg.status < 300 && seg.datos?.estado === 'EN_SEGUIMIENTO' && seg.datos?.seguimientos?.length === 1, 'quien lo reportó le da seguimiento', seg);
+  const avisos = await Promise.all([1, 2].map(() => pedir(admin.token, 'POST', `/tenants/${T}/incidencias/${incId}/avisar`)));
+  ok(avisos.filter((r) => r.status < 300).length === 1 && avisos.some((r) => r.status === 409),
+    'dirección avisa a la familia una sola vez aunque pulse dos veces', avisos.map((r) => r.status));
+  const notifs = await pedir(tutor.token, 'GET', `/tenants/${T}/familia/notificaciones`);
+  const aviso = (notifs.datos ?? []).find((n) => n.tipo === 'CONDUCTA' && n.alumnoId === hijo.id);
+  ok(aviso && !String(aviso.cuerpo).includes(marca), 'a la familia le llega el aviso, sin la descripción', aviso);
+  const verTutor = await pedir(tutor.token, 'GET', `/tenants/${T}/incidencias/${incId}`);
+  ok(verTutor.status === 200 && verTutor.datos.descripcion.includes(marca) && verTutor.datos.seguimientos.length === 0 && verTutor.datos.puede.enterado === true,
+    'la familia ya lo lee en el portal (sin las notas internas) y puede marcar «Enterado»', verTutor.datos);
+  const ent = await pedir(tutor.token, 'POST', `/tenants/${T}/incidencias/${incId}/enterado`);
+  ok(ent.status < 300 && ent.datos?.enteradoEn, 'la familia marca «Enterado»', ent);
+  const cerrarCorto = await pedir(admin.token, 'POST', `/tenants/${T}/incidencias/${incId}/cerrar`, { cierre: 'listo' });
+  ok(cerrarCorto.status === 400, 'cerrar exige decir cómo se resolvió', cerrarCorto.status);
+  const cerrada = await pedir(admin.token, 'POST', `/tenants/${T}/incidencias/${incId}/cerrar`, { cierre: 'Se acordó con la familia; ofreció disculpas.' });
+  ok(cerrada.status < 300 && cerrada.datos?.estado === 'CERRADA', 'dirección la cierra', cerrada);
+  const tarde = await pedir(docente.token, 'POST', `/tenants/${T}/incidencias/${incId}/seguimiento`, { texto: 'Otra nota' });
+  ok(tarde.status === 409, 'a una incidencia cerrada no se le agregan notas', tarde.status);
+  const bitInc = await pedir(admin.token, 'GET', `/bitacora?accion=incidencias.crear`);
+  ok(bitInc.status === 200 && JSON.stringify(bitInc.datos).includes('incidencias.crear') && !JSON.stringify(bitInc.datos).includes(marca),
+    'la bitácora registra el reporte sin copiar lo que pasó', bitInc.status);
+
   /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
   if (process.env.E2E_OTRO) {
     seccion('Aislamiento entre planteles');
@@ -509,6 +558,8 @@ async function main() {
     ok(condonaAjeno.status === 404 || condonaAjeno.status === 403, 'dirección NO puede condonar un cargo de otro plantel', condonaAjeno);
     const cuentaAjena = await pedir(admin.token, 'POST', `/tenants/${T}/alumnos/${otroP.alumnoId}/cuenta`, { email: `ajeno.${marca}@e2e.test`, password: PASS });
     ok(cuentaAjena.status === 404 || cuentaAjena.status === 403, 'dirección NO puede dar cuenta a un alumno de otro plantel', cuentaAjena.status);
+    const incAjena = await pedir(admin.token, 'POST', `/tenants/${T}/incidencias`, { alumnoId: otroP.alumnoId, tipo: 'CONDUCTA', gravedad: 'LEVE', ocurrioEn: new Date().toISOString(), descripcion: 'Prueba de aislamiento entre planteles.' });
+    ok(incAjena.status === 404 || incAjena.status === 403, 'dirección NO levanta un reporte de un alumno de otro plantel', incAjena.status);
     const fichaAjena = await pedir(admin.token, 'GET', `/tenants/${T}/alumnos/${otroP.alumnoId}/ficha-medica`);
     ok(fichaAjena.status === 404 || fichaAjena.status === 403, 'dirección NO abre la ficha médica de un alumno de otro plantel', fichaAjena.status);
     const expedienteAjeno = await pedir(admin.token, 'GET', `/tenants/${T}/alumnos/${otroP.alumnoId}/expediente`);

@@ -111,6 +111,7 @@ export const TIPOS_NOTIFICACION = [
   'COBRO',
   'CONSENTIMIENTO',
   'DIGEST_SEMANAL',
+  'CONDUCTA',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);
@@ -343,3 +344,15 @@ export const EstadoPagoColegio = enumerar(ESTADOS_PAGO_COLEGIO);
 export const ESTADOS_CUENTA_COBRO = ['PENDIENTE', 'ACTIVA', 'RESTRINGIDA', 'DESCONECTADA'] as const;
 export type EstadoCuentaCobro = (typeof ESTADOS_CUENTA_COBRO)[number];
 export const EstadoCuentaCobro = enumerar(ESTADOS_CUENTA_COBRO);
+
+export const TIPOS_INCIDENCIA = ['CONDUCTA', 'ACOSO', 'DANO_MATERIAL', 'ACADEMICA', 'SALUD', 'OTRA'] as const;
+export type TipoIncidencia = (typeof TIPOS_INCIDENCIA)[number];
+export const TipoIncidencia = enumerar(TIPOS_INCIDENCIA);
+
+export const GRAVEDADES_INCIDENCIA = ['LEVE', 'MODERADA', 'GRAVE'] as const;
+export type GravedadIncidencia = (typeof GRAVEDADES_INCIDENCIA)[number];
+export const GravedadIncidencia = enumerar(GRAVEDADES_INCIDENCIA);
+
+export const ESTADOS_INCIDENCIA = ['ABIERTA', 'EN_SEGUIMIENTO', 'CERRADA'] as const;
+export type EstadoIncidencia = (typeof ESTADOS_INCIDENCIA)[number];
+export const EstadoIncidencia = enumerar(ESTADOS_INCIDENCIA);

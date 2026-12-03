@@ -23,6 +23,8 @@ import { ExpedienteController } from './expediente.controller';
 import { ExpedienteService } from './expediente.service';
 import { FichaMedicaController } from './ficha-medica.controller';
 import { FichaMedicaService } from './ficha-medica.service';
+import { IncidenciasController } from './incidencias.controller';
+import { IncidenciasService } from './incidencias.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
@@ -110,6 +112,7 @@ import { AntivirusService } from './archivos/antivirus';
     JustificantesController, // S2-INASISTENCIA
     ExpedienteController, // T1-EXPEDIENTE
     FichaMedicaController,
+    IncidenciasController,
     AsistenciaManualController, // T1-DOCENTE
     NavegacionController, // B1-NAVEGACION
     ReglasAccesoController, // ORQUESTACION
@@ -152,6 +155,7 @@ import { AntivirusService } from './archivos/antivirus';
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
     ExpedienteService, // T1-EXPEDIENTE
     FichaMedicaService,
+    IncidenciasService,
     AsistenciaManualService, // T1-DOCENTE
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1

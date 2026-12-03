@@ -68,6 +68,7 @@ object Preferencias {
         "COBRO" -> "Pagos"
         "CONSENTIMIENTO" -> "Permisos y privacidad"
         "DIGEST_SEMANAL" -> "Resumen semanal"
+        "CONDUCTA" -> "Reportes de conducta"
         else -> tipo
     }
 

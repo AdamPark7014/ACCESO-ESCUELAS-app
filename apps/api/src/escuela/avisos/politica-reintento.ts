@@ -30,6 +30,8 @@ export const CADUCIDAD_MINUTOS: Record<TipoAviso, number> = {
   CONSENTIMIENTO: 7 * 24 * 60,
   // Una semana: el siguiente digest lo sustituye; reintentar más no aporta.
   DIGEST_SEMANAL: 7 * 24 * 60,
+  // Una semana: un reporte sigue vigente aunque llegue tarde.
+  CONDUCTA: 7 * 24 * 60,
 };
 
 /**

@@ -57,6 +57,9 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
   // Un mensaje a la semana: el costo de WhatsApp cabe; el portal no basta
   // porque el papá no entra a buscarlo (Bergman & Chan 2021).
   DIGEST_SEMANAL: ['INAPP', 'WHATSAPP', 'CORREO'],
+  // Reporte de la escuela: en el portal y por correo, sin el detalle. Sin
+  // WhatsApp hasta que haya plantilla aprobada.
+  CONDUCTA: ['INAPP', 'CORREO'],
 };
 
 export type PreferenciaGuardada = { canales: CanalAviso[] } | null | undefined;

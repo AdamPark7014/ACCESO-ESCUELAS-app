@@ -127,6 +127,7 @@ model Tenant {
   pagosColegio        PagoColegio[]
   programas           ProgramaAcademico[]
   fichasMedicas       FichaMedica[]
+  incidencias         Incidencia[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -173,6 +174,9 @@ model Usuario {
   sesiones            SesionUsuario[]
   alcances            AsignacionDeAlcance[] @relation("AlcanceDeUsuario")
   fichasMedicasActualizadas FichaMedica[] @relation("FichaMedicaActualizadaPor")
+  incidenciasReportadas     Incidencia[] @relation("IncidenciaReportadaPor")
+  incidenciasCerradas       Incidencia[] @relation("IncidenciaCerradaPor")
+  seguimientosIncidencia    SeguimientoIncidencia[]
   tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
@@ -539,6 +543,7 @@ model Alumno {
   cargosFamilia     CargoFamilia[]
   becas             Beca[]
   fichaMedica       FichaMedica?
+  incidencias       Incidencia[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -1091,6 +1096,9 @@ enum TipoNotificacion {
   CONSENTIMIENTO
   /// Resumen semanal Bergman/Chan: faltas + califs + entregas. Un aviso, no goteo.
   DIGEST_SEMANAL
+  /// Reporte de conducta o incidencia. El aviso no lleva la descripción: solo
+  /// que hay un reporte y que se lea en el portal.
+  CONDUCTA
 }
 
 /// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que
@@ -2031,4 +2039,73 @@ model PagoColegioLinea {
 
   @@unique([pagoId, cargoId])
   @@index([cargoId])
+}
+
+enum TipoIncidencia {
+  CONDUCTA
+  ACOSO
+  DANO_MATERIAL
+  ACADEMICA
+  SALUD
+  OTRA
+}
+
+enum GravedadIncidencia {
+  LEVE
+  MODERADA
+  GRAVE
+}
+
+enum EstadoIncidencia {
+  ABIERTA
+  EN_SEGUIMIENTO
+  CERRADA
+}
+
+/// Reporte de conducta o incidencia de un alumno. Lo levanta el maestro o
+/// prefectura; dirección, prefectura y orientación lo siguen y lo cierran. La
+/// familia lo ve solo cuando la escuela decide avisarle (`avisadaEn`), y deja
+/// constancia de que lo leyó (`enteradoEn`). Reglas en `escuela/dominio/incidencia.ts`.
+model Incidencia {
+  id                 String             @id @default(cuid())
+  tenantId           String
+  alumnoId           String
+  tipo               TipoIncidencia
+  gravedad           GravedadIncidencia
+  ocurrioEn          DateTime
+  lugar              String             @default("")
+  descripcion        String
+  /// Lo que se hizo en el momento.
+  medidas            String             @default("")
+  estado             EstadoIncidencia   @default(ABIERTA)
+  reportadaPorId     String?
+  creadaEn           DateTime           @default(now())
+  avisadaEn          DateTime?
+  enteradoEn         DateTime?
+  enteradoPorTutorId String?
+  cerradaEn          DateTime?
+  cerradaPorId       String?
+  cierre             String             @default("")
+
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno             Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  reportadaPor       Usuario? @relation("IncidenciaReportadaPor", fields: [reportadaPorId], references: [id], onDelete: SetNull)
+  cerradaPor         Usuario? @relation("IncidenciaCerradaPor", fields: [cerradaPorId], references: [id], onDelete: SetNull)
+  seguimientos       SeguimientoIncidencia[]
+
+  @@index([tenantId, estado, ocurrioEn])
+  @@index([alumnoId, ocurrioEn])
+}
+
+model SeguimientoIncidencia {
+  id           String   @id @default(cuid())
+  incidenciaId String
+  autorId      String?
+  texto        String
+  creadoEn     DateTime @default(now())
+
+  incidencia   Incidencia @relation(fields: [incidenciaId], references: [id], onDelete: Cascade)
+  autor        Usuario?   @relation(fields: [autorId], references: [id], onDelete: SetNull)
+
+  @@index([incidenciaId, creadoEn])
 }

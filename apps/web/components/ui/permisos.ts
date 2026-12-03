@@ -50,6 +50,10 @@ export interface Permisos {
   puedeVerAcceso: boolean;
   /** GET/PUT alumnos/:id/ficha-medica → ADMIN, DIRECTOR, DOCENTE (recortada), TUTOR. */
   puedeVerFichaMedica: boolean;
+  /** GET incidencias → ADMIN, DIRECTOR, DOCENTE (las suyas), TUTOR (las avisadas). */
+  puedeVerIncidencias: boolean;
+  /** POST incidencias → ADMIN, DIRECTOR (y prefectura), DOCENTE. */
+  puedeReportarIncidencias: boolean;
   /** GET /plataforma/conexion y /reenrolamiento-pendiente → ADMIN, DIRECTOR, OPERADOR (sin recepción). */
   puedeVerSaludLectores: boolean;
   /** GET /accesos/eventos → mismos que sitios; sin DOCENTE (PII plantel). */

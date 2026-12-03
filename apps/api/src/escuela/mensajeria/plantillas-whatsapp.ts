@@ -99,6 +99,7 @@ export const PLANTILLAS_WHATSAPP: Record<TipoAviso, PlantillaWhatsApp | null> = 
   TAREA: null,
   CALIFICACION: null,
   BOLETA: null,
+  CONDUCTA: null,
   DIGEST_SEMANAL: plantilla(
     'acceso_escuelas_digest_semanal',
     'Aviso de {{1}}: resumen semanal de {{2}}. {{3}} Consulta el detalle en el portal familia.',

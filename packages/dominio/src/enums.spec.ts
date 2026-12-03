@@ -18,6 +18,9 @@ import {
   CLASIFICACIONES_PASO,
   EFECTOS_REGLA_ACCESO,
   ESTADOS_ALERTA_ACCESO,
+  TIPOS_INCIDENCIA,
+  GRAVEDADES_INCIDENCIA,
+  ESTADOS_INCIDENCIA,
   ESTADOS_ARCO,
   ESTADOS_AVISO,
   ESTADOS_CARGO,
@@ -119,6 +122,9 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['CalendarioReglaAcceso', CALENDARIOS_REGLA_ACCESO],
   ['SeveridadAlerta', SEVERIDADES_ALERTA],
   ['EstadoAlertaAcceso', ESTADOS_ALERTA_ACCESO],
+  ['TipoIncidencia', TIPOS_INCIDENCIA],
+  ['GravedadIncidencia', GRAVEDADES_INCIDENCIA],
+  ['EstadoIncidencia', ESTADOS_INCIDENCIA],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

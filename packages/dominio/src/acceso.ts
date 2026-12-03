@@ -55,6 +55,8 @@ export const CAPACIDADES = [
   'puedeVerAlumnos',
   'puedeVerExpediente',
   'puedeVerFichaMedica',
+  'puedeVerIncidencias',
+  'puedeReportarIncidencias',
   'puedeGestionarAlumnos',
   'puedeVerFamilias',
   'puedeGestionarFamilias',
@@ -164,6 +166,10 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerExpediente: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
     /** Ficha médica y de emergencia (ficha-medica.controller.ts). Docente: recortada; edita familia o dirección con DATOS_SALUD. */
     puedeVerFichaMedica: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /** Conducta e incidencias (incidencias.controller.ts). Docente: las suyas; tutor: las avisadas de sus hijos. */
+    puedeVerIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /** Levantar un reporte. Prefectura entra como DIRECTOR por su ámbito «disciplina». */
+    puedeReportarIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
     puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
@@ -377,6 +383,8 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeVerAlumnos: ['control-escolar', 'academico', 'disciplina', 'orientacion', 'caja'],
   puedeVerExpediente: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
   puedeVerFichaMedica: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
+  puedeVerIncidencias: ['disciplina', 'orientacion'],
+  puedeReportarIncidencias: ['disciplina'],
   puedeGestionarAlumnos: ['control-escolar'],
   puedeVerFamilias: ['control-escolar', 'orientacion', 'caja'],
   puedeGestionarFamilias: ['control-escolar'],

@@ -23,6 +23,7 @@ import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
+import ReportOutlinedIcon from '@mui/icons-material/ReportOutlined';
 import Link from 'next/link';
 import type { Notificacion, TipoNotificacion } from '@escuela/dominio';
 import { portalFamilia } from '../../../lib/api';
@@ -74,6 +75,11 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
     icono: <ShieldOutlinedIcon fontSize="inherit" />,
     que: 'Permisos y privacidad',
     color: 'var(--ae-primario-texto)',
+  },
+  CONDUCTA: {
+    icono: <ReportOutlinedIcon fontSize="inherit" />,
+    que: 'Reporte de la escuela',
+    color: 'var(--ae-aviso)',
   },
   INASISTENCIA: {
     icono: <PersonOffOutlinedIcon fontSize="inherit" />,

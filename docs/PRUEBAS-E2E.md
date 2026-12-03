@@ -33,7 +33,7 @@ y una API compilada que no arranca.
    ```
    El login permite 10 intentos por minuto: entre dos corridas espera un minuto.
 
-## Qué cubren (94 comprobaciones al 02-12-2026)
+## Qué cubren (110 comprobaciones al 02-12-2026)
 
 - Cuenta del alumno con consentimiento del tutor.
 - Tarea programada: ni el alumno ni la familia ven enunciado, rúbrica ni material antes de `abreEn`; el maestro sí.
@@ -42,6 +42,7 @@ y una API compilada que no arranca.
 - Colegiaturas: emisión sin duplicar, estado de cuenta en centavos, caja, doble cobro rechazado, recibo.
 - Pase de lista a mano: idempotente y con motivo.
 - Ficha médica: el tutor la llena; el maestro la ve sin póliza ni médico y no la cambia; recepción no la ve; dirección solo captura con la firma «Ficha médica»; versión vieja o guardados simultáneos dan 409; la bitácora no copia datos de salud.
+- Incidencias: el maestro reporta solo a sus alumnos; la familia no ve nada hasta que la escuela le avisa (una sola vez, sin la descripción); seguimiento, «Enterado», cierre con explicación y sin notas después; la bitácora no copia lo que pasó.
 - Permisos por papel y **aislamiento entre planteles** (incluido usar el id de otro plantel en la ruta propia).
 - **Carreras**: 6 envíos simultáneos con un intento → entra uno; 4 cobros simultáneos del mismo cargo → se cobra una vez; 5 aperturas del cuestionario → un solo reloj; 4 envíos → cuenta uno. Ninguno revienta con 500.
 
