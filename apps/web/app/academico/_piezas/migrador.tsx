@@ -144,7 +144,7 @@ export function Migrador<T>({
       <CardContent>
         <Stack spacing={1.5}>
           <Box>
-            <Typography variant="h6" component="h3">
+            <Typography variant="h6" component="h2">
               {titulo}
             </Typography>
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5 }}>

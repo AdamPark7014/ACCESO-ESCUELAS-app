@@ -696,7 +696,11 @@ function BloqueFamilia({ exp }: { exp: ExpedienteDelAlumno }) {
 
   return (
     <Seccion titulo={`Quién responde por ${nombrePila}`} descripcion={familia.nombre}>
-      {familia.sinTutor ? (
+      {familia.tutores.length === 0 && !familia.sinTutor ? (
+        <Alert severity="info">
+          Es mayor de edad (universidad): decide él mismo quién más ve sus datos y no necesita tutor.
+        </Alert>
+      ) : familia.sinTutor ? (
         <Alert severity="error">
           <AlertTitle>Nadie responde por este alumno</AlertTitle>
           No tiene ningún adulto vinculado: no hay a quién avisar si pasa algo, nadie puede

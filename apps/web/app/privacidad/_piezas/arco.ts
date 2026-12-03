@@ -239,7 +239,8 @@ export function situacionDelPlazo(s: {
 export const COLOR_PLAZO: Record<GravedadPlazo, string> = {
   'sin-plazo': 'var(--ae-texto-tenue)',
   holgado: 'var(--ae-texto-suave)',
-  'en-riesgo': 'var(--ae-aviso)',
+  // Más oscuro que el ámbar de marca: sobre el fondo hundido daba 4.2:1 (capataz).
+  'en-riesgo': 'color-mix(in srgb, var(--ae-aviso) 82%, #000)',
   vencido: 'var(--ae-peligro)',
 };
 

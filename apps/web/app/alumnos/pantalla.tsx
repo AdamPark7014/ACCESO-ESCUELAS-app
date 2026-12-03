@@ -465,11 +465,11 @@ export function PantallaAlumnos() {
     {
       field: 'grupo',
       headerName: 'Grupo',
-      width: 150,
+      width: 210,
       display: 'flex',
       renderCell: (p) =>
         p.row.grupo ? (
-          <Typography variant="body2" noWrap>
+          <Typography variant="body2" noWrap title={p.row.grupo}>
             {p.row.grupo}
           </Typography>
         ) : (
@@ -510,6 +510,15 @@ export function PantallaAlumnos() {
       display: 'flex',
       valueGetter: (_v, row) => row.tutores.length,
       renderCell: (p) => {
+        if (p.row.mayorDeEdad && p.row.tutores.length === 0) {
+          return (
+            <Tooltip title="Universidad: es mayor de edad y decide él mismo; no necesita tutor.">
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                Él mismo
+              </Typography>
+            </Tooltip>
+          );
+        }
         if (p.row.sinTutor) {
           return (
             <Tooltip title="No hay a quién avisar ni quién autorice su rostro. Se vincula un tutor desde Familias.">
@@ -526,7 +535,7 @@ export function PantallaAlumnos() {
               .join(' · ')}
           >
             <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-              <Typography variant="body2" noWrap>
+              <Typography variant="body2" noWrap title={p.row.tutores.map((t) => t.nombre).join(', ')}>
                 {primero.nombre}
                 {resto > 0 ? ` +${resto}` : ''}
               </Typography>

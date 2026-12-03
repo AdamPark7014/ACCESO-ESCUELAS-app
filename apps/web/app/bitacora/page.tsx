@@ -290,12 +290,12 @@ export default function BitacoraPage() {
         p.row.usuarioEmail ? (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
             <Iniciales nombre={p.row.usuarioEmail} tamano={24} />
-            <Typography variant="caption" noWrap title={p.row.usuarioEmail}>
+            <Typography variant="body2" noWrap title={p.row.usuarioEmail}>
               {p.row.usuarioEmail}
             </Typography>
           </Stack>
         ) : (
-          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+          <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
             Sin sesión
           </Typography>
         ),

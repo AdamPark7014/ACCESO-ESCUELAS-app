@@ -560,7 +560,9 @@ function RejillaMes({
                               ? 'var(--ae-superficie-hundida)'
                               : 'transparent',
                         boxShadow: elegido ? 'inset 0 0 0 2px var(--ae-primario)' : 'none',
-                        opacity: c.delMes ? 1 : 0.45,
+                        // Los días de otro mes se distinguen por el color del número, no
+                        // con opacidad: al 45 % el texto bajaba a 2.9:1 (capataz).
+                        overflow: 'hidden',
                         outlineOffset: '-3px',
                         transition: 'background-color var(--ae-dur-rapida) var(--ae-curva)',
                         '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
@@ -582,7 +584,12 @@ function RejillaMes({
                             fontWeight: c.esHoy ? 700 : 500,
                             bgcolor: c.esHoy ? 'var(--ae-primario)' : 'transparent',
                             // Lo que el sistema calcula que SE LEE sobre la marca.
-                            color: c.esHoy ? 'var(--ae-primario-contraste)' : 'inherit',
+                            color: c.esHoy
+                              ? 'var(--ae-primario-contraste)'
+                              : c.delMes
+                                ? 'inherit'
+                                : 'var(--ae-texto-suave)',
+                            fontStyle: c.delMes ? 'normal' : 'italic',
                           }}
                         >
                           {c.dia}
@@ -592,7 +599,7 @@ function RejillaMes({
                             component="span"
                             sx={{
                               display: { xs: 'none', md: 'inline' },
-                              fontSize: '0.625rem',
+                              fontSize: '0.6875rem',
                               fontWeight: 700,
                               letterSpacing: 'var(--ae-tracking-ancho)',
                               textTransform: 'uppercase',

@@ -306,7 +306,7 @@ export default function UsuariosPage() {
               </Typography>
               {p.row.id === yo?.id && <Chip size="small" label="tú" />}
             </Stack>
-            <Typography variant="caption" noWrap sx={{ color: 'var(--ae-texto-tenue)' }}>
+            <Typography variant="body2" noWrap title={p.row.email} sx={{ color: 'var(--ae-texto-suave)' }}>
               {p.row.email}
             </Typography>
           </Box>

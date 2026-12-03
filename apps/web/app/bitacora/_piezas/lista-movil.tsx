@@ -63,7 +63,7 @@ export function ListaMovilBitacora({
                 </Typography>
               </Stack>
               <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mt: 0.5, pl: 2 }}>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', minWidth: 0, overflowWrap: 'anywhere' }}>
                   <span className="ae-cifras">{cuandoLegible(e.ocurrioEn)}</span>
                   {' · '}
                   {e.usuarioEmail ?? 'Sin sesión'}
@@ -86,7 +86,7 @@ export function ListaMovilBitacora({
         <Button size="small" startIcon={<ChevronLeftIcon />} disabled={pagina === 0} onClick={() => onPagina(pagina - 1)} sx={{ minHeight: 44 }}>
           Anteriores
         </Button>
-        <Typography variant="caption" role="status" sx={{ color: 'var(--ae-texto-suave)' }}>
+        <Typography variant="body2" role="status" sx={{ color: 'var(--ae-texto-suave)' }}>
           {numero(desde)}–{numero(hasta)} de {numero(total)}
         </Typography>
         <Button size="small" endIcon={<ChevronRightIcon />} disabled={ultima} onClick={() => onPagina(pagina + 1)} sx={{ minHeight: 44 }}>

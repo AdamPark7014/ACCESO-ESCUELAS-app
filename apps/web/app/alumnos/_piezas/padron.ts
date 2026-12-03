@@ -91,6 +91,7 @@ export interface FilaAlumno {
   tutores: TutorDeLaFila[];
   /** Cuántos de esos tutores pueden firmar la autorización del rostro. */
   conFacultad: number;
+  mayorDeEdad: boolean;
   sinTutor: boolean;
   sinQuienAutorice: boolean;
   /** Para el buscador: nombre, familia, grupo y tutores, ya normalizados. */
@@ -125,8 +126,10 @@ export function aFilas(alumnos: readonly AlumnoListado[]): FilaAlumno[] {
       autorizoRostro: a.persona.consintioBiometricos,
       tutores,
       conFacultad,
-      sinTutor: tutores.length === 0,
-      sinQuienAutorice: tutores.length > 0 && conFacultad === 0,
+      // Universidad: mayores de edad, sin tutor por diseño (no es un pendiente).
+      mayorDeEdad: a.nivel === 'UNIVERSIDAD',
+      sinTutor: a.nivel !== 'UNIVERSIDAD' && tutores.length === 0,
+      sinQuienAutorice: a.nivel !== 'UNIVERSIDAD' && tutores.length > 0 && conFacultad === 0,
       buscable: normalizar(
         [a.persona.nombre, a.familia.nombre, grupo, ...tutores.map((t) => t.nombre)].join(' '),
       ),

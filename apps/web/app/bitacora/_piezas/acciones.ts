@@ -16,6 +16,7 @@ import { limiteDelDiaEscolar, selloDeTiempo, selloDeTiempoLargo } from '../../..
 
 const NOMBRE: Record<string, string> = {
   'auth.login': 'Entrada al panel',
+  'consola.soporte': 'Entrada de soporte desde la consola central',
   /* El guion NO es un error, aunque lo parezca al lado de `crearCurso`.
      Hay dos formas de nombrar una acción y aquí conviven las dos:
        · `@Auditar('auth.cambiar-password')` — nombre puesto a mano, gana.

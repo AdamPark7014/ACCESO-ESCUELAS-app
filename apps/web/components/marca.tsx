@@ -39,6 +39,8 @@ export function Marca({
       src={marca.logo}
       // Con el nombre al lado el escudo es decoración y un `alt` vacío evita
       // que el lector lo diga dos veces. Suelto, el escudo ES la marca.
+      width={tamano}
+      height={tamano}
       alt={conNombre ? '' : rotulo}
       sx={{
         width: tamano,
@@ -55,6 +57,8 @@ export function Marca({
     <Box
       component="img"
       src="/quillslate-simbolo.svg"
+      width={tamano}
+      height={tamano}
       alt={conNombre ? '' : rotulo}
       sx={{ width: tamano, height: tamano, flexShrink: 0 }}
     />

@@ -107,3 +107,34 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Al tacto (capataz 03-12-2026) ─────────────────────────────────────────
+ * Los enlaces de texto («Ver la asistencia →», el nombre del alumno en una fila)
+ * medían 18 px de alto: el dedo necesita 44. Los enlaces dentro de un párrafo no
+ * se tocan para no romper el renglón. Y los controles vecinos quedaban a 4-6 px:
+ * con 2 px de margen cada uno se separan 8 px como pide la guía. */
+@media (pointer: coarse) {
+  main a:not(.MuiButtonBase-root):not(p a):not(li p a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* 4 px a la derecha de cada control: sumado al espaciado del Stack quedan ≥ 8 px entre vecinos.
+     Solo a la derecha para no pisar el espaciado vertical de los Stack en columna. */
+  main :is(.MuiChip-clickable, .MuiButton-root, .MuiIconButton-root, .MuiToggleButtonGroup-root):not(.MuiButtonGroup-grouped):not(.MuiToggleButtonGroup-grouped):not(.MuiButton-fullWidth):not(.MuiInputAdornment-root *):not(.MuiAutocomplete-endAdornment *):not(.MuiTablePagination-root *):not(.MuiPaginationItem-root) {
+    margin-right: 4px;
+  }
+  main .MuiPaginationItem-root {
+    margin: 0 4px;
+  }
+}
+
+/* Títulos sin palabra viuda en el último renglón (capataz). */
+h1, h2, h3, h4, h5, h6 {
+  text-wrap: balance;
+}
+
+/* Párrafos de lectura con renglón cómodo (≤ 75 caracteres), no en tablas ni chips (capataz). */
+main p.MuiTypography-root:not(.MuiDataGrid-root *):not(.MuiChip-root *):not(.MuiAlert-message *) {
+  max-width: 75ch;
+}

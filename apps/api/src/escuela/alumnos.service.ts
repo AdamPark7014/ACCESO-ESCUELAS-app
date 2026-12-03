@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { patronDeBusqueda } from './dominio/busqueda';
+import { NIVELES_SIN_TUTOR } from './dominio/cuenta-alumno';
 import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
 import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
@@ -130,7 +131,8 @@ export class AlumnosService {
     const pendienteWhere: Prisma.AlumnoWhereInput =
       consulta.pendiente === 'sin-tutor'
         ? // Sin adulto con facultad: incluye cero tutores y tutores sin poder consentir.
-          { tutores: { none: { puedeConsentir: true } } }
+          // Universidad no cuenta: son mayores de edad y deciden ellos.
+          { tutores: { none: { puedeConsentir: true } }, nivel: { notIn: [...NIVELES_SIN_TUTOR] as NivelEscolar[] } }
         : consulta.pendiente === 'sin-autorizacion'
           ? { persona: { consintioBiometricos: false } }
           : {};
@@ -157,6 +159,8 @@ export class AlumnosService {
       ...(alcance?.grupoIds ? { grupoId: { in: alcance.grupoIds } } : {}),
     };
     const activos: Prisma.AlumnoWhereInput = { ...base, activo: true };
+    // Los mayores de edad (universidad) no necesitan tutor: no cuentan como pendiente.
+    const menores: Prisma.AlumnoWhereInput = { ...activos, nivel: { notIn: [...NIVELES_SIN_TUTOR] as NivelEscolar[] } };
 
     const [
       total,
@@ -171,10 +175,10 @@ export class AlumnosService {
       this.prisma.alumno.count({ where: base }),
       this.prisma.alumno.count({ where: activos }),
       this.prisma.alumno.count({ where: { ...activos, grupoId: null } }),
-      this.prisma.alumno.count({ where: { ...activos, tutores: { none: {} } } }),
+      this.prisma.alumno.count({ where: { ...menores, tutores: { none: {} } } }),
       this.prisma.alumno.count({
         where: {
-          ...activos,
+          ...menores,
           tutores: { some: {} },
           AND: [{ tutores: { none: { puedeConsentir: true } } }],
         },

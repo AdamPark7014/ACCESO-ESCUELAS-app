@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Card } from '@mui/material';
+import { Box, Card, useMediaQuery } from '@mui/material';
 import {
   DataGrid,
   GridToolbarContainer,
@@ -14,6 +14,7 @@ import {
 import { esES } from '@mui/x-data-grid/locales';
 import { useTheme } from '@mui/material/styles';
 import { EstadoVacio } from './estado-vacio';
+import { TablaMovil } from './tabla-movil';
 
 /**
  * Tabla del panel. Envoltorio fino sobre `@mui/x-data-grid`.
@@ -182,6 +183,8 @@ function TablaBase<T extends GridValidRowModel>({
 }: PropsTabla<T>) {
   const conBarra = Boolean(buscar || exportar);
   const tema = useTheme();
+  // En el teléfono, lista de renglones en vez de rejilla que se desliza de lado.
+  const telefono = useMediaQuery(tema.breakpoints.down('sm'), { noSsr: true });
   const densidad = tema.densidad === 'comoda' ? 'comfortable' : tema.densidad === 'tactil' ? 'standard' : 'compact';
 
   // Alto calculado: cabecera + filas visibles + paginador. Evita el clásico
@@ -225,9 +228,24 @@ function TablaBase<T extends GridValidRowModel>({
    */
   const columnasAlineadas = React.useMemo(
     () =>
-      columnas.map((c) =>
-        c.renderCell && c.display === undefined ? { ...c, display: 'flex' as const } : c,
-      ),
+      columnas.map((c) => {
+        if (c.renderCell) return c.display === undefined ? { ...c, display: 'flex' as const } : c;
+        if (c.type === 'actions' || c.type === 'boolean') return c;
+        // Texto plano: se corta con «…» dentro de su celda y el texto completo
+        // queda en `title` (el capataz marcaba celdas que se montaban en la vecina).
+        return {
+          ...c,
+          renderCell: (p: { formattedValue?: unknown; value?: unknown }) => {
+            const v = p.formattedValue ?? p.value;
+            const t = v === null || v === undefined ? '' : String(v);
+            return (
+              <span title={t} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block', minWidth: 0 }}>
+                {t}
+              </span>
+            );
+          },
+        };
+      }),
     [columnas],
   );
 
@@ -357,6 +375,22 @@ function TablaBase<T extends GridValidRowModel>({
     [hayClic],
   );
 
+  if (telefono) {
+    return (
+      <TablaMovil<T>
+        filas={filas}
+        columnas={columnas}
+        cargando={cargando}
+        vacio={vacio}
+        idFila={idFila}
+        porPagina={Math.min(porPagina, 25)}
+        onClicFila={onClicFila}
+        etiqueta={etiqueta}
+        buscar={buscar}
+      />
+    );
+  }
+
   return (
     <Card>
       {/* El contenedor de scroll es este, no el documento. Es lo que impide
@@ -372,6 +406,9 @@ function TablaBase<T extends GridValidRowModel>({
           pageSizeOptions={OPCIONES_POR_PAGINA}
           disableRowSelectionOnClick
           disableColumnMenu
+          // Una página son a lo más 100 filas: pintarlas todas evita el hueco
+          // en blanco que dejaba la virtualización al desplazar (capataz).
+          disableVirtualization
           onRowClick={alPulsarFila}
           /**
            * La misma acción, con el teclado.

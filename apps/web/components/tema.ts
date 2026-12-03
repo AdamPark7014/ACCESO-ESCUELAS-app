@@ -321,6 +321,22 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           },
         },
       },
+      // Al tacto, chips pulsables, botones de alternar y autocompletados medían 32-42 px (capataz).
+      MuiToggleButton: {
+        styleOverrides: { root: { '@media (pointer: coarse)': { minHeight: 44 } } },
+      },
+      MuiAutocomplete: {
+        styleOverrides: {
+          inputRoot: { '@media (pointer: coarse)': { minHeight: 44 } },
+          input: { '@media (pointer: coarse)': { minHeight: 28 } },
+        },
+      },
+      // El paginador numerado (1 2 3 …): al tacto medía 32 px (capataz).
+      MuiPaginationItem: {
+        styleOverrides: {
+          root: { '@media (pointer: coarse)': { minWidth: 44, height: 44, borderRadius: 22 } },
+        },
+      },
       MuiTab: {
         styleOverrides: {
           root: {
@@ -339,6 +355,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           // Rejilla de 4 px: 4 arriba y abajo, 8 a los lados (MUI ponía 2 y 7).
           sizeSmall: { height: 'auto', paddingBlock: 4 },
           labelSmall: { paddingInline: 8 },
+          // Al tacto, un chip pulsable (filtros rápidos) mide 44 px.
+          clickable: { '@media (pointer: coarse)': { height: 44, borderRadius: 22 } },
         },
       },
 

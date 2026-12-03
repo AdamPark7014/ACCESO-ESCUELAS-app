@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Card, Chip, Divider, Stack, Typography } from '@mui/material';
+import { Box, Button, Card, Chip, Stack, Typography } from '@mui/material';
 import { Iniciales } from '../../../components/ui';
 import type { UsuarioDelPanel } from '../../../lib/api';
 import { ROL, ultimoAccesoLegible } from './roles';
@@ -25,6 +25,8 @@ export function TarjetasUsuarios({
   acciones: (u: UsuarioDelPanel) => React.ReactNode;
   vacio: string;
 }) {
+  // De 25 en 25: con 400 cuentas la página medía 14 000 px en el teléfono.
+  const [cuantas, setCuantas] = React.useState(25);
   if (filas.length === 0) {
     return (
       <Card>
@@ -37,10 +39,10 @@ export function TarjetasUsuarios({
     );
   }
   return (
-    <Card component="ul" aria-label="Cuentas del panel" sx={{ listStyle: 'none', p: 0, m: 0 }}>
-      <Stack divider={<Divider component="li" aria-hidden />}>
-        {filas.map((u) => (
-          <Box component="li" key={u.id} sx={{ px: 2, py: 1.5, opacity: u.activo ? 1 : 0.75 }}>
+    <Card>
+      <Box component="ul" aria-label="Cuentas del panel" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+        {filas.slice(0, cuantas).map((u, i) => (
+          <Box component="li" key={u.id} sx={{ px: 2, py: 1.5, borderTop: i ? '1px solid var(--ae-borde)' : 'none', color: u.activo ? 'inherit' : 'var(--ae-texto-suave)' }}>
             <Stack direction="row" spacing={1.25} alignItems="flex-start">
               <Iniciales nombre={u.nombre} tamano={36} />
               <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -51,15 +53,16 @@ export function TarjetasUsuarios({
                   {u.id === yoId && <Chip size="small" label="tú" />}
                 </Stack>
                 <Typography
-                  variant="caption"
+                  variant="body2"
                   component="p"
-                  sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}
+                  title={u.email}
+                  sx={{ color: 'var(--ae-texto-suave)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
                   {u.email}
                 </Typography>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75, flexWrap: 'wrap', rowGap: 0.5 }}>
                   <Chip size="small" variant="outlined" label={ROL[u.rol].etiqueta} />
-                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                     {u.activo ? ultimoAccesoLegible(u.ultimoAcceso) : 'Sin acceso'}
                   </Typography>
                 </Stack>
@@ -68,7 +71,7 @@ export function TarjetasUsuarios({
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1, pl: 6 }}>
               <Stack direction="row" alignItems="center" spacing={0.5}>
                 {controlAcceso(u)}
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                   {u.activo ? 'Puede entrar' : 'Desactivada'}
                 </Typography>
               </Stack>
@@ -76,7 +79,14 @@ export function TarjetasUsuarios({
             </Stack>
           </Box>
         ))}
-      </Stack>
+      </Box>
+      {filas.length > cuantas && (
+        <Box sx={{ p: 1.5, borderTop: '1px solid var(--ae-borde)' }}>
+          <Button fullWidth variant="outlined" onClick={() => setCuantas((n) => n + 25)}>
+            Mostrar {Math.min(25, filas.length - cuantas)} más de {filas.length - cuantas}
+          </Button>
+        </Box>
+      )}
     </Card>
   );
 }

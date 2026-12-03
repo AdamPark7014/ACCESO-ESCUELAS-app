@@ -298,7 +298,8 @@ export function PantallaJustificantes() {
             Actualizar
           </Button>
           <Button
-            variant="contained"
+            // Con el formulario abierto, el primario es «Guardar»: uno solo por pantalla.
+            variant={mostrarAlta ? 'outlined' : 'contained'}
             startIcon={<AddIcon />}
             onClick={() => setMostrarAlta((v) => !v)}
             aria-expanded={mostrarAlta}

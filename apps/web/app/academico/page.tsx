@@ -488,7 +488,7 @@ function TarjetaCimiento({ cimiento }: { cimiento: Cimiento }) {
       <CardContent>
         <Stack spacing={1}>
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-            <Typography variant="h4" component="h3" sx={{ minWidth: 0 }}>
+            <Typography variant="h4" component="h2" sx={{ minWidth: 0 }}>
               {cimiento.titulo}
             </Typography>
             <Chip size="small" color={TONO[cimiento.estado]} label={ETIQUETA[cimiento.estado]} />

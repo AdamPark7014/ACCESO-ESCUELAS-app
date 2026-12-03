@@ -230,6 +230,8 @@ export function Kpi({
               '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 0 },
               '& .MuiCardActionArea-focusHighlight': { display: 'none' },
               '&:hover': { textDecoration: 'underline' },
+              // Al tacto el enlace visible mide 44 px de alto (la tarjeta entera también responde).
+              '@media (pointer: coarse)': { minHeight: 44, lineHeight: '44px' },
             }}
           >
             {etiquetaEnlace}

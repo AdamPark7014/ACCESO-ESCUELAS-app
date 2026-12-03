@@ -397,8 +397,10 @@ export class ExpedienteService {
         id: alumno.familia.id,
         nombre: alumno.familia.nombre,
         tutores,
-        sinTutor: tutores.length === 0,
-        sinQuienAutorice: tutores.length > 0 && !tutores.some((t) => t.puedeConsentir),
+        // Universidad: mayores de edad, sin tutor por diseño.
+        sinTutor: alumno.nivel !== 'UNIVERSIDAD' && tutores.length === 0,
+        sinQuienAutorice:
+          alumno.nivel !== 'UNIVERSIDAD' && tutores.length > 0 && !tutores.some((t) => t.puedeConsentir),
       },
       privacidad,
     };

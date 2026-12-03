@@ -158,7 +158,11 @@ export function FichaDeAlumno({
                   {fila.familia}
                 </Typography>
 
-                {fila.sinTutor ? (
+                {fila.tutores.length === 0 && !fila.sinTutor ? (
+        <Alert severity="info">
+          Es mayor de edad (universidad): decide él mismo quién más ve sus datos y no necesita tutor.
+        </Alert>
+      ) : fila.sinTutor ? (
                   <Alert severity="error">
                     <AlertTitle>Nadie responde por este alumno</AlertTitle>
                     No tiene ningún tutor vinculado: no hay a quién avisar si pasa algo, nadie puede

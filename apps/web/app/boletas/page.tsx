@@ -720,7 +720,7 @@ export default function PantallaBoletas() {
       descripcion={
         permisos.esTutor
           ? `Las boletas publicadas de tus hijos. Se pueden abrir e imprimir. ${AVISO_SEP}`
-          : `Captura por grupo, publicación por periodo e impresión. ${AVISO_SEP}`
+          : `Se capturan por grupo, se publican por periodo y se imprimen desde aquí. ${AVISO_SEP}`
       }
     >
       {errorBoletas != null && <EstadoError error={errorBoletas} onReintentar={() => void cargarBoletas()} />}
@@ -1227,7 +1227,7 @@ function columnasBoleta(
         </Stack>
       ),
     },
-    { field: 'grupo', headerName: 'Grupo', width: 150 },
+    { field: 'grupo', headerName: 'Grupo', minWidth: 160, flex: 1 },
     {
       field: 'periodo',
       headerName: 'Periodo',
