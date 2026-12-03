@@ -31,6 +31,9 @@ export class ErrorApi extends Error {
   }
 }
 
+export const CREDENCIALES_MAL =
+  'El correo o la contraseña no coinciden. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos.';
+
 export function esProhibido(e: unknown): boolean {
   return e instanceof ErrorApi && e.status === 403;
 }
@@ -226,9 +229,15 @@ const lmsApi = {
 
 export const api = {
   async login(email: string, password: string) {
+    // Un 401 aquí no es una sesión vencida: es correo o contraseña mal escritos
+    // (o la cuenta bloqueada por intentos). Antes salía «Tu sesión expiró» y la
+    // persona no sabía que solo había tecleado mal (03-12-2026, primer ingreso).
     const r = await pedir<{ accessToken: string; usuario: UsuarioSesion }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+    }).catch((e: unknown) => {
+      if (e instanceof NoAutenticado) throw new ErrorApi(400, CREDENCIALES_MAL, { message: CREDENCIALES_MAL });
+      throw e;
     });
     sesion.guardar(r.accessToken);
     return r.usuario;
@@ -703,6 +712,17 @@ function comoCuerpo(e: unknown): CuerpoError | null {
 export function normalizarError(e: unknown): ErrorNormalizado {
   // La sesión se trata aparte porque no es un fallo: es el final normal de un
   // token. El chasis lo usa para volver al login sin ruido.
+  if (e instanceof ErrorApi && e.message === CREDENCIALES_MAL) {
+    return {
+      causa: 'validacion',
+      titulo: 'No pudimos entrar',
+      mensaje: 'El correo o la contraseña no coinciden.',
+      accion: 'Revisa que estén bien escritos. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos.',
+      reintentable: false,
+      status: 401,
+      original: e.message,
+    };
+  }
   if (e instanceof NoAutenticado) {
     return {
       causa: 'sesion',

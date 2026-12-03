@@ -70,3 +70,5 @@ apps/movil-nativo/ios/**/Info.plist
 AuthKey_*
 .ai/index/
 .almacen/
+
+.respaldos-prod
