@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Ficha médica y de emergencia (P0 de la auditoría). Sin desplegar.**
+  - `a5af49e` API: modelo `FichaMedica` (migración `20261202233808_ficha_medica`), propósito de consentimiento `DATOS_SALUD`, capacidad `puedeVerFichaMedica`, `GET/PUT alumnos/:id/ficha-medica` auditados. Reglas puras en `escuela/dominio/ficha-medica.ts`: tutor edita lo de sus hijos; escuela solo con DATOS_SALUD (de los papeles por ámbito, solo control escolar escribe: `@Ambito('control-escolar')` en el PUT, lo exigió `ambitos.spec.ts`); maestro lee sin seguro/médico/quién capturó; recepción, operación y caja fuera. PUT con `version` (409 si cambió; `updateMany` con `actualizadaEn`). `redact.ts` ya no copia datos de salud a la bitácora.
+  - `4221091` web: alerta grave como chip junto al nombre (ancla `#salud`) y sección completa junto a la familia (`app/alumnos/_piezas/bloque-ficha-medica.tsx`, lógica pura en `ficha-medica.ts`); «Ficha médica» en el portal de consentimientos; KPI con ayuda tocable (44 px, `enterTouchDelay`). Capataz del expediente 7.9/10: lo restante es preexistente (tabla de tareas en el teléfono, 8 tamaños de letra, rejilla, mayúsculas).
+  - `b1bde9b` apps: la familia consulta la ficha (solo lectura, «Llamar» de un toque); se pide al abrirla. Android compila y pasa; iOS sin compilar.
+  - Verificado: 94/94 flujos dos veces seguidas, 1203 pruebas API, 539 web, 168 dominio, guardado real desde el diálogo en el navegador.
+  - Pendiente de la ficha: captura en las apps, icono de alerta en el pase de lista del maestro, capataz 10 del expediente completo.
+  - Siguiente (pedido por Adam vía coordinador): conducta e incidencias, horario, asistencia por clase.
+
 - **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Auditoría rigurosa con base y API reales. Sin desplegar.**
   - `473a486`: la API compilada no arrancaba desde septiembre (`@escuela/dominio` sin `dist`); paquete con exports condicionales, dependencia en la API, mapper de Jest y Dockerfile que lo compila y copia. Pruebas de punta a punta nuevas: `scripts/e2e/flujos.mjs` + `otro-plantel.cjs`, guía en `docs/PRUEBAS-E2E.md`.
   - `fe32a7e`: recorrido de 41 pantallas por seis papeles (`scripts/e2e/pantallas.cjs`) y cuatro huecos matriz↔API cerrados: marca para ALUMNO, ALUMNO de `/` a `/mi-aula`, DOCENTE lee ciclos, capacidad `puedeVerSaludLectores` (sin recepción) para conexión y reenrolamiento. `packages/dominio/src/contrato-api.spec.ts` cruza cada `@Roles` con `@Ambito(...AMBITO_DE_CAPACIDAD.x)` contra la matriz (dos diferencias a propósito documentadas).
