@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-03 madrugada (claude-code, hilo «Sistema Escolar») — Privados, material con archivo, notas en borrador, reglas de tarea y horario/reportes en las apps. Sin desplegar.**
+  - `ce0199f` + `635ec4e`: `ComentarioPrivado` (tarea × alumno; maestro, alumno y su familia) y material con archivo (mismo filtro, antivirus y cifrado que entregas; `ClaseService`; `MATERIAL_VISIBLE` oculta llave y huella; descarga por `GET materiales/:id/archivo` revisando alcance). Web: «Subir archivo» en el aula, «Mensaje privado» por alumno en entregas, hilo para la familia en la tarea y para el alumno en el diálogo de entrega.
+  - `b026fb3` + `3222666`: notas en borrador por tarea (`Tarea.notasEnBorrador`, campos `*Borrador` en intento y entrega). Diseño de escritura: la nota visible no se escribe hasta `POST tareas/:id/notas/publicar`, así que libro, boleta, promedios y expediente no cambian. Web: diálogo «Reglas de la tarea» (antes no había pantalla para abre/vence/cierra, intentos, tipo, puntos) con «Publicar notas».
+  - `5420e3c`: apps con pestaña «Horario» (maestro con barra «Mi jornada | Horario») y «Reportes de la escuela» con «Estoy enterado» para la familia. Android compila; iOS sin compilar.
+  - Capataz: falso positivo arreglado en `C:/dev/scripts\capataz\lib\medidor.js` (etiqueta flotante de MUI dentro de su campo vacío ya no es «encimado»). El aula sigue en 4.1/10 por cosas previas (regla de borde de campo, objetivos de 24 px en la lista de tareas, textos truncados): pendiente antes de desplegar.
+  - Verificado: 148/148 flujos, 1215 API, 546 web, pruebas Android.
+  - Pendiente: capataz 10 del aula y del expediente; editar/quitar material; avisar al alumno de nota publicada; plantilla WhatsApp de CONDUCTA; pantallas de dirección/prefectura/rectoría.
+
 - **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Horario y asistencia por clase. Sin desplegar.**
   - `9399ea4` API: `BloqueHorario` y `AsistenciaClase` (migración `*_horario_asistencia_clase`), capacidades `puedeVerHorario` / `puedeEditarHorario` / `puedePasarListaClase`. Reglas en `escuela/dominio/horario.ts`. Choques de grupo y de maestro revisados en transacción con `pg_advisory_xact_lock` por plantel. Pase idempotente (upsert), sin días futuros, maestro hasta 7 días atrás. `GET alumnos/:id/asistencia-por-materia` (120 días).
   - `5b0a182` web: `/horario` (dirección arma por grupo; maestro «Mi semana» y pase desde la clase de hoy; familia y alumno su grupo) y «Asistencia por materia» en el expediente. Capataz 10/10 automático como maestro y dirección. Trampa: el estilo de `.MuiSelect-select` necesita doble clase para ganarle al `min-height` de MUI.
@@ -159,7 +167,7 @@
 
 - **2026-11-14 (claude-code) — Limpieza de documentación (Adam: «quita documentación y unifica»).** Borrados 7 documentos obsoletos sin referencias (auditorías, planes y prompts viejos; están en el historial de git). Índice único del repo: `docs/INDICE.md`; índice de todos los proyectos: `C:\dev\DOCS.md`; memoria compartida de Codex/Claude/Cursor/Grok: `C:\dev\.ai\memoria`.
 
-> Protocolo: `C:\dev\scripts
+> Protocolo: `C:/dev/scripts
 elevo\PROTOCOLO-RELEVO.md`
 > Última actualización: 2026-09-08 (paridad móvil: iOS, guardián y menú del servidor / claude-code)
 
