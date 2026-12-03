@@ -27,7 +27,7 @@ package mx.accesoescuelas.movil.dominio
 data class ConsentimientoDelPortal(
     val id: String,
     val alumnoId: String,
-    /** `FACIAL_BIOMETRICO`, `IMAGEN_ALUMNO`, `COMUNICACIONES`, `LMS`, `ANALITICA`. */
+    /** `FACIAL_BIOMETRICO`, `IMAGEN_ALUMNO`, `COMUNICACIONES`, `LMS`, `ANALITICA`, `DATOS_SALUD`. */
     val proposito: String,
     /** `OTORGADO` o `REVOCADO`. */
     val estado: String,
@@ -96,6 +96,13 @@ object Permisos {
             para = "Para que use la plataforma de tareas, materiales y calificaciones del colegio.",
         ),
         Proposito(
+            id = "DATOS_SALUD",
+            titulo = "Ficha médica",
+            para = "Para que la dirección pueda capturar y actualizar sus alergias, medicamentos y contactos de emergencia.",
+            letraChica = "Tú puedes llenar la ficha tú mismo sin esto. La ven la dirección, sus maestros " +
+                "(sin seguro ni médico) y tu familia, y cada consulta queda registrada.",
+        ),
+        Proposito(
             id = "IMAGEN_ALUMNO",
             titulo = "Fotos y video de actividades",
             para = "Para el festival, el periódico mural y las publicaciones del colegio.",
@@ -111,7 +118,7 @@ object Permisos {
     )
 
     /**
-     * Las cinco filas de cada hijo, en el orden del catálogo.
+     * Las filas de cada hijo, en el orden del catálogo.
      *
      * Solo cuenta como firmado el que está `OTORGADO`: un revocado se enseña
      * como si no estuviera, que es lo que es.

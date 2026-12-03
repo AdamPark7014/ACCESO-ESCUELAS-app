@@ -295,7 +295,18 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
 
             dia?.hijos?.forEach { hijo ->
                 Spacer(Modifier.height(12.dp))
-                TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now())
+                TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now()) { modelo.abrirFicha(hijo.alumnoId) }
+            }
+
+            estado.fichaAbierta?.let { abierta ->
+                HojaFichaMedica(
+                    nombre = dia?.hijos?.firstOrNull { it.alumnoId == abierta }?.nombre?.substringBefore(' ') ?: "tu hijo",
+                    ficha = estado.ficha,
+                    cargando = estado.cargandoFicha,
+                    error = estado.errorFicha,
+                    onReintentar = { modelo.abrirFicha(abierta) },
+                    onCerrar = { modelo.cerrarFicha() },
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -310,7 +321,7 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
 }
 
 @Composable
-private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant) {
+private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant, onFicha: () -> Unit) {
     val zona = RelojEscolar.zonaOSuplente(zonaId)
     val estado = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
 
@@ -327,6 +338,9 @@ private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Renglon(estado)
+                TextButton(onClick = onFicha, modifier = Modifier.height(48.dp)) {
+                    Text("Ficha médica")
+                }
             }
         }
     }

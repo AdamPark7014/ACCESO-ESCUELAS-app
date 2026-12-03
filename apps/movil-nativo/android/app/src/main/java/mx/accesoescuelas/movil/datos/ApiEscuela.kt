@@ -119,7 +119,36 @@ interface ApiFamilia {
 
     @GET("tenants/{tenantId}/jornada")
     suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
+
+    /** Ficha médica del hijo (ficha-medica.controller.ts). Cada lectura queda en la bitácora: se pide al abrirla, no en cada refresco. */
+    @GET("tenants/{tenantId}/alumnos/{alumnoId}/ficha-medica")
+    suspend fun fichaMedica(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): FichaMedicaDto
 }
+
+@JsonClass(generateAdapter = true)
+data class AlergiaDto(val sustancia: String, val reaccion: String = "", val gravedad: String = "LEVE")
+
+@JsonClass(generateAdapter = true)
+data class MedicamentoDto(val nombre: String, val dosis: String = "", val horario: String = "")
+
+@JsonClass(generateAdapter = true)
+data class ContactoDto(val nombre: String, val parentesco: String = "", val telefono: String, val puedeRecoger: Boolean = false)
+
+@JsonClass(generateAdapter = true)
+data class FichaMedicaDto(
+    val alumnoId: String,
+    val tipoSangre: String? = null,
+    val alergias: List<AlergiaDto> = emptyList(),
+    val padecimientos: String = "",
+    val medicamentos: List<MedicamentoDto> = emptyList(),
+    val indicaciones: String = "",
+    val contactos: List<ContactoDto> = emptyList(),
+    val seguroAseguradora: String? = null,
+    val seguroPoliza: String? = null,
+    val medicoNombre: String? = null,
+    val medicoTelefono: String? = null,
+    val actualizadaEn: String? = null,
+)
 
 /* ── Colegiaturas: estado de cuenta y pago en línea (colegiaturas.controller.ts) ──
    Todo monto llega en centavos enteros y lo calcula el servidor (beca, recargo,

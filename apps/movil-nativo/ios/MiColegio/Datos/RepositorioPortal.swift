@@ -28,6 +28,8 @@ struct DiaDeLaFamilia: Equatable {
 protocol FuenteDelPortal {
     func entrar(correo: String, contrasena: String) async throws -> Sesion
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
+    /// La ficha médica de un hijo (se pide al abrirla).
+    func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia
     /// Crea la sesión de cobro; la app abre la dirección en el navegador.
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
@@ -91,6 +93,26 @@ final class RepositorioPortal: FuenteDelPortal {
         )
         self.miAula = ApiMiAula(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+    }
+
+    func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo {
+        let f = try await familia.fichaMedica(tenantId: tenantId, alumnoId: alumnoId)
+        return FichaDelHijo(
+            alumnoId: f.alumnoId,
+            tipoSangre: f.tipoSangre,
+            alergias: (f.alergias ?? []).map { AlergiaDelHijo(sustancia: $0.sustancia, reaccion: $0.reaccion ?? "", gravedad: $0.gravedad ?? "LEVE") },
+            padecimientos: f.padecimientos ?? "",
+            medicamentos: (f.medicamentos ?? []).map { MedicamentoDelHijo(nombre: $0.nombre, dosis: $0.dosis ?? "", horario: $0.horario ?? "") },
+            indicaciones: f.indicaciones ?? "",
+            contactos: (f.contactos ?? []).map {
+                ContactoDeEmergencia(nombre: $0.nombre, parentesco: $0.parentesco ?? "", telefono: $0.telefono, puedeRecoger: $0.puedeRecoger ?? false)
+            },
+            seguroAseguradora: f.seguroAseguradora,
+            seguroPoliza: f.seguroPoliza,
+            medicoNombre: f.medicoNombre,
+            medicoTelefono: f.medicoTelefono,
+            actualizadaEn: f.actualizadaEn
+        )
     }
 
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro {

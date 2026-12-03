@@ -34,6 +34,11 @@ struct EstadoPortal: Equatable {
     var jornada: JornadaDelMaestro?
     var cargandoJornada: Bool = false
     var errorJornada: String?
+    /// Hijo con la ficha médica abierta. Se pide al abrirla: cada lectura queda en la bitácora.
+    var fichaAbierta: String?
+    var ficha: FichaDelHijo?
+    var cargandoFicha: Bool = false
+    var errorFicha: String?
     var marcando: Bool = false
     var avisoPase: String?
     var avisoPaseError: Bool = false
@@ -377,6 +382,25 @@ final class ModeloPortal: ObservableObject {
 
     func cerrarAvisoPase() {
         publicar { var e = $0; e.avisoPase = nil; return e }
+    }
+
+    func abrirFicha(_ alumnoId: String) {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.fichaAbierta = alumnoId; e.ficha = nil; e.cargandoFicha = true; e.errorFicha = nil; return e }
+        Task {
+            do {
+                let f = try await self.fuente.fichaMedica(tenantId: tenant, alumnoId: alumnoId)
+                self.siSigue(token) { var e = $0; if e.fichaAbierta == alumnoId { e.ficha = f; e.cargandoFicha = false }; return e }
+            } catch {
+                let mensaje = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer la ficha médica. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; if e.fichaAbierta == alumnoId { e.cargandoFicha = false; e.errorFicha = mensaje }; return e }
+            }
+        }
+    }
+
+    func cerrarFicha() {
+        publicar { var e = $0; e.fichaAbierta = nil; e.ficha = nil; e.cargandoFicha = false; e.errorFicha = nil; return e }
     }
 
     func cerrarResultado() {

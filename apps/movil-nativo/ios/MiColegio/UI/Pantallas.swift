@@ -94,6 +94,7 @@ struct PantallaHoy: View {
                                 hijo: hijo,
                                 zona: dia.zona,
                                 ahora: modelo.estado.traidoEn ?? Date(),
+                                abrirFicha: { modelo.abrirFicha(hijo.alumnoId) }
                             )
                         }
                     }
@@ -113,6 +114,22 @@ struct PantallaHoy: View {
                     Button(Textos.hijosSalir) { modelo.salir() }
                 }
             }
+            .sheet(isPresented: Binding(
+                get: { modelo.estado.fichaAbierta != nil },
+                set: { if !$0 { modelo.cerrarFicha() } }
+            )) {
+                let abierta = modelo.estado.fichaAbierta
+                let nombre = modelo.estado.dia?.hijos.first { $0.alumnoId == abierta }?.nombre
+                    .split(separator: " ").first.map(String.init) ?? "tu hijo"
+                HojaFichaMedica(
+                    nombre: nombre,
+                    ficha: modelo.estado.ficha,
+                    cargando: modelo.estado.cargandoFicha,
+                    error: modelo.estado.errorFicha,
+                    reintentar: { if let a = abierta { modelo.abrirFicha(a) } },
+                    cerrar: { modelo.cerrarFicha() }
+                )
+            }
         }
     }
 }
@@ -121,6 +138,7 @@ private struct TarjetaHijo: View {
     let hijo: HijoConSuDia
     let zona: TimeZone
     let ahora: Date
+    let abrirFicha: () -> Void
 
     var body: some View {
         let estado = DiaDelHijo.estado(
@@ -142,6 +160,8 @@ private struct TarjetaHijo: View {
                     .font(Tipografia.respuesta)
                     .foregroundColor(renglon.color)
                     .padding(.top, 8)
+                Button("Ficha médica", action: abrirFicha)
+                    .frame(minHeight: 44)
             }
             Spacer(minLength: 0)
         }

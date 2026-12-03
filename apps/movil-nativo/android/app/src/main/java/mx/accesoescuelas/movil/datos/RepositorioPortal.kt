@@ -14,6 +14,10 @@ import mx.accesoescuelas.movil.dominio.MarcajeDelDia
 import mx.accesoescuelas.movil.dominio.RelojEscolar
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import mx.accesoescuelas.movil.dominio.AlergiaDelHijo
+import mx.accesoescuelas.movil.dominio.ContactoDeEmergencia
+import mx.accesoescuelas.movil.dominio.FichaDelHijo
+import mx.accesoescuelas.movil.dominio.MedicamentoDelHijo
 import java.time.Instant
 import java.time.ZoneId
 
@@ -46,6 +50,7 @@ data class DiaDeLaFamilia(
 interface FuenteDelPortal {
     suspend fun entrar(correo: String, contrasena: String): Sesion
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
+    suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo
     suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia
     /** Crea la sesión de cobro; la app abre la dirección en el navegador. */
     suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago
@@ -193,6 +198,24 @@ class RepositorioPortal(
      * degradación honesta —sin hora de corte no hay forma de saber si ya es
      * tarde—.
      */
+    override suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo {
+        val f = familia.fichaMedica(tenantId, alumnoId)
+        return FichaDelHijo(
+            alumnoId = f.alumnoId,
+            tipoSangre = f.tipoSangre,
+            alergias = f.alergias.map { AlergiaDelHijo(it.sustancia, it.reaccion, it.gravedad) },
+            padecimientos = f.padecimientos,
+            medicamentos = f.medicamentos.map { MedicamentoDelHijo(it.nombre, it.dosis, it.horario) },
+            indicaciones = f.indicaciones,
+            contactos = f.contactos.map { ContactoDeEmergencia(it.nombre, it.parentesco, it.telefono, it.puedeRecoger) },
+            seguroAseguradora = f.seguroAseguradora,
+            seguroPoliza = f.seguroPoliza,
+            medicoNombre = f.medicoNombre,
+            medicoTelefono = f.medicoTelefono,
+            actualizadaEn = f.actualizadaEn,
+        )
+    }
+
     override suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia {
         val jornada = runCatching { familia.jornada(tenantId) }.getOrNull()
         val zona = RelojEscolar.zonaOSuplente(jornada?.zona)

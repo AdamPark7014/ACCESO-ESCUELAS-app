@@ -143,6 +143,32 @@ struct ApiFamilia {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/jornada")
         return try decodificar(JornadaDto.self, datos)
     }
+
+    /// Ficha médica del hijo. Cada lectura queda en la bitácora: se pide al abrirla, no en cada refresco.
+    func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaMedicaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/alumnos/\(segmento(alumnoId))/ficha-medica")
+        return try decodificar(FichaMedicaDto.self, datos)
+    }
+}
+
+struct AlergiaDto: Decodable { let sustancia: String; let reaccion: String?; let gravedad: String? }
+struct MedicamentoDto: Decodable { let nombre: String; let dosis: String?; let horario: String? }
+struct ContactoDto: Decodable { let nombre: String; let parentesco: String?; let telefono: String; let puedeRecoger: Bool? }
+
+/// `GET /tenants/:id/alumnos/:alumnoId/ficha-medica` (ficha-medica.controller.ts).
+struct FichaMedicaDto: Decodable {
+    let alumnoId: String
+    let tipoSangre: String?
+    let alergias: [AlergiaDto]?
+    let padecimientos: String?
+    let medicamentos: [MedicamentoDto]?
+    let indicaciones: String?
+    let contactos: [ContactoDto]?
+    let seguroAseguradora: String?
+    let seguroPoliza: String?
+    let medicoNombre: String?
+    let medicoTelefono: String?
+    let actualizadaEn: String?
 }
 
 // MARK: - Colegiaturas (colegiaturas.controller.ts)

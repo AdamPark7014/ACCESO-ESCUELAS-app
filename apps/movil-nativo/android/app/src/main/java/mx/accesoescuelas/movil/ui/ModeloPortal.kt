@@ -14,6 +14,7 @@ import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.ReciboDeEntrega
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.FichaDelHijo
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
@@ -56,6 +57,11 @@ data class EstadoPortal(
     val entregando: Boolean = false,
     val errorEntrega: String? = null,
     val recibo: ReciboDeEntrega? = null,
+    /** Hijo con la ficha médica abierta. Se pide al abrirla: cada lectura queda en la bitácora. */
+    val fichaAbierta: String? = null,
+    val ficha: FichaDelHijo? = null,
+    val cargandoFicha: Boolean = false,
+    val errorFicha: String? = null,
     /** La jornada del maestro. `null` = todavía no se pide. */
     val jornada: JornadaDelMaestro? = null,
     val cargandoJornada: Boolean = false,
@@ -421,6 +427,27 @@ class ModeloPortal(
     fun cerrarEntrega() {
         if (_estado.value.entregando) return
         _estado.value = _estado.value.copy(entregaAbierta = null, recibo = null, errorEntrega = null)
+    }
+
+    fun abrirFicha(alumnoId: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        _estado.value = antes.copy(fichaAbierta = alumnoId, ficha = null, cargandoFicha = true, errorFicha = null)
+        viewModelScope.launch {
+            runCatching { fuente.fichaMedica(tenant, alumnoId) }
+                .onSuccess { f ->
+                    siSigue(token) { e -> if (e.fichaAbierta == alumnoId) e.copy(ficha = f, cargandoFicha = false) else e }
+                }
+                .onFailure { err ->
+                    val mensaje = MensajeDelServidor.de(err, "No pudimos traer la ficha médica. Revisa tu conexión.")
+                    siSigue(token) { e -> if (e.fichaAbierta == alumnoId) e.copy(cargandoFicha = false, errorFicha = mensaje) else e }
+                }
+        }
+    }
+
+    fun cerrarFicha() {
+        _estado.value = _estado.value.copy(fichaAbierta = null, ficha = null, cargandoFicha = false, errorFicha = null)
     }
 
     fun cerrarResultado() {
