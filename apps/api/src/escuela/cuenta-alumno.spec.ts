@@ -177,7 +177,10 @@ describe('Aula con sesión de ALUMNO', () => {
     await ctrl.curso('t1', 'c-1', alumno);
     const args = prisma.curso.findFirst.mock.calls[0][0];
     expect(args.where).toMatchObject({ grupoId: { in: ['g-1'] } });
-    expect(args.include.tareas.include.entregas).toEqual({ where: { alumnoId: { in: ['al-1'] } } });
+    expect(args.include.tareas.include.entregas.where).toEqual({ alumnoId: { in: ['al-1'] } });
+    // Y sin la nota en borrador: lo no publicado no sale hacia el alumno.
+    expect(args.include.tareas.include.entregas.select.calificacionBorrador).toBeUndefined();
+    expect(args.include.tareas.include.entregas.select.calificacion).toBe(true);
   });
 
   it('entrega por sí mismo aunque el cuerpo no diga a quién', async () => {

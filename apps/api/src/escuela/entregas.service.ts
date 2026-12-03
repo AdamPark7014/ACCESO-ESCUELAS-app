@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -328,8 +329,17 @@ export class EntregasService {
         where: { tareaId_alumnoId: { tareaId, alumnoId } },
       }),
     ]);
+    // Lo que no se ha publicado no sale de aquí para el alumno ni su familia:
+    // ni la nota en borrador, ni el comentario, ni los niveles de la rúbrica.
+    const familia = quien.rol === 'ALUMNO' || quien.rol === 'TUTOR';
+    const visibles = familia
+      ? intentos.map(({ calificacionBorrador, observacionBorrador, ...i }) => ({
+          ...i,
+          evaluaciones: i.calificacion === null && (calificacionBorrador !== null || observacionBorrador !== null) ? [] : i.evaluaciones,
+        }))
+      : intentos;
     return {
-      intentos,
+      intentos: visibles,
       excepcion,
       puede:
         tarea.tipoEntrega === 'PAPEL'
@@ -412,6 +422,17 @@ export class EntregasService {
     if (dto.devolver === true && !observacion) {
       throw new BadRequestException('Para devolverla, escribe qué tiene que corregir.');
     }
+    // Notas en borrador: la nota y el comentario se guardan aparte y nadie más
+    // los ve hasta publicar. Devolver sí es inmediato: es pedir una corrección.
+    if (intento.tarea.notasEnBorrador && !sigueDevuelto) {
+      return this.prisma.intentoEntrega.update({
+        where: { id: intento.id },
+        data: {
+          calificacionBorrador: dto.calificacion !== undefined ? calificacion : intento.calificacionBorrador,
+          observacionBorrador: dto.observacion !== undefined ? observacion : intento.observacionBorrador,
+        },
+      });
+    }
     const estado = sigueDevuelto ? 'DEVUELTO' : calificacion !== null ? 'CALIFICADO' : 'ENVIADO';
     const revisado = calificacion !== null || observacion !== null || sigueDevuelto;
 
@@ -436,6 +457,74 @@ export class EntregasService {
         quien.id,
       );
       return actualizado;
+    });
+  }
+
+  private async pendientesDePublicar(tareaId: string) {
+    const [i, e] = await Promise.all([
+      this.prisma.intentoEntrega.count({
+        where: { tareaId, OR: [{ calificacionBorrador: { not: null } }, { observacionBorrador: { not: null } }] },
+      }),
+      this.prisma.entrega.count({
+        where: { tareaId, OR: [{ calificacionBorrador: { not: null } }, { observacionBorrador: { not: null } }] },
+      }),
+    ]);
+    return i + e;
+  }
+
+  /**
+   * Publica las notas en borrador de una tarea: pasan a la nota visible, se
+   * recalcula el resumen de cada alumno y el borrador se vacía. Idempotente:
+   * publicar sin nada pendiente no cambia nada.
+   */
+  async publicarNotas(tenantId: string, quien: UsuarioActual, tareaId: string) {
+    const tarea = await this.tareaDelPlantel(tenantId, tareaId);
+    if (!(await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien))) {
+      throw new ForbiddenException('Publica las notas quien da el curso o dirección.');
+    }
+    const ahora = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const intentos = await tx.intentoEntrega.findMany({
+        where: { tareaId, OR: [{ calificacionBorrador: { not: null } }, { observacionBorrador: { not: null } }] },
+      });
+      const alumnos = new Set<string>();
+      for (const i of intentos) {
+        const calificacion = i.calificacionBorrador ?? i.calificacion;
+        const observacion = i.observacionBorrador ?? i.observacion;
+        await tx.intentoEntrega.update({
+          where: { id: i.id },
+          data: {
+            calificacion,
+            observacion,
+            estado: i.estado === 'DEVUELTO' ? 'DEVUELTO' : calificacion !== null ? 'CALIFICADO' : i.estado,
+            calificadoEn: ahora,
+            calificadoPorId: quien.id,
+            calificacionBorrador: null,
+            observacionBorrador: null,
+          },
+        });
+        alumnos.add(i.alumnoId);
+      }
+      for (const alumnoId of alumnos) {
+        await this.recalcularResumen(tx as never, tareaId, alumnoId, tarea.cuentaIntento as CuentaIntento, quien.id);
+      }
+      const papel = await tx.entrega.findMany({
+        where: { tareaId, OR: [{ calificacionBorrador: { not: null } }, { observacionBorrador: { not: null } }] },
+      });
+      for (const e of papel) {
+        await tx.entrega.update({
+          where: { id: e.id },
+          data: {
+            calificacion: e.calificacionBorrador ?? e.calificacion,
+            observacion: e.observacionBorrador ?? e.observacion,
+            calificadaEn: ahora,
+            calificadaPorId: quien.id,
+            calificacionBorrador: null,
+            observacionBorrador: null,
+          },
+        });
+      }
+      return { publicadas: alumnos.size + papel.length };
     });
   }
 
@@ -563,11 +652,15 @@ export class EntregasService {
       aceptaTarde?: boolean;
       cuentaIntento?: string;
       tipoEntrega?: string;
+      notasEnBorrador?: boolean;
     },
   ) {
     const tarea = await this.tareaDelPlantel(tenantId, tareaId);
     if (!(await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien))) {
       throw new ForbiddenException('Solo cambia la tarea quien da el curso o dirección.');
+    }
+    if (dto.notasEnBorrador === false && tarea.notasEnBorrador && (await this.pendientesDePublicar(tareaId)) > 0) {
+      throw new ConflictException('Hay notas en borrador sin publicar: publícalas antes de quitar el borrador.');
     }
     const fecha = (v: string | null | undefined) => {
       if (v === undefined) return undefined;
@@ -612,6 +705,7 @@ export class EntregasService {
         throw new BadRequestException('Regla inválida.');
       data.cuentaIntento = dto.cuentaIntento;
     }
+    if (dto.notasEnBorrador !== undefined) data.notasEnBorrador = Boolean(dto.notasEnBorrador);
     if (dto.tipoEntrega !== undefined) {
       if (!['ARCHIVO', 'TEXTO', 'AMBOS', 'PAPEL'].includes(dto.tipoEntrega))
         throw new BadRequestException('Tipo inválido.');
@@ -801,12 +895,15 @@ export class EntregasService {
           create: { intentoId, ...e },
         });
       }
+      const enBorrador = intento.tarea.notasEnBorrador && intento.estado !== 'DEVUELTO';
       const actualizado = await tx.intentoEntrega.update({
         where: { id: intentoId },
         data:
           r.calificacion === null
             ? {}
-            : {
+            : enBorrador
+              ? { calificacionBorrador: r.calificacion }
+              : {
                 calificacion: r.calificacion,
                 // Un intento devuelto sigue devuelto aunque se califique con la rúbrica.
                 estado: intento.estado === 'DEVUELTO' ? 'DEVUELTO' : 'CALIFICADO',

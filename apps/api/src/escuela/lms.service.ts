@@ -202,7 +202,20 @@ export class LmsService {
           include: {
             comentarios: { orderBy: { creadoEn: 'asc' } },
             entregas: alcance?.alumnoIds
-              ? { where: { alumnoId: { in: alcance.alumnoIds } } }
+              ? {
+                  where: { alumnoId: { in: alcance.alumnoIds } },
+                  // Sin el borrador: la nota sin publicar no sale hacia la familia.
+                  select: {
+                    id: true,
+                    tareaId: true,
+                    alumnoId: true,
+                    enviadaEn: true,
+                    calificacion: true,
+                    observacion: true,
+                    calificadaEn: true,
+                    exenta: true,
+                  },
+                }
               : alcance?.cursoIds && !alcance.cursoIdsCalificables?.includes(cursoId)
                 ? false
                 : true,
@@ -709,6 +722,8 @@ export class LmsService {
         enviadaEn: true,
         calificacion: true,
         observacion: true,
+        calificacionBorrador: true,
+        observacionBorrador: true,
         calificadaEn: true,
         calificadaPor: { select: { id: true, nombre: true, email: true } },
         registradaPor: { select: { id: true, nombre: true, email: true, rol: true } },
@@ -737,8 +752,10 @@ export class LmsService {
     const intentos = await this.prisma.intentoEntrega.findMany({
       where: { tareaId: tarea.id },
       orderBy: { numero: 'desc' },
-      select: { alumnoId: true, estado: true },
+      select: { alumnoId: true, estado: true, calificacionBorrador: true },
     });
+    const borradorIntento = new Map<string, number>();
+    for (const i of intentos) if (i.calificacionBorrador !== null && !borradorIntento.has(i.alumnoId)) borradorIntento.set(i.alumnoId, i.calificacionBorrador);
     const ultimoEstado = new Map<string, string>();
     for (const i of intentos) if (!ultimoEstado.has(i.alumnoId)) ultimoEstado.set(i.alumnoId, i.estado);
 
@@ -758,6 +775,9 @@ export class LmsService {
             entrega && tarea.venceEn ? entrega.enviadaEn.getTime() > tarea.venceEn.getTime() : null,
           calificacion: entrega?.calificacion ?? null,
           observacion: entrega?.observacion ?? null,
+          /** Sin publicar (notas en borrador): solo lo ve quien califica. */
+          calificacionBorrador: entrega?.calificacionBorrador ?? borradorIntento.get(a.id) ?? null,
+          observacionBorrador: entrega?.observacionBorrador ?? null,
           calificadaEn: entrega?.calificadaEn ?? null,
           calificadaPor: entrega?.calificadaPor ?? null,
           registradaPor: entrega?.registradaPor ?? null,
@@ -815,7 +835,14 @@ export class LmsService {
   ) {
     const entrega = await this.prisma.entrega.findFirst({
       where: { id: entregaId, tareaId, tarea: { curso: { tenantId } } },
-      select: { id: true, calificacion: true, observacion: true },
+      select: {
+        id: true,
+        calificacion: true,
+        observacion: true,
+        calificacionBorrador: true,
+        observacionBorrador: true,
+        tarea: { select: { notasEnBorrador: true } },
+      },
     });
     if (!entrega) {
       throw new NotFoundException('Esa entrega no es de esta tarea');
@@ -856,6 +883,17 @@ export class LmsService {
     let observacion = entrega.observacion;
     if (tocaTexto) {
       observacion = this.limpiarObservacion(datos.observacion);
+    }
+
+    // Notas en borrador: se guardan aparte; la familia las ve al publicar.
+    if (entrega.tarea?.notasEnBorrador) {
+      return this.prisma.entrega.update({
+        where: { id: entregaId },
+        data: {
+          calificacionBorrador: tocaNota ? calificacion : entrega.calificacionBorrador,
+          observacionBorrador: tocaTexto ? observacion : entrega.observacionBorrador,
+        },
+      });
     }
 
     // Si no queda ni nota ni texto, la entrega vuelve a estar sin revisar.

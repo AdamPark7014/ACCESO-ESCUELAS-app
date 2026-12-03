@@ -867,6 +867,9 @@ model Tarea {
   aceptaTarde  Boolean       @default(true)
   cuentaIntento CuentaIntento @default(ULTIMO)
   tipoEntrega  TipoEntrega   @default(AMBOS)
+  /// Notas en borrador: lo que el maestro califica no lo ven el alumno ni la
+  /// familia hasta que pulsa «Publicar notas» (como «Devolver» en Classroom).
+  notasEnBorrador Boolean    @default(false)
   /// Categoría del libro de calificaciones (Tareas, Exámenes, Proyecto…).
   categoriaId  String?
   categoria    CategoriaEvaluacion? @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
@@ -997,6 +1000,9 @@ model IntentoEntrega {
   observacion   String?
   calificadoEn  DateTime?
   calificadoPorId String?
+  /// Nota y comentario sin publicar (tarea con notas en borrador). Solo los ve quien califica.
+  calificacionBorrador Float?
+  observacionBorrador  String?
 
   tarea         Tarea           @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno        Alumno          @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
@@ -1064,6 +1070,9 @@ model Entrega {
   /// diferencia solo se podía reconstruir yendo a `Bitacora`.
   /// NULL = entrega sin autor registrado (las anteriores a esta columna).
   registradaPorId String?
+  /// Nota y comentario sin publicar de una entrega en papel (sin intentos).
+  calificacionBorrador Float?
+  observacionBorrador  String?
   /// Exenta: no cuenta para el promedio (enfermedad, intercambio, ajuste razonable).
   exenta        Boolean   @default(false)
   /// La fila existe solo porque se exentó: no es una entrega de verdad.

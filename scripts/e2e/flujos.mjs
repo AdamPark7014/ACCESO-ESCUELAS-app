@@ -615,6 +615,36 @@ async function main() {
     ok(ajenoPriv.status === 404, 'no se lee la conversación de un alumno ajeno al curso', ajenoPriv.status);
   }
 
+  /* ── 7f. Notas en borrador ── */
+  seccion('Notas en borrador');
+  const tb = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, { titulo: `E2E borrador ${marca}`, descripcion: 'Notas en borrador', venceEn: enDias(3) });
+  await pedir(docente.token, 'PATCH', `/tenants/${T}/tareas/${tb.datos.id}/reglas`, { tipoEntrega: 'TEXTO', intentosMax: 2, notasEnBorrador: true });
+  const envB = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tb.datos.id}/intentos`, (() => { const f = new FormData(); f.append('texto', 'Mi respuesta'); return f; })());
+  ok(envB.status < 300, 'el alumno entrega una tarea con notas en borrador', envB.status);
+  const intB = (await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tb.datos.id}/intentos?alumnoId=${hijo.id}`)).datos?.intentos?.[0];
+  const calB = await pedir(docente.token, 'PATCH', `/tenants/${T}/intentos/${intB?.id}`, { calificacion: 85, observacion: `Bien hecho ${marca}` });
+  ok(calB.status < 300 && calB.datos?.calificacionBorrador === 85 && calB.datos?.calificacion === null, 'el maestro califica: queda en borrador', calB.datos);
+  const verAluB = await pedir(alumno.token, 'GET', `/tenants/${T}/tareas/${tb.datos.id}/intentos`);
+  const iAlu = verAluB.datos?.intentos?.[0] ?? {};
+  ok(iAlu.calificacion === null && iAlu.observacion === null && !('calificacionBorrador' in iAlu) && !JSON.stringify(verAluB.datos).includes(marca),
+    'el alumno NO ve ni la nota ni el comentario en borrador', iAlu);
+  const cursoTut = await pedir(tutor.token, 'GET', `/tenants/${T}/cursos/${curso.id}`);
+  const entTut = (cursoTut.datos?.tareas ?? []).find((t) => t.id === tb.datos.id)?.entregas?.[0] ?? {};
+  ok(entTut.calificacion == null && !('calificacionBorrador' in entTut), 'la familia tampoco la ve en el curso', entTut);
+  const bandB = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tb.datos.id}/entregas`);
+  const filaB = (bandB.datos?.filas ?? bandB.datos?.alumnos ?? []).find?.((f) => f.alumnoId === hijo.id);
+  ok(filaB?.calificacionBorrador === 85 && filaB?.calificacion === null, 'el maestro ve su borrador en la lista de entregas', filaB);
+  const apagar = await pedir(docente.token, 'PATCH', `/tenants/${T}/tareas/${tb.datos.id}/reglas`, { notasEnBorrador: false });
+  ok(apagar.status === 409, 'no se quita el borrador con notas sin publicar', apagar.status);
+  const pub = await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tb.datos.id}/notas/publicar`);
+  ok(pub.status < 300 && pub.datos?.publicadas === 1, 'el maestro publica las notas', pub.datos);
+  const verAluP = (await pedir(alumno.token, 'GET', `/tenants/${T}/tareas/${tb.datos.id}/intentos`)).datos?.intentos?.[0] ?? {};
+  ok(verAluP.calificacion === 85 && String(verAluP.observacion).includes(marca), 'ya publicada, el alumno ve su nota y el comentario', verAluP);
+  const pub2 = await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tb.datos.id}/notas/publicar`);
+  ok(pub2.datos?.publicadas === 0, 'publicar otra vez no cambia nada', pub2.datos);
+  const pubAlu = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tb.datos.id}/notas/publicar`);
+  ok(pubAlu.status === 403, 'el alumno NO publica notas', pubAlu.status);
+
   /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
   if (process.env.E2E_OTRO) {
     seccion('Aislamiento entre planteles');

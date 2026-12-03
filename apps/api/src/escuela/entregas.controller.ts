@@ -97,6 +97,14 @@ export class EntregasController {
   }
 
   @Roles('DOCENTE', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Auditar('aula.notas.publicar')
+  @Post('tareas/:tareaId/notas/publicar')
+  @ApiOperation({ summary: 'Publica las notas en borrador de la tarea: el alumno y su familia ya las ven' })
+  publicarNotas(@Param('tenantId') tenantId: string, @Param('tareaId') tareaId: string, @Usuario() quien: UsuarioActual) {
+    return this.entregas.publicarNotas(tenantId, quien, tareaId);
+  }
+
+  @Roles('DOCENTE', 'ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Auditar('aula.intento.calificar')
   @Patch('intentos/:intentoId')
   @ApiOperation({ summary: 'Califica, comenta o devuelve un intento' })

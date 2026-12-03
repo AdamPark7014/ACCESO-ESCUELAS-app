@@ -147,9 +147,9 @@ describe('Entregas, comentarios y el detalle del curso', () => {
   it('un TUTOR solo recibe las entregas de sus hijos en el detalle del curso', async () => {
     const { prisma, ctrl, quien } = montar('TUTOR', { tutorId: 'tut-1' });
     await ctrl.curso('t1', 'c-1', quien);
-    expect(prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas).toEqual({
-      where: { alumnoId: { in: ['hijo-1'] } },
-    });
+    const entregas = prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas;
+    expect(entregas.where).toEqual({ alumnoId: { in: ['hijo-1'] } });
+    expect(entregas.select.observacionBorrador).toBeUndefined();
   });
 
   it('un comentario vacío o enorme se rechaza', async () => {
