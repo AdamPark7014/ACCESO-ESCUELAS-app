@@ -55,8 +55,11 @@ export class ConsolaService {
     }
     // Desde aquí se dan de alta escuelas y se fijan comisiones: fuera de
     // desarrollo y pruebas, sin segundo paso no se entra.
+    // Un comando firmado por la consola central ya pasó su propio inicio de
+    // sesión con 2FA y la firma Ed25519: esa firma es el segundo factor. Así
+    // Adam administra QuillSlate desde consola.zynoratek.com sin entrar aquí.
     const entorno = (process.env.NODE_ENV ?? '').toLowerCase();
-    if (!['', 'development', 'test'].includes(entorno)) {
+    if (!actor.firmadoPorConsola && !['', 'development', 'test'].includes(entorno)) {
       const u = await this.prisma.usuario.findUnique({
         where: { id: actor.id },
         select: { totpActivo: true },

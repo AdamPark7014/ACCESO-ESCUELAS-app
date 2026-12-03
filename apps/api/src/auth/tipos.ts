@@ -34,4 +34,10 @@ export interface UsuarioActual {
    * (p. ej. CAJA como DIRECTOR en caja). `rol` es el efectivo en esa ruta.
    */
   rolReal?: RolUsuario;
+  /**
+   * Solo lo pone `ControlService` tras verificar la firma Ed25519 de la consola
+   * central. Nunca sale de un token ni de una petición HTTP: el guard arma
+   * `UsuarioActual` en el servidor y no copia este campo.
+   */
+  firmadoPorConsola?: true;
 }

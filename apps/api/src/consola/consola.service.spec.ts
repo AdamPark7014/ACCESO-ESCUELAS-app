@@ -125,3 +125,32 @@ describe('ConsolaService', () => {
     await expect(svc.alta(operador, alta)).rejects.toBeInstanceOf(ConflictException);
   });
 });
+
+describe('ConsolaService en producción', () => {
+  const entorno = process.env.NODE_ENV;
+  beforeEach(() => {
+    process.env.NODE_ENV = 'production';
+  });
+  afterEach(() => {
+    process.env.NODE_ENV = entorno;
+  });
+
+  it('el operador sin 2FA no entra por la web', async () => {
+    const { prisma, svc } = armar();
+    prisma.usuario.findUnique.mockResolvedValue({ totpActivo: false });
+    await expect(svc.escuelas(operador)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('un comando firmado por la consola central sí entra: la firma es el segundo factor', async () => {
+    // Sin 2FA en la cuenta (findUnique da null): no se consulta el TOTP.
+    const { svc } = armar();
+    await expect(svc.alta({ ...operador, firmadoPorConsola: true }, alta)).resolves.toBeDefined();
+  });
+
+  it('la firma no le abre la consola a quien no es SUPER_ADMIN', async () => {
+    const { svc } = armar();
+    await expect(svc.alta({ ...director, firmadoPorConsola: true }, alta)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+});

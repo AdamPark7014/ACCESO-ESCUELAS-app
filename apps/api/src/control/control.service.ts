@@ -68,7 +68,8 @@ export class ControlService {
     if (!u || !u.activo || u.rol !== 'SUPER_ADMIN') {
       throw new ErrorDeContrato(503, 'sin-actor', 'CONTROL_ACTOR_ID no es un SUPER_ADMIN activo.');
     }
-    return { id: u.id, email: u.email, nombre: u.nombre, rol: u.rol, tenantId: u.tenantId };
+    // Solo se llega aquí después de que el adaptador verificó la firma.
+    return { id: u.id, email: u.email, nombre: u.nombre, rol: u.rol, tenantId: u.tenantId, firmadoPorConsola: true };
   }
 
   /** Errores de Nest → errores del contrato (con su mensaje, que ya es para personas). */
