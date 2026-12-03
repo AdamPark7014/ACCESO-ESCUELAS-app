@@ -491,11 +491,13 @@ describe('el tutor', () => {
     assert.ok(destinosDe('TUTOR').every((d) => d.ruta !== '/alumnos'));
   });
 
-  it('tiene su portada, su aula, sus boletas, su cobranza y su privacidad', () => {
+  it('tiene su portada, su horario, su aula, sus boletas, su cobranza y su privacidad', () => {
     const rutas = destinosDe('TUTOR').map((d) => d.ruta);
     assert.deepEqual(rutas, [
       '/familia',
       '/asistencia',
+      // 02-12-2026: el horario del grupo de sus hijos (horario.controller.ts recorta por vínculo).
+      '/horario',
       '/aula',
       '/calendario',
       '/boletas',
