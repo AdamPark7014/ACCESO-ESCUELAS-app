@@ -49,6 +49,20 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
   const [enviando, setEnviando] = React.useState(false);
 
   React.useEffect(() => {
+    // «Entrar con un clic» desde la consola central: /soporte#token=… se canjea
+    // una vez por una sesión anclada a esa escuela y se limpia el enlace.
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    if (window.location.pathname === '/soporte' && token) {
+      window.history.replaceState(null, '', '/soporte');
+      api
+        .canjearSoporte(token)
+        .then(() => window.location.replace('/'))
+        .catch((e) => {
+          setError(e);
+          setCargando(false);
+        });
+      return;
+    }
     if (!sesion.token()) {
       setCargando(false);
       return;

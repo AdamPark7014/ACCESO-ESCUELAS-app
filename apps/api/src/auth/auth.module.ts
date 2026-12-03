@@ -10,6 +10,7 @@ import { UsuariosModule } from '../usuarios/usuarios.module';
 import { CorreoEnviador } from '../escuela/mensajeria/correo';
 import { AccesoService } from './acceso.service';
 import { InvitacionesController } from './invitaciones.controller';
+import { SoporteService } from './soporte.service';
 
 @Global()
 @Module({
@@ -26,7 +27,7 @@ import { InvitacionesController } from './invitaciones.controller';
     }),
   ],
   controllers: [AuthController, InvitacionesController],
-  providers: [AuthService, AccesoService, CorreoEnviador, JwtAuthGuard, RolesGuard, TenantGuard],
-  exports: [AuthService, AccesoService, JwtAuthGuard, RolesGuard, TenantGuard],
+  providers: [AuthService, AccesoService, SoporteService, CorreoEnviador, JwtAuthGuard, RolesGuard, TenantGuard],
+  exports: [AuthService, AccesoService, SoporteService, JwtAuthGuard, RolesGuard, TenantGuard],
 })
 export class AuthModule {}

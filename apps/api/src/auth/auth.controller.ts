@@ -4,6 +4,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AccesoService } from './acceso.service';
 import { AuthService } from './auth.service';
+import { SoporteService } from './soporte.service';
 import { LoginDto } from './dto/login.dto';
 import { Publico } from './decoradores/publico.decorator';
 import { Usuario } from './decoradores/usuario.decorator';
@@ -19,6 +20,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly usuarios: UsuariosService,
     private readonly acceso: AccesoService,
+    private readonly soporte: SoporteService,
   ) {}
 
   // CUENTAS-F1 — recuperar y fijar contraseña con enlace de un solo uso.
@@ -51,6 +53,21 @@ export class AuthController {
   @ApiOperation({ summary: 'Devuelve un JWT. Mándalo como Authorization: Bearer <token>' })
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto.email, dto.password, {
+      ip: ((req.headers['x-forwarded-for'] as string)?.split(',')[0] ?? req.ip)?.trim(),
+      userAgent: req.headers['user-agent'],
+    });
+  }
+
+  // «Entrar con un clic» desde la consola central. Lo audita SoporteService
+  // (bitácora del plantel con el correo de quien entra).
+  @NoAuditar()
+  @Publico()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('soporte/canjear')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Canjea el enlace de soporte de la consola por una sesión en ese plantel' })
+  canjearSoporte(@Body() body: { token?: string }, @Req() req: Request) {
+    return this.soporte.canjear(String(body?.token ?? ''), {
       ip: ((req.headers['x-forwarded-for'] as string)?.split(',')[0] ?? req.ip)?.trim(),
       userAgent: req.headers['user-agent'],
     });

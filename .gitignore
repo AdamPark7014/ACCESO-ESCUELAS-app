@@ -72,3 +72,4 @@ AuthKey_*
 .almacen/
 
 .respaldos-prod
+apps/api/prisma/simulacion/

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
+import { SoporteService } from '../auth/soporte.service';
 import { ConsolaService } from '../consola/consola.service';
 import { fechaEnZona, zonaEscolar } from '../escuela/dominio/zona-escolar';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +11,7 @@ import {
   type AltaCliente,
   type CambioCliente,
   type ClienteRemoto,
+  type EnlaceSoporte,
   type Manejadores,
   type Movimiento,
   type PeticionEntrante,
@@ -38,6 +40,7 @@ export class ControlService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly consola: ConsolaService,
+    private readonly soporte: SoporteService,
   ) {}
 
   private adaptador() {
@@ -94,7 +97,15 @@ export class ControlService {
       cambiar: (id, c) => this.traducir(() => this.cambiar(id, c)),
       libro: (cursor, limite) => this.libro(cursor, limite),
       metricas: (id, desde, hasta) => this.metricas(id, desde, hasta),
+      soporte: (id, quien) => this.traducir(() => this.soporteEnlace(id, quien)),
     };
+  }
+
+  /** «Entrar con un clic»: enlace de un solo uso (5 min) a esa escuela, a nombre del actor. */
+  async soporteEnlace(id: string, quien: string): Promise<EnlaceSoporte> {
+    const actor = await this.actor();
+    const base = process.env.PUBLIC_WEB_URL || 'http://localhost:3000';
+    return this.soporte.emitir(actor.id, id, quien, base);
   }
 
   async alta(d: AltaCliente): Promise<ClienteRemoto> {

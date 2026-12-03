@@ -34,6 +34,9 @@ export class ErrorApi extends Error {
 export const CREDENCIALES_MAL =
   'El correo o la contraseña no coinciden. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos.';
 
+export const ENLACE_SOPORTE_MAL =
+  'El enlace de la consola ya se usó o venció (duran 5 minutos). Pide otro desde la consola.';
+
 export function esProhibido(e: unknown): boolean {
   return e instanceof ErrorApi && e.status === 403;
 }
@@ -237,6 +240,18 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }).catch((e: unknown) => {
       if (e instanceof NoAutenticado) throw new ErrorApi(400, CREDENCIALES_MAL, { message: CREDENCIALES_MAL });
+      throw e;
+    });
+    sesion.guardar(r.accessToken);
+    return r.usuario;
+  },
+  /** Enlace de la consola central: un solo uso, 5 minutos. */
+  async canjearSoporte(token: string) {
+    const r = await pedir<{ accessToken: string; usuario: UsuarioSesion }>('/auth/soporte/canjear', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }).catch((e: unknown) => {
+      if (e instanceof NoAutenticado) throw new ErrorApi(400, ENLACE_SOPORTE_MAL, { message: ENLACE_SOPORTE_MAL });
       throw e;
     });
     sesion.guardar(r.accessToken);
@@ -712,6 +727,17 @@ function comoCuerpo(e: unknown): CuerpoError | null {
 export function normalizarError(e: unknown): ErrorNormalizado {
   // La sesión se trata aparte porque no es un fallo: es el final normal de un
   // token. El chasis lo usa para volver al login sin ruido.
+  if (e instanceof ErrorApi && e.message === ENLACE_SOPORTE_MAL) {
+    return {
+      causa: 'validacion',
+      titulo: 'El enlace ya no sirve',
+      mensaje: 'Los enlaces de la consola se usan una sola vez y duran 5 minutos.',
+      accion: 'Vuelve a la consola y pulsa otra vez «Entrar».',
+      reintentable: false,
+      status: 401,
+      original: e.message,
+    };
+  }
   if (e instanceof ErrorApi && e.message === CREDENCIALES_MAL) {
     return {
       causa: 'validacion',

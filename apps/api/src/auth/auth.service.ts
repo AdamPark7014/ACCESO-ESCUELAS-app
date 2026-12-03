@@ -279,12 +279,15 @@ export class AuthService implements OnModuleInit {
 
     // Identidad y alcance salen de la DB, no del JWT: desactivar o desvincular
     // tutorId surte efecto en el siguiente request aunque el token aún viva.
+    // Sesión de soporte (consola central): el SUPER_ADMIN trabaja anclado a ESE plantel.
+    const tenantId =
+      payload.sop && usuario.rol === 'SUPER_ADMIN' ? payload.sop.t : usuario.tenantId;
     return {
       id: usuario.id,
       email: usuario.email,
       nombre: usuario.nombre,
       rol: usuario.rol,
-      tenantId: usuario.tenantId,
+      tenantId,
       tutorId: usuario.tutorId,
       alumnoId: usuario.alumnoId,
     };

@@ -35,13 +35,14 @@ function montar(opciones: { actor?: Record<string, unknown> | null } = {}) {
     pagoColegio: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const consola = { alta: jest.fn().mockResolvedValue({ tenantId: 't1' }), editar: jest.fn().mockResolvedValue({}) };
-  const servicio = new ControlService(prisma as never, consola as never);
+  const soporte = { emitir: jest.fn().mockResolvedValue({ url: 'https://app.quillslate.com/soporte#token=x', venceEn: '2026-12-03T08:05:00.000Z' }) };
+  const servicio = new ControlService(prisma as never, consola as never, soporte as never);
   const pedir = (metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}) => {
     const texto = cuerpo === undefined ? '' : JSON.stringify(cuerpo);
     const cabeceras = { ...firmar({ metodo, ruta, cuerpo: texto }, llaves.privada, huella(llaves.publica)), ...extra };
     return servicio.atender({ metodo, ruta, cabeceras, cuerpo: texto });
   };
-  return { prisma, consola, servicio, pedir };
+  return { prisma, consola, soporte, servicio, pedir };
 }
 
 const alta = {
@@ -72,6 +73,22 @@ describe('ControlService (adaptador /control/v1)', () => {
     const r = await pedir('POST', '/control/v1/clientes', alta, { 'idempotency-key': 'k' });
     expect(r.estado).toBe(503);
     expect(consola.alta).not.toHaveBeenCalled();
+  });
+
+  it('soporte: con firma entrega el enlace de un solo uso a nombre del actor', async () => {
+    process.env.PUBLIC_WEB_URL = 'https://app.quillslate.com';
+    const { pedir, soporte } = montar();
+    const r = await pedir('POST', '/control/v1/soporte/t1', { quien: 'adam@zynoratek.com' });
+    expect(r.estado).toBe(200);
+    expect(soporte.emitir).toHaveBeenCalledWith(ADMIN_ID, 't1', 'adam@zynoratek.com', 'https://app.quillslate.com');
+    expect((r.cuerpo as { url: string }).url).toContain('/soporte#token=');
+  });
+
+  it('soporte: sin firma no hay enlace', async () => {
+    const { servicio, soporte } = montar();
+    const r = await servicio.atender({ metodo: 'POST', ruta: '/control/v1/soporte/t1', cabeceras: {}, cuerpo: '{"quien":"x"}' });
+    expect(r.estado).toBe(401);
+    expect(soporte.emitir).not.toHaveBeenCalled();
   });
 
   it('sin firma válida responde 401', async () => {

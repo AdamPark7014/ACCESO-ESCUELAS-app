@@ -13,6 +13,8 @@ export interface JwtPayload {
   alumnoId?: string | null;
   /** Solo en el desafío de 2FA: ese token NO es una sesión. */
   tipo?: '2fa';
+  /** Sesión de soporte abierta desde la consola central: plantel y correo de quien entra. */
+  sop?: { t: string; q: string };
   /** Emitido en (segundos). Lo pone jsonwebtoken. */
   iat?: number;
 }

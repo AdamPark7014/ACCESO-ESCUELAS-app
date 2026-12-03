@@ -1472,6 +1472,8 @@ model DocenteCurso {
 enum TipoTokenAcceso {
   INVITACION
   RECUPERACION
+  /// Enlace de «entrar con un clic» desde la consola central (5 min, un uso).
+  SOPORTE
 }
 
 /// Enlace de un solo uso para fijar contraseña. Solo se guarda el SHA-256 del

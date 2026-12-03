@@ -9,11 +9,11 @@ import type { Manifiesto } from './contrato';
 export const MANIFIESTO: Manifiesto = {
   versionContrato: '1',
   producto: 'escolar',
-  nombre: 'Plataforma escolar',
+  nombre: 'QuillSlate',
   descripcion: 'K-12 y universidad: control escolar, aula, acceso Hikvision y colegiaturas con comisión.',
-  versionEsquema: 1,
+  versionEsquema: 2,
   moneda: 'MXN',
-  capacidades: ['suspender', 'cobro', 'metricas'],
+  capacidades: ['suspender', 'cobro', 'metricas', 'soporte'],
   planes: [{ clave: 'por-alumno', titulo: 'Cuota anual por alumno', cobro: 'por-usuario-anual' }],
   metricas: [
     { clave: 'alumnos', titulo: 'Alumnos activos', unidad: 'conteo', agregado: 'ultimo' },
