@@ -1,0 +1,17 @@
+# El contexto de construcción es el repo entero: sin esto viajaban node_modules,
+# las compilaciones de prueba (.next-e2e…) y respaldos al servidor.
+**/node_modules
+**/.next
+**/.next-*
+**/dist
+**/.turbo
+**/coverage
+.git
+.ai
+.respaldos-prod
+apps/movil-nativo
+docs
+*.log
+.env
+.env.*
+!.env.example

@@ -1,9 +1,17 @@
-# Producción detrás de Traefik (red externa `proxy`, resolver `letsencrypt`).
+# QuillSlate en producción detrás de Traefik (red externa `proxy`, resolver `letsencrypt`).
+# Hetzner compartido (4 vCPU, 15 GB): todo servicio lleva techo de memoria y logs con tope.
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
 services:
   db:
     image: postgres:16-alpine
     container_name: acceso-escuelas-db
     restart: unless-stopped
+    <<: *logs
+    mem_limit: 768m
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hik}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
@@ -15,20 +23,61 @@ services:
       interval: 10s
       retries: 10
 
+  # Archivos de entregas y material, cifrados por la API antes de llegar aquí.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: acceso-escuelas-minio
+    restart: unless-stopped
+    <<: *logs
+    mem_limit: 384m
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${ALMACEN_S3_ACCESS_KEY:?falta ALMACEN_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${ALMACEN_S3_SECRET_KEY:?falta ALMACEN_S3_SECRET_KEY}
+    volumes:
+      - archivos:/data
+
+  # Antivirus de lo que suben alumnos y maestros. Sin él, la API rechaza archivos en producción.
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: acceso-escuelas-clamav
+    restart: unless-stopped
+    <<: *logs
+    mem_limit: 1600m
+    volumes:
+      - clamav:/var/lib/clamav
+
   api:
     build:
       context: ..
       dockerfile: deploy/docker/api.Dockerfile
+    image: acceso-escuelas-api:latest
     container_name: acceso-escuelas-api
     restart: unless-stopped
+    <<: *logs
+    mem_limit: 768m
+    cpus: 1.5
     env_file: ../.env
     environment:
+      NODE_ENV: production
       # Detrás de Traefik: sin esto el rate-limit se comparte entre todos.
       TRUST_PROXY_HOPS: "1"
+      ALMACEN: s3
+      ALMACEN_S3_ENDPOINT: http://minio:9000
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
     depends_on:
       db:
         condition: service_healthy
+      minio:
+        condition: service_started
     networks: [proxy, default]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/api/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
@@ -43,10 +92,20 @@ services:
       dockerfile: deploy/docker/web.Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://${API_HOST}/api
+    image: acceso-escuelas-web:latest
     container_name: acceso-escuelas-web
     restart: unless-stopped
+    <<: *logs
+    mem_limit: 512m
+    cpus: 1
     depends_on: [api]
     networks: [proxy, default]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
@@ -57,6 +116,8 @@ services:
 
 volumes:
   dbdata:
+  archivos:
+  clamav:
 
 networks:
   proxy:
