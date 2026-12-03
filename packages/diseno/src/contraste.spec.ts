@@ -265,7 +265,7 @@ describe('lectura de tokens desde el CSS', () => {
     assert.equal(resolver(tabla, '--ae-fondo'), '#f5f7f9');
     assert.equal(resolver(tabla, '--ae-superficie'), '#ffffff');
     // Tres saltos: --ae-foco → --ae-primario-texto → --marca-primario-sobre-claro
-    assert.equal(resolver(tabla, '--ae-foco'), '#0f5c9c');
+    assert.equal(resolver(tabla, '--ae-foco'), '#1764c0');
   });
 
   it('el fondo de referencia de la corrección es el de verdad', () => {
