@@ -6,6 +6,7 @@
   - `5420e3c`: apps con pestaña «Horario» (maestro con barra «Mi jornada | Horario») y «Reportes de la escuela» con «Estoy enterado» para la familia. Android compila; iOS sin compilar.
   - Capataz: falso positivo arreglado en `C:/dev/scripts/capataz/lib/medidor.js` (etiqueta flotante de MUI dentro de su campo vacío ya no es «encimado»). El aula sigue en 4.1/10 por cosas previas (regla de borde de campo, objetivos de 24 px en la lista de tareas, textos truncados): pendiente antes de desplegar.
   - Verificado: 148/148 flujos, 1215 API, 546 web, pruebas Android.
+  - `6849776`: token `--ae-borde-control` (neutro-500, 3:1) para el contorno de todos los campos; campos de 44 px al tacto en el tema; aula de 4.1 a 7.7 (falta cuerpo 15 px en tablet, etiquetas truncadas, datos de prueba «E2E…» leídos como otro idioma). Capataz arreglado también para medir el `fieldset` de MUI. Conducta y horario siguen en 10.
   - Pendiente: capataz 10 del aula y del expediente; editar/quitar material; avisar al alumno de nota publicada; plantilla WhatsApp de CONDUCTA; pantallas de dirección/prefectura/rectoría.
 
 - **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Horario y asistencia por clase. Sin desplegar.**
