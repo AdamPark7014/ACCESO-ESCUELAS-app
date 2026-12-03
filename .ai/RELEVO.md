@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Conducta e incidencias. Sin desplegar.**
+  - `fa22057` API: modelos `Incidencia` y `SeguimientoIncidencia` (migración `*_incidencias`), tipo de aviso `CONDUCTA` (portal y correo, sin WhatsApp), capacidades `puedeVerIncidencias` / `puedeReportarIncidencias`. Reglas en `escuela/dominio/incidencia.ts`. Escriben prefectura (`@Ambito('disciplina')`) y dirección; maestro reporta solo a sus grupos y sigue lo suyo; orientación consulta; la familia solo ve lo avisado, sin notas internas ni quién reportó, y marca «Enterado». Avisar es una vez (409). La bitácora oculta descripción, medidas y cierre.
+  - `07e203d` + `e27a5ad` web: `/conducta` (bandeja) y sección «Conducta» en el expediente; menú «Conducta» (no para la familia). Capataz 10/10 con matriz completa. `TACTIL` (32/44 px por puntero) en `app/conducta/_piezas/tactil.ts`; cabecera móvil con botones de 44 px.
+  - Verificado: 110/110 flujos, 44 pantallas sin errores, 1210 API, 542 web, 171 dominio. Ojo: las pruebas de contrato del dominio leen `packages/dominio/dist` vía la web: recompilar el paquete antes de correrlas.
+  - Pendiente: detalle y «Enterado» en las apps (hoy llega el aviso con su etiqueta), plantilla de WhatsApp para CONDUCTA.
+  - Siguiente: horario y asistencia por clase.
+
 - **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Ficha médica y de emergencia (P0 de la auditoría). Sin desplegar.**
   - `a5af49e` API: modelo `FichaMedica` (migración `20261202233808_ficha_medica`), propósito de consentimiento `DATOS_SALUD`, capacidad `puedeVerFichaMedica`, `GET/PUT alumnos/:id/ficha-medica` auditados. Reglas puras en `escuela/dominio/ficha-medica.ts`: tutor edita lo de sus hijos; escuela solo con DATOS_SALUD (de los papeles por ámbito, solo control escolar escribe: `@Ambito('control-escolar')` en el PUT, lo exigió `ambitos.spec.ts`); maestro lee sin seguro/médico/quién capturó; recepción, operación y caja fuera. PUT con `version` (409 si cambió; `updateMany` con `actualizadaEn`). `redact.ts` ya no copia datos de salud a la bitácora.
   - `4221091` web: alerta grave como chip junto al nombre (ancla `#salud`) y sección completa junto a la familia (`app/alumnos/_piezas/bloque-ficha-medica.tsx`, lógica pura en `ficha-medica.ts`); «Ficha médica» en el portal de consentimientos; KPI con ayuda tocable (44 px, `enterTouchDelay`). Capataz del expediente 7.9/10: lo restante es preexistente (tabla de tareas en el teléfono, 8 tamaños de letra, rejilla, mayúsculas).
