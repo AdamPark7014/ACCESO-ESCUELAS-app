@@ -24,8 +24,10 @@ services:
       retries: 10
 
   # Archivos de entregas y material, cifrados por la API antes de llegar aquí.
+  # MinIO dejó de publicar imágenes en Docker Hub (pull denegado el 03-12-2026):
+  # se usa la versión que ya vive en el Hetzner (la misma de Ágora).
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: acceso-escuelas-minio
     restart: unless-stopped
     <<: *logs
