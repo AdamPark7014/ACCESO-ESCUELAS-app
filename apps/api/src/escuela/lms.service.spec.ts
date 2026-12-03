@@ -175,7 +175,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.cursos('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }));
@@ -191,7 +191,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.grupos('t1', actor({ id: 'u-dir', rol: 'DIRECTOR' }));
@@ -210,7 +210,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.cursos('t1', actor({ id: 'u-suplente', rol: 'DOCENTE' }));
@@ -228,7 +228,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.cursos('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }));
@@ -247,7 +247,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await expect(
@@ -266,7 +266,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.calendario('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }));
@@ -285,7 +285,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await ctrl.cursos('t1', actor({ id: 'u-tut', rol: 'TUTOR', tutorId: 'tut-1' }));
@@ -304,7 +304,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
     const quien = actor({ id: 'u-tut', rol: 'TUTOR', tutorId: 'tut-1' });
 
@@ -328,7 +328,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await expect(
@@ -353,7 +353,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await expect(
@@ -377,7 +377,7 @@ describe('AulaController: quién recibe el recorte', () => {
       lms,
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
 
     await expect(
@@ -789,7 +789,7 @@ describe('AulaController: quién puede calificar', () => {
       new LmsService(prisma as never),
       prisma as never,
       familiaReal(),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
   }
 

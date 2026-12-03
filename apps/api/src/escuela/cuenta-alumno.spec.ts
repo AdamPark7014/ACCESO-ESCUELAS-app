@@ -167,7 +167,7 @@ describe('Aula con sesión de ALUMNO', () => {
       lms,
       prisma as never,
       new PortalFamiliaService(null as never, null as never, null as never),
-      new DocentesService(prisma as never),
+      new DocentesService(prisma as never), {} as never,
     );
     return { prisma, ctrl };
   }

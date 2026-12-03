@@ -23,6 +23,22 @@ import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
  *   recorte por grupo vería también las tareas y los materiales de los otros
  *   siete maestros de ese salón.
  */
+/**
+ * Lo que sale de un material: nunca la llave del almacén ni la huella. Un
+ * archivo se baja por `GET materiales/:id/archivo`, que vuelve a revisar quién pide.
+ */
+const MATERIAL_VISIBLE = {
+  id: true,
+  cursoId: true,
+  tareaId: true,
+  titulo: true,
+  url: true,
+  nombreArchivo: true,
+  tipoArchivo: true,
+  bytes: true,
+  creadoEn: true,
+} as const;
+
 export interface AlcanceAula {
   grupoIds: string[];
   /** Si viene, manda sobre `grupoIds` para todo lo que sea un curso. */
@@ -150,7 +166,7 @@ export class LmsService {
             cuestionario: { select: { id: true, minutos: true } },
           },
         },
-        materiales: { where: this.materialVisible(alcance, ahora) },
+        materiales: { where: this.materialVisible(alcance, ahora), select: MATERIAL_VISIBLE },
         _count: {
           select: {
             materiales: { where: this.materialVisible(alcance, ahora) },
@@ -180,7 +196,7 @@ export class LmsService {
           include: { usuario: { select: { id: true, nombre: true, email: true } } },
           orderBy: { desde: 'asc' },
         },
-        materiales: { where: this.materialVisible(alcance, ahora), orderBy: { creadoEn: 'desc' } },
+        materiales: { where: this.materialVisible(alcance, ahora), orderBy: { creadoEn: 'desc' }, select: MATERIAL_VISIBLE },
         tareas: {
           where: this.soloAbiertas(alcance, ahora),
           include: {

@@ -180,6 +180,7 @@ model Usuario {
   incidenciasCerradas       Incidencia[] @relation("IncidenciaCerradaPor")
   seguimientosIncidencia    SeguimientoIncidencia[]
   asistenciasClaseTomadas   AsistenciaClase[] @relation("AsistenciaClaseTomadaPor")
+  comentariosPrivados       ComentarioPrivado[]
   tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
@@ -548,6 +549,7 @@ model Alumno {
   fichaMedica       FichaMedica?
   incidencias       Incidencia[]
   asistenciasClase  AsistenciaClase[]
+  comentariosPrivados ComentarioPrivado[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -873,6 +875,7 @@ model Tarea {
   rubrica     Rubrica?  @relation(fields: [rubricaId], references: [id], onDelete: SetNull)
   entregas    Entrega[]
   comentarios ComentarioTarea[]
+  privados    ComentarioPrivado[]
   materiales  MaterialCurso[]
   intentos    IntentoEntrega[]
   excepciones ExcepcionTarea[]
@@ -1241,8 +1244,14 @@ model MaterialCurso {
   cursoId   String
   tareaId   String?
   titulo    String
-  /// Solo URL. No subimos binarios de menores al API en F2.
-  url       String
+  /// Liga externa. Vacía cuando el material es un archivo subido.
+  url       String   @default("")
+  /// Archivo subido por el maestro, cifrado en el almacén (como las entregas).
+  llave     String?
+  nombreArchivo String?
+  tipoArchivo   String?
+  bytes     Int?
+  sha256    String?
   creadoEn  DateTime @default(now())
 
   curso     Curso  @relation(fields: [cursoId], references: [id], onDelete: Cascade)
@@ -2166,4 +2175,23 @@ model AsistenciaClase {
   @@unique([cursoId, alumnoId, fecha])
   @@index([tenantId, fecha])
   @@index([alumnoId, fecha])
+}
+
+/// Conversación privada de una tarea entre el maestro y UN alumno (y su
+/// familia). El hilo de `ComentarioTarea` es público para todo el grupo; este
+/// no lo ve nadie más. Como el «comentario privado» de Classroom.
+model ComentarioPrivado {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tareaId        String
+  alumnoId       String
+  autorUsuarioId String?
+  cuerpo         String
+  creadoEn       DateTime @default(now())
+
+  tarea          Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno         Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  autor          Usuario? @relation(fields: [autorUsuarioId], references: [id], onDelete: SetNull)
+
+  @@index([tareaId, alumnoId, creadoEn])
 }

@@ -115,7 +115,7 @@ describe('Entregas, comentarios y el detalle del curso', () => {
     const familia = new PortalFamiliaService(null as never, null as never, null as never);
     jest.spyOn(familia, 'resolverTutorId').mockReturnValue('tut-1');
     jest.spyOn(lms, 'gruposDelTutor').mockResolvedValue(['g-1']);
-    const ctrl = new AulaController(lms, prisma as never, familia, new DocentesService(prisma as never));
+    const ctrl = new AulaController(lms, prisma as never, familia, new DocentesService(prisma as never), {} as never);
     const quien = { id: 'u-x', rol, email: 'x@y.mx', tenantId: 't1', ...extra } as UsuarioActual;
     return { prisma, lms, ctrl, quien };
   }

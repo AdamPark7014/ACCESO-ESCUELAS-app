@@ -40,7 +40,7 @@ function montar() {
     lms,
     prisma as never,
     new PortalFamiliaService(null as never, null as never, null as never),
-    new DocentesService(prisma as never),
+    new DocentesService(prisma as never), {} as never,
   );
   return { prisma, lms, ctrl };
 }

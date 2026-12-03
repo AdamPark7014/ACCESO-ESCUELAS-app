@@ -119,7 +119,8 @@ export class EntregasService {
     return alumno.id;
   }
 
-  private async verificarArchivos(archivos: ArchivoSubido[]) {
+  /** Tamaño, tipo real y antivirus. También lo usa el material de clase. */
+  async verificarArchivos(archivos: ArchivoSubido[]) {
     if (archivos.length > MAX_ARCHIVOS_POR_INTENTO) {
       throw new BadRequestException(`Máximo ${MAX_ARCHIVOS_POR_INTENTO} archivos por entrega.`);
     }

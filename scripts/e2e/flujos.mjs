@@ -576,6 +576,45 @@ async function main() {
     'la familia ve retardos y faltas por materia', resumen.datos);
   await pedir(admin.token, 'DELETE', `/tenants/${T}/horario/${bloqueId}`);
 
+  /* ── 7e. Material con archivo y comentarios privados ── */
+  seccion('Material con archivo y comentarios privados');
+  const ligaMala = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/materiales`, { titulo: 'X', url: 'javascript:alert(1)' });
+  ok(ligaMala.status === 400, 'una liga que no es http(s) se rechaza', ligaMala.status);
+  const fdM = new FormData();
+  fdM.append('titulo', `Guía ${marca}`);
+  fdM.append('archivo', new Blob([PDF], { type: 'application/pdf' }), `guia-${marca}.pdf`);
+  const mat = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/materiales/archivo`, fdM);
+  ok(mat.status < 300 && mat.datos?.archivo?.bytes === PDF.length && !('llave' in (mat.datos ?? {})), 'el maestro sube material con archivo (sin exponer la llave)', mat);
+  const fdMal = new FormData();
+  fdMal.append('titulo', 'Ejecutable');
+  fdMal.append('archivo', new Blob([Buffer.from('MZ\x90\x00 programa')], { type: 'application/octet-stream' }), 'virus.exe');
+  const matMal = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/materiales/archivo`, fdMal);
+  ok(matMal.status === 422, 'un ejecutable no entra como material', matMal.status);
+  const vistaCurso = await pedir(alumno.token, 'GET', `/tenants/${T}/cursos/${curso.id}`);
+  const enCurso = (vistaCurso.datos?.materiales ?? []).find((m) => m.id === mat.datos?.id);
+  ok(enCurso && enCurso.llave === undefined && enCurso.nombreArchivo, 'el alumno ve el material en su curso, sin llave del almacén', enCurso);
+  const bajada = await fetch(`${API}/tenants/${T}/materiales/${mat.datos?.id}/archivo`, { headers: { Authorization: `Bearer ${alumno.token}` } });
+  const bytesBajados = Buffer.from(await bajada.arrayBuffer());
+  ok(bajada.status === 200 && bytesBajados.equals(PDF), 'el alumno lo descarga idéntico', bajada.status);
+  const bajaRecep = await fetch(`${API}/tenants/${T}/materiales/${mat.datos?.id}/archivo`, { headers: { Authorization: `Bearer ${recepcion.token}` } });
+  ok(bajaRecep.status === 403 || bajaRecep.status === 404, 'recepción NO lo descarga', bajaRecep.status);
+  const priv1 = await pedir(alumno.token, 'POST', `/tenants/${T}/tareas/${tareaId}/privados`, { cuerpo: `Maestro, no entendí el punto 3 ${marca}` });
+  ok(priv1.status < 300 && priv1.datos?.length >= 1, 'el alumno escribe un comentario privado', priv1);
+  const privDoc = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/privados?alumnoId=${hijo.id}`);
+  ok(privDoc.status === 200 && privDoc.datos.some((c) => c.cuerpo.includes(marca)), 'el maestro lo lee', privDoc.status);
+  const resp = await pedir(docente.token, 'POST', `/tenants/${T}/tareas/${tareaId}/privados`, { alumnoId: hijo.id, cuerpo: 'Te lo explico mañana en clase.' });
+  ok(resp.status < 300, 'el maestro responde en privado', resp.status);
+  const privTut = await pedir(tutor.token, 'GET', `/tenants/${T}/tareas/${tareaId}/privados?alumnoId=${hijo.id}`);
+  ok(privTut.status === 200 && privTut.datos.length >= 2, 'la familia del alumno ve la conversación', privTut.status);
+  const publico = await pedir(tutor.token, 'GET', `/tenants/${T}/tareas/${tareaId}/comentarios`);
+  ok(!JSON.stringify(publico.datos ?? '').includes(marca + ''), 'lo privado NO aparece en el hilo público del grupo', publico.status);
+  const sinAlumno = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/privados`);
+  ok(sinAlumno.status === 400, 'el maestro tiene que decir de qué alumno', sinAlumno.status);
+  if (process.env.E2E_OTRO) {
+    const ajenoPriv = await pedir(docente.token, 'GET', `/tenants/${T}/tareas/${tareaId}/privados?alumnoId=${JSON.parse(process.env.E2E_OTRO).alumnoId}`);
+    ok(ajenoPriv.status === 404, 'no se lee la conversación de un alumno ajeno al curso', ajenoPriv.status);
+  }
+
   /* ── 8. Aislamiento entre planteles (E2E_OTRO = salida de otro-plantel.cjs) ── */
   if (process.env.E2E_OTRO) {
     seccion('Aislamiento entre planteles');

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,6 +10,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
@@ -18,6 +22,11 @@ import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
 import { LmsService, type AlcanceAula } from './lms.service';
+import { ClaseService } from './clase.service';
+import type { ArchivoSubido } from './entregas.service';
+import { MAX_BYTES_ARCHIVO } from './dominio/intento';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { PortalFamiliaService } from './portal-familia.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
@@ -37,6 +46,7 @@ export class AulaController {
     private readonly familia: PortalFamiliaService,
     // S3-ACADEMICO — la vigencia del docente se resuelve en un solo sitio.
     private readonly docentes: DocentesService,
+    private readonly clase: ClaseService,
   ) {}
 
   /**
@@ -249,7 +259,105 @@ export class AulaController {
     @Body() body: { titulo: string; url: string; tareaId?: string },
   ) {
     await this.exigirCurso(tenantId, cursoId, quien); // S3-ACADEMICO
-    return this.lms.agregarMaterial(cursoId, body.titulo, body.url, body.tareaId);
+    return this.clase.agregarLiga(cursoId, body);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
+  @Auditar('aula.material.archivo')
+  @Post('cursos/:cursoId/materiales/archivo')
+  @UseInterceptors(FileInterceptor('archivo', { limits: { fileSize: MAX_BYTES_ARCHIVO, files: 1 } }))
+  @ApiOperation({ summary: 'Sube material con archivo (PDF, imagen, Office…): mismo filtro y cifrado que las entregas' })
+  async agregarMaterialArchivo(
+    @Param('tenantId') tenantId: string,
+    @Param('cursoId') cursoId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { titulo?: string; tareaId?: string },
+    @UploadedFile() archivo: ArchivoSubido | undefined,
+  ) {
+    await this.exigirCurso(tenantId, cursoId, quien);
+    return this.clase.agregarArchivo(tenantId, cursoId, body ?? {}, archivo);
+  }
+
+  @Auditar('aula.material.descargar')
+  @Get('materiales/:materialId/archivo')
+  async descargarMaterial(
+    @Param('tenantId') tenantId: string,
+    @Param('materialId') materialId: string,
+    @Usuario() quien: UsuarioActual,
+    @Res() res: Response,
+  ) {
+    const m = await this.clase.materialParaDescarga(tenantId, materialId);
+    const alcance = await this.alcanceDe(tenantId, quien);
+    if (alcance) {
+      const visible = alcance.cursoIds ? alcance.cursoIds.includes(m.cursoId) : alcance.grupoIds.includes(m.curso.grupoId);
+      // La familia no baja el material de una tarea que todavía no abre.
+      const cerrada = !!alcance.alumnoIds && !!m.tarea?.abreEn && m.tarea.abreEn > new Date();
+      if (!visible || cerrada) throw new NotFoundException('Material no encontrado');
+    }
+    const a = await this.clase.descargar(m);
+    res.setHeader('Content-Type', a.tipo);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(a.nombre)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(a.datos);
+  }
+
+  /**
+   * De qué alumno es la conversación privada. El alumno, la suya; la familia,
+   * la de un hijo; el maestro y dirección, la de un alumno del grupo del curso.
+   */
+  private async alumnoDelPrivado(tenantId: string, tareaId: string, quien: UsuarioActual, pedido?: string) {
+    await this.exigirTarea(tenantId, tareaId, quien);
+    const tarea = await this.prisma.tarea.findFirst({
+      where: { id: tareaId },
+      select: { abreEn: true, curso: { select: { grupoId: true } } },
+    });
+    const cerrada = !!tarea?.abreEn && tarea.abreEn > new Date();
+    if (quien.rol === 'ALUMNO') {
+      if (!quien.alumnoId) throw new ForbiddenException('Tu cuenta no está ligada a un alumno.');
+      if (cerrada) throw new NotFoundException('Tarea no encontrada');
+      return quien.alumnoId;
+    }
+    if (!pedido) throw new BadRequestException('Indica de qué alumno es la conversación.');
+    if (quien.rol === 'TUTOR') {
+      const alcance = await this.alcanceDe(tenantId, quien);
+      if (!alcance?.alumnoIds?.includes(pedido)) throw new ForbiddenException('Ese alumno no es de tu familia.');
+      if (cerrada) throw new NotFoundException('Tarea no encontrada');
+      return pedido;
+    }
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: pedido, tenantId, OR: [{ grupoId: tarea?.curso.grupoId }, { intentos: { some: { tareaId } } }] },
+      select: { id: true },
+    });
+    if (!alumno) throw new NotFoundException('Ese alumno no es de este curso.');
+    return alumno.id;
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
+  @Auditar('aula.privado.leer')
+  @Get('tareas/:tareaId/privados')
+  @ApiOperation({ summary: 'Conversación privada maestro–alumno de una tarea (no la ve el resto del grupo)' })
+  async privados(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Usuario() quien: UsuarioActual,
+    @Query('alumnoId') alumnoId?: string,
+  ) {
+    const a = await this.alumnoDelPrivado(tenantId, tareaId, quien, alumnoId);
+    return this.clase.privados(tenantId, tareaId, a);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
+  @Auditar('aula.privado.escribir')
+  @Post('tareas/:tareaId/privados')
+  async comentarPrivado(
+    @Param('tenantId') tenantId: string,
+    @Param('tareaId') tareaId: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body: { cuerpo?: string; alumnoId?: string },
+  ) {
+    const a = await this.alumnoDelPrivado(tenantId, tareaId, quien, body?.alumnoId);
+    return this.clase.comentarPrivado(tenantId, tareaId, a, quien, body?.cuerpo);
   }
 
   @Get('tareas/:tareaId/comentarios')

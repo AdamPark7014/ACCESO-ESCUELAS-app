@@ -27,6 +27,7 @@ import { IncidenciasController } from './incidencias.controller';
 import { IncidenciasService } from './incidencias.service';
 import { HorarioController } from './horario.controller';
 import { HorarioService } from './horario.service';
+import { ClaseService } from './clase.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
 import { EventosRetencionService } from './eventos-retencion.service';
@@ -160,6 +161,7 @@ import { AntivirusService } from './archivos/antivirus';
     FichaMedicaService,
     IncidenciasService,
     HorarioService,
+    ClaseService,
     AsistenciaManualService, // T1-DOCENTE
     CuentaAlumnoService, // CUENTAS-F1
     AlcancesService, // CUENTAS-F1
