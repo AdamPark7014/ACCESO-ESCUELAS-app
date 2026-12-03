@@ -11,6 +11,10 @@ import {
   CardContent,
   Chip,
   Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   LinearProgress,
   MenuItem,
@@ -38,6 +42,7 @@ import { aulaEscolar } from '../../../lib/api';
 import { numero } from '../../../lib/formato';
 import { csvDeEntregas } from './entregas-csv';
 import { DialogoIntentos } from './intentos';
+import { HiloPrivado } from './hilo-privado';
 import { fechaYHora } from '../../../lib/reloj';
 
 /**
@@ -207,6 +212,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
   const [registrando, setRegistrando] = React.useState<string | null>(null);
   /** Alumno cuya entrega (archivos, intentos, rúbrica) está abierta. */
   const [revisando, setRevisando] = React.useState<{ id: string; nombre: string } | null>(null);
+  const [privado, setPrivado] = React.useState<{ id: string; nombre: string } | null>(null);
   const aviso = useAviso();
 
   /**
@@ -583,6 +589,16 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                             Abrir la entrega
                           </Button>
                         )}
+                        <Button
+                          size="small"
+                          variant="text"
+                          startIcon={<LockIcon />}
+                          onClick={() => setPrivado({ id: f.alumnoId, nombre: f.nombre })}
+                          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                          aria-label={`Mensaje privado con ${f.nombre}`}
+                        >
+                          Mensaje privado
+                        </Button>
                         {!f.conIntentos && (
                         <Button
                           size="small"
@@ -735,6 +751,17 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                 </Button>
               </Stack>
         </Stack>
+        {privado && (
+          <Dialog open onClose={() => setPrivado(null)} fullWidth maxWidth="sm">
+            <DialogTitle>Mensajes privados con {privado.nombre}</DialogTitle>
+            <DialogContent dividers>
+              <HiloPrivado tenantId={tenantId} tareaId={tareaId} alumnoId={privado.id} conQuien={`tú, ${privado.nombre.split(' ')[0]} y su familia`} />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setPrivado(null)}>Cerrar</Button>
+            </DialogActions>
+          </Dialog>
+        )}
         {revisando && datos && (
           <DialogoIntentos
             tenantId={tenantId}

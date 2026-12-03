@@ -5316,6 +5316,59 @@ export const expedienteDelAlumno = {
     ),
 };
 
+/* ── Material con archivo y comentarios privados (aula.controller.ts) ── */
+
+export interface MensajePrivado {
+  id: string;
+  cuerpo: string;
+  creadoEn: string;
+  autor: { id: string; nombre: string; rol: string } | null;
+}
+
+export const clase = {
+  /** Material con archivo: 25 MB, tipo real y antivirus como las entregas. */
+  subirMaterial: (tenantId: string, cursoId: string, datos: { titulo: string; tareaId?: string; archivo: File }) => {
+    const fd = new FormData();
+    fd.append('titulo', datos.titulo);
+    if (datos.tareaId) fd.append('tareaId', datos.tareaId);
+    fd.append('archivo', datos.archivo, datos.archivo.name);
+    return pedirFormulario<MaterialDelCurso>(`/tenants/${tenantId}/cursos/${encodeURIComponent(cursoId)}/materiales/archivo`, fd);
+  },
+  /** Un `<a href>` no manda el token: se baja como blob con su nombre. */
+  descargarMaterial: async (tenantId: string, material: { id: string; nombreArchivo?: string | null; titulo: string }) => {
+    const token = sesion.token();
+    const res = await fetch(`${BASE}/tenants/${tenantId}/materiales/${encodeURIComponent(material.id)}/archivo`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    });
+    if (res.status === 401) {
+      sesion.cerrar();
+      throw new NoAutenticado();
+    }
+    if (!res.ok) {
+      const c = await res.json().catch(() => ({}) as Record<string, unknown>);
+      throw new ErrorApi(res.status, String((c as { message?: unknown }).message ?? `HTTP ${res.status}`), c);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = material.nombreArchivo ?? material.titulo;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  privados: (tenantId: string, tareaId: string, alumnoId?: string) =>
+    pedir<MensajePrivado[]>(
+      `/tenants/${tenantId}/tareas/${encodeURIComponent(tareaId)}/privados${alumnoId ? `?alumnoId=${encodeURIComponent(alumnoId)}` : ''}`,
+    ),
+  escribirPrivado: (tenantId: string, tareaId: string, cuerpo: string, alumnoId?: string) =>
+    pedir<MensajePrivado[]>(`/tenants/${tenantId}/tareas/${encodeURIComponent(tareaId)}/privados`, {
+      method: 'POST',
+      body: JSON.stringify({ cuerpo, alumnoId }),
+    }),
+};
+
 /* ── Horario y pase por clase (horario.controller.ts) ─────────────────── */
 
 export type EstadoClase = 'PRESENTE' | 'RETARDO' | 'FALTA' | 'JUSTIFICADA';

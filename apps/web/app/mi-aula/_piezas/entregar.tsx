@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { HiloPrivado } from '../../aula/_piezas/hilo-privado';
 import {
   Alert,
   Box,
@@ -12,6 +13,7 @@ import {
   IconButton,
   Stack,
   TextField,
+  Divider,
   Typography,
 } from '@mui/material';
 import AttachFileIcon from '@mui/icons-material/AttachFileOutlined';
@@ -200,6 +202,11 @@ export function DialogoEntregar({
             )}
           </Stack>
         )}
+        <Divider sx={{ my: 2 }} />
+        <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+          ¿Dudas? Pregúntale al maestro
+        </Typography>
+        <HiloPrivado tenantId={tenantId} tareaId={tarea.tareaId} conQuien="tú, tu maestro y tu familia" />
       </DialogContent>
       <DialogActions>
         {recibo ? (

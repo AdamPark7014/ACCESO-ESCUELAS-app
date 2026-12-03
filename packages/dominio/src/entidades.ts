@@ -357,8 +357,12 @@ export interface MaterialCurso {
   cursoId: string;
   tareaId: string | null;
   titulo: string;
-  /** Solo URL: no se suben binarios de menores al API. */
+  /** Liga externa; vacía si el material es un archivo subido. */
   url: string;
+  /** Archivo subido (cifrado en el almacén). Se baja por `GET materiales/:id/archivo`. */
+  nombreArchivo?: string | null;
+  tipoArchivo?: string | null;
+  bytes?: number | null;
   creadoEn: FechaIso;
 }
 

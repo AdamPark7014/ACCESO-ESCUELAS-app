@@ -106,3 +106,9 @@ export const numero = (n: number): string => NUMERO.format(n);
  * ninguna decisión de cobranza ni de asistencia.
  */
 export const porcentaje = (fraccion: number): string => `${Math.round(fraccion * 100)} %`;
+
+/** «2.4 MB», «850 KB». Para tamaños de archivo. */
+export function tamanoLegible(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

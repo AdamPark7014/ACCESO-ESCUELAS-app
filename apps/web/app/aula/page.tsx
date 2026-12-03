@@ -50,6 +50,7 @@ import {
 import { useUsuario } from '../../components/sesion-guard';
 import {
   aulaEscolar,
+  clase,
   cursoSinDocenteVigente,
   docentesEscolares,
   docentesVigentesDelCurso,
@@ -59,11 +60,12 @@ import {
   portalFamilia,
   type AlcanceDocente,
 } from '../../lib/api';
-import { numero } from '../../lib/formato';
+import { numero, tamanoLegible } from '../../lib/formato';
 import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
 import { Entregas } from './_piezas/entregas';
 import { DialogoConstructorCuestionario } from './_piezas/constructor-cuestionario';
 import { Hilo } from './_piezas/hilo';
+import { HiloPrivado } from './_piezas/hilo-privado';
 import { Rubricas } from './_piezas/rubricas';
 
 /**
@@ -101,10 +103,10 @@ import { Rubricas } from './_piezas/rubricas';
  *    verdad hay dos cosas distintas que mirar — el caso de dirección, que sí
  *    recibe el plantel entero y puede además dar clase.
  *
- * 4. **Los materiales son solo URL, y es a propósito.** No es una carencia
- *    pendiente de resolver: no se suben binarios de menores a este API
- *    (ADR-0005, y el comentario de `agregarMaterial` en `lms.service.ts`). La
- *    pantalla lo dice donde toca en vez de dejar un hueco que parece un bug.
+ * 4. **Material: liga o archivo.** Desde el 03-12-2026 el maestro también sube
+ *    archivos (PDF, Office, imagen…), con el mismo filtro de tipo, antivirus y
+ *    cifrado que las entregas (`ClaseService`). Se bajan con la sesión, nunca
+ *    con un enlace público.
  *
  * 5. **Calificar ya es una acción, no un dato de fondo.** (T1-CALIFICAR; aquí
  *    decía que no había ruta que escribiera `Entrega.calificacion` y que por
@@ -131,7 +133,7 @@ import { Rubricas } from './_piezas/rubricas';
  * aula de nadie, y eso se dice donde se ve.
  */
 
-type Formulario = 'curso' | 'tarea' | 'material' | 'comentario' | 'entrega';
+type Formulario = 'curso' | 'tarea' | 'material' | 'archivo' | 'comentario' | 'entrega';
 type Ambito = 'mias' | 'todas';
 
 /*
@@ -166,6 +168,7 @@ export default function PantallaAula() {
   const [errorCursos, setErrorCursos] = React.useState<unknown>(null);
   const [grupos, setGrupos] = React.useState<GrupoConCiclo[]>([]);
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[]>([]);
+  const [hijoPrivado, setHijoPrivado] = React.useState('');
 
   // Enlace directo desde «Mi jornada»: /aula?curso=…&tarea=… aterriza en la
   // tarea por calificar. Se lee de `location` y no con `useSearchParams` para
@@ -486,6 +489,24 @@ export default function PantallaAula() {
     }
   }
 
+  async function subirMaterial(archivo: File) {
+    if (!tenantId || !cursoId) return;
+    setEnviando('archivo');
+    try {
+      await clase.subirMaterial(tenantId, cursoId, {
+        titulo: nuevoMaterial.titulo.trim() || archivo.name,
+        archivo,
+      });
+      setNuevoMaterial({ titulo: '', url: '' });
+      aviso.exito(`Se subió «${archivo.name}» al material.`);
+      await cargarDetalle(cursoId);
+    } catch (err) {
+      aviso.desdeError(err);
+    } finally {
+      setEnviando(null);
+    }
+  }
+
   async function agregarMaterial(e: React.FormEvent) {
     e.preventDefault();
     if (!tenantId || !cursoId || !nuevoMaterial.url.trim()) return;
@@ -568,7 +589,7 @@ export default function PantallaAula() {
       descripcion={
         permisos.esTutor
           ? 'Las materias de tus hijos: material de consulta, tareas y el hilo con el docente.'
-          : 'Materias, material de consulta, tareas y comentarios. Aquí se coordina la clase; el contenido vive donde ya esté.'
+          : 'Materias, material de consulta, tareas y comentarios: aquí se coordina la clase.'
       }
     >
       {errorCursos != null && <EstadoError error={errorCursos} onReintentar={() => void cargarCursos()} />}
@@ -601,8 +622,8 @@ export default function PantallaAula() {
             <Kpi
               etiqueta="Material"
               valor={numero(totales.materiales)}
-              ayuda="enlaces de consulta"
-              detalle="Solo enlaces. Aquí no se suben archivos y es una decisión de privacidad, no algo que falte por hacer: el material se queda donde ya está y el aula guarda el enlace."
+              ayuda="ligas y archivos de consulta"
+              detalle="Ligas a Drive, YouTube o la editorial, y archivos que sube el maestro (se revisan con antivirus y se guardan cifrados)."
               icono={<MenuBookIcon />}
             />
           </>
@@ -850,7 +871,7 @@ export default function PantallaAula() {
               {/* ── Material ────────────────────────────────────────────── */}
               <Seccion
                 titulo="Material de consulta"
-                descripcion="Enlaces a lo que hay que leer o ver. Se abren en otra pestaña."
+                descripcion="Ligas y archivos de lo que hay que leer o ver."
               >
                 <Card>
                   <CardContent>
@@ -859,7 +880,7 @@ export default function PantallaAula() {
                         enTarjeta={false}
                         icono={<MenuBookIcon />}
                         titulo="Sin material todavía"
-                        descripcion="Aquí van los enlaces a lo que la clase tiene que leer o ver. El docente los añade desde el formulario de abajo."
+                        descripcion="Aquí van las ligas y archivos que la clase tiene que leer o ver. El maestro los agrega desde abajo."
                       />
                     ) : (
                       <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
@@ -873,15 +894,29 @@ export default function PantallaAula() {
                             sx={{ minWidth: 0 }}
                           >
                             <AttachmentIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                            <MuiLink
-                              href={m.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              sx={{ minWidth: 0, wordBreak: 'break-word' }}
-                            >
-                              {m.titulo}
-                              <LaunchIcon fontSize="inherit" sx={{ ml: 0.5, verticalAlign: 'middle' }} />
-                            </MuiLink>
+                            {m.nombreArchivo ? (
+                              <MuiLink
+                                component="button"
+                                type="button"
+                                onClick={() => void clase.descargarMaterial(tenantId, m).catch((e) => aviso.desdeError(e))}
+                                sx={{ minWidth: 0, wordBreak: 'break-word', textAlign: 'left', minHeight: 32, '@media (pointer: coarse)': { minHeight: 44 } }}
+                              >
+                                {m.titulo}
+                                <Typography component="span" variant="caption" sx={{ ml: 1, color: 'var(--ae-texto-suave)' }}>
+                                  {m.nombreArchivo} · {tamanoLegible(m.bytes ?? 0)}
+                                </Typography>
+                              </MuiLink>
+                            ) : (
+                              <MuiLink
+                                href={m.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                sx={{ minWidth: 0, wordBreak: 'break-word' }}
+                              >
+                                {m.titulo}
+                                <LaunchIcon fontSize="inherit" sx={{ ml: 0.5, verticalAlign: 'middle' }} />
+                              </MuiLink>
+                            )}
                           </Stack>
                         ))}
                       </Stack>
@@ -910,10 +945,7 @@ export default function PantallaAula() {
                               placeholder="https://…"
                               value={nuevoMaterial.url}
                               onChange={(e) => setNuevoMaterial((s) => ({ ...s, url: e.target.value }))}
-                              // Esto no es una limitación pendiente: es la
-                              // decisión. Decirlo aquí evita que cada docente
-                              // que llega busque el botón de subir archivo.
-                              helperText="No se suben archivos: este sistema no guarda documentos de menores, así que el material vive donde ya está (Drive, YouTube, la editorial) y aquí queda el enlace."
+                              helperText="Una liga a Drive, YouTube o la editorial. Para subir un PDF o una presentación, usa «Subir archivo»."
                             />
                             <Button
                               type="submit"
@@ -925,6 +957,24 @@ export default function PantallaAula() {
                             </Button>
                           </Stack>
                         </Box>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mt: 1.5 }}>
+                          <Button component="label" variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'}>
+                            {enviando === 'archivo' ? 'Subiendo…' : 'Subir archivo'}
+                            <input
+                              hidden
+                              type="file"
+                              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                if (f) void subirMaterial(f);
+                              }}
+                            />
+                          </Button>
+                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                            PDF, Office, imagen, audio o video de hasta 25 MB. Se revisa con antivirus y se guarda cifrado.
+                          </Typography>
+                        </Stack>
                       </>
                     )}
                   </CardContent>
@@ -1150,6 +1200,29 @@ export default function PantallaAula() {
                       </Box>
                     </CardContent>
                   </Card>
+
+                  {/* ── Mensajes privados con el maestro (familia) ─────── */}
+                  {permisos.esTutor && hijos.length > 0 && tarea && (
+                    <Card>
+                      <CardContent>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ mb: 1.5 }}>
+                          <Typography variant="subtitle1" component="h3">
+                            Mensaje privado al maestro
+                          </Typography>
+                          {hijos.length > 1 && (
+                            <TextField select size="small" label="Sobre" value={hijoPrivado || hijos[0].id} onChange={(e) => setHijoPrivado(e.target.value)} sx={{ minWidth: 200 }}>
+                              {hijos.map((h) => (
+                                <MenuItem key={h.id} value={h.id}>
+                                  {h.persona.nombre}
+                                </MenuItem>
+                              ))}
+                            </TextField>
+                          )}
+                        </Stack>
+                        <HiloPrivado tenantId={tenantId} tareaId={tarea.id} alumnoId={hijoPrivado || hijos[0].id} conQuien="el maestro, tu hijo y su familia" />
+                      </CardContent>
+                    </Card>
+                  )}
 
                   {/* ── Entrega del tutor ─────────────────────────────── */}
                   {permisos.esTutor && (
