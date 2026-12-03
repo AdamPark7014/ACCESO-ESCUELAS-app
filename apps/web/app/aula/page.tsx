@@ -59,6 +59,7 @@ import {
   misCursos,
   portalFamilia,
   type AlcanceDocente,
+  type ReglasDeTarea,
 } from '../../lib/api';
 import { numero, tamanoLegible } from '../../lib/formato';
 import { diasDesdeHoy, fechaEscolarDeHoy, fechaMedia, hora } from '../../lib/reloj';
@@ -66,6 +67,7 @@ import { Entregas } from './_piezas/entregas';
 import { DialogoConstructorCuestionario } from './_piezas/constructor-cuestionario';
 import { Hilo } from './_piezas/hilo';
 import { HiloPrivado } from './_piezas/hilo-privado';
+import { DialogoReglasTarea } from './_piezas/reglas-tarea';
 import { Rubricas } from './_piezas/rubricas';
 
 /**
@@ -181,6 +183,8 @@ export default function PantallaAula() {
   const [tareaId, setTareaId] = React.useState<string | null>(null);
   /** Tarea cuyo cuestionario se está armando. */
   const [armando, setArmando] = React.useState<{ id: string; titulo: string } | null>(null);
+  /** Tarea con el diálogo de reglas abierto (fechas, intentos, notas en borrador). */
+  const [reglas, setReglas] = React.useState<(ReglasDeTarea & { id: string; titulo: string }) | null>(null);
   React.useEffect(() => {
     // En un efecto y no en el valor inicial: el servidor no tiene URL y el
     // primer render tiene que coincidir con el suyo.
@@ -1113,6 +1117,11 @@ export default function PantallaAula() {
                           Cuestionario en línea
                         </Button>
                       )}
+                      {puedeEditarCurso && (
+                        <Button variant="outlined" onClick={() => setReglas(tarea as never)} sx={{ mt: 2, ml: 1 }}>
+                          {(tarea as { notasEnBorrador?: boolean }).notasEnBorrador ? 'Reglas y publicar notas' : 'Reglas de la tarea'}
+                        </Button>
+                      )}
                     </CardContent>
                   </Card>
 
@@ -1338,6 +1347,16 @@ export default function PantallaAula() {
           )}
         </Stack>
       </Box>
+      {reglas && tenantId && (
+        <DialogoReglasTarea
+          tenantId={tenantId}
+          tarea={reglas}
+          onCerrar={(cambio) => {
+            setReglas(null);
+            if (cambio && cursoId) void cargarDetalle(cursoId);
+          }}
+        />
+      )}
       {armando && tenantId && (
         <DialogoConstructorCuestionario
           tenantId={tenantId}

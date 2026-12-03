@@ -288,7 +288,7 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
       if (!b) return [];
       const nota = b.calificacion;
       const texto = b.observacion;
-      const cambiaNota = nota !== undefined && nota.trim() !== notaComoTexto(f.calificacion);
+      const cambiaNota = nota !== undefined && nota.trim() !== notaComoTexto(f.calificacion ?? f.calificacionBorrador ?? null);
       const cambiaTexto = texto !== undefined && texto.trim() !== (f.observacion ?? '');
       if (!cambiaNota && !cambiaTexto) return [];
       return [
@@ -453,7 +453,8 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
             <Stack component="ul" spacing={0} sx={{ listStyle: 'none', m: 0, p: 0 }}>
               {visibles.map((f, i) => {
                 const b = borradores[f.alumnoId] ?? {};
-                const nota = b.calificacion ?? notaComoTexto(f.calificacion);
+                const nota = b.calificacion ?? notaComoTexto(f.calificacion ?? f.calificacionBorrador ?? null);
+                const sinPublicar = f.calificacion === null && f.calificacionBorrador != null;
                 const texto = b.observacion ?? f.observacion ?? '';
                 const estado = estadoDeFila(f);
                 const falloAqui = resultados?.find((x) => x.alumnoId === f.alumnoId && !x.ok);
@@ -572,7 +573,9 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                           helperText={
                             notaMal
                               ? `De ${CALIFICACION_MINIMA} a ${CALIFICACION_MAXIMA}`
-                              : `Sobre ${CALIFICACION_MAXIMA}`
+                              : sinPublicar
+                                ? 'En borrador: aún no la ve'
+                                : `Sobre ${CALIFICACION_MAXIMA}`
                           }
                           sx={{ width: { xs: '100%', sm: 150 } }}
                         />

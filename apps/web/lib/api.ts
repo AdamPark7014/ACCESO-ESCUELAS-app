@@ -5316,6 +5316,33 @@ export const expedienteDelAlumno = {
     ),
 };
 
+/* ── Reglas de la tarea y notas en borrador (entregas.controller.ts) ───── */
+
+export interface ReglasDeTarea {
+  abreEn?: string | null;
+  venceEn?: string | null;
+  cierraEn?: string | null;
+  intentosMax?: number | null;
+  aceptaTarde?: boolean;
+  cuentaIntento?: string;
+  tipoEntrega?: string;
+  puntos?: number | null;
+  notasEnBorrador?: boolean;
+}
+
+export const reglasDeTarea = {
+  /** 400 con la regla que no cuadra; 409 si se quita el borrador con notas sin publicar. */
+  fijar: (tenantId: string, tareaId: string, r: ReglasDeTarea) =>
+    pedir<unknown>(`/tenants/${tenantId}/tareas/${encodeURIComponent(tareaId)}/reglas`, {
+      method: 'PATCH',
+      body: JSON.stringify(r),
+    }),
+  publicarNotas: (tenantId: string, tareaId: string) =>
+    pedir<{ publicadas: number }>(`/tenants/${tenantId}/tareas/${encodeURIComponent(tareaId)}/notas/publicar`, {
+      method: 'POST',
+    }),
+};
+
 /* ── Material con archivo y comentarios privados (aula.controller.ts) ── */
 
 export interface MensajePrivado {
@@ -5611,6 +5638,8 @@ export interface FilaDeEntrega {
   /** `null` = la tarea no vence, así que nadie puede llegar tarde. */
   fueraDePlazo: boolean | null;
   calificacion: number | null;
+  /** Nota sin publicar (tarea con notas en borrador): solo la ve quien califica. */
+  calificacionBorrador?: number | null;
   /** Privada del alumno. No es el comentario del hilo. */
   observacion: string | null;
   calificadaEn: string | null;
