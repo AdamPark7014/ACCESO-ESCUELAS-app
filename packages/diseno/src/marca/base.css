@@ -43,13 +43,13 @@
   --marca-neutro-950: #121920;
 
   /* ── Primario ─────────────────────────────────────────────────────────── */
-  --marca-primario: #0f5c9c;
-  /* 6.93:1 — este azul sí se lee como texto, así que relleno y tinta coinciden. */
-  --marca-primario-sobre-claro: #0f5c9c;
+  --marca-primario: #1764c0;
+  /* Azul QuillSlate (marca/logo/final). 5.6:1 sobre blanco: relleno y tinta coinciden. */
+  --marca-primario-sobre-claro: #1764c0;
   --marca-primario-contraste: #ffffff;
   /* Hover y estados presionados. */
-  --marca-primario-oscuro: #0a4574;
-  --marca-primario-claro: #4d94d1;
+  --marca-primario-oscuro: #0e4f96;
+  --marca-primario-claro: #3b8deb;
 
   /* ── Secundario ───────────────────────────────────────────────────────
      Verde azulado. Se usa para lo que acompaña sin competir: chips

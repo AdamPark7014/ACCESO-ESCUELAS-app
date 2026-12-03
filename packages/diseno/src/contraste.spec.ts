@@ -261,7 +261,7 @@ describe('lectura de tokens desde el CSS', () => {
   });
 
   it('resuelve la cadena de var() hasta el hex', () => {
-    assert.equal(resolver(tabla, '--ae-primario'), '#0f5c9c');
+    assert.equal(resolver(tabla, '--ae-primario'), '#1764c0'); // Azul QuillSlate (03-12-2026)
     assert.equal(resolver(tabla, '--ae-fondo'), '#f5f7f9');
     assert.equal(resolver(tabla, '--ae-superficie'), '#ffffff');
     // Tres saltos: --ae-foco → --ae-primario-texto → --marca-primario-sobre-claro

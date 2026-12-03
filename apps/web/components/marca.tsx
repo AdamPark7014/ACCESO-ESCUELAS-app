@@ -6,7 +6,7 @@ import { useMarcaColegio } from './contexto-marca';
 
 /**
  * La marca que se ve arriba a la izquierda: el escudo del colegio si lo subió,
- * y si no el monograma del producto.
+ * y si no el símbolo de QuillSlate.
  *
  * El monograma son dos barras y un dintel: un torniquete visto de frente, que
  * es literalmente lo que hay en la puerta del colegio. Se dibuja en SVG y
@@ -50,26 +50,14 @@ export function Marca({
       }}
     />
   ) : (
+    // El símbolo de QuillSlate (marca/logo/final): un archivo propio y estático,
+    // no una imagen subida por un cliente, así que es seguro como <img>.
     <Box
-      component="svg"
-      viewBox="0 0 48 48"
-      // Con el nombre al lado, el icono es decoración: si conservara su
-      // `role="img" aria-label`, el chasis anunciaría «QuillSlate QuillSlate
-      // Escuelas» en cada página. Suelto sí es la única marca que hay, y
-      // entonces tiene que nombrarse.
-      {...(conNombre ? { 'aria-hidden': true } : { role: 'img', 'aria-label': rotulo })}
-      sx={{ width: tamano, height: tamano, color: 'var(--ae-primario)', flexShrink: 0 }}
-    >
-      <rect width="48" height="48" rx="12" fill="currentColor" />
-      {/* Dintel y postes en blanco: el contraste contra el relleno de marca
-          lo garantiza `paletaDeMarca`, no el ojo. */}
-      <rect x="11" y="12" width="26" height="5" rx="2.5" fill="#ffffff" />
-      <rect x="11" y="20" width="5.5" height="16" rx="2.75" fill="#ffffff" />
-      <rect x="31.5" y="20" width="5.5" height="16" rx="2.75" fill="#ffffff" />
-      {/* La persona que pasa. */}
-      <circle cx="24" cy="24.5" r="3.4" fill="#ffffff" />
-      <path d="M18.6 36c0-3 2.4-5.4 5.4-5.4s5.4 2.4 5.4 5.4z" fill="#ffffff" />
-    </Box>
+      component="img"
+      src="/quillslate-simbolo.svg"
+      alt={conNombre ? '' : rotulo}
+      sx={{ width: tamano, height: tamano, flexShrink: 0 }}
+    />
   );
 
   if (!conNombre) return icono;
