@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Horario y asistencia por clase. Sin desplegar.**
+  - `9399ea4` API: `BloqueHorario` y `AsistenciaClase` (migración `*_horario_asistencia_clase`), capacidades `puedeVerHorario` / `puedeEditarHorario` / `puedePasarListaClase`. Reglas en `escuela/dominio/horario.ts`. Choques de grupo y de maestro revisados en transacción con `pg_advisory_xact_lock` por plantel. Pase idempotente (upsert), sin días futuros, maestro hasta 7 días atrás. `GET alumnos/:id/asistencia-por-materia` (120 días).
+  - `5b0a182` web: `/horario` (dirección arma por grupo; maestro «Mi semana» y pase desde la clase de hoy; familia y alumno su grupo) y «Asistencia por materia» en el expediente. Capataz 10/10 automático como maestro y dirección. Trampa: el estilo de `.MuiSelect-select` necesita doble clase para ganarle al `min-height` de MUI.
+  - `637e9fb`: `packages/dominio` compila antes de probar (las pruebas de contrato leen `dist` vía la web; falló dos veces con dist viejo).
+  - Verificado: 125/125 flujos, 48 pantallas sin errores, 1215 API, 546 web, 172 dominio.
+  - Pendiente: horario y pase por clase en las apps; editar un bloque (hoy se quita y se agrega); justificar desde un justificante aprobado; avisar a la familia de faltas por materia.
+
 - **2026-12-02 noche (claude-code, hilo «Sistema Escolar») — Conducta e incidencias. Sin desplegar.**
   - `fa22057` API: modelos `Incidencia` y `SeguimientoIncidencia` (migración `*_incidencias`), tipo de aviso `CONDUCTA` (portal y correo, sin WhatsApp), capacidades `puedeVerIncidencias` / `puedeReportarIncidencias`. Reglas en `escuela/dominio/incidencia.ts`. Escriben prefectura (`@Ambito('disciplina')`) y dirección; maestro reporta solo a sus grupos y sigue lo suyo; orientación consulta; la familia solo ve lo avisado, sin notas internas ni quién reportó, y marca «Enterado». Avisar es una vez (409). La bitácora oculta descripción, medidas y cierre.
   - `07e203d` + `e27a5ad` web: `/conducta` (bandeja) y sección «Conducta» en el expediente; menú «Conducta» (no para la familia). Capataz 10/10 con matriz completa. `TACTIL` (32/44 px por puntero) en `app/conducta/_piezas/tactil.ts`; cabecera móvil con botones de 44 px.
