@@ -20,12 +20,12 @@ const PASS = process.env.E2E_PASSWORD;
 const ALUMNO = process.env.E2E_ALUMNO; // correo de la cuenta de alumno creada por flujos.mjs
 
 const papeles = [
-  ['admin@e2e.test', ['/', '/alumnos', '/familias', '/aula', '/boletas', '/colegiaturas', '/cobranza', '/asistencia', '/inasistencia', '/justificantes', '/calendario', '/usuarios', '/bitacora', '/privacidad', '/academico', '/visitas', '/avisos', '/reglas', '/acceso', '/conducta']],
+  ['admin@e2e.test', ['/', '/alumnos', '/familias', '/aula', '/boletas', '/colegiaturas', '/cobranza', '/asistencia', '/inasistencia', '/justificantes', '/calendario', '/usuarios', '/bitacora', '/privacidad', '/academico', '/visitas', '/avisos', '/reglas', '/acceso', '/conducta', '/horario']],
   ['director@acceso-escuelas.mx', ['/', '/alumnos', '/colegiaturas', '/aula', '/boletas', '/conducta']],
-  ['docente@acceso-escuelas.mx', ['/', '/docente', '/aula', '/asistencia', '/boletas', '/calendario', '/conducta']],
-  ['tutor@acceso-escuelas.mx', ['/', '/familia', '/familia/avisos', '/familia/justificantes', '/familia/preferencias', '/colegiaturas']],
+  ['docente@acceso-escuelas.mx', ['/', '/docente', '/aula', '/asistencia', '/boletas', '/calendario', '/conducta', '/horario']],
+  ['tutor@acceso-escuelas.mx', ['/', '/familia', '/familia/avisos', '/familia/justificantes', '/familia/preferencias', '/colegiaturas', '/horario']],
   ['recepcion@acceso-escuelas.mx', ['/', '/visitas']],
-  ...(ALUMNO ? [[ALUMNO, ['/', '/mi-aula', '/colegiaturas']]] : []),
+  ...(ALUMNO ? [[ALUMNO, ['/', '/mi-aula', '/colegiaturas', '/horario']]] : []),
 ];
 
 (async () => {

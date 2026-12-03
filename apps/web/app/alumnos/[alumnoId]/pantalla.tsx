@@ -56,6 +56,7 @@ import { fechaMedia } from '../../../lib/reloj';
 import { NIVEL_LEGIBLE } from '../_piezas/padron';
 import { BloqueFichaMedica, ChipAlertaMedica, useFichaMedica } from '../_piezas/bloque-ficha-medica';
 import { BloqueConducta } from '../../conducta/_piezas/bloque-conducta';
+import { BloquePorMateria } from '../../horario/_piezas/bloque-por-materia';
 import {
   ESTADO_CARGO_LEGIBLE,
   MEDIO_LEGIBLE,
@@ -319,6 +320,7 @@ function ExpedienteCargado({
       </FilaKpis>
 
       <BloqueAsistencia exp={exp} lectura={asistencia} />
+      <BloquePorMateria alumnoId={alumno.id} />
       <BloqueCalificaciones exp={exp} />
       <BloqueTareas exp={exp} grupos={grupos} />
       <BloqueFamilia exp={exp} />

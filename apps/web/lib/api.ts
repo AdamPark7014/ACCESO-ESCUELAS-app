@@ -5316,6 +5316,67 @@ export const expedienteDelAlumno = {
     ),
 };
 
+/* ── Horario y pase por clase (horario.controller.ts) ─────────────────── */
+
+export type EstadoClase = 'PRESENTE' | 'RETARDO' | 'FALTA' | 'JUSTIFICADA';
+
+export interface BloqueDelHorario {
+  id: string;
+  /** 1 = lunes … 7 = domingo. */
+  dia: number;
+  inicio: string;
+  fin: string;
+  aula: string;
+  curso: { id: string; nombre: string };
+  grupo: { id: string; nombre: string };
+  docentes: string[];
+}
+
+export interface PaseDeClase {
+  curso: { id: string; nombre: string };
+  fecha: string;
+  enHorario: boolean;
+  tomado: boolean;
+  alumnos: Array<{ id: string; nombre: string; estado: EstadoClase | null }>;
+}
+
+export interface FaltasDeMateria {
+  cursoId: string;
+  materia: string;
+  clases: number;
+  faltas: number;
+  retardos: number;
+  justificadas: number;
+}
+
+export const horario = {
+  listar: (tenantId: string, f: { grupoId?: string; mio?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (f.grupoId) q.set('grupoId', f.grupoId);
+    if (f.mio) q.set('mio', '1');
+    const qs = q.toString();
+    return pedir<BloqueDelHorario[]>(`/tenants/${tenantId}/horario${qs ? `?${qs}` : ''}`);
+  },
+  /** 409 con `errores` (los choques de grupo o de maestro). */
+  crear: (tenantId: string, b: { cursoId: string; dia: number; inicio: string; fin: string; aula: string }) =>
+    pedir<BloqueDelHorario>(`/tenants/${tenantId}/horario`, { method: 'POST', body: JSON.stringify(b) }),
+  borrar: (tenantId: string, id: string) =>
+    pedir<{ borrado: true }>(`/tenants/${tenantId}/horario/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Grupos y materias que puede ver quien pregunta (recortados por la API). */
+  grupos: (tenantId: string) => pedir<Array<{ id: string; nombre: string }>>(`/tenants/${tenantId}/grupos`),
+  cursos: (tenantId: string) =>
+    pedir<Array<{ id: string; nombre: string; grupoId: string; grupo?: { nombre: string } }>>(`/tenants/${tenantId}/cursos`),
+  pase: (tenantId: string, cursoId: string, fecha: string) =>
+    pedir<PaseDeClase>(`/tenants/${tenantId}/cursos/${encodeURIComponent(cursoId)}/pase/${fecha}`),
+  guardarPase: (tenantId: string, cursoId: string, fecha: string, marcas: Array<{ alumnoId: string; estado: EstadoClase }>) =>
+    pedir<PaseDeClase>(`/tenants/${tenantId}/cursos/${encodeURIComponent(cursoId)}/pase/${fecha}`, {
+      method: 'PUT',
+      body: JSON.stringify({ marcas }),
+    }),
+  porMateria: (tenantId: string, alumnoId: string) =>
+    pedir<FaltasDeMateria[]>(`/tenants/${tenantId}/alumnos/${encodeURIComponent(alumnoId)}/asistencia-por-materia`),
+};
+
 /* ── Conducta e incidencias (incidencias.controller.ts) ───────────────── */
 
 export type TipoIncidencia = 'CONDUCTA' | 'ACOSO' | 'DANO_MATERIAL' | 'ACADEMICA' | 'SALUD' | 'OTRA';

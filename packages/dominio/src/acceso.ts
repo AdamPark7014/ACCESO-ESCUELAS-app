@@ -698,6 +698,14 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     // La familia ve los reportes de sus hijos en el expediente, no en una bandeja.
     visible: (c, q) => c.puedeVerIncidencias && !q.esTutor,
   },
+  {
+    clave: 'horario',
+    ruta: '/horario',
+    etiqueta: 'Horario',
+    grupo: 'principal',
+    prioridad: 78,
+    visible: (c) => c.puedeVerHorario,
+  },
 
   // ── Escuela ──────────────────────────────────────────────────────────
   {

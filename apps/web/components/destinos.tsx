@@ -23,6 +23,7 @@ import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import ReportIcon from '@mui/icons-material/ReportOutlined';
+import EventNoteIcon from '@mui/icons-material/EventNoteOutlined';
 import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
 import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
@@ -141,6 +142,14 @@ export const DESTINOS: Destino[] = [
     ve: (p) => p.puedeVerIncidencias && !p.esTutor,
     grupo: 'principal',
     prioridad: 79,
+  },
+  {
+    href: '/horario', palabras: 'clases semana materias pase de lista',
+    etiqueta: 'Horario',
+    icono: <EventNoteIcon />,
+    ve: (p) => p.puedeVerHorario,
+    grupo: 'principal',
+    prioridad: 78,
   },
 
   // ── Escuela ─────────────────────────────────────────────────────────
