@@ -47,6 +47,9 @@ import type { Densidad } from './tema';
 import { DESTINOS, GRUPOS, TITULO_GRUPO, estaActivo, type Destino } from './destinos';
 import { PaletaComandos, useAtajoPaleta, useTeclaAtajo, type AccionPaleta } from './paleta-comandos';
 
+/** Los botones de la cabecera del teléfono, todos del mismo tamaño táctil (44 px, HIG). */
+const BOTON_CABECERA = { width: 44, height: 44 } as const;
+
 // Compatibilidad: quien importaba estas piezas desde aquí las sigue encontrando.
 export { DESTINOS, estaActivo, type Destino };
 
@@ -295,7 +298,7 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
           // decía—, y sin `aria-controls` no hay forma de relacionarlos.
           aria-expanded={abierto}
           aria-controls={abierto ? idMenu : undefined}
-          sx={{ p: 0.5 }}
+          sx={compacto ? { ...BOTON_CABECERA, p: 0.5 } : { p: 0.5 }}
         >
           {/* Las iniciales son adorno: el nombre ya va en el aria-label del botón. */}
           <Box aria-hidden sx={{ display: 'flex' }}>
@@ -657,13 +660,14 @@ export function Chasis({
                 onClick={() => setCajon(true)}
                 aria-label="Abrir el menú"
                 aria-expanded={cajon}
+                sx={BOTON_CABECERA}
               >
                 <MenuIcon />
               </IconButton>
               <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
                 <Marca tamano={28} conNombre />
               </Box>
-              <IconButton onClick={paleta.abrir} aria-label="Buscar pantalla o acción">
+              <IconButton onClick={paleta.abrir} aria-label="Buscar pantalla o acción" sx={BOTON_CABECERA}>
                 <SearchIcon />
               </IconButton>
               {permisos.esTutor && (
@@ -671,6 +675,7 @@ export function Chasis({
                   component={Link}
                   href="/familia/avisos"
                   aria-label={avisos > 0 ? `Avisos, ${avisos} sin leer` : 'Avisos'}
+                  sx={BOTON_CABECERA}
                 >
                   <Badge badgeContent={avisos || undefined} color="error" max={99} aria-hidden>
                     <NotificationsIcon />

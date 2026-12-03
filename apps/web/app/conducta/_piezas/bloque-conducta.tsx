@@ -8,6 +8,7 @@ import { useUsuario } from '../../../components/sesion-guard';
 import { esProhibido, incidencias, type Incidencia } from '../../../lib/api';
 import { ordenar } from './incidencias';
 import { DialogoIncidencia, DialogoReportar, TarjetaIncidencia } from './piezas-incidencia';
+import { TACTIL } from './tactil';
 
 /**
  * Conducta dentro del expediente. La escuela ve todas las del alumno (el
@@ -52,7 +53,7 @@ export function BloqueConducta({ alumnoId, nombre, grupo }: { alumnoId: string; 
       descripcion={esTutor ? 'Reportes que la escuela te compartió.' : 'Reportes e incidencias de este alumno.'}
       acciones={
         permisos.puedeReportarIncidencias && !esTutor ? (
-          <Button variant="outlined" onClick={() => setReportando(true)} sx={{ minHeight: 44 }}>
+          <Button variant="outlined" onClick={() => setReportando(true)} sx={TACTIL}>
             Reportar
           </Button>
         ) : undefined

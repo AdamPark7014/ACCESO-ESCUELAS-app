@@ -10,6 +10,7 @@ import { useUsuario } from '../../components/sesion-guard';
 import { asistenciaEscolar, incidencias, type EstadoIncidencia, type Incidencia } from '../../lib/api';
 import { ordenar } from './_piezas/incidencias';
 import { DialogoIncidencia, DialogoReportar, TarjetaIncidencia, type OpcionAlumno } from './_piezas/piezas-incidencia';
+import { TACTIL } from './_piezas/tactil';
 
 type Filtro = 'PENDIENTES' | EstadoIncidencia | 'TODAS';
 
@@ -64,7 +65,7 @@ export function PantallaConducta() {
       descripcion={esDocente ? 'Los reportes que tú levantaste.' : 'Reportes de conducta e incidencias del plantel.'}
       acciones={
         permisos.puedeReportarIncidencias ? (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setReportando(true)} sx={{ minHeight: 44 }}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setReportando(true)} sx={TACTIL}>
             Reportar
           </Button>
         ) : undefined
@@ -76,7 +77,7 @@ export function PantallaConducta() {
         value={filtro}
         onChange={(_, v: Filtro | null) => v && setFiltro(v)}
         aria-label="Qué incidencias ver"
-        sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { minHeight: 44, px: 2, textTransform: 'none' } }}
+        sx={{ maxWidth: '100%', overflowX: 'auto', alignSelf: 'flex-start', '& .MuiToggleButton-root': { ...TACTIL, px: 2, py: 0.5, textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 } }}
       >
         <ToggleButton value="PENDIENTES">Pendientes</ToggleButton>
         <ToggleButton value="ABIERTA">Abiertas</ToggleButton>
@@ -100,7 +101,7 @@ export function PantallaConducta() {
           }
           accion={
             permisos.puedeReportarIncidencias ? (
-              <Button variant="outlined" onClick={() => setReportando(true)} sx={{ minHeight: 44 }}>
+              <Button variant="outlined" onClick={() => setReportando(true)} sx={TACTIL}>
                 Reportar una incidencia
               </Button>
             ) : undefined

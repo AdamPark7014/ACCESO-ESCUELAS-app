@@ -35,6 +35,7 @@ import {
 } from '../../../lib/api';
 import { fechaMedia, hora } from '../../../lib/reloj';
 import { ahoraParaInput, ESTADO_LEGIBLE, familiaSabe, GRAVEDAD_LEGIBLE, TIPO_LEGIBLE } from './incidencias';
+import { TACTIL } from './tactil';
 
 const COLOR_GRAVEDAD: Record<GravedadIncidencia, 'default' | 'warning' | 'error'> = {
   LEVE: 'default',
@@ -54,7 +55,7 @@ export function TarjetaIncidencia({
 }) {
   return (
     <Card>
-      <CardActionArea onClick={onAbrir} sx={{ minHeight: 44 }}>
+      <CardActionArea onClick={onAbrir} sx={{ '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' } }}>
         <CardContent>
           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, mb: 1 }} alignItems="center">
             <Chip size="small" color={COLOR_GRAVEDAD[i.gravedad]} variant={i.gravedad === 'LEVE' ? 'outlined' : 'filled'} label={GRAVEDAD_LEGIBLE[i.gravedad]} />
@@ -62,7 +63,7 @@ export function TarjetaIncidencia({
             <Chip size="small" variant="outlined" color={i.estado === 'CERRADA' ? 'success' : 'default'} label={ESTADO_LEGIBLE[i.estado]} />
           </Stack>
           {conAlumno && (
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
               {i.alumno.nombre}
               {i.alumno.grupo && (
                 <Typography component="span" variant="body2" sx={{ color: 'var(--ae-texto-suave)', ml: 1 }}>
@@ -183,7 +184,7 @@ export function DialogoIncidencia({
                 <Button
                   variant="outlined"
                   disabled={!nota.trim() || ocupado !== null}
-                  sx={{ minHeight: 44 }}
+                  sx={TACTIL}
                   onClick={() => void hacer('nota', () => incidencias.seguimiento(tenantId, i.id, nota.trim()), 'Nota agregada.').then((ok) => ok && setNota(''))}
                 >
                   {ocupado === 'nota' ? 'Guardando…' : 'Agregar nota'}
@@ -202,16 +203,16 @@ export function DialogoIncidencia({
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Button onClick={onCerrar} disabled={ocupado !== null} sx={{ minHeight: 44 }}>
+        <Button onClick={onCerrar} disabled={ocupado !== null} sx={TACTIL}>
           {cerrando ? 'Cancelar' : 'Cerrar ventana'}
         </Button>
         {i.puede.avisar && !cerrando && (
-          <Button variant="outlined" disabled={ocupado !== null} sx={{ minHeight: 44 }} onClick={() => void hacer('avisar', () => incidencias.avisar(tenantId, i.id), 'Se avisó a la familia.')}>
+          <Button variant="outlined" disabled={ocupado !== null} sx={TACTIL} onClick={() => void hacer('avisar', () => incidencias.avisar(tenantId, i.id), 'Se avisó a la familia.')}>
             {ocupado === 'avisar' ? 'Avisando…' : 'Avisar a la familia'}
           </Button>
         )}
         {i.puede.cerrar && !cerrando && (
-          <Button variant="contained" disabled={ocupado !== null} sx={{ minHeight: 44 }} onClick={() => setCerrando(true)}>
+          <Button variant="contained" disabled={ocupado !== null} sx={TACTIL} onClick={() => setCerrando(true)}>
             Cerrar incidencia
           </Button>
         )}
@@ -219,14 +220,14 @@ export function DialogoIncidencia({
           <Button
             variant="contained"
             disabled={cierre.trim().length < 10 || ocupado !== null}
-            sx={{ minHeight: 44 }}
+            sx={TACTIL}
             onClick={() => void hacer('cerrar', () => incidencias.cerrar(tenantId, i.id, cierre.trim()), 'Incidencia cerrada.').then((ok) => ok && setCerrando(false))}
           >
             {ocupado === 'cerrar' ? 'Cerrando…' : 'Confirmar cierre'}
           </Button>
         )}
         {i.puede.enterado && (
-          <Button variant="contained" disabled={ocupado !== null} sx={{ minHeight: 44 }} onClick={() => void hacer('enterado', () => incidencias.enterado(tenantId, i.id), 'Quedó registrado que estás enterado.')}>
+          <Button variant="contained" disabled={ocupado !== null} sx={TACTIL} onClick={() => void hacer('enterado', () => incidencias.enterado(tenantId, i.id), 'Quedó registrado que estás enterado.')}>
             {ocupado === 'enterado' ? 'Guardando…' : 'Estoy enterado'}
           </Button>
         )}
@@ -356,8 +357,8 @@ export function DialogoReportar({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onCerrar} disabled={guardando} sx={{ minHeight: 44 }}>Cancelar</Button>
-          <Button type="submit" variant="contained" disabled={guardando} sx={{ minHeight: 44 }}>
+          <Button onClick={onCerrar} disabled={guardando} sx={TACTIL}>Cancelar</Button>
+          <Button type="submit" variant="contained" disabled={guardando} sx={TACTIL}>
             {guardando ? 'Guardando…' : 'Guardar reporte'}
           </Button>
         </DialogActions>
