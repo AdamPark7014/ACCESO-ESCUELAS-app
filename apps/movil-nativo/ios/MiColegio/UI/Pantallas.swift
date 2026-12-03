@@ -89,6 +89,10 @@ struct PantallaHoy: View {
                         if dia.hijos.isEmpty {
                             Text(Textos.hijosSinHijos).padding(.top, 24)
                         }
+                        if !dia.hijos.isEmpty {
+                            Button("Reportes de la escuela") { modelo.abrirReportes() }
+                                .frame(minHeight: 44)
+                        }
                         ForEach(dia.hijos, id: \.alumnoId) { hijo in
                             TarjetaHijo(
                                 hijo: hijo,
@@ -113,6 +117,12 @@ struct PantallaHoy: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Textos.hijosSalir) { modelo.salir() }
                 }
+            }
+            .sheet(isPresented: Binding(
+                get: { modelo.estado.reportesAbiertos },
+                set: { if !$0 { modelo.cerrarReportes() } }
+            )) {
+                HojaReportes(modelo: modelo)
             }
             .sheet(isPresented: Binding(
                 get: { modelo.estado.fichaAbierta != nil },

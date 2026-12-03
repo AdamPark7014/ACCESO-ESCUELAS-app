@@ -144,11 +144,57 @@ struct ApiFamilia {
         return try decodificar(JornadaDto.self, datos)
     }
 
+    /// Horario. `mio` para el maestro: sus clases, no las de sus grupos.
+    func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorarioDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/horario", consulta: mio ? ["mio": "1"] : [:])
+        return try decodificar([BloqueHorarioDto].self, datos)
+    }
+
+    /// Reportes de conducta que la escuela ya avisó a la familia.
+    func incidencias(tenantId: String) async throws -> [IncidenciaDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/incidencias")
+        return try decodificar([IncidenciaDto].self, datos)
+    }
+
+    func enterado(tenantId: String, id: String) async throws {
+        _ = try await cliente.publicar("tenants/\(segmento(tenantId))/incidencias/\(segmento(id))/enterado", cuerpo: [String: String]())
+    }
+
     /// Ficha médica del hijo. Cada lectura queda en la bitácora: se pide al abrirla, no en cada refresco.
     func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaMedicaDto {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/alumnos/\(segmento(alumnoId))/ficha-medica")
         return try decodificar(FichaMedicaDto.self, datos)
     }
+}
+
+struct NombreDto: Decodable { let id: String?; let nombre: String }
+
+/// `GET /tenants/:id/horario`.
+struct BloqueHorarioDto: Decodable {
+    let id: String
+    let dia: Int
+    let inicio: String
+    let fin: String
+    let aula: String?
+    let curso: NombreDto
+    let grupo: NombreDto
+    let docentes: [String]?
+}
+
+struct PuedeIncidenciaDto: Decodable { let enterado: Bool? }
+
+/// `GET /tenants/:id/incidencias` (la familia: solo lo avisado).
+struct IncidenciaDto: Decodable {
+    let id: String
+    let alumno: NombreDto
+    let tipo: String
+    let gravedad: String
+    let ocurrioEn: String
+    let descripcion: String?
+    let medidas: String?
+    let estado: String
+    let cierre: String?
+    let enteradoEn: String?
 }
 
 struct AlergiaDto: Decodable { let sustancia: String; let reaccion: String?; let gravedad: String? }

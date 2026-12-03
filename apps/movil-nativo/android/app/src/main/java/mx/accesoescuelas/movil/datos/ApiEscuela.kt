@@ -120,10 +120,54 @@ interface ApiFamilia {
     @GET("tenants/{tenantId}/jornada")
     suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
 
+    /** Horario (horario.controller.ts). `mio=1` para el maestro: sus clases, no las de sus grupos. */
+    @GET("tenants/{tenantId}/horario")
+    suspend fun horario(@Path("tenantId") tenantId: String, @Query("mio") mio: String? = null): List<BloqueHorarioDto>
+
+    /** Reportes de conducta que la escuela ya avisó a la familia (incidencias.controller.ts). */
+    @GET("tenants/{tenantId}/incidencias")
+    suspend fun incidencias(@Path("tenantId") tenantId: String): List<IncidenciaDto>
+
+    @POST("tenants/{tenantId}/incidencias/{id}/enterado")
+    suspend fun enterado(@Path("tenantId") tenantId: String, @Path("id") id: String): IncidenciaDto
+
     /** Ficha médica del hijo (ficha-medica.controller.ts). Cada lectura queda en la bitácora: se pide al abrirla, no en cada refresco. */
     @GET("tenants/{tenantId}/alumnos/{alumnoId}/ficha-medica")
     suspend fun fichaMedica(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): FichaMedicaDto
 }
+
+@JsonClass(generateAdapter = true)
+data class NombreDto(val id: String = "", val nombre: String = "")
+
+@JsonClass(generateAdapter = true)
+data class BloqueHorarioDto(
+    val id: String,
+    val dia: Int,
+    val inicio: String,
+    val fin: String,
+    val aula: String = "",
+    val curso: NombreDto,
+    val grupo: NombreDto,
+    val docentes: List<String> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class PuedeIncidenciaDto(val enterado: Boolean = false)
+
+@JsonClass(generateAdapter = true)
+data class IncidenciaDto(
+    val id: String,
+    val alumno: NombreDto,
+    val tipo: String,
+    val gravedad: String,
+    val ocurrioEn: String,
+    val descripcion: String = "",
+    val medidas: String = "",
+    val estado: String,
+    val cierre: String = "",
+    val enteradoEn: String? = null,
+    val puede: PuedeIncidenciaDto = PuedeIncidenciaDto(),
+)
 
 @JsonClass(generateAdapter = true)
 data class AlergiaDto(val sustancia: String, val reaccion: String = "", val gravedad: String = "LEVE")

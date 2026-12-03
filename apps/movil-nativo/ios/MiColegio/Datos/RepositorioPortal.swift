@@ -30,6 +30,9 @@ protocol FuenteDelPortal {
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
     /// La ficha médica de un hijo (se pide al abrirla).
     func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo
+    func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario]
+    func reportes(tenantId: String) async throws -> [ReporteDelHijo]
+    func enterado(tenantId: String, id: String) async throws
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia
     /// Crea la sesión de cobro; la app abre la dirección en el navegador.
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
@@ -93,6 +96,25 @@ final class RepositorioPortal: FuenteDelPortal {
         )
         self.miAula = ApiMiAula(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+    }
+
+    func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario] {
+        try await familia.horario(tenantId: tenantId, mio: mio).map {
+            BloqueHorario(id: $0.id, dia: $0.dia, inicio: $0.inicio, fin: $0.fin, aula: $0.aula ?? "",
+                          materia: $0.curso.nombre, grupo: $0.grupo.nombre, docentes: $0.docentes ?? [])
+        }
+    }
+
+    func reportes(tenantId: String) async throws -> [ReporteDelHijo] {
+        try await familia.incidencias(tenantId: tenantId).map {
+            ReporteDelHijo(id: $0.id, alumno: $0.alumno.nombre, tipo: $0.tipo, gravedad: $0.gravedad, ocurrioEn: $0.ocurrioEn,
+                           descripcion: $0.descripcion ?? "", medidas: $0.medidas ?? "", estado: $0.estado,
+                           cierre: $0.cierre ?? "", enterado: $0.enteradoEn != nil)
+        }
+    }
+
+    func enterado(tenantId: String, id: String) async throws {
+        try await familia.enterado(tenantId: tenantId, id: id)
     }
 
     func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo {

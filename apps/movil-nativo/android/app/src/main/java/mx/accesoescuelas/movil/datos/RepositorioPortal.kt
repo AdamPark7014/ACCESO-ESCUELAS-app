@@ -16,7 +16,9 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import mx.accesoescuelas.movil.dominio.AlergiaDelHijo
 import mx.accesoescuelas.movil.dominio.ContactoDeEmergencia
+import mx.accesoescuelas.movil.dominio.BloqueHorario
 import mx.accesoescuelas.movil.dominio.FichaDelHijo
+import mx.accesoescuelas.movil.dominio.ReporteDelHijo
 import mx.accesoescuelas.movil.dominio.MedicamentoDelHijo
 import java.time.Instant
 import java.time.ZoneId
@@ -51,6 +53,9 @@ interface FuenteDelPortal {
     suspend fun entrar(correo: String, contrasena: String): Sesion
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
     suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo
+    suspend fun horario(tenantId: String, mio: Boolean): List<BloqueHorario>
+    suspend fun reportes(tenantId: String): List<ReporteDelHijo>
+    suspend fun enterado(tenantId: String, id: String)
     suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia
     /** Crea la sesión de cobro; la app abre la dirección en el navegador. */
     suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago
@@ -198,6 +203,23 @@ class RepositorioPortal(
      * degradación honesta —sin hora de corte no hay forma de saber si ya es
      * tarde—.
      */
+    override suspend fun horario(tenantId: String, mio: Boolean): List<BloqueHorario> =
+        familia.horario(tenantId, if (mio) "1" else null).map {
+            BloqueHorario(it.id, it.dia, it.inicio, it.fin, it.aula, it.curso.nombre, it.grupo.nombre, it.docentes)
+        }
+
+    override suspend fun reportes(tenantId: String): List<ReporteDelHijo> =
+        familia.incidencias(tenantId).map { it.aReporte() }
+
+    override suspend fun enterado(tenantId: String, id: String) {
+        familia.enterado(tenantId, id)
+    }
+
+    private fun IncidenciaDto.aReporte() = ReporteDelHijo(
+        id = id, alumno = alumno.nombre, tipo = tipo, gravedad = gravedad, ocurrioEn = ocurrioEn,
+        descripcion = descripcion, medidas = medidas, estado = estado, cierre = cierre, enterado = enteradoEn != null,
+    )
+
     override suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo {
         val f = familia.fichaMedica(tenantId, alumnoId)
         return FichaDelHijo(

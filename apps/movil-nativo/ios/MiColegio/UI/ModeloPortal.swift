@@ -36,6 +36,15 @@ struct EstadoPortal: Equatable {
     var errorJornada: String?
     /// Hijo con la ficha médica abierta. Se pide al abrirla: cada lectura queda en la bitácora.
     var fichaAbierta: String?
+    /// Horario de la semana (`nil` = todavía no se pide).
+    var horario: [BloqueHorario]?
+    var cargandoHorario: Bool = false
+    var errorHorario: String?
+    /// Reportes de conducta avisados; se piden al abrirlos (cada lectura se audita).
+    var reportesAbiertos: Bool = false
+    var reportes: [ReporteDelHijo]?
+    var cargandoReportes: Bool = false
+    var errorReportes: String?
     var ficha: FichaDelHijo?
     var cargandoFicha: Bool = false
     var errorFicha: String?
@@ -46,7 +55,7 @@ struct EstadoPortal: Equatable {
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
-enum Pestana: Equatable { case hoy, clases, pagos }
+enum Pestana: Equatable { case hoy, clases, horario, pagos }
 
 /// El estado del portal.
 ///
@@ -163,6 +172,63 @@ final class ModeloPortal: ObservableObject {
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
         if p == .pagos { cargarCuenta() }
         if p == .clases { cargarClases() }
+        if p == .horario { cargarHorario() }
+    }
+
+    func cargarHorario() {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        let mio = estado.sesion?.rol == "DOCENTE"
+        publicar { var e = $0; e.cargandoHorario = true; e.errorHorario = nil; return e }
+        Task {
+            do {
+                let h = try await self.fuente.horario(tenantId: tenant, mio: mio)
+                self.siSigue(token) { var e = $0; e.horario = h; e.cargandoHorario = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer el horario. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoHorario = false; e.errorHorario = m; return e }
+            }
+        }
+    }
+
+    func abrirReportes() {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.reportesAbiertos = true; e.cargandoReportes = true; e.errorReportes = nil; return e }
+        Task {
+            do {
+                let r = try await self.fuente.reportes(tenantId: tenant)
+                self.siSigue(token) { var e = $0; e.reportes = r; e.cargandoReportes = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer los reportes. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoReportes = false; e.errorReportes = m; return e }
+            }
+        }
+    }
+
+    func cerrarReportes() {
+        publicar { var e = $0; e.reportesAbiertos = false; return e }
+    }
+
+    /// «Estoy enterado». El servidor deja la primera constancia y no la pisa.
+    func marcarEnterado(_ id: String) {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        Task {
+            do {
+                try await self.fuente.enterado(tenantId: tenant, id: id)
+                self.siSigue(token) { var e = $0
+                    e.reportes = e.reportes?.map { r in
+                        r.id == id ? ReporteDelHijo(id: r.id, alumno: r.alumno, tipo: r.tipo, gravedad: r.gravedad, ocurrioEn: r.ocurrioEn,
+                                                    descripcion: r.descripcion, medidas: r.medidas, estado: r.estado, cierre: r.cierre, enterado: true) : r
+                    }
+                    return e
+                }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.errorReportes = m; return e }
+            }
+        }
     }
 
     /// Escribe el resultado solo si la sesión sigue siendo la que lo pidió:

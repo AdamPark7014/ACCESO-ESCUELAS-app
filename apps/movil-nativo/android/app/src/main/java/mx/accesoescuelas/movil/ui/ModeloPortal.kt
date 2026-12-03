@@ -14,7 +14,9 @@ import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.ReciboDeEntrega
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.BloqueHorario
 import mx.accesoescuelas.movil.dominio.FichaDelHijo
+import mx.accesoescuelas.movil.dominio.ReporteDelHijo
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
@@ -23,7 +25,7 @@ import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
 
-enum class Pestana { HOY, CLASES, PAGOS }
+enum class Pestana { HOY, CLASES, HORARIO, PAGOS }
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -62,6 +64,15 @@ data class EstadoPortal(
     val ficha: FichaDelHijo? = null,
     val cargandoFicha: Boolean = false,
     val errorFicha: String? = null,
+    /** Horario de la semana. `null` = todavía no se pide. */
+    val horario: List<BloqueHorario>? = null,
+    val cargandoHorario: Boolean = false,
+    val errorHorario: String? = null,
+    /** Reportes de conducta avisados a la familia; se piden al abrirlos (cada lectura se audita). */
+    val reportesAbiertos: Boolean = false,
+    val reportes: List<ReporteDelHijo>? = null,
+    val cargandoReportes: Boolean = false,
+    val errorReportes: String? = null,
     /** La jornada del maestro. `null` = todavía no se pide. */
     val jornada: JornadaDelMaestro? = null,
     val cargandoJornada: Boolean = false,
@@ -163,6 +174,7 @@ class ModeloPortal(
     fun irA(p: Pestana) {
         _estado.value = _estado.value.copy(pestana = p)
         if (p == Pestana.CLASES) cargarClases()
+        if (p == Pestana.HORARIO) cargarHorario()
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
         // el botón diría un monto distinto al que cobra la pasarela. Lo anterior
         // se queda a la vista mientras llega lo nuevo.
@@ -427,6 +439,58 @@ class ModeloPortal(
     fun cerrarEntrega() {
         if (_estado.value.entregando) return
         _estado.value = _estado.value.copy(entregaAbierta = null, recibo = null, errorEntrega = null)
+    }
+
+    fun cargarHorario() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val mio = antes.sesion.rol == "DOCENTE"
+        _estado.value = antes.copy(cargandoHorario = true, errorHorario = null)
+        viewModelScope.launch {
+            runCatching { fuente.horario(tenant, mio) }
+                .onSuccess { h -> siSigue(token) { it.copy(horario = h, cargandoHorario = false) } }
+                .onFailure { err ->
+                    val m = MensajeDelServidor.de(err, "No pudimos traer el horario. Revisa tu conexión.")
+                    siSigue(token) { it.copy(cargandoHorario = false, errorHorario = m) }
+                }
+        }
+    }
+
+    fun abrirReportes() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        _estado.value = antes.copy(reportesAbiertos = true, cargandoReportes = true, errorReportes = null)
+        viewModelScope.launch {
+            runCatching { fuente.reportes(tenant) }
+                .onSuccess { r -> siSigue(token) { it.copy(reportes = r, cargandoReportes = false) } }
+                .onFailure { err ->
+                    val m = MensajeDelServidor.de(err, "No pudimos traer los reportes. Revisa tu conexión.")
+                    siSigue(token) { it.copy(cargandoReportes = false, errorReportes = m) }
+                }
+        }
+    }
+
+    fun cerrarReportes() {
+        _estado.value = _estado.value.copy(reportesAbiertos = false)
+    }
+
+    /** «Estoy enterado». Doble toque: el servidor deja la primera constancia y no la pisa. */
+    fun marcarEnterado(id: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        viewModelScope.launch {
+            runCatching { fuente.enterado(tenant, id) }
+                .onSuccess {
+                    siSigue(token) { e -> e.copy(reportes = e.reportes?.map { if (it.id == id) it.copy(enterado = true) else it }) }
+                }
+                .onFailure { err ->
+                    val m = MensajeDelServidor.de(err, "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.")
+                    siSigue(token) { it.copy(errorReportes = m) }
+                }
+        }
     }
 
     fun abrirFicha(alumnoId: String) {

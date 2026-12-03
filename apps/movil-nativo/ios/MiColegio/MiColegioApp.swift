@@ -42,19 +42,32 @@ private struct Raiz: View {
             } else if modelo.estado.sesion?.rol == "ALUMNO" {
                 // El alumno no tiene «Hoy» (es el día de los hijos): su portada son sus clases.
                 TabView(selection: Binding(
-                    get: { modelo.estado.pestana == .pagos ? Pestana.pagos : Pestana.clases },
+                    get: { modelo.estado.pestana == .hoy ? Pestana.clases : modelo.estado.pestana },
                     set: { modelo.irA($0) }
                 )) {
                     PantallaClases(modelo: modelo)
                         .tabItem { Label("Clases", systemImage: "book") }
                         .tag(Pestana.clases)
+                    PantallaHorario(modelo: modelo)
+                        .tabItem { Label("Horario", systemImage: "calendar") }
+                        .tag(Pestana.horario)
                     PantallaPagos(modelo: modelo)
                         .tabItem { Label("Pagos", systemImage: "doc.text") }
                         .tag(Pestana.pagos)
                 }
             } else if modelo.estado.sesion?.rol == "DOCENTE" {
-                // El maestro: pase de lista de sus grupos y lo que le falta calificar.
-                PantallaMaestro(modelo: modelo)
+                // El maestro: pase de lista de sus grupos y lo que le falta calificar, y su semana.
+                TabView(selection: Binding(
+                    get: { modelo.estado.pestana == .horario ? Pestana.horario : Pestana.hoy },
+                    set: { modelo.irA($0) }
+                )) {
+                    PantallaMaestro(modelo: modelo)
+                        .tabItem { Label("Mi jornada", systemImage: "person.crop.circle.badge.checkmark") }
+                        .tag(Pestana.hoy)
+                    PantallaHorario(modelo: modelo)
+                        .tabItem { Label("Horario", systemImage: "calendar") }
+                        .tag(Pestana.horario)
+                }
             } else if modelo.estado.sesion?.rol == "TUTOR" {
                 // Mismo permiso que la web: paga el tutor y el alumno (el servidor
                 // solo lo deja si es de universidad; si no, la pantalla lo explica).
@@ -65,6 +78,9 @@ private struct Raiz: View {
                     PantallaHoy(modelo: modelo)
                         .tabItem { Label("Hoy", systemImage: "house") }
                         .tag(Pestana.hoy)
+                    PantallaHorario(modelo: modelo)
+                        .tabItem { Label("Horario", systemImage: "calendar") }
+                        .tag(Pestana.horario)
                     PantallaPagos(modelo: modelo)
                         .tabItem { Label("Pagos", systemImage: "doc.text") }
                         .tag(Pestana.pagos)

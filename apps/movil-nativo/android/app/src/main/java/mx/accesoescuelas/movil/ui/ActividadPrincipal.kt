@@ -135,10 +135,11 @@ private fun Portal(modelo: ModeloPortal) {
     val inicio = if (alumno) Pestana.CLASES else Pestana.HOY
     val pestana = if (alumno && estado.pestana == Pestana.HOY) Pestana.CLASES else estado.pestana
     // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
-    BackHandler(enabled = conPagos && pestana != inicio) { modelo.irA(inicio) }
+    BackHandler(enabled = pestana != inicio) { modelo.irA(inicio) }
     Scaffold(
         bottomBar = {
-            if (conPagos) {
+            // Todos los papeles tienen barra: inicio (Hoy, Clases o Mi jornada), Horario y, si pagan, Pagos.
+            run {
                 NavigationBar {
                     if (alumno) {
                         NavigationBarItem(
@@ -152,15 +153,23 @@ private fun Portal(modelo: ModeloPortal) {
                             selected = pestana == Pestana.HOY,
                             onClick = { modelo.irA(Pestana.HOY) },
                             icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
-                            label = { Text("Hoy") },
+                            label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
                         )
                     }
                     NavigationBarItem(
-                        selected = pestana == Pestana.PAGOS,
-                        onClick = { modelo.irA(Pestana.PAGOS) },
-                        icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
-                        label = { Text("Pagos") },
+                        selected = pestana == Pestana.HORARIO,
+                        onClick = { modelo.irA(Pestana.HORARIO) },
+                        icon = { Icon(painterResource(R.drawable.ic_horario), contentDescription = null) },
+                        label = { Text("Horario") },
                     )
+                    if (conPagos) {
+                        NavigationBarItem(
+                            selected = pestana == Pestana.PAGOS,
+                            onClick = { modelo.irA(Pestana.PAGOS) },
+                            icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
+                            label = { Text("Pagos") },
+                        )
+                    }
                 }
             }
         },
@@ -168,6 +177,7 @@ private fun Portal(modelo: ModeloPortal) {
         Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
             when {
                 conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
+                pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
                 alumno -> PantallaClases(estado, modelo)
                 // El maestro: pase de lista de sus grupos y lo que le falta calificar.
                 rol == "DOCENTE" -> PantallaMaestro(estado, modelo)
@@ -292,6 +302,14 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
                 Spacer(Modifier.height(24.dp))
                 Text(stringRes(R.string.hijos_sin_hijos))
             }
+
+            if (dia != null && dia.hijos.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = { modelo.abrirReportes() }, modifier = Modifier.height(48.dp)) {
+                    Text("Reportes de la escuela")
+                }
+            }
+            if (estado.reportesAbiertos) HojaReportes(estado, modelo)
 
             dia?.hijos?.forEach { hijo ->
                 Spacer(Modifier.height(12.dp))
