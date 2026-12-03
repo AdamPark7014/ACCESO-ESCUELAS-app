@@ -55,6 +55,7 @@ import { numero, pesos } from '../../../lib/formato';
 import { fechaMedia } from '../../../lib/reloj';
 import { NIVEL_LEGIBLE } from '../_piezas/padron';
 import { BloqueFichaMedica, ChipAlertaMedica, useFichaMedica } from '../_piezas/bloque-ficha-medica';
+import { BloqueConducta } from '../../conducta/_piezas/bloque-conducta';
 import {
   ESTADO_CARGO_LEGIBLE,
   MEDIO_LEGIBLE,
@@ -325,6 +326,7 @@ function ExpedienteCargado({
       <Box id="salud" sx={{ scrollMarginTop: 80 }}>
         <BloqueFichaMedica ficha={ficha} nombrePila={nombrePila} />
       </Box>
+      <BloqueConducta alumnoId={alumno.id} nombre={alumno.nombre} grupo={alumno.grupo?.nombre ?? null} />
       <BloqueDinero exp={exp} />
       <BloquePermisos exp={exp} onRecargar={onRecargar} />
     </Pagina>

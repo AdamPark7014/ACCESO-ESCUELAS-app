@@ -83,7 +83,8 @@ export class IncidenciasService {
       descripcion: i.descripcion,
       medidas: i.medidas,
       estado: i.estado,
-      reportadaPor: i.reportadaPor?.nombre ?? null,
+      // A la familia le habla la escuela, no un maestro con nombre y apellido.
+      reportadaPor: familia ? null : (i.reportadaPor?.nombre ?? null),
       creadaEn: i.creadaEn.toISOString(),
       avisadaEn: i.avisadaEn?.toISOString() ?? null,
       enteradoEn: i.enteradoEn?.toISOString() ?? null,

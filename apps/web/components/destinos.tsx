@@ -22,6 +22,7 @@ import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import FactCheckIcon from '@mui/icons-material/FactCheckOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOffOutlined';
 import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
+import ReportIcon from '@mui/icons-material/ReportOutlined';
 import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
 import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
@@ -131,6 +132,15 @@ export const DESTINOS: Destino[] = [
     ve: (p) => p.puedeVerJustificantes,
     grupo: 'principal',
     prioridad: 80,
+  },
+  {
+    href: '/conducta', palabras: 'incidencias reportes disciplina prefectura acoso',
+    etiqueta: 'Conducta',
+    icono: <ReportIcon />,
+    // La familia ve los reportes de sus hijos en el expediente, no en una bandeja.
+    ve: (p) => p.puedeVerIncidencias && !p.esTutor,
+    grupo: 'principal',
+    prioridad: 79,
   },
 
   // ── Escuela ─────────────────────────────────────────────────────────

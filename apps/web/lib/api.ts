@@ -5316,6 +5316,75 @@ export const expedienteDelAlumno = {
     ),
 };
 
+/* ── Conducta e incidencias (incidencias.controller.ts) ───────────────── */
+
+export type TipoIncidencia = 'CONDUCTA' | 'ACOSO' | 'DANO_MATERIAL' | 'ACADEMICA' | 'SALUD' | 'OTRA';
+export type GravedadIncidencia = 'LEVE' | 'MODERADA' | 'GRAVE';
+export type EstadoIncidencia = 'ABIERTA' | 'EN_SEGUIMIENTO' | 'CERRADA';
+
+export interface Incidencia {
+  id: string;
+  alumno: { id: string; nombre: string; grupo: string | null };
+  tipo: TipoIncidencia;
+  gravedad: GravedadIncidencia;
+  ocurrioEn: string;
+  lugar: string;
+  descripcion: string;
+  medidas: string;
+  estado: EstadoIncidencia;
+  reportadaPor: string | null;
+  creadaEn: string;
+  avisadaEn: string | null;
+  enteradoEn: string | null;
+  cerradaEn: string | null;
+  cierre: string;
+  /** Vacío para la familia: el seguimiento es trabajo interno de la escuela. */
+  seguimientos: Array<{ id: string; texto: string; autor: string | null; creadoEn: string }>;
+  puede: { seguimiento: boolean; cerrar: boolean; avisar: boolean; enterado: boolean };
+}
+
+export interface NuevaIncidencia {
+  alumnoId: string;
+  tipo: TipoIncidencia;
+  gravedad: GravedadIncidencia;
+  ocurrioEn: string;
+  lugar: string;
+  descripcion: string;
+  medidas: string;
+}
+
+export const incidencias = {
+  /** Maestro: las suyas. Tutor: las avisadas de sus hijos. 403 a recepción, operación y caja. */
+  listar: (tenantId: string, f: { estado?: EstadoIncidencia; alumnoId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (f.estado) q.set('estado', f.estado);
+    if (f.alumnoId) q.set('alumnoId', f.alumnoId);
+    const qs = q.toString();
+    return pedir<Incidencia[]>(`/tenants/${tenantId}/incidencias${qs ? `?${qs}` : ''}`);
+  },
+  detalle: (tenantId: string, id: string) =>
+    pedir<Incidencia>(`/tenants/${tenantId}/incidencias/${encodeURIComponent(id)}`),
+  crear: (tenantId: string, datos: NuevaIncidencia) =>
+    pedir<Incidencia>(`/tenants/${tenantId}/incidencias`, { method: 'POST', body: JSON.stringify(datos) }),
+  seguimiento: (tenantId: string, id: string, texto: string) =>
+    pedir<Incidencia>(`/tenants/${tenantId}/incidencias/${encodeURIComponent(id)}/seguimiento`, {
+      method: 'POST',
+      body: JSON.stringify({ texto }),
+    }),
+  cerrar: (tenantId: string, id: string, cierre: string) =>
+    pedir<Incidencia>(`/tenants/${tenantId}/incidencias/${encodeURIComponent(id)}/cerrar`, {
+      method: 'POST',
+      body: JSON.stringify({ cierre }),
+    }),
+  /** Una sola vez (409 si ya se avisó). El aviso no lleva la descripción. */
+  avisar: (tenantId: string, id: string) =>
+    pedir<Incidencia & { tutoresAvisados: number }>(`/tenants/${tenantId}/incidencias/${encodeURIComponent(id)}/avisar`, {
+      method: 'POST',
+    }),
+  enterado: (tenantId: string, id: string) =>
+    pedir<Incidencia>(`/tenants/${tenantId}/incidencias/${encodeURIComponent(id)}/enterado`, { method: 'POST' }),
+};
+
 /* ── Ficha médica y de emergencia (ficha-medica.controller.ts) ─────────── */
 
 export type GravedadAlergia = 'LEVE' | 'MODERADA' | 'GRAVE';

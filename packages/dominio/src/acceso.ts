@@ -677,6 +677,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     prioridad: 80,
     visible: (c) => c.puedeVerJustificantes,
   },
+  {
+    clave: 'conducta',
+    ruta: '/conducta',
+    etiqueta: 'Conducta',
+    grupo: 'principal',
+    prioridad: 79,
+    // La familia ve los reportes de sus hijos en el expediente, no en una bandeja.
+    visible: (c, q) => c.puedeVerIncidencias && !q.esTutor,
+  },
 
   // ── Escuela ──────────────────────────────────────────────────────────
   {

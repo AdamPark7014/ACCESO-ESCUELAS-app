@@ -515,8 +515,8 @@ async function main() {
   const aviso = (notifs.datos ?? []).find((n) => n.tipo === 'CONDUCTA' && n.alumnoId === hijo.id);
   ok(aviso && !String(aviso.cuerpo).includes(marca), 'a la familia le llega el aviso, sin la descripción', aviso);
   const verTutor = await pedir(tutor.token, 'GET', `/tenants/${T}/incidencias/${incId}`);
-  ok(verTutor.status === 200 && verTutor.datos.descripcion.includes(marca) && verTutor.datos.seguimientos.length === 0 && verTutor.datos.puede.enterado === true,
-    'la familia ya lo lee en el portal (sin las notas internas) y puede marcar «Enterado»', verTutor.datos);
+  ok(verTutor.status === 200 && verTutor.datos.descripcion.includes(marca) && verTutor.datos.seguimientos.length === 0 && verTutor.datos.reportadaPor === null && verTutor.datos.puede.enterado === true,
+    'la familia ya lo lee en el portal (sin notas internas ni quién lo reportó) y puede marcar «Enterado»', verTutor.datos);
   const ent = await pedir(tutor.token, 'POST', `/tenants/${T}/incidencias/${incId}/enterado`);
   ok(ent.status < 300 && ent.datos?.enteradoEn, 'la familia marca «Enterado»', ent);
   const cerrarCorto = await pedir(admin.token, 'POST', `/tenants/${T}/incidencias/${incId}/cerrar`, { cierre: 'listo' });
