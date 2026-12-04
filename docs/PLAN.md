@@ -82,7 +82,7 @@ Inventario entregado:
 - Aviso de privacidad versionado (seed v1) + hash.
 - Cancelación con huella en flujo ARCO (best-effort hacia HCT).
 - Contrato de encargo escuela ↔ nosotros ↔ Hikvision: [CONTRATO-ENCARGO.md](./CONTRATO-ENCARGO.md) (**no es asesoría legal**).
-- Retención de eventos: `EVENTOS_RETENCION_DIAS` + cron (alineado a bitácora).
+- Retención de eventos: `EVENTOS_RETENCION_DIAS` (1825 = 5 años por omisión) + cron a las 4 AM. Antes de borrar exporta a CSV cifrado por plantel y ciclo (`retencion/<plantel>/<ciclo>/`); si la subida falla, ese plantel no se purga.
 - Runbook piloto: [RUNBOOK-PILOTO.md](./RUNBOOK-PILOTO.md).
 
 Huecos: UI privacidad sin e2e formal; cancelación HCT sigue best-effort.
