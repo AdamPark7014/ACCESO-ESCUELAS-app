@@ -921,11 +921,137 @@ export function destinosDe(rol: RolUsuario | undefined): DestinoNavegacion[] {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   LA RESPUESTA
+   LA BARRA DEL TELÉFONO
+
+   Antes la barra inferior llevaba «los cuatro de más prioridad» y daba igual
+   quién eras: administración abría la aplicación y encontraba Panel, Mi
+   jornada, Caseta y Acceso —lo que se toca al montar el colegio y casi nunca
+   después— mientras Alumnos, Asistencia y Colegiaturas, que son su día, quedaban
+   en un «Más» con veinte módulos dentro (el capataz lo marca como `friccion-mas`).
+
+   Ahora cada quien lleva en la barra lo que abre todos los días, a un toque, y
+   el resto vive en la lanzadera de módulos. «Lo que abre todos los días» se
+   decide por **lo que puede hacer**, no por su nombre de rol: un papel nuevo
+   que cobra en ventanilla cae en el perfil de caja sin que nadie lo apunte.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** Cuántos destinos caben en la barra inferior de un teléfono de 375 px. */
+/** Cuántos destinos caben en la barra inferior de un teléfono de 375 px, dejando sitio al «Más». */
 export const DESTACADOS_EN_BARRA = 4;
+
+/**
+ * Hasta cuántos destinos totales caben en la barra SIN «Más»: cinco columnas
+ * de 72 px a 360. Quien tiene cinco o menos los lleva todos y no necesita la
+ * lanzadera (caja, operación y alumno de prepa son así).
+ */
+export const MAXIMO_SIN_MAS = DESTACADOS_EN_BARRA + 1;
+
+interface PerfilDeUso {
+  id: string;
+  /** Qué hace falta para caer en este perfil. El primero que case, gana. */
+  cuando: (c: Capacidades, quien: { esTutor: boolean; esAlumno: boolean }) => boolean;
+  /** Claves de `DESTINOS`, de lo que más se abre a lo que menos. */
+  diario: readonly string[];
+}
+
+/**
+ * Los perfiles de uso, del más específico al más general. Cada lista nombra
+ * más destinos de los que caben: se toman los primeros que la persona VE, así
+ * que una recepción sin Alumnos y una dirección con todo comparten forma.
+ */
+const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
+  {
+    id: 'alumno',
+    cuando: (_c, q) => q.esAlumno,
+    diario: ['mi-aula', 'horario', 'colegiaturas', 'calendario', 'aula'],
+  },
+  {
+    id: 'familia',
+    cuando: (_c, q) => q.esTutor,
+    diario: ['mi-familia', 'aula', 'colegiaturas', 'horario', 'boletas'],
+  },
+  {
+    // Maestro: da clase pero no crea cursos (eso es de dirección).
+    id: 'docencia',
+    cuando: (c) => c.puedeDarClase && !c.puedeCrearCursos,
+    diario: ['mi-jornada', 'aula', 'horario', 'conducta', 'alumnos'],
+  },
+  {
+    // Caja: cobra en ventanilla pero no configura colegiaturas.
+    id: 'caja',
+    cuando: (c) => c.puedeCobrarColegiaturas && !c.puedeAdministrarColegiaturas,
+    diario: ['colegiaturas', 'cobranza', 'alumnos', 'familias', 'panel'],
+  },
+  {
+    // La entrada sin padrón (recepción, operación): puertas, visitas y justificantes.
+    id: 'entrada',
+    cuando: (c) => c.puedeOperarCaseta && !c.puedeVerAlumnos,
+    diario: ['caseta', 'justificantes', 'visitas', 'inasistencia', 'asistencia', 'panel'],
+  },
+  {
+    // Prefectura: la entrada, pero con el padrón y la conducta.
+    id: 'prefectura',
+    cuando: (c) => c.puedeOperarCaseta && !c.puedeAdministrarColegiaturas,
+    diario: ['panel', 'caseta', 'conducta', 'inasistencia', 'asistencia', 'alumnos'],
+  },
+  {
+    // Orientación: ve la conducta pero no reporta.
+    id: 'orientacion',
+    cuando: (c) => c.puedeVerIncidencias && !c.puedeReportarIncidencias,
+    diario: ['panel', 'conducta', 'alumnos', 'inasistencia', 'justificantes'],
+  },
+  {
+    // Control escolar y dirección académica: programas, boletas y horarios.
+    id: 'academico',
+    cuando: (c) => c.puedeGestionarProgramas && !c.puedeAdministrarColegiaturas,
+    diario: ['panel', 'alumnos', 'aula', 'boletas', 'horario', 'asistencia'],
+  },
+  {
+    // Administración, dirección y rectoría: la escuela entera, con su dinero.
+    id: 'direccion',
+    cuando: (c) => c.puedeAdministrarColegiaturas,
+    diario: ['panel', 'alumnos', 'asistencia', 'colegiaturas', 'inasistencia'],
+  },
+]);
+
+/** El perfil de uso de un rol (`general` si ninguno casa). Solo para pruebas y diagnóstico. */
+export function perfilDeUsoDe(rol: RolUsuario | undefined): string {
+  const quien = { esTutor: banderasDe(rol).esTutor, esAlumno: rol === 'ALUMNO' };
+  return PERFILES_DE_USO.find((p) => p.cuando(capacidadesDe(rol), quien))?.id ?? 'general';
+}
+
+/**
+ * Las claves que van en la barra inferior, en orden, para quien ve `visibles`
+ * (por omisión, todos los destinos de su rol).
+ *
+ * Con cinco destinos o menos van todos. Con más, los cuatro que su perfil abre
+ * a diario, y si el perfil se queda corto (el alumno de prepa no tiene
+ * Colegiaturas) se completa por `prioridad`. El resto va a «Más».
+ *
+ * `visibles` se puede pasar porque la web filtra además por reglas que solo
+ * conoce ella (el alumno de prepa no paga) y el orden tiene que salir igual.
+ */
+export function destacadosDe(
+  rol: RolUsuario | undefined,
+  visibles?: readonly string[],
+): string[] {
+  const claves = visibles ?? destinosDe(rol).map((d) => d.clave);
+  const quedan = new Set(claves);
+  const quien = { esTutor: banderasDe(rol).esTutor, esAlumno: rol === 'ALUMNO' };
+  const perfil = PERFILES_DE_USO.find((p) => p.cuando(capacidadesDe(rol), quien));
+  const prioridad = new Map(DESTINOS.map((d) => [d.clave, d.prioridad]));
+
+  const elegidos = (perfil?.diario ?? []).filter((c) => quedan.has(c));
+  const resto = claves
+    .filter((c) => !elegidos.includes(c))
+    .sort((a, b) => (prioridad.get(b) ?? 0) - (prioridad.get(a) ?? 0));
+  const orden = [...elegidos, ...resto];
+
+  return orden.slice(0, claves.length <= MAXIMO_SIN_MAS ? claves.length : DESTACADOS_EN_BARRA);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LA RESPUESTA
+   ══════════════════════════════════════════════════════════════════════════ */
 
 /**
  * Todo lo que un cliente necesita para pintar su navegación sin saber qué es
@@ -941,9 +1067,10 @@ export interface Navegacion {
   /** Clave del destino al que mandar a esta persona al entrar. */
   inicio: string;
   /**
-   * Claves de los pocos que caben en una barra inferior, los de más peso
-   * primero. Va resuelto para que el teléfono no tenga que reordenar ni saber
-   * que el número es cuatro.
+   * Claves de los que van en la barra inferior, en orden: lo que ese perfil de
+   * uso abre a diario (`destacadosDe`). Cuatro, o todos si son cinco o menos.
+   * Va resuelto para que el teléfono no tenga que reordenar ni saber que el
+   * número es cuatro.
    */
   destacados: string[];
 }
@@ -975,10 +1102,10 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       destinos.find((d) => d.clave === destinoBase(banderas.esTutor, rol === 'ALUMNO').clave) ??
       destinos[0]
     ).clave,
-    destacados: [...destinos]
-      .sort((a, b) => b.prioridad - a.prioridad)
-      .slice(0, DESTACADOS_EN_BARRA)
-      .map((d) => d.clave),
+    destacados: destacadosDe(
+      rol,
+      destinos.map((d) => d.clave),
+    ),
   };
 }
 

@@ -30,7 +30,7 @@ import { usePathname } from 'next/navigation';
 import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
-import MoreIcon from '@mui/icons-material/MoreHorizOutlined';
+import AppsIcon from '@mui/icons-material/AppsRounded';
 import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import TuneIcon from '@mui/icons-material/TuneOutlined';
 import AccountIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -45,12 +45,36 @@ import { Marca } from './marca';
 import { IconoModulo, Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
 import type { Modulo } from '@escuela/diseno';
+import { DESTINOS_NAVEGACION, destacadosDe } from '@escuela/dominio';
 import { moduloDeRuta } from './modulos-menu';
 import { DESTINOS, GRUPOS, TITULO_GRUPO, estaActivo, type Destino } from './destinos';
+import { Lanzadera } from './lanzadera';
 import { PaletaComandos, useAtajoPaleta, useTeclaAtajo, type AccionPaleta } from './paleta-comandos';
 
 /** Los botones de la cabecera del teléfono, todos del mismo tamaño táctil (44 px, HIG). */
 const BOTON_CABECERA = { width: 44, height: 44 } as const;
+
+/**
+ * El rótulo corto de la barra inferior. A 360 px cada pestaña mide 72 y el rótulo de 12 px da para unas diez letras:
+ * «Colegiaturas» y «Justificantes» salían cortados con «…». El nombre completo sigue en el `title` y en la lanzadera.
+ */
+function rotuloDeBarra(d: Destino, familia: boolean): string {
+  switch (d.href) {
+    case '/colegiaturas':
+      return familia ? 'Pagos' : 'Cobros';
+    case '/inasistencia':
+      return 'Faltas';
+    case '/justificantes':
+      return 'Justificar';
+    case '/reglas':
+      return 'Reglas';
+    default:
+      return d.etiqueta;
+  }
+}
+
+/** De la ruta de la web a la clave del paquete de dominio (la barra del teléfono se decide por claves). */
+const CLAVE_DE_RUTA = new Map(DESTINOS_NAVEGACION.map((d) => [d.ruta, d.clave]));
 
 // Compatibilidad: quien importaba estas piezas desde aquí las sigue encontrando.
 export { DESTINOS, estaActivo, type Destino };
@@ -555,6 +579,8 @@ export function Chasis({
   const permisos = usePermisos();
   const ruta = usePathname() ?? '/';
   const [cajon, setCajon] = React.useState(false);
+  // La hoja de módulos del teléfono («Más»). El cajón de arriba es solo del tablet.
+  const [lanzadera, setLanzadera] = React.useState(false);
 
   // `noSsr` para que el primer render del cliente ya sepa el ancho. Sin él,
   // el móvil pinta un instante el menú lateral de escritorio y salta.
@@ -578,6 +604,11 @@ export function Chasis({
       window.scrollTo(0, y);
     };
   }, [cajon]);
+
+  React.useEffect(() => {
+    if (movil) setCajon(false);
+    else setLanzadera(false);
+  }, [movil]);
 
   const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
   const avisos = useAvisosSinLeer(permisos.esTutor, usuario?.tenantId);
@@ -625,13 +656,45 @@ export function Chasis({
     [cambiarDensidad],
   );
 
-  // La barra inferior lleva CUATRO destinos y un «Más». Cuatro cabe en 375 px
-  // con etiqueta legible; cinco ya obliga a truncar palabras.
-  const enBarra = React.useMemo(
-    () => [...destinos].sort((a, b) => b.prioridad - a.prioridad).slice(0, 4),
-    [destinos],
-  );
+  // La barra inferior es de cada quien: lo que su perfil abre a diario (`destacadosDe`, en el paquete de dominio,
+  // por lo que puede hacer y no por cómo se llama su rol), a un toque. Cuatro y un «Más» que abre la lanzadera, o
+  // todos si no pasan de cinco. Antes eran «los cuatro de más prioridad»: administración abría la app y encontraba
+  // Panel, Mi jornada, Caseta y Acceso, con Alumnos, Asistencia y Colegiaturas escondidos tras un «Más» de veinte.
+  const enBarra = React.useMemo(() => {
+    const claves = destinos.map((d) => CLAVE_DE_RUTA.get(d.href) ?? d.href);
+    return destacadosDe(usuario?.rol, claves)
+      .map((c) => destinos.find((d) => (CLAVE_DE_RUTA.get(d.href) ?? d.href) === c))
+      .filter((d): d is Destino => Boolean(d));
+  }, [destinos, usuario?.rol]);
+  const hayMas = destinos.length > enBarra.length;
   const activoEnBarra = enBarra.findIndex((d) => estaActivo(d.href, ruta));
+  // En un destino que no está en la barra, «Más» se queda marcado: como en iOS, dice dónde estás.
+  const activoEnMas = hayMas && activoEnBarra === -1 && destinos.some((d) => estaActivo(d.href, ruta));
+
+  // Lo que el tutor además trae en su menú: sus avisos y avisar una ausencia. En la lanzadera van con los demás.
+  const destinosLanzadera = React.useMemo<Destino[]>(() => {
+    if (!permisos.esTutor) return destinos;
+    const extra = (href: string, etiqueta: string, icono: React.ReactNode, palabras: string): Destino => ({
+      href,
+      etiqueta,
+      icono,
+      palabras,
+      modulo: moduloDeRuta(href),
+      ve: () => true,
+      grupo: 'principal',
+      prioridad: 0,
+      insignia: href === '/familia/avisos',
+    });
+    return [
+      ...destinos,
+      extra('/familia/avisos', 'Mis avisos', <NotificationsIcon />, 'notificaciones mensajes'),
+      extra('/familia/justificantes', 'Avisar ausencia', <EventBusyIcon />, 'justificar falta hijo'),
+    ];
+  }, [destinos, permisos.esTutor]);
+  const insigniasLanzadera = React.useMemo(
+    () => ({ ...insigniasEfectivas, '/familia/avisos': avisos }),
+    [insigniasEfectivas, avisos],
+  );
 
   const lineaMenu = { borderColor: 'var(--ae-menu-linea)' } as const;
 
@@ -717,7 +780,7 @@ export function Chasis({
       )}
 
       {/* ── Cajón temporal (< 900 px) ─────────────────────────────────── */}
-      {!escritorio && (
+      {!escritorio && !movil && (
         <Drawer
           variant="temporary"
           open={cajon}
@@ -743,17 +806,28 @@ export function Chasis({
         {!escritorio && (
           <AppBar position="sticky" sx={{ zIndex: 'var(--ae-capa-cabecera)' }}>
             <Toolbar sx={{ gap: 1, minHeight: 'var(--ae-barra-alto)' }}>
-              <IconButton
-                edge="start"
-                onClick={() => setCajon(true)}
-                aria-label="Abrir el menú"
-                aria-expanded={cajon}
-                sx={BOTON_CABECERA}
-              >
-                <MenuIcon />
-              </IconButton>
+              {/* En el teléfono no hay hamburguesa: la barra de abajo lleva lo diario y «Más» abre la lanzadera. */}
+              {!movil && (
+                <IconButton
+                  edge="start"
+                  onClick={() => setCajon(true)}
+                  aria-label="Abrir el menú"
+                  aria-expanded={cajon}
+                  sx={BOTON_CABECERA}
+                >
+                  <MenuIcon />
+                </IconButton>
+              )}
               <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                <Marca tamano={28} conNombre />
+                {/* La marca vuelve a la portada de cada quien: en el teléfono es el único camino de vuelta cuando
+                    la portada (Panel) no va en la barra. 44 px de alto, el mínimo al tacto. */}
+                <Box
+                  component={Link}
+                  href={destinos[0]?.href ?? '/'}
+                  sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, maxWidth: '100%', color: 'inherit', textDecoration: 'none' }}
+                >
+                  <Marca tamano={28} conNombre />
+                </Box>
               </Box>
               <IconButton onClick={paleta.abrir} aria-label="Buscar pantalla o acción" sx={BOTON_CABECERA}>
                 <SearchIcon />
@@ -816,7 +890,7 @@ export function Chasis({
           }}
         >
           <BottomNavigation
-            value={activoEnBarra === -1 ? false : activoEnBarra}
+            value={activoEnBarra !== -1 ? activoEnBarra : activoEnMas ? enBarra.length : false}
             showLabels
             sx={{ height: 'var(--ae-barra-inferior-alto)', bgcolor: 'transparent', px: 1 }}
           >
@@ -826,7 +900,7 @@ export function Chasis({
                 component={Link}
                 href={d.href}
                 // El rótulo se corta en pantallas angostas: el `title` lo deja leer entero.
-                label={<span title={d.etiqueta}>{d.etiqueta}</span>}
+                label={<span title={d.etiqueta}>{rotuloDeBarra(d, permisos.esTutor || permisos.rol === 'ALUMNO')}</span>}
                 // El mismo color de módulo que el menú: asistencia verde azulado, alumnos azul…
                 icon={
                   <IconoModulo modulo={d.modulo} sobre="claro" tamano={32}>
@@ -837,24 +911,50 @@ export function Chasis({
                 sx={ESTILO_PESTANA}
               />
             ))}
-            <BottomNavigationAction
-              label="Más"
-              icon={
-                <Badge
-                  color="error"
-                  variant="dot"
-                  invisible={!permisos.esTutor || avisos === 0}
-                >
-                  <MoreIcon />
-                </Badge>
-              }
-              onClick={() => setCajon(true)}
-              aria-label="Más: ver el resto del menú"
-              aria-expanded={cajon}
-              sx={ESTILO_PESTANA}
-            />
+            {hayMas && (
+              <BottomNavigationAction
+                label="Más"
+                // Es el color de la marca y no el de ningún módulo: abre todos.
+                icon={
+                  <Badge color="error" variant="dot" invisible={!permisos.esTutor || avisos === 0}>
+                    <Box
+                      component="span"
+                      aria-hidden
+                      sx={{
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                        width: 32,
+                        height: 32,
+                        borderRadius: '8px',
+                        color: 'var(--ae-primario-texto)',
+                        bgcolor: 'var(--ae-primario-fondo)',
+                        '& svg': { fontSize: 20 },
+                      }}
+                    >
+                      <AppsIcon />
+                    </Box>
+                  </Badge>
+                }
+                onClick={() => setLanzadera(true)}
+                aria-label="Más: todos los módulos"
+                aria-haspopup="dialog"
+                aria-expanded={lanzadera}
+                sx={ESTILO_PESTANA}
+              />
+            )}
           </BottomNavigation>
         </Box>
+      )}
+
+      {movil && (
+        <Lanzadera
+          abierta={lanzadera}
+          onCerrar={() => setLanzadera(false)}
+          destinos={destinosLanzadera}
+          acciones={accionesPaleta}
+          insignias={insigniasLanzadera}
+          ruta={ruta}
+        />
       )}
 
       <PaletaComandos

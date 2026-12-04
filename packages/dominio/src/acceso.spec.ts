@@ -10,13 +10,16 @@ import {
   CAPACIDADES_SIN_COMODIN_SUPER_ADMIN,
   DESTACADOS_EN_BARRA,
   DESTINOS_NAVEGACION,
+  MAXIMO_SIN_MAS,
   ETIQUETA_GRUPO,
   ETIQUETA_ROL,
   GRUPOS_NAVEGACION,
   MATRIZ_CAPACIDADES,
   banderasDe,
   capacidadesDe,
+  destacadosDe,
   destinosDe,
+  perfilDeUsoDe,
   resolverNavegacion,
   rolEfectivo,
   rolLegible,
@@ -137,8 +140,9 @@ function exigir(texto: string, patron: RegExp, campo: string): string {
 
 function leerDestinosDeLaWeb(): DestinoWeb[] {
   const fuente = sinComentarios(readFileSync(NAVEGACION_TSX, 'utf8'));
-  const desde = fuente.indexOf('export const DESTINOS: Destino[] = [');
-  assert.ok(desde >= 0, 'No se encontró `export const DESTINOS: Destino[] = [` en destinos.tsx');
+  // Desde la rebanada 1 de QuillSlate la lista se declara sin `modulo` (se resuelve por ruta justo debajo).
+  const desde = fuente.indexOf("const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [");
+  assert.ok(desde >= 0, "No se encontró `const DESTINOS_SIN_MODULO … = [` en destinos.tsx");
   const hasta = fuente.indexOf('\n];', desde);
   assert.ok(hasta > desde, 'No se encontró el cierre del array DESTINOS en destinos.tsx');
 
@@ -279,23 +283,21 @@ describe('contrato con la web — destinos', () => {
   for (const rol of ROLES_USUARIO) {
     it(`${rol}: los destacados de la barra inferior son los mismos`, () => {
       const permisos = permisosDe(rol) as unknown as Record<string, unknown>;
-      // Mismo algoritmo que `navegacion.tsx`: ordenar por prioridad
-      // descendente y quedarse con los primeros. `sort` es estable, así que
-      // los empates —Panel y Mi familia van los dos a 100— los rompe el orden
-      // de declaración, y por eso la lista de arriba tiene que estar en el
-      // mismo orden en los dos sitios.
-      const enLaWeb = [...DESTINOS_WEB.filter((d) => d.ve(permisos))]
-        .sort((a, b) => b.prioridad - a.prioridad)
-        .slice(0, DESTACADOS_EN_BARRA)
-        .map((d) => d.href);
-
-      const enElServidor = resolverNavegacion(quien(rol)).destacados.map(
-        (clave) => RUTA_DE_CLAVE.get(clave) ?? `¿${clave}?`,
+      // Misma función que `navegacion.tsx`: la web le pasa lo que ELLA ve (por
+      // claves) y el servidor lo que le sirve. Si las dos listas de destinos se
+      // separan, esto sale distinto.
+      const claveDeRuta = new Map(DESTINOS_NAVEGACION.map((d) => [d.ruta, d.clave]));
+      const clavesWeb = DESTINOS_WEB.filter((d) => d.ve(permisos)).map(
+        (d) => claveDeRuta.get(d.href) ?? `¿${d.href}?`,
       );
+      const enLaWeb = destacadosDe(rol, clavesWeb);
+
+      const enElServidor = resolverNavegacion(quien(rol)).destacados;
 
       assert.deepEqual(enElServidor, enLaWeb, `Los destacados de ${rol} no coinciden`);
     });
   }
+
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -572,7 +574,13 @@ describe('la respuesta del endpoint', () => {
   it('los destacados son pocos, existen y no se repiten', () => {
     for (const rol of ROLES_USUARIO) {
       const nav = resolverNavegacion(quien(rol));
-      assert.ok(nav.destacados.length <= DESTACADOS_EN_BARRA, `Destacados de ${rol}`);
+      assert.ok(nav.destacados.length <= MAXIMO_SIN_MAS, `Destacados de ${rol}`);
+      // Con más de cinco destinos la barra deja sitio al «Más»: cuatro y no cinco.
+      assert.equal(
+        nav.destacados.length,
+        nav.destinos.length <= MAXIMO_SIN_MAS ? nav.destinos.length : DESTACADOS_EN_BARRA,
+        `La barra de ${rol} no tiene el tamaño que le toca`,
+      );
       assert.ok(nav.destacados.length > 0, `${rol} sin destacados`);
       assert.deepEqual(
         [...new Set(nav.destacados)],
@@ -584,6 +592,38 @@ describe('la respuesta del endpoint', () => {
           nav.destinos.some((d) => d.clave === clave),
           `El destacado «${clave}» de ${rol} no está entre sus destinos`,
         );
+      }
+    }
+  });
+
+  it('la barra de cada quien lleva lo que abre a diario, no lo que se toca al montar el colegio', () => {
+    // El defecto que esto fija (capataz `friccion-mas`): administración abría la
+    // app y su barra decía Panel, Mi jornada, Caseta y Acceso, y todo lo que usa
+    // todo el día —Alumnos, Asistencia, Colegiaturas— estaba bajo «Más».
+    const de = (rol: RolUsuario) => resolverNavegacion(quien(rol)).destacados;
+    for (const rol of ['ADMIN', 'DIRECTOR', 'RECTOR', 'SUPER_ADMIN'] as const) {
+      assert.deepEqual(de(rol), ['panel', 'alumnos', 'asistencia', 'colegiaturas'], rol);
+    }
+    assert.deepEqual(de('DOCENTE'), ['mi-jornada', 'aula', 'horario', 'conducta']);
+    assert.deepEqual(de('TUTOR'), ['mi-familia', 'aula', 'colegiaturas', 'horario']);
+    // Recepción vive en la puerta: Caseta primero, y sin padrón.
+    assert.equal(de('RECEPCION')[0], 'caseta');
+    assert.ok(!de('RECEPCION').includes('alumnos'));
+    // Los que tienen cinco destinos o menos los llevan todos: no necesitan «Más».
+    for (const rol of ['CAJA', 'OPERADOR', 'ALUMNO'] as const) {
+      const nav = resolverNavegacion(quien(rol));
+      assert.equal(nav.destinos.length, nav.destacados.length, `${rol} debería llevar todo en la barra`);
+    }
+  });
+
+  it('cada perfil de uso nombra destinos que existen y todo papel con «Más» cae en uno', () => {
+    const claves = new Set(DESTINOS_NAVEGACION.map((d) => d.clave));
+    for (const rol of ROLES_USUARIO) {
+      const nav = resolverNavegacion(quien(rol));
+      for (const c of nav.destacados) assert.ok(claves.has(c), `«${c}» no es un destino (${rol})`);
+      // Con más de cinco destinos la barra empieza por lo del perfil, no por el azar de la prioridad.
+      if (nav.destinos.length > MAXIMO_SIN_MAS) {
+        assert.notEqual(perfilDeUsoDe(rol), 'general', `${rol} no cae en ningún perfil de uso`);
       }
     }
   });
