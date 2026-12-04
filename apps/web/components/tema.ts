@@ -196,7 +196,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
             body2: { fontSize: 'var(--ae-texto-sm)' },
             subtitle1: { fontSize: 'var(--ae-texto-base)' },
             subtitle2: { fontSize: 'var(--ae-texto-sm)' },
-            caption: { fontSize: 'var(--ae-texto-xs)' },
+            // Al tacto la leyenda sube a 14: en el teléfono y la tablet las ayudas, fechas y «Sobre 100»
+            // de cada fila eran el texto que más se leía y quedaba en 12 (capataz, 03-12-2026: cuerpo
+            // de 12 px, el canon pide 14–16). La jerarquía la da el color suave, no dos puntos menos.
+            caption: { fontSize: densidad === 'tactil' ? 'var(--ae-texto-sm)' : 'var(--ae-texto-xs)' },
           }),
       overline: {
         textTransform: 'uppercase',
@@ -258,7 +261,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         styleOverrides: {
           // `paddingBlock: 0`: el alto lo pone `minHeight`; con el padding de MUI
           // salían 36.5 px y el canon de escritorio es 28–36 (capataz).
-          root: { minHeight: m.objetivo, paddingInline: m.espaciado * 1.75, paddingBlock: 0 },
+          // Lados de 12 (en la rejilla de 4; antes 14, capataz 03-12-2026).
+          root: { minHeight: m.objetivo, paddingInline: m.espaciado * 1.5, paddingBlock: 0 },
           /**
            * `size="small"` NO baja del mínimo táctil cuando se está en el móvil.
            *
@@ -286,8 +290,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           // debajo del mínimo táctil. Se sube el área, no el icono.
           // El padding cuadra el icono de 24 al objetivo exacto (36 en escritorio,
           // 44 al tacto): con el de MUI salían 40 en escritorio (capataz).
-          root: { minWidth: m.objetivo, minHeight: m.objetivo, padding: (m.objetivo - 24) / 2 },
-          sizeSmall: { padding: 5 },
+          // El relleno se redondea abajo a la rejilla de 4 (44 → 8, 36 → 4): el alto y el ancho
+          // del objetivo los garantiza `minWidth`/`minHeight` y el icono queda centrado igual.
+          root: { minWidth: m.objetivo, minHeight: m.objetivo, padding: Math.floor((m.objetivo - 24) / 8) * 4 },
+          sizeSmall: { padding: 4 },
         },
       },
 
@@ -297,10 +303,15 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiOutlinedInput: {
         styleOverrides: {
           root: { minHeight: m.objetivo, backgroundColor: 'var(--ae-superficie)' },
-          // Al tacto, el campo mismo (no solo su caja) mide 44: 10.5 + 23 de línea + 10.5.
-          // El capataz medía el <input> chico en 40 px dentro de una caja de 44.
-          input: { '@media (pointer: coarse)': { paddingTop: 10.5, paddingBottom: 10.5 } },
-          notchedOutline: { borderColor: 'var(--ae-borde-control)' },
+          // Al tacto, el campo mismo (no solo su caja) mide 44: 12 + 20 de línea + 12, en la
+          // rejilla de 4 (antes 10.5 + 23 + 10.5). El capataz medía el <input> chico en 40 px.
+          input: {
+            '@media (pointer: coarse)': { paddingTop: 12, paddingBottom: 12, '&:not(textarea)': { height: 20 } },
+          },
+          // El área de varias líneas: 12 arriba y abajo en vez de los 8.5 / 16.5 de MUI.
+          multiline: { paddingTop: 12, paddingBottom: 12 },
+          // El hueco del contorno alrededor de la etiqueta: 4 px por lado en vez de 5.
+          notchedOutline: { borderColor: 'var(--ae-borde-control)', '& legend > span': { paddingInline: 4 } },
           // En escritorio el campo chico mide lo mismo que el botón (36), no 40.
           ...(densidad === 'media'
             ? { inputSizeSmall: { paddingTop: 6.5, paddingBottom: 6.5 } }
@@ -351,12 +362,21 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
 
       MuiChip: {
         styleOverrides: {
-          root: { fontWeight: 600 },
+          // Al tacto MUI escalaba los 13 px del chip a 14.86 (fuera de la escala): va al peldaño de 14.
+          root: {
+            fontWeight: 600,
+            maxWidth: '100%',
+            ...(densidad === 'tactil' ? { fontSize: 'var(--ae-texto-sm)' } : {}),
+          },
+          sizeMedium: { height: 'auto', minHeight: 32 },
           // Rejilla de 4 px: 4 arriba y abajo, 8 a los lados (MUI ponía 2 y 7).
           sizeSmall: { height: 'auto', paddingBlock: 4 },
           labelSmall: { paddingInline: 8 },
+          // Una etiqueta larga («Entregada a la familia el 19 de octubre…») se parte en dos líneas
+          // en vez de cortarse con «…» sin forma de leerla (capataz, 03-12-2026).
+          label: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
           // Al tacto, un chip pulsable (filtros rápidos) mide 44 px.
-          clickable: { '@media (pointer: coarse)': { height: 44, borderRadius: 22 } },
+          clickable: { '@media (pointer: coarse)': { height: 'auto', minHeight: 44, borderRadius: 22 } },
         },
       },
 

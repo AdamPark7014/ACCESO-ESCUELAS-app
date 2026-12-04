@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Card, CardContent, Skeleton, Stack } from '@mui/material';
+import { Box, Card, CardContent, Skeleton, Stack } from '@mui/material';
+import { Kpi } from './kpi';
 import { SoloLector } from './solo-lector';
 
 /**
@@ -66,15 +67,20 @@ export function FilasEsqueleto({ n = 5, alto = 44 }: { n?: number; alto?: number
 
 /** Rejilla de indicadores en carga. Va con `<FilaKpis>`. */
 export function KpisEsqueleto({ n = 4 }: { n?: number }) {
+  // Es el mismo `Kpi` en modo cargando (icono, etiqueta, cifra y ayuda): antes
+  // eran dos líneas sueltas más bajas que la tarjeta real y, al llegar los
+  // datos, todo lo de abajo brincaba 50 px (capataz, 03-12-2026: CLS 0.14).
   return (
     <>
       {Array.from({ length: n }, (_, i) => (
-        <Card key={i}>
-          <CardContent>
-            <Skeleton variant="text" width="60%" />
-            <Skeleton variant="text" width="40%" sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
-          </CardContent>
-        </Card>
+        <Kpi
+          key={i}
+          cargando
+          etiqueta={' '}
+          valor=""
+          ayuda={' '}
+          icono={<Box sx={{ width: 24, height: 24 }} />}
+        />
       ))}
     </>
   );

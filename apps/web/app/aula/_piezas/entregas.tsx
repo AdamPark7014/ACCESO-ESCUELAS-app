@@ -536,8 +536,9 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                       <Stack
                         direction={{ xs: 'column', sm: 'row' }}
                         spacing={1}
+                        useFlexGap
                         alignItems={{ sm: 'center' }}
-                        sx={{ pl: { sm: 5.5 } }}
+                        sx={{ pl: { sm: 5.5 }, flexWrap: 'wrap' }}
                       >
                         {/* Lo que llegó por la plataforma se califica en el intento: el
                             servidor rechaza la nota del resumen (auditoría 02-12). */}
@@ -580,7 +581,8 @@ export function Entregas({ tenantId, tareaId, puedeCalificar, alGuardar }: Props
                                 ? 'En borrador: aún no la ve'
                                 : `Sobre ${CALIFICACION_MAXIMA}`
                           }
-                          sx={{ width: { xs: '100%', sm: 150 } }}
+                          // Sin encogerse: en la tablet la fila lo apretaba a 94 px y «Calificación» salía cortada.
+                          sx={{ width: { xs: '100%', sm: 150 }, flexShrink: 0 }}
                         />
                         )}
                         {f.entrego && (

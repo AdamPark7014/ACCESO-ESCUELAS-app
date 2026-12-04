@@ -134,7 +134,9 @@ h1, h2, h3, h4, h5, h6 {
   text-wrap: balance;
 }
 
-/* Párrafos de lectura con renglón cómodo (≤ 75 caracteres), no en tablas ni chips (capataz). */
+/* Párrafos de lectura con renglón cómodo (≤ 75 caracteres), no en tablas ni chips (capataz).
+   `36em` y no `75ch`: el «0» de Inter es más ancho que la letra media del español y 75ch
+   daban ~90 letras por renglón (capataz, 03-12-2026). 36em son ~70 a cualquier tamaño. */
 main p.MuiTypography-root:not(.MuiDataGrid-root *):not(.MuiChip-root *):not(.MuiAlert-message *) {
-  max-width: 75ch;
+  max-width: 36em;
 }

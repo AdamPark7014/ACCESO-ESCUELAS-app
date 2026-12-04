@@ -41,7 +41,6 @@ import {
   EstadoVacio,
   FilaKpis,
   Kpi,
-  KpisEsqueleto,
   Pagina,
   Seccion,
   useAviso,
@@ -599,40 +598,39 @@ export default function PantallaAula() {
     >
       {errorCursos != null && <EstadoError error={errorCursos} onReintentar={() => void cargarCursos()} />}
 
+      {/* Las mismas tarjetas en modo «cargando» (etiqueta e icono reales, cifra en esqueleto):
+          con un esqueleto genérico la fila crecía 24 px al llegar los datos (CLS en el teléfono). */}
       <FilaKpis>
-        {cargando ? (
-          <KpisEsqueleto n={3} />
-        ) : (
-          <>
-            <Kpi
-              etiqueta="Materias"
-              valor={numero(totales.cursos)}
-              ayuda={
-                ofreceAmbito && ambitoActual === 'mias'
-                  ? `tuyas, de ${numero((cursos ?? []).length)} del plantel`
-                  : permisos.esTutor
-                    ? 'de los grupos de tus hijos'
-                    : esDocentePuro
-                      ? 'las que das ahora mismo'
-                      : 'en todo el plantel'
-              }
-              icono={<ClassIcon />}
-            />
-            <Kpi
-              etiqueta="Tareas"
-              valor={numero(totales.tareas)}
-              ayuda="publicadas en esas materias"
-              icono={<AssignmentIcon />}
-            />
-            <Kpi
-              etiqueta="Material"
-              valor={numero(totales.materiales)}
-              ayuda="ligas y archivos de consulta"
-              detalle="Ligas a Drive, YouTube o la editorial, y archivos que sube el maestro (se revisan con antivirus y se guardan cifrados)."
-              icono={<MenuBookIcon />}
-            />
-          </>
-        )}
+        <Kpi
+          cargando={cargando}
+          etiqueta="Materias"
+          valor={numero(totales.cursos)}
+          ayuda={
+            ofreceAmbito && ambitoActual === 'mias'
+              ? `tuyas, de ${numero((cursos ?? []).length)} del plantel`
+              : permisos.esTutor
+                ? 'de los grupos de tus hijos'
+                : esDocentePuro
+                  ? 'las que das ahora mismo'
+                  : 'en todo el plantel'
+          }
+          icono={<ClassIcon />}
+        />
+        <Kpi
+          cargando={cargando}
+          etiqueta="Tareas"
+          valor={numero(totales.tareas)}
+          ayuda="publicadas en esas materias"
+          icono={<AssignmentIcon />}
+        />
+        <Kpi
+          cargando={cargando}
+          etiqueta="Material"
+          valor={numero(totales.materiales)}
+          ayuda="ligas y archivos de consulta"
+          detalle="Ligas a Drive, YouTube o la editorial, y archivos que sube el maestro (se revisan con antivirus y se guardan cifrados)."
+          icono={<MenuBookIcon />}
+        />
       </FilaKpis>
 
       <Box
@@ -728,6 +726,8 @@ export default function PantallaAula() {
                             boxSizing: 'border-box',
                             display: 'block',
                             width: '100%',
+                            // Barra de 2 + 12 = 14: el nombre cae en la misma columna que el texto
+                            // de los campos de arriba (antes 3 + 12 dejaba 1 px de diferencia, capataz).
                             px: 1.5,
                             py: 1,
                             cursor: 'pointer',
@@ -735,7 +735,7 @@ export default function PantallaAula() {
                             // El activo se marca con fondo Y con una barra a la
                             // izquierda: en la lista de treinta y nueve, el
                             // fondo solo no se distingue al pasar el ratón.
-                            borderLeft: `3px solid ${activo ? 'var(--ae-primario)' : 'transparent'}`,
+                            borderLeft: `2px solid ${activo ? 'var(--ae-primario)' : 'transparent'}`,
                             bgcolor: activo ? 'var(--ae-primario-fondo)' : 'transparent',
                             '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
                             '&:focus-visible': {
@@ -1064,7 +1064,7 @@ export default function PantallaAula() {
                                 type="submit"
                                 variant="contained"
                                 disabled={enviando === 'tarea' || !nuevaTarea.titulo.trim()}
-                                sx={{ mt: { sm: 0.25 } }}
+                                sx={{ mt: { sm: 0.25 }, whiteSpace: 'nowrap', flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
                               >
                                 {enviando === 'tarea' ? 'Creando…' : 'Crear tarea'}
                               </Button>
@@ -1110,19 +1110,19 @@ export default function PantallaAula() {
                         )}
                       </Stack>
                       {puedeEditarCurso && (
-                        <Button
-                          variant="outlined"
-                          startIcon={<AssignmentIcon />}
-                          onClick={() => setArmando({ id: tarea.id, titulo: tarea.titulo })}
-                          sx={{ mt: 2 }}
-                        >
-                          Cuestionario en línea
-                        </Button>
-                      )}
-                      {puedeEditarCurso && (
-                        <Button variant="outlined" onClick={() => setReglas(tarea as never)} sx={{ mt: 2, ml: 1 }}>
-                          {(tarea as { notasEnBorrador?: boolean }).notasEnBorrador ? 'Reglas y publicar notas' : 'Reglas de la tarea'}
-                        </Button>
+                        // En el teléfono, uno debajo del otro y a todo lo ancho (capataz: anchos desparejos).
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+                          <Button
+                            variant="outlined"
+                            startIcon={<AssignmentIcon />}
+                            onClick={() => setArmando({ id: tarea.id, titulo: tarea.titulo })}
+                          >
+                            Cuestionario en línea
+                          </Button>
+                          <Button variant="outlined" onClick={() => setReglas(tarea as never)}>
+                            {(tarea as { notasEnBorrador?: boolean }).notasEnBorrador ? 'Reglas y publicar notas' : 'Reglas de la tarea'}
+                          </Button>
+                        </Stack>
                       )}
                     </CardContent>
                   </Card>
@@ -1390,11 +1390,13 @@ function vencimiento(venceEn: string | null): string {
   const cuando = new Date(venceEn);
   const dias = diasDesdeHoy(fechaEscolarDeHoy(cuando));
   const fecha = fechaMedia(cuando);
-  if (dias < 0) return `Venció el ${fecha}, a las ${hora(venceEn)}.`;
+  // `hora()` ya termina en punto («1:30 a.m.»): sin él salía «a.m..».
+  const h = hora(venceEn).replace(/\.$/, '');
+  if (dias < 0) return `Venció el ${fecha}, a las ${h}.`;
   if (dias === 0) {
     return cuando.getTime() < Date.now()
-      ? `Venció hoy a las ${hora(venceEn)}.`
-      : `Vence hoy a las ${hora(venceEn)}.`;
+      ? `Venció hoy a las ${h}.`
+      : `Vence hoy a las ${h}.`;
   }
   return `Vence el ${fecha} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}.`;
 }

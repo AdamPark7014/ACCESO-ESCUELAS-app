@@ -27,7 +27,7 @@ import PhoneIcon from '@mui/icons-material/PhoneOutlined';
 import UndoIcon from '@mui/icons-material/UndoOutlined';
 import { IconButton, Tooltip } from '@mui/material';
 
-import { EstadoError, Iniciales } from '../../../components/ui';
+import { Correo, EstadoError, Iniciales } from '../../../components/ui';
 import { gobiernoPadron, motivoDelBloqueoEnCristiano } from '../../../lib/api';
 import type { VeredictoFacial } from '../../../lib/api';
 import type { FilaAlumno, TutorDeLaFila } from './padron';
@@ -214,16 +214,16 @@ export function FichaDeAlumno({
                             variant="caption"
                             component="a"
                             href={`mailto:${t.email}`}
-                            sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5 }}
+                            sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5, minWidth: 0 }}
                           >
-                            <MailIcon fontSize="inherit" /> {t.email}
+                            <MailIcon fontSize="inherit" /> <span><Correo correo={t.email} /></span>
                           </Typography>
                           {t.telefono && (
                             <Typography
                               variant="caption"
                               component="a"
                               href={`tel:${t.telefono}`}
-                              sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5 }}
+                              sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5, minWidth: 0 }}
                             >
                               <PhoneIcon fontSize="inherit" /> {t.telefono}
                             </Typography>

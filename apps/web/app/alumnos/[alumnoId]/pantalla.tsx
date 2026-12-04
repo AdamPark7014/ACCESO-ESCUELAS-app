@@ -39,6 +39,7 @@ import {
   type GridColDef,
   type TonoKpi,
   usePermisos,
+  Correo,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import {
@@ -503,7 +504,7 @@ function BloqueCalificaciones({ exp }: { exp: ExpedienteDelAlumno }) {
       {academico.porPeriodo.length > 1 && (
         <Card>
           <CardContent>
-            <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+            <Typography variant="subtitle2" component="h3">
               Cómo ha ido en cada tramo del ciclo
             </Typography>
             <Stack
@@ -533,7 +534,7 @@ function BloqueCalificaciones({ exp }: { exp: ExpedienteDelAlumno }) {
       {academico.boletas.length > 0 && (
         <Card>
           <CardContent>
-            <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+            <Typography variant="subtitle2" component="h3">
               Sus boletas
             </Typography>
             <Stack spacing={1} sx={{ mt: 0.5 }} divider={<Divider flexItem />}>
@@ -586,6 +587,9 @@ const VACIO_TAREAS = {
     'Cuando un maestro deje una tarea en alguno de los cursos de su grupo, aparecerá aquí con lo que entregó y lo que le falta.',
 };
 
+/** Título y materia son dos renglones: con la fila de alto fijo se encimaban con la de abajo. */
+const FILAS_DE_DOS_RENGLONES = { getRowHeight: () => 'auto' as const };
+
 function BloqueTareas({
   exp,
   grupos,
@@ -602,11 +606,11 @@ function BloqueTareas({
         minWidth: 200,
         display: 'flex',
         renderCell: (p) => (
-          <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ minWidth: 0, py: 1 }}>
             <Typography variant="body2" noWrap title={p.row.titulo}>
               {p.row.titulo}
             </Typography>
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+            <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
               {p.row.materia ?? p.row.curso}
             </Typography>
           </Box>
@@ -615,7 +619,7 @@ function BloqueTareas({
       {
         field: 'venceEn',
         headerName: 'Se entrega',
-        width: 150,
+        width: 200,
         display: 'flex',
         renderCell: (p) =>
           p.row.venceEn ? (
@@ -629,7 +633,7 @@ function BloqueTareas({
       {
         field: 'entregada',
         headerName: 'Cómo va',
-        width: 190,
+        width: 210,
         display: 'flex',
         renderCell: (p) => (
           <Chip
@@ -683,6 +687,7 @@ function BloqueTareas({
         etiqueta="Tareas del alumno"
         vacio={VACIO_TAREAS}
         porPagina={10}
+        extra={FILAS_DE_DOS_RENGLONES}
       />
     </Seccion>
   );
@@ -748,9 +753,12 @@ function BloqueFamilia({ exp }: { exp: ExpedienteDelAlumno }) {
                       size="small"
                       startIcon={<MailIcon />}
                       href={`mailto:${t.email}`}
-                      sx={{ minHeight: 44, justifyContent: 'flex-start' }}
+                      // Un correo largo no cabe en 290 px de teléfono: se parte en vez de salirse.
+                      sx={{ minHeight: 44, justifyContent: 'flex-start', maxWidth: '100%', textAlign: 'left' }}
                     >
-                      {t.email}
+                      <span>
+                        <Correo correo={t.email} />
+                      </span>
                     </Button>
                     {t.telefono && (
                       <Button

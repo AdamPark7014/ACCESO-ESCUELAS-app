@@ -94,7 +94,7 @@ export function Kpi({
           : null),
       }}
     >
-      <CardContent sx={{ p: { xs: 1.75, sm: 2 }, '&:last-child': { pb: { xs: 1.75, sm: 2 } } }}>
+      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
           {icono && (
             <Box sx={{ display: 'flex', color: COLOR[tono] }} aria-hidden>
@@ -179,7 +179,14 @@ export function Kpi({
           // El esqueleto mide lo que va a medir la cifra (`variant="h2"`), no
           // un `2rem` a ojo: si no coinciden, el número empuja la tarjeta al
           // llegar y se pierde justo lo que el esqueleto venía a evitar.
-          <Skeleton variant="text" width="55%" sx={{ fontSize: 'var(--ae-texto-2xl)' }} />
+          <Skeleton
+            variant="text"
+            width="55%"
+            sx={{
+              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
+              lineHeight: 'var(--ae-interlinea-apretada)',
+            }}
+          />
         ) : (
           <Typography
             variant="h2"
@@ -198,7 +205,7 @@ export function Kpi({
         )}
 
         {ayuda && (
-          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', display: 'block', mt: 0.5 }}>
+          <Typography variant="caption" className="ae-kpi-ayuda" sx={{ color: 'var(--ae-texto-suave)', display: 'block', mt: 0.5 }}>
             {cargando ? <Skeleton variant="text" width="80%" /> : ayuda}
           </Typography>
         )}
@@ -264,6 +271,13 @@ export function FilaKpis({ children }: { children: React.ReactNode }) {
           // Con un mínimo de 13rem caben cinco en un portátil de 1366 px.
           lg: 'repeat(auto-fit, minmax(13rem, 1fr))',
         },
+        // Con un número impar de indicadores en dos columnas, el último ocupa
+        // todo el renglón en vez de quedarse solo con un hueco al lado
+        // (capataz, 03-12-2026: «tarjeta huérfana»).
+        '& > :last-child:nth-of-type(odd)': { gridColumn: { xs: '1 / -1', lg: 'auto' } },
+        // En media columna la ayuda casi siempre ocupa dos renglones: se reservan desde el
+        // esqueleto para que la cifra al llegar no empuje la página 50 px (CLS 0.14 en el aula).
+        '& > :not(:last-child:nth-of-type(odd)) .ae-kpi-ayuda': { minHeight: { xs: '2lh', lg: 0 } },
       }}
     >
       {children}

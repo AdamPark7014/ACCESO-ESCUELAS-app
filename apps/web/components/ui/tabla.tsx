@@ -192,6 +192,7 @@ function TablaBase<T extends GridValidRowModel>({
   const altoFila = ALTO_FILA[densidad];
   const visibles = Math.min(Math.max(filas.length, cargando ? 5 : 1), porPagina);
   const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
+  const filasVariables = Boolean(extra?.getRowHeight);
 
   /**
    * El nombre accesible de la tabla, puesto donde de verdad cuenta.
@@ -347,10 +348,11 @@ function TablaBase<T extends GridValidRowModel>({
           paddingBottom: 0,
         },
       },
-      height: alto ?? altoAuto,
+      // Con filas de alto variable (`getRowHeight`), la tabla mide lo que midan sus filas.
+      height: filasVariables ? 'auto' : (alto ?? altoAuto),
       ...(hayClic ? ESTILO_FILA_PULSABLE : null),
     }),
-    [alto, altoAuto, hayClic],
+    [alto, altoAuto, hayClic, filasVariables],
   );
 
   const alPulsarFila = React.useMemo(
@@ -409,6 +411,7 @@ function TablaBase<T extends GridValidRowModel>({
           // Una página son a lo más 100 filas: pintarlas todas evita el hueco
           // en blanco que dejaba la virtualización al desplazar (capataz).
           disableVirtualization
+          autoHeight={filasVariables}
           onRowClick={alPulsarFila}
           /**
            * La misma acción, con el teclado.
