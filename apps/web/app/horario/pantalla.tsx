@@ -157,7 +157,9 @@ export function PantallaHorario() {
           descripcion={
             permisos.puedeEditarHorario
               ? 'Agrega cada clase con su día y hora. El sistema no deja encimar dos clases del mismo grupo ni del mismo maestro.'
-              : 'Cuando la dirección lo arme, aparecerá aquí.'
+              : `Cuando la dirección lo arme, aparecerá aquí.${
+                  !mio && grupos.length > 1 ? ' Con el selector de grupo puedes ver el horario de los otros.' : ''
+                }`
           }
           accion={
             permisos.puedeEditarHorario && !mio && grupoId ? (

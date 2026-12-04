@@ -11,7 +11,8 @@ import { EtiquetaAcceso, Iniciales } from '../../../components/ui';
 import { nombreDeNivel } from '../../../lib/jornada';
 import { nivelLegible } from '../../../lib/formato';
 import type { EstadoDelDia, Puntualidad } from './dia-escolar';
-import { AcumuladoDelPeriodo } from './acumulado';
+import { AcumuladoDelPeriodo, AcumuladoEsqueleto } from './acumulado';
+import { ALTO_TARJETA_HIJO } from './esqueletos';
 import type { AcumuladoDelHijo } from '../../../lib/api';
 
 /**
@@ -215,7 +216,8 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
                     `${estado.horario.limite} y no lo hemos visto pasar. Si sabes que sí está ` +
                     'en la escuela, avísale a la dirección: puede que el lector de su puerta ' +
                     'esté fallando.'
-                  : `Su entrada es de ${estado.horario.ventana}. En cuanto cruce el torniquete ` +
+                  : // La ventana ya termina en «a.m.»: un punto más salía como «8:45 a.m.. En cuanto…».
+                    `Su entrada es de ${estado.horario.ventana.replace(/\.$/, '')}. En cuanto cruce el torniquete ` +
                     'lo verás aquí y te llegará un aviso.'}
           </Typography>
         </Stack>
@@ -227,11 +229,14 @@ export function TarjetaHijo({
   hijo,
   estado,
   acumulado,
+  acumuladoPendiente = false,
 }: {
   hijo: HijoPortalFamilia;
   estado: EstadoDelDia;
   /** Lo que lleva en el periodo. `null` mientras no llega o si falló. */
   acumulado?: AcumuladoDelHijo | null;
+  /** Aún viene en camino: se reserva su hueco para que la tarjeta no crezca al llegar. */
+  acumuladoPendiente?: boolean;
 }) {
   const nombre = hijo.persona.nombre;
   // El parentesco solo se escribe cuando dice algo. La escuela graba
@@ -259,7 +264,11 @@ export function TarjetaHijo({
             </Box>
           </Stack>
           <Estado estado={estado} nivel={hijo.nivel} />
-          <AcumuladoDelPeriodo acumulado={acumulado ?? null} />
+          {acumulado == null && acumuladoPendiente ? (
+            <AcumuladoEsqueleto />
+          ) : (
+            <AcumuladoDelPeriodo acumulado={acumulado ?? null} />
+          )}
           <VerloTodo alumnoId={hijo.id} nombre={nombre} />
         </Stack>
       </CardContent>
@@ -303,7 +312,6 @@ function VerloTodo({ alumnoId, nombre }: { alumnoId: string; nombre: string }) {
         endIcon={<ChevronRightIcon />}
         sx={{
           justifyContent: 'space-between',
-          minHeight: 'var(--ae-tactil-min, 48px)',
           textAlign: 'left',
         }}
       >
@@ -319,10 +327,15 @@ function VerloTodo({ alumnoId, nombre }: { alumnoId: string; nombre: string }) {
   );
 }
 
-/** Mientras llega la asistencia. Reserva el hueco exacto de la tarjeta. */
+/** Mientras llega la asistencia. Reserva el hueco de la tarjeta (ver `esqueletos.tsx`). */
 export function TarjetaHijoEsqueleto() {
   return (
-    <Card role="status" aria-busy aria-label="Cargando el día de tus hijos">
+    <Card
+      role="status"
+      aria-busy
+      aria-label="Cargando el día de tus hijos"
+      sx={{ minHeight: ALTO_TARJETA_HIJO }}
+    >
       <CardContent>
         <Stack spacing={2}>
           <Stack direction="row" spacing={1.5} alignItems="center">

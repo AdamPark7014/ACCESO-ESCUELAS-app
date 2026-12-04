@@ -50,6 +50,9 @@ import { DialogoRecibo, MarcasCargo, fechaCorta } from './comun';
    Lo ya pagado va abajo, con su recibo.
    ══════════════════════════════════════════════════════════════════════════ */
 
+/** Pagos que se enseñan sin tocar nada: 3 filas de 66 px y el botón miden un tercio de la pantalla de un teléfono. */
+const PAGOS_A_LA_VISTA = 3;
+
 const NOMBRE_MEDIO: Record<MedioEnLinea, string> = {
   STRIPE: 'Pagar con tarjeta',
   MERCADOPAGO: 'Pagar con Mercado Pago',
@@ -106,6 +109,8 @@ export function VistaFamilia() {
   const [elegidos, setElegidos] = React.useState<Set<string>>(new Set());
   const [pagando, setPagando] = React.useState<MedioEnLinea | null>(null);
   const [recibo, setRecibo] = React.useState<string | null>(null);
+  // El historial de pagos crece cada mes: se enseñan los más recientes y el resto se abre con un toque.
+  const [verTodosLosPagos, setVerTodosLosPagos] = React.useState(false);
 
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
@@ -234,14 +239,19 @@ export function VistaFamilia() {
                       {datos.regla.recargo ? ' y llevan recargo' : ''}.
                     </Typography>
                   )}
+                  {/* La cifra abre su lista: cada cargo, por hijo, justo debajo. */}
+                  <Button component="a" href="#cargos" size="small" sx={{ alignSelf: 'flex-start', ml: -1 }}>
+                    Ver qué cargos son
+                  </Button>
                 </Stack>
               )}
             </CardContent>
           </Card>
 
-          {datos.hijos.map((h) => (
+          {datos.hijos.map((h, i) => (
             <Seccion
               key={h.alumnoId}
+              id={i === 0 ? 'cargos' : undefined}
               titulo={h.nombre ?? 'Alumno'}
               descripcion={h.grupo ?? undefined}
             >
@@ -320,6 +330,9 @@ export function VistaFamilia() {
                   <Typography variant="h4" component="p" className="ae-cifras">
                     {pesos(totalElegido)}
                   </Typography>
+                  <Button component="a" href="#cargos" size="small" sx={{ ml: -1 }}>
+                    Cambiar lo elegido
+                  </Button>
                 </Box>
                 {datos.mediosEnLinea.length ? (
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
@@ -350,36 +363,64 @@ export function VistaFamilia() {
           {datos.hijos.some((h) => h.pagados.length) && (
             <Seccion titulo="Pagado">
               <Paper variant="outlined">
-                {datos.hijos
-                  .flatMap((h) => h.pagados.map((p) => ({ ...p, hijo: h.nombre })))
-                  .map((p, i) => (
-                    <React.Fragment key={p.id}>
-                      {i > 0 && <Divider />}
-                      <Stack
-                        direction="row"
-                        alignItems="center"
-                        spacing={1.5}
-                        sx={{ px: 2, py: 1.25 }}
-                      >
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="body2">{p.descripcion}</Typography>
-                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                            {pesos(p.montoCentavos)} · {fechaCorta(p.pagadoEn)}
-                            {datos.hijos.length > 1 && p.hijo ? ` · ${p.hijo.split(' ')[0]}` : ''}
-                          </Typography>
-                        </Box>
-                        {p.pagoId && (
-                          <Button
-                            size="small"
-                            onClick={() => setRecibo(p.pagoId)}
-                            aria-label={`Recibo de ${p.descripcion}`}
+                {(() => {
+                  /* Lo más reciente primero, de todos los hijos juntos (antes iba por hijo y el último pago de
+                     Rafael quedaba al final de una lista de 15). Tres a la vista: una sola tarjeta con todo el
+                     historial medía más de una pantalla de teléfono (capataz, «tarjeta-gigante»). */
+                  const todos = datos.hijos
+                    .flatMap((h) => h.pagados.map((p) => ({ ...p, hijo: h.nombre })))
+                    .sort((a, b) => (b.pagadoEn ?? '').localeCompare(a.pagadoEn ?? ''));
+                  const visibles = verTodosLosPagos ? todos : todos.slice(0, PAGOS_A_LA_VISTA);
+                  return (
+                    <>
+                      {visibles.map((p, i) => (
+                        <React.Fragment key={p.id}>
+                          {i > 0 && <Divider />}
+                          <Stack
+                            direction="row"
+                            alignItems="center"
+                            spacing={1.5}
+                            sx={{ px: 2, py: 1.25 }}
                           >
-                            Recibo
-                          </Button>
-                        )}
-                      </Stack>
-                    </React.Fragment>
-                  ))}
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography variant="body2">{p.descripcion}</Typography>
+                              <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                                {pesos(p.montoCentavos)} · {fechaCorta(p.pagadoEn)}
+                                {datos.hijos.length > 1 && p.hijo ? ` · ${p.hijo.split(' ')[0]}` : ''}
+                              </Typography>
+                            </Box>
+                            {p.pagoId && (
+                              <Button
+                                size="small"
+                                onClick={() => setRecibo(p.pagoId)}
+                                aria-label={`Recibo de ${p.descripcion}`}
+                              >
+                                Recibo
+                              </Button>
+                            )}
+                          </Stack>
+                        </React.Fragment>
+                      ))}
+                      {todos.length > PAGOS_A_LA_VISTA && (
+                        <>
+                          <Divider />
+                          <Box sx={{ px: 1, py: 0.5 }}>
+                            <Button
+                              size="small"
+                              fullWidth
+                              onClick={() => setVerTodosLosPagos((v) => !v)}
+                              aria-expanded={verTodosLosPagos}
+                            >
+                              {verTodosLosPagos
+                                ? 'Ver solo los más recientes'
+                                : `Ver los ${todos.length - PAGOS_A_LA_VISTA} anteriores`}
+                            </Button>
+                          </Box>
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
               </Paper>
             </Seccion>
           )}

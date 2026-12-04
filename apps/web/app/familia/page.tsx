@@ -29,7 +29,6 @@ import type {
 import { boletasEscolares, calendarioEscolar, colegiaturas, portalDelHijo, portalFamilia } from '../../lib/api';
 import type { AcumuladoDelHijo, DiaSinClases } from '../../lib/api';
 import {
-  Cargando,
   EstadoError,
   EstadoVacio,
   Pagina,
@@ -38,6 +37,15 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { TarjetaHijo, TarjetaHijoEsqueleto } from './_piezas/tarjeta-hijo';
+import {
+  ALTO_AVISOS,
+  ALTO_ENTREGAS_POR_HIJO,
+  ALTO_NOTAS_POR_HIJO,
+  ALTO_PAGOS,
+  ALTO_PERMISOS_POR_HIJO,
+  EsqueletoDeSeccion,
+  porHijos,
+} from './_piezas/esqueletos';
 import { Consentimientos, IDS_PROPOSITOS } from './_piezas/consentimientos';
 import { estadoDelDia, marcajesPorAlumno } from './_piezas/dia-escolar';
 import { tareasPorHijo, tareasProximas } from './_piezas/tareas';
@@ -103,7 +111,28 @@ import { nombreDePila } from '../../lib/nombre';
    respuesta a la pregunta y sin ella la pantalla no sirve. Todo lo demás va
    en un `allSettled` que puede fallar entero sin tumbar nada. Si cobranza
    está caída, el papá tiene que seguir viendo que su hija entró a las 7:43.
+
+   ── Nada brinca al llegar (CLS ≈ 0) y «Hoy» sale primero ──
+
+   Cada tanda pinta en un hueco que ya mide lo que medirá su contenido
+   (`_piezas/esqueletos.tsx`), y el orden es el de las preguntas:
+
+     · La tira de pendientes y el hueco de «Hoy» están desde el primer cuadro.
+     · «Hoy» entra en su hueco cuando llegan hijos, asistencia y jornada (tres
+       peticiones rápidas y en paralelo). Debajo de «Hoy» todavía no hay nada,
+       así que ahí no hay nada que empujar.
+     · En ese mismo cuadro nacen los esqueletos de las demás secciones y, dentro
+       de cada tarjeta, el del acumulado; no se mueven nodos que ya estaban.
+     · Cuando llega el resto, cada sección toma su hueco.
+
+   Esto sustituye al esqueleto único de la rebanada 3, que dejaba la pantalla
+   en blanco hasta que llegaba todo, también la respuesta a «¿llegó?».
    ══════════════════════════════════════════════════════════════════════════ */
+
+/** Columnas de las tarjetas de «Hoy» en pantalla ancha: las que llenan el último renglón. */
+function columnasDeHoy(hijos: number): number {
+  return hijos % 3 === 0 ? 3 : 2;
+}
 
 export default function PortalFamiliaPage() {
   const yo = useUsuario();
@@ -124,10 +153,8 @@ export default function PortalFamiliaPage() {
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
   const [marcajes, setMarcajes] = React.useState<MarcajeAsistencia[]>([]);
   const [error, setError] = React.useState<unknown>(null);
-  // La pantalla se arma de una vez cuando llegó todo (hijos, avisos, dinero, tareas, calendario, permisos y notas): cada
-  // tanda que llegaba por separado movía lo de abajo (CLS 0.7 en el teléfono). Hasta entonces, un solo esqueleto.
+  // La fase 2 ya respondió (con datos o con fallos): avisos, dinero, tareas, calendario y permisos.
   const [restoListo, setRestoListo] = React.useState(false);
-  const [listo, setListo] = React.useState(false);
 
   // Fase 2 — el resto. Cada uno puede quedarse en null sin romper nada.
   const [avisos, setAvisos] = React.useState<Notificacion[] | null>(null);
@@ -267,12 +294,6 @@ export default function PortalFamiliaPage() {
     };
   }, [tenantId, hijos, acumuladoPorAlumno, restoListo]);
 
-  // El esqueleto se quita cuando llegó todo (o cuando hubo un error que mostrar), y no vuelve a ponerse.
-  React.useEffect(() => {
-    if (listo) return;
-    if (error != null || (hijos !== null && restoListo && (hijos.length === 0 || promedios !== null))) setListo(true);
-  }, [listo, error, hijos, restoListo, promedios]);
-
   /* Lo que viene, ya recortado por las piezas: los eventos que aún no han
      pasado y los días sin clases que le tocan a ESTA familia. Un consejo
      técnico de secundaria no se le enseña a la madre de un niño de preescolar:
@@ -296,7 +317,15 @@ export default function PortalFamiliaPage() {
   // Sin expediente de familia la pantalla no enseña nada, así que tampoco pide
   // la jornada: es el mismo criterio con el que se guardan las otras seis
   // peticiones de arriba.
-  const { porNivel } = useJornada(tieneExpediente ? (tenantId ?? null) : null);
+  const { porNivel, cargando: jornadaCargando } = useJornada(
+    tieneExpediente ? (tenantId ?? null) : null,
+  );
+  /* «Hoy» se pinta cuando ya sabe todo lo que cambia su alto: los hijos, los
+     marcajes (juntos en la fase 1) y la jornada, que decide si la tarjeta del
+     que aún no llega nombra la hora de cierre o no. Con un error de la fase 1
+     también se pinta, para enseñarlo. */
+  const hoyListo = error != null || (hijos !== null && !jornadaCargando);
+  const nHijos = hijos?.length ?? 1;
   const sinLeer = React.useMemo(() => (avisos ?? []).filter((n) => !n.leidaEn), [avisos]);
   const porCobrar = React.useMemo(
     () => (cargos ?? []).filter((c) => c.estado === 'PENDIENTE' || c.estado === 'VENCIDO'),
@@ -365,37 +394,41 @@ export default function PortalFamiliaPage() {
       titulo={nombreDePila(yo?.nombre) ? `Hola, ${nombreDePila(yo?.nombre)}` : 'Mi familia'}
       descripcion={`${fechaLarga()} · así va el día de tus hijos.`}
     >
-      {!listo ? (
-        <Cargando etiqueta="Cargando el día de tus hijos…" alto={520} />
-      ) : (
-        <>
-        {hijos !== null && hijos.length > 0 && <ResumenPendientes pendientes={pendientes} />}
+      {/* La tira ocupa su sitio desde el primer cuadro (sus casillas dicen «Consultando» y miden lo mismo
+          que ya llenas); sin hijos o con un error no tiene qué resumir. */}
+      {error == null && (hijos === null || hijos.length > 0) && (
+        <ResumenPendientes pendientes={pendientes} />
+      )}
 
         {/* ══ 1. HOY ═══════════════════════════════════════════════════════ */}
         <Seccion titulo="Hoy">
           {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy()} />}
 
-          {hijos === null && error == null && (
+          {!hoyListo && (
             <Stack spacing={2}>
               <TarjetaHijoEsqueleto />
             </Stack>
           )}
 
-          {hijos !== null && hijos.length === 0 && (
+          {hoyListo && hijos !== null && hijos.length === 0 && (
             <EstadoVacio
               titulo="Todavía no hay alumnos en tu expediente"
               descripcion="La escuela es quien vincula a tus hijos con tu cuenta. Si ya te dieron de alta y sigues viendo esto, dilo en la dirección del colegio."
             />
           )}
 
-          {hijos !== null && hijos.length > 0 && (
+          {hoyListo && hijos !== null && hijos.length > 0 && (
             <Stack spacing={2}>
               <Box
                 sx={{
                   display: 'grid',
                   gap: 2,
-                  // 375 px primero: dos columnas solo en pantallas anchas de verdad.
-                  gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+                  // 375 px primero: columnas solo en pantallas anchas de verdad, y las que dejan el último renglón
+                  // lleno (3 hijos en dos columnas dejaban al tercero solo con un hueco al lado).
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    lg: `repeat(${columnasDeHoy(hijos.length)}, minmax(0, 1fr))`,
+                  },
                 }}
               >
                 {hijos.map((hijo) => (
@@ -407,6 +440,7 @@ export default function PortalFamiliaPage() {
                       porNivel.get(hijo.nivel) ?? null,
                     )}
                     acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
+                    acumuladoPendiente={!restoListo}
                   />
                 ))}
               </Box>
@@ -418,6 +452,9 @@ export default function PortalFamiliaPage() {
           )}
         </Seccion>
 
+        {/* Debajo de «Hoy» no hay nada hasta que «Hoy» tiene su alto final: nada que empujar. */}
+        {hoyListo && (
+        <>
         {/* ══ 1b. AVISAR AUSENCIA ═══════════════════════════════════════════ */}
         {hijos !== null && hijos.length > 0 ? (
           <Seccion
@@ -475,18 +512,7 @@ export default function PortalFamiliaPage() {
           }
         >
           {avisos === null ? (
-            <Card>
-              <CardContent>
-                <Typography
-                  variant="body2"
-                  role="status"
-                  aria-busy
-                  sx={{ color: 'var(--ae-texto-suave)' }}
-                >
-                  Cargando tus avisos…
-                </Typography>
-              </CardContent>
-            </Card>
+            <EsqueletoDeSeccion alto={ALTO_AVISOS} etiqueta="Cargando tus avisos…" />
           ) : sinLeer.length === 0 ? (
             <Card>
               <CardContent>
@@ -532,7 +558,6 @@ export default function PortalFamiliaPage() {
                     fullWidth
                     sx={{
                       alignSelf: 'stretch',
-                      minHeight: 'var(--ae-tactil-min, 48px)',
                       maxWidth: { sm: 320 },
                     }}
                   >
@@ -552,18 +577,7 @@ export default function PortalFamiliaPage() {
         <Ancla id="pagos">
         <Seccion titulo="Pagos">
           {cargos === null ? (
-            <Card>
-              <CardContent>
-                <Typography
-                  variant="body2"
-                  role="status"
-                  aria-busy
-                  sx={{ color: 'var(--ae-texto-suave)' }}
-                >
-                  Consultando tus cargos…
-                </Typography>
-              </CardContent>
-            </Card>
+            <EsqueletoDeSeccion alto={ALTO_PAGOS} etiqueta="Consultando tus cargos…" />
           ) : porCobrar.length === 0 ? (
             <Card>
               <CardContent>
@@ -653,7 +667,6 @@ export default function PortalFamiliaPage() {
                     fullWidth
                     sx={{
                       alignSelf: 'stretch',
-                      minHeight: 'var(--ae-tactil-min, 48px)',
                       maxWidth: { sm: 280 },
                     }}
                   >
@@ -678,113 +691,107 @@ export default function PortalFamiliaPage() {
           titulo="Próximas entregas"
           descripcion="Lo que vence en las próximas tres semanas, por hijo."
         >
-          <Card>
-            <CardContent>
-              {cursos === null ? (
-                <Typography
-                  variant="body2"
-                  role="status"
-                  aria-busy
-                  sx={{ color: 'var(--ae-texto-suave)' }}
-                >
-                  Buscando lo que tienen que entregar…
-                </Typography>
-              ) : proximas.length === 0 ? (
-                <Stack direction="row" spacing={1.5} alignItems="center">
-                  <AssignmentOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    No hay entregas en las próximas tres semanas.
-                  </Typography>
-                </Stack>
-              ) : (
-                <EntregasPorHijo grupos={entregasPorHijo} todas={proximas} />
-              )}
-            </CardContent>
-          </Card>
+          {cursos === null ? (
+            <EsqueletoDeSeccion
+              alto={porHijos(ALTO_ENTREGAS_POR_HIJO, nHijos)}
+              etiqueta="Buscando lo que tienen que entregar…"
+            />
+          ) : (
+            <Card>
+              <CardContent>
+                {proximas.length === 0 ? (
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <AssignmentOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      No hay entregas en las próximas tres semanas.
+                    </Typography>
+                  </Stack>
+                ) : (
+                  <EntregasPorHijo grupos={entregasPorHijo} todas={proximas} />
+                )}
+              </CardContent>
+            </Card>
+          )}
         </Seccion>
         </Ancla>
 
         {/* ══ 4b. CALIFICACIONES ══════════════════════════════════════════ */}
         {hijos !== null && hijos.length > 0 && (
           <Seccion titulo="Calificaciones">
+            {promedios === null ? (
+              <EsqueletoDeSeccion
+                alto={porHijos(ALTO_NOTAS_POR_HIJO, hijos.length)}
+                etiqueta="Consultando calificaciones…"
+              />
+            ) : (
             <Card>
               <CardContent>
-                {promedios === null ? (
-                  <Typography
-                    variant="body2"
-                    role="status"
-                    aria-busy
-                    sx={{ color: 'var(--ae-texto-suave)' }}
-                  >
-                    Consultando calificaciones…
-                  </Typography>
-                ) : (
-                  <Stack spacing={1.75} divider={<Divider flexItem />}>
-                    {hijos.map((h) => {
-                      const notas = promedios.get(h.id);
-                      const p = notas?.promedio ?? null;
-                      return (
-                        <Stack key={h.id} spacing={0.75}>
+                <Stack spacing={1.75} divider={<Divider flexItem />}>
+                  {hijos.map((h) => {
+                    const notas = promedios.get(h.id);
+                    const p = notas?.promedio ?? null;
+                    return (
+                      <Stack key={h.id} spacing={0.75}>
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          justifyContent="space-between"
+                          alignItems="baseline"
+                        >
+                          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
+                            {h.persona.nombre.split(/\s+/)[0]}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            className="ae-cifras"
+                            sx={{
+                              fontWeight: 700,
+                              color: p === null ? 'var(--ae-texto-tenue)' : 'var(--ae-texto)',
+                            }}
+                          >
+                            {p === null ? 'Sin notas todavía' : `Promedio ${Math.round(p)}`}
+                          </Typography>
+                        </Stack>
+
+                        {/* El desglose por materia. Es lo que convierte un
+                            número en algo sobre lo que se puede hacer algo.
+                            Las que van por debajo de la mínima se marcan, pero
+                            **sin color de semáforo de acceso**: verde, ámbar y
+                            rojo están reservados a permitido / retardo /
+                            denegado y no se prestan para otra cosa. */}
+                        {notas && notas.materias.length > 0 && (
                           <Stack
                             direction="row"
-                            spacing={2}
-                            justifyContent="space-between"
-                            alignItems="baseline"
+                            spacing={0.75}
+                            flexWrap="wrap"
+                            useFlexGap
+                            component="ul"
+                            sx={{ listStyle: 'none', p: 0, m: 0 }}
                           >
-                            <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
-                              {h.persona.nombre.split(/\s+/)[0]}
-                            </Typography>
-                            <Typography
-                              variant="body2"
-                              className="ae-cifras"
-                              sx={{
-                                fontWeight: 700,
-                                color: p === null ? 'var(--ae-texto-tenue)' : 'var(--ae-texto)',
-                              }}
-                            >
-                              {p === null ? 'Sin notas todavía' : `Promedio ${Math.round(p)}`}
-                            </Typography>
+                            {notas.materias.map((m) => (
+                              <Typography
+                                key={m.cursoId}
+                                component="li"
+                                variant="caption"
+                                sx={{
+                                  color: m.aprobada
+                                    ? 'var(--ae-texto-suave)'
+                                    : 'var(--ae-texto)',
+                                  fontWeight: m.aprobada ? 400 : 700,
+                                }}
+                              >
+                                {m.materia} <span className="ae-cifras">{Math.round(m.valor)}</span>
+                              </Typography>
+                            ))}
                           </Stack>
-
-                          {/* El desglose por materia. Es lo que convierte un
-                              número en algo sobre lo que se puede hacer algo.
-                              Las que van por debajo de la mínima se marcan, pero
-                              **sin color de semáforo de acceso**: verde, ámbar y
-                              rojo están reservados a permitido / retardo /
-                              denegado y no se prestan para otra cosa. */}
-                          {notas && notas.materias.length > 0 && (
-                            <Stack
-                              direction="row"
-                              spacing={0.75}
-                              flexWrap="wrap"
-                              useFlexGap
-                              component="ul"
-                              sx={{ listStyle: 'none', p: 0, m: 0 }}
-                            >
-                              {notas.materias.map((m) => (
-                                <Typography
-                                  key={m.cursoId}
-                                  component="li"
-                                  variant="caption"
-                                  sx={{
-                                    color: m.aprobada
-                                      ? 'var(--ae-texto-suave)'
-                                      : 'var(--ae-texto)',
-                                    fontWeight: m.aprobada ? 400 : 700,
-                                  }}
-                                >
-                                  {m.materia} <span className="ae-cifras">{Math.round(m.valor)}</span>
-                                </Typography>
-                              ))}
-                            </Stack>
-                          )}
-                        </Stack>
-                      );
-                    })}
-                  </Stack>
-                )}
+                        )}
+                      </Stack>
+                    );
+                  })}
+                </Stack>
               </CardContent>
             </Card>
+            )}
           </Seccion>
         )}
 
@@ -856,18 +863,10 @@ export default function PortalFamiliaPage() {
           descripcion="Se firma una vez y se puede retirar cuando quieras."
         >
           {hijos === null || consentimientos === null ? (
-            <Card>
-              <CardContent>
-                <Typography
-                  variant="body2"
-                  role="status"
-                  aria-busy
-                  sx={{ color: 'var(--ae-texto-suave)' }}
-                >
-                  Cargando tus permisos…
-                </Typography>
-              </CardContent>
-            </Card>
+            <EsqueletoDeSeccion
+              alto={porHijos(ALTO_PERMISOS_POR_HIJO, nHijos)}
+              etiqueta="Cargando tus permisos…"
+            />
           ) : hijos.length === 0 ? (
             <Card>
               <CardContent>
@@ -890,7 +889,7 @@ export default function PortalFamiliaPage() {
         </Seccion>
         </Ancla>
         </>
-      )}
+        )}
     </Pagina>
   );
 }

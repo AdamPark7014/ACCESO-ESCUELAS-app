@@ -114,7 +114,7 @@ function BloqueDelHijo({
           aria-expanded={abierto}
           aria-controls={idLista}
           endIcon={abierto ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-          sx={{ alignSelf: 'flex-start', minHeight: 'var(--ae-tactil-min, 44px)' }}
+          sx={{ alignSelf: 'flex-start' }}
         >
           {abierto ? 'Ver menos' : `Ver las ${grupo.total} de ${pila}`}
         </Button>

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Stack, Typography } from '@mui/material';
+import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import type { AcumuladoDelHijo } from '../../../lib/api';
 
 /**
@@ -124,7 +124,7 @@ export function AcumuladoDelPeriodo({ acumulado }: { acumulado: AcumuladoDelHijo
           component="p"
           className="ae-cifras"
           sx={{
-            fontSize: 'var(--ae-texto-lg)',
+            fontSize: 'var(--ae-texto-base)',
             fontWeight: 700,
             lineHeight: 'var(--ae-interlinea-apretada)',
             color: hayFaltas ? 'var(--ae-texto)' : 'var(--ae-acceso-permitido)',
@@ -142,6 +142,28 @@ export function AcumuladoDelPeriodo({ acumulado }: { acumulado: AcumuladoDelHijo
           {comp.texto}
         </Typography>
       )}
+    </Box>
+  );
+}
+
+/**
+ * El hueco del acumulado mientras llega (va en la fase 2, la consulta más cara).
+ * Mide lo que medirá el bloque con su comparación —dos renglones—, para que el
+ * botón «Ver cómo va…» de la tarjeta no baje cuando llegue. Sin comparación
+ * (grupo de menos de cinco) el bloque real es un renglón más bajo.
+ */
+export function AcumuladoEsqueleto() {
+  return (
+    <Box
+      aria-hidden
+      sx={{
+        mt: 0.5,
+        pt: 1.5,
+        borderTop: '1px solid var(--ae-borde)',
+      }}
+    >
+      <Skeleton variant="text" width="60%" sx={{ fontSize: 'var(--ae-texto-base)', lineHeight: 'var(--ae-interlinea-apretada)' }} />
+      <Skeleton variant="text" width="75%" sx={{ mt: 0.25 }} />
     </Box>
   );
 }

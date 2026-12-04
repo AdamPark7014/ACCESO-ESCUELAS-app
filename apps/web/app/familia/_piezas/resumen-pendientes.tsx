@@ -74,7 +74,9 @@ export function ResumenPendientes({ pendientes }: { pendientes: Pendiente[] }) {
               justifyContent: 'flex-start',
               textAlign: 'left',
               gap: 1,
-              minHeight: 64,
+              // 80 en el teléfono: ahí la casilla lleva dos renglones de texto (cifra + dos líneas de
+              // apoyo) y su alto no debe cambiar entre «Consultando» y la frase final.
+              minHeight: { xs: 80, md: 64 },
               px: 1.5,
               py: 1.25,
               borderRadius: 'var(--ae-radio-md)',
@@ -102,7 +104,7 @@ export function ResumenPendientes({ pendientes }: { pendientes: Pendiente[] }) {
                 sx={{
                   display: 'block',
                   fontWeight: 800,
-                  fontSize: 'var(--ae-texto-lg)',
+                  fontSize: 'var(--ae-texto-base)',
                   lineHeight: 'var(--ae-interlinea-apretada)',
                   color: p.tono === 'ok' || p.tono === 'cargando' ? 'var(--ae-texto)' : e.tinta,
                   overflowWrap: 'anywhere',
@@ -110,6 +112,9 @@ export function ResumenPendientes({ pendientes }: { pendientes: Pendiente[] }) {
               >
                 {p.cifra}
               </Typography>
+              {/* Un espacio entre los dos bloques: el nombre accesible («aria-label») tiene que contener el texto visible tal
+                  cual lo lee axe, que une los dos spans sin hueco («Al díaSin avisos») si no hay un espacio. */}
+              {' '}
               <Typography
                 component="span"
                 variant="caption"

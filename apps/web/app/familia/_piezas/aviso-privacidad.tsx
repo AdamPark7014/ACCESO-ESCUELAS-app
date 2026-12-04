@@ -54,8 +54,8 @@ export function EnlaceAlAviso({ tenantId }: { tenantId: string }) {
           display: 'inline-flex',
           alignItems: 'center',
           gap: 0.5,
-          // Objetivo táctil: esto se pulsa con el pulgar en un teléfono.
-          minHeight: 44,
+          // Objetivo táctil: esto se pulsa con el pulgar en un teléfono; con ratón no hace falta (canon de escritorio 28–40).
+          '@media (pointer: coarse), (max-width: 599px)': { minHeight: 44 },
           textAlign: 'left',
         }}
       >

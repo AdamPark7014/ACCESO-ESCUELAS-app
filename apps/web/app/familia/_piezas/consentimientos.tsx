@@ -352,7 +352,8 @@ export function Consentimientos({
   return (
     <Stack spacing={2}>
       <Alert severity="info" icon={<CheckCircleIcon />}>
-        <Typography variant="body2">
+        {/* `36em`: el `p` de un Alert queda fuera del tope de renglón de `globals.css` y en escritorio daba 118 letras por línea. */}
+        <Typography variant="body2" sx={{ maxWidth: '36em' }}>
           <strong>El colegio no guarda fotos de tus hijos.</strong> Ni aquí ni en un
           respaldo. Por eso ves un círculo con sus iniciales y no su cara: es a propósito.
           Lo que hace falta para que el torniquete lo reconozca vive en el equipo del
@@ -413,7 +414,7 @@ export function Consentimientos({
                     aria-expanded={abierto}
                     aria-controls={idCuerpo}
                     endIcon={abierto ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                    sx={{ minHeight: 'var(--ae-tactil-min, 44px)', flexShrink: 0 }}
+                    sx={{ flexShrink: 0 }}
                   >
                     {abierto ? 'Ocultar' : 'Ver permisos'}
                   </Button>
