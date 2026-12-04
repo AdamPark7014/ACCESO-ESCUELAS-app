@@ -162,6 +162,8 @@ export default function MiAulaPage() {
             valor={sigue?.hoy.length ?? 0}
             ayuda={sigue?.hoy[0] ? `${sigue.hoy[0].curso}` : 'nada por hoy'}
             tono={sigue?.hoy.length ? 'aviso' : undefined}
+            href="#lo-que-sigue"
+            etiquetaEnlace="Ver lo que sigue"
           />
           <Kpi
             cargando={!sigue}
@@ -172,23 +174,29 @@ export default function MiAulaPage() {
                 ? `${sigue.pronto.filter((p) => p.cuestionario).length} con cuestionario`
                 : undefined
             }
+            href="#lo-que-sigue"
+            etiquetaEnlace="Ver lo que sigue"
           />
           <Kpi
             cargando={!sigue}
             etiqueta="Atrasadas que aún se aceptan"
             valor={atrasadas.length}
             tono={atrasadas.length ? 'aviso' : undefined}
+            href="#lo-que-sigue"
+            etiquetaEnlace="Ver lo que sigue"
           />
           <Kpi
             cargando={!promedios}
             etiqueta="Promedio del periodo"
             valor={promedioGeneral ?? '—'}
             ayuda={`${cursosConNota.length} materias con nota`}
+            href={promedios && promedios.cursos.length > 0 ? '#promedio-por-materia' : undefined}
+            etiquetaEnlace="Ver el promedio por materia"
           />
         </FilaKpis>
       )}
 
-      <Seccion titulo="Lo que sigue">
+      <Seccion id="lo-que-sigue" titulo="Lo que sigue">
         {!sigue && error == null && <Cargando etiqueta="Buscando tus tareas…" alto={160} />}
         {sigue && pendientes.length === 0 && (
           <EstadoVacio
@@ -214,8 +222,10 @@ export default function MiAulaPage() {
                       <Typography variant="body2" fontWeight={600}>
                         {i.titulo}
                       </Typography>
+                      {/* En 14 y no en el «caption» de 12: en una cuenta con pocas tareas era el texto más abundante y el
+                          cuerpo de la página salía en 12 contra 14 en las demás (capataz `canon-cuerpo`). */}
                       <Typography
-                        variant="caption"
+                        variant="body2"
                         component="p"
                         sx={{
                           color:
@@ -262,7 +272,7 @@ export default function MiAulaPage() {
                     <Typography variant="body2" fontWeight={600}>
                       {r.titulo}
                     </Typography>
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    <Typography variant="body2" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
                       {r.curso}
                     </Typography>
                     {r.observacion && (
@@ -283,6 +293,7 @@ export default function MiAulaPage() {
 
       {promedios && promedios.cursos.length > 0 && (
         <Seccion
+          id="promedio-por-materia"
           titulo="Promedio por materia"
           descripcion={promedios.periodo?.nombre ?? 'Periodo actual'}
         >
