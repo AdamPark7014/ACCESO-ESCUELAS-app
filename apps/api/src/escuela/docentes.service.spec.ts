@@ -55,6 +55,16 @@ describe('DocentesService', () => {
     expect(await svc.puedeConCurso('t1', 'c-ajeno', docente)).toBe(false);
   });
 
+  it('puedeConCurso: dirección no toca un curso de otro colegio aunque tenga su id', async () => {
+    const prisma = prismaMock();
+    (prisma.curso.findFirst as jest.Mock).mockResolvedValueOnce(null);
+    const svc = new DocentesService(prisma as never);
+    expect(await svc.puedeConCurso('t1', 'curso-de-otro-colegio', admin)).toBe(false);
+    expect(prisma.curso.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'curso-de-otro-colegio', tenantId: 't1' } }),
+    );
+  });
+
   it('listarDeCurso niega a un DOCENTE sin asignación vigente', async () => {
     const prisma = prismaMock({
       asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },

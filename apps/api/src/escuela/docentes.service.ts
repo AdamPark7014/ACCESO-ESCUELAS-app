@@ -211,7 +211,12 @@ export class DocentesService {
     quien: UsuarioActual,
     ahora: Date = new Date(),
   ): Promise<boolean> {
-    if (ROLES_PLANTEL_COMPLETO.has(quien.rol)) return true;
+    if (ROLES_PLANTEL_COMPLETO.has(quien.rol)) {
+      // Dirección toca cualquier curso DE SU PLANTEL, no el de otro colegio con el id en la mano
+      // (auditoría 04-12-2026: escritura entre colegios).
+      const delPlantel = await this.prisma.curso.findFirst({ where: { id: cursoId, tenantId }, select: { id: true } });
+      return !!delPlantel;
+    }
     if (quien.rol !== 'DOCENTE') return false;
     const vigente = await this.prisma.docenteCurso.findFirst({
       where: {

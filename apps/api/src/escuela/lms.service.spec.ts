@@ -836,6 +836,8 @@ describe('AulaController: quién puede calificar', () => {
 
   it('dirección califica sin figurar en DocenteCurso', async () => {
     const prisma = prismaMock();
+    // El curso es de este plantel: dirección solo toca cursos de su colegio.
+    prisma.curso.findFirst.mockResolvedValue({ id: 'c-mate-1a' });
     prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
     prisma.entrega.findFirst.mockResolvedValue({
       id: 'e-1',
@@ -858,6 +860,8 @@ describe('AulaController: quién puede calificar', () => {
 
   it('un campo ausente no llega al servicio como «bórralo»', async () => {
     const prisma = prismaMock();
+    // El curso es de este plantel: dirección solo toca cursos de su colegio.
+    prisma.curso.findFirst.mockResolvedValue({ id: 'c-mate-1a' });
     prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
     prisma.entrega.findFirst.mockResolvedValue({
       id: 'e-1',
