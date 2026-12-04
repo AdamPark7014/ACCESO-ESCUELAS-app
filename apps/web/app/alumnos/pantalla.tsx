@@ -58,6 +58,7 @@ import {
   type RecuentoPadron,
 } from './_piezas/padron';
 import { EditarAlumno } from './_piezas/editar';
+import { ColaHikConnect } from './_piezas/cola-hik-connect';
 import { useAccionesDelPadron } from './_piezas/acciones';
 import { aCsv, descargarCsv, nombreDeArchivo } from './_piezas/csv';
 import { fechaEscolarDeHoy } from '../../lib/reloj';
@@ -652,6 +653,8 @@ export function PantallaAlumnos() {
           onReintentar={permisoDenegado ? undefined : () => void cargarPagina()}
         />
       )}
+
+      {permisos.puedeGestionarAlumnos && tenantId && <ColaHikConnect tenantId={tenantId} />}
 
       {sinContexto && !cargando && (
         <Alert severity="info">

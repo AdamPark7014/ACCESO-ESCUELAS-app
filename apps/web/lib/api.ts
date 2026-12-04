@@ -6833,3 +6833,30 @@ export const constructorCuestionario = {
       { method: 'DELETE' },
     ),
 };
+
+/**
+ * Bajas y rostros revocados que siguen en Hik-Connect (crítica 7, auditoría 04-12-2026).
+ * ADMIN, DIRECTOR y SUPER_ADMIN (`puedeGestionarAlumnos`). La baja se reintenta sola;
+ * el rostro revocado se quita a mano en Hik-Connect porque la API no trae cómo.
+ */
+export interface RetirosHikConnect {
+  hikConnectConfigurado: boolean;
+  total: number;
+  bajas: Array<{ alumnoId: string; nombre: string; accion: string }>;
+  rostros: Array<{ alumnoId: string; nombre: string; enroladoEn: string | null; accion: string }>;
+}
+
+export const retirosHikConnect = {
+  pendientes: (tenantId: string) => pedir<RetirosHikConnect>(`/tenants/${tenantId}/hik-connect/retiros-pendientes`),
+  reintentar: (tenantId: string) =>
+    pedir<{ intentados: number; retirados: number; pendientes: number }>(
+      `/tenants/${tenantId}/hik-connect/retiros-pendientes/reintentar`,
+      { method: 'POST' },
+    ),
+  hecho: (tenantId: string, alumnoId: string, tipo: 'BAJA' | 'ROSTRO') =>
+    pedir(`/tenants/${tenantId}/hik-connect/retiros-pendientes/${alumnoId}/hecho`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tipo }),
+    }),
+};
