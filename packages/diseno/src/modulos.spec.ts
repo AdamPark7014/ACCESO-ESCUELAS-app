@@ -20,7 +20,8 @@ describe('color por módulo', () => {
     assert.equal(COLOR_MODULO.avisos, '#0086c9');
     assert.equal(COLOR_MODULO.calendario, '#dd2590');
     assert.equal(COLOR_MODULO.privacidad, '#d92d20');
-    assert.equal(COLOR_MODULO.acceso, '#475467');
+    assert.equal(COLOR_MODULO.acceso, '#2f6f9f');
+    assert.equal(COLOR_MODULO.ajustes, '#8a5a32');
   });
 
   it('cada icono llega a 3:1 sobre blanco y a 4.5:1 sobre la pizarra del menú', () => {
@@ -54,8 +55,18 @@ describe('color por módulo', () => {
     assert.equal(colorDeModulo('dinero', 'claro'), COLOR_MODULO.dinero);
   });
 
-  it('el gris de acceso se aclara sobre la pizarra, donde sin ajustar daba 2.3:1', () => {
-    assert.ok(ratioContraste(COLOR_MODULO.acceso, MARCA_BASE['--marca-pizarra-900']) < 3);
-    assert.ok(rgbAHsl(hexARgb(colorDeModulo('acceso', 'pizarra'))).l > rgbAHsl(hexARgb(COLOR_MODULO.acceso)).l);
+  it('ningún módulo es gris ni repite el color de otro (Adam, 04-12-2026)', () => {
+    const vistos = new Set<string>();
+    for (const m of MODULOS) {
+      const c = COLOR_MODULO[m];
+      assert.ok(rgbAHsl(hexARgb(c)).s >= 0.3, `${m} ${c} se ve gris`);
+      if (m !== 'panel') assert.ok(!vistos.has(c), `${m} repite ${c}`);
+      vistos.add(c);
+    }
+  });
+
+  it('un tono oscuro se aclara sobre la pizarra para seguir leyéndose', () => {
+    assert.ok(ratioContraste(COLOR_MODULO.ajustes, MARCA_BASE['--marca-pizarra-900']) < 4.5);
+    assert.ok(rgbAHsl(hexARgb(colorDeModulo('ajustes', 'pizarra'))).l > rgbAHsl(hexARgb(COLOR_MODULO.ajustes)).l);
   });
 });

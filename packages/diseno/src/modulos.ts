@@ -50,10 +50,14 @@ export const COLOR_MODULO = {
   calendario: '#dd2590',
   /** Privacidad y salud. */
   privacidad: '#d92d20',
-  /** Acceso: caseta, lectores, reglas, visitas. Gris azulado. */
-  acceso: '#475467',
-  /** Usuarios, plantel, bitácora y el resto de lo administrativo. Mismo gris. */
-  ajustes: '#475467',
+  /**
+   * Acceso: caseta, lectores, reglas, visitas. Pizarra azulada. El boceto lo
+   * dejaba gris y Adam no quiere iconos grises (04-12-2026): color propio,
+   * sin repetir el de otro módulo.
+   */
+  acceso: '#2f6f9f',
+  /** Usuarios, plantel, bitácora y el resto de lo administrativo. Nogal cálido, tampoco gris. */
+  ajustes: '#8a5a32',
 } as const;
 
 export type Modulo = keyof typeof COLOR_MODULO;
