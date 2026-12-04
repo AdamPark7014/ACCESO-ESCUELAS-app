@@ -465,6 +465,7 @@ export default function InasistenciaPage() {
                         <Stack
                           direction="row"
                           spacing={1}
+                          useFlexGap
                           alignItems="center"
                           sx={{ flexWrap: 'wrap', gap: 0.75 }}
                         >
@@ -498,12 +499,16 @@ export default function InasistenciaPage() {
                           ) : (
                             <Typography sx={{ fontWeight: 700 }}>{a.nombre}</Typography>
                           )}
+                          {/* Desde 600 px la situación va en una columna a la derecha, como «Justificar»: pegada al nombre,
+                              su sitio dependía de lo largo de cada nombre y el capataz tachaba chips a 2 px unos de otros
+                              (`desalineado`: 220 y 222 px). */}
                           <Chip
                             size="small"
                             color={s.color}
                             variant={s.hayQueLlamar ? 'filled' : 'outlined'}
                             label={s.texto}
                             title={s.explicacion}
+                            sx={{ ml: { sm: 'auto' } }}
                           />
                         </Stack>
                         <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>

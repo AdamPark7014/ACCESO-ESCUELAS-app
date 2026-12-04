@@ -210,9 +210,10 @@ export function VistaCaja() {
             <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
               {coincidencias.map((o, i) => (
                 /* El botón mide 52 px (con dos renglones al tacto) y el `li` 56: el botón se parece a los demás de la
-                   app (el capataz tacha 59 contra 44) y la fila de lista sigue llevando sus 56 px de aire. */
+                   app (el capataz tacha 59 contra 44), la fila de lista sigue llevando sus 56 px de aire, y entre un botón y el
+                   siguiente quedan 8 px (2 + 1 + 3 + 2: con 7 el capataz tachaba `objetivos-pegados`). */
                 <li key={o.alumnoId} style={{ paddingBlock: 2 }}>
-                  {i > 0 && <Divider component="div" sx={{ mb: '2px' }} />}
+                  {i > 0 && <Divider component="div" sx={{ mb: '3px' }} />}
                   <ButtonBase
                     onClick={() => {
                       setAlumno(o);
