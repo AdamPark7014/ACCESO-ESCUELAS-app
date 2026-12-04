@@ -28,6 +28,7 @@ import type {
   Notificacion,
 } from '@escuela/dominio';
 import type { TareaProxima } from './tareas';
+import type { CargoDeuda } from './cargos';
 
 export type ClavePendiente = 'avisos' | 'pagos' | 'entregas' | 'permisos';
 
@@ -47,7 +48,8 @@ export interface Pendiente {
 
 export interface EntradaPendientes {
   avisos: readonly Notificacion[] | null;
-  cargos: readonly CargoConAlumno[] | null;
+  /** Las colegiaturas pendientes (ver `cargosDeColegiaturas`). */
+  cargos: readonly CargoDeuda[] | null;
   /** Ya calculadas por `tareasProximas`. `null` si los cursos no han llegado. */
   tareas: readonly TareaProxima[] | null;
   hijos: readonly HijoPortalFamilia[] | null;

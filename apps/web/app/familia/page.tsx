@@ -26,7 +26,7 @@ import type {
   MarcajeAsistencia,
   Notificacion,
 } from '@escuela/dominio';
-import { boletasEscolares, calendarioEscolar, portalDelHijo, portalFamilia } from '../../lib/api';
+import { boletasEscolares, calendarioEscolar, colegiaturas, portalDelHijo, portalFamilia } from '../../lib/api';
 import type { AcumuladoDelHijo, DiaSinClases } from '../../lib/api';
 import {
   EstadoError,
@@ -45,7 +45,7 @@ import { ResumenPendientes } from './_piezas/resumen-pendientes';
 import { EntregasPorHijo } from './_piezas/entregas-por-hijo';
 import { materiasDelTramo, promedioDelTramo, type MateriaDelHijo } from './_piezas/academico';
 import { ordenarHijos } from './_piezas/orden-hijos';
-import { deudaPorHijo } from './_piezas/cargos';
+import { cargosDeColegiaturas, deudaPorHijo, type CargoDeuda } from './_piezas/cargos';
 import {
   cuandoEnPalabras,
   diasSinClasesProximos,
@@ -126,7 +126,7 @@ export default function PortalFamiliaPage() {
 
   // Fase 2 — el resto. Cada uno puede quedarse en null sin romper nada.
   const [avisos, setAvisos] = React.useState<Notificacion[] | null>(null);
-  const [cargos, setCargos] = React.useState<CargoConAlumno[] | null>(null);
+  const [cargos, setCargos] = React.useState<CargoDeuda[] | null>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
   const [consentimientos, setConsentimientos] = React.useState<ConsentimientoDelPortal[] | null>(
     null,
@@ -186,7 +186,7 @@ export default function PortalFamiliaPage() {
     const hoy = fechaEscolarDeHoy();
     const [av, ca, cu, ac, ev, sc] = await Promise.allSettled([
       portalFamilia.avisos(tenantId),
-      portalFamilia.cargos(tenantId),
+      colegiaturas.estadoDeCuenta(tenantId).then(cargosDeColegiaturas),
       portalFamilia.cursos(tenantId),
       portalFamilia.acumulado(tenantId),
       // El servidor recorta el calendario a los grupos de sus hijos.
@@ -611,8 +611,8 @@ export default function PortalFamiliaPage() {
                           alignItems="baseline"
                         >
                           <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                            Ciclo {c.ciclo ?? '—'}
-                            {c.vencido && ' · vencido'}
+                            {c.ciclo ?? 'Colegiatura'}
+                            {c.vencido && ' · vencida'}
                           </Typography>
                           <Typography variant="caption" className="ae-cifras">
                             {pesos(c.montoCentavos)}
@@ -631,7 +631,7 @@ export default function PortalFamiliaPage() {
 
                 <Button
                   component={Link}
-                  href="/cobranza"
+                  href="/colegiaturas"
                   variant="contained"
                   startIcon={<PaymentsOutlinedIcon />}
                   fullWidth

@@ -62,6 +62,40 @@ export interface DeudaDeLaFamilia {
 const PENDIENTES = new Set(['PENDIENTE', 'VENCIDO']);
 
 /**
+ * Lo mínimo de un cargo para repartir la deuda. Lo cumple el cargo de la cuota
+ * (`CargoConAlumno`) y lo cumple una colegiatura del estado de cuenta.
+ */
+export interface CargoDeuda {
+  id: string;
+  alumnoId: string | null;
+  estado: string;
+  montoCentavos: number;
+  ciclo?: { nombre: string } | null;
+}
+
+/**
+ * Las colegiaturas pendientes del estado de cuenta, como cargos de deuda.
+ *
+ * La portada leía `GET /cobranza/cargos`, que es la cuota de la plataforma, y
+ * decía «No debes nada» a una familia con mensualidades vencidas (auditoría
+ * 04-12-2026, impacto 1). El monto es el total de hoy (con recargo) y la
+ * etiqueta es el concepto («Colegiatura diciembre»).
+ */
+export function cargosDeColegiaturas(ec: {
+  hijos: ReadonlyArray<{ alumnoId: string; pendientes: ReadonlyArray<{ id: string; descripcion: string; totalCentavos: number; vencido: boolean }> }>;
+}): CargoDeuda[] {
+  return ec.hijos.flatMap((h) =>
+    h.pendientes.map((p) => ({
+      id: p.id,
+      alumnoId: h.alumnoId,
+      estado: p.vencido ? 'VENCIDO' : 'PENDIENTE',
+      montoCentavos: p.totalCentavos,
+      ciclo: { nombre: p.descripcion },
+    })),
+  );
+}
+
+/**
  * Lo que la familia debe, por hijo y en total.
  *
  * `limite` recorta el detalle **de cada hijo**, no el de la familia. El orden
@@ -74,7 +108,7 @@ const PENDIENTES = new Set(['PENDIENTE', 'VENCIDO']);
  * sola frase.
  */
 export function deudaPorHijo(
-  cargos: readonly CargoConAlumno[],
+  cargos: readonly CargoDeuda[],
   hijos: readonly HijoPortalFamilia[],
   { limite = 3 } = {},
 ): DeudaDeLaFamilia {
