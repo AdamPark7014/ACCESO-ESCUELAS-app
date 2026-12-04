@@ -7,7 +7,7 @@
   - Capataz (`C:/dev/scripts/capataz/lib/medidor.js`): «desalineado» mide donde empieza el texto (las cajas visibles —botón, chip, con fondo o borde— por su caja). Prueba del capataz en verde.
   - `d0fb787` permisos (regla de Adam: «cada quien ve lo que tiene que ver»): barrido de 14 papeles, 8 tenían 403 o «No tienes permiso»; hoy 0. Detalle en el commit. `scripts/e2e/pantallas.cjs` recorre el menú de cada papel y falla con 403 o texto de «sin permiso».
   - `docs/AUDITORIA-ROLES.md`: qué ve cada rol que no debería, qué le falta, módulos que no aportan. Decisión pendiente de Adam: buscador de alumnos para recepción (registra justificantes sin ver el padrón). Falta en el modelo: recorte de dirección por nivel/carrera.
-  - Propuestas visuales (fuera de git): `C:\dev	emporal\quillslate-mockups\` (A Aula viva, B Tablero, C Cuaderno; portadas de administración, docente y familia; vista de teléfono). **Esperando que Adam elija**; no se toca nada visual del producto hasta entonces.
+  - Propuestas visuales (fuera de git): `C:\dev\temporal\quillslate-mockups\` (A Aula viva, B Tablero, C Cuaderno; portadas de administración, docente y familia; vista de teléfono). **Esperando que Adam elija**; no se toca nada visual del producto hasta entonces.
   - Verificado: typecheck verde; 1225 API, 552 web, 172 dominio.
   - Siguiente: con la elegida, tokens e iconos con color por módulo y portadas por rol; luego B (cobro sandbox), C (pantallas de dirección/prefectura/rectoría con mockup) y D (apps).
 
