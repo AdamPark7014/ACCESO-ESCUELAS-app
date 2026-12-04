@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { claveDeInasistencia } from './dominio/inasistencia';
+import { patronDeBusqueda } from './dominio/busqueda';
 import { hoyEnZona, zonaEscolar } from './dominio/zona-escolar';
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -84,6 +85,50 @@ export interface FiltroJustificantes {
 @Injectable()
 export class JustificantesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Buscador de alumnos para registrar un justificante sin abrir el padrón
+   * (decisión de Adam, 04-12-2026). Recepción no ve el padrón; aquí recibe
+   * solo nombre, grupo y los tutores por nombre para anotar quién avisó.
+   * Nada de CURP, rostro, familia, contactos ni dinero. Mínimo 2 letras y
+   * 15 resultados: es para encontrar a un niño, no para recorrer la lista.
+   */
+  async buscarAlumnos(tenantId: string, q: string | undefined) {
+    const texto = (q ?? '').trim();
+    if (texto.length < 2) return [];
+    // El nombre en cualquier parte; el grupo solo por el principio («4o», «3° B»):
+    // con «mari» no deben salir todos los de PriMARIa.
+    const patron = patronDeBusqueda(texto);
+    const prefijo = patron.slice(1);
+    const filas = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      select a."id"
+        from "Alumno" a
+        join "Persona" p on p."id" = a."personaId"
+        left join "GrupoEscolar" g on g."id" = a."grupoId"
+       where a."tenantId" = ${tenantId}
+         and a."activo" = true
+         and (
+              translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape ''
+           or translate(lower(g."nombre"), 'áéíóúüñ', 'aeiouun') like ${prefijo} escape ''
+         )
+       order by (translate(lower(p."nombre"), 'áéíóúüñ', 'aeiouun') like ${patron} escape '') desc, p."nombre"
+       limit 15
+    `;
+    if (filas.length === 0) return [];
+    const alumnos = await this.prisma.alumno.findMany({
+      where: { tenantId, id: { in: filas.map((f) => f.id) } },
+      select: {
+        id: true,
+        persona: { select: { nombre: true } },
+        grupo: { select: { nombre: true } },
+        tutores: { select: { tutorId: true, parentesco: true, tutor: { select: { id: true, nombre: true } } } },
+      },
+    });
+    const orden = new Map(filas.map((f, i) => [f.id, i]));
+    return alumnos
+      .sort((x, y) => (orden.get(x.id) ?? 0) - (orden.get(y.id) ?? 0))
+      .map((a) => ({ ...a, activo: true }));
+  }
 
   async registrar(tenantId: string, usuario: UsuarioActual, datos: NuevoJustificante) {
     const desde = this.exigirFecha(datos.desde, 'desde');

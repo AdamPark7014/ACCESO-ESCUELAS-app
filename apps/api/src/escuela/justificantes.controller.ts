@@ -51,6 +51,15 @@ export class JustificantesController {
     return this.justificantes.registrar(tenantId, quien, body);
   }
 
+  // Recepción registra justificantes sin ver el padrón (04-12-2026): nombre y grupo, nada más.
+  @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'SUPER_ADMIN')
+  @Ambito('disciplina')
+  @Get('alumnos')
+  @ApiOperation({ summary: 'Busca alumnos inscritos por nombre o grupo (mínimo 2 letras, 15 resultados) para justificar una falta.' })
+  buscarAlumnos(@Param('tenantId') tenantId: string, @Query('q') q?: string) {
+    return this.justificantes.buscarAlumnos(tenantId, q);
+  }
+
   // DOCENTE no lista el plantel: el resumen de inasistencia del aula basta.
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Get()

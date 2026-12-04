@@ -4225,6 +4225,22 @@ export const justificantesEscolares = {
     pedir<QuitarJustificanteResult>(`/tenants/${tenantId}/justificantes/${id}`, {
       method: 'DELETE',
     }),
+
+  /**
+   * GET /tenants/:id/justificantes/alumnos?q= — ADMIN, DIRECTOR, RECEPCION.
+   * Para quien registra justificantes sin ver el padrón: nombre, grupo y
+   * tutores por nombre. Mínimo 2 letras, 15 resultados.
+   */
+  buscarAlumnos: (tenantId: string, q: string) =>
+    pedir<
+      Array<{
+        id: string;
+        activo: true;
+        persona: { nombre: string } | null;
+        grupo: { nombre: string } | null;
+        tutores: Array<{ tutorId: string; parentesco: string; tutor: { id: string; nombre: string } }>;
+      }>
+    >(`/tenants/${tenantId}/justificantes/alumnos?q=${encodeURIComponent(q)}`),
 };
 
 /* ══════════════════════════════════════════════════════════════════════════

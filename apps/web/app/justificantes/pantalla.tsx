@@ -145,6 +145,33 @@ export function PantallaJustificantes() {
     void asistenciaEscolar.alumnos(tenantId).then(setAlumnos).catch(() => setAlumnos([]));
   }, [tenantId, permisos.puedeVerJustificantes, permisos.puedeVerAlumnos]);
 
+  /* Recepción busca en el servidor: nombre y grupo, sin abrir el padrón
+     (decisión de Adam, 04-12-2026). Desde 2 letras, con una pausa corta. */
+  const buscaEnServidor = !permisos.puedeVerAlumnos;
+  const [consulta, setConsulta] = React.useState('');
+  const [buscando, setBuscando] = React.useState(false);
+  React.useEffect(() => {
+    if (!tenantId || !buscaEnServidor) return;
+    const texto = consulta.trim();
+    if (texto.length < 2) {
+      setAlumnos([]);
+      return;
+    }
+    let vigente = true;
+    const t = setTimeout(() => {
+      setBuscando(true);
+      justificantesEscolares
+        .buscarAlumnos(tenantId, texto)
+        .then((r) => vigente && setAlumnos(r as unknown as AlumnoListado[]))
+        .catch(() => vigente && setAlumnos([]))
+        .finally(() => vigente && setBuscando(false));
+    }, 250);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [tenantId, buscaEnServidor, consulta]);
+
   /* `?alumno=<id>` abre el alta con el alumno elegido. Se consume una vez y
      se quita de la dirección: recargar la página no debe volver a abrirla. */
   const alumnoPedido = parametros.get('alumno');
@@ -323,7 +350,10 @@ export function PantallaJustificantes() {
               <Autocomplete
                 options={inscritos}
                 getOptionLabel={(a) => a.persona?.nombre ?? a.id}
+                loading={buscando}
+                onInputChange={(_, v) => setConsulta(v)}
                 filterOptions={(opciones, estado) => {
+                  if (buscaEnServidor) return opciones;
                   const palabras = plano(estado.inputValue).split(/\s+/).filter(Boolean);
                   if (palabras.length === 0) return opciones.slice(0, 50);
                   return opciones
@@ -357,7 +387,11 @@ export function PantallaJustificantes() {
                   setAlumno(v);
                   setTutorId('');
                 }}
-                noOptionsText="Ningún alumno inscrito coincide"
+                noOptionsText={
+                  buscaEnServidor && consulta.trim().length < 2
+                    ? 'Escribe al menos 2 letras'
+                    : 'Ningún alumno inscrito coincide'
+                }
                 renderInput={(params) => (
                   <TextField
                     {...params}
@@ -365,7 +399,11 @@ export function PantallaJustificantes() {
                     size="small"
                     required
                     autoFocus
-                    helperText="Busca por nombre, grupo o tutor. Sin acentos también encuentra."
+                    helperText={
+                      buscaEnServidor
+                        ? 'Busca por nombre o grupo. Sin acentos también encuentra.'
+                        : 'Busca por nombre, grupo o tutor. Sin acentos también encuentra.'
+                    }
                     error={intentoGuardar && !alumno}
                   />
                 )}

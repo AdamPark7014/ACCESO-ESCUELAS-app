@@ -330,3 +330,36 @@ describe('quitar', () => {
     });
   });
 });
+
+describe('JustificantesService.buscarAlumnos (recepción sin padrón, 04-12-2026)', () => {
+  const armarBusqueda = () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'a1' }]),
+      alumno: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'a1', persona: { nombre: 'Ana' }, grupo: { nombre: '3°A' }, tutores: [{ tutorId: 't1', parentesco: 'MADRE', tutor: { id: 't1', nombre: 'Martha' } }] },
+        ]),
+      },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { JustificantesService: S } = require('./justificantes.service');
+    return { prisma, svc: new S(prisma as never) };
+  };
+
+  it('con menos de 2 letras no busca', async () => {
+    const { svc, prisma } = armarBusqueda();
+    await expect(svc.buscarAlumnos('t1', 'a')).resolves.toEqual([]);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('devuelve solo nombre, grupo y tutores por nombre', async () => {
+    const { svc, prisma } = armarBusqueda();
+    const r = await svc.buscarAlumnos('t1', 'ana');
+    expect(r).toHaveLength(1);
+    const select = prisma.alumno.findMany.mock.calls[0][0].select;
+    expect(Object.keys(select).sort()).toEqual(['grupo', 'id', 'persona', 'tutores']);
+    expect(select.persona).toEqual({ select: { nombre: true } });
+    expect(select.tutores.select.tutor).toEqual({ select: { id: true, nombre: true } });
+    expect(prisma.alumno.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't1' });
+  });
+});
