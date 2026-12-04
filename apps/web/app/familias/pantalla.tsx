@@ -125,8 +125,15 @@ export function PantallaFamilias() {
     fijarPagina,
     vista,
     fijarVista,
+    fijarFiltroYVista,
   } = useFiltros();
   const tenantId = yo?.tenantId ?? null;
+
+  /** Cada cifra de arriba abre su lista: pone el filtro, elige la vista y baja a ella. */
+  const verLista = (falta: string, laVista: 'familias' | 'adultos') => {
+    fijarFiltroYVista(falta, laVista);
+    requestAnimationFrame(() => document.getElementById('lista-de-familias')?.scrollIntoView({ block: 'start' }));
+  };
 
   /* ── Dos fuentes, y a propósito ────────────────────────────────────────
 
@@ -850,10 +857,7 @@ export function PantallaFamilias() {
               color="inherit"
               size="small"
               variant="outlined"
-              onClick={() => {
-                fijar({ falta: 'sin-portal' });
-                fijarVista('adultos');
-              }}
+              onClick={() => fijarFiltroYVista('sin-portal', 'adultos')}
             >
               Ver la lista
             </Button>
@@ -886,6 +890,8 @@ export function PantallaFamilias() {
                   ? `${numero(recuentoSafe.sinHijos)} todavía sin hijos dados de alta`
                   : 'todas con al menos un hijo en el colegio'
               }
+              alPulsar={() => verLista('todas', 'familias')}
+              etiquetaEnlace="Ver todas las familias"
             />
             <Kpi
               etiqueta="Adultos responsables"
@@ -896,6 +902,8 @@ export function PantallaFamilias() {
                   ? `${(recuentoSafe.tutores / recuentoSafe.familias).toFixed(1)} por familia de media`
                   : 'sin familias todavía'
               }
+              alPulsar={() => verLista('todas', 'adultos')}
+              etiquetaEnlace="Ver a los adultos responsables"
             />
             <Kpi
               etiqueta="Sin acceso al portal"
@@ -907,6 +915,8 @@ export function PantallaFamilias() {
                   ? `los ${numero(recuentoSafe.tutores)} adultos pueden entrar`
                   : `de ${numero(recuentoSafe.tutores)} adultos${recuentoSafe.portalDesactivado > 0 ? ` · ${numero(recuentoSafe.portalDesactivado)} desactivados aparte` : ''}`
               }
+              alPulsar={() => verLista('sin-portal', 'adultos')}
+              etiquetaEnlace="Ver a los que no pueden entrar"
               detalle="Sin acceso al portal, un adulto no recibe los avisos del colegio, no puede autorizar el uso del rostro de su hijo desde casa y no puede pagar en línea. Es el atasco que deja los consentimientos sin firmar."
             />
             <Kpi
@@ -919,6 +929,8 @@ export function PantallaFamilias() {
                   ? `los ${numero(recuentoSafe.hijos)} hijos tienen a alguien vinculado`
                   : `de ${numero(recuentoSafe.hijos)} hijos en el colegio`
               }
+              alPulsar={() => verLista('hijos-sin-tutor', 'familias')}
+              etiquetaEnlace="Ver las familias con hijos sin nadie vinculado"
               detalle="Estar en la misma familia no basta: la relación tutor–alumno es la que dice a quién llama la caseta y quién puede autorizar el uso del rostro del menor."
             />
           </>
@@ -926,7 +938,12 @@ export function PantallaFamilias() {
       </FilaKpis>
 
       {/* ── Filtros ─────────────────────────────────────────────────── */}
-      <Card component="search" aria-label="Buscador de familias">
+      <Card
+        component="search"
+        id="lista-de-familias"
+        aria-label="Buscador de familias"
+        sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}
+      >
         <CardContent>
           <Box
             sx={{

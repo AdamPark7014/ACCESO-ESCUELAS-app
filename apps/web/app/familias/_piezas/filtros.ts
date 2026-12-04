@@ -138,6 +138,24 @@ export function useFiltros() {
     [cadena, ruta, router],
   );
 
+  /**
+   * Filtro y vista en UN solo cambio de dirección. Llamar a `fijar` y luego a `fijarVista` no sirve: las dos parten de
+   * la misma cadena y la segunda borra lo que puso la primera (el botón «Ver la lista» del aviso llegaba a «Por
+   * adulto» pero sin el filtro «sin acceso al portal»).
+   */
+  const fijarFiltroYVista = React.useCallback(
+    (falta: string, v: VistaDelCenso) => {
+      const p = new URLSearchParams(cadena);
+      if (!falta || falta === 'todas') p.delete(CLAVES.falta);
+      else p.set(CLAVES.falta, falta);
+      if (v === 'familias') p.delete(CLAVE_VISTA);
+      else p.set(CLAVE_VISTA, v);
+      p.delete(CLAVE_PAGINA);
+      router.replace(p.toString() ? `${ruta}?${p}` : ruta, { scroll: false });
+    },
+    [cadena, ruta, router],
+  );
+
   /* ── La ficha abierta ────────────────────────────────────────────────── */
 
   const fichaId = parametros.get(CLAVE_FICHA);
@@ -175,5 +193,6 @@ export function useFiltros() {
     fijarPagina,
     vista,
     fijarVista,
+    fijarFiltroYVista,
   };
 }
