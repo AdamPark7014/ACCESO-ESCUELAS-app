@@ -46,6 +46,7 @@ import {
   ErrorApi,
   expedienteDelAlumno,
   motivoDelBloqueoEnCristiano,
+  type CargoColegiaturaDelExpediente,
   type CargoDelExpediente,
   type ConsentimientoDelExpediente,
   type ExpedienteDelAlumno,
@@ -797,6 +798,49 @@ const VACIO_CARGOS = {
     'Las cuotas se emiten por ciclo desde Cobranza. Hasta que se emitan, este alumno no debe nada.',
 };
 
+const VACIO_COLEGIATURAS = {
+  titulo: 'Sin colegiaturas emitidas',
+  descripcion: 'Se generan en Colegiaturas, por concepto y periodo. Cuando existan, aquí se ve cuáles están pagadas y cuáles vencidas.',
+};
+
+const ESTADO_COLEGIATURA: Record<CargoColegiaturaDelExpediente['estado'], { texto: string; color: 'success' | 'error' | 'warning' | 'info' }> = {
+  PAGADO: { texto: 'Pagada', color: 'success' },
+  VENCIDO: { texto: 'Vencida', color: 'error' },
+  PENDIENTE: { texto: 'Por vencer', color: 'warning' },
+  CONDONADO: { texto: 'Condonada', color: 'info' },
+};
+
+const columnasColegiatura: GridColDef<CargoColegiaturaDelExpediente>[] = [
+  { field: 'descripcion', headerName: 'Concepto', flex: 1, minWidth: 200 },
+  {
+    field: 'venceEn',
+    headerName: 'Vence',
+    width: 150,
+    display: 'flex',
+    renderCell: (p) => <Typography variant="body2">{fechaMedia(p.row.venceEn)}</Typography>,
+  },
+  {
+    field: 'montoCentavos',
+    headerName: 'Importe',
+    width: 130,
+    display: 'flex',
+    renderCell: (p) => (
+      <Typography variant="body2" className="ae-cifras">
+        {pesos(p.row.montoCentavos)}
+      </Typography>
+    ),
+  },
+  {
+    field: 'estado',
+    headerName: 'Cómo está',
+    width: 150,
+    display: 'flex',
+    renderCell: (p) => (
+      <Chip size="small" variant="outlined" color={ESTADO_COLEGIATURA[p.row.estado].color} label={ESTADO_COLEGIATURA[p.row.estado].texto} />
+    ),
+  },
+];
+
 function BloqueDinero({ exp }: { exp: ExpedienteDelAlumno }) {
   const columnas: GridColDef<CargoDelExpediente>[] = React.useMemo(
     () => [
@@ -885,22 +929,41 @@ function BloqueDinero({ exp }: { exp: ExpedienteDelAlumno }) {
     );
   }
 
+  // «Su colegiatura» son las colegiaturas que cobra el colegio; la cuota anual de la plataforma va
+  // aparte, abajo. Antes la sección leía solo la cuota (auditoría 04-12-2026).
+  const col = exp.dinero.colegiaturas;
   return (
     <Seccion
       titulo="Su colegiatura"
       descripcion={
-        exp.dinero.saldoPendienteCentavos === 0
-          ? 'Sin nada pendiente.'
-          : `Debe ${pesos(exp.dinero.saldoPendienteCentavos)}.`
+        col.cargos.length === 0
+          ? 'Sin colegiaturas emitidas.'
+          : col.vencidoCentavos === 0
+            ? `Al corriente${col.porVencerCentavos > 0 ? ` · ${pesos(col.porVencerCentavos)} por vencer` : ''}.`
+            : `Debe ${pesos(col.vencidoCentavos)} vencidos (${col.vencidos} ${col.vencidos === 1 ? 'colegiatura' : 'colegiaturas'}), sin recargos.`
       }
     >
       <Tabla
-        filas={exp.dinero.cargos}
-        columnas={columnas}
-        etiqueta="Cuotas del alumno"
-        vacio={VACIO_CARGOS}
+        filas={col.cargos}
+        columnas={columnasColegiatura}
+        etiqueta="Colegiaturas del alumno"
+        vacio={VACIO_COLEGIATURAS}
         porPagina={10}
       />
+      {exp.dinero.cargos.length > 0 && (
+        <>
+          <Typography variant="subtitle2" component="h3" sx={{ mt: 1 }}>
+            Cuota anual de la plataforma
+          </Typography>
+          <Tabla
+            filas={exp.dinero.cargos}
+            columnas={columnas}
+            etiqueta="Cuota de la plataforma"
+            vacio={VACIO_CARGOS}
+            porPagina={5}
+          />
+        </>
+      )}
     </Seccion>
   );
 }

@@ -5248,6 +5248,16 @@ export interface TareaDelExpediente {
   vencidaSinEntregar: boolean;
 }
 
+export interface CargoColegiaturaDelExpediente {
+  id: string;
+  descripcion: string;
+  periodo: string;
+  venceEn: string;
+  estado: 'PENDIENTE' | 'VENCIDO' | 'PAGADO' | 'CONDONADO';
+  montoCentavos: number;
+  pagadoEn: string | null;
+}
+
 export interface CargoDelExpediente {
   id: string;
   ciclo: string;
@@ -5329,6 +5339,14 @@ export interface ExpedienteDelAlumno {
     lista: TareaDelExpediente[];
   };
   dinero: {
+    /** Las colegiaturas (lo que cobra el colegio). Neto de beca, sin recargos. */
+    colegiaturas: {
+      vencidoCentavos: number;
+      porVencerCentavos: number;
+      vencidos: number;
+      cargos: CargoColegiaturaDelExpediente[];
+    };
+    /** La cuota anual de la plataforma, aparte. */
     saldoPendienteCentavos: number;
     moneda: string;
     pendientes: number;

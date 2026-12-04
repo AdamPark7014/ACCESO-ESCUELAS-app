@@ -249,6 +249,15 @@ test('el indicador de tareas cuenta lo que se le pasó, no lo que le queda', () 
 const dinero = (
   over: Partial<NonNullable<ExpedienteDelAlumno['dinero']>> = {},
 ): ExpedienteDelAlumno['dinero'] => ({
+  colegiaturas: {
+    vencidoCentavos: 390_000,
+    porVencerCentavos: 390_000,
+    vencidos: 1,
+    cargos: [
+      { id: 'cf1', descripcion: 'Colegiatura noviembre', periodo: '2026-11', venceEn: '2026-11-11', estado: 'VENCIDO', montoCentavos: 390_000, pagadoEn: null },
+      { id: 'cf2', descripcion: 'Colegiatura diciembre', periodo: '2026-12', venceEn: '2026-12-11', estado: 'PENDIENTE', montoCentavos: 390_000, pagadoEn: null },
+    ],
+  },
   saldoPendienteCentavos: 30_000,
   moneda: 'MXN',
   pendientes: 1,
@@ -277,19 +286,29 @@ test('cuando el rol no ve el dinero, el saldo es null y no cero', () => {
   assert.equal(l.centavos, null);
 });
 
-test('sin cuotas emitidas el saldo es cero y se dice que no hay ninguna', () => {
+test('sin colegiaturas emitidas el saldo es cero y se dice', () => {
   const l = lecturaDelSaldo(
-    dinero({ cargos: [], saldoPendienteCentavos: 0, pendientes: 0 }),
+    dinero({ colegiaturas: { vencidoCentavos: 0, porVencerCentavos: 0, vencidos: 0, cargos: [] } }),
   );
   assert.equal(l.centavos, 0);
-  assert.ok(l.ayuda.includes('ninguna cuota emitida'));
+  assert.ok(l.ayuda.includes('no tiene colegiaturas emitidas'));
 });
 
-test('con deuda, el saldo va en centavos y el tono avisa', () => {
+test('con colegiaturas vencidas, el saldo es lo vencido y el tono avisa', () => {
   const l = lecturaDelSaldo(dinero());
-  assert.equal(l.centavos, 30_000);
+  assert.equal(l.centavos, 390_000);
   assert.equal(l.tono, 'aviso');
-  assert.equal(l.ayuda, '1 cuota sin pagar');
+  assert.equal(l.ayuda, '1 colegiatura vencida · $3,900 por vencer');
+});
+
+test('la cuota de la plataforma ya no se lee como colegiatura vencida', () => {
+  // Auditoría 04-12-2026: un alumno con mensualidades vencidas salía «nada pendiente» porque
+  // el saldo salía de la cuota de $300. Y al revés: la cuota no debe pintar deuda de colegiatura.
+  const l = lecturaDelSaldo(
+    dinero({ colegiaturas: { vencidoCentavos: 0, porVencerCentavos: 0, vencidos: 0, cargos: [{ id: 'x', descripcion: 'Colegiatura', periodo: '2026-10', venceEn: '2026-10-11', estado: 'PAGADO', montoCentavos: 390_000, pagadoEn: '2026-10-05' }] } }),
+  );
+  assert.equal(l.centavos, 0);
+  assert.equal(l.tono, 'exito');
 });
 
 test('los estados del cargo se escriben en cristiano', () => {

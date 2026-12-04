@@ -125,6 +125,20 @@ export interface ConsentimientoDelExpediente {
   avisoVersion: string;
 }
 
+/** Una colegiatura en el expediente. `VENCIDO` = pendiente con fecha pasada. */
+export interface CargoColegiaturaDelExpediente {
+  id: string;
+  descripcion: string;
+  periodo: string;
+  venceEn: Date;
+  estado: 'PENDIENTE' | 'VENCIDO' | 'PAGADO' | 'CONDONADO';
+  montoCentavos: number;
+  pagadoEn: Date | null;
+}
+
+/** Las últimas colegiaturas que viajan en el expediente (un ciclo de mensualidades y la inscripción). */
+const COLEGIATURAS_EN_EL_EXPEDIENTE = 24;
+
 export interface ExpedienteDelAlumno {
   alumno: {
     id: string;
@@ -199,6 +213,19 @@ export interface ExpedienteDelAlumno {
   };
 
   dinero: {
+    /**
+     * Las colegiaturas: lo que el colegio cobra a la familia (`CargoFamilia`). Es lo que se lee como
+     * «Su colegiatura». Antes este bloque solo traía la cuota de la plataforma y un alumno con cinco
+     * mensualidades vencidas salía «sin nada pendiente» (auditoría 04-12-2026).
+     */
+    colegiaturas: {
+      /** Neto de beca, sin recargos; vencido = pendiente con fecha pasada. */
+      vencidoCentavos: number;
+      porVencerCentavos: number;
+      vencidos: number;
+      cargos: CargoColegiaturaDelExpediente[];
+    };
+    /** La cuota anual de la plataforma (`CargoPlataforma`), aparte. */
     saldoPendienteCentavos: number;
     moneda: string;
     pendientes: number;
@@ -748,6 +775,16 @@ export class ExpedienteService {
   /* ── Dinero ───────────────────────────────────────────────────────────── */
 
   private async dinero(tenantId: string, alumnoId: string): Promise<ExpedienteDelAlumno['dinero']> {
+    const ahora = new Date();
+    const colegiaturas = await this.prisma.cargoFamilia.findMany({
+      where: { tenantId, alumnoId, estado: { in: ['PENDIENTE', 'PAGADO', 'CONDONADO'] } },
+      select: { id: true, descripcion: true, periodo: true, venceEn: true, estado: true, montoCentavos: true, descuentoCentavos: true, pagadoEn: true },
+      orderBy: { venceEn: 'desc' },
+      take: COLEGIATURAS_EN_EL_EXPEDIENTE,
+    });
+    const neto = (c: { montoCentavos: number; descuentoCentavos: number }) => Math.max(0, c.montoCentavos - c.descuentoCentavos);
+    const pendientesCol = colegiaturas.filter((c) => c.estado === 'PENDIENTE');
+    const vencidasCol = pendientesCol.filter((c) => c.venceEn < ahora);
     const cargos = await this.prisma.cargoPlataforma.findMany({
       where: { tenantId, alumnoId },
       select: {
@@ -769,6 +806,20 @@ export class ExpedienteService {
     const debe = cargos.filter((c) => c.estado === 'PENDIENTE' || c.estado === 'VENCIDO');
 
     return {
+      colegiaturas: {
+        vencidoCentavos: vencidasCol.reduce((s, c) => s + neto(c), 0),
+        porVencerCentavos: pendientesCol.filter((c) => c.venceEn >= ahora).reduce((s, c) => s + neto(c), 0),
+        vencidos: vencidasCol.length,
+        cargos: colegiaturas.map((c) => ({
+          id: c.id,
+          descripcion: c.descripcion,
+          periodo: c.periodo,
+          venceEn: c.venceEn,
+          estado: (c.estado === 'PENDIENTE' && c.venceEn < ahora ? 'VENCIDO' : c.estado) as CargoColegiaturaDelExpediente['estado'],
+          montoCentavos: neto(c),
+          pagadoEn: c.pagadoEn,
+        })),
+      },
       saldoPendienteCentavos: debe.reduce((s, c) => s + c.montoCentavos, 0),
       moneda: cargos[0]?.moneda ?? 'MXN',
       pendientes: debe.length,

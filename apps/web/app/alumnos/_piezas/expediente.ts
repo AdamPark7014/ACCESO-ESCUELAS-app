@@ -225,6 +225,11 @@ export const QUIEN_PAGA_LEGIBLE: Record<CargoDelExpediente['quienPaga'], string>
   FAMILIA: 'La paga la familia',
 };
 
+/** «$3,900» sin centavos, para las ayudas cortas. */
+function pesosCortos(centavos: number): string {
+  return `$${Math.round(centavos / 100).toLocaleString('es-MX')}`;
+}
+
 export function lecturaDelSaldo(dinero: ExpedienteDelAlumno['dinero']): {
   /** `null` = no se le enseña a este rol; la pantalla pinta el porqué. */
   centavos: number | null;
@@ -232,16 +237,20 @@ export function lecturaDelSaldo(dinero: ExpedienteDelAlumno['dinero']): {
   ayuda: string;
 } {
   if (dinero === null) return { centavos: null, tono: 'neutro', ayuda: '' };
-  if (dinero.cargos.length === 0) {
-    return { centavos: 0, tono: 'neutro', ayuda: 'no tiene ninguna cuota emitida' };
+  // Se lee de las COLEGIATURAS, no de la cuota de la plataforma: antes un alumno con cinco
+  // mensualidades vencidas salía «nada pendiente» (auditoría 04-12-2026).
+  const c = dinero.colegiaturas;
+  if (c.cargos.length === 0) {
+    return { centavos: 0, tono: 'neutro', ayuda: 'no tiene colegiaturas emitidas' };
   }
+  const porVencer = c.porVencerCentavos > 0 ? ` · ${pesosCortos(c.porVencerCentavos)} por vencer` : '';
   return {
-    centavos: dinero.saldoPendienteCentavos,
-    tono: dinero.saldoPendienteCentavos === 0 ? 'exito' : 'aviso',
+    centavos: c.vencidoCentavos,
+    tono: c.vencidoCentavos === 0 ? 'exito' : 'aviso',
     ayuda:
-      dinero.saldoPendienteCentavos === 0
-        ? `${dinero.pagados} ${plural(dinero.pagados, 'cuota pagada', 'cuotas pagadas')} · nada pendiente`
-        : `${dinero.pendientes} ${plural(dinero.pendientes, 'cuota sin pagar', 'cuotas sin pagar')}`,
+      c.vencidoCentavos === 0
+        ? `nada vencido${porVencer}`
+        : `${c.vencidos} ${plural(c.vencidos, 'colegiatura vencida', 'colegiaturas vencidas')}${porVencer}`,
   };
 }
 

@@ -113,6 +113,7 @@ interface Sobrescritos {
     calificadaEn: Date | null;
   }>;
   cargos?: Array<Record<string, unknown>>;
+  colegiaturas?: Array<Record<string, unknown>>;
   /** `null` = el plantel no tiene catálogo de periodos. */
   periodo?: { nombre: string; inicia: Date } | null;
   ciclo?: { nombre: string; inicia: Date } | null;
@@ -137,6 +138,7 @@ function armar(over: Sobrescritos = {}) {
     tarea: { findMany: jest.fn().mockResolvedValue(over.tareas ?? []) },
     entrega: { findMany: jest.fn().mockResolvedValue(over.entregas ?? []) },
     cargoPlataforma: { findMany: jest.fn().mockResolvedValue(over.cargos ?? []) },
+    cargoFamilia: { findMany: jest.fn().mockResolvedValue(over.colegiaturas ?? []) },
     consentimiento: { findMany: jest.fn().mockResolvedValue([]) },
     avisoPrivacidad: {
       findFirst: jest.fn().mockResolvedValue({ id: 'av-1', hash: 'h1', version: '1.0' }),
@@ -631,10 +633,33 @@ describe('ExpedienteService — dinero', () => {
     expect(exp.dinero?.moneda).toBe('MXN');
   });
 
+  it('«Su colegiatura» suma las colegiaturas vencidas (neto de beca), no la cuota de la plataforma', async () => {
+    const col = (estado: string, venceEn: string, monto: number, descuento = 0) => ({
+      id: `cf-${estado}-${venceEn}`, descripcion: 'Colegiatura', periodo: venceEn.slice(0, 7), venceEn: new Date(venceEn),
+      estado, montoCentavos: monto, descuentoCentavos: descuento, pagadoEn: null,
+    });
+    const { servicio } = armar({
+      cargos: [],
+      colegiaturas: [
+        col('PENDIENTE', '2020-10-11', 390_000),
+        col('PENDIENTE', '2020-11-11', 390_000, 90_000),
+        col('PENDIENTE', '2999-12-11', 390_000),
+        col('PAGADO', '2020-09-11', 390_000),
+      ],
+    });
+    const exp = await servicio.delAlumno('t1', 'al-1', ADMIN);
+    expect(exp.dinero?.colegiaturas.vencidos).toBe(2);
+    expect(exp.dinero?.colegiaturas.vencidoCentavos).toBe(690_000);
+    expect(exp.dinero?.colegiaturas.porVencerCentavos).toBe(390_000);
+    expect(exp.dinero?.colegiaturas.cargos[0].estado).toBe('VENCIDO');
+    expect(exp.dinero?.saldoPendienteCentavos).toBe(0);
+  });
+
   it('sin cargos, el saldo es cero y no revienta por la moneda', async () => {
     const { servicio } = armar({ cargos: [] });
     const exp = await servicio.delAlumno('t1', 'al-1', ADMIN);
     expect(exp.dinero).toEqual({
+      colegiaturas: { vencidoCentavos: 0, porVencerCentavos: 0, vencidos: 0, cargos: [] },
       saldoPendienteCentavos: 0,
       moneda: 'MXN',
       pendientes: 0,
