@@ -475,11 +475,20 @@ describe('el tutor', () => {
     // `EscuelaController` (la lista) no lo admite; `ExpedienteController` sí,
     // con `@Roles('ADMIN','DIRECTOR','DOCENTE','TUTOR','SUPER_ADMIN')`. Son
     // dos capacidades y no una porque no coinciden por los dos extremos: el
-    // TUTOR entra al expediente y no a la lista; OPERADOR, al revés.
+    // TUTOR entra al expediente y no a la lista.
     assert.equal(tutor.puedeVerAlumnos, false);
     assert.equal(tutor.puedeVerExpediente, true);
-    assert.equal(capacidadesDe('OPERADOR').puedeVerAlumnos, true);
     assert.equal(capacidadesDe('OPERADOR').puedeVerExpediente, false);
+  });
+
+  it('operación es la caseta: puertas, eventos y video; ni padrón, ni familias, ni dinero (Adam, 04-12-2026)', () => {
+    const op = capacidadesDe('OPERADOR');
+    for (const sí of ['puedeAbrirPuertas', 'puedeVerAcceso', 'puedeVerEventos', 'puedeOperarCaseta', 'puedeVerSaludLectores'] as const) {
+      assert.equal(op[sí], true, `operación debería poder ${sí}`);
+    }
+    for (const no of ['puedeVerAlumnos', 'puedeVerFamilias', 'puedeGestionarFamilias', 'puedeDarAccesoAlPortal', 'puedeBorrarTutor', 'puedeVerCargos', 'puedePagar', 'puedeVerExpediente', 'puedeVerFichaMedica', 'puedeVerBoletas'] as const) {
+      assert.equal(op[no], false, `operación no debería poder ${no}`);
+    }
   });
 
   it('el expediente no es un destino de menú, y por eso no basta con la capacidad', () => {

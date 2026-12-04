@@ -31,7 +31,7 @@ import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
  */
 @ApiTags('familias')
 @ApiBearerAuth('jwt')
-@Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
+@Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'SUPER_ADMIN')
 @Ambito('control-escolar')
 @Controller('tenants/:tenantId')
 export class FamiliasController {
@@ -66,14 +66,14 @@ export class FamiliasController {
     return this.familias.listarTutores(tenantId, consulta);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias')
   @ApiOperation({ summary: 'Crea una familia en el tenant del token' })
   crear(@Param('tenantId') tenantId: string, @Body() body: CrearFamiliaDto) {
     return this.familias.crear(tenantId, body.nombre);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Patch('familias/:familiaId')
   @ApiOperation({
     summary: 'Corrige el nombre de la familia. No hay baja de familia (ver el servicio).',
@@ -88,7 +88,7 @@ export class FamiliasController {
 
   /* ── Adultos de la familia ─────────────────────────────────────────────── */
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/tutores')
   @ApiOperation({
     summary:
@@ -102,7 +102,7 @@ export class FamiliasController {
     return this.familias.crearTutor(tenantId, familiaId, body);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Patch('familias/:familiaId/tutores/:tutorId')
   @ApiOperation({
     summary:
@@ -138,7 +138,7 @@ export class FamiliasController {
   // portal, así que negarlo aquí sería incoherente. Sube 231 de 232 adultos
   // del plantel de «sin acceso» a «con acceso» sin pasar por Usuarios.
   @Auditar('familias.acceso-portal-abrir')
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/tutores/:tutorId/acceso-portal')
   @ApiOperation({
     summary:
@@ -154,7 +154,7 @@ export class FamiliasController {
   }
 
   @Auditar('familias.acceso-portal-password')
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/tutores/:tutorId/acceso-portal/password')
   @ApiOperation({ summary: 'Repone la contraseña del portal a un tutor que ya tiene cuenta' })
   reponerPasswordPortal(
@@ -167,7 +167,7 @@ export class FamiliasController {
   }
 
   @Auditar('familias.acceso-portal-revocar')
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Delete('familias/:familiaId/tutores/:tutorId/acceso-portal')
   @ApiOperation({
     summary: 'Apaga la cuenta de portal del tutor. No borra al tutor ni su historia.',
@@ -182,7 +182,7 @@ export class FamiliasController {
 
   /* ── Vínculo adulto ↔ menor ────────────────────────────────────────────── */
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/relaciones')
   @ApiOperation({ summary: 'Vincula tutor y alumno (RelacionTutorAlumno) de la misma familia' })
   vincular(
@@ -193,7 +193,7 @@ export class FamiliasController {
     return this.familias.vincularAlumno(tenantId, familiaId, body);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Patch('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
   @ApiOperation({ summary: 'Corrige el parentesco o quién puede consentir por el menor' })
   actualizarRelacion(
@@ -210,7 +210,7 @@ export class FamiliasController {
   // detalle que guarda la bitácora diga a quién se desvinculó de quién. Un
   // `relacionId` no se puede resolver contra una fila que ya se borró.
   @Auditar('familias.desvincular')
-  @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Delete('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
   @ApiOperation({ summary: 'Desvincula al adulto del menor. No borra al adulto.' })
   desvincular(

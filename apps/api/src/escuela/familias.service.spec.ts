@@ -531,8 +531,8 @@ describe('FamiliasController — a quién se le abre la puerta', () => {
     }
   });
 
-  it('destruir filas es más estrecho que crearlas: un OPERADOR no borra tutores', () => {
-    expect(rolesDe('crearTutor')).toContain('OPERADOR');
+  it('operación (caseta) ya no crea ni borra tutores ni repone contraseñas (Adam, 04-12-2026)', () => {
+    expect(rolesDe('crearTutor')).not.toContain('OPERADOR');
     expect(rolesDe('eliminarTutor')).not.toContain('OPERADOR');
     expect(rolesDe('eliminarTutor')).toEqual(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
   });

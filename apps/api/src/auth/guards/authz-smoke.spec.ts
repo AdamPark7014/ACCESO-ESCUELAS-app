@@ -212,8 +212,8 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
   });
 
   describe('pagos y privacidad', () => {
-    it('OPERADOR puede cobranza; no condonar', () => {
-      expect(rolesDe(PagosController.prototype.listar)).toContain('OPERADOR');
+    it('OPERADOR (caseta) no ve cobranza ni condona (Adam, 04-12-2026)', () => {
+      expect(rolesDe(PagosController.prototype.listar)).not.toContain('OPERADOR');
       expect(rolesDe(PagosController.prototype.condonar)).not.toContain('OPERADOR');
     });
 

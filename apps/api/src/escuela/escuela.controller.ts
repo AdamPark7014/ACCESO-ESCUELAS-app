@@ -30,7 +30,7 @@ import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 @ApiTags('escuela')
-@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'SUPER_ADMIN')
+@Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
 @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerAlumnos)
 @Controller('tenants/:tenantId')
 export class EscuelaController {

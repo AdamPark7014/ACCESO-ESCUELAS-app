@@ -147,7 +147,11 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
 
     // ── Escuela ────────────────────────────────────────────────────────
     /** GET /tenants/:id/alumnos → escuela.controller.ts (clase). */
-    puedeVerAlumnos: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR'],
+    /**
+     * Operación es la caseta: abre puertas, ve eventos y video, nada más (Adam, 04-12-2026).
+     * No ve el padrón, ni familias, ni deuda.
+     */
+    puedeVerAlumnos: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /**
      * Abrir el expediente de un alumno, `/alumnos/:alumnoId`.
      *
@@ -181,7 +185,7 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedePasarListaClase: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
-    puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION'],
+    puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
     /**
      * Crear y corregir familias, tutores y vínculos.
      *
@@ -189,12 +193,12 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
      * y una RECEPCION entraban a Familias y veían los botones de alta, que el
      * servidor les contestaba con 403.
      */
-    puedeGestionarFamilias: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    puedeGestionarFamilias: ['ADMIN', 'DIRECTOR'],
     /** `POST familias/:id/tutores` ya abre cuenta de portal. */
-    puedeDarAccesoAlPortal: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
+    puedeDarAccesoAlPortal: ['ADMIN', 'DIRECTOR'],
     /**
-     * Única mutación de Familias que OPERADOR no tiene, y no es un descuido:
-     * borrar un expediente no se deshace, corregirlo sí.
+     * Borrar un expediente no se deshace, corregirlo sí: solo administración y
+     * dirección. (Operación ya no toca familias desde el 04-12-2026.)
      */
     puedeBorrarTutor: ['ADMIN', 'DIRECTOR'],
     /** GET asistencia → todos menos RECEPCION. */
@@ -271,13 +275,13 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** GET cobranza/resumen. El DOCENTE recibe 403 aquí. */
     puedeCobrar: ['ADMIN', 'DIRECTOR'],
     /** GET cobranza/cargos (el tutor solo los suyos). */
-    puedeVerCargos: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
+    puedeVerCargos: ['ADMIN', 'DIRECTOR', 'TUTOR'],
     /** GET /ciclos: emitir cargos, publicar boletas. */
     puedeListarCiclos: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** POST cargos/:id/condonar. Exige motivo escrito. */
     puedeCondonar: ['ADMIN', 'DIRECTOR'],
     /** POST cargos/:id/checkout. */
-    puedePagar: ['ADMIN', 'DIRECTOR', 'OPERADOR', 'TUTOR'],
+    puedePagar: ['ADMIN', 'DIRECTOR', 'TUTOR'],
     /** Colegiaturas: conceptos, cargos, becas, recargos, cuentas de cobro (colegiaturas.controller.ts). */
     puedeAdministrarColegiaturas: ['ADMIN', 'DIRECTOR'],
     /** Colegiaturas: estado de cuenta y cobro en ventanilla (`POST colegiaturas/caja`). */
@@ -768,7 +772,7 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     etiqueta: 'Cobranza',
     grupo: 'escuela',
     prioridad: 65,
-    // Dirección ve el resumen; OPERADOR cobra en ventanilla; el tutor paga lo
+    // Dirección ve el resumen y el tutor paga lo
     // suyo. El DOCENTE no entra por ninguna de las tres.
     visible: (c, q) => c.puedeCobrar || c.puedeVerCargos || q.esTutor,
   },

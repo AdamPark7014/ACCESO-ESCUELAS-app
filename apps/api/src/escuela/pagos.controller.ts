@@ -44,7 +44,7 @@ export class PagosController {
    * colección en el navegador —que es lo que hace hoy la pantalla de
    * cobranza— y necesita los agregados del servidor.
    */
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'TUTOR')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerCargos)
   @Get('cargos')
   @ApiQuery({ name: 'pagina', required: false, type: Number })
@@ -78,7 +78,7 @@ export class PagosController {
     });
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'TUTOR')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedePagar)
   @Post('cargos/:cargoId/checkout')
   checkout(
@@ -113,7 +113,7 @@ export class PagosController {
     return this.pagos.conciliar(tenantId, actor);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'OPERADOR', 'TUTOR')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'TUTOR')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerCargos)
   @Get('cargos/:cargoId/comprobante')
   @ApiOperation({ summary: 'Comprobante de un cargo pagado' })
