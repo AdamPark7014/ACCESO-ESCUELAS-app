@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { RetiroHctService } from './retiro-hct.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { patronDeBusqueda } from './dominio/busqueda';
 import { NIVELES_SIN_TUTOR } from './dominio/cuenta-alumno';
@@ -34,7 +35,11 @@ const SIN_GRUPO = 'sin-grupo';
 
 @Injectable()
 export class AlumnosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /** Opcional para que las pruebas que construyen el servicio a mano sigan igual. */
+    @Optional() private readonly retiro?: RetiroHctService,
+  ) {}
 
   /**
    * Padrón de alumnos.
@@ -337,11 +342,14 @@ export class AlumnosService {
       ...(dto.nombre !== undefined ? { persona: { update: { nombre: dto.nombre } } } : {}),
     };
 
-    return this.prisma.alumno.update({
+    const actualizado = await this.prisma.alumno.update({
       where: { id: alumnoId },
       data: datos,
       include: INCLUDE_ALUMNO,
     });
+    // Apagar por PATCH es una baja igual que el DELETE: también sale de Hik-Connect.
+    if (dto.activo === false && alumno.activo) await this.retiro?.retirarPorBaja(tenantId, alumnoId);
+    return actualizado;
   }
 
   /**
@@ -358,7 +366,9 @@ export class AlumnosService {
     if (!alumno.activo) return { estado: 'YA_DE_BAJA' as const, alumnoId };
 
     await this.prisma.alumno.update({ where: { id: alumnoId }, data: { activo: false } });
-    return { estado: 'DE_BAJA' as const, alumnoId };
+    // La baja también saca a la persona de Hik-Connect (crítica 7); si no se puede, queda en la cola.
+    const hikConnect = (await this.retiro?.retirarPorBaja(tenantId, alumnoId)) ?? 'PENDIENTE';
+    return { estado: 'DE_BAJA' as const, alumnoId, hikConnect };
   }
 
   /**

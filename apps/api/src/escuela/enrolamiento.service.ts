@@ -74,6 +74,7 @@ export class EnrolamientoService {
         where: { id: alumno.personaId },
         data: {
           hctPersonId: personId,
+          activo: true, // una persona retirada por baja vuelve con el alta nueva
           rostroEnroladoEn: new Date(),
           rostroCicloId: ciclo?.id ?? null,
         },

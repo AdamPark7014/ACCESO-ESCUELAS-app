@@ -21,6 +21,7 @@ import { CobranzaService } from './cobranza.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { DocentesService } from './docentes.service';
 import { EnrolamientoService } from './enrolamiento.service';
+import { RetiroHctService, type TipoRetiro } from './retiro-hct.service';
 import { NivelesService } from './niveles.service';
 import type { Proposito } from './dominio/consentimiento';
 import { hoyEnZona } from './dominio/zona-escolar';
@@ -44,6 +45,7 @@ export class EscuelaController {
     private readonly enrolamiento: EnrolamientoService,
     private readonly niveles: NivelesService,
     private readonly docentes: DocentesService,
+    private readonly retiro: RetiroHctService,
   ) {}
 
   @Get('alumnos')
@@ -202,6 +204,36 @@ export class EscuelaController {
     },
   ) {
     return this.enrolamiento.enrolarRostro({ tenantId, alumnoId, ...body });
+  }
+
+  // Crítica 7: bajas y rostros revocados que siguen en Hik-Connect.
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
+  @Get('hik-connect/retiros-pendientes')
+  @ApiOperation({ summary: 'Bajas y rostros revocados que todavía están en Hik-Connect.' })
+  retirosPendientes(@Param('tenantId') tenantId: string) {
+    return this.retiro.pendientes(tenantId);
+  }
+
+  @Auditar('escuela.hik-connect.reintentar-retiros')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
+  @Post('hik-connect/retiros-pendientes/reintentar')
+  reintentarRetiros(@Param('tenantId') tenantId: string) {
+    return this.retiro.reintentar(tenantId);
+  }
+
+  @Auditar('escuela.hik-connect.retiro-a-mano')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito('control-escolar')
+  @Post('hik-connect/retiros-pendientes/:alumnoId/hecho')
+  @ApiOperation({ summary: 'Administración confirma que lo quitó a mano en Hik-Connect. body { tipo: BAJA | ROSTRO }' })
+  retiroHecho(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Body() body: { tipo: TipoRetiro },
+  ) {
+    return this.retiro.marcarResuelto(tenantId, alumnoId, body?.tipo);
   }
 
   // Re-enrolamiento por ciclo (ADR-0006): rostros sellados en un ciclo

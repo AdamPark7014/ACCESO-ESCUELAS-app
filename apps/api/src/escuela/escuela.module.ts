@@ -17,6 +17,7 @@ import { ColegiaturasController } from './colegiaturas.controller';
 import { ColegiaturasService } from './colegiaturas.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
+import { RetiroHctService } from './retiro-hct.service';
 import { EscuelaController } from './escuela.controller';
 // T1-EXPEDIENTE — el expediente del alumno en una sola respuesta.
 import { ExpedienteController } from './expediente.controller';
@@ -138,6 +139,7 @@ import { AntivirusService } from './archivos/antivirus';
     ProgramasService,
     ConsentimientoService,
     EnrolamientoService,
+    RetiroHctService, // crítica 7: baja y revocación salen de Hik-Connect
     FamiliasService,
     EventosRetencionService,
     LmsService,

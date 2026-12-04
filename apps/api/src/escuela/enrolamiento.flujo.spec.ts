@@ -182,6 +182,7 @@ describe('flujo consentimiento → enrolamiento facial', () => {
       where: { id: PERSONA },
       data: {
         hctPersonId: 'hct-p-1',
+        activo: true,
         rostroCicloId: CICLO,
         rostroEnroladoEn: expect.any(Date),
       },
@@ -275,6 +276,7 @@ describe('re-enrolamiento por ciclo', () => {
     expect(llamada.data.rostroEnroladoEn).toBeInstanceOf(Date);
     // La foto nunca se guarda: solo el id remoto y la marca de ciclo.
     expect(Object.keys(llamada.data).sort()).toEqual([
+      'activo',
       'hctPersonId',
       'rostroCicloId',
       'rostroEnroladoEn',
