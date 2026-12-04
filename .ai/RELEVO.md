@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-04 mañana (claude-code, hilo «Sistema Escolar») — críticas de la auditoría, retención, recepción y DESPLIEGUE de 98a8374.**
+  - Producción: Adam aprobó en el hilo («si pero continua mejorando», 09:13 UTC) desplegar `98a8374`. Subido con `git archive` a `/var/www/quillslate-app` (VERSION 98a8374), imágenes previas etiquetadas `acceso-escuelas-{api,web}:previo-1794f10` para regresar, `/root/desplegar-quillslate.sh`, log `/root/deploy-quillslate-20261204-0916.log`. Sanas a la primera, 200 en app y api, 0 errores en logs. Disco 89 % (8.6 GB libres). Lo de main posterior a 98a8374 **no está en producción**: espera el «sí» de Adam.
+  - `68d7c5c` + `9526274` expediente y portada de familia leen colegiaturas reales. `d990f47` OPERADOR = caseta. `f96c994` crítica 3: `dominio/padron-visible.ts` quita CURP y `hctPersonId` de las listas y los contactos de tutores a quien no tiene `puedeVerFamilias`.
+  - `226d02c` crítica 7: `RetiroHctService`. Baja (DELETE o PATCH activo=false) → `persons/delete` (guía §7.14); si falla o no hay credenciales, queda en la cola (derivada del estado: alumno inactivo con `Persona.activo` y `hctPersonId`). Rostro revocado: la guía no trae cómo borrar solo la foto, así que no se borra a la persona (perdería credencial/PIN); va a la cola para quitarlo a mano y marcar «Ya lo quité». Rutas `hik-connect/retiros-pendientes` (+ `/reintentar`, `/:alumnoId/hecho`). `a5dc90b` aviso en Alumnos para administración.
+  - `9f6f981` retención: `EVENTOS_RETENCION_DIAS` 1825 por omisión; antes de borrar exporta CSV cifrado por plantel y ciclo a `retencion/<plantel>/<ciclo>/`; si la subida falla, ese plantel no se purga; eventos sin plantel no se tocan. El `.env` de producción no fija la variable (toma el valor del código).
+  - `576d5a0` recepción: `GET justificantes/alumnos?q=` (nombre en cualquier parte, grupo por prefijo, 15 máx.) y el formulario busca en el servidor cuando no hay `puedeVerAlumnos`.
+  - Verificado: 1246 API, 556 web, typecheck; capturas 1366/390 de la cola y del buscador (0 respuestas 403).
+  - Siguiente: desplegar main cuando Adam diga; boceto aprobado → web real rol por rol con capataz; ronda de Android (AVD `quillslate_phone`, puerto 5580); B, C, D.
+
 - **2026-12-04 madrugada (claude-code, hilo «Sistema Escolar», paso A del plan A→D de Adam) — capataz, cada rol ve lo suyo, auditoría y 3 propuestas visuales. Sin desplegar.**
   - Entorno: Postgres e2e 55477 (`pg_ctl` directo; el script se confunde con un TIME_WAIT), API 3477, web 3478 con `NEXT_DIST_DIR=.next-e2e` y **`NEXT_PUBLIC_API_URL=http://localhost:3477/api`** (sin `/api` todo da 404 y el capataz mide la pantalla de error). Sesiones por rol con `sesiones-api.cjs` (scratchpad de la sesión; límite 10 logins/min).
   - Adam pidió ver cada rol: Chrome visible con 11 contextos aislados (`ventanas.cjs`), uno por rol, título con el rol entre corchetes.
