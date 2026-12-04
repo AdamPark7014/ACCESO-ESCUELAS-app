@@ -150,8 +150,22 @@ describe('AlumnosService — paginar sin romper a quien ya consume', () => {
       grupoId: true,
       persona: { select: { id: true, nombre: true } },
       grupo: { select: { id: true, nombre: true } },
+      // Solo para la bandera de alerta médica; la ficha no viaja (plan D, 04-12-2026).
+      fichaMedica: { select: { alergias: true, padecimientos: true } },
     });
     expect(prisma.alumno.findMany.mock.calls[0][0]).not.toHaveProperty('include');
+  });
+
+  it('rosterAsistencia manda la bandera de alerta médica y no la ficha', async () => {
+    const { prisma, svc } = armar();
+    prisma.alumno.findMany.mockResolvedValue([
+      { id: 'a1', fichaMedica: { alergias: [{ sustancia: 'Cacahuate', gravedad: 'GRAVE' }], padecimientos: '' } },
+      { id: 'a2', fichaMedica: { alergias: [{ sustancia: 'Polvo', gravedad: 'LEVE' }], padecimientos: '' } },
+      { id: 'a3', fichaMedica: null },
+    ]);
+    const r = (await svc.rosterAsistencia('t1')) as Array<Record<string, unknown>>;
+    expect(r.map((x) => x.alertaMedica)).toEqual([true, false, false]);
+    expect(r[0]).not.toHaveProperty('fichaMedica');
   });
 });
 

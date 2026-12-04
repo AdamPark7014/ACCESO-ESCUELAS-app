@@ -79,4 +79,11 @@ class PaseDeListaTest {
         assertFalse(PaseDeLista.motivoValido("  ok "))
         assertTrue(PaseDeLista.motivoValido("Lector apagado"))
     }
+
+    @Test
+    fun `la alerta medica viaja solo con quien la tiene`() {
+        val l = PaseDeLista.lista(listOf("a1" to "Ana", "a2" to "Beto"), emptyList(), setOf("a2"))
+        assertFalse(l.first { it.alumnoId == "a1" }.alertaMedica)
+        assertTrue(l.first { it.alumnoId == "a2" }.alertaMedica)
+    }
 }

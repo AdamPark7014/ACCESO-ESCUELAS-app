@@ -358,7 +358,13 @@ data class CursoQueDoyDto(
 data class MisCursosDto(val cursos: List<CursoQueDoyDto> = emptyList())
 
 @JsonClass(generateAdapter = true)
-data class AlumnoDelRosterDto(val id: String, val activo: Boolean = true, val persona: PersonaDto)
+data class AlumnoDelRosterDto(
+    val id: String,
+    val activo: Boolean = true,
+    val persona: PersonaDto,
+    /** Alergia grave o padecimiento en su ficha médica. Solo la bandera. */
+    val alertaMedica: Boolean = false,
+)
 
 @JsonClass(generateAdapter = true)
 data class TareaDeBandejaDto(

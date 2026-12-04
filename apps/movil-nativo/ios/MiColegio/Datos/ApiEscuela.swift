@@ -452,6 +452,8 @@ struct AlumnoDelRosterDto: Decodable {
     let id: String
     let activo: Bool?
     let persona: PersonaDto
+    /// Alergia grave o padecimiento en su ficha. Solo la bandera.
+    let alertaMedica: Bool?
 }
 
 struct TareaDeBandejaDto: Decodable {

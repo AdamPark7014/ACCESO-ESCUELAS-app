@@ -84,6 +84,24 @@ struct PantallaMaestro: View {
             // Hoja y no alerta: en iOS 16 un botón deshabilitado dentro de una
             // alerta no siempre se respeta, y la alerta no deja ver el conteo.
             .sheet(isPresented: $pidiendoMotivo) { hojaMotivo }
+            // La ficha del alumno con alerta, desde el pase de lista (plan D, 04-12-2026).
+            .sheet(isPresented: Binding(
+                get: { modelo.estado.fichaAbierta != nil },
+                set: { if !$0 { modelo.cerrarFicha() } }
+            )) {
+                let abierta = modelo.estado.fichaAbierta
+                let nombre = modelo.estado.jornada?.grupos.flatMap { $0.alumnos }.first { $0.alumnoId == abierta }?.nombre
+                    .split(separator: " ").first.map(String.init) ?? "el alumno"
+                HojaFichaMedica(
+                    nombre: nombre,
+                    ficha: modelo.estado.ficha,
+                    cargando: modelo.estado.cargandoFicha,
+                    error: modelo.estado.errorFicha,
+                    reintentar: { if let a = abierta { modelo.abrirFicha(a) } },
+                    cerrar: { modelo.cerrarFicha() },
+                    pie: "La llena su familia. Si algo no cuadra con lo que ves en clase, avisa a dirección."
+                )
+            }
         }
     }
 
@@ -210,6 +228,15 @@ struct PantallaMaestro: View {
                 .accessibilityHidden(true)
             Text(a.nombre).foregroundColor(Marca.tinta)
             Spacer(minLength: 8)
+            // Alerta médica: se ve sin abrir nada y se toca para leer la ficha.
+            if a.alertaMedica {
+                Button { modelo.abrirFicha(a.alumnoId) } label: {
+                    Label("Salud", systemImage: "cross.case.fill").font(.caption.weight(.semibold))
+                }
+                .foregroundColor(Acceso.denegado)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Alerta médica de \(a.nombre): abrir ficha")
+            }
             // Estado con palabra, no solo color.
             Text(PaseDeLista.etiqueta(a.estado)).font(.caption).foregroundColor(color)
         }

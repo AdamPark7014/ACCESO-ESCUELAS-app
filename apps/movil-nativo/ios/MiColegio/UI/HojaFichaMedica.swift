@@ -11,6 +11,8 @@ struct HojaFichaMedica: View {
     let error: String?
     let reintentar: () -> Void
     let cerrar: () -> Void
+    /// La línea de abajo cambia según quién la lee: la familia la corrige, el maestro avisa.
+    var pie: String = "Para corregirla, entra al portal web del colegio, en el expediente de tu hijo."
 
     var body: some View {
         NavigationStack {
@@ -25,7 +27,7 @@ struct HojaFichaMedica: View {
                         if FichaMedica.estaVacia(f) {
                             Text("Todavía no tiene ficha médica. Que no haya nada escrito no quiere decir que no tenga alergias: quiere decir que nadie las ha anotado. Puedes llenarla en el portal web del colegio, en el expediente de tu hijo.")
                         } else {
-                            Contenido(f: f)
+                            Contenido(f: f, pie: pie)
                         }
                     }
                 }
@@ -44,6 +46,7 @@ struct HojaFichaMedica: View {
 
 private struct Contenido: View {
     let f: FichaDelHijo
+    let pie: String
 
     var body: some View {
         let alerta = FichaMedica.fraseDeAlerta(f)
@@ -89,7 +92,7 @@ private struct Contenido: View {
                 if let t = f.medicoTelefono { Llamar(telefono: t) }
             }
         }
-        Text("Para corregirla, entra al portal web del colegio, en el expediente de tu hijo.")
+        Text(pie)
             .font(.footnote)
             .foregroundColor(Marca.tinta.opacity(0.7))
     }

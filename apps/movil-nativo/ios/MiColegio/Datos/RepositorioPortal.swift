@@ -150,7 +150,9 @@ final class RepositorioPortal: FuenteDelPortal {
                 grupo.addTask {
                     async let roster = self.maestro.roster(tenantId: tenantId, grupoId: gid)
                     async let pasos = self.maestro.asistencia(tenantId: tenantId, fecha: fecha, grupoId: gid)
-                    let alumnos = try await roster.filter { $0.activo ?? true }.map { (id: $0.id, nombre: $0.persona.nombre) }
+                    let activos = try await roster.filter { $0.activo ?? true }
+                    let alumnos = activos.map { (id: $0.id, nombre: $0.persona.nombre) }
+                    let conAlerta = Set(activos.filter { $0.alertaMedica ?? false }.map { $0.id })
                     let marcajes = try await pasos.map {
                         PasoDelAlumno(alumnoId: $0.alumnoId, ocurrioEn: $0.ocurrioEn, sentido: $0.sentido,
                                       clasificacion: $0.clasificacion, origen: $0.origen)
@@ -164,7 +166,7 @@ final class RepositorioPortal: FuenteDelPortal {
                         grupoId: gid,
                         nombre: cs.first?.grupo?.nombre ?? "Sin grupo",
                         materias: materias,
-                        alumnos: PaseDeLista.lista(alumnos, marcajes)
+                        alumnos: PaseDeLista.lista(alumnos, marcajes, conAlertaMedica: conAlerta)
                     )
                 }
             }

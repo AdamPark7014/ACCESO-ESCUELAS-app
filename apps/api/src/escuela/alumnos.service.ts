@@ -3,6 +3,7 @@ import { RetiroHctService } from './retiro-hct.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { patronDeBusqueda } from './dominio/busqueda';
 import { NIVELES_SIN_TUTOR } from './dominio/cuenta-alumno';
+import { hayAlerta } from './dominio/ficha-medica';
 import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
 import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
@@ -262,9 +263,25 @@ export class AlumnosService {
         grupoId: true,
         persona: { select: { id: true, nombre: true } },
         grupo: { select: { id: true, nombre: true } },
+        fichaMedica: { select: { alergias: true, padecimientos: true } },
       },
       orderBy: ORDEN_ALUMNO,
-    });
+    }).then((filas) =>
+      // Solo la bandera: el maestro ve en el pase de lista QUIÉN tiene una alerta
+      // (alergia grave o padecimiento) y abre la ficha si la necesita. La ficha
+      // misma no viaja en la lista.
+      filas.map(({ fichaMedica, ...a }) => ({
+        ...a,
+        alertaMedica: hayAlerta(
+          fichaMedica
+            ? {
+                alergias: Array.isArray(fichaMedica.alergias) ? (fichaMedica.alergias as Array<{ gravedad?: string }>) : [],
+                padecimientos: fichaMedica.padecimientos ?? '',
+              } as never
+            : null,
+        ),
+      })),
+    );
   }
 
   async crear(params: {

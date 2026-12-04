@@ -25,6 +25,8 @@ struct AlumnoEnLista: Equatable, Identifiable {
     let nombre: String
     let estado: EstadoEnLista
     let marcable: Bool
+    /// Su ficha médica tiene una alergia grave o un padecimiento.
+    var alertaMedica: Bool = false
     var id: String { alumnoId }
 }
 
@@ -87,11 +89,18 @@ enum PaseDeLista {
     }
 
     /// Por estado (primero quien falta) y luego por nombre en español.
-    static func lista(_ alumnos: [(id: String, nombre: String)], _ pasos: [PasoDelAlumno]) -> [AlumnoEnLista] {
+    static func lista(
+        _ alumnos: [(id: String, nombre: String)],
+        _ pasos: [PasoDelAlumno],
+        conAlertaMedica: Set<String> = []
+    ) -> [AlumnoEnLista] {
         let porAlumno = Dictionary(grouping: pasos, by: { $0.alumnoId })
         return alumnos.map { a in
             let e = estado(porAlumno[a.id] ?? [])
-            return AlumnoEnLista(alumnoId: a.id, nombre: a.nombre, estado: e, marcable: e == .falta || e == .descartado)
+            return AlumnoEnLista(
+                alumnoId: a.id, nombre: a.nombre, estado: e, marcable: e == .falta || e == .descartado,
+                alertaMedica: conAlertaMedica.contains(a.id)
+            )
         }.sorted { x, y in
             if x.estado != y.estado { return x.estado.rawValue < y.estado.rawValue }
             return x.nombre.localizedStandardCompare(y.nombre) == .orderedAscending

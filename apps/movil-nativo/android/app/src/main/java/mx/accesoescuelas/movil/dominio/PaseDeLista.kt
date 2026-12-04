@@ -27,6 +27,8 @@ data class AlumnoEnLista(
     val estado: EstadoEnLista,
     /** Se le puede marcar presente a mano. */
     val marcable: Boolean,
+    /** Su ficha médica tiene una alergia grave o un padecimiento. */
+    val alertaMedica: Boolean = false,
 )
 
 data class GrupoDelMaestro(
@@ -90,11 +92,15 @@ object PaseDeLista {
     }
 
     /** La lista del grupo: por estado (primero quien falta) y luego por nombre en español. */
-    fun lista(alumnos: List<Pair<String, String>>, pasos: List<PasoDelAlumno>): List<AlumnoEnLista> {
+    fun lista(
+        alumnos: List<Pair<String, String>>,
+        pasos: List<PasoDelAlumno>,
+        conAlertaMedica: Set<String> = emptySet(),
+    ): List<AlumnoEnLista> {
         val porAlumno = pasos.groupBy { it.alumnoId }
         return alumnos.map { (id, nombre) ->
             val e = estado(porAlumno[id].orEmpty())
-            AlumnoEnLista(id, nombre, e, e == EstadoEnLista.FALTA || e == EstadoEnLista.DESCARTADO)
+            AlumnoEnLista(id, nombre, e, e == EstadoEnLista.FALTA || e == EstadoEnLista.DESCARTADO, id in conAlertaMedica)
         }.sortedWith { a, b ->
             val p = a.estado.ordinal - b.estado.ordinal
             if (p != 0) p else orden.compare(a.nombre, b.nombre)

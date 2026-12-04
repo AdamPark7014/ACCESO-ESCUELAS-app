@@ -115,10 +115,13 @@ class RepositorioPortal(
                     grupoId = gid,
                     nombre = cs.first().grupo?.nombre ?: "Sin grupo",
                     materias = cs.map { it.materia?.nombre ?: it.nombre }.distinct(),
-                    alumnos = PaseDeLista.lista(
-                        roster.await().filter { it.activo }.map { it.id to it.persona.nombre },
-                        pasos.await().map { PasoDelAlumno(it.alumnoId, it.ocurrioEn, it.sentido, it.clasificacion, it.origen) },
-                    ),
+                    alumnos = roster.await().filter { it.activo }.let { activos ->
+                        PaseDeLista.lista(
+                            activos.map { it.id to it.persona.nombre },
+                            pasos.await().map { PasoDelAlumno(it.alumnoId, it.ocurrioEn, it.sentido, it.clasificacion, it.origen) },
+                            activos.filter { it.alertaMedica }.map { it.id }.toSet(),
+                        )
+                    },
                 )
             }
         }.awaitAll()

@@ -43,6 +43,8 @@ fun HojaFichaMedica(
     error: String?,
     onReintentar: () -> Unit,
     onCerrar: () -> Unit,
+    /** La línea de abajo cambia según quién la lee: la familia la corrige, el maestro avisa. */
+    pie: String = "Para corregirla, entra al portal web del colegio, en el expediente de tu hijo.",
 ) {
     AlertDialog(
         onDismissRequest = onCerrar,
@@ -64,7 +66,7 @@ fun HojaFichaMedica(
                             "alergias: quiere decir que nadie las ha anotado. Puedes llenarla en el portal web del colegio, " +
                             "en el expediente de tu hijo.",
                     )
-                    else -> Contenido(ficha)
+                    else -> Contenido(ficha, pie)
                 }
             }
         },
@@ -72,7 +74,7 @@ fun HojaFichaMedica(
 }
 
 @Composable
-private fun Contenido(f: FichaDelHijo) {
+private fun Contenido(f: FichaDelHijo, pie: String) {
     val contexto = LocalContext.current
     FichaMedica.fraseDeAlerta(f)?.let { alerta ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -123,7 +125,7 @@ private fun Contenido(f: FichaDelHijo) {
     }
     Spacer(Modifier.height(4.dp))
     Text(
-        "Para corregirla, entra al portal web del colegio, en el expediente de tu hijo.",
+        pie,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
     )

@@ -2,6 +2,7 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -168,7 +169,12 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     Card(Modifier.fillMaxWidth()) {
                         g.alumnos.forEachIndexed { i, a ->
                             if (i > 0) HorizontalDivider()
-                            RenglonAlumno(a, a.alumnoId in seleccion, !estado.marcando && !jornada.finDeSemana) {
+                            RenglonAlumno(
+                                a,
+                                a.alumnoId in seleccion,
+                                !estado.marcando && !jornada.finDeSemana,
+                                alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
+                            ) {
                                 elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
                             }
                         }
@@ -221,6 +227,20 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    // La ficha del alumno con alerta, desde el pase de lista (plan D, 04-12-2026).
+    estado.fichaAbierta?.let { abierta ->
+        val nombre = jornada?.grupos?.flatMap { it.alumnos }?.firstOrNull { it.alumnoId == abierta }?.nombre
+        HojaFichaMedica(
+            nombre = nombre?.substringBefore(' ') ?: "el alumno",
+            ficha = estado.ficha,
+            cargando = estado.cargandoFicha,
+            error = estado.errorFicha,
+            onReintentar = { modelo.abrirFicha(abierta) },
+            onCerrar = { modelo.cerrarFicha() },
+            pie = "La llena su familia. Si algo no cuadra con lo que ves en clase, avisa a dirección.",
+        )
     }
 
     // Sin selección (se refrescó o se restauró la app) no hay nada que confirmar.
@@ -286,7 +306,13 @@ private fun Aviso(
 }
 
 @Composable
-private fun RenglonAlumno(a: AlumnoEnLista, elegido: Boolean, activo: Boolean, alternar: () -> Unit) {
+private fun RenglonAlumno(
+    a: AlumnoEnLista,
+    elegido: Boolean,
+    activo: Boolean,
+    alAbrirFicha: () -> Unit,
+    alternar: () -> Unit,
+) {
     val color = when (a.estado) {
         EstadoEnLista.FALTA, EstadoEnLista.DESCARTADO -> Acceso.Denegado
         EstadoEnLista.RETARDO -> Acceso.Retardo
@@ -304,6 +330,16 @@ private fun RenglonAlumno(a: AlumnoEnLista, elegido: Boolean, activo: Boolean, a
             if (a.marcable) Checkbox(checked = elegido, onCheckedChange = null, enabled = activo)
         }
         Text(a.nombre, modifier = Modifier.weight(1f))
+        // Alerta médica: se ve sin abrir nada y se toca para leer la ficha.
+        if (a.alertaMedica) {
+            TextButton(
+                onClick = alAbrirFicha,
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Alerta médica de ${a.nombre}: abrir ficha" },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text("✚ Salud", color = Acceso.Denegado, style = MaterialTheme.typography.labelLarge)
+            }
+        }
         // Estado con palabra, no solo color.
         Text(PaseDeLista.etiqueta(a.estado), color = color, style = MaterialTheme.typography.bodySmall)
     }
