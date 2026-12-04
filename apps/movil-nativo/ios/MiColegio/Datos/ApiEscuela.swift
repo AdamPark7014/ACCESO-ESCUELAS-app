@@ -477,10 +477,108 @@ struct PeticionPaseManual: Encodable {
 struct YaTeniaPasoDto: Decodable { let alumnoId: String }
 struct RespuestaPaseManual: Decodable { let creados: Int?; let yaTenianPaso: [YaTeniaPasoDto]? }
 
+// MARK: - Calificar desde el teléfono (aula.controller.ts y entregas.controller.ts)
+
+/* La regla (escala, borrador, intentos) la aplica el servidor; esto es solo lo
+   que la pantalla lee. `apps/web/lib/api.ts` (`EntregasDeTarea`) es el otro lado.
+   Espejo de los DTO de `ApiEscuela.kt`. */
+
+struct FilaDeEntregaDto: Decodable {
+    let alumnoId: String
+    let nombre: String
+    let enElGrupo: Bool?
+    let entregaId: String?
+    let entrego: Bool?
+    let enviadaEn: String?
+    /// `nil` = la tarea no vence.
+    let fueraDePlazo: Bool?
+    let calificacion: Double?
+    /// Nota sin publicar (tarea con notas en borrador): solo la ve quien califica.
+    let calificacionBorrador: Double?
+    let observacion: String?
+    let observacionBorrador: String?
+    /// Entregó por la plataforma: la nota se pone en el intento, no en la entrega.
+    let conIntentos: Bool?
+    let devuelta: Bool?
+}
+
+struct CursoDeEntregasDto: Decodable {
+    let id: String?
+    let nombre: String?
+    let grupo: NombreDto?
+}
+
+/// Solo se pregunta si hay rúbrica; su contenido se llena en la web.
+struct RubricaDeEntregasDto: Decodable { let id: String? }
+
+struct EntregasDeTareaDto: Decodable {
+    let tareaId: String
+    let titulo: String
+    let venceEn: String?
+    let curso: CursoDeEntregasDto?
+    let rubrica: RubricaDeEntregasDto?
+    let filas: [FilaDeEntregaDto]?
+}
+
+/// Lo que se manda al calificar. Un campo `nil` NO viaja (el `Encodable`
+/// sintetizado no escribe los opcionales vacíos): para el servidor ausente es
+/// «no lo toques», que es lo que se quiere. La retroalimentación vacía (`""`) sí
+/// viaja y el servidor la entiende como borrarla.
+struct PeticionCalificacion: Encodable {
+    let calificacion: Double?
+    let observacion: String?
+}
+
+/// Lo que vuelve de `PATCH` (la entrega o el intento): solo los campos de la nota.
+struct CalificacionGuardadaDto: Decodable {
+    let calificacion: Double?
+    let observacion: String?
+    let calificacionBorrador: Double?
+    let observacionBorrador: String?
+}
+
+struct IntentoDeAlumnoDto: Decodable {
+    let id: String
+    let numero: Int?
+    let estado: String?
+}
+
+struct IntentosDeAlumnoDto: Decodable { let intentos: [IntentoDeAlumnoDto]? }
+
 struct ApiMaestro {
     private let cliente: ClienteApi
 
     init(cliente: ClienteApi) { self.cliente = cliente }
+
+    /// Quién entregó y quién no, con su nota (solo el docente del curso o dirección).
+    func entregasDeTarea(tenantId: String, tareaId: String) async throws -> EntregasDeTareaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/entregas")
+        return try decodificar(EntregasDeTareaDto.self, datos)
+    }
+
+    /// Entrega sin intentos (papel, o registrada por el maestro). Si tiene intentos
+    /// el servidor contesta 400: se califica el intento. Idempotente: mandar lo
+    /// mismo dos veces deja lo mismo.
+    func calificarEntrega(tenantId: String, tareaId: String, entregaId: String, _ cuerpo: PeticionCalificacion) async throws -> CalificacionGuardadaDto {
+        let datos = try await cliente.modificar(
+            "tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/entregas/\(segmento(entregaId))",
+            cuerpo: cuerpo
+        )
+        return try decodificar(CalificacionGuardadaDto.self, datos)
+    }
+
+    func intentosDelAlumno(tenantId: String, tareaId: String, alumnoId: String) async throws -> IntentosDeAlumnoDto {
+        let datos = try await cliente.obtener(
+            "tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/intentos",
+            consulta: ["alumnoId": alumnoId]
+        )
+        return try decodificar(IntentosDeAlumnoDto.self, datos)
+    }
+
+    func calificarIntento(tenantId: String, intentoId: String, _ cuerpo: PeticionCalificacion) async throws -> CalificacionGuardadaDto {
+        let datos = try await cliente.modificar("tenants/\(segmento(tenantId))/intentos/\(segmento(intentoId))", cuerpo: cuerpo)
+        return try decodificar(CalificacionGuardadaDto.self, datos)
+    }
 
     func misCursos(tenantId: String) async throws -> [CursoQueDoyDto] {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/docentes/mis-cursos")

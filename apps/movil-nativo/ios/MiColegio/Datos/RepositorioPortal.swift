@@ -46,7 +46,15 @@ protocol FuenteDelPortal {
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
     /// Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso.
     func marcarPresentes(tenantId: String, fecha: String, alumnoIds: [String], motivo: String) async throws -> (creados: Int, yaTenian: Int)
+    /// Quién entregó una tarea y quién no, con su nota, para calificar desde el teléfono.
+    func entregasDeLaTarea(tenantId: String, tareaId: String) async throws -> EntregasParaCalificar
+    /// Pone la nota y/o la retroalimentación de un alumno. Sabe si va a la entrega
+    /// o al intento; devuelve lo que el servidor dejó guardado.
+    func calificar(tenantId: String, tareaId: String, fila: FilaParaCalificar, cambios: PorGuardar) async throws -> CalificacionGuardada
 }
+
+/// La entrega no tiene nada que calificar desde aquí (sin entrega o sin intentos).
+enum ErrorCalificar: Error { case sinNada }
 
 /// Un archivo ya leído del teléfono, listo para subir.
 struct ArchivoParaSubir: Equatable {
@@ -184,6 +192,53 @@ final class RepositorioPortal: FuenteDelPortal {
                 })
             },
             finDeSemana: RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora)
+        )
+    }
+
+    func entregasDeLaTarea(tenantId: String, tareaId: String) async throws -> EntregasParaCalificar {
+        // La zona del colegio decide qué día fue «entregó el 3 de dic»; si falla, la de respaldo.
+        async let jornada = try? self.maestro.jornada(tenantId: tenantId)
+        let r = try await maestro.entregasDeTarea(tenantId: tenantId, tareaId: tareaId)
+        let zona = RelojEscolar.zonaOSuplente((await jornada)?.zona)
+        return EntregasParaCalificar(
+            tareaId: r.tareaId,
+            titulo: r.titulo,
+            curso: r.curso?.nombre ?? "",
+            grupo: r.curso?.grupo?.nombre,
+            venceEn: r.venceEn,
+            conRubrica: r.rubrica != nil,
+            zona: zona,
+            filas: (r.filas ?? []).map {
+                FilaParaCalificar(
+                    alumnoId: $0.alumnoId, nombre: $0.nombre, enElGrupo: $0.enElGrupo ?? true,
+                    entregaId: $0.entregaId, entrego: $0.entrego ?? false, enviadaEn: $0.enviadaEn,
+                    fueraDePlazo: $0.fueraDePlazo == true,
+                    calificacion: $0.calificacion, calificacionBorrador: $0.calificacionBorrador,
+                    observacion: $0.observacion, observacionBorrador: $0.observacionBorrador,
+                    conIntentos: $0.conIntentos ?? false, devuelta: $0.devuelta ?? false
+                )
+            }
+        )
+    }
+
+    func calificar(tenantId: String, tareaId: String, fila: FilaParaCalificar, cambios: PorGuardar) async throws -> CalificacionGuardada {
+        let cuerpo = PeticionCalificacion(calificacion: cambios.calificacion, observacion: cambios.observacion)
+        let g: CalificacionGuardadaDto
+        switch Calificar.destino(fila) {
+        case .ultimoIntento:
+            let r = try await maestro.intentosDelAlumno(tenantId: tenantId, tareaId: tareaId, alumnoId: fila.alumnoId)
+            let intentos = (r.intentos ?? []).map { (id: $0.id, numero: $0.numero ?? 1) }
+            guard let ultimo = Calificar.ultimoIntento(intentos) else { throw ErrorCalificar.sinNada }
+            g = try await maestro.calificarIntento(tenantId: tenantId, intentoId: ultimo, cuerpo)
+        case .entrega:
+            guard let entregaId = fila.entregaId else { throw ErrorCalificar.sinNada }
+            g = try await maestro.calificarEntrega(tenantId: tenantId, tareaId: tareaId, entregaId: entregaId, cuerpo)
+        case .ninguno:
+            throw ErrorCalificar.sinNada
+        }
+        return CalificacionGuardada(
+            calificacion: g.calificacion, calificacionBorrador: g.calificacionBorrador,
+            observacion: g.observacion, observacionBorrador: g.observacionBorrador
         )
     }
 

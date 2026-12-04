@@ -4,6 +4,7 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -388,7 +389,109 @@ data class YaTeniaPasoDto(val alumnoId: String)
 @JsonClass(generateAdapter = true)
 data class RespuestaPaseManual(val creados: Int = 0, val yaTenianPaso: List<YaTeniaPasoDto> = emptyList())
 
+/* ── Calificar desde el teléfono (aula.controller.ts y entregas.controller.ts) ──
+   La regla (escala, borrador, intentos) la aplica el servidor; esto es solo lo
+   que la pantalla lee. `apps/web/lib/api.ts` (`EntregasDeTarea`) es el otro lado. */
+
+@JsonClass(generateAdapter = true)
+data class FilaDeEntregaDto(
+    val alumnoId: String,
+    val nombre: String,
+    val enElGrupo: Boolean = true,
+    val entregaId: String? = null,
+    val entrego: Boolean = false,
+    val enviadaEn: String? = null,
+    /** `null` = la tarea no vence. */
+    val fueraDePlazo: Boolean? = null,
+    val calificacion: Double? = null,
+    /** Nota sin publicar (tarea con notas en borrador): solo la ve quien califica. */
+    val calificacionBorrador: Double? = null,
+    val observacion: String? = null,
+    val observacionBorrador: String? = null,
+    /** Entregó por la plataforma: la nota se pone en el intento, no en la entrega. */
+    val conIntentos: Boolean = false,
+    val devuelta: Boolean = false,
+)
+
+@JsonClass(generateAdapter = true)
+data class CursoDeEntregasDto(
+    val id: String = "",
+    val nombre: String = "",
+    val grupo: NombreDto? = null,
+)
+
+/** Solo se pregunta si hay rúbrica; su contenido se llena en la web. */
+@JsonClass(generateAdapter = true)
+data class RubricaDeEntregasDto(val id: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class EntregasDeTareaDto(
+    val tareaId: String,
+    val titulo: String,
+    val venceEn: String? = null,
+    val curso: CursoDeEntregasDto = CursoDeEntregasDto(),
+    val rubrica: RubricaDeEntregasDto? = null,
+    val filas: List<FilaDeEntregaDto> = emptyList(),
+)
+
+/**
+ * Lo que se manda al calificar. Un campo `null` NO viaja (Moshi no escribe
+ * nulos): para el servidor ausente es «no lo toques», que es lo que se quiere.
+ * La retroalimentación vacía (`""`) sí viaja y el servidor la entiende como borrarla.
+ */
+@JsonClass(generateAdapter = true)
+data class PeticionCalificacion(val calificacion: Double? = null, val observacion: String? = null)
+
+/** Lo que vuelve de `PATCH` (la entrega o el intento): solo los campos de la nota. */
+@JsonClass(generateAdapter = true)
+data class CalificacionGuardadaDto(
+    val calificacion: Double? = null,
+    val observacion: String? = null,
+    val calificacionBorrador: Double? = null,
+    val observacionBorrador: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class IntentoDeAlumnoDto(val id: String, val numero: Int = 1, val estado: String = "ENVIADO")
+
+@JsonClass(generateAdapter = true)
+data class IntentosDeAlumnoDto(val intentos: List<IntentoDeAlumnoDto> = emptyList())
+
 interface ApiMaestro {
+    /** Quién entregó y quién no, con su nota (solo el docente del curso o dirección). */
+    @GET("tenants/{tenantId}/tareas/{tareaId}/entregas")
+    suspend fun entregasDeTarea(
+        @Path("tenantId") tenantId: String,
+        @Path("tareaId") tareaId: String,
+    ): EntregasDeTareaDto
+
+    /**
+     * Entrega sin intentos (papel, o registrada por el maestro). Si tiene
+     * intentos el servidor contesta 400: se califica el intento. Idempotente:
+     * mandar lo mismo dos veces deja lo mismo.
+     */
+    @PATCH("tenants/{tenantId}/tareas/{tareaId}/entregas/{entregaId}")
+    suspend fun calificarEntrega(
+        @Path("tenantId") tenantId: String,
+        @Path("tareaId") tareaId: String,
+        @Path("entregaId") entregaId: String,
+        @Body cuerpo: PeticionCalificacion,
+    ): CalificacionGuardadaDto
+
+    @GET("tenants/{tenantId}/tareas/{tareaId}/intentos")
+    suspend fun intentosDelAlumno(
+        @Path("tenantId") tenantId: String,
+        @Path("tareaId") tareaId: String,
+        @Query("alumnoId") alumnoId: String,
+    ): IntentosDeAlumnoDto
+
+    @PATCH("tenants/{tenantId}/intentos/{intentoId}")
+    suspend fun calificarIntento(
+        @Path("tenantId") tenantId: String,
+        @Path("intentoId") intentoId: String,
+        @Body cuerpo: PeticionCalificacion,
+    ): CalificacionGuardadaDto
+
     @GET("tenants/{tenantId}/docentes/mis-cursos")
     suspend fun misCursos(@Path("tenantId") tenantId: String): MisCursosDto
 

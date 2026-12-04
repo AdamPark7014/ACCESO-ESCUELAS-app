@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,54 +146,64 @@ private fun Portal(modelo: ModeloPortal) {
     val pestana = if (alumno && estado.pestana == Pestana.HOY) Pestana.CLASES else estado.pestana
     // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
     BackHandler(enabled = pestana != inicio) { modelo.irA(inicio) }
-    Scaffold(
-        bottomBar = {
-            // Todos los papeles tienen barra: inicio (Hoy, Clases o Mi jornada), Horario y, si pagan, Pagos.
-            run {
-                NavigationBar {
-                    if (alumno) {
+    // Calificar es una pantalla completa encima del portal (con su propia barra y
+    // su propio «Atrás»). Al salir, el pase de lista queda como estaba: lo marcado
+    // y «Ver las restantes» viven en el estado guardado de esta pantalla.
+    val guardador = rememberSaveableStateHolder()
+    if (rol == "DOCENTE" && estado.calificando != null) {
+        PantallaCalificar(estado, modelo)
+        return
+    }
+    guardador.SaveableStateProvider("portal") {
+        Scaffold(
+            bottomBar = {
+                // Todos los papeles tienen barra: inicio (Hoy, Clases o Mi jornada), Horario y, si pagan, Pagos.
+                run {
+                    NavigationBar {
+                        if (alumno) {
+                            NavigationBarItem(
+                                selected = pestana == Pestana.CLASES,
+                                onClick = { modelo.irA(Pestana.CLASES) },
+                                icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
+                                label = { Text("Clases") },
+                            )
+                        } else {
+                            NavigationBarItem(
+                                selected = pestana == Pestana.HOY,
+                                onClick = { modelo.irA(Pestana.HOY) },
+                                icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
+                                label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
+                            )
+                        }
                         NavigationBarItem(
-                            selected = pestana == Pestana.CLASES,
-                            onClick = { modelo.irA(Pestana.CLASES) },
-                            icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
-                            label = { Text("Clases") },
+                            selected = pestana == Pestana.HORARIO,
+                            onClick = { modelo.irA(Pestana.HORARIO) },
+                            icon = { Icon(painterResource(R.drawable.ic_horario), contentDescription = null) },
+                            label = { Text("Horario") },
                         )
-                    } else {
-                        NavigationBarItem(
-                            selected = pestana == Pestana.HOY,
-                            onClick = { modelo.irA(Pestana.HOY) },
-                            icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
-                            label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
-                        )
-                    }
-                    NavigationBarItem(
-                        selected = pestana == Pestana.HORARIO,
-                        onClick = { modelo.irA(Pestana.HORARIO) },
-                        icon = { Icon(painterResource(R.drawable.ic_horario), contentDescription = null) },
-                        label = { Text("Horario") },
-                    )
-                    if (conPagos) {
-                        NavigationBarItem(
-                            selected = pestana == Pestana.PAGOS,
-                            onClick = { modelo.irA(Pestana.PAGOS) },
-                            icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
-                            label = { Text("Pagos") },
-                        )
+                        if (conPagos) {
+                            NavigationBarItem(
+                                selected = pestana == Pestana.PAGOS,
+                                onClick = { modelo.irA(Pestana.PAGOS) },
+                                icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
+                                label = { Text("Pagos") },
+                            )
+                        }
                     }
                 }
+            },
+        ) { relleno ->
+            Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
+                when {
+                    conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
+                    pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
+                    alumno -> PantallaClases(estado, modelo)
+                    // El maestro: pase de lista de sus grupos y lo que le falta calificar.
+                    rol == "DOCENTE" -> PantallaMaestro(estado, modelo)
+                    else -> PantallaHoy(estado, modelo)
+                }
             }
-        },
-    ) { relleno ->
-        Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
-            when {
-                conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
-                pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
-                alumno -> PantallaClases(estado, modelo)
-                // El maestro: pase de lista de sus grupos y lo que le falta calificar.
-                rol == "DOCENTE" -> PantallaMaestro(estado, modelo)
-                else -> PantallaHoy(estado, modelo)
-            }
-        }
+    }
     }
 }
 

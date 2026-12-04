@@ -1,6 +1,7 @@
 package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -59,7 +61,8 @@ import mx.accesoescuelas.movil.dominio.PaseDeLista
  * le falta calificar. Espejo de `apps/web/app/docente` (Mi jornada).
  *
  * El pase va primero (es lo de la mañana); calificar con rúbrica y archivos
- * se hace en la web.
+ * se hace en la web, pero la nota y la retroalimentación se ponen desde aquí
+ * (`PantallaCalificar`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,13 +195,21 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     )
                     cola.isEmpty() -> Text("Estás al corriente.", style = MaterialTheme.typography.bodySmall)
                     else -> {
-                        Text("Lo más atrasado primero. Se califican en la página del colegio, en Aula.", style = MaterialTheme.typography.bodySmall)
+                        Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         val visibles = if (verTodas) cola else cola.take(PaseDeLista.MAX_POR_CALIFICAR)
                         Card(Modifier.fillMaxWidth()) {
                             visibles.forEachIndexed { i, t ->
                                 if (i > 0) HorizontalDivider()
-                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // Todo el renglón se toca (≥ 64 dp, con onda): calificar es lo que más se hace aquí.
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 64.dp)
+                                        .clickable(role = Role.Button, onClickLabel = "Calificar ${t.titulo}") { modelo.abrirCalificar(t) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(t.titulo, fontWeight = FontWeight.SemiBold)
                                         Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
@@ -208,6 +219,13 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                                         style = MaterialTheme.typography.titleMedium,
                                         color = Acceso.Retardo,
                                         modifier = Modifier.semantics { contentDescription = "${t.porCalificar} por calificar" },
+                                    )
+                                    Text(
+                                        "  ›",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        // Adorno: el lector de pantalla no lee «›».
+                                        modifier = Modifier.clearAndSetSemantics {},
                                     )
                                 }
                             }
@@ -277,8 +295,9 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     }
 }
 
+/** Compartido con `PantallaCalificar`: el mismo aviso con barra de color. */
 @Composable
-private fun Aviso(
+internal fun Aviso(
     texto: String,
     color: androidx.compose.ui.graphics.Color,
     alCerrar: (() -> Unit)? = null,

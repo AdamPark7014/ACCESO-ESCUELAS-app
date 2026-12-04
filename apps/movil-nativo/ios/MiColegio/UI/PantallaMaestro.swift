@@ -2,7 +2,8 @@ import SwiftUI
 
 /// La jornada del maestro en el teléfono: pase de lista de sus grupos y lo que
 /// le falta calificar. Espejo de `PantallaMaestro.kt` y de `apps/web/app/docente`.
-/// El pase va primero; calificar con rúbrica y archivos se hace en la web.
+/// El pase va primero; calificar con rúbrica y archivos se hace en la web, pero la
+/// nota y la retroalimentación se ponen desde aquí (`PantallaCalificar`).
 struct PantallaMaestro: View {
     @ObservedObject var modelo: ModeloPortal
     /// No se borra al pulsar «Marcar»: si falla, sigue elegido; si funciona,
@@ -84,6 +85,13 @@ struct PantallaMaestro: View {
             // Hoja y no alerta: en iOS 16 un botón deshabilitado dentro de una
             // alerta no siempre se respeta, y la alerta no deja ver el conteo.
             .sheet(isPresented: $pidiendoMotivo) { hojaMotivo }
+            // Calificar una tarea sin salir del teléfono: pantalla completa con su propia barra y «Atrás».
+            .fullScreenCover(isPresented: Binding(
+                get: { modelo.estado.calificando != nil },
+                set: { if !$0 { modelo.cerrarCalificar() } }
+            )) {
+                PantallaCalificar(modelo: modelo)
+            }
             // La ficha del alumno con alerta, desde el pase de lista (plan D, 04-12-2026).
             .sheet(isPresented: Binding(
                 get: { modelo.estado.fichaAbierta != nil },
@@ -182,7 +190,7 @@ struct PantallaMaestro: View {
             } else if cola?.isEmpty == true {
                 Text("Estás al corriente.").font(.caption).foregroundColor(.secondary)
             } else {
-                Text("Lo más atrasado primero. Se califican en la página del colegio, en Aula.")
+                Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.")
                     .font(.caption).foregroundColor(.secondary)
             }
         }
@@ -192,17 +200,29 @@ struct PantallaMaestro: View {
             VStack(spacing: 0) {
                 ForEach(Array(visibles.enumerated()), id: \.element.id) { i, t in
                     if i > 0 { Divider() }
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
-                            Text([t.curso, t.grupo].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundColor(.secondary)
+                    // Todo el renglón se toca (≥ 64 pt): calificar es lo que más se hace aquí.
+                    Button { modelo.abrirCalificar(t) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
+                                    .multilineTextAlignment(.leading)
+                                Text([t.curso, t.grupo].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundColor(.secondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Text("\(t.porCalificar)").font(.headline).foregroundColor(Acceso.retardo)
+                                .accessibilityLabel("\(t.porCalificar) por calificar")
+                            // Adorno: VoiceOver no lo lee.
+                            Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                                .accessibilityHidden(true)
                         }
-                        Spacer()
-                        Text("\(t.porCalificar)").font(.headline).foregroundColor(Acceso.retardo)
-                            .accessibilityLabel("\(t.porCalificar) por calificar")
+                        .frame(minHeight: 64)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
                     }
-                    .padding(16)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Calificar \(t.titulo)")
                 }
             }
             .background(Marca.superficie).cornerRadius(12)

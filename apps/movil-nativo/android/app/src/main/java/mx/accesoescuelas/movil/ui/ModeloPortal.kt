@@ -17,8 +17,13 @@ import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.dominio.BloqueHorario
 import mx.accesoescuelas.movil.dominio.FichaDelHijo
 import mx.accesoescuelas.movil.dominio.ReporteDelHijo
+import mx.accesoescuelas.movil.dominio.Calificar
+import mx.accesoescuelas.movil.dominio.EntregasParaCalificar
+import mx.accesoescuelas.movil.dominio.EstadoDeFila
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.PaseDeLista
+import mx.accesoescuelas.movil.dominio.PorGuardar
+import mx.accesoescuelas.movil.dominio.TareaPorCalificar
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.dominio.Colegiaturas
@@ -80,6 +85,21 @@ data class EstadoPortal(
     val marcando: Boolean = false,
     val avisoPase: String? = null,
     val avisoPaseError: Boolean = false,
+    /** Tarea abierta para calificar desde el teléfono (sobrevive a girar el teléfono). */
+    val calificando: TareaPorCalificar? = null,
+    /** Quién entregó y su nota. `null` = todavía no llega. */
+    val entregas: EntregasParaCalificar? = null,
+    val cargandoEntregas: Boolean = false,
+    val errorEntregas: String? = null,
+    /** El alumno que se está calificando en el editor; `null` = se ve la lista. */
+    val calificandoAlumno: String? = null,
+    val guardandoNota: Boolean = false,
+    /** Lo que falló al guardar; lo tecleado se queda en el editor. */
+    val errorNota: String? = null,
+    /** Confirmación breve del último guardado. */
+    val avisoNota: String? = null,
+    /** Se guardó algo en esta visita: al volver a «Mi jornada» se actualiza la cuenta. */
+    val huboNotas: Boolean = false,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -428,6 +448,127 @@ class ModeloPortal(
 
     fun cerrarAvisoPase() {
         _estado.value = _estado.value.copy(avisoPase = null)
+    }
+
+    /** Abre la pantalla de calificar de una tarea; las entregas se piden al entrar. */
+    fun abrirCalificar(tarea: TareaPorCalificar) {
+        val antes = _estado.value
+        if (antes.sesion?.tenantId == null) return
+        _estado.value = antes.copy(
+            calificando = tarea, entregas = null, errorEntregas = null, calificandoAlumno = null,
+            guardandoNota = false, errorNota = null, avisoNota = null, huboNotas = false,
+        )
+        cargarEntregas()
+    }
+
+    fun cargarEntregas() {
+        val antes = _estado.value
+        val tarea = antes.calificando ?: return
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoEntregas = true, errorEntregas = null)
+        viewModelScope.launch {
+            runCatching { fuente.entregasDeLaTarea(tenant, tarea.tareaId) }
+                .onSuccess { e ->
+                    // Si ya la cerró (o abrió otra), esta respuesta es de otra pantalla.
+                    siSigue(token) {
+                        if (it.calificando?.tareaId == tarea.tareaId) it.copy(entregas = e, cargandoEntregas = false) else it
+                    }
+                }
+                .onFailure { err ->
+                    val m = MensajeDelServidor.de(err, "No pudimos traer las entregas. Revisa tu conexión.")
+                    siSigue(token) {
+                        if (it.calificando?.tareaId == tarea.tareaId) it.copy(cargandoEntregas = false, errorEntregas = m) else it
+                    }
+                }
+        }
+    }
+
+    fun elegirAlumno(alumnoId: String) {
+        val antes = _estado.value
+        val fila = antes.entregas?.filas?.firstOrNull { it.alumnoId == alumnoId } ?: return
+        if (antes.guardandoNota || !Calificar.sePuedeCalificar(fila)) return
+        _estado.value = antes.copy(calificandoAlumno = alumnoId, errorNota = null, avisoNota = null)
+    }
+
+    /** Del editor a la lista, sin guardar. Nunca a medio guardado. */
+    fun volverALaLista() {
+        val antes = _estado.value
+        if (antes.guardandoNota) return
+        _estado.value = antes.copy(calificandoAlumno = null, errorNota = null)
+    }
+
+    /** «Saltar»: al siguiente por calificar sin guardar este. */
+    fun saltarAlumno() {
+        val antes = _estado.value
+        val actual = antes.calificandoAlumno ?: return
+        if (antes.guardandoNota) return
+        val siguiente = antes.entregas?.let { Calificar.siguiente(it.filas, actual) }
+        _estado.value = antes.copy(calificandoAlumno = siguiente, errorNota = null, avisoNota = null)
+    }
+
+    /**
+     * Guarda la nota y/o la retroalimentación de un alumno. Idempotente en el
+     * servidor (mandar lo mismo deja lo mismo), así que reintentar tras un
+     * corte es seguro; aquí se evita el doble toque. Al guardar, si era de los
+     * pendientes, pasa solo al siguiente: es el flujo rápido de calificar.
+     */
+    fun guardarNota(alumnoId: String, cambios: PorGuardar) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val tarea = antes.calificando ?: return
+        val fila = antes.entregas?.filas?.firstOrNull { it.alumnoId == alumnoId } ?: return
+        if (antes.guardandoNota) return
+        _estado.value = antes.copy(guardandoNota = true, errorNota = null, avisoNota = null)
+        viewModelScope.launch {
+            runCatching { fuente.calificar(tenant, tarea.tareaId, fila, cambios) }
+                .onSuccess { g ->
+                    siSigue(token) { e ->
+                        val entregas = e.entregas
+                        if (e.calificando?.tareaId != tarea.tareaId || entregas == null) {
+                            e.copy(guardandoNota = false)
+                        } else {
+                            val filas = Calificar.aplicarGuardado(entregas.filas, alumnoId, g)
+                            // Solo en el flujo de calificar se avanza; corregir una nota ya puesta regresa a la lista.
+                            val sigue = if (Calificar.estado(fila) == EstadoDeFila.POR_CALIFICAR) Calificar.siguiente(filas, alumnoId) else null
+                            e.copy(
+                                entregas = entregas.copy(filas = filas),
+                                guardandoNota = false,
+                                calificandoAlumno = sigue,
+                                avisoNota = Calificar.textoDeGuardado(fila.nombre, g),
+                                huboNotas = true,
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    val sinRespuesta = MensajeDelServidor.estado(err) == null && err !is IllegalStateException
+                    val m = when {
+                        sinRespuesta ->
+                            "Sin conexión: no sabemos si se guardó. Toca Reintentar; repetirlo es seguro."
+                        err is IllegalStateException ->
+                            "Esta entrega no se puede calificar desde el teléfono. Ábrela en la página del colegio."
+                        else -> MensajeDelServidor.de(err, "No se pudo guardar. Inténtalo de nuevo.")
+                    }
+                    siSigue(token) { it.copy(guardandoNota = false, errorNota = m) }
+                }
+        }
+    }
+
+    fun cerrarAvisoNota() {
+        _estado.value = _estado.value.copy(avisoNota = null)
+    }
+
+    /** Vuelve a «Mi jornada»; si se calificó algo, la cuenta de «por calificar» se pone al día. */
+    fun cerrarCalificar() {
+        val antes = _estado.value
+        if (antes.guardandoNota) return
+        _estado.value = antes.copy(
+            calificando = null, entregas = null, cargandoEntregas = false, errorEntregas = null,
+            calificandoAlumno = null, errorNota = null, avisoNota = null, huboNotas = false,
+        )
+        if (antes.huboNotas) cargarJornada()
     }
 
     fun abrirEntrega(tareaId: String) {

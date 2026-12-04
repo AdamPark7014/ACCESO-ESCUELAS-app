@@ -51,6 +51,21 @@ struct EstadoPortal: Equatable {
     var marcando: Bool = false
     var avisoPase: String?
     var avisoPaseError: Bool = false
+    /// Tarea abierta para calificar desde el teléfono.
+    var calificando: TareaPorCalificar?
+    /// Quién entregó y su nota. `nil` = todavía no llega.
+    var entregas: EntregasParaCalificar?
+    var cargandoEntregas: Bool = false
+    var errorEntregas: String?
+    /// El alumno que se está calificando en el editor; `nil` = se ve la lista.
+    var calificandoAlumno: String?
+    var guardandoNota: Bool = false
+    /// Lo que falló al guardar; lo tecleado se queda en el editor.
+    var errorNota: String?
+    /// Confirmación breve del último guardado.
+    var avisoNota: String?
+    /// Se guardó algo en esta visita: al volver a «Mi jornada» se actualiza la cuenta.
+    var huboNotas: Bool = false
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
@@ -448,6 +463,126 @@ final class ModeloPortal: ObservableObject {
 
     func cerrarAvisoPase() {
         publicar { var e = $0; e.avisoPase = nil; return e }
+    }
+
+    /// Abre la pantalla de calificar de una tarea; las entregas se piden al entrar.
+    func abrirCalificar(_ tarea: TareaPorCalificar) {
+        guard estado.sesion?.tenantId != nil else { return }
+        publicar {
+            var e = $0
+            e.calificando = tarea; e.entregas = nil; e.errorEntregas = nil; e.calificandoAlumno = nil
+            e.guardandoNota = false; e.errorNota = nil; e.avisoNota = nil; e.huboNotas = false
+            return e
+        }
+        cargarEntregas()
+    }
+
+    func cargarEntregas() {
+        guard let tarea = estado.calificando, let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoEntregas = true; e.errorEntregas = nil; return e }
+        Task {
+            do {
+                let r = try await self.fuente.entregasDeLaTarea(tenantId: tenant, tareaId: tarea.tareaId)
+                // Si ya la cerró (o abrió otra), esta respuesta es de otra pantalla.
+                self.siSigue(token) {
+                    var e = $0
+                    if e.calificando?.tareaId == tarea.tareaId { e.entregas = r; e.cargandoEntregas = false }
+                    return e
+                }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer las entregas. Revisa tu conexión.")
+                self.siSigue(token) {
+                    var e = $0
+                    if e.calificando?.tareaId == tarea.tareaId { e.cargandoEntregas = false; e.errorEntregas = m }
+                    return e
+                }
+            }
+        }
+    }
+
+    func elegirAlumno(_ alumnoId: String) {
+        guard let fila = estado.entregas?.filas.first(where: { $0.alumnoId == alumnoId }),
+              !estado.guardandoNota, Calificar.sePuedeCalificar(fila) else { return }
+        publicar { var e = $0; e.calificandoAlumno = alumnoId; e.errorNota = nil; e.avisoNota = nil; return e }
+    }
+
+    /// Del editor a la lista, sin guardar. Nunca a medio guardado.
+    func volverALaLista() {
+        guard !estado.guardandoNota else { return }
+        publicar { var e = $0; e.calificandoAlumno = nil; e.errorNota = nil; return e }
+    }
+
+    /// «Saltar»: al siguiente por calificar sin guardar este.
+    func saltarAlumno() {
+        guard let actual = estado.calificandoAlumno, !estado.guardandoNota else { return }
+        let siguiente = estado.entregas.flatMap { Calificar.siguiente($0.filas, despuesDe: actual) }
+        publicar { var e = $0; e.calificandoAlumno = siguiente; e.errorNota = nil; e.avisoNota = nil; return e }
+    }
+
+    /// Guarda la nota y/o la retroalimentación de un alumno. Idempotente en el
+    /// servidor (mandar lo mismo deja lo mismo), así que reintentar tras un corte
+    /// es seguro; aquí se evita el doble toque. Al guardar, si era de los
+    /// pendientes, pasa solo al siguiente: es el flujo rápido de calificar.
+    func guardarNota(alumnoId: String, cambios: PorGuardar) {
+        guard let tenant = estado.sesion?.tenantId, let tarea = estado.calificando,
+              let fila = estado.entregas?.filas.first(where: { $0.alumnoId == alumnoId }),
+              !estado.guardandoNota else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.guardandoNota = true; e.errorNota = nil; e.avisoNota = nil; return e }
+        Task {
+            do {
+                let g = try await self.fuente.calificar(tenantId: tenant, tareaId: tarea.tareaId, fila: fila, cambios: cambios)
+                self.siSigue(token) {
+                    var e = $0
+                    guard e.calificando?.tareaId == tarea.tareaId, let entregas = e.entregas else {
+                        e.guardandoNota = false
+                        return e
+                    }
+                    let filas = Calificar.aplicarGuardado(entregas.filas, alumnoId: alumnoId, g)
+                    // Solo en el flujo de calificar se avanza; corregir una nota ya puesta regresa a la lista.
+                    let sigue = Calificar.estado(fila) == .porCalificar ? Calificar.siguiente(filas, despuesDe: alumnoId) : nil
+                    e.entregas = EntregasParaCalificar(
+                        tareaId: entregas.tareaId, titulo: entregas.titulo, curso: entregas.curso, grupo: entregas.grupo,
+                        venceEn: entregas.venceEn, conRubrica: entregas.conRubrica, zona: entregas.zona, filas: filas
+                    )
+                    e.guardandoNota = false
+                    e.calificandoAlumno = sigue
+                    e.avisoNota = Calificar.textoDeGuardado(nombre: fila.nombre, g)
+                    e.huboNotas = true
+                    return e
+                }
+            } catch {
+                let sinNada = error is ErrorCalificar
+                let sinRespuesta = Colegiaturas.codigo(de: error) == nil && !sinNada
+                let m: String
+                if sinRespuesta {
+                    m = "Sin conexión: no sabemos si se guardó. Toca Reintentar; repetirlo es seguro."
+                } else if sinNada {
+                    m = "Esta entrega no se puede calificar desde el teléfono. Ábrela en la página del colegio."
+                } else {
+                    m = Colegiaturas.mensaje(de: error, respaldo: "No se pudo guardar. Inténtalo de nuevo.")
+                }
+                self.siSigue(token) { var e = $0; e.guardandoNota = false; e.errorNota = m; return e }
+            }
+        }
+    }
+
+    func cerrarAvisoNota() {
+        publicar { var e = $0; e.avisoNota = nil; return e }
+    }
+
+    /// Vuelve a «Mi jornada»; si se calificó algo, la cuenta de «por calificar» se pone al día.
+    func cerrarCalificar() {
+        guard !estado.guardandoNota else { return }
+        let hubo = estado.huboNotas
+        publicar {
+            var e = $0
+            e.calificando = nil; e.entregas = nil; e.cargandoEntregas = false; e.errorEntregas = nil
+            e.calificandoAlumno = nil; e.errorNota = nil; e.avisoNota = nil; e.huboNotas = false
+            return e
+        }
+        if hubo { cargarJornada() }
     }
 
     func abrirFicha(_ alumnoId: String) {

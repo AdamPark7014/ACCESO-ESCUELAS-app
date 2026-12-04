@@ -85,7 +85,16 @@ final class ClienteApi {
     }
 
     func publicar<C: Encodable>(_ ruta: String, cuerpo: C) async throws -> Data {
-        var peticion = try construir(ruta: ruta, consulta: [:], metodo: "POST")
+        try await enviarJson("POST", ruta, cuerpo: cuerpo)
+    }
+
+    /// `PATCH` con cuerpo JSON (calificar). Ausente en el cuerpo es «no lo toques».
+    func modificar<C: Encodable>(_ ruta: String, cuerpo: C) async throws -> Data {
+        try await enviarJson("PATCH", ruta, cuerpo: cuerpo)
+    }
+
+    private func enviarJson<C: Encodable>(_ metodo: String, _ ruta: String, cuerpo: C) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: [:], metodo: metodo)
         peticion.setValue("application/json", forHTTPHeaderField: "Accept")
         peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
         do {

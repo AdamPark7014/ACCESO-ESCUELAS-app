@@ -1,6 +1,12 @@
 package mx.accesoescuelas.movil.datos
 
+import mx.accesoescuelas.movil.dominio.Calificar
+import mx.accesoescuelas.movil.dominio.CalificacionGuardada
+import mx.accesoescuelas.movil.dominio.DestinoDeNota
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.EntregasParaCalificar
+import mx.accesoescuelas.movil.dominio.FilaParaCalificar
+import mx.accesoescuelas.movil.dominio.PorGuardar
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -69,6 +75,13 @@ interface FuenteDelPortal {
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
     /** Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso. */
     suspend fun marcarPresentes(tenantId: String, fecha: String, alumnoIds: List<String>, motivo: String): Pair<Int, Int>
+    /** Quién entregó una tarea y quién no, con su nota, para calificar desde el teléfono. */
+    suspend fun entregasDeLaTarea(tenantId: String, tareaId: String): EntregasParaCalificar
+    /**
+     * Pone la nota y/o la retroalimentación de un alumno. Sabe si va a la
+     * entrega o al intento; devuelve lo que el servidor dejó guardado.
+     */
+    suspend fun calificar(tenantId: String, tareaId: String, fila: FilaParaCalificar, cambios: PorGuardar): CalificacionGuardada
 }
 
 /** Un archivo ya leído del teléfono, listo para subir. */
@@ -135,6 +148,59 @@ class RepositorioPortal(
             },
             finDeSemana = RelojEscolar.esFinDeSemana(zona, ahora),
         )
+    }
+
+    override suspend fun entregasDeLaTarea(tenantId: String, tareaId: String): EntregasParaCalificar = coroutineScope {
+        // La zona del colegio decide qué día fue «entregó el 3 de dic»; si falla, la de respaldo.
+        val zona = async { runCatching { maestro.jornada(tenantId) }.getOrNull()?.zona }
+        val r = maestro.entregasDeTarea(tenantId, tareaId)
+        EntregasParaCalificar(
+            tareaId = r.tareaId,
+            titulo = r.titulo,
+            curso = r.curso.nombre,
+            grupo = r.curso.grupo?.nombre,
+            venceEn = r.venceEn,
+            conRubrica = r.rubrica != null,
+            zona = RelojEscolar.zonaOSuplente(zona.await()),
+            filas = r.filas.map {
+                FilaParaCalificar(
+                    alumnoId = it.alumnoId,
+                    nombre = it.nombre,
+                    enElGrupo = it.enElGrupo,
+                    entregaId = it.entregaId,
+                    entrego = it.entrego,
+                    enviadaEn = it.enviadaEn,
+                    fueraDePlazo = it.fueraDePlazo == true,
+                    calificacion = it.calificacion,
+                    calificacionBorrador = it.calificacionBorrador,
+                    observacion = it.observacion,
+                    observacionBorrador = it.observacionBorrador,
+                    conIntentos = it.conIntentos,
+                    devuelta = it.devuelta,
+                )
+            },
+        )
+    }
+
+    override suspend fun calificar(
+        tenantId: String,
+        tareaId: String,
+        fila: FilaParaCalificar,
+        cambios: PorGuardar,
+    ): CalificacionGuardada {
+        val cuerpo = PeticionCalificacion(cambios.calificacion, cambios.observacion)
+        val g = when (Calificar.destino(fila)) {
+            DestinoDeNota.ULTIMO_INTENTO -> {
+                val intentos = maestro.intentosDelAlumno(tenantId, tareaId, fila.alumnoId).intentos
+                val ultimo = Calificar.ultimoIntento(intentos.map { it.id to it.numero })
+                    ?: error("Sin intentos para ${fila.alumnoId}")
+                maestro.calificarIntento(tenantId, ultimo, cuerpo)
+            }
+            DestinoDeNota.ENTREGA ->
+                maestro.calificarEntrega(tenantId, tareaId, requireNotNull(fila.entregaId), cuerpo)
+            DestinoDeNota.NINGUNO -> error("Sin entrega para ${fila.alumnoId}")
+        }
+        return CalificacionGuardada(g.calificacion, g.calificacionBorrador, g.observacion, g.observacionBorrador)
     }
 
     override suspend fun marcarPresentes(tenantId: String, fecha: String, alumnoIds: List<String>, motivo: String): Pair<Int, Int> {
