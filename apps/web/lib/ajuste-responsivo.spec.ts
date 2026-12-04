@@ -36,10 +36,10 @@ describe('reparto de los indicadores', () => {
 });
 
 describe('columnas que se esconden para que la tabla quepa', () => {
-  // El padrón de alumnos: 1170 px de mínimos.
+  // El padrón de alumnos: 1208 px de mínimos.
   const padron = [
     { field: 'nombre', minWidth: 220 },
-    { field: 'grupo', minWidth: 160 },
+    { field: 'grupo', minWidth: 200 },
     { field: 'nivelTexto', width: 100 },
     { field: 'familia', minWidth: 180 },
     { field: 'tutores', minWidth: 200 },
@@ -54,7 +54,7 @@ describe('columnas que se esconden para que la tabla quepa', () => {
   });
 
   it('esconde de la primera a la última de la lista y para en cuanto cabe', () => {
-    // 1366 con menú: 1054 px. Total 1168 → fuera Nivel (1068) → fuera Situación (968 ≤ 1034).
+    // 1366 con menú: 1054 px. Total 1208 → fuera Nivel (1108) → fuera Situación (1008 ≤ 1034).
     assert.deepEqual(columnasQueSeEsconden(padron, orden, 1054), ['nivelTexto', 'activo']);
     // Tablet vertical: 772 px. Quedan Alumno, Grupo, Rostro?, Ficha según lo que haga falta.
     const fuera = columnasQueSeEsconden(padron, orden, 772);

@@ -124,6 +124,9 @@ const OPCIONES_PENDIENTE = [
  */
 const COLUMNAS_SECUNDARIAS = ['nivelTexto', 'activo', 'familia', 'autorizoRostro', 'tutores'] as const;
 
+/** La lista del teléfono no repite el nivel (sale del grupo) ni la familia (sale del nombre y de la ficha). */
+const OCULTAS_EN_TELEFONO = ['nivelTexto', 'familia'] as const;
+
 /** Quien no ve el aviso de Hik-Connect no tiene nada que esperar: avisa de inmediato. */
 function SinCola({ alTerminar }: { alTerminar: () => void }) {
   React.useEffect(alTerminar, [alTerminar]);
@@ -491,8 +494,10 @@ export function PantallaAlumnos() {
     {
       field: 'grupo',
       headerName: 'Grupo',
-      flex: 0.8,
-      minWidth: 160,
+      // Con Nivel escondido el grupo es lo único que dice el nivel: «Administración 3er cuatrimestre» no
+      // debe cortarse a «Administración 3er …».
+      flex: 1.3,
+      minWidth: 200,
       display: 'flex',
       renderCell: (p) =>
         p.row.grupo ? (
@@ -966,6 +971,7 @@ export function PantallaAlumnos() {
             vacio={vacioDeLaTabla}
             extra={extraDeLaTabla}
             secundarias={COLUMNAS_SECUNDARIAS}
+            ocultasEnTelefono={OCULTAS_EN_TELEFONO}
           />
         </Seccion>
       )}

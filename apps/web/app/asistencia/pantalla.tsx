@@ -690,6 +690,9 @@ export function PantallaAsistencia() {
               size="small"
               label="Buscar alumno"
               fullWidth
+              // Cuatro campos en tres columnas dejaban el buscador solo en el segundo renglón, a medias:
+              // ocupa el renglón entero (en dos columnas, cuatro campos ya cuadran).
+              sx={{ gridColumn: { lg: 'span 3' } }}
               value={busquedaEnVivo}
               onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}

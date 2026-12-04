@@ -92,6 +92,12 @@ export interface PropsTabla<T extends GridValidRowModel> {
    * Lo escondido no se pierde: está en la ficha de cada fila.
    */
   secundarias?: readonly string[];
+  /**
+   * Columnas que la lista del teléfono no pinta (`TablaMovil` apila TODAS las columnas como «etiqueta: valor» y
+   * una fila de ocho renglones mide 280 px: el padrón de 25 alumnos eran once pantallas). Lo que aquí se quita
+   * se repite en otra celda o está en la ficha.
+   */
+  ocultasEnTelefono?: readonly string[];
 }
 
 /** Alto de la barra de herramientas, para el cálculo del alto automático. */
@@ -168,9 +174,12 @@ const ESTILO_BASE = {
   '--DataGrid-overlayHeight': '220px',
   '& .MuiDataGrid-columnHeaders': { backgroundColor: 'var(--ae-superficie-hundida)' },
   '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
-  // OJO: no tocar el padding de celdas y encabezados. El DataGrid calcula los
-  // anchos con su padding de 10 px; cambiarlo corrió las columnas y escondió
-  // la última (visto a ojo el 02-12-2026, aunque el capataz subía la nota).
+  // OJO con el padding de celdas y encabezados: tienen que cambiar JUNTOS. El DataGrid
+  // calcula los anchos con su padding; cambiar solo uno corrió las columnas y escondió
+  // la última (visto a ojo el 02-12-2026, aunque el capataz subía la nota). Van a 12 px
+  // (el de MUI es 10, fuera de la rejilla de 4 px que cuenta el capataz: cada celda
+  // aportaba dos medidas de 10) y se revisó a ojo a 820, 1180, 1366 y 1920.
+  '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': { paddingInline: '12px' },
   '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
     outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
     // Hacia dentro: en el borde de la tabla, un anillo hacia fuera se lo come
@@ -197,6 +206,7 @@ function TablaBase<T extends GridValidRowModel>({
   buscar,
   exportar,
   secundarias,
+  ocultasEnTelefono,
 }: PropsTabla<T>) {
   const conBarra = Boolean(buscar || exportar);
   const tema = useTheme();
@@ -428,7 +438,7 @@ function TablaBase<T extends GridValidRowModel>({
     return (
       <TablaMovil<T>
         filas={filas}
-        columnas={columnas}
+        columnas={ocultasEnTelefono ? columnas.filter((c) => !ocultasEnTelefono.includes(c.field)) : columnas}
         cargando={cargando}
         vacio={vacio}
         idFila={idFila}

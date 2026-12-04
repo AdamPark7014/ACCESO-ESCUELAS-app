@@ -143,13 +143,14 @@ export function Kpi({
         sx={{
           p: 2,
           '&:last-child': { pb: 2 },
-          // Teléfono: un renglón de lista —rótulo y cifra en la primera línea, la ayuda debajo a todo lo
-          // ancho, flecha si lleva a algún lado—. Desde 600 px, la tarjeta vertical de siempre. La capataz tachaba dos
-          // tarjetas con texto una al lado de la otra en 158 px: era la web apretada.
+          // Teléfono: una tarjeta por renglón, a todo lo ancho (rótulo, cifra y ayuda en columna) y la flecha en una
+          // columna de 44 px a la derecha si lleva a algún lado. Con la cifra al lado del rótulo no cabían
+          // «Colegiaturas vencidas» y «$447,000.00» a 360 px: el rótulo quedaba en 18 px. Y la capataz tachaba dos
+          // tarjetas con texto una junto a la otra en 158 px: era la web apretada.
           display: { xs: 'grid', sm: 'block' },
-          gridTemplateColumns: { xs: conEnlace ? 'minmax(0, 1fr) auto 44px' : 'minmax(0, 1fr) auto' },
+          gridTemplateColumns: { xs: conEnlace ? 'minmax(0, 1fr) 44px' : 'minmax(0, 1fr)' },
           gridTemplateAreas: {
-            xs: conEnlace ? '"etq val flecha" "ayu ayu flecha"' : '"etq val" "ayu ayu"',
+            xs: conEnlace ? '"etq flecha" "val flecha" "ayu flecha"' : '"etq" "val" "ayu"',
           },
           columnGap: 2,
           alignItems: 'center',
@@ -158,10 +159,10 @@ export function Kpi({
         <Stack
           direction="row"
           alignItems="center"
-          // 12 px en el teléfono: el rótulo cae en la misma columna que el texto de las alertas de abajo
-          // (capataz: «bordes izquierdos casi alineados», 64 y 67 px).
-          spacing={{ xs: 1.5, sm: 1 }}
-          sx={{ mb: { xs: 0, sm: 0.5 }, gridArea: { xs: 'etq' }, minWidth: 0 }}
+          // `gap` y no `spacing`: el margen que `Stack` pone a cada hijo le gana al `m: -10px` del botón de ayuda y su
+          // área táctil de 44 px se metía bajo el rótulo (capataz: «elementos encimados»). 12 px en el teléfono: el
+          // rótulo cae en la misma columna que el texto de las alertas de abajo (bordes de 64 y 67 px).
+          sx={{ gap: { xs: 1.5, sm: 1 }, mb: { xs: 0, sm: 0.5 }, gridArea: { xs: 'etq' }, minWidth: 0 }}
         >
           {icono && (
             <Box sx={{ display: 'flex', width: 24, height: 24, color: COLOR[tono], '& svg': { fontSize: 24 } }} aria-hidden>
@@ -225,8 +226,7 @@ export function Kpi({
                   minHeight: 24,
                   // En táctil el área sube a 44 px (HIG) sin mover el diseño:
                   // crece hacia fuera con margen negativo.
-                  // El margen izquierdo de 2 px (no −10) deja el área táctil fuera del rótulo, que si no se le metía debajo.
-                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px -10px -10px 2px' },
+                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px' },
                   '&:hover, &:active': { backgroundColor: 'var(--ae-superficie-hundida)', color: 'var(--ae-texto-suave)' },
                   p: 0,
                   flexShrink: 0,
@@ -253,8 +253,7 @@ export function Kpi({
           <Skeleton
             variant="text"
             sx={{
-              width: { xs: 48, sm: '55%' },
-              justifySelf: 'end',
+              width: { xs: '35%', sm: '55%' },
               gridArea: { xs: 'val' },
               fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
               lineHeight: 'var(--ae-interlinea-apretada)',
@@ -281,7 +280,6 @@ export function Kpi({
               // «$447,000.00» partido en dos renglones se lee como dos cifras (capataz).
               whiteSpace: 'nowrap',
               gridArea: { xs: 'val' },
-              textAlign: { xs: 'right', sm: 'left' },
             }}
           >
             {valor}
@@ -295,7 +293,7 @@ export function Kpi({
             sx={{
               color: 'var(--ae-texto-suave)',
               display: 'block',
-              mt: { xs: 0, sm: 0.5 },
+              mt: 0.5,
               gridArea: { xs: 'ayu' },
               // Un renglón reservado desde el esqueleto; en tarjetas angostas, dos (`globals.css`, `.ae-kpi`): la
               // ayuda ocupa dos en 200 px y, sin esto, la cifra al llegar empujaba la página (CLS 0.18).
