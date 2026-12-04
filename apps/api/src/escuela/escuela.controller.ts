@@ -28,6 +28,8 @@ import { ActualizarAlumnoDto, CrearAlumnoDto } from './dto/alumnos.dto';
 import { ListarAlumnosDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
+import { capacidadesDe, type RolUsuario } from '@escuela/dominio';
+import { alumnoParaLista, recortarRespuesta } from './dominio/padron-visible';
 
 @ApiTags('escuela')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
@@ -80,9 +82,15 @@ export class EscuelaController {
             }
           : [];
       }
-      return this.alumnos.listar(tenantId, consulta, { grupoIds });
+      return this.recortar(await this.alumnos.listar(tenantId, consulta, { grupoIds }), quien);
     }
-    return this.alumnos.listar(tenantId, consulta);
+    return this.recortar(await this.alumnos.listar(tenantId, consulta), quien);
+  }
+
+  /** La lista no lleva CURP ni llave del rostro; los contactos de tutores, solo a quien atiende familias. */
+  private recortar<T extends Record<string, unknown>>(r: T[] | { lista: T[] }, quien: UsuarioActual) {
+    const verContactos = capacidadesDe((quien.rolReal ?? quien.rol) as RolUsuario).puedeVerFamilias;
+    return recortarRespuesta(r, (a) => alumnoParaLista(a as never, verContactos));
   }
 
   /**

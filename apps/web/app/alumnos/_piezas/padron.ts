@@ -70,7 +70,8 @@ export interface TutorDeLaFila {
   nombre: string;
   parentesco: string;
   puedeConsentir: boolean;
-  email: string;
+  /** Solo llega a quien atiende familias; al docente la API no le manda contactos (auditoría 04-12). */
+  email: string | null;
   telefono: string | null;
 }
 
@@ -105,8 +106,8 @@ export function aFilas(alumnos: readonly AlumnoListado[]): FilaAlumno[] {
       nombre: r.tutor.nombre,
       parentesco: r.parentesco,
       puedeConsentir: r.puedeConsentir,
-      email: r.tutor.email,
-      telefono: r.tutor.telefono,
+      email: r.tutor.email ?? null,
+      telefono: r.tutor.telefono ?? null,
     }));
     const conFacultad = tutores.filter((t) => t.puedeConsentir).length;
     const grupo = a.grupo?.nombre ?? '';

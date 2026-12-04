@@ -210,14 +210,16 @@ export function FichaDeAlumno({
                           spacing={2}
                           sx={{ mt: 0.25, flexWrap: 'wrap', gap: 0.5 }}
                         >
-                          <Typography
-                            variant="caption"
-                            component="a"
-                            href={`mailto:${t.email}`}
-                            sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5, minWidth: 0 }}
-                          >
-                            <MailIcon fontSize="inherit" /> <span><Correo correo={t.email} /></span>
-                          </Typography>
+                          {t.email && (
+                            <Typography
+                              variant="caption"
+                              component="a"
+                              href={`mailto:${t.email}`}
+                              sx={{ color: 'var(--ae-texto-suave)', display: 'inline-flex', gap: 0.5, minWidth: 0 }}
+                            >
+                              <MailIcon fontSize="inherit" /> <span><Correo correo={t.email} /></span>
+                            </Typography>
+                          )}
                           {t.telefono && (
                             <Typography
                               variant="caption"

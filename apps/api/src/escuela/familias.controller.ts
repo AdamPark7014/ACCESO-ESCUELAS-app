@@ -15,6 +15,7 @@ import {
 import { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
+import { familiaParaLista, recortarRespuesta } from './dominio/padron-visible';
 
 /**
  * ABM de familias para staff. El portal del tutor vive en PortalFamiliaController
@@ -43,8 +44,9 @@ export class FamiliasController {
     summary:
       'Lista familias con tutores y alumnos. Sin ?pagina ni ?porPagina devuelve la colección entera, como siempre.',
   })
-  listar(@Param('tenantId') tenantId: string, @Query() consulta: ListarFamiliasDto) {
-    return this.familias.listar(tenantId, consulta);
+  async listar(@Param('tenantId') tenantId: string, @Query() consulta: ListarFamiliasDto) {
+    // Los hijos viajan sin CURP ni llave del rostro (auditoría 04-12).
+    return recortarRespuesta(await this.familias.listar(tenantId, consulta), (f) => familiaParaLista(f as never));
   }
 
   /** Conteos del censo. ANTES de `familias/:id` para que Nest no confunda la ruta. */
