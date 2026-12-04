@@ -578,7 +578,8 @@ export function Chasis({
         />
       </Box>
       <Divider />
-      <Box className="ae-scroll-fino" sx={{ flex: 1, overflowY: 'auto', py: 1 }}>
+      {/* Sin scroll horizontal nunca: los textos largos se cortan con «…» en su renglón (Adam, 04-12). */}
+      <Box className="ae-scroll-fino ae-scroll-discreto" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 1 }}>
         <EnlacesDelMenu
           destinos={destinos}
           ruta={ruta}

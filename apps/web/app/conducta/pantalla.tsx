@@ -77,7 +77,9 @@ export function PantallaConducta() {
         value={filtro}
         onChange={(_, v: Filtro | null) => v && setFiltro(v)}
         aria-label="Qué incidencias ver"
-        sx={{ maxWidth: '100%', overflowX: 'auto', alignSelf: 'flex-start', '& .MuiToggleButton-root': { ...TACTIL, px: 2, py: 0.5, textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 } }}
+        data-scroll-x
+        // Se desliza de lado a propósito en el teléfono: sin barra nativa y con desvanecido al borde.
+        sx={{ maxWidth: '100%', overflowX: 'auto', alignSelf: 'flex-start', scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' }, maskImage: { xs: 'linear-gradient(90deg, #000 calc(100% - 24px), transparent)', sm: 'none' }, '& .MuiToggleButton-root': { ...TACTIL, px: 2, py: 0.5, textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 } }}
       >
         <ToggleButton value="PENDIENTES">Pendientes</ToggleButton>
         <ToggleButton value="ABIERTA">Abiertas</ToggleButton>

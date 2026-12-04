@@ -96,6 +96,13 @@ body {
   border-radius: var(--ae-radio-pill);
 }
 
+/* Scroll del armazón (menú): delgado y solo visible al pasar o desplazar (Adam, 04-12-2026). */
+.ae-scroll-discreto { scrollbar-color: transparent transparent; }
+.ae-scroll-discreto:hover, .ae-scroll-discreto:focus-within { scrollbar-color: var(--ae-borde-fuerte) transparent; }
+.ae-scroll-discreto::-webkit-scrollbar-thumb { background: transparent; }
+.ae-scroll-discreto:hover::-webkit-scrollbar-thumb { background: var(--ae-borde-fuerte); }
+html { scrollbar-width: thin; scrollbar-color: var(--ae-borde-fuerte) transparent; }
+
 /* Quien pidió menos movimiento suele tenerlo pedido por algo. */
 @media (prefers-reduced-motion: reduce) {
   *,
