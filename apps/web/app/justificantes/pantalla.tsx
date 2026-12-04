@@ -320,8 +320,9 @@ export function PantallaJustificantes() {
     <Pagina
       titulo="Justificantes"
       descripcion="Ausencias que la familia o el colegio ya avisaron. Apagan avisos de inasistencia en el rango cubierto."
+      // Los botones van sueltos (sin un Stack propio): `Pagina` los apila a todo lo ancho en el teléfono.
       acciones={
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <>
           <Button startIcon={<RefreshIcon />} onClick={() => void cargar()} disabled={ocupado || cargando}>
             Actualizar
           </Button>
@@ -334,7 +335,7 @@ export function PantallaJustificantes() {
           >
             Registrar justificante
           </Button>
-        </Stack>
+        </>
       }
     >
       {/* ══ ALTA ══════════════════════════════════════════════════════════
@@ -461,7 +462,7 @@ export function PantallaJustificantes() {
                   fullWidth
                 />
               </Stack>
-              <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.75} aria-label="Motivos frecuentes">
+              <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} aria-label="Motivos frecuentes">
                 {MOTIVOS_FRECUENTES.map((m) => (
                   <Chip
                     key={m}
@@ -610,7 +611,7 @@ export function PantallaJustificantes() {
                   </MenuItem>
                 ))}
               </TextField>
-              <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.75} sx={{ flex: 2 }} aria-label="Rangos rápidos">
+              <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ flex: 2 }} aria-label="Rangos rápidos">
                 {atajos.map((a) => {
                   const activo = a.desde === desde && a.hasta === hasta;
                   return (

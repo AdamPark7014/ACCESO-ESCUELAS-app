@@ -115,6 +115,17 @@ export function PanelAlertas({ modo = 'caseta', sondeoMs = 20_000, onCuenta }: P
   // Sin permiso (RECEPCIÓN sin la capacidad, DOCENTE): el panel no existe.
   if (error && esProhibido(error)) return null;
 
+  // En la caseta, lo normal es «sin alertas» (una línea): mientras llega se reserva esa línea, invisible, y no el esqueleto
+  // de una tarjeta de 200 px que luego se encogía y empujaba la lista de pases (CLS).
+  if (modo === 'caseta' && !datos && !error) {
+    return (
+      <Stack direction="row" spacing={1} alignItems="center" aria-hidden sx={{ visibility: 'hidden', fontSize: 'var(--ae-texto-sm)', px: 0.5 }}>
+        <CheckIcon fontSize="small" />
+        <span>Sin alertas de puerta abiertas.</span>
+      </Stack>
+    );
+  }
+
   const abiertas = datos?.alertas.filter((a) => a.estado === 'ABIERTA') ?? [];
   const urgentes = abiertas.filter((a) => a.severidad === 'URGENTE').length;
 

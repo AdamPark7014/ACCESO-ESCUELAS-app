@@ -304,13 +304,14 @@ export default function InasistenciaPage() {
       descripcion="Quién no llegó, a quién se avisó y por qué se retuvo el resto. Previsualiza antes de encolar."
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
-          <Stack direction="row" alignItems="center">
+          {/* 8 px entre las flechas y el campo: a 4 px el dedo toca la equivocada (capataz). El campo sin `size="small"`:
+              con él el <input> medía 33 px y no 44 al tacto. */}
+          <Stack direction="row" alignItems="center" spacing={1}>
             <IconButton aria-label="Día anterior" onClick={() => moverDia(-1)}>
               <ChevronLeftIcon />
             </IconButton>
             <TextField
               type="date"
-              size="small"
               label="Día"
               value={fecha}
               onChange={(e) => setFecha(e.target.value)}
@@ -343,14 +344,15 @@ export default function InasistenciaPage() {
       }
     >
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
-      {!resumen && !error ? <Cargando /> : null}
-
       <Alert severity="info">
         El cron está apagado por omisión; no lo enciendas sin candados +{' '}
         <code>INASISTENCIA_TENANTS</code> (y <code>INASISTENCIA_AUTOMATICA</code> en el
         servidor). Desde el navegador no se puede saber si está encendido; aquí solo
         previsualizas y encolas a mano.
       </Alert>
+
+      {/* Debajo del aviso fijo y no encima: al llegar el resumen el esqueleto se quita y el aviso no sube (CLS 0.1 a 390). */}
+      {!resumen && !error ? <Cargando alto={320} /> : null}
 
       {resumen ? (
         <Stack spacing={2}>
@@ -621,9 +623,9 @@ export default function InasistenciaPage() {
                       ))}
                     </Stack>
                   )}
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
                     <Autocomplete
-                      sx={{ flex: 1, minWidth: 240 }}
+                      sx={{ flex: 1, minWidth: { sm: 240 } }}
                       options={puertasDisponibles}
                       getOptionLabel={(p) => `${p.nombre} (${p.id.slice(0, 8)}…)`}
                       value={puertaNueva}
@@ -632,7 +634,7 @@ export default function InasistenciaPage() {
                         <TextField {...params} label="Agregar puerta" size="small" />
                       )}
                     />
-                    <Button onClick={agregarPuertaIgnorada} disabled={!puertaNueva || ocupado}>
+                    <Button onClick={agregarPuertaIgnorada} disabled={!puertaNueva || ocupado} sx={{ width: { xs: '100%', sm: 'auto' } }}>
                       Agregar
                     </Button>
                     <Button
@@ -640,6 +642,7 @@ export default function InasistenciaPage() {
                       startIcon={<SaveIcon />}
                       onClick={() => void guardarCandados()}
                       disabled={ocupado || !candadosSucios}
+                      sx={{ width: { xs: '100%', sm: 'auto' } }}
                     >
                       Guardar candados
                     </Button>

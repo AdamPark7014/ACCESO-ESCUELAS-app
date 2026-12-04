@@ -231,7 +231,10 @@ export function InventarioDePuertas({
                         select
                         size="small"
                         label="Sentido"
-                        sx={{ minWidth: { xs: '100%', sm: 170 } }}
+                        // `fullWidth: false`: el tema pone todos los campos a todo lo ancho y, en una fila, este se comía
+                        // la columna del nombre de la puerta (una palabra por renglón, encimada con el desplegable).
+                        fullWidth={false}
+                        sx={{ width: { xs: '100%', sm: 200 }, flexShrink: 0 }}
                         SelectProps={{
                           displayEmpty: true,
                           // Con seis puertas en el sitio hay seis desplegables

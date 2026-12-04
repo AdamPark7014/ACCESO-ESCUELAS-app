@@ -144,6 +144,23 @@ html { scrollbar-width: thin; scrollbar-color: var(--ae-borde-fuerte) transparen
 .ae-scroll-discreto.ae-scroll-menu::-webkit-scrollbar-thumb { background: transparent; }
 .ae-scroll-discreto.ae-scroll-menu:hover::-webkit-scrollbar-thumb { background: var(--ae-menu-barra); }
 
+/* ── El autocompletado al tacto ────────────────────────────────────────────
+ * El <input> mide 44 él mismo, no solo su caja (el capataz mide el elemento): MUI lo deja en 34–43 px con el relleno de
+ * 2.5/7.5 px que le pone con `.MuiAutocomplete-root .MuiOutlinedInput-root`. `html` delante para ganarle en especificidad. */
+@media (pointer: coarse) {
+  html .MuiAutocomplete-root .MuiOutlinedInput-root.MuiAutocomplete-inputRoot {
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: 44px;
+  }
+  html .MuiAutocomplete-root .MuiOutlinedInput-root .MuiAutocomplete-input {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
 /* Quien pidió menos movimiento suele tenerlo pedido por algo. */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -224,9 +224,11 @@ export function Kpi({
                   // queda pequeño; lo que crece es el área que se puede tocar.
                   minWidth: 24,
                   minHeight: 24,
-                  // En táctil el área sube a 44 px (HIG) sin mover el diseño:
-                  // crece hacia fuera con margen negativo.
-                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px' },
+                  // En táctil el área sube a 44 px (HIG) sin mover el diseño: crece hacia fuera con margen
+                  // negativo, pero HACIA ARRIBA (sobre el relleno de la tarjeta) y a los lados. Antes crecía
+                  // 10 px también hacia abajo y se encimaba con la cifra (capataz: «elementos encimados»).
+                  // El icono queda abajo del cuadro, a la altura del rótulo.
+                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, mx: '-10px', mt: '-20px', mb: 0, alignItems: 'flex-end' },
                   '&:hover, &:active': { backgroundColor: 'var(--ae-superficie-hundida)', color: 'var(--ae-texto-suave)' },
                   p: 0,
                   flexShrink: 0,
@@ -255,7 +257,7 @@ export function Kpi({
             sx={{
               width: { xs: '35%', sm: '55%' },
               gridArea: { xs: 'val' },
-              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
+              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-xl-alto)' },
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           />
@@ -274,7 +276,9 @@ export function Kpi({
             sx={{
               color: COLOR[tono],
               lineHeight: 'var(--ae-interlinea-apretada)',
-              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
+              // 24 en pantalla grande (el mismo peldaño del título) y 22 en teléfono: con 28 la cifra era el sexto
+              // tamaño de letra de la pantalla (capataz `canon-tamanos`: máximo cinco).
+              fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-xl-alto)' },
               fontWeight: 700,
               letterSpacing: '-0.02em',
               // «$447,000.00» partido en dos renglones se lee como dos cifras (capataz).

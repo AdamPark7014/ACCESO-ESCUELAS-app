@@ -269,12 +269,14 @@ export function PanelMaterias({
       {
         field: 'acciones',
         headerName: 'Gestionar',
-        width: 160,
+        // Cuatro acciones (tres iconos de 44 px al tacto y «Baja») con 8 px entre ellas, más el relleno de la celda.
+        width: 272,
         sortable: false,
         align: 'right',
         headerAlign: 'right',
         renderCell: (p) => (
-          <Stack direction="row" spacing={0.5}>
+          // 8 px entre acciones (a 4 el dedo toca «Baja» en vez de «Soltar los cursos»); en el teléfono, que pasen a otro renglón.
+          <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
             <Tooltip title="Promedio de esta materia en todo el plantel">
               <IconButton
                 size="small"
@@ -342,7 +344,7 @@ export function PanelMaterias({
         descripcion="Lo que junta la misma materia entre grupos. Sin él, cada curso es un texto suelto."
         acciones={
           puedeGestionar ? (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAlta(true)}>
+            <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setAlta(true)}>
               Nueva materia
             </Button>
           ) : undefined
@@ -353,6 +355,8 @@ export function PanelMaterias({
           columnas={columnas}
           cargando={cargando}
           etiqueta="Materias del plantel"
+          // Si no cabe en la tarjeta (tableta), primero se esconde el recuento de cursos y luego el nivel.
+          secundarias={['cursosEnlazados', 'nivel']}
           porPagina={25}
           vacio={VACIO_CATALOGO}
         />

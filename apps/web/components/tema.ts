@@ -183,7 +183,9 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       h2: { fontSize: 'var(--ae-texto-2xl)', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.015em' },
       h3: { fontSize: 'var(--ae-texto-xl-alto)', fontWeight: 700, lineHeight: 1.25 },
       h4: { fontSize: 'var(--ae-texto-xl)', fontWeight: 600, lineHeight: 1.3 },
-      h5: { fontSize: 'var(--ae-texto-lg)', fontWeight: 600, lineHeight: 1.35 },
+      // 16 y no 18: la escala son cinco peldaños (12, 14, 16, 22 y la cifra) y el 18 de los títulos de estado vacío,
+      // del panel del día y de algunas cifras era el sexto tamaño de cada pantalla (capataz `canon-tamanos`).
+      h5: { fontSize: 'var(--ae-texto-base)', fontWeight: 700, lineHeight: 1.35 },
       h6: { fontSize: 'var(--ae-texto-base)', fontWeight: 600, lineHeight: 1.4 },
       button: { textTransform: 'none', fontWeight: 600 },
       // El texto corrido también sale de la escala, no de multiplicar `fontSize`:
@@ -283,7 +285,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
             // MUI le pone 13 px (14.9 al tacto): fuera de la escala de cinco tamaños (capataz, 04-12-2026).
             fontSize: 'var(--ae-texto-sm)',
           },
-          sizeLarge: { minHeight: m.objetivo + 8 },
+          // El botón grande sube de alto, no de letra: con la de MUI (15 → 17 al tacto) sumaba un tamaño más a la escala.
+          sizeLarge: { minHeight: m.objetivo + 8, fontSize: 'var(--ae-texto-base)' },
         },
       },
       MuiIconButton: {
@@ -294,7 +297,14 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           // 44 al tacto): con el de MUI salían 40 en escritorio (capataz).
           // El relleno se redondea abajo a la rejilla de 4 (44 → 8, 36 → 4): el alto y el ancho
           // del objetivo los garantiza `minWidth`/`minHeight` y el icono queda centrado igual.
-          root: { minWidth: m.objetivo, minHeight: m.objetivo, padding: Math.floor((m.objetivo - 24) / 8) * 4 },
+          root: {
+            minWidth: m.objetivo,
+            minHeight: m.objetivo,
+            padding: Math.floor((m.objetivo - 24) / 8) * 4,
+            // Responde al pasar el ratón y al tocar: sin esto el icono de una tabla no avisaba que era un botón.
+            '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' },
+            '&:active': { backgroundColor: 'var(--ae-borde)' },
+          },
           sizeSmall: { padding: 4 },
         },
       },
@@ -335,15 +345,18 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
         },
       },
       // Al tacto, chips pulsables, botones de alternar y autocompletados medían 32-42 px (capataz).
+      // Sin `color` MUI lo pinta con `rgba(0,0,0,.54)`: sobre el papel cálido llega a 4.49:1 y no pasa los 4.5 (capataz:
+      // «Abiertas», «Semana», «Todos»). El texto del botón sin marcar es el texto suave del sistema.
       MuiToggleButton: {
-        styleOverrides: { root: { '@media (pointer: coarse)': { minHeight: 44 } } },
-      },
-      MuiAutocomplete: {
         styleOverrides: {
-          inputRoot: { '@media (pointer: coarse)': { minHeight: 44 } },
-          input: { '@media (pointer: coarse)': { minHeight: 28 } },
+          root: { color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)', '@media (pointer: coarse)': { minHeight: 44 } },
         },
       },
+      // El <input> del autocompletado al tacto mide 44 él mismo: va en `globals.css` (`.MuiAutocomplete-input`), porque las
+      // reglas de MUI cuelgan de `.MuiAutocomplete-root .MuiOutlinedInput-root` y desde aquí no se les gana.
+      // Lo deshabilitado sigue siendo texto que se lee (4.5:1): se nota por el fondo y el cursor, no por apagar la letra.
+      MuiFormLabel: { styleOverrides: { root: { '&.Mui-disabled': { color: 'var(--ae-texto-tenue)' } } } },
+      MuiFormHelperText: { styleOverrides: { root: { '&.Mui-disabled': { color: 'var(--ae-texto-tenue)' } } } },
       // El paginador numerado (1 2 3 …): al tacto medía 32 px (capataz).
       MuiPaginationItem: {
         styleOverrides: {
@@ -368,7 +381,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           root: {
             fontWeight: 600,
             maxWidth: '100%',
-            ...(densidad === 'tactil' ? { fontSize: 'var(--ae-texto-sm)' } : {}),
+            // 14, no los 13 de MUI (ni los 14.86 que da al tacto): el peldaño de la escala.
+            fontSize: 'var(--ae-texto-sm)',
           },
           sizeMedium: { height: 'auto', minHeight: 32 },
           // Rejilla de 4 px: 4 arriba y abajo, 8 a los lados (MUI ponía 2 y 7).
@@ -379,6 +393,26 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           label: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
           // Al tacto, un chip pulsable (filtros rápidos) mide 44 px.
           clickable: { '@media (pointer: coarse)': { height: 'auto', minHeight: 44, borderRadius: 22 } },
+          // El filtro marcado es un tinte de la marca con su contorno, no un relleno saturado: un botón relleno es
+          // «el botón primario» de la pantalla (capataz `canon-primarios`: 2 por pantalla) y un filtro no lo es.
+          filledPrimary: {
+            backgroundColor: 'var(--ae-primario-fondo)',
+            color: 'var(--ae-primario-texto)',
+            boxShadow: 'inset 0 0 0 1px var(--ae-primario)',
+            '&.MuiChip-clickable:hover, &.MuiChip-clickable:focus': {
+              backgroundColor: 'color-mix(in srgb, var(--ae-primario) 16%, var(--ae-superficie))',
+            },
+          },
+          colorError: {
+            '&.MuiChip-filled': {
+              backgroundColor: 'var(--ae-peligro-fondo)',
+              color: 'var(--ae-peligro)',
+              boxShadow: 'inset 0 0 0 1px var(--ae-peligro)',
+              '&.MuiChip-clickable:hover, &.MuiChip-clickable:focus': {
+                backgroundColor: 'color-mix(in srgb, var(--ae-peligro) 16%, var(--ae-superficie))',
+              },
+            },
+          },
         },
       },
 

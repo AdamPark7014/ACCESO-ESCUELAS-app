@@ -47,7 +47,7 @@ import {
 
 import { ESTADO_ARCO, TIPO_ARCO, fechaLarga, hoyIso, situacionDelPlazo } from './_piezas/arco';
 import { Expediente } from './_piezas/expediente';
-import { SeccionAviso } from './_piezas/aviso';
+import { SeccionAviso, traerAvisoInicial, type AvisoInicial } from './_piezas/aviso';
 
 /**
  * Privacidad — los derechos ARCO del plantel.
@@ -120,21 +120,26 @@ export default function PrivacidadPage() {
   // sesión abierta a medianoche podría pintar dos días distintos a la vez.
   const hoy = React.useMemo(() => hoyIso(), []);
 
+  // El aviso de privacidad se pide junto con los expedientes: así la sección del aviso nace ya con su forma final.
+  const [avisoInicial, setAvisoInicial] = React.useState<AvisoInicial | null>(null);
+
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
     setError(null);
     try {
-      const [lista, legal] = await Promise.all([
+      const [lista, legal, inicial] = await Promise.all([
         gobiernoPrivacidad.listar(tenantId),
         gobiernoPrivacidad.aviso(tenantId).catch(() => null),
+        traerAvisoInicial(tenantId, permisos.puedeResolverArco).catch(() => null),
       ]);
+      setAvisoInicial(inicial);
       setSolicitudes(lista);
       setDescargo(legal?.aviso ?? lista[0]?.aviso ?? null);
     } catch (e) {
       setError(e);
       setSolicitudes([]);
     }
-  }, [tenantId]);
+  }, [tenantId, permisos.puedeResolverArco]);
 
   React.useEffect(() => {
     void cargar();
@@ -492,188 +497,197 @@ export default function PrivacidadPage() {
         )}
       </FilaKpis>
 
-      {descargo && (
-        <Alert severity="info" icon={<GavelIcon />}>
-          <AlertTitle>Qué es y qué no es este módulo</AlertTitle>
-          {descargo}
-        </Alert>
-      )}
+      {/* La primera vez, UN solo bloque en lugar del resto: el descargo, el aviso de privacidad, el formulario y los
+          expedientes dependen de lo que llega, y al llegar empujaban lo de debajo (CLS 0.10 a 1366). */}
+      {cargando ? (
+        <Cargando etiqueta="Cargando los expedientes…" alto={520} />
+      ) : (
+        <>
+        {descargo && (
+          <Alert severity="info" icon={<GavelIcon />}>
+            <AlertTitle>Qué es y qué no es este módulo</AlertTitle>
+            {descargo}
+          </Alert>
+        )}
 
-      {/**
-       * El aviso va aquí y no al final por orden de lectura: primero qué es
-       * este módulo, después el documento del que cuelga todo, y solo entonces
-       * los expedientes. Publicar lo puede hacer el mismo conjunto que resuelve
-       * un ARCO —`@Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')` en
-       * `privacidad.controller.ts`— y por eso se reutiliza `puedeResolverArco`
-       * en vez de inventar una capacidad paralela que pueda desincronizarse.
-       * Si algún día los dos conjuntos se separan en la API, esto se parte en
-       * dos capacidades en `components/ui/permisos.ts`.
-       */}
-      {tenantId && (
-        <SeccionAviso
-          tenantId={tenantId}
-          puedePublicar={permisos.puedeResolverArco}
-          esTutor={permisos.esTutor}
-        />
-      )}
+        {/**
+         * El aviso va aquí y no al final por orden de lectura: primero qué es
+         * este módulo, después el documento del que cuelga todo, y solo entonces
+         * los expedientes. Publicar lo puede hacer el mismo conjunto que resuelve
+         * un ARCO —`@Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')` en
+         * `privacidad.controller.ts`— y por eso se reutiliza `puedeResolverArco`
+         * en vez de inventar una capacidad paralela que pueda desincronizarse.
+         * Si algún día los dos conjuntos se separan en la API, esto se parte en
+         * dos capacidades en `components/ui/permisos.ts`.
+         */}
+        {tenantId && (
+          <SeccionAviso
+            tenantId={tenantId}
+            puedePublicar={permisos.puedeResolverArco}
+            esTutor={permisos.esTutor}
+            inicial={avisoInicial}
+          />
+        )}
 
-      {puedePresentar && (
+        {puedePresentar && (
+          <Seccion
+            titulo="Registrar una solicitud"
+            descripcion={
+              permisos.esTutor
+                ? 'Presenta una solicitud sobre los datos de uno de tus hijos.'
+                : 'Para cuando el tutor la presenta en la ventanilla del colegio. Recibirla no es concederla.'
+            }
+          >
+            <Card component="form" onSubmit={(e) => { e.preventDefault(); void presentar(); }}>
+              <CardContent>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gap: 2,
+                    gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 2fr) auto' },
+                    alignItems: 'start',
+                  }}
+                >
+                  <Autocomplete
+                    options={elegibles}
+                    value={alumno}
+                    onChange={(_, v) => setAlumno(v)}
+                    getOptionLabel={(o) => o.nombre}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    noOptionsText="Ningún alumno con ese nombre"
+                    renderOption={(props, o) => (
+                      <li {...props} key={o.id}>
+                        <Box>
+                          <Typography variant="body2">{o.nombre}</Typography>
+                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                            {o.detalle}
+                          </Typography>
+                        </Box>
+                      </li>
+                    )}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Alumno"
+                        required
+                        helperText={
+                          elegibles.length === 0
+                            ? 'No hay alumnos disponibles para tu cuenta.'
+                            : 'Escribe para buscar por nombre.'
+                        }
+                      />
+                    )}
+                  />
+
+                  <TextField
+                    select
+                    label="Qué pide el tutor"
+                    value={tipo}
+                    onChange={(e) => setTipo(e.target.value as TipoArco)}
+                    helperText={TIPO_ARCO[tipo].resumen}
+                  >
+                    {TIPOS_ARCO.map((t) => (
+                      <MenuItem key={t} value={t}>
+                        {TIPO_ARCO[t].etiqueta}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    disabled={presentando || !alumno}
+                    sx={{ mt: { md: 1 } }}
+                  >
+                    {presentando ? 'Registrando…' : 'Registrar'}
+                  </Button>
+                </Box>
+              </CardContent>
+            </Card>
+          </Seccion>
+        )}
+
         <Seccion
-          titulo="Registrar una solicitud"
-          descripcion={
-            permisos.esTutor
-              ? 'Presenta una solicitud sobre los datos de uno de tus hijos.'
-              : 'Para cuando el tutor la presenta en la ventanilla del colegio. Recibirla no es concederla.'
+          titulo="Expedientes"
+          descripcion="Ordenados del más reciente al más antiguo, como los devuelve el sistema."
+          acciones={
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={vista}
+              onChange={(_, v: Vista | null) => v && setVista(v)}
+              aria-label="Qué expedientes ver"
+              // Los cuatro botones en fila miden 460 px y el teléfono tiene 375:
+              // sin esto la página entera se desplazaba en horizontal, que es el
+              // único desbordamiento que quedaba en las nueve pantallas. El
+              // `Stack` de `Seccion` no envuelve, así que envuelve el grupo.
+              sx={{
+                flexWrap: 'wrap',
+                maxWidth: '100%',
+                // Al envolver, MUI deja las esquinas redondeadas solo en el
+                // primero y el último del grupo; en dos filas eso pinta un
+                // renglón con las cuatro esquinas rectas. Se redondean todos.
+                '& .MuiToggleButtonGroup-grouped': {
+                  borderRadius: 'var(--ae-radio-sm)',
+                  border: '1px solid var(--ae-borde)',
+                },
+              }}
+            >
+              <ToggleButton value="abiertas">Abiertos ({conteos.abiertas})</ToggleButton>
+              <ToggleButton value="riesgo">
+                Urgentes ({conteos.riesgo + conteos.vencidas})
+              </ToggleButton>
+              <ToggleButton value="cerradas">Cerrados ({conteos.cerradas})</ToggleButton>
+              <ToggleButton value="todas">Todos</ToggleButton>
+            </ToggleButtonGroup>
           }
         >
-          <Card component="form" onSubmit={(e) => { e.preventDefault(); void presentar(); }}>
-            <CardContent>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 2,
-                  gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 2fr) auto' },
-                  alignItems: 'start',
-                }}
-              >
-                <Autocomplete
-                  options={elegibles}
-                  value={alumno}
-                  onChange={(_, v) => setAlumno(v)}
-                  getOptionLabel={(o) => o.nombre}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  noOptionsText="Ningún alumno con ese nombre"
-                  renderOption={(props, o) => (
-                    <li {...props} key={o.id}>
-                      <Box>
-                        <Typography variant="body2">{o.nombre}</Typography>
-                        <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                          {o.detalle}
-                        </Typography>
-                      </Box>
-                    </li>
-                  )}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Alumno"
-                      required
-                      helperText={
-                        elegibles.length === 0
-                          ? 'No hay alumnos disponibles para tu cuenta.'
-                          : 'Escribe para buscar por nombre.'
-                      }
-                    />
-                  )}
+          {cargando ? (
+            <Stack spacing={2}>
+              <Cargando etiqueta="Cargando expedientes…" alto={140} />
+              <Cargando alto={140} />
+            </Stack>
+          ) : visibles.length === 0 ? (
+            <EstadoVacio
+              titulo={
+                (solicitudes ?? []).length === 0
+                  ? 'Ninguna solicitud presentada'
+                  : 'Ningún expediente en este filtro'
+              }
+              descripcion={
+                (solicitudes ?? []).length === 0
+                  ? 'Todavía no ha llegado ninguna solicitud de acceso, rectificación, cancelación u oposición. Cuando llegue una, aquí empieza a correr su plazo.'
+                  : 'Cambia el filtro para ver el resto de expedientes.'
+              }
+              icono={<GavelIcon />}
+              accion={
+                (solicitudes ?? []).length > 0 ? (
+                  <Button variant="outlined" onClick={() => setVista('todas')}>
+                    Ver todos
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <Stack spacing={2}>
+              {visibles.map((s) => (
+                <Expediente
+                  key={s.id}
+                  solicitud={s}
+                  hoy={hoy}
+                  puedeResolver={permisos.puedeResolverArco}
+                  ocupada={enVuelo === s.id}
+                  onTramitar={() => void tramitar(s)}
+                  onProrrogar={() => void prorrogar(s)}
+                  onResolver={(concedida) => void resolver(s, concedida)}
+                  onEjecutar={() => void ejecutar(s)}
                 />
-
-                <TextField
-                  select
-                  label="Qué pide el tutor"
-                  value={tipo}
-                  onChange={(e) => setTipo(e.target.value as TipoArco)}
-                  helperText={TIPO_ARCO[tipo].resumen}
-                >
-                  {TIPOS_ARCO.map((t) => (
-                    <MenuItem key={t} value={t}>
-                      {TIPO_ARCO[t].etiqueta}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <Button
-                  type="submit"
-                  variant="contained"
-                  disabled={presentando || !alumno}
-                  sx={{ mt: { md: 1 } }}
-                >
-                  {presentando ? 'Registrando…' : 'Registrar'}
-                </Button>
-              </Box>
-            </CardContent>
-          </Card>
+              ))}
+            </Stack>
+          )}
         </Seccion>
+        </>
       )}
-
-      <Seccion
-        titulo="Expedientes"
-        descripcion="Ordenados del más reciente al más antiguo, como los devuelve el sistema."
-        acciones={
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={vista}
-            onChange={(_, v: Vista | null) => v && setVista(v)}
-            aria-label="Qué expedientes ver"
-            // Los cuatro botones en fila miden 460 px y el teléfono tiene 375:
-            // sin esto la página entera se desplazaba en horizontal, que es el
-            // único desbordamiento que quedaba en las nueve pantallas. El
-            // `Stack` de `Seccion` no envuelve, así que envuelve el grupo.
-            sx={{
-              flexWrap: 'wrap',
-              maxWidth: '100%',
-              // Al envolver, MUI deja las esquinas redondeadas solo en el
-              // primero y el último del grupo; en dos filas eso pinta un
-              // renglón con las cuatro esquinas rectas. Se redondean todos.
-              '& .MuiToggleButtonGroup-grouped': {
-                borderRadius: 'var(--ae-radio-sm)',
-                border: '1px solid var(--ae-borde)',
-              },
-            }}
-          >
-            <ToggleButton value="abiertas">Abiertos ({conteos.abiertas})</ToggleButton>
-            <ToggleButton value="riesgo">
-              Urgentes ({conteos.riesgo + conteos.vencidas})
-            </ToggleButton>
-            <ToggleButton value="cerradas">Cerrados ({conteos.cerradas})</ToggleButton>
-            <ToggleButton value="todas">Todos</ToggleButton>
-          </ToggleButtonGroup>
-        }
-      >
-        {cargando ? (
-          <Stack spacing={2}>
-            <Cargando etiqueta="Cargando expedientes…" alto={140} />
-            <Cargando alto={140} />
-          </Stack>
-        ) : visibles.length === 0 ? (
-          <EstadoVacio
-            titulo={
-              (solicitudes ?? []).length === 0
-                ? 'Ninguna solicitud presentada'
-                : 'Ningún expediente en este filtro'
-            }
-            descripcion={
-              (solicitudes ?? []).length === 0
-                ? 'Todavía no ha llegado ninguna solicitud de acceso, rectificación, cancelación u oposición. Cuando llegue una, aquí empieza a correr su plazo.'
-                : 'Cambia el filtro para ver el resto de expedientes.'
-            }
-            icono={<GavelIcon />}
-            accion={
-              (solicitudes ?? []).length > 0 ? (
-                <Button variant="outlined" onClick={() => setVista('todas')}>
-                  Ver todos
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <Stack spacing={2}>
-            {visibles.map((s) => (
-              <Expediente
-                key={s.id}
-                solicitud={s}
-                hoy={hoy}
-                puedeResolver={permisos.puedeResolverArco}
-                ocupada={enVuelo === s.id}
-                onTramitar={() => void tramitar(s)}
-                onProrrogar={() => void prorrogar(s)}
-                onResolver={(concedida) => void resolver(s, concedida)}
-                onEjecutar={() => void ejecutar(s)}
-              />
-            ))}
-          </Stack>
-        )}
-      </Seccion>
     </Pagina>
   );
 }

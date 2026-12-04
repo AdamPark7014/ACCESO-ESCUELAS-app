@@ -22,6 +22,7 @@ import PersonOffIcon from '@mui/icons-material/PersonOff';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 
 import {
+  Cargando,
   EstadoError,
   EstadoVacio,
   FilaKpis,
@@ -429,66 +430,74 @@ export default function UsuariosPage() {
         )}
       </FilaKpis>
 
-      {conteos.administradores === 1 && !cargando && (
-        <Alert severity="warning">
-          Solo hay una cuenta con administración en el plantel. Si se pierde el acceso a ella,
-          nadie podrá dar de alta usuarios ni consultar la bitácora sin soporte. Nombra a una
-          segunda persona.
-        </Alert>
-      )}
+      {/* Mientras llega la lista, UN solo bloque en lugar del aviso, la barra y la tabla: al llegar los datos se quita
+          y entran nodos nuevos. Con la tabla ya pintada en esqueleto, el aviso y la barra la empujaban 200 px (CLS 0.24). */}
+      {cargando ? (
+        <Cargando etiqueta="Cargando las cuentas…" alto={420} />
+      ) : (
+        <>
+        {conteos.administradores === 1 && !cargando && (
+          <Alert severity="warning">
+            Solo hay una cuenta con administración en el plantel. Si se pierde el acceso a ella,
+            nadie podrá dar de alta usuarios ni consultar la bitácora sin soporte. Nombra a una
+            segunda persona.
+          </Alert>
+        )}
 
-      {!cargando && todos.length > 0 && (
-        <BarraUsuarios
-          filtro={filtro}
-          onCambio={setFiltro}
-          roles={roles}
-          conteoEstado={conteoEstado}
-          mostrando={filtrados.length}
-          total={todos.length}
-          onExportar={exportar}
-        />
-      )}
+        {!cargando && todos.length > 0 && (
+          <BarraUsuarios
+            filtro={filtro}
+            onCambio={setFiltro}
+            roles={roles}
+            conteoEstado={conteoEstado}
+            mostrando={filtrados.length}
+            total={todos.length}
+            onExportar={exportar}
+          />
+        )}
 
-      {esTelefono && !cargando ? (
-        <TarjetasUsuarios
+        {esTelefono && !cargando ? (
+          <TarjetasUsuarios
+            filas={filtrados}
+            yoId={yo?.id ?? null}
+            controlAcceso={controlAcceso}
+            acciones={accionesDe}
+            vacio={
+              hayFiltro(filtro) && todos.length > 0
+                ? 'Ninguna cuenta coincide. Prueba con otra palabra o quita los filtros.'
+                : 'Aquí aparecerán las personas del plantel que entran al panel.'
+            }
+          />
+        ) : (
+        <Tabla
           filas={filtrados}
-          yoId={yo?.id ?? null}
-          controlAcceso={controlAcceso}
-          acciones={accionesDe}
+          columnas={columnas}
+          cargando={cargando}
+          secundarias={SECUNDARIAS}
+          etiqueta="Cuentas del panel"
+          porPagina={25}
+          /* Dos renglones por persona (nombre y correo): a 40 px se encimaban. */
+          alto={56 + Math.min(Math.max(filtrados.length, cargando ? 5 : 1), 25) * 58 + 52}
+          extra={{ density: 'standard', rowHeight: 58 }}
           vacio={
             hayFiltro(filtro) && todos.length > 0
-              ? 'Ninguna cuenta coincide. Prueba con otra palabra o quita los filtros.'
-              : 'Aquí aparecerán las personas del plantel que entran al panel.'
+              ? {
+                  titulo: 'Ninguna cuenta coincide',
+                  descripcion: 'Prueba con otra palabra o quita los filtros.',
+                  accion: (
+                    <Button size="small" onClick={() => setFiltro(FILTRO_INICIAL)}>
+                      Quitar filtros
+                    </Button>
+                  ),
+                }
+              : {
+                  titulo: 'Ninguna cuenta todavía',
+                  descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
+                }
           }
         />
-      ) : (
-      <Tabla
-        filas={filtrados}
-        columnas={columnas}
-        cargando={cargando}
-        secundarias={SECUNDARIAS}
-        etiqueta="Cuentas del panel"
-        porPagina={25}
-        /* Dos renglones por persona (nombre y correo): a 40 px se encimaban. */
-        alto={56 + Math.min(Math.max(filtrados.length, cargando ? 5 : 1), 25) * 58 + 52}
-        extra={{ density: 'standard', rowHeight: 58 }}
-        vacio={
-          hayFiltro(filtro) && todos.length > 0
-            ? {
-                titulo: 'Ninguna cuenta coincide',
-                descripcion: 'Prueba con otra palabra o quita los filtros.',
-                accion: (
-                  <Button size="small" onClick={() => setFiltro(FILTRO_INICIAL)}>
-                    Quitar filtros
-                  </Button>
-                ),
-              }
-            : {
-                titulo: 'Ninguna cuenta todavía',
-                descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
-              }
-        }
-      />
+        )}
+        </>
       )}
 
       <DialogoAlta

@@ -91,21 +91,52 @@ import { numero } from '../../../lib/formato';
    La sección entera
    ══════════════════════════════════════════════════════════════════════════ */
 
+/** Lo que la pantalla ya trajo del aviso: así la sección nace con su forma final y no brinca al llegar (CLS). */
+export interface AvisoInicial {
+  aviso: AvisoDePrivacidadVigente | null;
+  sinAviso: boolean;
+  impacto: ImpactoDelAviso | null;
+}
+
+/** Trae lo mismo que `cargar` de la sección, para que la pantalla lo pida junto con sus expedientes. `null` si falla. */
+export async function traerAvisoInicial(tenantId: string, puedePublicar: boolean): Promise<AvisoInicial | null> {
+  let aviso: AvisoDePrivacidadVigente | null = null;
+  let sinAviso = false;
+  try {
+    aviso = await avisoDePrivacidad.vigente(tenantId);
+  } catch (e) {
+    if (e instanceof ErrorApi && e.status === 404) sinAviso = true;
+    else return null;
+  }
+  let impacto: ImpactoDelAviso | null = null;
+  if (puedePublicar) {
+    try {
+      impacto = await publicacionDelAviso.impacto(tenantId);
+    } catch {
+      impacto = null;
+    }
+  }
+  return { aviso, sinAviso, impacto };
+}
+
 export function SeccionAviso({
   tenantId,
   puedePublicar,
   esTutor,
+  inicial,
 }: {
   tenantId: string;
   /** ADMIN, DIRECTOR y SUPER_ADMIN: los que pasan el `@Roles` de POST aviso. */
   puedePublicar: boolean;
   esTutor: boolean;
+  /** Si la pantalla ya lo trajo, la sección no muestra su esqueleto ni lo vuelve a pedir al montarse. */
+  inicial?: AvisoInicial | null;
 }) {
-  const [aviso, setAviso] = React.useState<AvisoDePrivacidadVigente | null>(null);
-  const [impacto, setImpacto] = React.useState<ImpactoDelAviso | null>(null);
-  const [sinAviso, setSinAviso] = React.useState(false);
+  const [aviso, setAviso] = React.useState<AvisoDePrivacidadVigente | null>(inicial?.aviso ?? null);
+  const [impacto, setImpacto] = React.useState<ImpactoDelAviso | null>(inicial?.impacto ?? null);
+  const [sinAviso, setSinAviso] = React.useState(inicial?.sinAviso ?? false);
   const [error, setError] = React.useState<unknown>(null);
-  const [cargando, setCargando] = React.useState(true);
+  const [cargando, setCargando] = React.useState(!inicial);
   const [publicando, setPublicando] = React.useState(false);
 
   const cargar = React.useCallback(async () => {
@@ -141,7 +172,9 @@ export function SeccionAviso({
   }, [tenantId, puedePublicar]);
 
   React.useEffect(() => {
+    if (inicial) return; // ya viene de la pantalla; `cargar` queda para recargar tras publicar
     void cargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargar]);
 
   if (cargando && !aviso && !sinAviso && error == null) {

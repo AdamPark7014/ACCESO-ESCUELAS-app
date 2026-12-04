@@ -190,7 +190,8 @@ export function TablaMovil<T extends GridValidRowModel>({
                         <Box component="dt" sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
                           {c.headerName ?? c.field}
                         </Box>
-                        <Box component="dd" sx={{ m: 0, fontSize: 'var(--ae-texto-sm)', minWidth: 0, overflowWrap: 'anywhere', '& *': { maxWidth: '100%', minWidth: 0 }, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                        <Box component="dd" sx={{ m: 0, fontSize: 'var(--ae-texto-sm)', minWidth: 0, overflowWrap: 'anywhere', // Los botones conservan su ancho mínimo (44 px al tacto): con `min-width: 0` se encogían y se encimaban unos con otros.
+                          '& *:not(.MuiButtonBase-root)': { maxWidth: '100%', minWidth: 0 }, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                           {celda(c, fila, id)}
                         </Box>
                       </React.Fragment>

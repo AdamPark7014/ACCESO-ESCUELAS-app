@@ -126,6 +126,10 @@ const OPCIONES_ESTADO: Array<{ valor: FiltroEstado; etiqueta: string }> = [
   { valor: 'CONDONADO', etiqueta: 'Condonados' },
 ];
 
+/** Columnas que se esconden (la primera, primero) cuando la tabla no cabe: ver `secundarias` en `Tabla`. */
+const SECUNDARIAS_CARGOS = ['quienPaga', 'ciclo', 'familia'];
+const SECUNDARIAS_FAMILIAS = ['condonadoCentavos', 'cargos', 'alumnos'];
+
 export function Administracion() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -913,6 +917,8 @@ export function Administracion() {
           <Tabla
             filas={filtradas}
             columnas={columnas}
+            // Lo que se esconde, en este orden, cuando la tabla no cabe en su tarjeta (tableta, laptop con el menú).
+            secundarias={SECUNDARIAS_CARGOS}
             etiqueta="Cargos de la plataforma"
             porPagina={25}
             /* La página ya la corta el servidor (25 por petición). El pie del
@@ -979,6 +985,7 @@ export function Administracion() {
           <Tabla
             filas={familiasResumen}
             columnas={columnasFamilia}
+            secundarias={SECUNDARIAS_FAMILIAS}
             etiqueta="Totales por familia"
             porPagina={10}
             vacio={{ titulo: 'Sin familias en la selección' }}

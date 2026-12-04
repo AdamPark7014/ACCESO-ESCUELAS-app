@@ -147,6 +147,13 @@ export function PantallaAcceso() {
   } | null>(null);
 
   const [cargando, setCargando] = React.useState(true);
+  // La pantalla se arma cuando llegaron el padrón Y el contexto (ciclo, puertas, lectores): los avisos de arriba salen
+  // de los dos, y si el contexto llega después empujan la tabla (CLS).
+  const [contextoListo, setContextoListo] = React.useState(false);
+  const [primeraCargaHecha, setPrimeraCargaHecha] = React.useState(false);
+  React.useEffect(() => {
+    if (!cargando && contextoListo) setPrimeraCargaHecha(true);
+  }, [cargando, contextoListo]);
   const [errorPadron, setErrorPadron] = React.useState<unknown>(null);
 
   /**
@@ -206,6 +213,7 @@ export function PantallaAcceso() {
     } else {
       setRecuentoApi(null);
     }
+    setContextoListo(true);
   }, [tenantId]);
 
   const cargarPadron = React.useCallback(async () => {
@@ -355,7 +363,7 @@ export function PantallaAcceso() {
         <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
           {/* Iniciales, nunca una fotografía: aquí no hay caras de menores. */}
           <Iniciales nombre={p.row.nombre} tamano={28} />
-          <Typography variant="body2" noWrap>
+          <Typography variant="body2" noWrap title={p.row.nombre}>
             {p.row.nombre}
           </Typography>
         </Stack>
@@ -431,10 +439,11 @@ export function PantallaAcceso() {
     {
       field: 'id',
       headerName: 'Acciones',
-      width: 140,
+      // 3 botones de 32 px (44 al tacto) con 8 px entre ellos, más 12 px de relleno por lado: 176.
+      width: 176,
       sortable: false,
       renderCell: (p) => (
-        <Stack direction="row" spacing={0.25}>
+        <Stack direction="row" spacing={1}>
           <Tooltip title={p.row.activo ? 'Enrolar el rostro' : 'Está dado de baja'}>
             <span>
               <IconButton
@@ -547,311 +556,323 @@ export function PantallaAcceso() {
         </>
       }
     >
-      {errorPadron != null && (
-        <EstadoError
-          error={errorPadron}
-          onReintentar={esProhibido(errorPadron) ? undefined : () => void recargar()}
-        />
-      )}
-
-      <LectoresEnSilencio salud={salud} />
-
-      {/* ── Indicadores ─────────────────────────────────────────────────── */}
-      <FilaKpis>
-        {cargando ? (
-          <KpisEsqueleto n={4} />
-        ) : (
-          <>
-            <Kpi
-              etiqueta="Rostro al día"
-              valor={numero(totales.alDia)}
-              ayuda={`de ${numero(totales.activos)} alumnos activos`}
-              tono="permitido"
-              icono={<FaceRetouchingNaturalIcon />}
-              detalle="Autorizados por su tutor y con el rostro tomado en el ciclo vigente. Es el estado en el que el torniquete les abre solo con la cara."
-            />
-            <Kpi
-              etiqueta="Sin autorización del tutor"
-              valor={numero(totales.sinAutorizacion)}
-              ayuda="no se les puede tomar el rostro"
-              tono="denegado"
-              icono={<LockOutlinedIcon />}
-              detalle="El rostro de un menor es dato biométrico: sin autorización escrita del tutor, la API rechaza el enrolamiento y hace bien. Entran con credencial alterna."
-            />
-            <Kpi
-              etiqueta="Rostro pendiente"
-              valor={numero(totales.pendientes)}
-              ayuda={cicloNombre ? `de renovar en ${cicloNombre}` : 'de tomar en este ciclo'}
-              tono="retardo"
-              icono={<BadgeOutlinedIcon />}
-              detalle="Tienen la autorización, pero el rostro no está tomado en el ciclo vigente. No es una alarma: mientras tanto pasan con su QR o su tarjeta."
-            />
-            <Kpi
-              etiqueta="Lectores en silencio"
-              valor={numero(lectoresMudos)}
-              ayuda={
-                lectoresMudos === 0
-                  ? 'todos los torniquetes reportan'
-                  : 'revísalos antes de fiarte de la asistencia'
-              }
-              tono={lectoresMudos === 0 ? 'exito' : 'peligro'}
-              icono={<SensorsOffIcon />}
-              detalle="Un lector muerto y un día sin faltas se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
-            />
-          </>
+      {/* La primera vez, UN solo bloque en lugar de toda la pantalla: los avisos (rostros pendientes, preescolar sin QR,
+          lectores en silencio) solo existen cuando llegan los datos y empujaban la tabla y las secciones de debajo
+          (CLS 0.42). Al llegar lo primero el bloque se quita y entra la pantalla completa. Las recargas posteriores
+          (cambiar de página, enrolar) no lo vuelven a poner: `cargando` solo apaga la tabla. */}
+      {!primeraCargaHecha ? (
+        <Cargando etiqueta="Cargando el padrón de rostros…" alto={640} />
+      ) : (
+        <>
+        {errorPadron != null && (
+          <EstadoError
+            error={errorPadron}
+            onReintentar={esProhibido(errorPadron) ? undefined : () => void recargar()}
+          />
         )}
-      </FilaKpis>
 
-      {/* ── Aviso de re-enrolamiento por ciclo ──────────────────────────── */}
-      {totales.pendientes > 0 && cicloNombre && (
-        <Alert severity="warning">
-          <AlertTitle>
-            {totales.pendientes === 1
-              ? 'Un alumno tiene el rostro pendiente de este ciclo'
-              : `${numero(totales.pendientes)} alumnos tienen el rostro pendiente de este ciclo`}
-          </AlertTitle>
-          <Typography variant="body2">
-            El rostro de un menor cambia y el reconocimiento se degrada solo, así que caduca al
-            cambiar de ciclo escolar (ahora, {cicloNombre}). Mientras no se vuelva a tomar,
-            entran con su credencial alterna.
-          </Typography>
-          <Button
-            size="small"
-            sx={{ mt: 1 }}
-            onClick={() => fijar({ vista: 'pendientes' })}
-          >
-            Ver solo esos alumnos
-          </Button>
-        </Alert>
-      )}
+        <LectoresEnSilencio salud={salud} />
 
-      {totales.sinAlternativaEnPreescolar > 0 && (
-        <Alert severity="warning">
-          <AlertTitle>
-            {totales.sinAlternativaEnPreescolar === 1
-              ? 'Un alumno de preescolar no tiene QR ni tarjeta'
-              : `${numero(totales.sinAlternativaEnPreescolar)} alumnos de preescolar no tienen QR ni tarjeta`}
-          </AlertTitle>
-          <Typography variant="body2">
-            La terminal facial no cubre el metro quince de un niño de preescolar. Enrolar el
-            rostro no basta: sin credencial alterna, ese alumno no puede entrar solo.
-          </Typography>
-        </Alert>
-      )}
-
-      {/* ── Alumnos ─────────────────────────────────────────────────────── */}
-      <Seccion
-        titulo="Alumnos"
-        descripcion={
-          <>
-            {numero(visibles.length)} de {numero(filas.length)} alumnos. El estado del rostro
-            sale del registro del colegio; la autorización de verdad se vuelve a comprobar
-            al empezar a enrolar a alguien.
-          </>
-        }
-      >
-        <Card component="search" aria-label="Filtros del padrón">
-          <CardContent>
-            <Box
-              sx={{
-                display: 'grid',
-                gap: 2,
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  sm: 'repeat(2, minmax(0, 1fr))',
-                  lg: 'repeat(4, minmax(0, 1fr))',
-                },
-              }}
-            >
-              <TextField
-                size="small"
-                label="Buscar alumno"
-                fullWidth
-                value={busquedaEnVivo}
-                onChange={(e) => escribirBusqueda(e.target.value)}
-                InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-                helperText="Sin acentos también encuentra"
+        {/* ── Indicadores ─────────────────────────────────────────────────── */}
+        <FilaKpis>
+          {cargando ? (
+            <KpisEsqueleto n={4} />
+          ) : (
+            <>
+              <Kpi
+                etiqueta="Rostro al día"
+                valor={numero(totales.alDia)}
+                ayuda={`de ${numero(totales.activos)} alumnos activos`}
+                tono="permitido"
+                icono={<FaceRetouchingNaturalIcon />}
+                detalle="Autorizados por su tutor y con el rostro tomado en el ciclo vigente. Es el estado en el que el torniquete les abre solo con la cara."
               />
-
-              <TextField
-                select
-                size="small"
-                label="Grupo"
-                fullWidth
-                // Sin `displayEmpty` MUI pinta el campo en blanco cuando el
-                // valor es `''`, y un filtro en blanco parece un filtro roto.
-                SelectProps={{ displayEmpty: true }}
-                InputLabelProps={{ shrink: true }}
-                value={grupos.some((g) => g.id === filtros.grupoId) ? filtros.grupoId : ''}
-                onChange={(e) => fijar({ grupoId: e.target.value })}
-              >
-                <MenuItem value="">Todos los grupos</MenuItem>
-                {grupos.map((g) => (
-                  <MenuItem key={g.id} value={g.id}>
-                    {g.nombre}
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                select
-                size="small"
-                label="Nivel"
-                fullWidth
-                SelectProps={{ displayEmpty: true }}
-                InputLabelProps={{ shrink: true }}
-                value={filtros.nivel}
-                onChange={(e) => fijar({ nivel: e.target.value })}
-              >
-                <MenuItem value="">Todos los niveles</MenuItem>
-                {NIVELES_FILTRO.map((n) => (
-                  <MenuItem key={n.valor} value={n.valor}>
-                    {n.etiqueta}
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                select
-                size="small"
-                label="Mostrar"
-                fullWidth
-                value={filtros.vista}
-                onChange={(e) => fijar({ vista: e.target.value })}
-              >
-                {VISTAS.map((v) => (
-                  <MenuItem key={v.valor} value={v.valor}>
-                    {v.etiqueta}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Box>
-
-            {hayFiltros && (
-              <Button
-                size="small"
-                startIcon={<FilterAltOffIcon />}
-                sx={{ mt: 2 }}
-                onClick={limpiar}
-              >
-                Quitar los filtros
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-
-        <Tabla
-          filas={visibles}
-          columnas={columnas}
-          cargando={cargando}
-          etiqueta="Alumnos y estado de su rostro"
-          porPagina={25}
-          vacio={{
-            titulo: hayFiltros ? 'Ningún alumno con esos filtros' : 'Sin alumnos en el plantel',
-            descripcion: hayFiltros
-              ? 'Prueba con menos filtros o busca por otro trozo del nombre.'
-              : 'Todavía no hay nadie dado de alta. Los alumnos se crean en la pantalla de Alumnos.',
-            accion: hayFiltros ? (
-              <Button variant="outlined" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                Quitar los filtros
-              </Button>
-            ) : undefined,
-          }}
-          extra={
-            vistaLocal
-              ? undefined
-              : {
-                  paginationMode: 'server' as const,
-                  rowCount: totalPagina,
-                  paginationModel: { page: pagina - 1, pageSize: 25 },
-                  onPaginationModelChange: (m: { page: number }) => setPagina(m.page + 1),
+              <Kpi
+                etiqueta="Sin autorización del tutor"
+                valor={numero(totales.sinAutorizacion)}
+                ayuda="no se les puede tomar el rostro"
+                tono="denegado"
+                icono={<LockOutlinedIcon />}
+                detalle="El rostro de un menor es dato biométrico: sin autorización escrita del tutor, la API rechaza el enrolamiento y hace bien. Entran con credencial alterna."
+              />
+              <Kpi
+                etiqueta="Rostro pendiente"
+                valor={numero(totales.pendientes)}
+                ayuda={cicloNombre ? `de renovar en ${cicloNombre}` : 'de tomar en este ciclo'}
+                tono="retardo"
+                icono={<BadgeOutlinedIcon />}
+                detalle="Tienen la autorización, pero el rostro no está tomado en el ciclo vigente. No es una alarma: mientras tanto pasan con su QR o su tarjeta."
+              />
+              <Kpi
+                etiqueta="Lectores en silencio"
+                valor={numero(lectoresMudos)}
+                ayuda={
+                  lectoresMudos === 0
+                    ? 'todos los torniquetes reportan'
+                    : 'revísalos antes de fiarte de la asistencia'
                 }
-          }
-        />
-      </Seccion>
+                tono={lectoresMudos === 0 ? 'exito' : 'peligro'}
+                icono={<SensorsOffIcon />}
+                detalle="Un lector muerto y un día sin faltas se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
+              />
+            </>
+          )}
+        </FilaKpis>
 
-      {/* ── Puertas ─────────────────────────────────────────────────────── */}
-      <Seccion
-        titulo="Puertas y lectores"
-        descripcion="El sentido de cada torniquete se decide aquí: Hik-Connect no lo reporta, y de él depende que la asistencia distinga una entrada de una salida."
-      >
-        {cargando ? (
-          <Cargando etiqueta="Cargando el inventario de puertas…" />
-        ) : (
-          <InventarioDePuertas
-            sitios={sitios}
-            salud={salud}
-            puedeConfigurar={permisos.puedeConfigurarPuertas}
-            onCambio={cambiarSentido}
-            accionSincronizar={
-              permisos.puedeConfigurarPuertas ? (
-                <Button
-                  variant="contained"
-                  startIcon={<SyncIcon />}
-                  disabled={sincronizando}
-                  onClick={() => void sincronizarInventario()}
-                >
-                  {sincronizando ? 'Sincronizando…' : 'Sincronizar puertas'}
-                </Button>
-              ) : undefined
-            }
-          />
+        {/* ── Aviso de re-enrolamiento por ciclo ──────────────────────────── */}
+        {totales.pendientes > 0 && cicloNombre && (
+          <Alert severity="warning">
+            <AlertTitle>
+              {totales.pendientes === 1
+                ? 'Un alumno tiene el rostro pendiente de este ciclo'
+                : `${numero(totales.pendientes)} alumnos tienen el rostro pendiente de este ciclo`}
+            </AlertTitle>
+            <Typography variant="body2" sx={{ maxWidth: '56ch' }}>
+              El rostro de un menor cambia y el reconocimiento se degrada solo, así que caduca al
+              cambiar de ciclo escolar (ahora, {cicloNombre}). Mientras no se vuelva a tomar,
+              entran con su credencial alterna.
+            </Typography>
+            <Button
+              size="small"
+              sx={{ mt: 1 }}
+              onClick={() => fijar({ vista: 'pendientes' })}
+            >
+              Ver solo esos alumnos
+            </Button>
+          </Alert>
         )}
-      </Seccion>
 
-      {/* ── Niveles de acceso ───────────────────────────────────────────── */}
-      <Seccion
-        titulo="Niveles de acceso"
-        descripcion="Los conjuntos de puertas que Hik-Connect tiene definidos. Un alumno enrolado sin nivel asignado no abre nada."
-      >
-        {niveles.length === 0 ? (
-          <EstadoVacio
-            icono={<BadgeOutlinedIcon />}
-            titulo="Sin niveles copiados"
-            descripcion="Los niveles se definen en Hik-Connect y aquí solo se copian. Hasta que se copien, no se le pueden asignar puertas a nadie."
-            accion={
-              permisos.puedeConfigurarPuertas ? (
-                <Button
-                  variant="contained"
-                  startIcon={<BadgeOutlinedIcon />}
-                  disabled={espejando}
-                  onClick={() => void espejarNiveles()}
-                >
-                  {espejando ? 'Copiando…' : 'Copiar niveles de acceso'}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <Card>
+        {totales.sinAlternativaEnPreescolar > 0 && (
+          <Alert severity="warning">
+            <AlertTitle>
+              {totales.sinAlternativaEnPreescolar === 1
+                ? 'Un alumno de preescolar no tiene QR ni tarjeta'
+                : `${numero(totales.sinAlternativaEnPreescolar)} alumnos de preescolar no tienen QR ni tarjeta`}
+            </AlertTitle>
+            <Typography variant="body2" sx={{ maxWidth: '56ch' }}>
+              La terminal facial no cubre el metro quince de un niño de preescolar. Enrolar el
+              rostro no basta: sin credencial alterna, ese alumno no puede entrar solo.
+            </Typography>
+          </Alert>
+        )}
+
+        {/* ── Alumnos ─────────────────────────────────────────────────────── */}
+        <Seccion
+          titulo="Alumnos"
+          descripcion={
+            <>
+              {numero(visibles.length)} de {numero(filas.length)} alumnos. El estado del rostro
+              sale del registro del colegio; la autorización de verdad se vuelve a comprobar
+              al empezar a enrolar a alguien.
+            </>
+          }
+        >
+          <Card component="search" aria-label="Filtros del padrón">
             <CardContent>
-              <Stack spacing={1}>
-                {niveles.map((n) => (
-                  <Stack
-                    key={n.id}
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                    justifyContent="space-between"
-                    sx={{ flexWrap: 'wrap', gap: 1 }}
-                  >
-                    <Typography variant="body2">{n.nombre}</Typography>
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      label={
-                        n.asignaciones.length === 1
-                          ? '1 alumno'
-                          : `${numero(n.asignaciones.length)} alumnos`
-                      }
-                    />
-                  </Stack>
-                ))}
-              </Stack>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    sm: 'repeat(2, minmax(0, 1fr))',
+                    lg: 'repeat(4, minmax(0, 1fr))',
+                  },
+                }}
+              >
+                <TextField
+                  size="small"
+                  label="Buscar alumno"
+                  fullWidth
+                  value={busquedaEnVivo}
+                  onChange={(e) => escribirBusqueda(e.target.value)}
+                  InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                  helperText="Sin acentos también encuentra"
+                />
+
+                <TextField
+                  select
+                  size="small"
+                  label="Grupo"
+                  fullWidth
+                  // Sin `displayEmpty` MUI pinta el campo en blanco cuando el
+                  // valor es `''`, y un filtro en blanco parece un filtro roto.
+                  SelectProps={{ displayEmpty: true }}
+                  InputLabelProps={{ shrink: true }}
+                  value={grupos.some((g) => g.id === filtros.grupoId) ? filtros.grupoId : ''}
+                  onChange={(e) => fijar({ grupoId: e.target.value })}
+                >
+                  <MenuItem value="">Todos los grupos</MenuItem>
+                  {grupos.map((g) => (
+                    <MenuItem key={g.id} value={g.id}>
+                      {g.nombre}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  select
+                  size="small"
+                  label="Nivel"
+                  fullWidth
+                  SelectProps={{ displayEmpty: true }}
+                  InputLabelProps={{ shrink: true }}
+                  value={filtros.nivel}
+                  onChange={(e) => fijar({ nivel: e.target.value })}
+                >
+                  <MenuItem value="">Todos los niveles</MenuItem>
+                  {NIVELES_FILTRO.map((n) => (
+                    <MenuItem key={n.valor} value={n.valor}>
+                      {n.etiqueta}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  select
+                  size="small"
+                  label="Mostrar"
+                  fullWidth
+                  value={filtros.vista}
+                  onChange={(e) => fijar({ vista: e.target.value })}
+                >
+                  {VISTAS.map((v) => (
+                    <MenuItem key={v.valor} value={v.valor}>
+                      {v.etiqueta}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Box>
+
+              {hayFiltros && (
+                <Button
+                  size="small"
+                  startIcon={<FilterAltOffIcon />}
+                  sx={{ mt: 2 }}
+                  onClick={limpiar}
+                >
+                  Quitar los filtros
+                </Button>
+              )}
             </CardContent>
           </Card>
-        )}
-      </Seccion>
+
+          <Tabla
+            filas={visibles}
+            columnas={columnas}
+            // Alumno, Rostro y Acciones nunca se esconden; el resto, en este orden, si no cabe en la tarjeta.
+            secundarias={['nivel', 'conNivelDeAcceso', 'credencialAlterna', 'grupo']}
+            cargando={cargando}
+            etiqueta="Alumnos y estado de su rostro"
+            porPagina={25}
+            vacio={{
+              titulo: hayFiltros ? 'Ningún alumno con esos filtros' : 'Sin alumnos en el plantel',
+              descripcion: hayFiltros
+                ? 'Prueba con menos filtros o busca por otro trozo del nombre.'
+                : 'Todavía no hay nadie dado de alta. Los alumnos se crean en la pantalla de Alumnos.',
+              accion: hayFiltros ? (
+                <Button variant="outlined" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+                  Quitar los filtros
+                </Button>
+              ) : undefined,
+            }}
+            extra={
+              vistaLocal
+                ? undefined
+                : {
+                    paginationMode: 'server' as const,
+                    rowCount: totalPagina,
+                    paginationModel: { page: pagina - 1, pageSize: 25 },
+                    onPaginationModelChange: (m: { page: number }) => setPagina(m.page + 1),
+                  }
+            }
+          />
+        </Seccion>
+
+        {/* ── Puertas ─────────────────────────────────────────────────────── */}
+        <Seccion
+          titulo="Puertas y lectores"
+          descripcion="El sentido de cada torniquete se decide aquí: Hik-Connect no lo reporta, y de él depende que la asistencia distinga una entrada de una salida."
+        >
+          {cargando ? (
+            <Cargando etiqueta="Cargando el inventario de puertas…" />
+          ) : (
+            <InventarioDePuertas
+              sitios={sitios}
+              salud={salud}
+              puedeConfigurar={permisos.puedeConfigurarPuertas}
+              onCambio={cambiarSentido}
+              accionSincronizar={
+                permisos.puedeConfigurarPuertas ? (
+                  <Button
+                    variant="contained"
+                    startIcon={<SyncIcon />}
+                    disabled={sincronizando}
+                    onClick={() => void sincronizarInventario()}
+                  >
+                    {sincronizando ? 'Sincronizando…' : 'Sincronizar puertas'}
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+        </Seccion>
+
+        {/* ── Niveles de acceso ───────────────────────────────────────────── */}
+        <Seccion
+          titulo="Niveles de acceso"
+          descripcion="Los conjuntos de puertas que Hik-Connect tiene definidos. Un alumno enrolado sin nivel asignado no abre nada."
+        >
+          {niveles.length === 0 ? (
+            <EstadoVacio
+              icono={<BadgeOutlinedIcon />}
+              titulo="Sin niveles copiados"
+              descripcion="Los niveles se definen en Hik-Connect y aquí solo se copian. Hasta que se copien, no se le pueden asignar puertas a nadie."
+              accion={
+                permisos.puedeConfigurarPuertas ? (
+                  <Button
+                    variant="contained"
+                    startIcon={<BadgeOutlinedIcon />}
+                    disabled={espejando}
+                    onClick={() => void espejarNiveles()}
+                  >
+                    {espejando ? 'Copiando…' : 'Copiar niveles de acceso'}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <Card>
+              <CardContent>
+                <Stack spacing={1}>
+                  {niveles.map((n) => (
+                    <Stack
+                      key={n.id}
+                      direction="row"
+                      spacing={1}
+                      alignItems="center"
+                      justifyContent="space-between"
+                      sx={{ flexWrap: 'wrap', gap: 1 }}
+                    >
+                      <Typography variant="body2">{n.nombre}</Typography>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={
+                          n.asignaciones.length === 1
+                            ? '1 alumno'
+                            : `${numero(n.asignaciones.length)} alumnos`
+                        }
+                      />
+                    </Stack>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Seccion>
+        </>
+      )}
 
       {/* ── Ventanas ────────────────────────────────────────────────────── */}
       <FlujoDeEnrolamiento

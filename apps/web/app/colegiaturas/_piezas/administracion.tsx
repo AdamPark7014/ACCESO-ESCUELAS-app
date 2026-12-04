@@ -80,6 +80,8 @@ export function VistaAdministracion() {
         onChange={(_e, v) => setPestana(v)}
         variant="scrollable"
         allowScrollButtonsMobile
+        // Seis secciones no caben en un teléfono: el desplazamiento de lado de las pestañas es a propósito.
+        data-scroll-x
         aria-label="Secciones de colegiaturas"
       >
         {PESTANAS.map((p) => (

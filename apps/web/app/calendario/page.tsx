@@ -14,7 +14,9 @@ import {
   ToggleButtonGroup,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
@@ -90,11 +92,16 @@ type Vista = 'mes' | 'semana';
 
 const LLAVE_VISTA = 'ae.calendario.vista';
 
-function leerVista(): Vista {
+/**
+ * La vista que la persona dejó la última vez; si nunca eligió, en el teléfono la semana (una lista de días con sus
+ * eventos, como una agenda) y en pantalla grande el mes. Una rejilla de siete columnas en 360 px es la web apretada.
+ */
+function leerVista(porOmision: Vista): Vista {
   try {
-    return localStorage.getItem(LLAVE_VISTA) === 'semana' ? 'semana' : 'mes';
+    const guardada = localStorage.getItem(LLAVE_VISTA);
+    return guardada === 'semana' || guardada === 'mes' ? guardada : porOmision;
   } catch {
-    return 'mes';
+    return porOmision;
   }
 }
 
@@ -107,8 +114,9 @@ export default function PantallaCalendario() {
   /** Dirección: ADMIN/DIRECTOR. Los mismos que el API deja tocar eventos del plantel y días sin clases. */
   const esDireccion = permisos.puedeCrearCursos;
 
-  const [vista, setVista] = React.useState<Vista>('mes');
-  React.useEffect(() => setVista(leerVista()), []);
+  const esTelefono = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
+  // Se decide en el primer pintado (no en un efecto): cambiar de vista después movía toda la pantalla.
+  const [vista, setVista] = React.useState<Vista>(() => leerVista(esTelefono ? 'semana' : 'mes'));
 
   // «Hoy» es hoy en el plantel, no en el reloj del navegador.
   const [ancla, setAncla] = React.useState<Dayjs>(() => anclaDeHoy());
@@ -331,22 +339,32 @@ export default function PantallaCalendario() {
                 component="p"
                 aria-live="polite"
                 className="ae-cifras"
-                sx={{ minWidth: { xs: 0, sm: 230 }, flex: { xs: 1, sm: 'none' }, textAlign: 'center', fontWeight: 700, fontSize: { xs: '0.9375rem', sm: '1.0625rem' }, whiteSpace: 'nowrap' }}
+                sx={{ minWidth: { xs: 0, sm: 230 }, flex: { xs: 1, sm: 'none' }, textAlign: 'center', fontWeight: 700, fontSize: 'var(--ae-texto-base)', whiteSpace: { xs: 'normal', sm: 'nowrap' } }}
               >
                 {tituloPeriodo}
               </Typography>
               <IconButton onClick={() => mover(1)} aria-label={vista === 'mes' ? 'Mes siguiente' : 'Semana siguiente'}>
                 <ChevronRightIcon />
               </IconButton>
-              <Button size="small" onClick={volverAHoy} aria-keyshortcuts="t">
+              {/* En el teléfono «Hoy» baja al renglón de abajo: el título de la semana («30 de noviembre – 6 de diciembre
+                  de 2026») ocupa dos líneas y no deja sitio a un botón entre las dos flechas. */}
+              <Button onClick={volverAHoy} aria-keyshortcuts="t" sx={{ minWidth: 0, display: { xs: 'none', sm: 'inline-flex' } }}>
                 Hoy
               </Button>
             </Stack>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }} className="ae-cifras">
-                {enVista} {enVista === 1 ? 'evento' : 'eventos'}
-                {perdidos > 0 ? ` · ${perdidos} ${perdidos === 1 ? 'día hábil' : 'días hábiles'} sin clases` : ''}
+            {/* El selector «Mostrar» llega con las materias, después del resto: el renglón reserva su alto (40 px) para
+                que al aparecer no empuje la página 20 px (CLS). */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ minHeight: { sm: puedeCrear ? 40 : 0 } }}>
+              <Button onClick={volverAHoy} variant="outlined" sx={{ display: { xs: 'inline-flex', sm: 'none' }, alignSelf: 'flex-start' }}>
+                Ir a hoy
+              </Button>
+              {/* Mientras llegan los eventos se reserva el renglón con la frase larga (invisible): al llegar los datos el
+                  texto pasaba de una línea a dos y bajaba todo 20 px. */}
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', visibility: cargando ? 'hidden' : 'visible' }} className="ae-cifras">
+                {cargando
+                  ? '00 eventos · 00 días hábiles sin clases'
+                  : `${enVista} ${enVista === 1 ? 'evento' : 'eventos'}${perdidos > 0 ? ` · ${perdidos} ${perdidos === 1 ? 'día hábil' : 'días hábiles'} sin clases` : ''}`}
               </Typography>
               {puedeCrear && cursos.length > 0 && (
                 <TextField
@@ -440,7 +458,7 @@ function Leyenda() {
       spacing={2}
       useFlexGap
       flexWrap="wrap"
-      sx={{ mt: 1.25, color: 'var(--ae-texto-suave)', fontSize: '0.75rem' }}
+      sx={{ mt: 1.25, color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
       aria-label="Qué significa cada color"
     >
       <Stack direction="row" spacing={0.75} alignItems="center">
@@ -487,7 +505,12 @@ function RejillaMes({
       <Box
         component="table"
         aria-label={`Calendario de ${mesYAnio(ancla)}`}
+        // Mientras llegan los eventos la rejilla ya está pintada (los días no dependen de ellos): solo se apaga un poco.
+        // Antes se le añadía debajo un esqueleto de 80 px que luego se quitaba y empujaba la página (CLS 0.17).
+        aria-busy={cargando}
         sx={{
+          opacity: cargando ? 0.6 : 1,
+          transition: 'opacity var(--ae-dur-rapida) var(--ae-curva)',
           width: '100%',
           borderCollapse: 'collapse',
           tableLayout: 'fixed',
@@ -535,7 +558,10 @@ function RejillaMes({
                       onClick={() => onElegir(c.clave)}
                       aria-pressed={elegido}
                       aria-current={c.esHoy ? 'date' : undefined}
-                      aria-label={`${fechaLarga(c.clave)}. ${etiquetaCerrado}${
+                      aria-label={`${c.dia}${delDiaCasilla
+                        .slice(0, POR_CASILLA)
+                        .map((ev) => ` ${ev.titulo}`)
+                        .join('')}${delDiaCasilla.length > POR_CASILLA ? ` +${delDiaCasilla.length - POR_CASILLA} más` : ''}. ${fechaLarga(c.clave)}. ${etiquetaCerrado}${
                         delDiaCasilla.length === 0
                           ? 'Sin eventos'
                           : `${delDiaCasilla.length} ${delDiaCasilla.length === 1 ? 'evento' : 'eventos'}`
@@ -580,7 +606,7 @@ function RejillaMes({
                             minWidth: 24,
                             height: 24,
                             borderRadius: 'var(--ae-radio-pill)',
-                            fontSize: '0.8125rem',
+                            fontSize: 'var(--ae-texto-sm)',
                             fontWeight: c.esHoy ? 700 : 500,
                             bgcolor: c.esHoy ? 'var(--ae-primario)' : 'transparent',
                             // Lo que el sistema calcula que SE LEE sobre la marca.
@@ -594,26 +620,12 @@ function RejillaMes({
                         >
                           {c.dia}
                         </Box>
-                        {cerrado.length > 0 && (
-                          <Box
-                            component="span"
-                            sx={{
-                              display: { xs: 'none', md: 'inline' },
-                              fontSize: 'var(--ae-texto-xs)',
-                              fontWeight: 700,
-                              letterSpacing: 'var(--ae-tracking-ancho)',
-                              textTransform: 'uppercase',
-                              color: 'var(--ae-texto-suave)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            Sin clases
-                          </Box>
-                        )}
+                        {' '}
                       </Stack>
 
+                      {/* Espacios entre los bloques: sin ellos el texto visible de la casilla se junta («30Examen…») y el nombre
+                          accesible, que sí lleva espacios, ya no lo contiene (axe label-content-name-mismatch). */}
+                      {' '}
                       {/* En el teléfono, puntos; en pantalla grande, títulos. */}
                       <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
                         {delDiaCasilla.slice(0, 4).map((ev) => (
@@ -631,10 +643,10 @@ function RejillaMes({
 
                       <Stack spacing={0.25} sx={{ mt: 0.5, display: { xs: 'none', sm: 'flex' } }}>
                         {delDiaCasilla.slice(0, POR_CASILLA).map((ev) => (
+                          <React.Fragment key={ev.id}>
                           <Box
-                            key={ev.id}
                             sx={{
-                              fontSize: 'var(--ae-texto-xs)',
+                              fontSize: 'var(--ae-texto-sm)',
                               lineHeight: 1.3,
                               px: 0.5,
                               py: 0.25,
@@ -651,6 +663,8 @@ function RejillaMes({
                           >
                             {ev.titulo}
                           </Box>
+                          {' '}
+                          </React.Fragment>
                         ))}
                         {delDiaCasilla.length > POR_CASILLA && (
                           <Box component="span" sx={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-texto-suave)', px: 0.5 }}>
@@ -666,11 +680,6 @@ function RejillaMes({
           ))}
         </tbody>
       </Box>
-      {cargando && (
-        <Box sx={{ p: 2 }}>
-          <FilasEsqueleto n={2} alto={16} />
-        </Box>
-      )}
     </Card>
   );
 }
@@ -787,7 +796,7 @@ function VistaSemana({
                           borderLeft: ev.cursoId ? '3px solid var(--ae-primario)' : '3px solid var(--ae-aviso)',
                         }}
                       >
-                        <Typography lang="es" sx={{ fontSize: '0.8125rem', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word', hyphens: 'auto' }}>
+                        <Typography lang="es" sx={{ fontSize: 'var(--ae-texto-sm)', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word', hyphens: 'auto' }}>
                           {ev.titulo}
                         </Typography>
                         <Typography className="ae-cifras" sx={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-texto-suave)' }}>

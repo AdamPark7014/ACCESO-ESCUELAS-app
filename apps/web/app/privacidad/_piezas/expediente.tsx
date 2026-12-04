@@ -219,7 +219,12 @@ export function Expediente({
 
           {/* ── Botones ──────────────────────────────────────────────────── */}
           {puedeResolver && (acciones.tramitar || acciones.prorrogar || acciones.resolver) && (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={0}
+              // En el teléfono, una debajo de otra y del mismo ancho; desde 600 px, en fila.
+              sx={{ flexWrap: 'wrap', gap: 1, '& .MuiButton-root, & > span': { width: { xs: '100%', sm: 'auto' } } }}
+            >
               {acciones.tramitar && (
                 <Button size="small" variant="outlined" disabled={ocupada} onClick={onTramitar}>
                   Ponerla en trámite

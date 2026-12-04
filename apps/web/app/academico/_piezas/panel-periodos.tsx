@@ -377,7 +377,7 @@ export function PanelPeriodos({
             descripcion="El nombre de cada uno es la clave con la que se captura. Cambiarlo cuando ya hay calificaciones dejaría esas filas huérfanas, y el servidor no lo permite."
             acciones={
               puedeGestionar ? (
-                <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAlta(true)}>
+                <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setAlta(true)}>
                   Nuevo periodo
                 </Button>
               ) : undefined

@@ -214,14 +214,15 @@ export function PanelDelDia({
                     </Stack>
                   </Box>
                   {puedeTocar(ev) && (
-                    <Stack direction="row" spacing={0} sx={{ flexShrink: 0 }}>
+                    // 8 px entre Corregir y Quitar: a 4 px el dedo toca el equivocado, y Quitar borra. Cada acción en su color.
+                    <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
                       <Tooltip title="Corregir">
-                        <IconButton size="small" aria-label={`Corregir «${ev.titulo}»`} onClick={() => setEditando(ev.id)}>
+                        <IconButton size="small" aria-label={`Corregir «${ev.titulo}»`} onClick={() => setEditando(ev.id)} sx={{ color: 'var(--ae-primario-texto)' }}>
                           <EditOutlinedIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
                       <Tooltip title="Quitar">
-                        <IconButton size="small" aria-label={`Quitar «${ev.titulo}»`} onClick={() => void quitarEvento(ev)}>
+                        <IconButton size="small" aria-label={`Quitar «${ev.titulo}»`} onClick={() => void quitarEvento(ev)} sx={{ color: 'var(--ae-peligro)' }}>
                           <DeleteOutlineIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>

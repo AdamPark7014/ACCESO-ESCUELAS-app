@@ -340,7 +340,7 @@ export function PanelDocentes({
           }
           accion={
             <Button
-              variant="contained"
+              variant="outlined"
               startIcon={<SearchIcon />}
               onClick={onCensar}
               disabled={censando !== null}

@@ -188,7 +188,7 @@ export function PantallaHorario() {
         </Box>
       ) : (
         <Stack spacing={1.5}>
-          <Tabs value={dia} onChange={(_, v: number) => setDia(v)} variant="scrollable" allowScrollButtonsMobile aria-label="Día de la semana">
+          <Tabs value={dia} onChange={(_, v: number) => setDia(v)} variant="scrollable" allowScrollButtonsMobile data-scroll-x aria-label="Día de la semana">
             {dias.map((d) => (
               <Tab key={d} value={d} label={d === hoy.dia ? `${DIAS[d - 1].slice(0, 3)} · hoy` : DIAS[d - 1].slice(0, 3)} sx={{ minHeight: 44, textTransform: 'none' }} />
             ))}

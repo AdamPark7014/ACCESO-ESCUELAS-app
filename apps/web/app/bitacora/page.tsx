@@ -252,9 +252,9 @@ export default function BitacoraPage() {
       headerName: 'Cuándo',
       // 190 y no 155: con el año dentro («4 sep 2026, 20:31:45») la marca de
       // tiempo se cortaba a mitad de la hora, que en una bitácora es el dato.
-      width: 190,
+      width: 210,
       renderCell: (p) => (
-        <Typography variant="body2" className="ae-cifras" noWrap>
+        <Typography variant="body2" className="ae-cifras" noWrap title={cuandoLegible(p.row.ocurrioEn)}>
           {cuandoLegible(p.row.ocurrioEn)}
         </Typography>
       ),

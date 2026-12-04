@@ -686,6 +686,8 @@ function BloqueTareas({
         filas={exp.tareas.lista}
         columnas={columnas}
         etiqueta="Tareas del alumno"
+        // Si no cabe en la tarjeta (tableta), lo primero que se esconde es lo que le respondieron.
+        secundarias={['observacion', 'venceEn']}
         vacio={VACIO_TAREAS}
         porPagina={10}
         extra={FILAS_DE_DOS_RENGLONES}

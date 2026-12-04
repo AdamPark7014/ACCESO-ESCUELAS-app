@@ -219,7 +219,15 @@ export function PantallaReglas() {
       </FilaKpis>
 
       <Box sx={{ borderBottom: '1px solid var(--ae-borde)' }}>
-        <Tabs value={pestana} onChange={(_, v) => setPestana(v)} aria-label="Secciones de reglas" variant="scrollable">
+        <Tabs
+          value={pestana}
+          onChange={(_, v) => setPestana(v)}
+          aria-label="Secciones de reglas"
+          variant="scrollable"
+          data-scroll-x
+          // En el teléfono las tres pestañas caben con solo el rótulo: con el icono se pasaban 56 px (capataz).
+          sx={{ '& .MuiTab-root > svg, & .MuiTab-icon, & .MuiTab-iconWrapper': { display: { xs: 'none', sm: 'inline-flex' } } }}
+        >
           <Tab value="reglas" label="Reglas" icon={<RuleIcon />} iconPosition="start" />
           <Tab value="simulador" label="Simulador" icon={<ScienceIcon />} iconPosition="start" />
           <Tab

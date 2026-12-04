@@ -15,7 +15,9 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import GradingIcon from '@mui/icons-material/Grading';
@@ -34,6 +36,7 @@ import type {
 } from '@escuela/dominio';
 
 import {
+  Cargando,
   EstadoError,
   EstadoVacio,
   FilaKpis,
@@ -137,6 +140,8 @@ export default function PantallaBoletas() {
   const aviso = useAviso();
   const confirmar = useConfirmar();
   const tenantId = yo?.tenantId ?? null;
+  // En el teléfono la captura de notas es una lista de fichas, no una tabla de tres columnas apretadas.
+  const esTelefono = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
 
   // ── Datos ────────────────────────────────────────────────────────────────
   const [marca, setMarca] = React.useState<MarcaColegio | null>(null);
@@ -147,6 +152,9 @@ export default function PantallaBoletas() {
     Array<{ id: string; nombre: string; nivel: string }>
   >([]);
   const [grupoDeRoster, setGrupoDeRoster] = React.useState<Record<string, string>>({});
+  // Para saber cuándo ya llegó lo que decide la forma de la captura (la lista de grupos y los alumnos del grupo elegido).
+  const [gruposListos, setGruposListos] = React.useState(false);
+  const [alumnosGrupoListo, setAlumnosGrupoListo] = React.useState(false);
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[] | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
@@ -241,7 +249,8 @@ export default function PantallaBoletas() {
           })),
         ),
       )
-      .catch(() => setGruposLista([]));
+      .catch(() => setGruposLista([]))
+      .finally(() => setGruposListos(true));
     void asistenciaEscolar
       .roster(tenantId)
       .then((lista) => {
@@ -258,10 +267,12 @@ export default function PantallaBoletas() {
       setAlumnos([]);
       return;
     }
+    setAlumnosGrupoListo(false);
     void listasPaginadas
       .alumnos(tenantId, { grupoId, activo: true, pagina: 1, porPagina: 500 })
       .then((r) => setAlumnos(r.lista as AlumnoListado[]))
-      .catch(() => setAlumnos([]));
+      .catch(() => setAlumnos([]))
+      .finally(() => setAlumnosGrupoListo(true));
   }, [tenantId, grupoId, puedeCapturar, permisos.esTutor]);
 
   React.useEffect(() => {
@@ -637,6 +648,80 @@ export default function PantallaBoletas() {
   }
 
   /** Enter baja a la siguiente fila: capturar treinta notas es teclear y bajar. */
+  /** Las tres piezas de una fila de captura: las comparten la tabla (tableta, escritorio) y la lista del teléfono. */
+  function celdaAlumno(f: FilaCaptura) {
+    return (
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+        <Iniciales nombre={f.nombre} tamano={28} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2" noWrap title={f.nombre}>
+            {f.nombre}
+          </Typography>
+          {f.base.valor !== '' && (
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+              guardada: {f.base.valor}
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+    );
+  }
+
+  function campoCalificacion(f: FilaCaptura, i: number) {
+    const fallo = fallos[f.id];
+    return (
+      <TextField
+        size="small"
+        inputRef={(el: HTMLInputElement | null) => {
+          campos.current[f.id] = el;
+        }}
+        value={f.actual.valor}
+        onChange={(e) =>
+          setEdicion((s) => ({
+            ...s,
+            [f.id]: { ...f.actual, valor: e.target.value },
+          }))
+        }
+        onKeyDown={(e) => alTeclear(e, i)}
+        error={Boolean(f.error) || Boolean(fallo)}
+        disabled={guardando}
+        inputProps={{
+          inputMode: 'decimal',
+          'aria-label': `Calificación de ${f.nombre}`,
+          style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
+        }}
+        sx={{ width: 100 }}
+      />
+    );
+  }
+
+  function campoObservaciones(f: FilaCaptura) {
+    const fallo = fallos[f.id];
+    return (
+      <>
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="Opcional"
+          value={f.actual.comentario}
+          onChange={(e) =>
+            setEdicion((s) => ({
+              ...s,
+              [f.id]: { ...f.actual, comentario: e.target.value },
+            }))
+          }
+          disabled={guardando}
+          inputProps={{ 'aria-label': `Observaciones de ${f.nombre}` }}
+        />
+        {(f.error || fallo) && (
+          <Typography variant="caption" sx={{ color: 'var(--ae-peligro)', display: 'block', mt: 0.5 }}>
+            {f.error ?? fallo}
+          </Typography>
+        )}
+      </>
+    );
+  }
+
   function alTeclear(e: React.KeyboardEvent, indice: number) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -645,6 +730,30 @@ export default function PantallaBoletas() {
   }
 
   // ── Sin colegio ──────────────────────────────────────────────────────────
+  // La primera vez, la pantalla espera a todo lo que decide su forma. Va ANTES de los `return` tempranos de abajo:
+  // un gancho después de ellos cambiaría la cuenta de ganchos al abrir una boleta.
+  // Con permiso de captura, también las calificaciones guardadas del grupo (llegan por tandas): sin ellas las filas
+  // nacían en blanco y crecían al llegar «guardada: 81». `pedidos` se llena en un efecto, así que antes de pedir nada
+  // todavía falta alguien: no hay hueco entre «llegaron los alumnos» y «empezó a pedirse».
+  const esperandoDatos =
+    (boletas === null && errorBoletas == null) ||
+    (puedePublicar && ciclos === null) ||
+    (puedeCapturar &&
+      (!gruposListos ||
+        !alcanceResuelto ||
+        cursos === null ||
+        (grupoId !== '' && !alumnosGrupoListo) ||
+        cargandoCalifs ||
+        // Todavía sin elegir el grupo, la materia o el periodo que se eligen solos: las filas nacerían después.
+        (grupos.length > 0 && !grupoId) ||
+        (cursosDelGrupo.length > 0 && !cursoId) ||
+        (periodos.length > 0 && !periodo) ||
+        alumnosDelGrupo.some((a) => !pedidos.current.has(a.id))));
+  const [cargaInicialHecha, setCargaInicialHecha] = React.useState(false);
+  React.useEffect(() => {
+    if (!esperandoDatos) setCargaInicialHecha(true);
+  }, [esperandoDatos]);
+
   if (!tenantId) {
     return (
       <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
@@ -765,80 +874,298 @@ export default function PantallaBoletas() {
         )}
       </FilaKpis>
 
-      {/* ── Captura por grupo ───────────────────────────────────────────── */}
-      {puedeCapturar && (
-        <Seccion
-          titulo="Capturar calificaciones"
-          descripcion={`Un grupo y una materia por pantalla. La escala del colegio va de ${CALIFICACION_MINIMA} a ${CALIFICACION_MAXIMA}; por debajo de ${CALIFICACION_APROBATORIA} la boleta la marca como materia a recuperar.`}
-        >
-          <Card>
-            <CardContent>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 2,
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
-                }}
-              >
-                <TextField
-                  select
-                  size="small"
-                  label="Grupo"
-                  fullWidth
-                  value={grupos.some((g) => g.id === grupoId) ? grupoId : ''}
-                  onChange={(e) => setGrupoId(e.target.value)}
-                  disabled={grupos.length === 0}
-                  helperText={
-                    grupos.length === 0 ? 'Todavía no hay grupos con alumnos inscritos.' : ' '
-                  }
+      {/* La primera vez, UN solo bloque en lugar de las secciones: la captura (grupo, materia y alumnos) y la lista se
+          arman con datos que llegan en tandas, y cada tanda movía lo de abajo (CLS). Al llegar todo, el bloque se quita
+          y entran las secciones completas. Cambiar de grupo después no lo vuelve a poner. */}
+      {!cargaInicialHecha ? (
+        <Cargando etiqueta="Cargando las boletas…" alto={560} />
+      ) : (
+        <>
+        {/* ── Captura por grupo ───────────────────────────────────────────── */}
+        {puedeCapturar && (
+          <Seccion
+            titulo="Capturar calificaciones"
+            descripcion={`Un grupo y una materia por pantalla. La escala del colegio va de ${CALIFICACION_MINIMA} a ${CALIFICACION_MAXIMA}; por debajo de ${CALIFICACION_APROBATORIA} la boleta la marca como materia a recuperar.`}
+          >
+            <Card>
+              <CardContent>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gap: 2,
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+                  }}
                 >
-                  {grupos.map((g) => (
-                    <MenuItem key={g.id} value={g.id}>
-                      {g.nombre} · {nivelLegible(g.nivel)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
-                  select
-                  size="small"
-                  label="Materia"
-                  fullWidth
-                  value={cursosDelGrupo.some((c) => c.id === cursoId) ? cursoId : ''}
-                  onChange={(e) => setCursoId(e.target.value)}
-                  disabled={cursosDelGrupo.length === 0}
-                  helperText={
-                    cursosDelGrupo.length === 0
-                      ? permisos.rol === 'DOCENTE'
-                        ? 'No das ninguna materia de este grupo ahora mismo. Cuenta la asignación vigente, no quién figure como titular histórico.'
-                        : 'Este grupo no tiene materias dadas de alta.'
-                      : ' '
-                  }
-                >
-                  {cursosDelGrupo.map((c) => (
-                    <MenuItem key={c.id} value={c.id}>
-                      {c.nombre}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                {periodoNuevo || periodos.length === 0 ? (
-                  <TextField
-                    size="small"
-                    label="Periodo nuevo"
-                    fullWidth
-                    value={periodo}
-                    onChange={(e) => setPeriodo(e.target.value)}
-                    helperText={`El colegio usa ${periodos[0] ?? '2026-T1'}. Se escribe una vez y luego ya sale en la lista.`}
-                  />
-                ) : (
                   <TextField
                     select
                     size="small"
+                    label="Grupo"
+                    fullWidth
+                    value={grupos.some((g) => g.id === grupoId) ? grupoId : ''}
+                    onChange={(e) => setGrupoId(e.target.value)}
+                    disabled={grupos.length === 0}
+                    helperText={
+                      grupos.length === 0 ? 'Todavía no hay grupos con alumnos inscritos.' : ' '
+                    }
+                  >
+                    {grupos.map((g) => (
+                      <MenuItem key={g.id} value={g.id}>
+                        {g.nombre} · {nivelLegible(g.nivel)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <TextField
+                    select
+                    size="small"
+                    label="Materia"
+                    fullWidth
+                    value={cursosDelGrupo.some((c) => c.id === cursoId) ? cursoId : ''}
+                    onChange={(e) => setCursoId(e.target.value)}
+                    disabled={cursosDelGrupo.length === 0}
+                    helperText={
+                      cursosDelGrupo.length === 0
+                        ? permisos.rol === 'DOCENTE'
+                          ? 'No das ninguna materia de este grupo ahora mismo. Cuenta la asignación vigente, no quién figure como titular histórico.'
+                          : 'Este grupo no tiene materias dadas de alta.'
+                        : ' '
+                    }
+                  >
+                    {cursosDelGrupo.map((c) => (
+                      <MenuItem key={c.id} value={c.id}>
+                        {c.nombre}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  {periodoNuevo || periodos.length === 0 ? (
+                    <TextField
+                      size="small"
+                      label="Periodo nuevo"
+                      fullWidth
+                      value={periodo}
+                      onChange={(e) => setPeriodo(e.target.value)}
+                      helperText={`El colegio usa ${periodos[0] ?? '2026-T1'}. Se escribe una vez y luego ya sale en la lista.`}
+                    />
+                  ) : (
+                    <TextField
+                      select
+                      size="small"
+                      label="Periodo"
+                      fullWidth
+                      value={periodos.includes(periodo) ? periodo : ''}
+                      onChange={(e) => setPeriodo(e.target.value)}
+                      helperText=" "
+                    >
+                      {periodos.map((p) => (
+                        <MenuItem key={p} value={p}>
+                          {periodoLegible(p)}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                </Box>
+
+                {periodos.length > 0 && (
+                  <Button size="small" onClick={() => setPeriodoNuevo((v) => !v)}>
+                    {periodoNuevo ? 'Elegir un periodo que ya existe' : 'Capturar en un periodo nuevo'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+
+            {alumnos === null || (cargandoCalifs && filasCaptura.length === 0) ? (
+              <Card>
+                <CardContent>
+                  <LinearProgress />
+                  <Typography variant="body2" sx={{ mt: 1.5, color: 'var(--ae-texto-suave)' }}>
+                    Leyendo lo que ya está capturado en este grupo…
+                  </Typography>
+                </CardContent>
+              </Card>
+            ) : filasCaptura.length === 0 ? (
+              <EstadoVacio
+                icono={<GradingIcon />}
+                titulo={
+                  cursosDelGrupo.length === 0
+                    ? 'Elige un grupo con materias'
+                    : 'Este grupo no tiene alumnos activos'
+                }
+                descripcion={
+                  cursosDelGrupo.length === 0
+                    ? 'La captura necesita una materia: es lo que decide qué columna de la boleta se está llenando.'
+                    : 'Los alumnos dados de baja no se califican. Si esperabas ver a alguien, revisa su alta en Alumnos.'
+                }
+              />
+            ) : (
+              <Card>
+                {esTelefono ? (
+                  /* Teléfono: una ficha por alumno (nombre arriba; nota y observaciones debajo), no tres columnas apretadas. */
+                  <>
+                    <Box component="ul" aria-label="Alumnos y su calificación" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                      {filasCaptura.map((f, i) => (
+                        <Box
+                          component="li"
+                          key={f.id}
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: '104px minmax(0, 1fr)',
+                            gap: '8px 12px',
+                            alignItems: 'start',
+                            p: 2,
+                            borderBottom: '1px solid var(--ae-borde)',
+                          }}
+                        >
+                          <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>{celdaAlumno(f)}</Box>
+                          <Box>{campoCalificacion(f, i)}</Box>
+                          <Box sx={{ minWidth: 0 }}>{campoObservaciones(f)}</Box>
+                        </Box>
+                      ))}
+                    </Box>
+                    <Typography variant="body2" sx={{ p: 2, color: 'var(--ae-texto-suave)', maxWidth: '60ch' }}>
+                      {numero(filasCaptura.length)} alumnos activos. Enter baja a la siguiente fila.
+                      «Guardar» manda de una vez todas las que hayas cambiado, y si alguna se rechaza
+                      te dice cuál y por qué sin perder lo tecleado en las demás.
+                    </Typography>
+                  </>
+                ) : (
+                <Box className="ae-scroll-fino" data-scroll-x sx={{ width: '100%', overflowX: 'auto' }}>
+                  <Box
+                    component="table"
+                    sx={{
+                      width: '100%',
+                      minWidth: 620,
+                      borderCollapse: 'collapse',
+                      '& th, & td': {
+                        padding: '8px 12px',
+                        textAlign: 'left',
+                        borderBottom: '1px solid var(--ae-borde)',
+                        verticalAlign: 'middle',
+                      },
+                      '& th': {
+                        backgroundColor: 'var(--ae-superficie-hundida)',
+                        fontWeight: 700,
+                        fontSize: 'var(--ae-texto-sm)',
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 'var(--ae-capa-pegajosa)',
+                      },
+                    }}
+                  >
+                    <caption
+                      style={{
+                        captionSide: 'bottom',
+                        padding: '12px',
+                        textAlign: 'left',
+                        color: 'var(--ae-texto-suave)',
+                        fontSize: 'var(--ae-texto-sm)',
+                      }}
+                    >
+                      {numero(filasCaptura.length)} alumnos activos. Enter baja a la siguiente fila.
+                      «Guardar» manda de una vez todas las que hayas cambiado, y si alguna se rechaza
+                      te dice cuál y por qué sin perder lo tecleado en las demás.
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Alumno</th>
+                        <th scope="col" style={{ width: 130 }}>
+                          Calificación
+                        </th>
+                        <th scope="col">Observaciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filasCaptura.map((f, i) => (
+                        <tr key={f.id}>
+                          <td>{celdaAlumno(f)}</td>
+                          <td>{campoCalificacion(f, i)}</td>
+                          <td>{campoObservaciones(f)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Box>
+                </Box>
+                )}
+
+                <Box sx={{ p: 2, borderTop: '1px solid var(--ae-borde)' }}>
+                  {guardando && <LinearProgress variant="determinate" value={avance} sx={{ mb: 2 }} />}
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={2}
+                    alignItems={{ sm: 'center' }}
+                    justifyContent="space-between"
+                  >
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      {pendientes.length === 0
+                        ? 'Nada por guardar: la tabla coincide con lo que hay en el sistema.'
+                        : `${pendientes.length} ${pendientes.length === 1 ? 'fila cambiada' : 'filas cambiadas'}` +
+                          (conError.length > 0 ? `, ${conError.length} con un problema` : '')}
+                    </Typography>
+                    <Stack direction="row" spacing={1}>
+                      {pendientes.length > 0 && !guardando && (
+                        <Button onClick={() => setEdicion({})}>Descartar cambios</Button>
+                      )}
+                      <Button
+                        variant="contained"
+                        disabled={listas.length === 0 || guardando}
+                        onClick={() => void guardarGrupo()}
+                      >
+                        {guardando
+                          ? `Guardando… ${avance}%`
+                          : listas.length === 0
+                            ? 'Guardar'
+                            : `Guardar ${listas.length} ${listas.length === 1 ? 'calificación' : 'calificaciones'}`}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              </Card>
+            )}
+          </Seccion>
+        )}
+
+        {/* ── Publicación ─────────────────────────────────────────────────── */}
+        {puedePublicar && (
+          <Seccion
+            titulo="Publicar el periodo"
+            descripcion="Congela lo capturado en una boleta por alumno y se la enseña a la familia."
+          >
+            <Card>
+              <CardContent>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gap: 2,
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                  }}
+                >
+                  <TextField
+                    select
+                    size="small"
+                    label="Ciclo escolar"
+                    fullWidth
+                    value={(ciclos ?? []).some((c) => c.id === cicloPub) ? cicloPub : ''}
+                    onChange={(e) => setCicloPub(e.target.value)}
+                    disabled={(ciclos ?? []).length === 0}
+                    // Antes esto era un campo de texto libre titulado «ID ciclo
+                    // escolar» donde había que teclear un cuid de 25 caracteres.
+                    helperText={(ciclos ?? []).length === 0 ? 'Sin ciclos dados de alta.' : ' '}
+                  >
+                    {(ciclos ?? []).map((c) => (
+                      <MenuItem key={c.id} value={c.id}>
+                        {c.nombre}
+                        {c.vigente ? ' · vigente' : ''}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <TextField
+                    select={periodos.length > 0}
+                    size="small"
                     label="Periodo"
                     fullWidth
-                    value={periodos.includes(periodo) ? periodo : ''}
-                    onChange={(e) => setPeriodo(e.target.value)}
+                    value={periodoPub}
+                    onChange={(e) => setPeriodoPub(e.target.value)}
                     helperText=" "
                   >
                     {periodos.map((p) => (
@@ -847,362 +1174,123 @@ export default function PantallaBoletas() {
                       </MenuItem>
                     ))}
                   </TextField>
-                )}
-              </Box>
+                </Box>
 
-              {periodos.length > 0 && (
-                <Button size="small" onClick={() => setPeriodoNuevo((v) => !v)}>
-                  {periodoNuevo ? 'Elegir un periodo que ya existe' : 'Capturar en un periodo nuevo'}
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-
-          {alumnos === null || (cargandoCalifs && filasCaptura.length === 0) ? (
-            <Card>
-              <CardContent>
-                <LinearProgress />
-                <Typography variant="body2" sx={{ mt: 1.5, color: 'var(--ae-texto-suave)' }}>
-                  Leyendo lo que ya está capturado en este grupo…
-                </Typography>
+                <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
+                  <Button
+                    variant="contained"
+                    startIcon={<PublishIcon />}
+                    disabled={!cicloPub || !periodoPub.trim() || publicando}
+                    onClick={() => void publicar()}
+                  >
+                    {publicando ? 'Publicando…' : 'Publicar boletas'}
+                  </Button>
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Alcanza a todos los alumnos con grupo en ese ciclo, no solo al que estés viendo.
+                  </Typography>
+                </Stack>
               </CardContent>
             </Card>
-          ) : filasCaptura.length === 0 ? (
-            <EstadoVacio
-              icono={<GradingIcon />}
-              titulo={
-                cursosDelGrupo.length === 0
-                  ? 'Elige un grupo con materias'
-                  : 'Este grupo no tiene alumnos activos'
-              }
-              descripcion={
-                cursosDelGrupo.length === 0
-                  ? 'La captura necesita una materia: es lo que decide qué columna de la boleta se está llenando.'
-                  : 'Los alumnos dados de baja no se califican. Si esperabas ver a alguien, revisa su alta en Alumnos.'
-              }
-            />
-          ) : (
-            <Card>
-              <Box className="ae-scroll-fino" sx={{ width: '100%', overflowX: 'auto' }}>
+          </Seccion>
+        )}
+
+        {/* ── Lista ───────────────────────────────────────────────────────── */}
+        <Seccion
+          titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
+          descripcion={
+            permisos.esTutor
+              ? 'Solo salen las publicadas. Las que el colegio no ha entregado todavía no se ven desde aquí.'
+              : 'Abre una para verla como sale en papel.'
+          }
+        >
+          {!cargandoBoletas && (boletas ?? []).length > 0 && (
+            <Card component="search" aria-label="Filtros de boletas">
+              <CardContent>
                 <Box
-                  component="table"
                   sx={{
-                    width: '100%',
-                    minWidth: 620,
-                    borderCollapse: 'collapse',
-                    '& th, & td': {
-                      padding: '8px 12px',
-                      textAlign: 'left',
-                      borderBottom: '1px solid var(--ae-borde)',
-                      verticalAlign: 'middle',
-                    },
-                    '& th': {
-                      backgroundColor: 'var(--ae-superficie-hundida)',
-                      fontWeight: 700,
-                      fontSize: '0.8125rem',
-                      position: 'sticky',
-                      top: 0,
-                      zIndex: 'var(--ae-capa-pegajosa)',
-                    },
+                    display: 'grid',
+                    gap: 2,
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
                   }}
                 >
-                  <caption
-                    style={{
-                      captionSide: 'bottom',
-                      padding: '12px',
-                      textAlign: 'left',
-                      color: 'var(--ae-texto-suave)',
-                      fontSize: '0.8125rem',
-                    }}
-                  >
-                    {numero(filasCaptura.length)} alumnos activos. Enter baja a la siguiente fila.
-                    «Guardar» manda de una vez todas las que hayas cambiado, y si alguna se rechaza
-                    te dice cuál y por qué sin perder lo tecleado en las demás.
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Alumno</th>
-                      <th scope="col" style={{ width: 130 }}>
-                        Calificación
-                      </th>
-                      <th scope="col">Observaciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filasCaptura.map((f, i) => {
-                      const fallo = fallos[f.id];
-                      return (
-                        <tr key={f.id}>
-                          <td>
-                            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                              <Iniciales nombre={f.nombre} tamano={28} />
-                              <Box sx={{ minWidth: 0 }}>
-                                <Typography variant="body2" noWrap title={f.nombre}>
-                                  {f.nombre}
-                                </Typography>
-                                {f.base.valor !== '' && (
-                                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                                    guardada: {f.base.valor}
-                                  </Typography>
-                                )}
-                              </Box>
-                            </Stack>
-                          </td>
-                          <td>
-                            <TextField
-                              size="small"
-                              inputRef={(el: HTMLInputElement | null) => {
-                                campos.current[f.id] = el;
-                              }}
-                              value={f.actual.valor}
-                              onChange={(e) =>
-                                setEdicion((s) => ({
-                                  ...s,
-                                  [f.id]: { ...f.actual, valor: e.target.value },
-                                }))
-                              }
-                              onKeyDown={(e) => alTeclear(e, i)}
-                              error={Boolean(f.error) || Boolean(fallo)}
-                              disabled={guardando}
-                              inputProps={{
-                                inputMode: 'decimal',
-                                'aria-label': `Calificación de ${f.nombre}`,
-                                style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
-                              }}
-                              sx={{ width: 100 }}
-                            />
-                          </td>
-                          <td>
-                            <TextField
-                              size="small"
-                              fullWidth
-                              placeholder="Opcional"
-                              value={f.actual.comentario}
-                              onChange={(e) =>
-                                setEdicion((s) => ({
-                                  ...s,
-                                  [f.id]: { ...f.actual, comentario: e.target.value },
-                                }))
-                              }
-                              disabled={guardando}
-                              inputProps={{ 'aria-label': `Observaciones de ${f.nombre}` }}
-                            />
-                            {(f.error || fallo) && (
-                              <Typography
-                                variant="caption"
-                                sx={{ color: 'var(--ae-peligro)', display: 'block', mt: 0.5 }}
-                              >
-                                {f.error ?? fallo}
-                              </Typography>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </Box>
-              </Box>
-
-              <Box sx={{ p: 2, borderTop: '1px solid var(--ae-borde)' }}>
-                {guardando && <LinearProgress variant="determinate" value={avance} sx={{ mb: 2 }} />}
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={2}
-                  alignItems={{ sm: 'center' }}
-                  justifyContent="space-between"
-                >
-                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {pendientes.length === 0
-                      ? 'Nada por guardar: la tabla coincide con lo que hay en el sistema.'
-                      : `${pendientes.length} ${pendientes.length === 1 ? 'fila cambiada' : 'filas cambiadas'}` +
-                        (conError.length > 0 ? `, ${conError.length} con un problema` : '')}
-                  </Typography>
-                  <Stack direction="row" spacing={1}>
-                    {pendientes.length > 0 && !guardando && (
-                      <Button onClick={() => setEdicion({})}>Descartar cambios</Button>
-                    )}
-                    <Button
-                      variant="contained"
-                      disabled={listas.length === 0 || guardando}
-                      onClick={() => void guardarGrupo()}
-                    >
-                      {guardando
-                        ? `Guardando… ${avance}%`
-                        : listas.length === 0
-                          ? 'Guardar'
-                          : `Guardar ${listas.length} ${listas.length === 1 ? 'calificación' : 'calificaciones'}`}
-                    </Button>
-                  </Stack>
-                </Stack>
-              </Box>
-            </Card>
-          )}
-        </Seccion>
-      )}
-
-      {/* ── Publicación ─────────────────────────────────────────────────── */}
-      {puedePublicar && (
-        <Seccion
-          titulo="Publicar el periodo"
-          descripcion="Congela lo capturado en una boleta por alumno y se la enseña a la familia."
-        >
-          <Card>
-            <CardContent>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 2,
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                }}
-              >
-                <TextField
-                  select
-                  size="small"
-                  label="Ciclo escolar"
-                  fullWidth
-                  value={(ciclos ?? []).some((c) => c.id === cicloPub) ? cicloPub : ''}
-                  onChange={(e) => setCicloPub(e.target.value)}
-                  disabled={(ciclos ?? []).length === 0}
-                  // Antes esto era un campo de texto libre titulado «ID ciclo
-                  // escolar» donde había que teclear un cuid de 25 caracteres.
-                  helperText={(ciclos ?? []).length === 0 ? 'Sin ciclos dados de alta.' : ' '}
-                >
-                  {(ciclos ?? []).map((c) => (
-                    <MenuItem key={c.id} value={c.id}>
-                      {c.nombre}
-                      {c.vigente ? ' · vigente' : ''}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
-                  select={periodos.length > 0}
-                  size="small"
-                  label="Periodo"
-                  fullWidth
-                  value={periodoPub}
-                  onChange={(e) => setPeriodoPub(e.target.value)}
-                  helperText=" "
-                >
-                  {periodos.map((p) => (
-                    <MenuItem key={p} value={p}>
-                      {periodoLegible(p)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Box>
-
-              <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-                <Button
-                  variant="contained"
-                  startIcon={<PublishIcon />}
-                  disabled={!cicloPub || !periodoPub.trim() || publicando}
-                  onClick={() => void publicar()}
-                >
-                  {publicando ? 'Publicando…' : 'Publicar boletas'}
-                </Button>
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Alcanza a todos los alumnos con grupo en ese ciclo, no solo al que estés viendo.
-                </Typography>
-              </Stack>
-            </CardContent>
-          </Card>
-        </Seccion>
-      )}
-
-      {/* ── Lista ───────────────────────────────────────────────────────── */}
-      <Seccion
-        titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
-        descripcion={
-          permisos.esTutor
-            ? 'Solo salen las publicadas. Las que el colegio no ha entregado todavía no se ven desde aquí.'
-            : 'Abre una para verla como sale en papel.'
-        }
-      >
-        {!cargandoBoletas && (boletas ?? []).length > 0 && (
-          <Card component="search" aria-label="Filtros de boletas">
-            <CardContent>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 2,
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
-                }}
-              >
-                <TextField
-                  select
-                  size="small"
-                  label="Periodo"
-                  fullWidth
-                  SelectProps={{ displayEmpty: true }}
-                  InputLabelProps={{ shrink: true }}
-                  value={filtroPeriodo}
-                  onChange={(e) => setFiltroPeriodo(e.target.value)}
-                >
-                  <MenuItem value="">Todos los periodos</MenuItem>
-                  {periodos.map((p) => (
-                    <MenuItem key={p} value={p}>
-                      {periodoLegible(p)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                {veBorradores && (
                   <TextField
                     select
                     size="small"
-                    label="Estado"
+                    label="Periodo"
                     fullWidth
-                    value={filtroEstado}
-                    onChange={(e) => setFiltroEstado(e.target.value as typeof filtroEstado)}
+                    SelectProps={{ displayEmpty: true }}
+                    InputLabelProps={{ shrink: true }}
+                    value={filtroPeriodo}
+                    onChange={(e) => setFiltroPeriodo(e.target.value)}
                   >
-                    <MenuItem value="todas">Publicadas y borradores</MenuItem>
-                    <MenuItem value="publicadas">Solo publicadas</MenuItem>
-                    <MenuItem value="borradores">Solo sin publicar</MenuItem>
+                    <MenuItem value="">Todos los periodos</MenuItem>
+                    {periodos.map((p) => (
+                      <MenuItem key={p} value={p}>
+                        {periodoLegible(p)}
+                      </MenuItem>
+                    ))}
                   </TextField>
-                )}
 
-                <TextField
-                  size="small"
-                  label="Buscar alumno"
-                  fullWidth
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-                />
-              </Box>
-            </CardContent>
-          </Card>
-        )}
+                  {veBorradores && (
+                    <TextField
+                      select
+                      size="small"
+                      label="Estado"
+                      fullWidth
+                      value={filtroEstado}
+                      onChange={(e) => setFiltroEstado(e.target.value as typeof filtroEstado)}
+                    >
+                      <MenuItem value="todas">Publicadas y borradores</MenuItem>
+                      <MenuItem value="publicadas">Solo publicadas</MenuItem>
+                      <MenuItem value="borradores">Solo sin publicar</MenuItem>
+                    </TextField>
+                  )}
 
-        <Tabla<FilaBoleta>
-          filas={filasBoletas}
-          columnas={columnas}
-          cargando={cargandoBoletas}
-          etiqueta="Boletas"
-          onClicFila={(f) => setAbierta(f.boleta)}
-          vacio={{
-            titulo: permisos.esTutor
-              ? 'Todavía no hay boletas publicadas'
-              : (boletas ?? []).length === 0
-                ? 'Sin boletas en el plantel'
-                : 'Ninguna boleta coincide con el filtro',
-            descripcion: permisos.esTutor
-              ? 'El colegio publica la boleta al cerrar cada periodo. Hasta entonces no hay nada que enseñar, aunque las calificaciones ya estén capturadas.'
-              : (boletas ?? []).length === 0
-                ? 'Captura las calificaciones de un periodo y después publícalo: la boleta se genera en ese momento.'
-                : 'Prueba con otro periodo o quita la búsqueda.',
-          }}
-        />
+                  <TextField
+                    size="small"
+                    label="Buscar alumno"
+                    fullWidth
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                  />
+                </Box>
+              </CardContent>
+            </Card>
+          )}
 
-        {veBorradores && borradores > 0 && (
-          <Alert severity="info">
-            <AlertTitle>Hay {numero(borradores)} boletas sin publicar</AlertTitle>
-            Existen y se pueden imprimir desde aquí, pero ninguna familia las ve. Se entregan
-            publicando el periodo.
-          </Alert>
-        )}
-      </Seccion>
+          <Tabla<FilaBoleta>
+            filas={filasBoletas}
+            columnas={columnas}
+            // Si no caben en la tarjeta (tableta, laptop con el menú abierto) se esconden en este orden.
+            secundarias={['materias', 'periodo', 'grupo']}
+            cargando={cargandoBoletas}
+            etiqueta="Boletas"
+            onClicFila={(f) => setAbierta(f.boleta)}
+            vacio={{
+              titulo: permisos.esTutor
+                ? 'Todavía no hay boletas publicadas'
+                : (boletas ?? []).length === 0
+                  ? 'Sin boletas en el plantel'
+                  : 'Ninguna boleta coincide con el filtro',
+              descripcion: permisos.esTutor
+                ? 'El colegio publica la boleta al cerrar cada periodo. Hasta entonces no hay nada que enseñar, aunque las calificaciones ya estén capturadas.'
+                : (boletas ?? []).length === 0
+                  ? 'Captura las calificaciones de un periodo y después publícalo: la boleta se genera en ese momento.'
+                  : 'Prueba con otro periodo o quita la búsqueda.',
+            }}
+          />
+
+          {veBorradores && borradores > 0 && (
+            <Alert severity="info">
+              <AlertTitle>Hay {numero(borradores)} boletas sin publicar</AlertTitle>
+              Existen y se pueden imprimir desde aquí, pero ninguna familia las ve. Se entregan
+              publicando el periodo.
+            </Alert>
+          )}
+        </Seccion>
+        </>
+      )}
     </Pagina>
   );
 }

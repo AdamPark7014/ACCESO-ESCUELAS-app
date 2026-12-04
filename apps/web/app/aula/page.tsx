@@ -17,7 +17,9 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
 import AttachmentIcon from '@mui/icons-material/AttachmentOutlined';
 import ClassIcon from '@mui/icons-material/ClassOutlined';
@@ -178,6 +180,14 @@ export default function PantallaAula() {
   // alcance de quien mira, el efecto de abajo cae al primero de su lista.
   const [cursoId, setCursoId] = React.useState<string | null>(null);
   const [detalle, setDetalle] = React.useState<CursoDetalle | null>(null);
+  // Bajo 900 px la lista de materias y el detalle van en una sola columna: ahí la lista es un selector (el del
+  // sistema en el teléfono), no una caja de 460 px con treinta y nueve botones por los que desplazarse.
+  const compacto = useMediaQuery(useTheme().breakpoints.down('md'), { noSsr: true });
+  // El detalle de la PRIMERA materia es lo que decide la forma de la pantalla; las siguientes cambian solo su bloque.
+  const [detalleVistoUnaVez, setDetalleVistoUnaVez] = React.useState(false);
+  React.useEffect(() => {
+    if (detalle !== null) setDetalleVistoUnaVez(true);
+  }, [detalle]);
   const [errorDetalle, setErrorDetalle] = React.useState<unknown>(null);
 
   const [tareaId, setTareaId] = React.useState<string | null>(null);
@@ -668,7 +678,7 @@ export default function PantallaAula() {
                 </TextField>
               )}
 
-              {(cursos ?? []).length > 8 && (
+              {!compacto && (cursos ?? []).length > 8 && (
                 <TextField
                   size="small"
                   label="Buscar materia o grupo"
@@ -679,7 +689,12 @@ export default function PantallaAula() {
                 />
               )}
 
-              {cargando ? (
+              {cargando && compacto ? (
+                // Mismo alto que el selector ya cargado (campo y renglón de ayuda): al llegar las materias nada se mueve.
+                <TextField select size="small" label="Materia" value="" disabled SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} helperText=" ">
+                  <option value="" />
+                </TextField>
+              ) : cargando ? (
                 <Cargando etiqueta="Cargando materias…" alto={200} />
               ) : listados.length === 0 ? (
                 <EstadoVacio
@@ -705,6 +720,28 @@ export default function PantallaAula() {
                           : 'Las materias las da de alta el docente o la dirección desde esta misma pantalla.'
                   }
                 />
+              ) : compacto ? (
+                <TextField
+                  select
+                  size="small"
+                  label="Materia"
+                  value={cursoId ?? ''}
+                  onChange={(e) => setCursoId(e.target.value)}
+                  SelectProps={{ native: true }}
+                  InputLabelProps={{ shrink: true }}
+                  helperText={`${listados.length} ${listados.length === 1 ? 'materia' : 'materias'}`}
+                >
+                  {cursoId === null && (
+                    <option value="" disabled>
+                      Elige una materia
+                    </option>
+                  )}
+                  {listados.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre} · {c.grupo.nombre}
+                    </option>
+                  ))}
+                </TextField>
               ) : (
                 <Stack
                   component="ul"
@@ -762,590 +799,600 @@ export default function PantallaAula() {
 
         {/* ── Detalle ─────────────────────────────────────────────────────── */}
         <Stack spacing={2} sx={{ minWidth: 0 }}>
-          {errorDetalle != null && (
-            <EstadoError
-              error={errorDetalle}
-              onReintentar={() => cursoId && void cargarDetalle(cursoId)}
-            />
-          )}
-
-          {!cargando && listados.length === 0 && puedeCrearCursos && (
-            <EstadoVacio
-              icono={<ClassIcon />}
-              titulo="Todavía no hay materias"
-              descripcion="Una materia vive en un grupo del ciclo escolar. Dala de alta aquí abajo y ya podrás colgar tareas y material."
-            />
-          )}
-
-          {cursoId && detalle === null && errorDetalle == null && (
-            <Cargando etiqueta="Abriendo la materia…" alto={180} />
-          )}
-
-          {detalle && (
+          {/* El detalle de la primera materia decide la forma de esta columna (el aviso, los bloques, el alta de materia):
+              mientras llega, UN bloque que se quita al llegar (nodos nuevos). Antes el esqueleto «Abriendo la materia» y el
+              alta de materia se movían 280 px al llegar el detalle (CLS 0.2). */}
+          {cargando || (!detalleVistoUnaVez && cursoId !== null && detalle === null && errorDetalle == null) ? (
+            <Cargando etiqueta="Abriendo la materia…" alto={420} />
+          ) : (
             <>
-              <Card>
-                <CardContent>
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    justifyContent="space-between"
-                    alignItems={{ sm: 'flex-start' }}
-                  >
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="h4" component="h2">
-                        {detalle.nombre}
-                      </Typography>
-                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        Grupo {detalle.grupo.nombre}
-                        {susDocentes.length > 0 && (
-                          <>
-                            {' · '}
-                            {susDocentes
-                              .map((d) => d.usuario?.nombre ?? d.usuario?.email ?? 'Sin nombre')
-                              .join(', ')}
-                          </>
-                        )}
-                      </Typography>
-                    </Box>
-                    {distingueMisMaterias && (
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        color={esMiCurso ? 'primary' : 'default'}
-                        // El papel sale de `DocenteCurso`. Antes esto decía «De
-                        // otro docente» a un auxiliar sobre su propia materia,
-                        // porque miraba el titular congelado de `Curso`.
-                        label={
-                          !esMiCurso
-                            ? 'De otro docente'
-                            : miPapel && miPapel !== 'TITULAR'
-                              ? `Tu materia · ${miPapel === 'AUXILIAR' ? 'Auxiliar' : 'Suplente'}`
-                              : 'Tu materia'
-                        }
-                      />
-                    )}
-                    {(esMiCurso || puedeCrearCursos) && puedeDarClase && (
-                      <Button
-                        component={Link}
-                        href={`/aula/libro?curso=${encodeURIComponent(detalle.id)}`}
-                        variant="outlined"
-                        startIcon={<MenuBookIcon />}
-                        sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
-                      >
-                        Libro de calificaciones
-                      </Button>
-                    )}
-                  </Stack>
+            {errorDetalle != null && (
+              <EstadoError
+                error={errorDetalle}
+                onReintentar={() => cursoId && void cargarDetalle(cursoId)}
+              />
+            )}
 
-                  {/*
-                   * T1-CALIFICAR — una materia sin nadie asignado hoy no sale
-                   * en el aula de ningún maestro: no la ve, no le puede colgar
-                   * una tarea y no puede calificar nada de ella. Es lo que le
-                   * pasa a toda materia que crea dirección, y hasta ahora se
-                   * quedaba callado. Asignar docente es de Académico y no se
-                   * duplica aquí; lo que sí se hace es no esconderlo.
-                   */}
-                  {sinMaestro && puedeDarClase && (
-                    <Alert severity="warning" sx={{ mt: 2 }}>
-                      <AlertTitle>Esta materia no tiene maestro</AlertTitle>
-                      Nadie la tiene asignada ahora mismo, así que no le aparece a ningún docente
-                      en su aula: no se le pueden colgar tareas ni calificar entregas hasta que se
-                      le asigne uno.{' '}
-                      {puedeCrearCursos ? (
-                        <>
-                          Se arregla en{' '}
-                          <MuiLink href="/academico">Académico → docentes del curso</MuiLink>.
-                        </>
-                      ) : (
-                        'Dirección lo arregla asignando a alguien al curso.'
-                      )}
-                    </Alert>
-                  )}
+            {!cargando && listados.length === 0 && puedeCrearCursos && (
+              <EstadoVacio
+                icono={<ClassIcon />}
+                titulo="Todavía no hay materias"
+                descripcion="Una materia vive en un grupo del ciclo escolar. Dala de alta aquí abajo y ya podrás colgar tareas y material."
+              />
+            )}
 
-                  {esDocentePuro && !esMiCurso && (
-                    <Alert severity="info" sx={{ mt: 2 }}>
-                      Puedes leerla, pero no dar de alta nada aquí: no figuras entre sus docentes
-                      vigentes. Si deberías darla —una suplencia que empieza hoy, un curso que te
-                      acaban de pasar—, dirección lo arregla asignándote al curso; no es algo que
-                      se resuelva desde esta pantalla.
-                    </Alert>
-                  )}
-                </CardContent>
-              </Card>
+            {cursoId && detalle === null && errorDetalle == null && (
+              <Cargando etiqueta="Abriendo la materia…" alto={180} />
+            )}
 
-              {/* ── Material ────────────────────────────────────────────── */}
-              <Seccion
-                titulo="Material de consulta"
-                descripcion="Ligas y archivos de lo que hay que leer o ver."
-              >
+            {detalle && (
+              <>
                 <Card>
                   <CardContent>
-                    {detalle.materiales.length === 0 ? (
-                      <EstadoVacio
-                        enTarjeta={false}
-                        icono={<MenuBookIcon />}
-                        titulo="Sin material todavía"
-                        descripcion="Aquí van las ligas y archivos que la clase tiene que leer o ver. El maestro los agrega desde abajo."
-                      />
-                    ) : (
-                      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                        {detalle.materiales.map((m) => (
-                          <Stack
-                            component="li"
-                            key={m.id}
-                            direction="row"
-                            spacing={1}
-                            alignItems="center"
-                            sx={{ minWidth: 0 }}
-                          >
-                            <AttachmentIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                            {m.nombreArchivo ? (
-                              <MuiLink
-                                component="button"
-                                type="button"
-                                onClick={() => void clase.descargarMaterial(tenantId, m).catch((e) => aviso.desdeError(e))}
-                                sx={{ minWidth: 0, wordBreak: 'break-word', textAlign: 'left', minHeight: 32, '@media (pointer: coarse)': { minHeight: 44 } }}
-                              >
-                                {m.titulo}
-                                <Typography component="span" variant="caption" sx={{ ml: 1, color: 'var(--ae-texto-suave)' }}>
-                                  {m.nombreArchivo} · {tamanoLegible(m.bytes ?? 0)}
-                                </Typography>
-                              </MuiLink>
-                            ) : (
-                              <MuiLink
-                                href={m.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ minWidth: 0, wordBreak: 'break-word' }}
-                              >
-                                {m.titulo}
-                                <LaunchIcon fontSize="inherit" sx={{ ml: 0.5, verticalAlign: 'middle' }} />
-                              </MuiLink>
-                            )}
-                          </Stack>
-                        ))}
-                      </Stack>
-                    )}
-
-                    {puedeEditarCurso && (
-                      <>
-                        <Divider sx={{ my: 2 }} />
-                        <Box component="form" onSubmit={(e) => void agregarMaterial(e)}>
-                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
-                            <TextField
-                              size="small"
-                              label="Cómo se llama"
-                              value={nuevoMaterial.titulo}
-                              onChange={(e) =>
-                                setNuevoMaterial((s) => ({ ...s, titulo: e.target.value }))
-                              }
-                              sx={{ minWidth: 200 }}
-                            />
-                            <TextField
-                              size="small"
-                              label="Dirección del enlace"
-                              type="url"
-                              required
-                              fullWidth
-                              placeholder="https://…"
-                              value={nuevoMaterial.url}
-                              onChange={(e) => setNuevoMaterial((s) => ({ ...s, url: e.target.value }))}
-                              helperText="Una liga a Drive, YouTube o la editorial. Para subir un PDF o una presentación, usa «Subir archivo»."
-                            />
-                            <Button
-                              type="submit"
-                              variant="outlined"
-                              disabled={enviando === 'material' || !nuevoMaterial.url.trim()}
-                              sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
-                            >
-                              {enviando === 'material' ? 'Agregando…' : 'Agregar'}
-                            </Button>
-                          </Stack>
-                        </Box>
-                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mt: 1.5 }}>
-                          <Button variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'} onClick={() => entradaArchivo.current?.click()}>
-                            {enviando === 'archivo' ? 'Subiendo…' : 'Subir archivo'}
-                          </Button>
-                          <input
-                              ref={entradaArchivo}
-                              hidden
-                              type="file"
-                              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                e.target.value = '';
-                                if (f) void subirMaterial(f);
-                              }}
-                            />
-                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                            PDF, Office, imagen, audio o video de hasta 25 MB. Se revisa con antivirus y se guarda cifrado.
-                          </Typography>
-                        </Stack>
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              </Seccion>
-
-              {/* ── Tareas ──────────────────────────────────────────────── */}
-              <Seccion titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
-                <Card>
-                  <CardContent>
-                    {detalle.tareas.length === 0 ? (
-                      <EstadoVacio
-                        enTarjeta={false}
-                        icono={<AssignmentIcon />}
-                        titulo="Esta materia no tiene tareas"
-                        descripcion="Cuando el docente publique una, aparecerá aquí con su fecha de entrega y su hilo de comentarios."
-                      />
-                    ) : (
-                      <Stack
-                        component="ul"
-                        direction="row"
-                        spacing={1}
-                        sx={{ listStyle: 'none', m: 0, p: 0, flexWrap: 'wrap', gap: 1 }}
-                      >
-                        {detalle.tareas.map((t) => (
-                          <Box component="li" key={t.id}>
-                            <Button
-                              variant={t.id === tareaId ? 'contained' : 'outlined'}
-                              size="small"
-                              onClick={() => setTareaId(t.id)}
-                              aria-current={t.id === tareaId ? 'true' : undefined}
-                              sx={{ textTransform: 'none' }}
-                            >
-                              {t.titulo}
-                            </Button>
-                          </Box>
-                        ))}
-                      </Stack>
-                    )}
-
-                    {puedeEditarCurso && (
-                      <>
-                        <Divider sx={{ my: 2 }} />
-                        <Box component="form" onSubmit={(e) => void crearTarea(e)}>
-                          <Stack spacing={1.5}>
-                            <Typography variant="subtitle2" component="h3">
-                              Nueva tarea
-                            </Typography>
-                            <TextField
-                              size="small"
-                              label="Título"
-                              required
-                              fullWidth
-                              value={nuevaTarea.titulo}
-                              onChange={(e) => setNuevaTarea((s) => ({ ...s, titulo: e.target.value }))}
-                            />
-                            <TextField
-                              size="small"
-                              label="Qué hay que hacer"
-                              multiline
-                              minRows={2}
-                              fullWidth
-                              value={nuevaTarea.descripcion}
-                              onChange={(e) =>
-                                setNuevaTarea((s) => ({ ...s, descripcion: e.target.value }))
-                              }
-                            />
-                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
-                              <TextField
-                                size="small"
-                                label="Se entrega antes de"
-                                type="datetime-local"
-                                InputLabelProps={{ shrink: true }}
-                                value={nuevaTarea.venceEn}
-                                onChange={(e) =>
-                                  setNuevaTarea((s) => ({ ...s, venceEn: e.target.value }))
-                                }
-                                helperText="Opcional. Sin fecha, la tarea no vence."
-                              />
-                              <Button
-                                type="submit"
-                                variant="contained"
-                                disabled={enviando === 'tarea' || !nuevaTarea.titulo.trim()}
-                                sx={{ mt: { sm: 0.25 }, whiteSpace: 'nowrap', flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
-                              >
-                                {enviando === 'tarea' ? 'Creando…' : 'Crear tarea'}
-                              </Button>
-                            </Stack>
-                          </Stack>
-                        </Box>
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              </Seccion>
-
-              {/* ── La tarea elegida ────────────────────────────────────── */}
-              {tarea && (
-                <Seccion titulo={tarea.titulo} descripcion={vencimiento(tarea.venceEn)}>
-                  <Card>
-                    <CardContent>
-                      {tarea.descripcion && (
-                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 2 }}>
-                          {tarea.descripcion}
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      spacing={1}
+                      justifyContent="space-between"
+                      alignItems={{ sm: 'flex-start' }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="h4" component="h2">
+                          {detalle.nombre}
                         </Typography>
-                      )}
-
-                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                          Grupo {detalle.grupo.nombre}
+                          {susDocentes.length > 0 && (
+                            <>
+                              {' · '}
+                              {susDocentes
+                                .map((d) => d.usuario?.nombre ?? d.usuario?.email ?? 'Sin nombre')
+                                .join(', ')}
+                            </>
+                          )}
+                        </Typography>
+                      </Box>
+                      {distingueMisMaterias && (
                         <Chip
                           size="small"
                           variant="outlined"
-                          label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
+                          color={esMiCurso ? 'primary' : 'default'}
+                          // El papel sale de `DocenteCurso`. Antes esto decía «De
+                          // otro docente» a un auxiliar sobre su propia materia,
+                          // porque miraba el titular congelado de `Curso`.
+                          label={
+                            !esMiCurso
+                              ? 'De otro docente'
+                              : miPapel && miPapel !== 'TITULAR'
+                                ? `Tu materia · ${miPapel === 'AUXILIAR' ? 'Auxiliar' : 'Suplente'}`
+                                : 'Tu materia'
+                          }
                         />
-                        <Tooltip title="La calificación de una entrega es de esa tarea. La que va a la boleta se captura en Boletas, por materia y periodo.">
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={`${tarea.entregas.filter((e) => e.calificacion !== null).length} con calificación`}
-                          />
-                        </Tooltip>
-                        {tarea.rubrica && (
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={`Rúbrica: ${tarea.rubrica.nombre} (${tarea.rubrica.criterios.length} criterios)`}
-                          />
-                        )}
-                      </Stack>
-                      {puedeEditarCurso && (
-                        // En el teléfono, uno debajo del otro y a todo lo ancho (capataz: anchos desparejos).
-                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
-                          <Button
-                            variant="outlined"
-                            startIcon={<AssignmentIcon />}
-                            onClick={() => setArmando({ id: tarea.id, titulo: tarea.titulo })}
-                          >
-                            Cuestionario en línea
-                          </Button>
-                          <Button variant="outlined" onClick={() => setReglas(tarea as never)}>
-                            {(tarea as { notasEnBorrador?: boolean }).notasEnBorrador ? 'Reglas y publicar notas' : 'Reglas de la tarea'}
-                          </Button>
-                        </Stack>
                       )}
-                    </CardContent>
-                  </Card>
+                      {(esMiCurso || puedeCrearCursos) && puedeDarClase && (
+                        <Button
+                          component={Link}
+                          href={`/aula/libro?curso=${encodeURIComponent(detalle.id)}`}
+                          variant="outlined"
+                          startIcon={<MenuBookIcon />}
+                          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
+                        >
+                          Libro de calificaciones
+                        </Button>
+                      )}
+                    </Stack>
 
-                  {/* ── Quién entregó, y qué se le contestó ────────────── */}
-                  {puedeVerEntregas && (
-                    <Seccion
-                      titulo="Entregas del grupo"
-                      descripcion="Quién entregó, quién no, y la nota de cada uno. Lo que escribas para un alumno solo lo lee su familia."
-                    >
-                      <Entregas
-                        tenantId={tenantId}
-                        tareaId={tarea.id}
-                        puedeCalificar={puedeEditarCurso}
-                        alGuardar={() => {
-                          if (cursoId) void cargarDetalle(cursoId);
-                        }}
-                      />
-                    </Seccion>
-                  )}
+                    {/*
+                     * T1-CALIFICAR — una materia sin nadie asignado hoy no sale
+                     * en el aula de ningún maestro: no la ve, no le puede colgar
+                     * una tarea y no puede calificar nada de ella. Es lo que le
+                     * pasa a toda materia que crea dirección, y hasta ahora se
+                     * quedaba callado. Asignar docente es de Académico y no se
+                     * duplica aquí; lo que sí se hace es no esconderlo.
+                     */}
+                    {sinMaestro && puedeDarClase && (
+                      <Alert severity="warning" sx={{ mt: 2 }}>
+                        <AlertTitle>Esta materia no tiene maestro</AlertTitle>
+                        Nadie la tiene asignada ahora mismo, así que no le aparece a ningún docente
+                        en su aula: no se le pueden colgar tareas ni calificar entregas hasta que se
+                        le asigne uno.{' '}
+                        {puedeCrearCursos ? (
+                          <>
+                            Se arregla en{' '}
+                            <MuiLink href="/academico" underline="always">Académico → docentes del curso</MuiLink>.
+                          </>
+                        ) : (
+                          'Dirección lo arregla asignando a alguien al curso.'
+                        )}
+                      </Alert>
+                    )}
 
-                  {/* ── Rúbrica ───────────────────────────────────────── */}
-                  {puedeVerEntregas && (
-                    <Seccion
-                      titulo="Rúbrica"
-                      descripcion="Qué se va a mirar y cuánto vale cada cosa. El alumno la puede leer antes de entregar."
-                    >
-                      <Rubricas
-                        tenantId={tenantId}
-                        cursoId={detalle.id}
-                        tareaId={tarea.id}
-                        rubricaDeLaTarea={tarea.rubrica}
-                        puedeEditar={puedeEditarCurso}
-                        alCambiar={() => {
-                          if (cursoId) void cargarDetalle(cursoId);
-                        }}
-                      />
-                    </Seccion>
-                  )}
+                    {esDocentePuro && !esMiCurso && (
+                      <Alert severity="info" sx={{ mt: 2 }}>
+                        Puedes leerla, pero no dar de alta nada aquí: no figuras entre sus docentes
+                        vigentes. Si deberías darla —una suplencia que empieza hoy, un curso que te
+                        acaban de pasar—, dirección lo arregla asignándote al curso; no es algo que
+                        se resuelva desde esta pantalla.
+                      </Alert>
+                    )}
+                  </CardContent>
+                </Card>
 
-                  {/* ── Hilo ──────────────────────────────────────────── */}
+                {/* ── Material ────────────────────────────────────────────── */}
+                <Seccion
+                  titulo="Material de consulta"
+                  descripcion="Ligas y archivos de lo que hay que leer o ver."
+                >
                   <Card>
                     <CardContent>
-                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-                        <ForumIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                        <Typography variant="subtitle1" component="h3">
-                          Conversación
-                        </Typography>
-                      </Stack>
-
-                      {comentarios === null ? (
-                        <Cargando etiqueta="Cargando la conversación…" alto={80} />
-                      ) : comentarios.length === 0 ? (
+                      {detalle.materiales.length === 0 ? (
                         <EstadoVacio
                           enTarjeta={false}
-                          icono={<ForumIcon />}
-                          titulo="Nadie ha escrito todavía"
-                          descripcion="El hilo lo ven el docente y las familias del grupo. Lo que se escriba aquí no es privado."
+                          icono={<MenuBookIcon />}
+                          titulo="Sin material todavía"
+                          descripcion="Aquí van las ligas y archivos que la clase tiene que leer o ver. El maestro los agrega desde abajo."
                         />
                       ) : (
-                        <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
+                        <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                          {detalle.materiales.map((m) => (
+                            <Stack
+                              component="li"
+                              key={m.id}
+                              direction="row"
+                              spacing={1}
+                              alignItems="center"
+                              sx={{ minWidth: 0 }}
+                            >
+                              <AttachmentIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                              {m.nombreArchivo ? (
+                                <MuiLink
+                                  component="button"
+                                  type="button"
+                                  onClick={() => void clase.descargarMaterial(tenantId, m).catch((e) => aviso.desdeError(e))}
+                                  sx={{ minWidth: 0, wordBreak: 'break-word', textAlign: 'left', minHeight: 32, '@media (pointer: coarse)': { minHeight: 44 } }}
+                                >
+                                  {m.titulo}
+                                  <Typography component="span" variant="caption" sx={{ ml: 1, color: 'var(--ae-texto-suave)' }}>
+                                    {m.nombreArchivo} · {tamanoLegible(m.bytes ?? 0)}
+                                  </Typography>
+                                </MuiLink>
+                              ) : (
+                                <MuiLink
+                                  href={m.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  sx={{ minWidth: 0, wordBreak: 'break-word' }}
+                                >
+                                  {m.titulo}
+                                  <LaunchIcon fontSize="inherit" sx={{ ml: 0.5, verticalAlign: 'middle' }} />
+                                </MuiLink>
+                              )}
+                            </Stack>
+                          ))}
+                        </Stack>
                       )}
 
-                      <Divider sx={{ my: 2 }} />
-                      <Box component="form" onSubmit={(e) => void comentar(e)}>
-                        <Stack spacing={1} alignItems="flex-end">
-                          <TextField
-                            size="small"
-                            label="Escribe un mensaje"
-                            multiline
-                            minRows={2}
-                            fullWidth
-                            value={nuevoComentario}
-                            onChange={(e) => setNuevoComentario(e.target.value)}
-                            helperText="Lo leen el docente y las familias del grupo. No es un mensaje privado."
-                          />
-                          <Button
-                            type="submit"
-                            variant="contained"
-                            startIcon={<SendIcon />}
-                            disabled={enviando === 'comentario' || !nuevoComentario.trim()}
-                          >
-                            {enviando === 'comentario' ? 'Publicando…' : 'Publicar'}
-                          </Button>
-                        </Stack>
-                      </Box>
+                      {puedeEditarCurso && (
+                        <>
+                          <Divider sx={{ my: 2 }} />
+                          <Box component="form" onSubmit={(e) => void agregarMaterial(e)}>
+                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                              <TextField
+                                size="small"
+                                label="Cómo se llama"
+                                value={nuevoMaterial.titulo}
+                                onChange={(e) =>
+                                  setNuevoMaterial((s) => ({ ...s, titulo: e.target.value }))
+                                }
+                                sx={{ minWidth: 200 }}
+                              />
+                              <TextField
+                                size="small"
+                                label="Dirección del enlace"
+                                type="url"
+                                required
+                                fullWidth
+                                placeholder="https://…"
+                                value={nuevoMaterial.url}
+                                onChange={(e) => setNuevoMaterial((s) => ({ ...s, url: e.target.value }))}
+                                helperText="Una liga a Drive, YouTube o la editorial. Para subir un PDF o una presentación, usa «Subir archivo»."
+                              />
+                              <Button
+                                type="submit"
+                                variant="outlined"
+                                disabled={enviando === 'material' || !nuevoMaterial.url.trim()}
+                                sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
+                              >
+                                {enviando === 'material' ? 'Agregando…' : 'Agregar'}
+                              </Button>
+                            </Stack>
+                          </Box>
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mt: 1.5 }}>
+                            <Button variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'} onClick={() => entradaArchivo.current?.click()}>
+                              {enviando === 'archivo' ? 'Subiendo…' : 'Subir archivo'}
+                            </Button>
+                            <input
+                                ref={entradaArchivo}
+                                hidden
+                                type="file"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f) void subirMaterial(f);
+                                }}
+                              />
+                            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                              PDF, Office, imagen, audio o video de hasta 25 MB. Se revisa con antivirus y se guarda cifrado.
+                            </Typography>
+                          </Stack>
+                        </>
+                      )}
                     </CardContent>
                   </Card>
+                </Seccion>
 
-                  {/* ── Mensajes privados con el maestro (familia) ─────── */}
-                  {permisos.esTutor && hijos.length > 0 && tarea && (
+                {/* ── Tareas ──────────────────────────────────────────────── */}
+                <Seccion titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
+                  <Card>
+                    <CardContent>
+                      {detalle.tareas.length === 0 ? (
+                        <EstadoVacio
+                          enTarjeta={false}
+                          icono={<AssignmentIcon />}
+                          titulo="Esta materia no tiene tareas"
+                          descripcion="Cuando el docente publique una, aparecerá aquí con su fecha de entrega y su hilo de comentarios."
+                        />
+                      ) : (
+                        <Stack
+                          component="ul"
+                          direction="row"
+                          spacing={1}
+                          sx={{ listStyle: 'none', m: 0, p: 0, flexWrap: 'wrap', gap: 1 }}
+                        >
+                          {detalle.tareas.map((t) => (
+                            <Box component="li" key={t.id}>
+                              <Button
+                                variant={t.id === tareaId ? 'contained' : 'outlined'}
+                                size="small"
+                                onClick={() => setTareaId(t.id)}
+                                aria-current={t.id === tareaId ? 'true' : undefined}
+                                sx={{ textTransform: 'none' }}
+                              >
+                                {t.titulo}
+                              </Button>
+                            </Box>
+                          ))}
+                        </Stack>
+                      )}
+
+                      {puedeEditarCurso && (
+                        <>
+                          <Divider sx={{ my: 2 }} />
+                          <Box component="form" onSubmit={(e) => void crearTarea(e)}>
+                            <Stack spacing={1.5}>
+                              <Typography variant="subtitle2" component="h3">
+                                Nueva tarea
+                              </Typography>
+                              <TextField
+                                size="small"
+                                label="Título"
+                                required
+                                fullWidth
+                                value={nuevaTarea.titulo}
+                                onChange={(e) => setNuevaTarea((s) => ({ ...s, titulo: e.target.value }))}
+                              />
+                              <TextField
+                                size="small"
+                                label="Qué hay que hacer"
+                                multiline
+                                minRows={2}
+                                fullWidth
+                                value={nuevaTarea.descripcion}
+                                onChange={(e) =>
+                                  setNuevaTarea((s) => ({ ...s, descripcion: e.target.value }))
+                                }
+                              />
+                              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="flex-start">
+                                <TextField
+                                  size="small"
+                                  label="Se entrega antes de"
+                                  type="datetime-local"
+                                  InputLabelProps={{ shrink: true }}
+                                  value={nuevaTarea.venceEn}
+                                  onChange={(e) =>
+                                    setNuevaTarea((s) => ({ ...s, venceEn: e.target.value }))
+                                  }
+                                  helperText="Opcional. Sin fecha, la tarea no vence."
+                                />
+                                <Button
+                                  type="submit"
+                                  variant="contained"
+                                  disabled={enviando === 'tarea' || !nuevaTarea.titulo.trim()}
+                                  sx={{ mt: { sm: 0.25 }, whiteSpace: 'nowrap', flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
+                                >
+                                  {enviando === 'tarea' ? 'Creando…' : 'Crear tarea'}
+                                </Button>
+                              </Stack>
+                            </Stack>
+                          </Box>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+                </Seccion>
+
+                {/* ── La tarea elegida ────────────────────────────────────── */}
+                {tarea && (
+                  <Seccion titulo={tarea.titulo} descripcion={vencimiento(tarea.venceEn)}>
                     <Card>
                       <CardContent>
-                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ mb: 1.5 }}>
-                          <Typography variant="subtitle1" component="h3">
-                            Mensaje privado al maestro
+                        {tarea.descripcion && (
+                          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 2 }}>
+                            {tarea.descripcion}
                           </Typography>
-                          {hijos.length > 1 && (
-                            <TextField select size="small" label="Sobre" value={hijoPrivado || hijos[0].id} onChange={(e) => setHijoPrivado(e.target.value)} sx={{ minWidth: 200 }}>
-                              {hijos.map((h) => (
-                                <MenuItem key={h.id} value={h.id}>
-                                  {h.persona.nombre}
-                                </MenuItem>
-                              ))}
-                            </TextField>
+                        )}
+
+                        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
+                          />
+                          <Tooltip title="La calificación de una entrega es de esa tarea. La que va a la boleta se captura en Boletas, por materia y periodo.">
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={`${tarea.entregas.filter((e) => e.calificacion !== null).length} con calificación`}
+                            />
+                          </Tooltip>
+                          {tarea.rubrica && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={`Rúbrica: ${tarea.rubrica.nombre} (${tarea.rubrica.criterios.length} criterios)`}
+                            />
                           )}
                         </Stack>
-                        <HiloPrivado tenantId={tenantId} tareaId={tarea.id} alumnoId={hijoPrivado || hijos[0].id} conQuien="el maestro, tu hijo y su familia" />
+                        {puedeEditarCurso && (
+                          // En el teléfono, uno debajo del otro y a todo lo ancho (capataz: anchos desparejos).
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
+                            <Button
+                              variant="outlined"
+                              startIcon={<AssignmentIcon />}
+                              onClick={() => setArmando({ id: tarea.id, titulo: tarea.titulo })}
+                            >
+                              Cuestionario en línea
+                            </Button>
+                            <Button variant="outlined" onClick={() => setReglas(tarea as never)}>
+                              {(tarea as { notasEnBorrador?: boolean }).notasEnBorrador ? 'Reglas y publicar notas' : 'Reglas de la tarea'}
+                            </Button>
+                          </Stack>
+                        )}
                       </CardContent>
                     </Card>
-                  )}
 
-                  {/* ── Entrega del tutor ─────────────────────────────── */}
-                  {permisos.esTutor && (
+                    {/* ── Quién entregó, y qué se le contestó ────────────── */}
+                    {puedeVerEntregas && (
+                      <Seccion
+                        titulo="Entregas del grupo"
+                        descripcion="Quién entregó, quién no, y la nota de cada uno. Lo que escribas para un alumno solo lo lee su familia."
+                      >
+                        <Entregas
+                          tenantId={tenantId}
+                          tareaId={tarea.id}
+                          puedeCalificar={puedeEditarCurso}
+                          alGuardar={() => {
+                            if (cursoId) void cargarDetalle(cursoId);
+                          }}
+                        />
+                      </Seccion>
+                    )}
+
+                    {/* ── Rúbrica ───────────────────────────────────────── */}
+                    {puedeVerEntregas && (
+                      <Seccion
+                        titulo="Rúbrica"
+                        descripcion="Qué se va a mirar y cuánto vale cada cosa. El alumno la puede leer antes de entregar."
+                      >
+                        <Rubricas
+                          tenantId={tenantId}
+                          cursoId={detalle.id}
+                          tareaId={tarea.id}
+                          rubricaDeLaTarea={tarea.rubrica}
+                          puedeEditar={puedeEditarCurso}
+                          alCambiar={() => {
+                            if (cursoId) void cargarDetalle(cursoId);
+                          }}
+                        />
+                      </Seccion>
+                    )}
+
+                    {/* ── Hilo ──────────────────────────────────────────── */}
                     <Card>
                       <CardContent>
-                        <Typography variant="subtitle1" component="h3">
-                          Marcar como entregada
-                        </Typography>
-                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
-                          Queda registrado que tu hijo entregó, con la fecha. No se adjunta nada:
-                          el trabajo se entrega en clase o por donde diga el docente.
-                        </Typography>
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+                          <ForumIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                          <Typography variant="subtitle1" component="h3">
+                            Conversación
+                          </Typography>
+                        </Stack>
 
-                        {hijos.length === 0 ? (
+                        {comentarios === null ? (
+                          <Cargando etiqueta="Cargando la conversación…" alto={80} />
+                        ) : comentarios.length === 0 ? (
                           <EstadoVacio
                             enTarjeta={false}
-                            titulo="No hay hijos vinculados a tu cuenta"
-                            descripcion="Sin un hijo vinculado no hay por quién entregar. La vinculación la hace la administración del colegio desde el expediente de la familia."
+                            icono={<ForumIcon />}
+                            titulo="Nadie ha escrito todavía"
+                            descripcion="El hilo lo ven el docente y las familias del grupo. Lo que se escriba aquí no es privado."
                           />
                         ) : (
-                          <Box component="form" onSubmit={(e) => void entregar(e)}>
-                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                              <TextField
-                                select
-                                size="small"
-                                label="Alumno"
-                                value={alumnoEntrega}
-                                onChange={(e) => setAlumnoEntrega(e.target.value)}
-                                sx={{ minWidth: 220 }}
-                              >
+                          <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
+                        )}
+
+                        <Divider sx={{ my: 2 }} />
+                        <Box component="form" onSubmit={(e) => void comentar(e)}>
+                          <Stack spacing={1} alignItems="flex-end">
+                            <TextField
+                              size="small"
+                              label="Escribe un mensaje"
+                              multiline
+                              minRows={2}
+                              fullWidth
+                              value={nuevoComentario}
+                              onChange={(e) => setNuevoComentario(e.target.value)}
+                              helperText="Lo leen el docente y las familias del grupo. No es un mensaje privado."
+                            />
+                            <Button
+                              type="submit"
+                              variant="contained"
+                              startIcon={<SendIcon />}
+                              disabled={enviando === 'comentario' || !nuevoComentario.trim()}
+                            >
+                              {enviando === 'comentario' ? 'Publicando…' : 'Publicar'}
+                            </Button>
+                          </Stack>
+                        </Box>
+                      </CardContent>
+                    </Card>
+
+                    {/* ── Mensajes privados con el maestro (familia) ─────── */}
+                    {permisos.esTutor && hijos.length > 0 && tarea && (
+                      <Card>
+                        <CardContent>
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ mb: 1.5 }}>
+                            <Typography variant="subtitle1" component="h3">
+                              Mensaje privado al maestro
+                            </Typography>
+                            {hijos.length > 1 && (
+                              <TextField select size="small" label="Sobre" value={hijoPrivado || hijos[0].id} onChange={(e) => setHijoPrivado(e.target.value)} sx={{ minWidth: 200 }}>
                                 {hijos.map((h) => (
                                   <MenuItem key={h.id} value={h.id}>
                                     {h.persona.nombre}
                                   </MenuItem>
                                 ))}
                               </TextField>
-                              <Button
-                                type="submit"
-                                variant="contained"
-                                disabled={enviando === 'entrega' || !alumnoEntrega}
-                              >
-                                {enviando === 'entrega' ? 'Registrando…' : 'Marcar entregada'}
-                              </Button>
-                            </Stack>
-                          </Box>
-                        )}
-                      </CardContent>
-                    </Card>
-                  )}
-                </Seccion>
-              )}
-            </>
-          )}
+                            )}
+                          </Stack>
+                          <HiloPrivado tenantId={tenantId} tareaId={tarea.id} alumnoId={hijoPrivado || hijos[0].id} conQuien="el maestro, tu hijo y su familia" />
+                        </CardContent>
+                      </Card>
+                    )}
 
-          {/* ── Alta de materia ─────────────────────────────────────────── */}
-          {puedeCrearCursos && (
-            <Seccion
-              titulo="Nueva materia"
-              descripcion="Una materia vive en un grupo de un ciclo escolar."
-            >
-              <Card>
-                <CardContent>
-                  {!esDocentePuro && (
-                    <Alert severity="info" sx={{ mb: 2 }}>
-                      La materia nace sin maestro y así no la ve ningún docente. En cuanto la
-                      crees, asígnale uno en{' '}
-                      <MuiLink href="/academico">Académico → docentes del curso</MuiLink>: ahí se
-                      elige quién la da, con qué papel y desde cuándo.
-                    </Alert>
-                  )}
-                  <Box component="form" onSubmit={(e) => void crearCurso(e)}>
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
-                      <TextField
-                        size="small"
-                        label="Nombre"
-                        required
-                        fullWidth
-                        value={nuevoCurso.nombre}
-                        onChange={(e) => setNuevoCurso((s) => ({ ...s, nombre: e.target.value }))}
-                      />
-                      <TextField
-                        select
-                        size="small"
-                        label="Grupo"
-                        required
-                        fullWidth
-                        value={grupos.some((g) => g.id === nuevoCurso.grupoId) ? nuevoCurso.grupoId : ''}
-                        onChange={(e) => setNuevoCurso((s) => ({ ...s, grupoId: e.target.value }))}
-                        disabled={grupos.length === 0}
-                        helperText={grupos.length === 0 ? 'No hay grupos dados de alta.' : ' '}
-                      >
-                        {grupos.map((g) => (
-                          <MenuItem key={g.id} value={g.id}>
-                            {g.nombre} · {g.ciclo.nombre}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                      <Button
-                        type="submit"
-                        variant="contained"
-                        disabled={
-                          enviando === 'curso' || !nuevoCurso.nombre.trim() || !nuevoCurso.grupoId
-                        }
-                        sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
-                      >
-                        {enviando === 'curso' ? 'Creando…' : 'Crear'}
-                      </Button>
-                    </Stack>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Seccion>
+                    {/* ── Entrega del tutor ─────────────────────────────── */}
+                    {permisos.esTutor && (
+                      <Card>
+                        <CardContent>
+                          <Typography variant="subtitle1" component="h3">
+                            Marcar como entregada
+                          </Typography>
+                          <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
+                            Queda registrado que tu hijo entregó, con la fecha. No se adjunta nada:
+                            el trabajo se entrega en clase o por donde diga el docente.
+                          </Typography>
+
+                          {hijos.length === 0 ? (
+                            <EstadoVacio
+                              enTarjeta={false}
+                              titulo="No hay hijos vinculados a tu cuenta"
+                              descripcion="Sin un hijo vinculado no hay por quién entregar. La vinculación la hace la administración del colegio desde el expediente de la familia."
+                            />
+                          ) : (
+                            <Box component="form" onSubmit={(e) => void entregar(e)}>
+                              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                                <TextField
+                                  select
+                                  size="small"
+                                  label="Alumno"
+                                  value={alumnoEntrega}
+                                  onChange={(e) => setAlumnoEntrega(e.target.value)}
+                                  sx={{ minWidth: 220 }}
+                                >
+                                  {hijos.map((h) => (
+                                    <MenuItem key={h.id} value={h.id}>
+                                      {h.persona.nombre}
+                                    </MenuItem>
+                                  ))}
+                                </TextField>
+                                <Button
+                                  type="submit"
+                                  variant="contained"
+                                  disabled={enviando === 'entrega' || !alumnoEntrega}
+                                >
+                                  {enviando === 'entrega' ? 'Registrando…' : 'Marcar entregada'}
+                                </Button>
+                              </Stack>
+                            </Box>
+                          )}
+                        </CardContent>
+                      </Card>
+                    )}
+                  </Seccion>
+                )}
+              </>
+            )}
+
+            {/* ── Alta de materia ─────────────────────────────────────────── */}
+            {puedeCrearCursos && (
+              <Seccion
+                titulo="Nueva materia"
+                descripcion="Una materia vive en un grupo de un ciclo escolar."
+              >
+                <Card>
+                  <CardContent>
+                    {!esDocentePuro && (
+                      <Alert severity="info" sx={{ mb: 2 }}>
+                        La materia nace sin maestro y así no la ve ningún docente. En cuanto la
+                        crees, asígnale uno en{' '}
+                        <MuiLink href="/academico" underline="always">Académico → docentes del curso</MuiLink>: ahí se
+                        elige quién la da, con qué papel y desde cuándo.
+                      </Alert>
+                    )}
+                    <Box component="form" onSubmit={(e) => void crearCurso(e)}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+                        <TextField
+                          size="small"
+                          label="Nombre"
+                          required
+                          fullWidth
+                          autoComplete="off"
+                          value={nuevoCurso.nombre}
+                          onChange={(e) => setNuevoCurso((s) => ({ ...s, nombre: e.target.value }))}
+                        />
+                        <TextField
+                          select
+                          size="small"
+                          label="Grupo"
+                          required
+                          fullWidth
+                          value={grupos.some((g) => g.id === nuevoCurso.grupoId) ? nuevoCurso.grupoId : ''}
+                          onChange={(e) => setNuevoCurso((s) => ({ ...s, grupoId: e.target.value }))}
+                          disabled={grupos.length === 0}
+                          helperText={grupos.length === 0 ? 'No hay grupos dados de alta.' : ' '}
+                        >
+                          {grupos.map((g) => (
+                            <MenuItem key={g.id} value={g.id}>
+                              {g.nombre} · {g.ciclo.nombre}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                        <Button
+                          type="submit"
+                          variant="contained"
+                          disabled={
+                            enviando === 'curso' || !nuevoCurso.nombre.trim() || !nuevoCurso.grupoId
+                          }
+                          sx={{ flexShrink: 0, mt: { sm: 0.25 } }}
+                        >
+                          {enviando === 'curso' ? 'Creando…' : 'Crear'}
+                        </Button>
+                      </Stack>
+                    </Box>
+                  </CardContent>
+                </Card>
+              </Seccion>
+            )}
+            </>
           )}
         </Stack>
       </Box>

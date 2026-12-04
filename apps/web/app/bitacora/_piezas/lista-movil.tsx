@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Button, ButtonBase, Card, Chip, Divider, Stack, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, Divider, Stack, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { EntradaBitacora } from '@escuela/dominio';
@@ -47,14 +47,19 @@ export function ListaMovilBitacora({
   const ultima = hasta >= total;
 
   return (
-    <Card>
+    // Lista de lado a lado, sin tarjeta (esquinas rectas, sin sombra): veinticinco renglones dentro de una tarjeta
+    // eran una tarjeta de tres pantallas (capataz: `tarjeta-gigante`). Es el aspecto de la lista de una app.
+    <Box sx={{ mx: -2, bgcolor: 'var(--ae-superficie)', borderTop: '1px solid var(--ae-borde)', borderBottom: '1px solid var(--ae-borde)' }}>
       <Stack component="ul" aria-label="Movimientos del panel" divider={<Divider component="li" aria-hidden />} sx={{ listStyle: 'none', p: 0, m: 0 }}>
         {filas.map((e) => (
           <li key={e.id}>
             <ButtonBase
               onClick={() => onAbrir(e)}
               sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.25 }}
-              aria-label={`${accionLegible(e.accion)}, ${cuandoLegible(e.ocurrioEn)}. Ver detalle.`}
+              // Empieza por lo que se ve (acción, cuándo, quién, resultado): el nombre accesible lo contiene entero.
+              aria-label={`${accionLegible(e.accion)} ${cuandoLegible(e.ocurrioEn)} · ${e.usuarioEmail ?? 'Sin sesión'}${
+                e.exito ? '' : ` ${resultadoLegible(e.codigo, e.exito)}`
+              }. Ver detalle.`}
             >
               <Stack direction="row" spacing={1} alignItems="center">
                 <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: COLOR_GRAVEDAD[gravedadDe(e)] }} />
@@ -62,6 +67,8 @@ export function ListaMovilBitacora({
                   {accionLegible(e.accion)}
                 </Typography>
               </Stack>
+              {/* Espacio entre renglones: sin él el texto visible se junta («listar4 dic…») y el nombre accesible no lo contiene. */}
+              {' '}
               <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mt: 0.5, pl: 2 }}>
                 <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', minWidth: 0, overflowWrap: 'anywhere' }}>
                   <span className="ae-cifras">{cuandoLegible(e.ocurrioEn)}</span>
@@ -82,7 +89,7 @@ export function ListaMovilBitacora({
         ))}
       </Stack>
       <Divider />
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1, py: 0.5 }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 2, py: 1.5 }}>
         <Button size="small" startIcon={<ChevronLeftIcon />} disabled={pagina === 0} onClick={() => onPagina(pagina - 1)} sx={{ minHeight: 44 }}>
           Anteriores
         </Button>
@@ -93,6 +100,6 @@ export function ListaMovilBitacora({
           Siguientes
         </Button>
       </Stack>
-    </Card>
+    </Box>
   );
 }
