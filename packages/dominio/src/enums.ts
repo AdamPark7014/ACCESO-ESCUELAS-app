@@ -150,7 +150,7 @@ export const CUANDO_RESPUESTAS = ['AL_ENVIAR', 'AL_CERRAR', 'NUNCA'] as const;
 export type CuandoRespuestas = (typeof CUANDO_RESPUESTAS)[number];
 export const CuandoRespuestas = enumerar(CUANDO_RESPUESTAS);
 
-export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION'] as const;
+export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION', 'SOPORTE'] as const;
 export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
 export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);
 
