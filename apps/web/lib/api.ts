@@ -95,6 +95,8 @@ export interface UsuarioSesion {
   rol: Rol;
   tenantId: string | null;
   tutorId?: string | null;
+  /** Solo en cuentas ALUMNO: su nivel (decide si paga su colegiatura). */
+  nivelAlumno?: string | null;
 }
 
 export interface Conexion {

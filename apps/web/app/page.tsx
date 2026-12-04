@@ -419,8 +419,9 @@ function PanelPlantel() {
    */
   const esDocentePuro = puedeDarClase && !puedeCobrar;
   /** Dirección, administración y caja ven las colegiaturas del colegio en la portada. */
-  const puedeVerColegiaturas =
-    !esTutor && (permisos.puedeAdministrarColegiaturas || permisos.puedeCobrarColegiaturas);
+  // El reporte del mes es de quien administra el dinero; caja cobra en ventanilla y no lo pide
+  // (antes lo pedía y la portada de caja enseñaba «No tienes permiso», 04-12-2026).
+  const puedeVerColegiaturas = !esTutor && permisos.puedeAdministrarColegiaturas;
   /** El papel de quien mira: decide el orden de los atajos y la frase de arriba. */
   const rolPortada = usuario?.rol ?? null;
 
@@ -739,7 +740,7 @@ function PanelPlantel() {
               </Stack>
             ),
           },
-          destino: { href: '/acceso', etiqueta: 'Revisar el acceso' },
+          destino: permisos.puedeVerAlumnos ? { href: '/acceso', etiqueta: 'Revisar el acceso' } : undefined,
         });
       }
     }
@@ -1282,7 +1283,8 @@ function PanelPlantel() {
         ayuda: 'puertas que registraron pasos hace poco',
         tono: puertas && activas === puertas.length ? 'exito' : 'aviso',
         icono: <FactCheckIcon />,
-        href: '/acceso',
+        // El enlace solo si la pantalla de acceso le abre (recepción no ve el padrón).
+        href: permisos.puedeVerAlumnos ? '/acceso' : undefined,
         etiquetaEnlace: 'Revisar los lectores',
       });
     }

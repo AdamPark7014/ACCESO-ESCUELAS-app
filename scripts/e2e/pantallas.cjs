@@ -1,7 +1,10 @@
 /**
  * Recorre las pantallas de la web con la API REAL y datos reales, entrando por
- * el formulario de acceso como cada papel. Falla si una pantalla truena, pinta
- * un error, o si la API contesta 5xx (o 4xx que no sean de permisos esperados).
+ * el formulario de acceso como cada papel: las rutas de la lista MÁS todas las
+ * de su propio menú. Falla si una pantalla truena, pinta un error, la API
+ * contesta 5xx o 4xx, o el papel ve un «No tienes permiso» o un 403: cada quien
+ * ve solo lo que le toca, y lo que no le toca ni se pide ni se pinta (Adam,
+ * 04-12-2026).
  *
  *   E2E_WEB=http://localhost:3478 E2E_PASSWORD=... node scripts/e2e/pantallas.cjs
  *
@@ -44,12 +47,11 @@ const papeles = [
       const u = r.url();
       if (!u.includes('/api/')) return;
       const s = r.status();
-      // 401 y 403 son respuestas legítimas de permisos; lo demás 4xx/5xx es un contrato roto.
-      if (s >= 500 || (s >= 400 && s !== 401 && s !== 403 && s !== 404)) {
+      // 401 es sesión; 403 ya no se tolera: una pantalla de su menú no pide lo que su papel
+      // no puede ver. El 404 queda de aviso (un recurso que no existe no siempre es error).
+      if (s >= 500 || (s >= 400 && s !== 401 && s !== 404)) {
         anota(`API ${s} ${r.request().method()} ${u.replace(/^.*\/api/, '')}`);
-      } else if (s === 404 || s === 403) {
-        // No siempre es un error (un recurso que no existe, un papel sin permiso),
-        // pero una pantalla que pide algo que su papel no puede ver es un hueco.
+      } else if (s === 404) {
         avisos.add(`${correo} ${actual}: ${s} ${r.request().method()} ${u.replace(/^.*\/api/, '').replace(/[a-z0-9]{20,}/g, ':id')}`);
       }
     });
@@ -59,7 +61,12 @@ const papeles = [
     await pg.getByLabel(/contraseña/i).fill(PASS);
     await pg.getByRole('button', { name: /entrar/i }).click();
     await pg.waitForFunction(() => !!localStorage.getItem('token'), null, { timeout: 30000 }).catch(() => anota('no entró'));
-    for (const r of rutas) {
+    // Su menú: todo lo que se le ofrece tiene que abrirle sin 403.
+    await pg.goto(`${WEB}/`, { waitUntil: 'networkidle', timeout: 180000 }).catch(() => {});
+    const delMenu = await pg.evaluate(() =>
+      [...document.querySelectorAll('nav a[href^="/"], aside a[href^="/"]')].map((a) => a.getAttribute('href')),
+    );
+    for (const r of [...new Set([...rutas, ...delMenu])]) {
       actual = r;
       await pg.goto(`${WEB}${r}`, { waitUntil: 'networkidle', timeout: 180000 }).catch((e) => anota(`no carga ${e.message.slice(0, 80)}`));
       await pg.waitForTimeout(800);
@@ -68,8 +75,11 @@ const papeles = [
       if (/Application error|Unhandled Runtime Error|Algo salió mal|No se pudo cargar/i.test(texto)) {
         anota(`la pantalla muestra un error: ${texto.match(/(Application error|Unhandled Runtime Error|Algo salió mal|No se pudo cargar)[^\n]*/i)?.[0]}`);
       }
+      if (/No tienes permiso|Lo puede hacer:|reservada a otros roles/i.test(texto)) {
+        anota('la pantalla le enseña un bloque sin permiso');
+      }
     }
-    console.log(`${correo}: ${rutas.length} pantallas`);
+    console.log(`${correo}: ${new Set([...rutas, ...delMenu]).size} pantallas (${delMenu.length} de su menú)`);
     await ctx.close();
   }
   await b.close();
@@ -77,7 +87,7 @@ const papeles = [
   for (const f of fallas) console.log('  - ' + f);
   if (avisos.size) {
     console.log(`
-${avisos.size} respuestas 403/404 para revisar:`);
+${avisos.size} respuestas 404 para revisar:`);
     for (const a of avisos) console.log('  · ' + a);
   }
   process.exit(fallas.length ? 1 : 0);

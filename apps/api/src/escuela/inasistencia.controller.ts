@@ -103,7 +103,8 @@ export class InasistenciaController {
     return this.inasistencia.ejecutar(tenantId, body, quien);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
+  // El alumno también: su calendario marca los días sin clases (antes 403, 04-12-2026).
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerInasistencia)
   @Get('calendario')
   @ApiOperation({ summary: 'Días no laborables cargados: festivos, consejos y vacaciones' })

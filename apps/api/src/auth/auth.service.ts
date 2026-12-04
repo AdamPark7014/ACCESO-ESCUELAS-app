@@ -62,6 +62,15 @@ export class AuthService implements OnModuleInit {
     }
   }
 
+  /** El nivel del alumno de una cuenta ALUMNO, o null si ya no está activo. */
+  async nivelDelAlumno(alumnoId: string): Promise<string | null> {
+    const a = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, activo: true },
+      select: { nivel: true },
+    });
+    return a?.nivel ?? null;
+  }
+
   /**
    * El login se audita aquí y no en el interceptor porque en una ruta pública
    * `request.usuario` todavía no existe: el interceptor grabaría el evento sin

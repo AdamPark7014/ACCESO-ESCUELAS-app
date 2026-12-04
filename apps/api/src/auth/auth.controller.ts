@@ -113,7 +113,12 @@ export class AuthController {
 
   @Get('yo')
   @ApiOperation({ summary: 'Quién soy según mi token (y si sigo activo)' })
-  yo(@Usuario() usuario: UsuarioActual) {
+  async yo(@Usuario() usuario: UsuarioActual) {
+    // El alumno lleva su nivel: la web decide con él si le enseña «Colegiaturas»
+    // (solo el universitario paga lo suyo; en K-12 paga la familia).
+    if (usuario.rol === 'ALUMNO' && usuario.alumnoId) {
+      return { ...usuario, nivelAlumno: await this.auth.nivelDelAlumno(usuario.alumnoId) };
+    }
     return usuario;
   }
 

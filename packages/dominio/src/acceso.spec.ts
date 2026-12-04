@@ -635,7 +635,8 @@ describe('higiene de la matriz', () => {
     // Una fila vacía es una pantalla que nadie puede abrir: o falta un rol o
     // sobra la capacidad. Las dos cosas hay que mirarlas a mano.
     // `puedeOperarPlataforma` es del operador de la plataforma: solo SUPER_ADMIN, por comodín, a propósito.
-    const SOLO_PLATAFORMA: readonly Capacidad[] = ['puedeOperarPlataforma'];
+    // La guía de estilo también (04-12-2026): es de quien construye la plataforma, no de la escuela.
+    const SOLO_PLATAFORMA: readonly Capacidad[] = ['puedeOperarPlataforma', 'puedeVerGuiaDeEstilo'];
     const huerfanas = CAPACIDADES.filter(
       (c) => MATRIZ_CAPACIDADES[c].length === 0 && !SOLO_PLATAFORMA.includes(c),
     ) as readonly Capacidad[];

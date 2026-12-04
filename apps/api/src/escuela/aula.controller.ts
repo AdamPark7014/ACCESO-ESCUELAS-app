@@ -29,6 +29,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { PortalFamiliaService } from './portal-familia.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
@@ -196,6 +197,9 @@ export class AulaController {
     }
   }
 
+  // Los nombres de los grupos también los necesita quien consulta el horario
+  // (prefectura, control escolar, orientación), no solo lo académico.
+  @Ambito('academico', ...AMBITO_DE_CAPACIDAD.puedeVerHorario)
   @Get('grupos')
   async grupos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
     return this.lms.grupos(tenantId, await this.alcanceDe(tenantId, quien));

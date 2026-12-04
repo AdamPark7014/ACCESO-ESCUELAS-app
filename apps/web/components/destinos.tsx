@@ -103,8 +103,9 @@ export const DESTINOS: Destino[] = [
     href: '/acceso', palabras: 'puertas lectores torniquetes hikvision dispositivos eventos',
     etiqueta: 'Acceso',
     icono: <DoorIcon />,
-    // GET /plataforma/sitios: sin DOCENTE (inventario del plantel).
-    ve: (p) => p.puedeVerAcceso,
+    // GET /plataforma/sitios: sin DOCENTE (inventario del plantel). La pantalla es el padrón de
+    // rostros: sin `puedeVerAlumnos` (recepción) solo enseñaba «No tienes permiso» (04-12-2026).
+    ve: (p) => p.puedeVerAcceso && p.puedeVerAlumnos,
     grupo: 'principal',
     prioridad: 90,
   },

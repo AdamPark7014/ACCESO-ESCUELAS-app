@@ -140,9 +140,10 @@ export function PantallaJustificantes() {
   }, [cargar]);
 
   React.useEffect(() => {
-    if (!tenantId || !permisos.puedeVerJustificantes) return;
+    // Recepción registra justificantes pero no consulta el padrón: no se le pide (era un 403).
+    if (!tenantId || !permisos.puedeVerJustificantes || !permisos.puedeVerAlumnos) return;
     void asistenciaEscolar.alumnos(tenantId).then(setAlumnos).catch(() => setAlumnos([]));
-  }, [tenantId, permisos.puedeVerJustificantes]);
+  }, [tenantId, permisos.puedeVerJustificantes, permisos.puedeVerAlumnos]);
 
   /* `?alumno=<id>` abre el alta con el alumno elegido. Se consume una vez y
      se quita de la dirección: recargar la página no debe volver a abrirla. */

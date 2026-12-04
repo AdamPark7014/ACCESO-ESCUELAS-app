@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { HctService } from '../hikvision/services/hct.service';
 import { Publico } from '../auth/decoradores/publico.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
+import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
@@ -30,6 +31,9 @@ export class HealthController {
    * incluye menores sin consentimiento facial y cargos pendientes del plantel.
    */
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
+  // Con ámbito: rectoría y control escolar actúan como dirección aquí. Sin él la ruta
+  // fallaba cerrada y la portada de rectoría enseñaba «No tienes permiso» (04-12-2026).
+  @Ambito('control-escolar')
   @Get('escuela')
   async escuela(@Usuario() quien: UsuarioActual) {
     if (!quien.tenantId) {

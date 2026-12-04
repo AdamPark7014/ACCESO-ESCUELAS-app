@@ -300,8 +300,13 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeGestionarUsuarios: ['ADMIN'],
     /** Onboarding y sincronización inicial. */
     puedeHacerOnboarding: ['ADMIN', 'DIRECTOR'],
-    /** La guía de estilo. No toca la API; es herramienta de quien configura. */
-    puedeVerGuiaDeEstilo: ['ADMIN'],
+    /**
+     * La guía de estilo (componentes y estados de error de muestra). Es
+     * herramienta de quien construye la plataforma, no de la escuela: en el menú
+     * de administración enseñaba «No tienes permiso para esto» de ejemplo y
+     * parecía un error real (Adam, 04-12-2026). Solo SUPER_ADMIN, por comodín.
+     */
+    puedeVerGuiaDeEstilo: [],
     /** Consola central de la plataforma (`/consola`): solo SUPER_ADMIN, por comodín. */
     puedeOperarPlataforma: [],
   },
@@ -663,7 +668,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     etiqueta: 'Acceso',
     grupo: 'principal',
     prioridad: 90,
-    visible: (c) => c.puedeVerAcceso,
+    // Es el padrón de rostros: sin `puedeVerAlumnos` (recepción) solo enseñaba «No tienes permiso».
+    visible: (c) => c.puedeVerAcceso && c.puedeVerAlumnos,
   },
   {
     clave: 'asistencia',
@@ -970,4 +976,14 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
       .slice(0, DESTACADOS_EN_BARRA)
       .map((d) => d.clave),
   };
+}
+
+/**
+ * ¿Una cuenta ALUMNO paga su propia colegiatura? Solo el universitario: en
+ * K-12 la paga la familia (misma regla que `colegiaturas.service.ts`, que
+ * busca al alumno con `nivel: 'UNIVERSIDAD'`). La web la usa para no enseñar
+ * «Colegiaturas» a quien la API le respondería 403.
+ */
+export function alumnoPagaSuColegiatura(nivel: string | null | undefined): boolean {
+  return nivel === 'UNIVERSIDAD';
 }

@@ -214,6 +214,8 @@ export class ColegiaturasController {
   }
 
   @Roles(...COBRANZA)
+  // Ámbito del dinero: rectoría entra; caja no (la portada de caja ya no lo pide).
+  @Ambito('dinero')
   @Get('reporte')
   reporte(
     @Param('tenantId') t: string,

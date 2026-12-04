@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import type { Rol } from '../../lib/api';
-import { banderasDe, capacidadesDe } from '@escuela/dominio';
+import { alumnoPagaSuColegiatura, banderasDe, capacidadesDe } from '@escuela/dominio';
 import { useUsuario } from '../sesion-guard';
 
 /**
@@ -269,5 +269,13 @@ export function permisosDe(rol: Rol | undefined): Permisos {
 
 export function usePermisos(): Permisos {
   const usuario = useUsuario();
-  return React.useMemo(() => permisosDe(usuario?.rol), [usuario?.rol]);
+  return React.useMemo(() => {
+    const p = permisosDe(usuario?.rol);
+    // Solo el alumno universitario paga lo suyo (en K-12 paga la familia): al de prepa
+    // ni siquiera se le enseña «Colegiaturas» en el menú (la API le daba 403, 04-12-2026).
+    if (usuario?.rol === 'ALUMNO' && !alumnoPagaSuColegiatura(usuario.nivelAlumno)) {
+      return { ...p, puedePagarColegiaturas: false };
+    }
+    return p;
+  }, [usuario?.rol, usuario?.nivelAlumno]);
 }
