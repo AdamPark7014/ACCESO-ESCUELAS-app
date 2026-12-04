@@ -126,18 +126,26 @@ export function Pagina({ titulo, descripcion, acciones, migas, children }: Props
  * de encabezados no se salte niveles.
  */
 export function Seccion({
+  id,
   titulo,
   descripcion,
   acciones,
   children,
 }: {
+  /** Ancla de la sección: a donde lleva un indicador («Ver las tareas») sin salir de la pantalla. */
+  id?: string;
   titulo: string;
   descripcion?: React.ReactNode;
   acciones?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <Stack spacing={2} component="section">
+    <Stack
+      spacing={2}
+      component="section"
+      id={id}
+      sx={id ? { scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' } : undefined}
+    >
       {/**
        * `flexWrap` y `minWidth: 0` no son adorno: sin ellos, una `Seccion` con
        * acciones anchas fuerza el ancho de la página entera. Privacidad

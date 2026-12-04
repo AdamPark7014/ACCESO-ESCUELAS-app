@@ -624,6 +624,8 @@ export default function PantallaAula() {
                   ? 'las que das ahora mismo'
                   : 'en todo el plantel'
           }
+          href="#materias"
+          etiquetaEnlace="Ver las materias"
           icono={<ClassIcon />}
         />
         <Kpi
@@ -631,6 +633,8 @@ export default function PantallaAula() {
           etiqueta="Tareas"
           valor={numero(totales.tareas)}
           ayuda="publicadas en esas materias"
+          href="#tareas"
+          etiquetaEnlace="Ver las tareas"
           icono={<AssignmentIcon />}
         />
         <Kpi
@@ -638,6 +642,8 @@ export default function PantallaAula() {
           etiqueta="Material"
           valor={numero(totales.materiales)}
           ayuda="ligas y archivos de consulta"
+          href="#material"
+          etiquetaEnlace="Ver el material"
           detalle="Ligas a Drive, YouTube o la editorial, y archivos que sube el maestro (se revisan con antivirus y se guardan cifrados)."
           icono={<MenuBookIcon />}
         />
@@ -652,7 +658,12 @@ export default function PantallaAula() {
         }}
       >
         {/* ── Lista de materias ───────────────────────────────────────────── */}
-        <Card component="nav" aria-label="Materias">
+        <Card
+          component="nav"
+          aria-label="Materias"
+          id="materias"
+          sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}
+        >
           <CardContent>
             <Stack spacing={1.5}>
               {ofreceAmbito && (
@@ -744,53 +755,85 @@ export default function PantallaAula() {
                 </TextField>
               ) : (
                 <Stack
-                  component="ul"
-                  spacing={1}
+                  spacing={1.5}
                   className="ae-scroll-fino"
-                  sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 460, overflowY: 'auto' }}
+                  sx={{ m: 0, p: 0, maxHeight: 460, overflowY: 'auto' }}
                 >
-                  {listados.map((c) => {
-                    const activo = c.id === cursoId;
-                    return (
-                      <Box component="li" key={c.id}>
-                        <Box
-                          component="button"
-                          type="button"
-                          onClick={() => setCursoId(c.id)}
-                          aria-current={activo ? 'true' : undefined}
-                          sx={{
-                            all: 'unset',
-                            boxSizing: 'border-box',
-                            display: 'block',
-                            width: '100%',
-                            // Barra de 2 + 12 = 14: el nombre cae en la misma columna que el texto
-                            // de los campos de arriba (antes 3 + 12 dejaba 1 px de diferencia, capataz).
-                            px: 1.5,
-                            py: 1,
-                            cursor: 'pointer',
-                            borderRadius: 'var(--ae-radio-md)',
-                            // El activo se marca con fondo Y con una barra a la
-                            // izquierda: en la lista de treinta y nueve, el
-                            // fondo solo no se distingue al pasar el ratón.
-                            borderLeft: `2px solid ${activo ? 'var(--ae-primario)' : 'transparent'}`,
-                            bgcolor: activo ? 'var(--ae-primario-fondo)' : 'transparent',
-                            '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
-                            '&:focus-visible': {
-                              outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
-                            },
-                          }}
-                        >
-                          <Typography variant="body2" sx={{ fontWeight: activo ? 700 : 500 }}>
-                            {c.nombre}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                            {c.grupo.nombre} · {c._count.tareas}{' '}
-                            {c._count.tareas === 1 ? 'tarea' : 'tareas'}
-                          </Typography>
-                        </Box>
-                      </Box>
-                    );
-                  })}
+                  {/* Las materias por grupo: un renglón por materia (nombre y cuántas tareas) en vez de dos líneas
+                      con el grupo repetido en cada una. Con tres hijos son nueve materias, y a 60 px cada una eran los
+                      controles más altos de la pantalla (canon de escritorio: 28–40). */}
+                  {Array.from(
+                    listados.reduce(
+                      (m, c) => m.set(c.grupo.nombre, [...(m.get(c.grupo.nombre) ?? []), c]),
+                      new Map<string, typeof listados>(),
+                    ),
+                  ).map(([grupoNombre, cursosDelGrupo]) => (
+                    <Box key={grupoNombre} component="section" aria-label={`Materias de ${grupoNombre}`}>
+                      <Typography
+                        variant="caption"
+                        component="p"
+                        sx={{ px: 1.5, pb: 0.5, fontWeight: 700, color: 'var(--ae-texto-suave)' }}
+                      >
+                        {grupoNombre}
+                      </Typography>
+                      {/* 8 px entre renglones: a 4 el dedo toca el de al lado (capataz, «objetivos-pegados» en iPad). */}
+                      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                        {cursosDelGrupo.map((c) => {
+                          const activo = c.id === cursoId;
+                          return (
+                            <Box component="li" key={c.id}>
+                              <Box
+                                component="button"
+                                type="button"
+                                onClick={() => setCursoId(c.id)}
+                                aria-current={activo ? 'true' : undefined}
+                                sx={{
+                                  all: 'unset',
+                                  boxSizing: 'border-box',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 1,
+                                  width: '100%',
+                                  minHeight: 36,
+                                  '@media (pointer: coarse)': { minHeight: 44 },
+                                  // Barra de 2 + 12 = 14: el nombre cae en la misma columna que el texto
+                                  // de los campos de arriba (antes 3 + 12 dejaba 1 px de diferencia, capataz).
+                                  px: 1.5,
+                                  py: 0.5,
+                                  cursor: 'pointer',
+                                  borderRadius: 'var(--ae-radio-md)',
+                                  // El activo se marca con fondo Y con una barra a la
+                                  // izquierda: en la lista de treinta y nueve, el
+                                  // fondo solo no se distingue al pasar el ratón.
+                                  borderLeft: `2px solid ${activo ? 'var(--ae-primario)' : 'transparent'}`,
+                                  bgcolor: activo ? 'var(--ae-primario-fondo)' : 'transparent',
+                                  '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                                  '&:active': { bgcolor: 'var(--ae-superficie-hundida)' },
+                                  '&:focus-visible': {
+                                    outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+                                  },
+                                }}
+                              >
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontWeight: activo ? 700 : 500, minWidth: 0, overflowWrap: 'anywhere' }}
+                                >
+                                  {c.nombre}
+                                </Typography>
+                                <Typography
+                                  variant="caption"
+                                  sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                >
+                                  {c._count.tareas} {c._count.tareas === 1 ? 'tarea' : 'tareas'}
+                                </Typography>
+                              </Box>
+                            </Box>
+                          );
+                        })}
+                      </Stack>
+                    </Box>
+                  ))}
                 </Stack>
               )}
             </Stack>
@@ -919,6 +962,7 @@ export default function PantallaAula() {
 
                 {/* ── Material ────────────────────────────────────────────── */}
                 <Seccion
+                  id="material"
                   titulo="Material de consulta"
                   descripcion="Ligas y archivos de lo que hay que leer o ver."
                 >
@@ -1032,7 +1076,7 @@ export default function PantallaAula() {
                 </Seccion>
 
                 {/* ── Tareas ──────────────────────────────────────────────── */}
-                <Seccion titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
+                <Seccion id="tareas" titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
                   <Card>
                     <CardContent>
                       {detalle.tareas.length === 0 ? (

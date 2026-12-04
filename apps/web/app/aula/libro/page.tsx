@@ -150,17 +150,20 @@ export default function LibroPage() {
         libroDeCalificaciones.libro(tenantId, cursoId, periodoId ?? undefined),
         aulaEscolar.curso(tenantId, cursoId).catch(() => null),
       ]);
+      // Los periodos del ciclo, para poder abrir uno anterior y cerrarlo. Se esperan ANTES de enseñar el libro: el
+      // selector de periodo vive en el encabezado y, si llegaba después, el encabezado crecía de 1 a 2 renglones y
+      // empujaba todo lo de abajo (CLS 0.1 a 0.13 en tablet y laptop).
+      const ps =
+        c?.grupo?.cicloId
+          ? await periodosDelCiclo
+              .listar(tenantId, c.grupo.cicloId)
+              .then((r) => [...r.periodos].sort((a, b) => a.orden - b.orden))
+              .catch(() => [] as PeriodoDelCiclo[])
+          : [];
+      // Un solo render: título, selector de periodo y libro nacen juntos.
+      setPeriodos(ps);
+      if (c) setCurso({ nombre: c.nombre, grupo: c.grupo?.nombre ?? '' });
       setLibro(l);
-      if (c) {
-        setCurso({ nombre: c.nombre, grupo: c.grupo?.nombre ?? '' });
-        // Los periodos del ciclo, para poder abrir uno anterior y cerrarlo.
-        if (c.grupo?.cicloId) {
-          periodosDelCiclo
-            .listar(tenantId, c.grupo.cicloId)
-            .then((r) => setPeriodos([...r.periodos].sort((a, b) => a.orden - b.orden)))
-            .catch(() => setPeriodos([]));
-        }
-      }
     } catch (e) {
       setError(e);
     }
@@ -263,7 +266,8 @@ export default function LibroPage() {
               value={periodoId ?? libro?.periodo?.id ?? ''}
               onChange={(e) => elegirPeriodo(e.target.value)}
               SelectProps={{ native: true }}
-              sx={{ minWidth: 160 }}
+              // Ancho propio: el tema lo estira a toda la línea y «Descargar CSV» bajaba a un segundo renglón.
+              sx={{ minWidth: 160, width: { xs: '100%', sm: 200 } }}
             >
               {periodos.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -302,18 +306,29 @@ export default function LibroPage() {
               etiqueta="Promedio del grupo"
               valor={promedioGrupo ?? '—'}
               ayuda={`${sugeridas.length} de ${libro.alumnos.length} con calificación`}
+              href="#calificaciones"
+              etiquetaEnlace="Ver las calificaciones"
             />
             <Kpi
               etiqueta="En riesgo"
               valor={enRiesgo}
               ayuda={`debajo de ${CALIFICACION_APROBATORIA}`}
               tono={enRiesgo ? 'peligro' : undefined}
+              href="#calificaciones"
+              etiquetaEnlace="Ver quién va en riesgo"
             />
-            <Kpi etiqueta="Tareas del periodo" valor={libro.tareas.length} />
+            <Kpi
+              etiqueta="Tareas del periodo"
+              valor={libro.tareas.length}
+              href={`/aula?curso=${encodeURIComponent(cursoId ?? '')}#tareas`}
+              etiquetaEnlace="Ver las tareas en el aula"
+            />
             <Kpi
               etiqueta="Entregas por calificar"
               valor={porCalificar}
               tono={porCalificar ? 'aviso' : undefined}
+              href={`/aula?curso=${encodeURIComponent(cursoId ?? '')}#tareas`}
+              etiquetaEnlace="Calificar en el aula"
             />
           </FilaKpis>
 
@@ -325,6 +340,7 @@ export default function LibroPage() {
           />
 
           <Seccion
+            id="calificaciones"
             titulo="Calificaciones"
             descripcion="Toca una celda para exentar a un alumno de esa tarea. Lo vencido sin entregar cuenta como 0."
           >
@@ -533,7 +549,13 @@ function Rejilla({
                 const t = libro.tareas[i];
                 const v = valorDe(c, t, ahora);
                 return (
-                  <Box component="td" key={c.tareaId} sx={{ ...celdaBase, p: 0 }}>
+                  // La línea de abajo de la celda de nota va como sombra interior y no como borde: con 1 px de borde la fila
+                  // medía 45 al tacto (44 del botón + 1) y el canon de un ERP es 32–44.
+                  <Box
+                    component="td"
+                    key={c.tareaId}
+                    sx={{ ...celdaBase, p: 0, borderBottom: 'none', boxShadow: 'inset 0 -1px 0 var(--ae-borde)' }}
+                  >
                     <Box
                       component="button"
                       type="button"
@@ -551,16 +573,21 @@ function Rejilla({
                       sx={{
                         all: 'unset',
                         boxSizing: 'border-box',
-                        display: 'block',
                         width: '100%',
                         px: 1.5,
-                        py: 1,
-                        minHeight: 40,
-                        textAlign: 'right',
+                        py: 0.5,
+                        // 36 con ratón (canon de un ERP de escritorio: 28–36); 44 al tacto (iPad, tablet del maestro).
+                        minHeight: 36,
+                        '@media (pointer: coarse)': { minHeight: 44 },
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-end',
                         cursor: 'pointer',
                         color: v.tono ? COLOR[v.tono] : undefined,
                         fontStyle: c.exenta ? 'italic' : undefined,
                         '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
+                        // Al tacto no hay «hover»: sin esto el dedo no ve que la celda lo recibió.
+                        '&:active': { bgcolor: 'var(--ae-superficie-hundida)' },
                         '&:focus-visible': {
                           outline: '2px solid var(--ae-foco)',
                           outlineOffset: -2,
@@ -683,9 +710,12 @@ function ListaMovil({
                   gap: 1.5,
                   width: '100%',
                   px: 2,
-                  py: 1.5,
+                  py: 0.5,
+                  // 56 y no 69: una fila con título y subtítulo en el teléfono mide 56 como mínimo (capataz,
+                  // «movil-fila-apretada» pide ≥ 56); el relleno de arriba y abajo ya no lo estira.
                   minHeight: 56,
                   cursor: 'pointer',
+                  '&:active': { bgcolor: 'var(--ae-superficie-hundida)' },
                   '&:focus-visible': {
                     outline: '2px solid var(--ae-foco)',
                     outlineOffset: -2,
@@ -766,6 +796,7 @@ function ListaMovil({
                           minHeight: 44,
                           borderTop: '1px solid var(--ae-borde)',
                           cursor: 'pointer',
+                          '&:active': { bgcolor: 'var(--ae-superficie-hundida)' },
                           '&:focus-visible': {
                             outline: '2px solid var(--ae-foco)',
                             outlineOffset: -2,

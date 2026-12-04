@@ -469,6 +469,8 @@ export default function PrivacidadPage() {
               valor={conteos.abiertas}
               ayuda={`de ${(solicitudes ?? []).length} en total`}
               icono={<HourglassTopIcon fontSize="small" />}
+              href="#expedientes"
+              etiquetaEnlace="Ver los expedientes"
               detalle="Recibidas, en trámite y concedidas pendientes de ejecutar. Un expediente negado o ya ejecutado no corre plazo."
             />
             <Kpi
@@ -477,6 +479,8 @@ export default function PrivacidadPage() {
               ayuda="quedan 5 días hábiles o menos"
               tono={conteos.riesgo > 0 ? 'aviso' : 'neutro'}
               icono={<WarningAmberIcon fontSize="small" />}
+              href="#expedientes"
+              etiquetaEnlace="Ver los de plazo apretado"
               detalle="El plazo se cuenta en días hábiles. Los festivos oficiales no se descuentan, así que el aviso llega antes de tiempo, nunca después."
             />
             <Kpi
@@ -485,6 +489,8 @@ export default function PrivacidadPage() {
               ayuda={conteos.vencidas > 0 ? 'hay que responder ya' : 'ninguno vencido'}
               tono={conteos.vencidas > 0 ? 'peligro' : 'exito'}
               icono={<EventBusyIcon fontSize="small" />}
+              href="#expedientes"
+              etiquetaEnlace="Ver los fuera de plazo"
               detalle="La fecha límite ya pasó. Responder tarde no cierra el incumplimiento, pero lo acota."
             />
             <Kpi
@@ -492,6 +498,8 @@ export default function PrivacidadPage() {
               valor={conteos.cerradas}
               ayuda="negados o ya ejecutados"
               icono={<TaskAltIcon fontSize="small" />}
+              href="#expedientes"
+              etiquetaEnlace="Ver los cerrados"
             />
           </>
         )}
@@ -608,6 +616,7 @@ export default function PrivacidadPage() {
         )}
 
         <Seccion
+          id="expedientes"
           titulo="Expedientes"
           descripcion="Ordenados del más reciente al más antiguo, como los devuelve el sistema."
           acciones={

@@ -450,7 +450,7 @@ export default function PantallaCalendario() {
 
 function Leyenda() {
   const muestra = (sx: object) => (
-    <Box aria-hidden component="span" sx={{ width: 14, height: 14, borderRadius: 'var(--ae-radio-sm)', display: 'inline-block', flexShrink: 0, ...sx }} />
+    <Box aria-hidden component="span" sx={{ width: 16, height: 16, borderRadius: 'var(--ae-radio-sm)', display: 'inline-block', flexShrink: 0, ...sx }} />
   );
   return (
     <Stack
@@ -458,18 +458,18 @@ function Leyenda() {
       spacing={2}
       useFlexGap
       flexWrap="wrap"
-      sx={{ mt: 1.25, color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
+      sx={{ mt: 1, color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
       aria-label="Qué significa cada color"
     >
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack direction="row" spacing={1} alignItems="center">
         {muestra({ bgcolor: 'var(--ae-aviso-fondo)', border: '1px solid var(--ae-aviso)' })}
         <span>Todo el plantel</span>
       </Stack>
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack direction="row" spacing={1} alignItems="center">
         {muestra({ bgcolor: 'var(--ae-primario-fondo)' })}
         <span>De una materia</span>
       </Stack>
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack direction="row" spacing={1} alignItems="center">
         {muestra({ background: RAYADO, border: '1px solid var(--ae-borde-fuerte)' })}
         <span>Sin clases</span>
       </Stack>
@@ -579,7 +579,7 @@ function RejillaMes({
                         width: '100%',
                         height: '100%',
                         minHeight: { xs: 64, sm: 108 },
-                        p: { xs: 0.5, sm: 0.75 },
+                        p: { xs: 0.5, sm: 1 },
                         cursor: 'pointer',
                         background: elegido
                           ? 'var(--ae-primario-fondo)'
@@ -630,13 +630,13 @@ function RejillaMes({
                           accesible, que sí lleva espacios, ya no lo contiene (axe label-content-name-mismatch). */}
                       {' '}
                       {/* En el teléfono, puntos; en pantalla grande, títulos. */}
-                      <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
+                      <Stack direction="row" spacing={0.5} sx={{ display: { xs: 'flex', sm: 'none' }, mt: 1, flexWrap: 'wrap', gap: 0.5 }}>
                         {delDiaCasilla.slice(0, 4).map((ev) => (
                           <Box
                             key={ev.id}
                             sx={{
-                              width: 7,
-                              height: 7,
+                              width: 8,
+                              height: 8,
                               borderRadius: 'var(--ae-radio-pill)',
                               bgcolor: ev.cursoId ? 'var(--ae-primario)' : 'var(--ae-aviso)',
                             }}
@@ -644,7 +644,7 @@ function RejillaMes({
                         ))}
                       </Stack>
 
-                      <Stack spacing={0.25} sx={{ mt: 0.5, display: { xs: 'none', sm: 'flex' } }}>
+                      <Stack spacing={0.5} sx={{ mt: 0.5, display: { xs: 'none', sm: 'flex' } }}>
                         {delDiaCasilla.slice(0, POR_CASILLA).map((ev) => (
                           <React.Fragment key={ev.id}>
                           <Box
@@ -652,7 +652,7 @@ function RejillaMes({
                               fontSize: 'var(--ae-texto-sm)',
                               lineHeight: 1.3,
                               px: 0.5,
-                              py: 0.25,
+                              py: 0.5,
                               borderRadius: 'var(--ae-radio-sm)',
                               // Plantel con borde, materia sin él: no depende del color.
                               bgcolor: ev.cursoId ? 'var(--ae-primario-fondo)' : 'var(--ae-aviso-fondo)',
@@ -747,7 +747,7 @@ function VistaSemana({
                   justifyContent: 'flex-start',
                   width: '100%',
                   height: '100%',
-                  p: 1.25,
+                  p: 1,
                   cursor: 'pointer',
                   boxShadow: elegido ? 'inset 0 0 0 2px var(--ae-primario)' : 'none',
                   '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
@@ -775,7 +775,7 @@ function VistaSemana({
                   </Typography>
                 </Stack>
                 {cerrado.length > 0 && (
-                  <Typography variant="caption" component="p" sx={{ fontWeight: 600, color: 'var(--ae-texto-suave)', mb: 0.75 }}>
+                  <Typography variant="caption" component="p" sx={{ fontWeight: 600, color: 'var(--ae-texto-suave)', mb: 1 }}>
                     Sin clases · {cerrado.map(describirSinClases).join(', ')}
                   </Typography>
                 )}
@@ -788,12 +788,12 @@ function VistaSemana({
                     </Typography>
                   )
                 ) : (
-                  <Stack spacing={0.75}>
+                  <Stack spacing={1}>
                     {evs.map((ev) => (
                       <Box
                         key={ev.id}
                         sx={{
-                          px: 0.75,
+                          px: 1,
                           py: 0.5,
                           borderRadius: 'var(--ae-radio-sm)',
                           bgcolor: ev.cursoId ? 'var(--ae-primario-fondo)' : 'var(--ae-aviso-fondo)',

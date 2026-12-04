@@ -849,6 +849,8 @@ export default function PantallaBoletas() {
               }
               tono="exito"
               icono={<DescriptionOutlinedIcon />}
+              href="#boletas"
+              etiquetaEnlace="Ver las boletas"
             />
             {veBorradores && (
               <Kpi
@@ -858,6 +860,8 @@ export default function PantallaBoletas() {
                 tono={borradores > 0 ? 'aviso' : 'neutro'}
                 detalle="Una boleta sin publicar existe en el sistema y nadie de la familia la ve. Publicar es lo que la entrega."
                 icono={<PublishIcon />}
+                href={puedePublicar ? '#publicar' : '#boletas'}
+                etiquetaEnlace={puedePublicar ? 'Ir a publicar' : 'Ver las boletas'}
               />
             )}
             <Kpi
@@ -869,6 +873,8 @@ export default function PantallaBoletas() {
                   : `en ${periodos.length === 1 ? 'el periodo' : 'los periodos'} ${periodos.map(periodoLegible).join(' y ')}`
               }
               icono={<GradingIcon />}
+              href="#boletas"
+              etiquetaEnlace="Ver las boletas"
             />
           </>
         )}
@@ -1127,6 +1133,7 @@ export default function PantallaBoletas() {
         {/* ── Publicación ─────────────────────────────────────────────────── */}
         {puedePublicar && (
           <Seccion
+            id="publicar"
             titulo="Publicar el periodo"
             descripcion="Congela lo capturado en una boleta por alumno y se la enseña a la familia."
           >
@@ -1196,6 +1203,7 @@ export default function PantallaBoletas() {
 
         {/* ── Lista ───────────────────────────────────────────────────────── */}
         <Seccion
+          id="boletas"
           titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
           descripcion={
             permisos.esTutor

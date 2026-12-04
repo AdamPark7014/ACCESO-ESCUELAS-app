@@ -868,13 +868,17 @@ function PanelPlantel() {
           ? `${numero(ausencias.porLlamar)} de ${numero(ausencias.ausencias)} ausentes sin que nadie avise a su familia`
           : `${numero(ausencias.ausencias)} ${plural(ausencias.ausencias, 'alumno faltó hoy', 'alumnos faltaron hoy')}`,
         cuerpo: (
-          <Typography variant="body2">
-            {numero(ausencias.yaAvisados)} ya tienen su aviso hecho y{' '}
-            {numero(ausencias.porAvisar)} entran en la cola en cuanto se lancen.
-            {hayQueLlamar
-              ? ' Al resto no le va a llegar nada: o el expediente no tiene tutor, o un candado retuvo el aviso a propósito.'
-              : ''}
-          </Typography>
+          // El tope va en la caja y no en el párrafo: `main p.MuiTypography-root` de `globals.css` (36em, 89 letras de este
+          // texto) le gana en especificidad a un `maxWidth` puesto en el propio `<p>`.
+          <Box sx={{ maxWidth: '30em' }}>
+            <Typography variant="body2">
+              {numero(ausencias.yaAvisados)} ya tienen su aviso hecho y{' '}
+              {numero(ausencias.porAvisar)} entran en la cola en cuanto se lancen.
+              {hayQueLlamar
+                ? ' Al resto no le va a llegar nada: o el expediente no tiene tutor, o un candado retuvo el aviso a propósito.'
+                : ''}
+            </Typography>
+          </Box>
         ),
         lista:
           primeros.length > 0
@@ -1136,6 +1140,8 @@ function PanelPlantel() {
           detalle:
             'Cuenta las materias en las que figuras hoy como docente —titular, auxiliar o suplente—. Una suplencia con fecha de fin deja de contar el día que vence.',
           icono: <SchoolIcon />,
+          href: '/aula',
+          etiquetaEnlace: 'Ver mis materias',
         },
         {
           etiqueta: 'Tareas abiertas',
@@ -1143,6 +1149,8 @@ function PanelPlantel() {
           ayuda: 'aún sin vencer, en tus cursos',
           tono: tareasPorVencer ? 'aviso' : 'neutro',
           icono: <AssignmentIcon />,
+          href: '/aula#tareas',
+          etiquetaEnlace: 'Ver mis tareas',
         },
       ];
     }

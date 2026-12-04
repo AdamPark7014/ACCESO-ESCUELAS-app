@@ -735,13 +735,15 @@ function BarraDeFiltros({
 }) {
   return (
     <Stack spacing={1.5} sx={{ mb: 2 }}>
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} useFlexGap>
+      {/* En pantalla media los filtros bajan de renglón en vez de apretarse: con 184 px cada uno cabe su valor
+          («Todos los ausentes») y el buscador no se queda en 14 px. */}
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} useFlexGap sx={{ flexWrap: { md: 'wrap' } }}>
         <TextField
           size="small"
           label="Buscar alumno, grupo o tutor"
           value={criterios.busqueda}
           onChange={(e) => fijar({ busqueda: e.target.value })}
-          sx={{ flex: 2, minWidth: 0 }}
+          sx={{ flex: { md: '2 1 280px' }, minWidth: 0 }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -757,7 +759,7 @@ function BarraDeFiltros({
           label="Mostrar"
           value={criterios.llamada}
           onChange={(e) => fijar({ llamada: e.target.value as FiltroLlamada })}
-          sx={{ flex: 1, minWidth: 0 }}
+          sx={{ flex: { md: '1 1 184px' }, minWidth: { md: 184 } }}
         >
           {OPCIONES_LLAMADA.map((o) => (
             <MenuItem key={o.valor} value={o.valor}>
@@ -774,7 +776,7 @@ function BarraDeFiltros({
             InputLabelProps={{ shrink: true }}
             value={criterios.nivel}
             onChange={(e) => fijar({ nivel: e.target.value })}
-            sx={{ flex: 1, minWidth: 0 }}
+            sx={{ flex: { md: '1 1 184px' }, minWidth: { md: 184 } }}
           >
             <MenuItem value="">Todos los niveles</MenuItem>
             {opciones.niveles.map((n) => (
@@ -793,7 +795,7 @@ function BarraDeFiltros({
             InputLabelProps={{ shrink: true }}
             value={criterios.grupo}
             onChange={(e) => fijar({ grupo: e.target.value })}
-            sx={{ flex: 1, minWidth: 0 }}
+            sx={{ flex: { md: '1 1 184px' }, minWidth: { md: 184 } }}
           >
             <MenuItem value="">Todos los grupos</MenuItem>
             {opciones.grupos.map((g) => (

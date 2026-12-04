@@ -324,6 +324,8 @@ export default function DocentePage() {
               }
               tono={lector.tipo !== 'TODO_NORMAL' ? 'aviso' : 'neutro'}
               cargando={cargando}
+              href="#pase"
+              etiquetaEnlace="Ver quién vino"
             />
             <Kpi
               etiqueta="Por calificar"
@@ -338,6 +340,8 @@ export default function DocentePage() {
               }
               tono={totalPorCalificar > 0 ? 'marca' : 'exito'}
               cargando={cargando}
+              href="#por-calificar"
+              etiquetaEnlace="Ver lo que falta calificar"
             />
             <Kpi
               etiqueta="Vence esta semana"
@@ -349,6 +353,8 @@ export default function DocentePage() {
                   : 'Tareas con fecha en los próximos 7 días.'
               }
               cargando={cargando}
+              href="/calendario"
+              etiquetaEnlace="Ver el calendario"
             />
             <Kpi
               etiqueta="Periodo"
@@ -367,6 +373,8 @@ export default function DocentePage() {
               }
               tono={periodo?.urgente ? 'aviso' : 'neutro'}
               cargando={cargando}
+              href="/boletas"
+              etiquetaEnlace="Ver las boletas"
             />
           </FilaKpis>
 
@@ -386,7 +394,8 @@ export default function DocentePage() {
                   ? 'Ningún grupo tuyo tiene pasos hoy'
                   : 'Un grupo tuyo está sin pasos y el resto sí'}
               </AlertTitle>
-              <Typography variant="body2">
+              {/* El `p` de un Alert queda fuera del tope de renglón de `globals.css`: en pantalla ancha daba 88 letras. */}
+              <Typography variant="body2" sx={{ maxWidth: '36em' }}>
                 Antes de dar por faltado a nadie, comprueba el lector de esa puerta. Si el
                 torniquete no está leyendo, la lista de abajo dice «falta» de alumnos que están
                 sentados en el aula.
@@ -569,7 +578,7 @@ function PaseDeHoy({
   }
 
   return (
-    <Card component="section">
+    <Card component="section" id="pase" sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}>
       <CardContent>
         <Stack spacing={2}>
           <Box>
@@ -622,9 +631,22 @@ function PaseDeHoy({
                     />
                     {/* El nombre y debajo su grupo, en la misma columna: en 360 px, nombre, grupo, hora y estado en un
                         solo renglón se pisaban (capataz: «elementos encimados»). */}
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Box
+                      sx={{
+                        flex: 1,
+                        minWidth: 0,
+                        display: 'grid',
+                        // Dos columnas parejas en pantalla ancha: el grupo de todos los alumnos arranca en el mismo borde
+                        // (a la zaga del nombre, cada renglón lo empezaba 1–3 px en otro sitio: «desalineado»).
+                        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
+                        columnGap: 1.5,
+                      }}
+                    >
                       <Typography variant="body2">{f.alumno}</Typography>
-                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', display: 'block' }}>
+                      {/* En 14 y no en el «caption» de 12: se repite en cada alumno y es el texto más abundante de la
+                          pantalla; en 12 era el «cuerpo» y el canon de un ERP de escritorio pide 13–14 (capataz). En
+                          pantalla ancha va al lado del nombre; en el teléfono, debajo. */}
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                         {f.grupo}
                       </Typography>
                     </Box>
@@ -669,8 +691,8 @@ function PaseDeHoy({
                     ? 'Marcar presentes'
                     : `Marcar ${elegidos.size} como presentes`}
                 </Button>
+                {/* Del mismo tamaño que «Marcar presentes»: dos botones en un renglón con altos distintos (36 y 32). */}
                 <Button
-                  size="small"
                   disabled={marcando}
                   onClick={() => onElegir(new Set(marcables.map((f) => f.alumnoId)))}
                 >
@@ -689,7 +711,12 @@ function PaseDeHoy({
 function PorCalificar({ cola, cargada }: { cola: readonly TareaDeLaBandeja[]; cargada: boolean }) {
   const visibles = cola.slice(0, 6);
   return (
-    <Card component="section" aria-labelledby="por-calificar-titulo">
+    <Card
+      component="section"
+      id="por-calificar"
+      aria-labelledby="por-calificar-titulo"
+      sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}
+    >
       <CardContent>
         <Stack spacing={1.5}>
           <Box>
@@ -717,7 +744,6 @@ function PorCalificar({ cola, cargada }: { cola: readonly TareaDeLaBandeja[]; ca
                   <Box
                     component={Link}
                     href={enlaceATarea(t)}
-                    aria-label={`Calificar «${t.titulo}», ${t.porCalificar} pendientes`}
                     sx={{
                       display: 'flex',
                       alignItems: 'center',
@@ -746,6 +772,9 @@ function PorCalificar({ cola, cargada }: { cola: readonly TareaDeLaBandeja[]; ca
                     >
                       {t.porCalificar}
                     </Box>
+                    {/* Sin `aria-label`: el nombre sale del texto visible (cifra, tarea y avance) y así lo contiene
+                        (axe «label-content-name-mismatch»). Un espacio entre bloques para que no se peguen al leerlos. */}
+                    {' '}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                         {t.titulo}
