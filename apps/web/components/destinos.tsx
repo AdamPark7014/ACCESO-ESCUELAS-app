@@ -42,6 +42,9 @@ import RuleIcon from '@mui/icons-material/RuleOutlined';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ApartmentIcon from '@mui/icons-material/ApartmentOutlined';
 
+import type { Modulo } from '@escuela/diseno';
+
+import { moduloDeRuta } from './modulos-menu';
 import type { Permisos } from './ui';
 
 export type GrupoDestino = 'principal' | 'escuela' | 'gobierno';
@@ -53,6 +56,8 @@ export interface Destino {
   href: string;
   etiqueta: string;
   icono: React.ReactNode;
+  /** De qué módulo es, y por tanto de qué color se pinta su icono. Sale de `modulos-menu.ts`. */
+  modulo: Modulo;
   /** Qué capacidad hace falta. `undefined` = todos. */
   ve: (p: Permisos) => boolean;
   grupo: GrupoDestino;
@@ -73,7 +78,7 @@ export interface Destino {
   insignia?: boolean;
 }
 
-export const DESTINOS: Destino[] = [
+const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   // ── Principal ───────────────────────────────────────────────────────
   { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor && p.rol !== 'ALUMNO', grupo: 'principal', prioridad: 100 },
   { href: '/familia', palabras: 'hijos portal tutor inicio', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
@@ -220,6 +225,9 @@ export const DESTINOS: Destino[] = [
   { href: '/bitacora', palabras: 'auditoria historial registro cambios', etiqueta: 'Bitácora', icono: <HistoryIcon />, ve: (p) => p.puedeVerBitacora, grupo: 'gobierno', prioridad: 20 },
   { href: '/estilo', palabras: 'diseno componentes colores tokens', etiqueta: 'Guía de estilo', icono: <PaletteIcon />, ve: (p) => p.puedeVerGuiaDeEstilo, grupo: 'gobierno', prioridad: 10 },
 ];
+
+/** Los destinos con su módulo ya resuelto: así una entrada nueva no tiene que acordarse del color. */
+export const DESTINOS: Destino[] = DESTINOS_SIN_MODULO.map((d) => ({ ...d, modulo: moduloDeRuta(d.href) }));
 
 export const TITULO_GRUPO: Record<Destino['grupo'], string> = {
   principal: 'Día a día',

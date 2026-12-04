@@ -24,33 +24,62 @@ export function Marca({
   tamano = 32,
   conNombre = false,
   nombre,
+  sobreOscuro = false,
 }: {
   tamano?: number;
   conNombre?: boolean;
   /** Se pasa solo para forzar un rótulo; por omisión manda el del colegio. */
   nombre?: string;
+  /**
+   * La marca va sobre la pizarra del menú. El escudo de un colegio es un archivo que
+   * sube el cliente y puede ser azul marino o negro: sobre `--ae-menu-fondo` se
+   * perdería, así que se asienta en un cuadro blanco de bordes redondeados. El
+   * símbolo de QuillSlate ya trae su propio cuadro y no lo necesita.
+   */
+  sobreOscuro?: boolean;
 }) {
   const { marca } = useMarcaColegio();
   const rotulo = nombre ?? marca?.nombre ?? 'QuillSlate';
 
-  const icono = marca?.logo ? (
+  // Sobre la pizarra el escudo lleva 3 px de cuadro blanco por lado: el cuadro mide `tamano` en total.
+  const lado = sobreOscuro ? tamano - 6 : tamano;
+  const escudo = marca?.logo ? (
     <Box
       component="img"
       src={marca.logo}
       // Con el nombre al lado el escudo es decoración y un `alt` vacío evita
       // que el lector lo diga dos veces. Suelto, el escudo ES la marca.
-      width={tamano}
-      height={tamano}
+      width={lado}
+      height={lado}
       alt={conNombre ? '' : rotulo}
       sx={{
-        width: tamano,
-        height: tamano,
+        width: lado,
+        height: lado,
         flexShrink: 0,
         // Escudos que llegan cuadrados, apaisados o con margen propio: se
         // encajan sin recortar. Un escudo deformado se ve peor que uno chico.
         objectFit: 'contain',
       }}
     />
+  ) : null;
+
+  const icono = escudo ? (
+    sobreOscuro ? (
+      <Box
+        component="span"
+        sx={{
+          display: 'inline-flex',
+          flexShrink: 0,
+          p: '3px',
+          bgcolor: 'var(--ae-superficie)',
+          borderRadius: '8px',
+        }}
+      >
+        {escudo}
+      </Box>
+    ) : (
+      escudo
+    )
   ) : (
     // El símbolo de QuillSlate (marca/logo/final): un archivo propio y estático,
     // no una imagen subida por un cliente, así que es seguro como <img>.

@@ -147,7 +147,7 @@ const NEGRO_TEXTO = '#121920';
  *
  * Esto costó una prueba roja y merece la explicación. El instinto es corregir
  * contra blanco, porque el texto vive en tarjetas blancas. Pero el fondo de
- * página es un gris azulado —#f5f7f9— y contra un fondo MÁS OSCURO el texto
+ * página es un papel cálido —#f5f4f0— y contra un fondo MÁS OSCURO el texto
  * oscuro contrasta MENOS, no más. Un mostaza ajustado a 4.50:1 sobre blanco
  * cae a 4.31:1 en cuanto lo pones sobre la página, que es justo donde van los
  * títulos de sección.
@@ -156,7 +156,7 @@ const NEGRO_TEXTO = '#121920';
  * se lee ahí se lee en todas las demás. La prueba «el fondo de referencia es
  * el de verdad» comprueba que esta constante siga siendo `--ae-fondo`.
  */
-export const FONDO_PAGINA_REFERENCIA = '#f5f7f9';
+export const FONDO_PAGINA_REFERENCIA = '#f5f4f0';
 
 /**
  * Devuelve el color de texto que de verdad se lee sobre `fondo`.
@@ -307,4 +307,11 @@ export const PARES_CONTRASTE: readonly ParContraste[] = [
   { texto: '--ae-acceso-silencioso', fondo: '--ae-superficie', nivel: 'AA', donde: 'lector silencioso' },
   { texto: '--ae-acceso-permitido', fondo: '--ae-fondo', nivel: 'AA', donde: 'acceso permitido sobre la página' },
   { texto: '--ae-acceso-denegado', fondo: '--ae-fondo', nivel: 'AA', donde: 'acceso denegado sobre la página' },
+
+  // El menú lateral es la pizarra: lo que se escribe encima tiene que leerse igual que en una tarjeta.
+  { texto: '--ae-menu-texto', fondo: '--ae-menu-fondo', nivel: 'AA', donde: 'destino del menú lateral' },
+  { texto: '--ae-menu-texto-fuerte', fondo: '--ae-menu-fondo', nivel: 'AA', donde: 'destino activo y nombre del colegio en el menú' },
+  { texto: '--ae-menu-texto-tenue', fondo: '--ae-menu-fondo', nivel: 'AA', donde: 'rótulos de sección y rol del usuario en el menú' },
+  { texto: '--ae-tiza', fondo: '--ae-menu-fondo', nivel: 'AA-grande', donde: 'marca del destino activo (barra de tiza)' },
+  { texto: '--ae-tiza-texto', fondo: '--ae-tiza', nivel: 'AA', donde: 'cifra de pendientes sobre la tiza' },
 ];

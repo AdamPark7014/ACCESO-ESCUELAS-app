@@ -31,18 +31,18 @@
 :root {
   /* Neutros sanos: el ruido iría en contra de lo que esta prueba mide. */
   --marca-neutro-0: #ffffff;
-  --marca-neutro-25: #fbfcfd;
-  --marca-neutro-50: #f5f7f9;
-  --marca-neutro-100: #eaeef2;
-  --marca-neutro-200: #d9e0e7;
-  --marca-neutro-300: #bcc7d2;
-  --marca-neutro-400: #94a3b3;
-  --marca-neutro-500: #6f8092;
-  --marca-neutro-600: #556777;
-  --marca-neutro-700: #40505e;
-  --marca-neutro-800: #2d3a45;
-  --marca-neutro-900: #1d262e;
-  --marca-neutro-950: #121920;
+  --marca-neutro-25: #fbfaf8;
+  --marca-neutro-50: #f5f4f0;
+  --marca-neutro-100: #eeede7;
+  --marca-neutro-200: #e3e1da;
+  --marca-neutro-300: #cfccc3;
+  --marca-neutro-400: #a1a6a8;
+  --marca-neutro-500: #6f7c86;
+  --marca-neutro-600: #5e6b77;
+  --marca-neutro-700: #44505b;
+  --marca-neutro-800: #2f3a44;
+  --marca-neutro-900: #1e2832;
+  --marca-neutro-950: #121a22;
 
   /* ── Las trampas ──────────────────────────────────────────────────────
      Amarillo de escudo. 1.31:1 sobre blanco como tinta, y 1.31:1 otra vez
@@ -60,13 +60,23 @@
   --marca-secundario-contraste: #ffffff;
 
   /* Estado sano. */
-  --marca-exito: #15803d;
-  --marca-aviso: #a16207;
-  --marca-peligro: #b91c1c;
-  --marca-info: #1d4ed8;
+  --marca-exito: #1d7a4f;
+  --marca-aviso: #9a5b00;
+  --marca-peligro: #b42318;
+  --marca-info: #0f4e96;
 
-  --marca-fuente-texto: var(--ae-fuente-next, 'Inter'), ui-sans-serif, system-ui, sans-serif;
-  --marca-fuente-mono: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  /* La pizarra y la tiza también se quedan sanas: el menú no es lo que se examina aquí. */
+  --marca-pizarra-950: #0b131b;
+  --marca-pizarra-900: #101b25;
+  --marca-pizarra-800: #182633;
+  --marca-pizarra-700: #243646;
+  --marca-pizarra-400: #7b8d9c;
+  --marca-pizarra-300: #a9b6c1;
+  --marca-pizarra-200: #c3ced8;
+  --marca-tiza: #f2b632;
+
+  --marca-fuente-texto: var(--ae-fuente-next, 'Instrument Sans'), ui-sans-serif, system-ui, sans-serif;
+  --marca-fuente-mono: var(--ae-fuente-mono-next, 'Geist Mono'), ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
 
   --marca-nombre: 'Colegio del Amarillo Imposible';
 }

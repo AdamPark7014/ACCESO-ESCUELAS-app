@@ -79,6 +79,22 @@ body {
   font-feature-settings: 'tnum';
 }
 
+/* Las cifras que se comparan van en Geist Mono (boceto aprobado, 04-12-2026): el valor de cada
+   indicador (`Kpi` lleva `ae-mono`) y las celdas de las tablas con horas, montos y calificaciones.
+   `ae-cifras` suelta sigue siendo solo «cifras de ancho fijo»: se usa también en frases
+   («Salió a las 8:15», «1 falta») y en monoespaciada se vería como un error de imprenta.
+   Las pantallas que quieran mono para una cifra suelta usan `ae-mono`.
+   Los selectores con dos clases le ganan en especificidad a la `fontFamily` de `Typography`,
+   que MUI inyecta después de esta hoja con una sola. */
+.ae-mono,
+.ae-mono.MuiTypography-root,
+.MuiDataGrid-cell .ae-cifras,
+table td .ae-cifras {
+  font-family: var(--ae-fuente-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
 /* ── Barra de scroll ────────────────────────────────────────────────────
    Solo la del menú lateral y las tablas; la del documento se deja nativa. */
 .ae-scroll-fino {
@@ -102,6 +118,15 @@ body {
 .ae-scroll-discreto::-webkit-scrollbar-thumb { background: transparent; }
 .ae-scroll-discreto:hover::-webkit-scrollbar-thumb { background: var(--ae-borde-fuerte); }
 html { scrollbar-width: thin; scrollbar-color: var(--ae-borde-fuerte) transparent; }
+
+/* La del menú lateral va sobre la pizarra: el pulgar es un blanco translúcido, no el gris claro de
+   una tabla. Las dos clases ganan en especificidad a `.ae-scroll-fino` y `.ae-scroll-discreto`. */
+.ae-scroll-fino.ae-scroll-menu::-webkit-scrollbar { width: 6px; }
+.ae-scroll-discreto.ae-scroll-menu { scrollbar-color: transparent transparent; }
+.ae-scroll-discreto.ae-scroll-menu:hover,
+.ae-scroll-discreto.ae-scroll-menu:focus-within { scrollbar-color: var(--ae-menu-barra) transparent; }
+.ae-scroll-discreto.ae-scroll-menu::-webkit-scrollbar-thumb { background: transparent; }
+.ae-scroll-discreto.ae-scroll-menu:hover::-webkit-scrollbar-thumb { background: var(--ae-menu-barra); }
 
 /* Quien pidió menos movimiento suele tenerlo pedido por algo. */
 @media (prefers-reduced-motion: reduce) {

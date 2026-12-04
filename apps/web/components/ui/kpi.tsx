@@ -191,12 +191,14 @@ export function Kpi({
           <Typography
             variant="h2"
             component="p"
-            className="ae-cifras"
+            className="ae-cifras ae-mono"
             sx={{
               color: COLOR[tono],
               lineHeight: 'var(--ae-interlinea-apretada)',
               // En media columna de teléfono, «$30,300.00» a 28 px no cabe.
               fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
+              // La cifra va en Geist Mono (`.ae-mono`), que es ancha: se aprieta como en el boceto.
+              letterSpacing: '-0.04em',
               overflowWrap: 'anywhere',
             }}
           >

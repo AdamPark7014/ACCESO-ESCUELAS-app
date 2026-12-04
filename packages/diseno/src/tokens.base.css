@@ -13,7 +13,10 @@
  *   dominio.css   → semáforo de acceso. NO cambia nunca. (ver ese archivo)
  *   tokens.base   → roles semánticos. Referencia a las dos anteriores.
  *
- * ── Por qué solo hay tema claro ──
+ * ── Por qué solo hay tema claro (el menú lateral es la excepción) ──
+ *
+ * El menú lateral es siempre la pizarra (`--ae-menu-*`), en claro y en oscuro:
+ * es la identidad del producto y no depende de ningún tema de página.
  *
  * Un colegio se opera de día, en oficinas con luz, y el tema MUI del panel es
  * `light`. Un tema oscuro a medias —definido en el CSS pero no en la paleta de
@@ -60,6 +63,24 @@
   --ae-secundario-texto: var(--marca-secundario-sobre-claro);
   --ae-secundario-contraste: var(--marca-secundario-contraste);
   --ae-enlace: var(--marca-primario-sobre-claro);
+
+  /* ── Pizarra y tiza: el menú lateral ──────────────────────────────────
+     El menú es un pizarrón: azul casi negro con una retícula de puntos de
+     16 px apenas visible (el motivo de marca, solo aquí). La tiza marca el
+     destino activo y los pendientes; nunca es un fondo grande. Todo lo que
+     se escribe sobre la pizarra pasa los pares de `PARES_CONTRASTE`. */
+  --ae-menu-fondo: var(--marca-pizarra-900);
+  --ae-menu-fondo-hondo: var(--marca-pizarra-950);
+  --ae-menu-texto: var(--marca-pizarra-200);
+  --ae-menu-texto-fuerte: var(--marca-neutro-0);
+  --ae-menu-texto-tenue: var(--marca-pizarra-400);
+  --ae-menu-linea: color-mix(in srgb, var(--marca-neutro-0) 8%, transparent);
+  --ae-menu-reticula: color-mix(in srgb, var(--marca-neutro-0) 4.5%, transparent);
+  --ae-menu-hover: color-mix(in srgb, var(--marca-neutro-0) 6%, transparent);
+  --ae-menu-activo: color-mix(in srgb, var(--marca-neutro-0) 10%, transparent);
+  --ae-menu-barra: color-mix(in srgb, var(--marca-neutro-0) 22%, transparent);
+  --ae-tiza: var(--marca-tiza);
+  --ae-tiza-texto: var(--marca-pizarra-950);
 
   /* ── Estado ───────────────────────────────────────────────────────────── */
   --ae-exito: var(--marca-exito);

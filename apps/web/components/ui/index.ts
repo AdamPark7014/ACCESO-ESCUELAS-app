@@ -29,3 +29,4 @@ export { ProveedorDensidad, useDensidad } from './densidad';
 export { EtiquetaAcceso, type EstadoAcceso } from './etiqueta-acceso';
 export { SoloLector, ESTILO_SOLO_LECTOR } from './solo-lector';
 export { Correo } from './correo';
+export { IconoModulo } from './icono-modulo';

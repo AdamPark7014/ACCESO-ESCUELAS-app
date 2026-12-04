@@ -42,8 +42,10 @@ import { api, sesion } from '../lib/api';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
 import { Marca } from './marca';
-import { Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
+import { IconoModulo, Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
+import type { Modulo } from '@escuela/diseno';
+import { moduloDeRuta } from './modulos-menu';
 import { DESTINOS, GRUPOS, TITULO_GRUPO, estaActivo, type Destino } from './destinos';
 import { PaletaComandos, useAtajoPaleta, useTeclaAtajo, type AccionPaleta } from './paleta-comandos';
 
@@ -100,6 +102,129 @@ function useAvisosSinLeer(activo: boolean, tenantId: string | null | undefined) 
    Piezas
    ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * La pizarra: el rótulo de cada sección del menú. Va sobre `--ae-menu-fondo`, así
+ * que su color es el tenue de la pizarra (5.1:1), no el gris de una tarjeta.
+ */
+const ESTILO_ROTULO_SECCION = {
+  bgcolor: 'transparent',
+  color: 'var(--ae-menu-texto-tenue)',
+  fontSize: 'var(--ae-texto-2xs)',
+  fontWeight: 700,
+  letterSpacing: 'var(--ae-tracking-ancho)',
+  textTransform: 'uppercase',
+  lineHeight: 2.4,
+  // 12 px de aire entre una sección y la anterior (la primera pega con la barra de búsqueda).
+  '&:not(:first-of-type)': { mt: 1.5 },
+} as const;
+
+/**
+ * Un destino del menú sobre la pizarra.
+ *
+ * Reposo: texto claro y su icono de módulo —trazo del color del módulo sobre un
+ * cuadrito tintado al 16 %—. Activo: fondo un poco más claro y la barra de tiza
+ * pegada al borde del menú (la tiza solo marca lo activo y lo urgente). La
+ * cifra de pendientes también es de tiza: es lo urgente.
+ *
+ * Todo va aquí y no repetido en cada destino: el menú pintaba la misma pieza
+ * tres veces (destinos, avisos y justificantes del tutor).
+ */
+function ItemDeMenu({
+  href,
+  etiqueta,
+  secundario,
+  icono,
+  modulo,
+  activo,
+  onNavegar,
+  cuenta = 0,
+  cuentaEtiqueta = 'pendientes',
+}: {
+  href: string;
+  etiqueta: string;
+  secundario?: string;
+  icono: React.ReactNode;
+  modulo: Modulo;
+  activo: boolean;
+  onNavegar?: () => void;
+  cuenta?: number;
+  cuentaEtiqueta?: string;
+}) {
+  return (
+    <ListItemButton
+      component={Link}
+      href={href}
+      onClick={onNavegar}
+      selected={activo}
+      // Lo que faltaba: decir dónde estás. Sin esto, con doce
+      // destinos idénticos, el director navega a ciegas.
+      aria-current={activo ? 'page' : undefined}
+      sx={{
+        position: 'relative',
+        mb: 0.25,
+        // Al tacto, 8 px entre destinos: si no, el dedo toca el de al lado.
+        '@media (pointer: coarse)': { mb: 1, minHeight: 48 },
+        minHeight: 40,
+        // `min-width: 0` y los textos con «…» más abajo: el menú no se desplaza de lado nunca.
+        minWidth: 0,
+        gap: 1.25,
+        py: 0.5,
+        px: 1.25,
+        color: activo ? 'var(--ae-menu-texto-fuerte)' : 'var(--ae-menu-texto)',
+        '&:hover': { bgcolor: 'var(--ae-menu-hover)', color: 'var(--ae-menu-texto-fuerte)' },
+        '&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible': { bgcolor: 'var(--ae-menu-activo)' },
+        // La barra de tiza vive en el borde del menú (8 px a la izquierda, que es el relleno de la lista).
+        '&.Mui-selected::before': {
+          content: '""',
+          position: 'absolute',
+          left: -8,
+          top: 8,
+          bottom: 8,
+          width: 3,
+          borderRadius: '0 3px 3px 0',
+          bgcolor: 'var(--ae-tiza)',
+        },
+        // El anillo de foco de la página es tinta azul: sobre la pizarra no se ve. Aquí va de tiza.
+        '&:focus-visible, &.Mui-focusVisible': { outline: '2px solid var(--ae-tiza)', outlineOffset: -2 },
+      }}
+    >
+      <IconoModulo modulo={modulo} sobre="pizarra" tamano={28}>
+        {icono}
+      </IconoModulo>
+      <ListItemText
+        primary={etiqueta}
+        secondary={secundario}
+        sx={{ m: 0, minWidth: 0 }}
+        primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: 'var(--ae-texto-sm)', noWrap: true }}
+        secondaryTypographyProps={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-menu-texto-tenue)', noWrap: true }}
+      />
+      {cuenta > 0 && (
+        <Box
+          component="span"
+          aria-label={`${cuenta} ${cuentaEtiqueta}`}
+          sx={{
+            flexShrink: 0,
+            minWidth: 22,
+            height: 22,
+            px: 0.75,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 'var(--ae-radio-pill)',
+            bgcolor: 'var(--ae-tiza)',
+            color: 'var(--ae-tiza-texto)',
+            fontSize: 'var(--ae-texto-2xs)',
+            fontWeight: 700,
+          }}
+          className="ae-cifras"
+        >
+          {cuenta > 99 ? '99+' : cuenta}
+        </Box>
+      )}
+    </ListItemButton>
+  );
+}
+
 function EnlacesDelMenu({
   destinos,
   ruta,
@@ -126,134 +251,49 @@ function EnlacesDelMenu({
         if (delGrupo.length === 0) return null;
         return (
           <React.Fragment key={grupo}>
-            <ListSubheader
-              component="div"
-              disableSticky
-              sx={{
-                bgcolor: 'transparent',
-                color: 'var(--ae-texto-tenue)',
-                fontSize: 'var(--ae-texto-2xs)',
-                fontWeight: 700,
-                letterSpacing: 'var(--ae-tracking-ancho)',
-                textTransform: 'uppercase',
-                lineHeight: 2.4,
-              }}
-            >
+            <ListSubheader component="div" disableSticky sx={ESTILO_ROTULO_SECCION}>
               {TITULO_GRUPO[grupo]}
             </ListSubheader>
-            {delGrupo.map((d) => {
-              const activo = estaActivo(d.href, ruta);
-              const cuenta = d.insignia ? (insignias?.[d.href] ?? 0) : 0;
-              return (
-                <ListItemButton
-                  key={d.href}
-                  component={Link}
-                  href={d.href}
-                  onClick={onNavegar}
-                  selected={activo}
-                  // Lo que faltaba: decir dónde estás. Sin esto, con doce
-                  // destinos idénticos, el director navega a ciegas.
-                  aria-current={activo ? 'page' : undefined}
-                  sx={{
-                    mb: 0.25,
-                    // Al tacto, 8 px entre destinos: si no, el dedo toca el de al lado.
-                    '@media (pointer: coarse)': { mb: 1 },
-                    // Renglones de 48 px: la meta del menú en el teléfono.
-                    minHeight: 48,
-                    color: activo ? 'var(--ae-primario-texto)' : 'var(--ae-texto-suave)',
-                    '&.Mui-selected': {
-                      bgcolor: 'var(--ae-primario-fondo)',
-                      '&:hover': { bgcolor: 'var(--ae-primario-fondo)' },
-                    },
-                  }}
-                >
-                  <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>{d.icono}</ListItemIcon>
-                  <ListItemText
-                    primary={d.etiqueta}
-                    primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: 'var(--ae-texto-sm)' }}
-                  />
-                  {cuenta > 0 && (
-                    <Box
-                      component="span"
-                      aria-label={`${cuenta} pendientes`}
-                      sx={{
-                        minWidth: 22,
-                        height: 22,
-                        px: 0.75,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        borderRadius: 'var(--ae-radio-pill)',
-                        bgcolor: 'var(--ae-peligro)',
-                        color: 'var(--ae-texto-invertido)',
-                        fontSize: 'var(--ae-texto-2xs)',
-                        fontWeight: 700,
-                      }}
-                      className="ae-cifras"
-                    >
-                      {cuenta > 99 ? '99+' : cuenta}
-                    </Box>
-                  )}
-                </ListItemButton>
-              );
-            })}
+            {delGrupo.map((d) => (
+              <ItemDeMenu
+                key={d.href}
+                href={d.href}
+                etiqueta={d.etiqueta}
+                icono={d.icono}
+                modulo={d.modulo}
+                activo={estaActivo(d.href, ruta)}
+                onNavegar={onNavegar}
+                cuenta={d.insignia ? (insignias?.[d.href] ?? 0) : 0}
+              />
+            ))}
           </React.Fragment>
         );
       })}
 
       {esTutor && (
         <>
-          <ListSubheader
-            component="div"
-            disableSticky
-            sx={{
-              bgcolor: 'transparent',
-              color: 'var(--ae-texto-tenue)',
-              fontSize: 'var(--ae-texto-2xs)',
-              fontWeight: 700,
-              letterSpacing: 'var(--ae-tracking-ancho)',
-              textTransform: 'uppercase',
-              lineHeight: 2.4,
-            }}
-          >
+          <ListSubheader component="div" disableSticky sx={ESTILO_ROTULO_SECCION}>
             Avisos
           </ListSubheader>
-          <ListItemButton
-            component={Link}
+          <ItemDeMenu
             href="/familia/avisos"
-            onClick={onNavegar}
-            selected={estaActivo('/familia/avisos', ruta)}
-            aria-current={estaActivo('/familia/avisos', ruta) ? 'page' : undefined}
-            sx={{ mb: 0.25, minHeight: 48, '@media (pointer: coarse)': { mb: 1 } }}
-          >
-            <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
-              <Badge badgeContent={avisos} color="error" max={99}>
-                <NotificationsIcon />
-              </Badge>
-            </ListItemIcon>
-            <ListItemText
-              primary="Mis avisos"
-              secondary={avisos > 0 ? `${avisos} sin leer` : undefined}
-              primaryTypographyProps={{ fontSize: 'var(--ae-texto-sm)' }}
-            />
-          </ListItemButton>
-          <ListItemButton
-            component={Link}
+            etiqueta="Mis avisos"
+            icono={<NotificationsIcon />}
+            modulo={moduloDeRuta('/familia/avisos')}
+            activo={estaActivo('/familia/avisos', ruta)}
+            onNavegar={onNavegar}
+            cuenta={avisos}
+            cuentaEtiqueta="sin leer"
+          />
+          <ItemDeMenu
             href="/familia/justificantes"
-            onClick={onNavegar}
-            selected={estaActivo('/familia/justificantes', ruta)}
-            aria-current={estaActivo('/familia/justificantes', ruta) ? 'page' : undefined}
-            sx={{ mb: 0.25, minHeight: 48, '@media (pointer: coarse)': { mb: 1 } }}
-          >
-            <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>
-              <EventBusyIcon />
-            </ListItemIcon>
-            <ListItemText
-              primary="Avisar ausencia"
-              secondary="Justificar falta de un hijo"
-              primaryTypographyProps={{ fontSize: 'var(--ae-texto-sm)' }}
-            />
-          </ListItemButton>
+            etiqueta="Avisar ausencia"
+            secundario="Justificar falta de un hijo"
+            icono={<EventBusyIcon />}
+            modulo={moduloDeRuta('/familia/justificantes')}
+            activo={estaActivo('/familia/justificantes', ruta)}
+            onNavegar={onNavegar}
+          />
         </>
       )}
     </List>
@@ -298,10 +338,23 @@ function MenuDeCuenta({ compacto = false }: { compacto?: boolean }) {
           // decía—, y sin `aria-controls` no hay forma de relacionarlos.
           aria-expanded={abierto}
           aria-controls={abierto ? idMenu : undefined}
-          sx={compacto ? { ...BOTON_CABECERA, p: 0.5 } : { p: 0.5 }}
+          sx={
+            compacto
+              ? { ...BOTON_CABECERA, p: 0.5 }
+              : { p: 0.5, '&:hover': { bgcolor: 'var(--ae-menu-hover)' } }
+          }
         >
-          {/* Las iniciales son adorno: el nombre ya va en el aria-label del botón. */}
-          <Box aria-hidden sx={{ display: 'flex' }}>
+          {/* Las iniciales son adorno: el nombre ya va en el aria-label del botón.
+              En el menú (pizarra) el avatar lleva un aro claro: su color sale del
+              nombre y es oscuro a propósito, y sin aro se pierde en el fondo. */}
+          <Box
+            aria-hidden
+            sx={{
+              display: 'flex',
+              borderRadius: '50%',
+              ...(compacto ? null : { boxShadow: '0 0 0 2px var(--ae-menu-barra)' }),
+            }}
+          >
             <Iniciales nombre={nombre} tamano={compacto ? 32 : 28} />
           </Box>
         </IconButton>
@@ -450,16 +503,18 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
         minHeight: 36,
         '@media (pointer: coarse)': { minHeight: 44 },
         px: 1.5,
-        border: '1px solid var(--ae-borde)',
+        // Sobre la pizarra: un campo hundido, de vidrio, con borde fino.
+        border: '1px solid var(--ae-menu-linea)',
         borderRadius: 'var(--ae-radio-md)',
-        bgcolor: 'var(--ae-superficie-hundida)',
-        color: 'var(--ae-texto-suave)',
+        bgcolor: 'var(--ae-menu-hover)',
+        color: 'var(--ae-menu-texto)',
         font: 'inherit',
         fontSize: 'var(--ae-texto-sm)',
         cursor: 'pointer',
         textAlign: 'left',
         transition: 'border-color var(--ae-dur-rapida) var(--ae-curva)',
-        '&:hover': { borderColor: 'var(--ae-borde-fuerte)' },
+        '&:hover': { borderColor: 'var(--ae-menu-barra)' },
+        '&:focus-visible': { outline: '2px solid var(--ae-tiza)', outlineOffset: 2 },
       }}
     >
       <SearchIcon fontSize="small" aria-hidden />
@@ -473,9 +528,9 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
           px: 0.75,
           fontSize: 'var(--ae-texto-2xs)',
           fontFamily: 'var(--ae-fuente-mono)',
-          border: '1px solid var(--ae-borde-fuerte)',
+          border: '1px solid var(--ae-menu-barra)',
           borderRadius: 'var(--ae-radio-sm)',
-          bgcolor: 'var(--ae-superficie)',
+          color: 'var(--ae-menu-texto)',
         }}
       >
         {tecla}
@@ -535,6 +590,20 @@ export function Chasis({
   const paleta = useAtajoPaleta();
   const { cambiar: cambiarDensidad } = useDensidad();
 
+  // Con veintitantos destinos el activo puede quedar fuera de la vista del menú (Cobranza, Usuarios…): al
+  // cambiar de ruta o abrir el cajón se desplaza lo justo para que se vea. Sin animación.
+  const zonaDelMenu = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const zona = zonaDelMenu.current;
+    const activo = zona?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!zona || !activo) return;
+    const z = zona.getBoundingClientRect();
+    const a = activo.getBoundingClientRect();
+    if (a.height === 0) return;
+    if (a.top < z.top + 8) zona.scrollTop -= z.top + 8 - a.top;
+    else if (a.bottom > z.bottom - 8) zona.scrollTop += a.bottom - (z.bottom - 8);
+  }, [ruta, cajon, escritorio]);
+
   const accionesPaleta = React.useMemo<AccionPaleta[]>(
     () => [
       { id: 'cuenta', etiqueta: 'Mi cuenta', descripcion: 'Tus datos, tu rol y tus preferencias', icono: <AccountIcon />, href: '/cuenta', palabras: 'perfil datos' },
@@ -564,10 +633,21 @@ export function Chasis({
   );
   const activoEnBarra = enBarra.findIndex((d) => estaActivo(d.href, ruta));
 
+  const lineaMenu = { borderColor: 'var(--ae-menu-linea)' } as const;
+
   const contenidoMenu = (
-    <Stack sx={{ height: '100%' }}>
-      <Box sx={{ px: 2.5, pt: 2, pb: 1.5 }}>
-        <Marca tamano={34} conNombre />
+    <Stack
+      sx={{
+        height: '100%',
+        // El pizarrón: azul casi negro con su retícula de puntos de 16 px (el motivo de marca, solo aquí).
+        bgcolor: 'var(--ae-menu-fondo)',
+        backgroundImage: 'radial-gradient(var(--ae-menu-reticula) 1px, transparent 1px)',
+        backgroundSize: '16px 16px',
+        color: 'var(--ae-menu-texto)',
+      }}
+    >
+      <Box sx={{ px: 2.5, pt: 2, pb: 1.5, color: 'var(--ae-menu-texto-fuerte)' }}>
+        <Marca tamano={34} conNombre sobreOscuro />
       </Box>
       <Box sx={{ px: 1.5, pb: 1.5 }}>
         <BotonBuscar
@@ -577,9 +657,14 @@ export function Chasis({
           }}
         />
       </Box>
-      <Divider />
-      {/* Sin scroll horizontal nunca: los textos largos se cortan con «…» en su renglón (Adam, 04-12). */}
-      <Box className="ae-scroll-fino ae-scroll-discreto" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 1 }}>
+      <Divider sx={lineaMenu} />
+      {/* Sin scroll horizontal nunca: los textos largos se cortan con «…» en su renglón (Adam, 04-12).
+          `ae-scroll-menu` pinta la barra delgada con los tonos de la pizarra. */}
+      <Box
+        ref={zonaDelMenu}
+        className="ae-scroll-fino ae-scroll-discreto ae-scroll-menu"
+        sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 1 }}
+      >
         <EnlacesDelMenu
           destinos={destinos}
           ruta={ruta}
@@ -589,14 +674,14 @@ export function Chasis({
           insignias={insigniasEfectivas}
         />
       </Box>
-      <Divider />
+      <Divider sx={lineaMenu} />
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.5, minWidth: 0 }}>
         <MenuDeCuenta />
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ae-menu-texto-fuerte)' }} noWrap>
             {usuario?.nombre?.trim() || usuario?.email}
           </Typography>
-          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }} noWrap>
+          <Typography variant="caption" sx={{ color: 'var(--ae-menu-texto-tenue)' }} noWrap>
             {rolLegible(usuario?.rol)}
           </Typography>
         </Box>
@@ -620,7 +705,9 @@ export function Chasis({
               sx: {
                 width: 'var(--ae-menu-ancho)',
                 boxSizing: 'border-box',
-                borderRight: '1px solid var(--ae-borde)',
+                // El menú es la pizarra, en claro y en oscuro (ver `--ae-menu-*`).
+                bgcolor: 'var(--ae-menu-fondo)',
+                borderRight: '1px solid var(--ae-menu-fondo-hondo)',
               },
             }}
           >
@@ -637,7 +724,7 @@ export function Chasis({
           onClose={() => setCajon(false)}
           ModalProps={{ keepMounted: true }}
           // En el teléfono, hoja a todo lo ancho (capataz: la cajita de 68 % se veía encimada).
-          PaperProps={{ sx: { width: movil ? '100%' : 'var(--ae-menu-ancho)' } }}
+          PaperProps={{ sx: { width: movil ? '100%' : 'var(--ae-menu-ancho)', bgcolor: 'var(--ae-menu-fondo)' } }}
         >
           {/* El `aria-label` estaba en el `<Drawer>`, y en la variante
               temporal MUI lo derrama sobre la raíz del Modal —un `div` sin
@@ -740,7 +827,12 @@ export function Chasis({
                 href={d.href}
                 // El rótulo se corta en pantallas angostas: el `title` lo deja leer entero.
                 label={<span title={d.etiqueta}>{d.etiqueta}</span>}
-                icon={d.icono}
+                // El mismo color de módulo que el menú: asistencia verde azulado, alumnos azul…
+                icon={
+                  <IconoModulo modulo={d.modulo} sobre="claro" tamano={32}>
+                    {d.icono}
+                  </IconoModulo>
+                }
                 aria-current={estaActivo(d.href, ruta) ? 'page' : undefined}
                 sx={ESTILO_PESTANA}
               />

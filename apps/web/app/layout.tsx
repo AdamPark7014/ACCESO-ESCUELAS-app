@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Instrument_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import * as React from 'react';
 import { MARCA_BASE } from '@escuela/diseno';
 import './globals.css';
@@ -9,18 +10,38 @@ import { SesionGuard } from '../components/sesion-guard';
 import { SincronizarMarcaDelColegio } from '../components/sincronizar-marca';
 
 /**
- * Inter, subconjunto latino. Se carga con `next/font`, que la sirve desde el
- * mismo dominio: sin petición a Google desde el navegador del colegio, sin
- * salto de tipografía al cargar, y sin un tercero viendo quién entra al panel.
+ * Instrument Sans para todo el texto y Geist Mono para las cifras (identidad del
+ * boceto aprobado, 04-12-2026). Las dos las sirve `next/font` desde el mismo
+ * dominio: sin petición a Google desde el navegador del colegio, sin salto de
+ * tipografía al cargar, y sin un tercero viendo quién entra al panel.
  *
- * `variable` la expone como `--ae-fuente-next`, que es lo que consume tanto el
- * tema de MUI como `marca/base.css`. Una sola declaración de fuente para todo.
+ * `variable` las expone como `--ae-fuente-next` y `--ae-fuente-mono-next`, que es
+ * lo que consumen tanto el tema de MUI como `marca/base.css`. Una sola
+ * declaración de fuente para todo.
+ *
+ * Instrument Sans es variable en peso (400–700); subconjunto latino, que cubre el
+ * español completo (á é í ó ú ñ ü ¿ ¡).
  */
-const inter = Inter({
+const instrumentSans = Instrument_Sans({
   subsets: ['latin'],
   display: 'swap',
   variable: '--ae-fuente-next',
   fallback: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],
+});
+
+/**
+ * Geist Mono va como archivo propio (`app/fonts/GeistMono-latin.woff2`, licencia
+ * OFL, subconjunto latino, variable 400–700) y no con `next/font/google`: la
+ * lista de fuentes que trae Next 14 no incluye Geist Mono, y pedirla por nombre
+ * revienta la compilación. El archivo es el mismo que sirve Google Fonts.
+ */
+const geistMono = localFont({
+  src: './fonts/GeistMono-latin.woff2',
+  weight: '400 700',
+  style: 'normal',
+  display: 'swap',
+  variable: '--ae-fuente-mono-next',
+  fallback: ['ui-monospace', 'Cascadia Mono', 'Consolas', 'monospace'],
 });
 
 export const metadata: Metadata = {
@@ -73,7 +94,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={inter.variable}>
+    <html lang="es" className={`${instrumentSans.variable} ${geistMono.variable}`}>
       <body>
         <Proveedores>
           <SesionGuard>

@@ -1,10 +1,11 @@
 /**
- * MARCA — base del producto. Azul institucional.
+ * MARCA — base del producto. QuillSlate: pluma y pizarra.
  *
  * Es la marca por omisión: la que ve un colegio que todavía no subió su
- * identidad. Parte del `#0f5c9c` que el panel ya traía cableado en
- * `proveedores.tsx`, con la diferencia de que ahora es el ÚNICO sitio donde
- * ese hex aparece.
+ * identidad. Desde el 04-12-2026 es la del boceto que aprobó Adam: el azul de
+ * tinta del logo sobre un papel cálido, con la pizarra del menú lateral y la
+ * tiza ámbar reservada para lo activo y lo urgente. Es el ÚNICO sitio donde
+ * esos hexes aparecen.
  *
  * ── Cómo se viste a otro colegio ──
  *
@@ -16,7 +17,7 @@
  *
  * `--marca-primario` es para RELLENAR. `--marca-primario-sobre-claro` es para
  * ESCRIBIR sobre fondo claro. `--marca-primario-contraste` es lo que se
- * escribe ENCIMA del relleno. Con este azul los tres son cómodos —6.93:1 sobre
+ * escribe ENCIMA del relleno. Con este azul los tres son cómodos —8.9:1 sobre
  * blanco, así que sirve igual de tinta que de fondo— y por eso mismo es fácil
  * olvidarse de que son tres. `marca/prueba-hostil.css` existe para recordarlo.
  *
@@ -26,30 +27,33 @@
 
 :root {
   /* ── Neutros ──────────────────────────────────────────────────────────
-     Grises con una pizca de azul: sobre un panel que ya es azul, el gris
-     puro se ve sucio al lado del primario. */
+     Papel cálido de cuaderno en la punta clara (50 es el fondo de página, el
+     blanco puro queda para las superficies) y tinta azul grisácea en la oscura:
+     un fondo crema con texto gris cálido se ve sucio, uno con tinta fría se ve
+     impreso. 500 sigue dando 3:1 contra el fondo (contorno de campo, WCAG 1.4.11),
+     600 da 4.5:1 y es el texto tenue del menú y de las columnas. */
   --marca-neutro-0: #ffffff;
-  --marca-neutro-25: #fbfcfd;
-  --marca-neutro-50: #f5f7f9;
-  --marca-neutro-100: #eaeef2;
-  --marca-neutro-200: #d9e0e7;
-  --marca-neutro-300: #bcc7d2;
-  --marca-neutro-400: #94a3b3;
-  --marca-neutro-500: #6f8092;
-  --marca-neutro-600: #556777;
-  --marca-neutro-700: #40505e;
-  --marca-neutro-800: #2d3a45;
-  --marca-neutro-900: #1d262e;
-  --marca-neutro-950: #121920;
+  --marca-neutro-25: #fbfaf8;
+  --marca-neutro-50: #f5f4f0;
+  --marca-neutro-100: #eeede7;
+  --marca-neutro-200: #e3e1da;
+  --marca-neutro-300: #cfccc3;
+  --marca-neutro-400: #a1a6a8;
+  --marca-neutro-500: #6f7c86;
+  --marca-neutro-600: #5e6b77;
+  --marca-neutro-700: #44505b;
+  --marca-neutro-800: #2f3a44;
+  --marca-neutro-900: #1e2832;
+  --marca-neutro-950: #121a22;
 
-  /* ── Primario ─────────────────────────────────────────────────────────── */
-  --marca-primario: #1764c0;
-  /* Azul QuillSlate (marca/logo/final). 5.6:1 sobre blanco: relleno y tinta coinciden. */
-  --marca-primario-sobre-claro: #1764c0;
+  /* ── Primario ───────────────────────────────────────────────────────────
+     Tinta: el azul profundo del logo (no el azul de MUI). 8.9:1 sobre blanco. */
+  --marca-primario: #0f4e96;
+  --marca-primario-sobre-claro: #0f4e96;
   --marca-primario-contraste: #ffffff;
   /* Hover y estados presionados. */
-  --marca-primario-oscuro: #0e4f96;
-  --marca-primario-claro: #3b8deb;
+  --marca-primario-oscuro: #0b3f7c;
+  --marca-primario-claro: #4c9bf2;
 
   /* ── Secundario ───────────────────────────────────────────────────────
      Verde azulado. Se usa para lo que acompaña sin competir: chips
@@ -63,16 +67,34 @@
      Deliberadamente los tonos 700 y no los 500: los 500 se ven bien de
      relleno y son ilegibles de tinta, y en este panel se usan de las dos
      formas (chip relleno y texto de alerta). */
-  --marca-exito: #15803d;
-  --marca-aviso: #a16207;
-  --marca-peligro: #b91c1c;
-  --marca-info: #1d4ed8;
+  --marca-exito: #1d7a4f;
+  --marca-aviso: #9a5b00;
+  --marca-peligro: #b42318;
+  --marca-info: #0f4e96;
+
+  /* ── Pizarra y tiza ───────────────────────────────────────────────────
+     La pizarra es el menú lateral: azul casi negro con su retícula de puntos.
+     La tiza es el ámbar que marca lo que está activo, lo que es «ahora» y lo
+     urgente; nunca un fondo grande. Los tonos de la pizarra se leen sobre
+     `pizarra-900` así: 200 → 10.9:1 (el texto del menú), 300 → 8.4:1,
+     400 → 5.1:1 (rótulos de sección). La tiza da 9.6:1 sobre la pizarra y
+     lleva encima `pizarra-950` (10.3:1). */
+  --marca-pizarra-950: #0b131b;
+  --marca-pizarra-900: #101b25;
+  --marca-pizarra-800: #182633;
+  --marca-pizarra-700: #243646;
+  --marca-pizarra-400: #7b8d9c;
+  --marca-pizarra-300: #a9b6c1;
+  --marca-pizarra-200: #c3ced8;
+  --marca-tiza: #f2b632;
 
   /* ── Tipografía ───────────────────────────────────────────────────────
-     `--ae-fuente-next` la inyecta `next/font` desde el layout; el resto de
-     la pila es el respaldo si la fuente no llega. */
-  --marca-fuente-texto: var(--ae-fuente-next, 'Inter'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --marca-fuente-mono: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+     `--ae-fuente-next` y `--ae-fuente-mono-next` las inyecta `next/font` desde
+     el layout; el resto de la pila es el respaldo si la fuente no llega.
+     Instrument Sans para todo el texto; Geist Mono, con cifras tabulares, para
+     lo que se compara en columna: horas, montos, calificaciones, matrículas. */
+  --marca-fuente-texto: var(--ae-fuente-next, 'Instrument Sans'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --marca-fuente-mono: var(--ae-fuente-mono-next, 'Geist Mono'), ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
 
   --marca-nombre: 'Acceso Escuelas';
 }

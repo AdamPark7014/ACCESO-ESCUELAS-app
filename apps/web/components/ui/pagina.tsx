@@ -35,6 +35,18 @@ export interface PropsPagina {
   children?: React.ReactNode;
 }
 
+/**
+ * El trazo de pluma bajo el título de cada pantalla (boceto aprobado, 04-12-2026):
+ * la otra mitad del motivo de la marca —la pizarra es el menú, la pluma firma el
+ * título—. Es una raya de tiza de 56×6 px, ondulada a mano, y vive SOLO aquí.
+ *
+ * Se dibuja con una máscara y el color sale de `--ae-tiza`, no de un hex metido en
+ * el SVG: si un colegio redefine la tiza, el trazo la sigue. La máscara es un
+ * adorno, no contenido: no ocupa lugar en el árbol de accesibilidad.
+ */
+const TRAZO_DE_PLUMA =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='6' viewBox='0 0 56 6'%3E%3Cpath d='M1 4.2C9 1.2 18 1 27 3.1s18 2.4 28-.9' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E\")";
+
 export function Pagina({ titulo, descripcion, acciones, migas, children }: PropsPagina) {
   return (
     <Stack spacing={3}>
@@ -55,7 +67,25 @@ export function Pagina({ titulo, descripcion, acciones, migas, children }: Props
               variant="h2"
               component="h1"
               // 24 px en el teléfono: 28 se comía la primera pantalla.
-              sx={{ wordBreak: 'break-word', fontSize: { xs: 'var(--ae-texto-xl-alto)', sm: undefined } }}
+              sx={{
+                wordBreak: 'break-word',
+                fontSize: { xs: 'var(--ae-texto-xl-alto)', sm: undefined },
+                position: 'relative',
+                // Sitio para el trazo: queda pegado bajo el renglón, sin empujar la descripción.
+                pb: '6px',
+                '&::after': {
+                  content: '""',
+                  position: 'absolute',
+                  left: 0,
+                  bottom: -2,
+                  width: 56,
+                  height: 6,
+                  bgcolor: 'var(--ae-tiza)',
+                  WebkitMask: `${TRAZO_DE_PLUMA} no-repeat`,
+                  mask: `${TRAZO_DE_PLUMA} no-repeat`,
+                  pointerEvents: 'none',
+                },
+              }}
             >
               {titulo}
             </Typography>
