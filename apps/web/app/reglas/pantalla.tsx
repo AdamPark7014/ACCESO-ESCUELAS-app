@@ -196,6 +196,8 @@ export function PantallaReglas() {
           ayuda={reglas ? `de ${reglas.length} configuradas` : undefined}
           icono={<RuleIcon />}
           tono="marca"
+          alPulsar={() => setPestana('reglas')}
+          etiquetaEnlace="Ver las reglas"
         />
         <Kpi
           etiqueta="Alertas abiertas"
@@ -208,6 +210,8 @@ export function PantallaReglas() {
           icono={<NotificationsIcon />}
           tono={resumen && resumen.abiertas.URGENTE > 0 ? 'peligro' : resumen && resumen.totalAbiertas > 0 ? 'aviso' : 'exito'}
           cargando={reglas === null && !error}
+          alPulsar={() => setPestana('alertas')}
+          etiquetaEnlace="Ver las alertas abiertas"
         />
         <Kpi
           etiqueta="Alertas de hoy"
@@ -215,6 +219,8 @@ export function PantallaReglas() {
           ayuda="Atendidas y abiertas"
           icono={<NotificationsIcon />}
           cargando={reglas === null && !error}
+          alPulsar={() => setPestana('alertas')}
+          etiquetaEnlace="Ver las alertas de hoy"
         />
       </FilaKpis>
 

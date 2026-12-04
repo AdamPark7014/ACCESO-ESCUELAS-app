@@ -211,6 +211,11 @@ export function PantallaJustificantes() {
   const hayFiltros =
     criterios.busqueda.trim() !== '' || criterios.grupoId !== '' || criterios.estado !== '';
   const fijar = (p: Partial<CriteriosJustificantes>) => setCriterios((c) => ({ ...c, ...p }));
+  /** Cada cifra de arriba abre su lista: fija el estado y baja a ella (en el teléfono queda tras los filtros). */
+  const verLista = (estado: CriteriosJustificantes['estado']) => {
+    fijar({ estado });
+    requestAnimationFrame(() => document.getElementById('lista-de-justificantes')?.scrollIntoView({ block: 'start' }));
+  };
   const atajos = React.useMemo(() => atajosDeRango(hoy), [hoy]);
 
   const inscritos = React.useMemo(() => alumnos.filter((a) => a.activo !== false), [alumnos]);
@@ -520,6 +525,8 @@ export function PantallaJustificantes() {
           tono={cuentas.vigentes > 0 ? 'exito' : 'neutro'}
           icono={<EventAvailableOutlinedIcon fontSize="small" />}
           detalle="Un justificante vigente apaga el aviso de inasistencia de ese alumno para ese día."
+          alPulsar={() => verLista('VIGENTE')}
+          etiquetaEnlace="Ver los que cubren hoy"
         />
         <Kpi
           etiqueta="Próximos"
@@ -527,6 +534,8 @@ export function PantallaJustificantes() {
           cargando={!lista && !error}
           ayuda="ausencias ya avisadas para días que vienen"
           icono={<UpcomingOutlinedIcon fontSize="small" />}
+          alPulsar={() => verLista('PROXIMO')}
+          etiquetaEnlace="Ver los próximos"
         />
         <Kpi
           etiqueta="En el rango"
@@ -534,6 +543,8 @@ export function PantallaJustificantes() {
           cargando={!lista && !error}
           ayuda={`${numero(cuentas.alumnos)} ${cuentas.alumnos === 1 ? 'alumno' : 'alumnos'} · ${fechaCorta(desde)} → ${fechaCorta(hasta)}`}
           icono={<PeopleIcon fontSize="small" />}
+          alPulsar={() => verLista('')}
+          etiquetaEnlace="Ver todos los del rango"
         />
       </FilaKpis>
 
@@ -659,7 +670,12 @@ export function PantallaJustificantes() {
       ) : null}
 
       {lista && lista.length > 0 ? (
-        <Card component="section" aria-label="Lista de justificantes">
+        <Card
+          component="section"
+          id="lista-de-justificantes"
+          aria-label="Lista de justificantes"
+          sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}
+        >
           <CardContent>
             <Stack
               direction="row"

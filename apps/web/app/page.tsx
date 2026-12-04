@@ -1566,7 +1566,17 @@ function PanelPlantel() {
 
       {/* ══ 2. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
       {atajos.length > 0 && (
-        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Stack
+          // En el teléfono van una debajo de otra y del mismo ancho (capataz `botones-apilados-desparejos`: 145 a
+          // 181 px según el rótulo); desde 600 px, en fila.
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={0}
+          sx={{
+            flexWrap: 'wrap',
+            gap: 1,
+            '& > .MuiButton-root': { width: { xs: '100%', sm: 'auto' }, justifyContent: { xs: 'flex-start', sm: 'center' } },
+          }}
+        >
           {atajos.map((a, i) => (
             <Button
               key={a.href}
