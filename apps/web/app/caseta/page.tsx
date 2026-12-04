@@ -133,6 +133,30 @@ export default function CasetaPage() {
  * nada. Pasar el `primary.main` ya corregido por `paletaDeMarca` otra vez es
  * inocuo — la corrección solo afecta a la tinta, no al relleno.
  */
+/**
+ * La norma de quiosco del capataz (04-12-2026; decidida por la coordinación por delegación de Adam, pendiente de su
+ * confirmación directa): la caseta se lee de pie y de lejos, así que se mide con SU vara y no con la de un ERP de
+ * escritorio: objetivos de 48 px o más, ninguna letra bajo 16 px, cuerpo de 18, contraste de 7:1 en el texto y como mucho
+ * cinco tamaños de letra. Los cinco de aquí: 16 (la única letra chica: leyendas y etiquetas), 18 (cuerpo), 22 (apoyo),
+ * 36 (título) y 72 (el reloj). El armazón de la app (menú, barras) no entra: es el de todo el producto.
+ */
+const LETRA_QUIOSCO = { chica: '16px', cuerpo: '18px', apoyo: '22px', titulo: '36px' } as const;
+
+/**
+ * Tintas de la caseta con 7:1 o más sobre el papel (#f5f4f0) y sobre blanco. Sustituyen, SOLO dentro de esta pantalla, a los
+ * tokens de texto suave y tenue y a los del semáforo (que a 5–6,9:1 cumplen para un ERP pero no para leer de lejos con luz
+ * de pasillo). El color sigue significando lo mismo; solo baja de tono.
+ */
+const TINTAS_QUIOSCO = {
+  '--ae-texto-suave': '#3f4a55',
+  '--ae-texto-tenue': '#3f4a55',
+  '--ae-acceso-permitido': '#14532d',
+  '--ae-acceso-denegado': '#991b1b',
+  '--ae-acceso-retardo': '#78350f',
+  '--ae-acceso-silencioso': '#3f4a55',
+  display: 'contents',
+} as React.CSSProperties;
+
 function ConDensidadDeCaseta({ children }: { children: React.ReactNode }) {
   const heredado = useTheme();
   const tema = React.useMemo(() => {
@@ -150,9 +174,31 @@ function ConDensidadDeCaseta({ children }: { children: React.ReactNode }) {
      * necesidad de la puerta sería resolver esto en la capa equivocada.
      */
     return createTheme(base, {
+      typography: {
+        body1: { fontSize: LETRA_QUIOSCO.cuerpo },
+        body2: { fontSize: LETRA_QUIOSCO.cuerpo },
+        subtitle1: { fontSize: LETRA_QUIOSCO.cuerpo },
+        subtitle2: { fontSize: LETRA_QUIOSCO.cuerpo },
+        button: { fontSize: LETRA_QUIOSCO.cuerpo },
+        caption: { fontSize: LETRA_QUIOSCO.chica },
+        overline: { fontSize: LETRA_QUIOSCO.chica },
+        h3: { fontSize: LETRA_QUIOSCO.apoyo },
+        h4: { fontSize: LETRA_QUIOSCO.apoyo },
+        h5: { fontSize: LETRA_QUIOSCO.cuerpo },
+        h6: { fontSize: LETRA_QUIOSCO.cuerpo },
+      },
       components: {
         MuiButton: {
-          styleOverrides: { root: { minHeight: 'var(--ae-tactil-caseta)' } },
+          styleOverrides: {
+            root: { minHeight: 'var(--ae-tactil-caseta)', fontSize: LETRA_QUIOSCO.cuerpo },
+            sizeSmall: { minHeight: 'var(--ae-tactil-caseta)', fontSize: LETRA_QUIOSCO.cuerpo },
+          },
+        },
+        MuiChip: {
+          styleOverrides: {
+            root: { fontSize: LETRA_QUIOSCO.chica, '&.MuiChip-clickable': { height: 'auto', minHeight: 48 } },
+            sizeSmall: { fontSize: LETRA_QUIOSCO.chica },
+          },
         },
         MuiIconButton: {
           styleOverrides: {
@@ -165,7 +211,14 @@ function ConDensidadDeCaseta({ children }: { children: React.ReactNode }) {
       },
     });
   }, [heredado.palette.primary.main]);
-  return <ThemeProvider theme={tema}>{children}</ThemeProvider>;
+  return (
+    <ThemeProvider theme={tema}>
+      {/* `display: contents`: no agrega caja; solo reparte las tintas y el título de 36 px a lo que va dentro. */}
+      <Box style={TINTAS_QUIOSCO} sx={{ '& h1': { fontSize: LETRA_QUIOSCO.titulo } }}>
+        {children}
+      </Box>
+    </ThemeProvider>
+  );
 }
 
 function Caseta() {
@@ -474,7 +527,13 @@ function Caseta() {
             </AlertTitle>
             {conProblema.map((l) => l.nombre).join(' · ')} — revísalos antes de dar la asistencia de
             hoy por buena. Si un alumno no abre, ábrele desde{' '}
-            <Box component="a" href="#puertas" sx={{ color: 'inherit', fontWeight: 700 }}>
+            {/* 48 px de alto: es un objetivo táctil de la caseta (capataz, norma de quiosco). */}
+            <Box
+              component="a"
+              href="#puertas"
+              // `&&`: la regla de `globals.css` para enlaces al tacto (`main a:not(…)`, 44 px) pesa más que una sola clase.
+              sx={{ display: 'inline-flex', alignItems: 'center', '&&': { minHeight: 48 }, color: 'inherit', fontWeight: 700 }}
+            >
               Puertas
             </Box>
             .
@@ -499,30 +558,34 @@ function Caseta() {
         >
           {/* ── Búsqueda, el último que pasó y la lista ── */}
           <Stack spacing={2} sx={{ minWidth: 0 }}>
-            <TextField
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre"
-              label="Buscar un alumno"
-              autoComplete="off"
-              inputRef={buscadorRef}
-              helperText="Atajo: «/» para buscar, Esc para borrar."
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-                endAdornment: busqueda ? (
-                  <InputAdornment position="end">
-                    <IconButton aria-label="Borrar la búsqueda" onClick={() => setBusqueda('')}>
-                      <ClearIcon />
-                    </IconButton>
-                  </InputAdornment>
-                ) : undefined,
-                sx: { fontSize: 'var(--ae-texto-xl)' },
-              }}
-            />
+            {/* El buscador es el landmark de búsqueda de la pantalla (`<search>`): lector de pantalla y capataz lo tratan como bloque propio. */}
+            <Box component="search" aria-label="Buscar a un alumno entre los pases">
+              <TextField
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar por nombre"
+                label="Buscar un alumno"
+                autoComplete="off"
+                inputRef={buscadorRef}
+                helperText="Atajo: «/» para buscar, Esc para borrar."
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon />
+                    </InputAdornment>
+                  ),
+                  endAdornment: busqueda ? (
+                    <InputAdornment position="end">
+                      <IconButton aria-label="Borrar la búsqueda" onClick={() => setBusqueda('')}>
+                        <ClearIcon />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : undefined,
+                  // La caja y el campo de 56 px: un objetivo de 48 o más para teclear de pie (capataz, norma de quiosco).
+                  sx: { fontSize: 'var(--ae-texto-xl)', minHeight: 56, '& .MuiOutlinedInput-input': { height: 56, boxSizing: 'border-box', py: 0 } },
+                }}
+              />
+            </Box>
 
             {/* «¿Ya pasó Fulanito?» es la segunda pregunta de la caseta, y su
                 respuesta llegaba en silencio: la lista se filtraba sola sin que

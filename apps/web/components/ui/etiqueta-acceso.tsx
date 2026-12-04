@@ -61,25 +61,27 @@ export function EtiquetaAcceso({
   estado: EstadoAcceso;
   /** Sustituye a la etiqueta por omisión. Para detallar el motivo del rechazo. */
   texto?: string;
-  tamano?: 'normal' | 'grande';
+  /** `quiosco`: la letra chica de la caseta (16 px: ninguna letra de un quiosco baja de ahí). */
+  tamano?: 'normal' | 'quiosco' | 'grande';
 }) {
   const e = ESTILO[estado];
   const grande = tamano === 'grande';
+  const quiosco = tamano === 'quiosco';
 
   return (
     <Stack
       direction="row"
       alignItems="center"
-      spacing={grande ? 1.5 : 0.75}
+      spacing={grande ? 1.5 : quiosco ? 1 : 0.75}
       sx={{
         display: 'inline-flex',
-        px: grande ? 2.5 : 1,
+        px: grande ? 2.5 : quiosco ? 2 : 1,
         py: grande ? 1.5 : 0.5,
         borderRadius: 'var(--ae-radio-pill)',
         bgcolor: e.fondo,
         color: e.color,
         border: `1px solid ${e.color}`,
-        fontSize: grande ? 'var(--ae-texto-2xl)' : 'var(--ae-texto-xs)',
+        fontSize: grande ? 'var(--ae-texto-2xl)' : quiosco ? '16px' : 'var(--ae-texto-xs)',
         maxWidth: '100%',
       }}
     >

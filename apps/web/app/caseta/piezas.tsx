@@ -185,6 +185,11 @@ export function UltimoPaso({
   const nombre = paso.persona?.nombre ?? paso.personaNombre ?? 'Sin identificar';
   const puerta = paso.puerta?.nombre ?? paso.puertaNombre ?? 'Puerta sin nombre';
   const reciente = segundos !== null && segundos < 120;
+  const colorDelBorde = !paso.exitoso
+    ? 'var(--ae-acceso-denegado)'
+    : reciente
+      ? 'var(--ae-acceso-permitido)'
+      : 'var(--ae-borde-fuerte)';
 
   return (
     // Sin `aria-live`: esta tarjeta es la versión para el ojo. Quien no ve la
@@ -194,14 +199,13 @@ export function UltimoPaso({
       sx={{
         // El borde verde solo cuando de verdad acaba de pasar. Un realce
         // permanente deja de significar nada a los diez minutos.
-        borderWidth: 2,
         // Y rojo si fue un rechazo: un borde verde alrededor de «No pasó» le
         // decía al guardia lo contrario de lo que pasaba.
-        borderColor: !paso.exitoso
-          ? 'var(--ae-acceso-denegado)'
-          : reciente
-            ? 'var(--ae-acceso-permitido)'
-            : 'var(--ae-borde-fuerte)',
+        // Borde de 1 px + 1 px de sombra por fuera y no `borderWidth: 2`: se ve igual de grueso, pero el texto de la tarjeta
+        // arranca en el mismo borde que el de los pases de abajo (con 2 px quedaba a 1 px: capataz `desalineado`).
+        borderWidth: 1,
+        borderColor: colorDelBorde,
+        boxShadow: `0 0 0 1px ${colorDelBorde}`,
         bgcolor: 'var(--ae-superficie)',
       }}
     >
@@ -324,10 +328,11 @@ export function FilaPaso({ paso, grupo }: { paso: PasoPorLaPuerta; grupo: string
                   {grupo}
                 </Typography>
               )}
+              {/* `flex-start`: en un teléfono el nombre de la puerta baja a tres renglones y el icono quedaba a la mitad. */}
               <Stack
                 direction="row"
                 spacing={0.5}
-                alignItems="center"
+                alignItems="flex-start"
                 sx={{ fontSize: 'var(--ae-texto-sm)' }}
               >
                 <IconoSentido sentido={paso.puerta?.sentido} />
@@ -342,13 +347,16 @@ export function FilaPaso({ paso, grupo }: { paso: PasoPorLaPuerta; grupo: string
             <Typography
               className="ae-cifras"
               component="p"
-              sx={{ fontSize: 'var(--ae-texto-xl)', fontWeight: 700, lineHeight: 1 }}
+              // A todo el ancho de la columna y pegada a la derecha: la hora y el texto de la etiqueta (que según la palabra
+              // —«Entró», «No pasó»— empieza en otro sitio) no se quedan a 1 px una de otra (capataz `desalineado`: 898 y 899).
+              sx={{ fontSize: 'var(--ae-texto-xl)', fontWeight: 700, lineHeight: 1, alignSelf: 'stretch', textAlign: 'right' }}
             >
               {horaDe(paso.ocurrioEn)}
             </Typography>
             <EtiquetaAcceso
               estado={paso.exitoso ? 'permitido' : 'denegado'}
               texto={palabraDelPaso(paso)}
+              tamano="quiosco"
             />
           </Stack>
         </Stack>
@@ -437,7 +445,10 @@ export function TarjetaLector({
       sx={{
         listStyle: 'none',
         borderColor: problema ? 'var(--ae-aviso)' : 'var(--ae-borde)',
-        borderWidth: problema ? 2 : 1,
+        // 1 px de borde + 1 px de sombra por fuera cuando hay problema, y no `borderWidth: 2`: se ve igual de grueso pero el
+        // texto arranca en el mismo borde que el de las demás tarjetas (capataz `desalineado`).
+        borderWidth: 1,
+        ...(problema ? { boxShadow: '0 0 0 1px var(--ae-aviso)' } : null),
       }}
     >
       <CardContent sx={{ py: 1.5 }}>
@@ -451,13 +462,14 @@ export function TarjetaLector({
               {lector.nombre}
             </Typography>
             {lector.estado === 'ACTIVA' ? (
-              <EtiquetaAcceso estado="permitido" texto="Registrando pasos" />
+              <EtiquetaAcceso estado="permitido" texto="Registrando pasos" tamano="quiosco" />
             ) : lector.estado === 'SIN_DATOS' ? (
-              <EtiquetaAcceso estado="silencioso" texto="Todavía sin pasos" />
+              <EtiquetaAcceso estado="silencioso" texto="Todavía sin pasos" tamano="quiosco" />
             ) : (
               <EtiquetaAcceso
                 estado="silencioso"
                 texto={lector.silencioEsperado ? 'En calma' : 'Lleva rato callado'}
+                tamano="quiosco"
               />
             )}
           </Stack>

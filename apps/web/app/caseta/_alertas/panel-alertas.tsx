@@ -119,7 +119,7 @@ export function PanelAlertas({ modo = 'caseta', sondeoMs = 20_000, onCuenta }: P
   // de una tarjeta de 200 px que luego se encogía y empujaba la lista de pases (CLS).
   if (modo === 'caseta' && !datos && !error) {
     return (
-      <Stack direction="row" spacing={1} alignItems="center" aria-hidden sx={{ visibility: 'hidden', fontSize: 'var(--ae-texto-sm)', px: 0.5 }}>
+      <Stack direction="row" spacing={1} alignItems="center" aria-hidden sx={{ visibility: 'hidden', fontSize: 'var(--ae-texto-lg)', px: 0.5 }}>
         <CheckIcon fontSize="small" />
         <span>Sin alertas de puerta abiertas.</span>
       </Stack>
@@ -136,7 +136,7 @@ export function PanelAlertas({ modo = 'caseta', sondeoMs = 20_000, onCuenta }: P
         direction="row"
         spacing={1}
         alignItems="center"
-        sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)', px: 0.5 }}
+        sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-lg)', px: 0.5 }}
         role="status"
       >
         <CheckIcon fontSize="small" sx={{ color: 'var(--ae-exito)' }} />
