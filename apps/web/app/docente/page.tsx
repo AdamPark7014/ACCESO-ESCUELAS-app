@@ -127,6 +127,9 @@ export default function DocentePage() {
   const [bandeja, setBandeja] = React.useState<TareaDeLaBandeja[] | null>(null);
 
   const [cargando, setCargando] = React.useState(true);
+  // La primera vez, un solo esqueleto hasta que llega TODO (cursos, pase, día, periodo y bandeja): antes la pantalla se
+  // armaba en cuanto llegaban los cursos y cada tanda siguiente movía lo de abajo (CLS 0.58). Las recargas no lo repiten.
+  const [yaCargo, setYaCargo] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
   const [marcando, setMarcando] = React.useState(false);
   const [elegidos, setElegidos] = React.useState<ReadonlySet<string>>(new Set());
@@ -211,6 +214,7 @@ export default function DocentePage() {
       setError(e);
     } finally {
       setCargando(false);
+      setYaCargo(true);
     }
   }, [tenantId, hoy]);
 
@@ -299,8 +303,8 @@ export default function DocentePage() {
         </Button>
       }
     >
-      {cargando && !alcance ? (
-        <Cargando />
+      {!yaCargo ? (
+        <Cargando alto={480} />
       ) : alcance && alcance.total === 0 ? (
         <EstadoVacio
           titulo="Todavía no tienes cursos asignados"
@@ -508,7 +512,8 @@ export default function DocentePage() {
                   <Typography variant="overline" component="h2" sx={{ color: 'var(--ae-texto-suave)' }}>
                     Ir a
                   </Typography>
-                  <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                  {/* 8 px entre atajos: a 4 el dedo toca el de al lado (capataz). */}
+                  <Stack spacing={1} sx={{ mt: 0.5 }}>
                     {[
                       { href: '/aula', texto: 'Aula: tareas, materiales y entregas' },
                       { href: '/boletas', texto: 'Capturar calificaciones del periodo' },
@@ -615,12 +620,14 @@ function PaseDeHoy({
                       onChange={() => alternar(f.alumnoId)}
                       inputProps={{ 'aria-label': `Marcar presente a ${f.alumno}` }}
                     />
-                    <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
-                      {f.alumno}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                      {f.grupo}
-                    </Typography>
+                    {/* El nombre y debajo su grupo, en la misma columna: en 360 px, nombre, grupo, hora y estado en un
+                        solo renglón se pisaban (capataz: «elementos encimados»). */}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2">{f.alumno}</Typography>
+                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', display: 'block' }}>
+                        {f.grupo}
+                      </Typography>
+                    </Box>
                     {/* La hora solo se imprime cuando alguien la observó de
                         verdad. En un marcaje manual es la hora en que se
                         tecleó, y enseñarla sería afirmar algo que nadie vio. */}

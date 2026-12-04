@@ -522,7 +522,9 @@ function RejillaMes({
             color: 'var(--ae-texto-suave)',
             borderBottom: '1px solid var(--ae-borde)',
           },
-          '& td': { padding: 0, border: '1px solid var(--ae-borde)', verticalAlign: 'top' },
+          // `height: 1px` en la celda y `height: 100%` en el botón: así todas las casillas de una semana miden lo mismo (si no,
+          // la de fin de semana dejaba un hueco blanco bajo su fondo gris cuando la de al lado tenía dos eventos).
+          '& td': { padding: 0, border: '1px solid var(--ae-borde)', verticalAlign: 'top', height: '1px' },
           '& tr > td:first-of-type': { borderLeft: 0 },
           '& tr > td:last-of-type': { borderRight: 0 },
           '& tbody tr:last-of-type > td': { borderBottom: 0 },
@@ -575,6 +577,7 @@ function RejillaMes({
                         flexDirection: 'column',
                         justifyContent: 'flex-start',
                         width: '100%',
+                        height: '100%',
                         minHeight: { xs: 64, sm: 108 },
                         p: { xs: 0.5, sm: 0.75 },
                         cursor: 'pointer',
@@ -655,9 +658,10 @@ function RejillaMes({
                               bgcolor: ev.cursoId ? 'var(--ae-primario-fondo)' : 'var(--ae-aviso-fondo)',
                               border: ev.cursoId ? '1px solid transparent' : '1px solid var(--ae-aviso)',
                               color: 'var(--ae-texto)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
+                              // El título entero, en los renglones que haga falta: a 14 px en una casilla de 95 px, «Examen d…» no
+                              // dice nada, y un recorte a dos renglones dejaba el tercero escondido y encimado con el siguiente.
+                              flexShrink: 0,
+                              overflowWrap: 'anywhere',
                             }}
                             title={ev.titulo}
                           >

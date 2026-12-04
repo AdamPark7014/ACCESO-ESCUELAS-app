@@ -29,6 +29,7 @@ import type {
 import { boletasEscolares, calendarioEscolar, colegiaturas, portalDelHijo, portalFamilia } from '../../lib/api';
 import type { AcumuladoDelHijo, DiaSinClases } from '../../lib/api';
 import {
+  Cargando,
   EstadoError,
   EstadoVacio,
   Pagina,
@@ -123,6 +124,10 @@ export default function PortalFamiliaPage() {
   const [hijos, setHijos] = React.useState<HijoPortalFamilia[] | null>(null);
   const [marcajes, setMarcajes] = React.useState<MarcajeAsistencia[]>([]);
   const [error, setError] = React.useState<unknown>(null);
+  // La pantalla se arma de una vez cuando llegó todo (hijos, avisos, dinero, tareas, calendario, permisos y notas): cada
+  // tanda que llegaba por separado movía lo de abajo (CLS 0.7 en el teléfono). Hasta entonces, un solo esqueleto.
+  const [restoListo, setRestoListo] = React.useState(false);
+  const [listo, setListo] = React.useState(false);
 
   // Fase 2 — el resto. Cada uno puede quedarse en null sin romper nada.
   const [avisos, setAvisos] = React.useState<Notificacion[] | null>(null);
@@ -200,6 +205,7 @@ export default function PortalFamiliaPage() {
     if (ev.status === 'fulfilled') setEventos(ev.value);
     if (sc.status === 'fulfilled') setSinClases(sc.value);
     await cargarConsentimientos();
+    setRestoListo(true);
   }, [tenantId, tieneExpediente, cargarConsentimientos]);
 
   React.useEffect(() => {
@@ -231,7 +237,7 @@ export default function PortalFamiliaPage() {
      `null`; entonces se promedia lo que hay, que es lo único honesto que se
      puede hacer sin inventar un tramo. */
   React.useEffect(() => {
-    if (!tenantId || !hijos?.length) return;
+    if (!tenantId || !hijos?.length || !restoListo) return;
     let vivo = true;
     void Promise.all(
       hijos.map(async (h) => {
@@ -259,7 +265,13 @@ export default function PortalFamiliaPage() {
     return () => {
       vivo = false;
     };
-  }, [tenantId, hijos, acumuladoPorAlumno]);
+  }, [tenantId, hijos, acumuladoPorAlumno, restoListo]);
+
+  // El esqueleto se quita cuando llegó todo (o cuando hubo un error que mostrar), y no vuelve a ponerse.
+  React.useEffect(() => {
+    if (listo) return;
+    if (error != null || (hijos !== null && restoListo && (hijos.length === 0 || promedios !== null))) setListo(true);
+  }, [listo, error, hijos, restoListo, promedios]);
 
   /* Lo que viene, ya recortado por las piezas: los eventos que aún no han
      pasado y los días sin clases que le tocan a ESTA familia. Un consejo
@@ -353,526 +365,532 @@ export default function PortalFamiliaPage() {
       titulo={nombreDePila(yo?.nombre) ? `Hola, ${nombreDePila(yo?.nombre)}` : 'Mi familia'}
       descripcion={`${fechaLarga()} · así va el día de tus hijos.`}
     >
-      {hijos !== null && hijos.length > 0 && <ResumenPendientes pendientes={pendientes} />}
+      {!listo ? (
+        <Cargando etiqueta="Cargando el día de tus hijos…" alto={520} />
+      ) : (
+        <>
+        {hijos !== null && hijos.length > 0 && <ResumenPendientes pendientes={pendientes} />}
 
-      {/* ══ 1. HOY ═══════════════════════════════════════════════════════ */}
-      <Seccion titulo="Hoy">
-        {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy()} />}
+        {/* ══ 1. HOY ═══════════════════════════════════════════════════════ */}
+        <Seccion titulo="Hoy">
+          {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy()} />}
 
-        {hijos === null && error == null && (
-          <Stack spacing={2}>
-            <TarjetaHijoEsqueleto />
-          </Stack>
-        )}
+          {hijos === null && error == null && (
+            <Stack spacing={2}>
+              <TarjetaHijoEsqueleto />
+            </Stack>
+          )}
 
-        {hijos !== null && hijos.length === 0 && (
-          <EstadoVacio
-            titulo="Todavía no hay alumnos en tu expediente"
-            descripcion="La escuela es quien vincula a tus hijos con tu cuenta. Si ya te dieron de alta y sigues viendo esto, dilo en la dirección del colegio."
-          />
-        )}
+          {hijos !== null && hijos.length === 0 && (
+            <EstadoVacio
+              titulo="Todavía no hay alumnos en tu expediente"
+              descripcion="La escuela es quien vincula a tus hijos con tu cuenta. Si ya te dieron de alta y sigues viendo esto, dilo en la dirección del colegio."
+            />
+          )}
 
-        {hijos !== null && hijos.length > 0 && (
-          <Stack spacing={2}>
-            <Box
-              sx={{
-                display: 'grid',
-                gap: 2,
-                // 375 px primero: dos columnas solo en pantallas anchas de verdad.
-                gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
-              }}
-            >
-              {hijos.map((hijo) => (
-                <TarjetaHijo
-                  key={hijo.id}
-                  hijo={hijo}
-                  estado={estadoDelDia(
-                    porAlumno.get(hijo.id) ?? [],
-                    porNivel.get(hijo.nivel) ?? null,
-                  )}
-                  acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
-                />
-              ))}
-            </Box>
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Ves sus iniciales y no su foto porque el colegio no guarda fotografías de
-              menores. Es a propósito.
-            </Typography>
-          </Stack>
-        )}
-      </Seccion>
+          {hijos !== null && hijos.length > 0 && (
+            <Stack spacing={2}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  // 375 px primero: dos columnas solo en pantallas anchas de verdad.
+                  gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+                }}
+              >
+                {hijos.map((hijo) => (
+                  <TarjetaHijo
+                    key={hijo.id}
+                    hijo={hijo}
+                    estado={estadoDelDia(
+                      porAlumno.get(hijo.id) ?? [],
+                      porNivel.get(hijo.nivel) ?? null,
+                    )}
+                    acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
+                  />
+                ))}
+              </Box>
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                Ves sus iniciales y no su foto porque el colegio no guarda fotografías de
+                menores. Es a propósito.
+              </Typography>
+            </Stack>
+          )}
+        </Seccion>
 
-      {/* ══ 1b. AVISAR AUSENCIA ═══════════════════════════════════════════ */}
-      {hijos !== null && hijos.length > 0 ? (
+        {/* ══ 1b. AVISAR AUSENCIA ═══════════════════════════════════════════ */}
+        {hijos !== null && hijos.length > 0 ? (
+          <Seccion
+            titulo="Ausencia"
+            acciones={
+              <Button
+                component={Link}
+                href="/familia/justificantes"
+                size="small"
+                endIcon={<ChevronRightIcon />}
+              >
+                Avisar que no vendrá
+              </Button>
+            }
+          >
+            <Card>
+              <CardContent>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <EventBusyOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Si hoy no va tu hijo, avísalo aquí para que no recibas avisos de inasistencia
+                    esos días.
+                  </Typography>
+                </Stack>
+              </CardContent>
+            </Card>
+          </Seccion>
+        ) : null}
+
+        {/* Avisos y pagos, lado a lado en escritorio; uno sobre otro en el
+            teléfono, en el mismo orden de siempre. */}
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 3,
+            gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+            alignItems: 'start',
+          }}
+        >
+        {/* ══ 2. AVISOS ════════════════════════════════════════════════════ */}
+        <Ancla id="avisos">
         <Seccion
-          titulo="Ausencia"
+          titulo="Avisos"
           acciones={
-            <Button
-              component={Link}
-              href="/familia/justificantes"
-              size="small"
-              endIcon={<ChevronRightIcon />}
-            >
-              Avisar que no vendrá
-            </Button>
+            avisos !== null && avisos.length > 0 ? (
+              <Button
+                component={Link}
+                href="/familia/avisos"
+                size="small"
+                endIcon={<ChevronRightIcon />}
+              >
+                Ver todos
+              </Button>
+            ) : undefined
           }
         >
-          <Card>
-            <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <EventBusyOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Si hoy no va tu hijo, avísalo aquí para que no recibas avisos de inasistencia
-                  esos días.
-                </Typography>
-              </Stack>
-            </CardContent>
-          </Card>
-        </Seccion>
-      ) : null}
-
-      {/* Avisos y pagos, lado a lado en escritorio; uno sobre otro en el
-          teléfono, en el mismo orden de siempre. */}
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 3,
-          gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
-          alignItems: 'start',
-        }}
-      >
-      {/* ══ 2. AVISOS ════════════════════════════════════════════════════ */}
-      <Ancla id="avisos">
-      <Seccion
-        titulo="Avisos"
-        acciones={
-          avisos !== null && avisos.length > 0 ? (
-            <Button
-              component={Link}
-              href="/familia/avisos"
-              size="small"
-              endIcon={<ChevronRightIcon />}
-            >
-              Ver todos
-            </Button>
-          ) : undefined
-        }
-      >
-        {avisos === null ? (
-          <Card>
-            <CardContent>
-              <Typography
-                variant="body2"
-                role="status"
-                aria-busy
-                sx={{ color: 'var(--ae-texto-suave)' }}
-              >
-                Cargando tus avisos…
-              </Typography>
-            </CardContent>
-          </Card>
-        ) : sinLeer.length === 0 ? (
-          <Card>
-            <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <NotificationsNoneIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Estás al día. No tienes avisos sin leer.
-                </Typography>
-              </Stack>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                <Chip
-                  color="error"
-                  size="small"
-                  label={
-                    sinLeer.length === 1 ? '1 aviso sin leer' : `${sinLeer.length} avisos sin leer`
-                  }
-                  sx={{ alignSelf: 'flex-start' }}
-                />
-                <Stack spacing={1.25} divider={<Divider flexItem />}>
-                  {sinLeer.slice(0, 3).map((n) => (
-                    <Box key={n.id}>
-                      <Typography variant="subtitle2" component="h3">
-                        {n.titulo}
-                      </Typography>
-                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        {n.cuerpo}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                        {haceCuanto(n.creadoEn)}
-                      </Typography>
-                    </Box>
-                  ))}
-                </Stack>
-                <Button
-                  component={Link}
-                  href="/familia/avisos"
-                  variant="contained"
-                  fullWidth
-                  sx={{
-                    alignSelf: 'stretch',
-                    minHeight: 'var(--ae-tactil-min, 48px)',
-                    maxWidth: { sm: 320 },
-                  }}
-                >
-                  {sinLeer.length > 3
-                    ? `Leer los ${sinLeer.length} avisos`
-                    : 'Leer y marcar como leídos'}
-                </Button>
-              </Stack>
-            </CardContent>
-          </Card>
-        )}
-      </Seccion>
-
-      </Ancla>
-
-      {/* ══ 3. PAGOS ═════════════════════════════════════════════════════ */}
-      <Ancla id="pagos">
-      <Seccion titulo="Pagos">
-        {cargos === null ? (
-          <Card>
-            <CardContent>
-              <Typography
-                variant="body2"
-                role="status"
-                aria-busy
-                sx={{ color: 'var(--ae-texto-suave)' }}
-              >
-                Consultando tus cargos…
-              </Typography>
-            </CardContent>
-          </Card>
-        ) : porCobrar.length === 0 ? (
-          <Card>
-            <CardContent>
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <PaymentsOutlinedIcon sx={{ color: 'var(--ae-exito)' }} aria-hidden />
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  No debes nada. Estás al corriente con el colegio.
-                </Typography>
-              </Stack>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card>
-            <CardContent>
-              <Stack spacing={2}>
-                <Box>
-                  <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    Por pagar
-                  </Typography>
-                  <Typography
-                    variant="h3"
-                    component="p"
-                    className="ae-cifras"
-                    sx={{ color: 'var(--ae-aviso)', lineHeight: 1.1 }}
-                  >
-                    {pesos(totalPorCobrar)}
-                  </Typography>
-                </Box>
-
-                <Stack spacing={1.25} divider={<Divider flexItem />}>
-                  {deuda.porHijo.map((d) => (
-                    <Stack key={d.hijoId ?? 'sin-hijo'} spacing={0.4}>
-                      <Stack
-                        direction="row"
-                        spacing={1}
-                        justifyContent="space-between"
-                        alignItems="baseline"
-                      >
-                        <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
-                          {d.hijo}
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          className="ae-cifras"
-                          sx={{
-                            fontWeight: 700,
-                            // Ámbar solo cuando de verdad hay algo vencido. Un
-                            // cargo al corriente no se pinta como un problema.
-                            color: d.hayVencido ? 'var(--ae-aviso)' : 'var(--ae-texto)',
-                          }}
-                        >
-                          {pesos(d.totalCentavos)}
-                        </Typography>
-                      </Stack>
-                      {d.visibles.map((c) => (
-                        <Stack
-                          key={c.id}
-                          direction="row"
-                          spacing={1}
-                          justifyContent="space-between"
-                          alignItems="baseline"
-                        >
-                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                            {c.ciclo ?? 'Colegiatura'}
-                            {c.vencido && ' · vencida'}
-                          </Typography>
-                          <Typography variant="caption" className="ae-cifras">
-                            {pesos(c.montoCentavos)}
-                          </Typography>
-                        </Stack>
-                      ))}
-                      {d.ocultos > 0 && (
-                        <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                          y {d.ocultos} cargo{d.ocultos === 1 ? '' : 's'} más suyo
-                          {d.ocultos === 1 ? '' : 's'}.
-                        </Typography>
-                      )}
-                    </Stack>
-                  ))}
-                </Stack>
-
-                <Button
-                  component={Link}
-                  href="/colegiaturas"
-                  variant="contained"
-                  startIcon={<PaymentsOutlinedIcon />}
-                  fullWidth
-                  sx={{
-                    alignSelf: 'stretch',
-                    minHeight: 'var(--ae-tactil-min, 48px)',
-                    maxWidth: { sm: 280 },
-                  }}
-                >
-                  Pagar
-                </Button>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                  El cobro lo hace la pasarela de pago del colegio. Esta plataforma no
-                  guarda los datos de tu tarjeta.
-                </Typography>
-              </Stack>
-            </CardContent>
-          </Card>
-        )}
-      </Seccion>
-
-      </Ancla>
-      </Box>
-
-      {/* ══ 4. TAREAS ════════════════════════════════════════════════════ */}
-      <Ancla id="entregas">
-      <Seccion
-        titulo="Próximas entregas"
-        descripcion="Lo que vence en las próximas tres semanas, por hijo."
-      >
-        <Card>
-          <CardContent>
-            {cursos === null ? (
-              <Typography
-                variant="body2"
-                role="status"
-                aria-busy
-                sx={{ color: 'var(--ae-texto-suave)' }}
-              >
-                Buscando lo que tienen que entregar…
-              </Typography>
-            ) : proximas.length === 0 ? (
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <AssignmentOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  No hay entregas en las próximas tres semanas.
-                </Typography>
-              </Stack>
-            ) : (
-              <EntregasPorHijo grupos={entregasPorHijo} todas={proximas} />
-            )}
-          </CardContent>
-        </Card>
-      </Seccion>
-      </Ancla>
-
-      {/* ══ 4b. CALIFICACIONES ══════════════════════════════════════════ */}
-      {hijos !== null && hijos.length > 0 && (
-        <Seccion titulo="Calificaciones">
-          <Card>
-            <CardContent>
-              {promedios === null ? (
+          {avisos === null ? (
+            <Card>
+              <CardContent>
                 <Typography
                   variant="body2"
                   role="status"
                   aria-busy
                   sx={{ color: 'var(--ae-texto-suave)' }}
                 >
-                  Consultando calificaciones…
+                  Cargando tus avisos…
                 </Typography>
-              ) : (
-                <Stack spacing={1.75} divider={<Divider flexItem />}>
-                  {hijos.map((h) => {
-                    const notas = promedios.get(h.id);
-                    const p = notas?.promedio ?? null;
-                    return (
-                      <Stack key={h.id} spacing={0.75}>
+              </CardContent>
+            </Card>
+          ) : sinLeer.length === 0 ? (
+            <Card>
+              <CardContent>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <NotificationsNoneIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Estás al día. No tienes avisos sin leer.
+                  </Typography>
+                </Stack>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent>
+                <Stack spacing={1.5}>
+                  <Chip
+                    color="error"
+                    size="small"
+                    label={
+                      sinLeer.length === 1 ? '1 aviso sin leer' : `${sinLeer.length} avisos sin leer`
+                    }
+                    sx={{ alignSelf: 'flex-start' }}
+                  />
+                  <Stack spacing={1.25} divider={<Divider flexItem />}>
+                    {sinLeer.slice(0, 3).map((n) => (
+                      <Box key={n.id}>
+                        <Typography variant="subtitle2" component="h3">
+                          {n.titulo}
+                        </Typography>
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                          {n.cuerpo}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                          {haceCuanto(n.creadoEn)}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Stack>
+                  <Button
+                    component={Link}
+                    href="/familia/avisos"
+                    variant="contained"
+                    fullWidth
+                    sx={{
+                      alignSelf: 'stretch',
+                      minHeight: 'var(--ae-tactil-min, 48px)',
+                      maxWidth: { sm: 320 },
+                    }}
+                  >
+                    {sinLeer.length > 3
+                      ? `Leer los ${sinLeer.length} avisos`
+                      : 'Leer y marcar como leídos'}
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Seccion>
+
+        </Ancla>
+
+        {/* ══ 3. PAGOS ═════════════════════════════════════════════════════ */}
+        <Ancla id="pagos">
+        <Seccion titulo="Pagos">
+          {cargos === null ? (
+            <Card>
+              <CardContent>
+                <Typography
+                  variant="body2"
+                  role="status"
+                  aria-busy
+                  sx={{ color: 'var(--ae-texto-suave)' }}
+                >
+                  Consultando tus cargos…
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : porCobrar.length === 0 ? (
+            <Card>
+              <CardContent>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <PaymentsOutlinedIcon sx={{ color: 'var(--ae-exito)' }} aria-hidden />
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    No debes nada. Estás al corriente con el colegio.
+                  </Typography>
+                </Stack>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent>
+                <Stack spacing={2}>
+                  <Box>
+                    <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      Por pagar
+                    </Typography>
+                    <Typography
+                      variant="h3"
+                      component="p"
+                      className="ae-cifras"
+                      sx={{ color: 'var(--ae-aviso)', lineHeight: 1.1 }}
+                    >
+                      {pesos(totalPorCobrar)}
+                    </Typography>
+                  </Box>
+
+                  <Stack spacing={1.25} divider={<Divider flexItem />}>
+                    {deuda.porHijo.map((d) => (
+                      <Stack key={d.hijoId ?? 'sin-hijo'} spacing={0.4}>
                         <Stack
                           direction="row"
-                          spacing={2}
+                          spacing={1}
                           justifyContent="space-between"
                           alignItems="baseline"
                         >
                           <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
-                            {h.persona.nombre.split(/\s+/)[0]}
+                            {d.hijo}
                           </Typography>
                           <Typography
                             variant="body2"
                             className="ae-cifras"
                             sx={{
                               fontWeight: 700,
-                              color: p === null ? 'var(--ae-texto-tenue)' : 'var(--ae-texto)',
+                              // Ámbar solo cuando de verdad hay algo vencido. Un
+                              // cargo al corriente no se pinta como un problema.
+                              color: d.hayVencido ? 'var(--ae-aviso)' : 'var(--ae-texto)',
                             }}
                           >
-                            {p === null ? 'Sin notas todavía' : `Promedio ${Math.round(p)}`}
+                            {pesos(d.totalCentavos)}
                           </Typography>
                         </Stack>
-
-                        {/* El desglose por materia. Es lo que convierte un
-                            número en algo sobre lo que se puede hacer algo.
-                            Las que van por debajo de la mínima se marcan, pero
-                            **sin color de semáforo de acceso**: verde, ámbar y
-                            rojo están reservados a permitido / retardo /
-                            denegado y no se prestan para otra cosa. */}
-                        {notas && notas.materias.length > 0 && (
+                        {d.visibles.map((c) => (
                           <Stack
+                            key={c.id}
                             direction="row"
-                            spacing={0.75}
-                            flexWrap="wrap"
-                            useFlexGap
-                            component="ul"
-                            sx={{ listStyle: 'none', p: 0, m: 0 }}
+                            spacing={1}
+                            justifyContent="space-between"
+                            alignItems="baseline"
                           >
-                            {notas.materias.map((m) => (
-                              <Typography
-                                key={m.cursoId}
-                                component="li"
-                                variant="caption"
-                                sx={{
-                                  color: m.aprobada
-                                    ? 'var(--ae-texto-suave)'
-                                    : 'var(--ae-texto)',
-                                  fontWeight: m.aprobada ? 400 : 700,
-                                }}
-                              >
-                                {m.materia} <span className="ae-cifras">{Math.round(m.valor)}</span>
-                              </Typography>
-                            ))}
+                            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                              {c.ciclo ?? 'Colegiatura'}
+                              {c.vencido && ' · vencida'}
+                            </Typography>
+                            <Typography variant="caption" className="ae-cifras">
+                              {pesos(c.montoCentavos)}
+                            </Typography>
                           </Stack>
+                        ))}
+                        {d.ocultos > 0 && (
+                          <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                            y {d.ocultos} cargo{d.ocultos === 1 ? '' : 's'} más suyo
+                            {d.ocultos === 1 ? '' : 's'}.
+                          </Typography>
                         )}
                       </Stack>
-                    );
-                  })}
+                    ))}
+                  </Stack>
+
+                  <Button
+                    component={Link}
+                    href="/colegiaturas"
+                    variant="contained"
+                    startIcon={<PaymentsOutlinedIcon />}
+                    fullWidth
+                    sx={{
+                      alignSelf: 'stretch',
+                      minHeight: 'var(--ae-tactil-min, 48px)',
+                      maxWidth: { sm: 280 },
+                    }}
+                  >
+                    Pagar
+                  </Button>
+                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                    El cobro lo hace la pasarela de pago del colegio. Esta plataforma no
+                    guarda los datos de tu tarjeta.
+                  </Typography>
                 </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Seccion>
+
+        </Ancla>
+        </Box>
+
+        {/* ══ 4. TAREAS ════════════════════════════════════════════════════ */}
+        <Ancla id="entregas">
+        <Seccion
+          titulo="Próximas entregas"
+          descripcion="Lo que vence en las próximas tres semanas, por hijo."
+        >
+          <Card>
+            <CardContent>
+              {cursos === null ? (
+                <Typography
+                  variant="body2"
+                  role="status"
+                  aria-busy
+                  sx={{ color: 'var(--ae-texto-suave)' }}
+                >
+                  Buscando lo que tienen que entregar…
+                </Typography>
+              ) : proximas.length === 0 ? (
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <AssignmentOutlinedIcon sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    No hay entregas en las próximas tres semanas.
+                  </Typography>
+                </Stack>
+              ) : (
+                <EntregasPorHijo grupos={entregasPorHijo} todas={proximas} />
               )}
             </CardContent>
           </Card>
         </Seccion>
-      )}
+        </Ancla>
 
-      {/* ══ 4c. LO QUE VIENE ═════════════════════════════════════════════ */}
-      {hijos !== null && hijos.length > 0 && (proximos.length > 0 || cierres.length > 0) && (
-        <Seccion titulo="Lo que viene">
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                {/* Los días sin clases van ARRIBA de los eventos, y no al
-                    revés: «mañana no hay clases» cambia lo que un padre hace
-                    esta noche; «excursión el día 20» no. */}
-                {cierres.map((d) => (
-                  <Stack key={d.id} spacing={0.25}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {cuandoEnPalabras(d.enDias) === null
-                        ? `El ${fechaLarga(d.fecha, { conAno: false })} no hay clases`
-                        : `${cuandoEnPalabras(d.enDias) === 'hoy' ? 'Hoy' : 'Mañana'} no hay clases`}
-                      {d.nivel && ` en ${d.nivel.toLowerCase()}`}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                      {d.motivo}
-                    </Typography>
-                  </Stack>
-                ))}
-
-                {cierres.length > 0 && proximos.length > 0 && <Divider flexItem />}
-
-                {proximos.map((e) => (
-                  <Stack
-                    key={e.id}
-                    direction="row"
-                    spacing={2}
-                    justifyContent="space-between"
-                    alignItems="baseline"
+        {/* ══ 4b. CALIFICACIONES ══════════════════════════════════════════ */}
+        {hijos !== null && hijos.length > 0 && (
+          <Seccion titulo="Calificaciones">
+            <Card>
+              <CardContent>
+                {promedios === null ? (
+                  <Typography
+                    variant="body2"
+                    role="status"
+                    aria-busy
+                    sx={{ color: 'var(--ae-texto-suave)' }}
                   >
-                    <Typography variant="body2" sx={{ minWidth: 0 }}>
-                      {e.titulo}
-                      {e.curso && (
-                        <Typography
-                          component="span"
-                          variant="caption"
-                          sx={{ color: 'var(--ae-texto-suave)' }}
-                        >
-                          {' · '}
-                          {e.curso}
-                        </Typography>
-                      )}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      className="ae-cifras"
-                      sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap' }}
-                    >
-                      {fechaLarga(e.inicia.slice(0, 10), { conAno: false })}
-                    </Typography>
-                  </Stack>
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
-        </Seccion>
-      )}
+                    Consultando calificaciones…
+                  </Typography>
+                ) : (
+                  <Stack spacing={1.75} divider={<Divider flexItem />}>
+                    {hijos.map((h) => {
+                      const notas = promedios.get(h.id);
+                      const p = notas?.promedio ?? null;
+                      return (
+                        <Stack key={h.id} spacing={0.75}>
+                          <Stack
+                            direction="row"
+                            spacing={2}
+                            justifyContent="space-between"
+                            alignItems="baseline"
+                          >
+                            <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }}>
+                              {h.persona.nombre.split(/\s+/)[0]}
+                            </Typography>
+                            <Typography
+                              variant="body2"
+                              className="ae-cifras"
+                              sx={{
+                                fontWeight: 700,
+                                color: p === null ? 'var(--ae-texto-tenue)' : 'var(--ae-texto)',
+                              }}
+                            >
+                              {p === null ? 'Sin notas todavía' : `Promedio ${Math.round(p)}`}
+                            </Typography>
+                          </Stack>
 
-      {/* ══ 5. PERMISOS ══════════════════════════════════════════════════ */}
-      <Ancla id="permisos">
-      <Seccion
-        titulo="Lo que le autorizaste al colegio"
-        descripcion="Se firma una vez y se puede retirar cuando quieras."
-      >
-        {hijos === null || consentimientos === null ? (
-          <Card>
-            <CardContent>
-              <Typography
-                variant="body2"
-                role="status"
-                aria-busy
-                sx={{ color: 'var(--ae-texto-suave)' }}
-              >
-                Cargando tus permisos…
-              </Typography>
-            </CardContent>
-          </Card>
-        ) : hijos.length === 0 ? (
-          <Card>
-            <CardContent>
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                No hay nada que autorizar hasta que la escuela vincule a tus hijos con tu
-                cuenta.
-              </Typography>
-            </CardContent>
-          </Card>
-        ) : (
-          tenantId && (
-            <Consentimientos
-              tenantId={tenantId}
-              hijos={hijos}
-              consentimientos={consentimientos}
-              onCambio={cargarConsentimientos}
-            />
-          )
+                          {/* El desglose por materia. Es lo que convierte un
+                              número en algo sobre lo que se puede hacer algo.
+                              Las que van por debajo de la mínima se marcan, pero
+                              **sin color de semáforo de acceso**: verde, ámbar y
+                              rojo están reservados a permitido / retardo /
+                              denegado y no se prestan para otra cosa. */}
+                          {notas && notas.materias.length > 0 && (
+                            <Stack
+                              direction="row"
+                              spacing={0.75}
+                              flexWrap="wrap"
+                              useFlexGap
+                              component="ul"
+                              sx={{ listStyle: 'none', p: 0, m: 0 }}
+                            >
+                              {notas.materias.map((m) => (
+                                <Typography
+                                  key={m.cursoId}
+                                  component="li"
+                                  variant="caption"
+                                  sx={{
+                                    color: m.aprobada
+                                      ? 'var(--ae-texto-suave)'
+                                      : 'var(--ae-texto)',
+                                    fontWeight: m.aprobada ? 400 : 700,
+                                  }}
+                                >
+                                  {m.materia} <span className="ae-cifras">{Math.round(m.valor)}</span>
+                                </Typography>
+                              ))}
+                            </Stack>
+                          )}
+                        </Stack>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </CardContent>
+            </Card>
+          </Seccion>
         )}
-      </Seccion>
-      </Ancla>
+
+        {/* ══ 4c. LO QUE VIENE ═════════════════════════════════════════════ */}
+        {hijos !== null && hijos.length > 0 && (proximos.length > 0 || cierres.length > 0) && (
+          <Seccion titulo="Lo que viene">
+            <Card>
+              <CardContent>
+                <Stack spacing={1.5}>
+                  {/* Los días sin clases van ARRIBA de los eventos, y no al
+                      revés: «mañana no hay clases» cambia lo que un padre hace
+                      esta noche; «excursión el día 20» no. */}
+                  {cierres.map((d) => (
+                    <Stack key={d.id} spacing={0.25}>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {cuandoEnPalabras(d.enDias) === null
+                          ? `El ${fechaLarga(d.fecha, { conAno: false })} no hay clases`
+                          : `${cuandoEnPalabras(d.enDias) === 'hoy' ? 'Hoy' : 'Mañana'} no hay clases`}
+                        {d.nivel && ` en ${d.nivel.toLowerCase()}`}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        {d.motivo}
+                      </Typography>
+                    </Stack>
+                  ))}
+
+                  {cierres.length > 0 && proximos.length > 0 && <Divider flexItem />}
+
+                  {proximos.map((e) => (
+                    <Stack
+                      key={e.id}
+                      direction="row"
+                      spacing={2}
+                      justifyContent="space-between"
+                      alignItems="baseline"
+                    >
+                      <Typography variant="body2" sx={{ minWidth: 0 }}>
+                        {e.titulo}
+                        {e.curso && (
+                          <Typography
+                            component="span"
+                            variant="caption"
+                            sx={{ color: 'var(--ae-texto-suave)' }}
+                          >
+                            {' · '}
+                            {e.curso}
+                          </Typography>
+                        )}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        className="ae-cifras"
+                        sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap' }}
+                      >
+                        {fechaLarga(e.inicia.slice(0, 10), { conAno: false })}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          </Seccion>
+        )}
+
+        {/* ══ 5. PERMISOS ══════════════════════════════════════════════════ */}
+        <Ancla id="permisos">
+        <Seccion
+          titulo="Lo que le autorizaste al colegio"
+          descripcion="Se firma una vez y se puede retirar cuando quieras."
+        >
+          {hijos === null || consentimientos === null ? (
+            <Card>
+              <CardContent>
+                <Typography
+                  variant="body2"
+                  role="status"
+                  aria-busy
+                  sx={{ color: 'var(--ae-texto-suave)' }}
+                >
+                  Cargando tus permisos…
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : hijos.length === 0 ? (
+            <Card>
+              <CardContent>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  No hay nada que autorizar hasta que la escuela vincule a tus hijos con tu
+                  cuenta.
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            tenantId && (
+              <Consentimientos
+                tenantId={tenantId}
+                hijos={hijos}
+                consentimientos={consentimientos}
+                onCambio={cargarConsentimientos}
+              />
+            )
+          )}
+        </Seccion>
+        </Ancla>
+        </>
+      )}
     </Pagina>
   );
 }

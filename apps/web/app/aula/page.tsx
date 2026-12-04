@@ -1007,7 +1007,7 @@ export default function PantallaAula() {
                             </Stack>
                           </Box>
                           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mt: 1.5 }}>
-                            <Button variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'} onClick={() => entradaArchivo.current?.click()}>
+                            <Button variant="outlined" startIcon={<AttachmentIcon />} disabled={enviando === 'archivo'} onClick={() => entradaArchivo.current?.click()} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
                               {enviando === 'archivo' ? 'Subiendo…' : 'Subir archivo'}
                             </Button>
                             <input

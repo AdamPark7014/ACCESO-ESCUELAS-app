@@ -924,8 +924,8 @@ export function Administracion() {
             /* La página ya la corta el servidor (25 por petición). El pie del
                DataGrid decía «1–25 de 25» junto a «201 cargos en 9 páginas»:
                dos cuentas que se contradicen. Manda el paginador de abajo. */
-            extra={{ hideFooter: true, density: 'standard', rowHeight: 44 }}
-            alto={58 + Math.max(filtradas.length, 3) * 44}
+            extra={{ hideFooter: true, density: 'standard', rowHeight: 52 }}
+            alto={58 + Math.max(filtradas.length, 3) * 52}
             vacio={{
               titulo: 'Ningún cargo coincide',
               descripcion: filtros.soloSimulados
