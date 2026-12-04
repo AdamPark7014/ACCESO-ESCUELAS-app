@@ -69,6 +69,11 @@ export interface PropsKpi {
    * enlace y el director llega a los nombres en un toque.
    */
   href?: string;
+  /**
+   * Lo mismo que `href`, para cuando el destino no es una dirección sino un cambio en esta misma pantalla (abrir una
+   * pestaña, mostrar una lista). La tarjeta se vuelve un botón; sin `href`, `alPulsar` manda.
+   */
+  alPulsar?: () => void;
   /** Texto del enlace para el lector de pantalla. Por omisión: «Ver detalle». */
   etiquetaEnlace?: string;
 }
@@ -123,9 +128,10 @@ export function Kpi({
   detalle,
   cargando = false,
   href,
+  alPulsar,
   etiquetaEnlace = 'Ver detalle',
 }: PropsKpi) {
-  const conEnlace = Boolean(href);
+  const conEnlace = Boolean(href) || Boolean(alPulsar);
   return (
     <Card
       className="ae-kpi"
@@ -134,7 +140,7 @@ export function Kpi({
         // rejilla) y las de una misma fila quedaban de alturas distintas.
         position: 'relative',
         transition: 'border-color var(--ae-dur-rapida) var(--ae-curva), box-shadow var(--ae-dur-normal) var(--ae-curva)',
-        ...(href && !cargando
+        ...(conEnlace && !cargando
           ? { '&:hover': { borderColor: 'var(--ae-borde-fuerte)', boxShadow: 'var(--ae-sombra-md)' } }
           : null),
       }}
@@ -308,7 +314,7 @@ export function Kpi({
           </Typography>
         )}
 
-        {href && !cargando && (
+        {conEnlace && !cargando && (
           /**
            * El enlace cubre la tarjeta con un `::after` en vez de envolverla
            * entera en un `<a>`: así el botón de ayuda (`detalle`) sigue siendo
@@ -316,8 +322,7 @@ export function Kpi({
            * HTML inválido y confunde al lector de pantalla.
            */
           <CardActionArea
-            component={Link}
-            href={href}
+            {...(href ? { component: Link, href } : { component: 'button', type: 'button', onClick: alPulsar })}
             aria-label={`${etiqueta}: ${etiquetaEnlace}`}
             disableRipple
             sx={ESTILO_ENLACE}
@@ -328,7 +333,7 @@ export function Kpi({
             <ArrowIcon sx={{ fontSize: { xs: 16, sm: 14 }, ml: { xs: 0, sm: 0.5 }, verticalAlign: 'middle', color: { xs: 'var(--ae-texto-tenue)', sm: 'inherit' } }} aria-hidden />
           </CardActionArea>
         )}
-        {href && cargando && (
+        {conEnlace && cargando && (
           // Mientras carga, el mismo renglón del enlace pero invisible: la tarjeta reserva su alto final.
           <Box component="span" aria-hidden sx={{ ...ESTILO_ENLACE, visibility: 'hidden' }}>
             <Box component="span" sx={SOLO_LECTOR_XS}>

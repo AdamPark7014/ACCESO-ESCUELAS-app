@@ -88,7 +88,7 @@ export function VistaAdministracion() {
           <Tab key={p} value={p} label={TITULO[p]} />
         ))}
       </Tabs>
-      {pestana === 'resumen' && <Resumen />}
+      {pestana === 'resumen' && <Resumen irA={setPestana} />}
       {pestana === 'cargos' && <Cargos />}
       {pestana === 'caja' && <VistaCaja />}
       {pestana === 'conceptos' && <Conceptos />}
@@ -104,7 +104,7 @@ function useTenant() {
 
 /* ── Resumen ──────────────────────────────────────────────────────────── */
 
-function Resumen() {
+function Resumen({ irA }: { irA: (p: Pestana) => void }) {
   const t = useTenant();
   const [r, setR] = React.useState<ReporteColegio | null>(null);
   const [error, setError] = React.useState<unknown>(null);
@@ -132,21 +132,37 @@ function Resumen() {
   return (
     <Stack spacing={3}>
       <FilaKpis>
-        <Kpi etiqueta="Cobrado este mes" valor={pesos(cobrado)} ayuda="en línea y en caja" />
+        <Kpi
+          etiqueta="Cobrado este mes"
+          valor={pesos(cobrado)}
+          ayuda="en línea y en caja"
+          href="#como-pagaron"
+          etiquetaEnlace="Ver cómo pagaron"
+        />
         <Kpi
           etiqueta="Vencido hoy"
           valor={pesos(moroso)}
           ayuda={`${numero(alumnosMorosos)} alumnos con atraso`}
           tono={moroso ? 'aviso' : undefined}
+          href="#atraso-por-grupo"
+          etiquetaEnlace="Ver el atraso por grupo"
         />
-        <Kpi etiqueta="Recargos cobrados" valor={pesos(r.recargosCentavos)} ayuda="este mes" />
+        <Kpi
+          etiqueta="Recargos cobrados"
+          valor={pesos(r.recargosCentavos)}
+          ayuda="este mes"
+          alPulsar={() => irA('ajustes')}
+          etiquetaEnlace="Ver cómo se calculan los recargos"
+        />
         <Kpi
           etiqueta="Comisión de la plataforma"
           valor={pesos(comision)}
           ayuda="descontada de lo cobrado en línea"
+          href="#como-pagaron"
+          etiquetaEnlace="Ver cómo pagaron"
         />
       </FilaKpis>
-      <Seccion titulo="Cómo pagaron">
+      <Seccion id="como-pagaron" titulo="Cómo pagaron">
         <TablaAdaptable
           movil={(f) => ({
             titulo: ETIQUETA_MEDIO[f.medio],
@@ -177,7 +193,7 @@ function Resumen() {
           }}
         />
       </Seccion>
-      <Seccion titulo="Atraso por grupo" descripcion="Cargos vencidos sin pagar, de hoy.">
+      <Seccion id="atraso-por-grupo" titulo="Atraso por grupo" descripcion="Cargos vencidos sin pagar, de hoy.">
         <TablaAdaptable
           movil={(f) => ({
             titulo: f.grupo,

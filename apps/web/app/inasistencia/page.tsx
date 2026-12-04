@@ -510,7 +510,9 @@ export default function InasistenciaPage() {
                           {a.grupo ?? 'Sin grupo asignado'} · {nivelLegible(a.nivel)} · sin
                           entrada a las {a.horaCorte}
                         </Typography>
-                        <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.5} alignItems="center">
+                        {/* 8 px entre renglones y no 4: al bajar «Justificar» bajo el teléfono, el dedo tocaba el de al lado
+                            (capataz `objetivos-pegados`, 4 px). */}
+                        <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} alignItems="center">
                           <AQuienLlamar ausente={a} hayQueLlamar={s.hayQueLlamar} />
                           {/* Si al llamar la familia explica la falta, se deja
                               escrito sin buscar al alumno otra vez. */}
@@ -520,7 +522,9 @@ export default function InasistenciaPage() {
                               component={Link}
                               href={`/justificantes?alumno=${encodeURIComponent(a.alumnoId)}`}
                               startIcon={<EventNoteOutlinedIcon />}
-                              sx={{ minHeight: 44 }}
+                              // Pegado al borde derecho desde 600 px: junto al teléfono, su sitio dependía de lo largo
+                              // del nombre de cada renglón (de 590 a 595 px: capataz `desalineado`).
+                              sx={{ minHeight: 44, ml: { sm: 'auto' } }}
                             >
                               Justificar
                             </Button>
@@ -679,7 +683,7 @@ function AQuienLlamar({
 
   if (llamada.clase === 'NUMERO') {
     return (
-      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
         <Button
           size="small"
           startIcon={<PhoneOutlinedIcon />}
@@ -690,7 +694,9 @@ function AQuienLlamar({
           variant={hayQueLlamar ? 'outlined' : 'text'}
           sx={{ minHeight: 44, justifyContent: 'flex-start' }}
         >
-          {llamada.telefono}
+          {/* Cifras tabulares: con dígitos de ancho propio, el nombre de cada renglón arrancaba en un sitio distinto
+              (154 a 162 px: capataz `desalineado`). */}
+          <span className="ae-cifras">{llamada.telefono}</span>
           <Typography component="span" variant="caption" sx={{ ml: 1, color: 'var(--ae-texto-suave)' }}>
             {llamada.nombre}
           </Typography>

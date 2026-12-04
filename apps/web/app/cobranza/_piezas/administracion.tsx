@@ -689,6 +689,8 @@ export function Administracion() {
               valor={pesos(totales.cobradoCentavos)}
               tono={hayDineroSimulado ? 'aviso' : 'exito'}
               icono={<PaidIcon />}
+              href="/cobranza?estado=PAGADO#cargos"
+              etiquetaEnlace="Ver los cargos pagados"
               ayuda={
                 hayDineroSimulado
                   ? `${numero(totales.porEstado.PAGADO)} cargos · de esto, ${pesos(totales.simuladoCentavos)} no entraron`
@@ -708,6 +710,8 @@ export function Administracion() {
               tono="aviso"
               icono={<PendingIcon />}
               ayuda={`${numero(totales.porEstado.PENDIENTE)} cargos sin pagar en ${ambito}`}
+              href="/cobranza?estado=PENDIENTE#cargos"
+              etiquetaEnlace="Ver los cargos pendientes"
             />
             <Kpi
               etiqueta="Vencido"
@@ -715,6 +719,8 @@ export function Administracion() {
               tono={totales.vencidoCentavos > 0 ? 'peligro' : 'neutro'}
               icono={<OverdueIcon />}
               ayuda={`${numero(totales.porEstado.VENCIDO)} cargos fuera de plazo`}
+              href="/cobranza?estado=VENCIDO#cargos"
+              etiquetaEnlace="Ver los cargos vencidos"
               detalle="La pasarela no acepta cargos vencidos: hay que resolverlos con la familia o condonarlos."
             />
             <Kpi
@@ -723,6 +729,8 @@ export function Administracion() {
               tono="neutro"
               icono={<GiftIcon />}
               ayuda={`${numero(totales.porEstado.CONDONADO)} cargos exentos, con motivo registrado`}
+              href="/cobranza?estado=CONDONADO#cargos"
+              etiquetaEnlace="Ver los cargos condonados"
             />
             {/*
               El quinto indicador aparece SOLO si hay simulaciones, y por eso
@@ -738,6 +746,8 @@ export function Administracion() {
                 valor={pesos(cobradoDeVerdadCentavos(totales))}
                 tono="peligro"
                 icono={<ScienceIcon />}
+                href="/cobranza?simulados=1#cargos"
+                etiquetaEnlace="Ver los cargos que no cobraron nada"
                 ayuda={`${pesos(totales.simuladoCentavos)} en ${numero(totales.simuladoCargos)} cargo${
                   totales.simuladoCargos === 1 ? '' : 's'
                 } figuran pagados y no cobraron nada`}
@@ -889,6 +899,7 @@ export function Administracion() {
         />
       ) : (
         <Seccion
+          id="cargos"
           titulo="Cargos"
           descripcion={`${numero(filtradas.length)} de ${numero(todas.length)} · ${pesos(
             filtradas.reduce((s, f) => s + f.montoCentavos, 0),
