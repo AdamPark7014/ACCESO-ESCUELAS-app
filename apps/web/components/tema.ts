@@ -280,6 +280,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
            */
           sizeSmall: {
             minHeight: densidad === 'tactil' ? m.objetivo : Math.max(32, m.objetivo - 8),
+            // MUI le pone 13 px (14.9 al tacto): fuera de la escala de cinco tamaños (capataz, 04-12-2026).
+            fontSize: 'var(--ae-texto-sm)',
           },
           sizeLarge: { minHeight: m.objetivo + 8 },
         },
@@ -370,7 +372,7 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           },
           sizeMedium: { height: 'auto', minHeight: 32 },
           // Rejilla de 4 px: 4 arriba y abajo, 8 a los lados (MUI ponía 2 y 7).
-          sizeSmall: { height: 'auto', paddingBlock: 4 },
+          sizeSmall: { height: 'auto', paddingBlock: 4, fontSize: densidad === 'tactil' ? 'var(--ae-texto-sm)' : 'var(--ae-texto-xs)' },
           labelSmall: { paddingInline: 8 },
           // Una etiqueta larga («Entregada a la familia el 19 de octubre…») se parte en dos líneas
           // en vez de cortarse con «…» sin forma de leerla (capataz, 03-12-2026).
@@ -402,9 +404,15 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
       MuiAlert: {
         defaultProps: { variant: 'outlined', role: 'status' },
         styleOverrides: {
-          root: { alignItems: 'flex-start', backgroundColor: 'var(--ae-superficie)' },
+          // Relleno de 8 y 16 (MUI da 6 y 16): la rejilla es de 4 px y el capataz la cuenta.
+          root: { alignItems: 'flex-start', backgroundColor: 'var(--ae-superficie)', paddingBlock: 8 },
+          // El icono ocupa 24 px (MUI da 22): el texto del aviso cae en la misma columna que el rótulo de los
+          // indicadores y el nombre de las filas de la lista del teléfono (capataz: «bordes casi alineados»).
+          icon: { minWidth: 24, paddingBlock: 8 },
+          message: { paddingBlock: 8 },
         },
       },
+      MuiAlertTitle: { styleOverrides: { root: { marginBottom: 4 } } },
 
       MuiTooltip: { defaultProps: { arrow: true } },
 

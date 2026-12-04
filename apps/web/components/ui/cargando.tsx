@@ -79,6 +79,10 @@ export function KpisEsqueleto({ n = 4 }: { n?: number }) {
           etiqueta={' '}
           valor=""
           ayuda={' '}
+          // Con enlace (invisible): la mayoría de los indicadores llevan a una lista y la tarjeta real
+          // mide una línea más que una sin enlace.
+          href="#"
+          etiquetaEnlace={' '}
           icono={<Box sx={{ width: 24, height: 24 }} />}
         />
       ))}

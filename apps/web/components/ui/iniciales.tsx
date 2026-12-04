@@ -136,7 +136,9 @@ function InicialesBase({ nombre, tamano = 40, sx }: PropsIniciales) {
       height: tamano,
       backgroundColor: fondo,
       color: tinta,
-      fontSize: Math.round(tamano * 0.4),
+      // Del peldaño de la escala (12, 14, 16 o 22 px) más cercano a 0.4 × el diámetro, no del número crudo:
+      // 28 px daba 11 y 32 daba 13, tamaños que no existen en el sistema (capataz: máximo cinco tamaños).
+      fontSize: tamano <= 34 ? 12 : tamano <= 44 ? 14 : tamano <= 52 ? 16 : 22,
       fontWeight: 700,
     }),
     [tamano, fondo, tinta],

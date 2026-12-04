@@ -14,7 +14,7 @@ import { retirosHikConnect, type RetirosHikConnect } from '../../../lib/api';
  *
  * Si no hay nada pendiente no se pinta nada: no es un módulo, es un aviso de trabajo.
  */
-export function ColaHikConnect({ tenantId }: { tenantId: string }) {
+export function ColaHikConnect({ tenantId, alTerminar }: { tenantId: string; alTerminar?: () => void }) {
   const [cola, setCola] = React.useState<RetirosHikConnect | null>(null);
   const [ocupado, setOcupado] = React.useState<string | null>(null);
   const [mensaje, setMensaje] = React.useState<string | null>(null);
@@ -23,8 +23,10 @@ export function ColaHikConnect({ tenantId }: { tenantId: string }) {
     retirosHikConnect
       .pendientes(tenantId)
       .then(setCola)
-      .catch(() => setCola(null));
-  }, [tenantId]);
+      .catch(() => setCola(null))
+      // Con o sin pendientes, ya se sabe qué se va a pintar: la pantalla puede poner su cuerpo.
+      .finally(() => alTerminar?.());
+  }, [tenantId, alTerminar]);
 
   React.useEffect(cargar, [cargar]);
 

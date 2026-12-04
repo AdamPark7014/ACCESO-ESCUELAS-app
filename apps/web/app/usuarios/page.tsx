@@ -78,6 +78,9 @@ import { fechaEscolarDeHoy } from '../../lib/reloj';
  * con generador.
  */
 
+/** Columnas que se esconden cuando la tabla no cabe en su tarjeta (la primera, primero): ver `Tabla`. */
+const SECUNDARIAS = ['ultimoAcceso', 'activo'] as const;
+
 export default function UsuariosPage() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -463,6 +466,7 @@ export default function UsuariosPage() {
         filas={filtrados}
         columnas={columnas}
         cargando={cargando}
+        secundarias={SECUNDARIAS}
         etiqueta="Cuentas del panel"
         porPagina={25}
         /* Dos renglones por persona (nombre y correo): a 40 px se encimaban. */

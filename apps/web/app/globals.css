@@ -95,6 +95,22 @@ table td .ae-cifras {
   font-feature-settings: 'tnum';
 }
 
+/* ── Indicadores (`Kpi`) ────────────────────────────────────────────────
+   La tarjeta es su propio contenedor: lo que reserva para la «ayuda» depende de SU ancho, no del de
+   la ventana. En una tarjeta de menos de ~470 px la ayuda ocupa dos renglones con frecuencia, y se
+   reservan desde el esqueleto para que la cifra al llegar no empuje la página (CLS). En el teléfono
+   la ayuda va a todo lo ancho y basta un renglón. */
+.ae-kpi {
+  container-type: inline-size;
+}
+@container (max-width: 471px) {
+  @media (min-width: 600px) {
+    .ae-kpi .ae-kpi-ayuda {
+      min-height: 2lh;
+    }
+  }
+}
+
 /* ── Barra de scroll ────────────────────────────────────────────────────
    Solo la del menú lateral y las tablas; la del documento se deja nativa. */
 .ae-scroll-fino {

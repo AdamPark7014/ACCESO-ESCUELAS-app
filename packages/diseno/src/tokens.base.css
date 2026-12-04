@@ -118,7 +118,9 @@
   --ae-fuente-texto: var(--marca-fuente-texto);
   --ae-fuente-mono: var(--marca-fuente-mono);
 
-  --ae-texto-2xs: 0.6875rem;
+  /* 11 px se jubiló el 04-12-2026: el capataz pide cinco tamaños de letra como máximo (12, 14, 16, 22 y la
+     cifra) y el boceto aprobado no baja de 12. Se conserva el nombre para no perseguir sus 15 usos. */
+  --ae-texto-2xs: 0.75rem;
   --ae-texto-xs: 0.75rem;
   --ae-texto-sm: 0.875rem;
   --ae-texto-base: 1rem;

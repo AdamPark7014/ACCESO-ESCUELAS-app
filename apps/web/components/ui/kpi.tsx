@@ -5,6 +5,7 @@ import { Box, Card, CardActionArea, CardContent, Skeleton, Stack, Tooltip, Typog
 import Link from 'next/link';
 import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { kpisPorFila } from '../../lib/ajuste-responsivo';
 
 /**
  * Un indicador con contexto. Nunca un número desnudo.
@@ -72,6 +73,47 @@ export interface PropsKpi {
   etiquetaEnlace?: string;
 }
 
+/* ── El enlace de la tarjeta ─────────────────────────────────────────────
+ *
+ * Desde 600 px es una línea con texto («Ver la asistencia →») bajo el ayuda. En el
+ * teléfono el indicador es un renglón de lista (boceto aprobado, 04-12-2026) y el
+ * enlace es la columna de la derecha, de 44 px de ancho y todo el alto de la tarjeta,
+ * con solo la flecha a la vista: es un objetivo táctil de sobra, y el texto queda para
+ * el lector de pantalla. En los dos casos la tarjeta entera responde al toque por el
+ * `::after`, que NO es un elemento aparte: un velo `<a>` o `<button>` encima del
+ * contenido es justo lo que el capataz tacha como «tapado» o «encimado».
+ */
+const SOLO_LECTOR_XS = {
+  position: { xs: 'absolute', sm: 'static' },
+  width: { xs: '1px', sm: 'auto' },
+  height: { xs: '1px', sm: 'auto' },
+  overflow: { xs: 'hidden', sm: 'visible' },
+  clip: { xs: 'rect(0 0 0 0)', sm: 'auto' },
+  whiteSpace: { xs: 'nowrap', sm: 'normal' },
+} as const;
+
+const ESTILO_ENLACE = {
+  gridArea: { xs: 'flecha' },
+  // Toda la altura de la tarjeta (se come el relleno de arriba y de abajo): un objetivo de 44 × alto.
+  m: { xs: '-16px 0 -16px 0', sm: '8px 0 0 0' },
+  alignSelf: { xs: 'stretch' },
+  // `inline-block` y no `inline-flex` desde 600 px: con flex, una etiqueta que
+  // no cabe en media columna partía el texto en dos y dejaba la flecha sola.
+  display: { xs: 'flex', sm: 'inline-block' },
+  alignItems: { xs: 'center' },
+  justifyContent: { xs: 'flex-end' },
+  fontSize: 'var(--ae-texto-xs)',
+  fontWeight: 600,
+  color: 'var(--ae-enlace)',
+  borderRadius: 'var(--ae-radio-sm)',
+  position: 'static',
+  '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 0 },
+  '& .MuiCardActionArea-focusHighlight': { display: 'none' },
+  '&:hover': { textDecoration: 'underline' },
+  // Al tacto el enlace visible mide 44 px de alto (la tarjeta entera también responde).
+  '@media (pointer: coarse) and (min-width: 600px)': { minHeight: 44, lineHeight: '44px' },
+} as const;
+
 export function Kpi({
   etiqueta,
   valor,
@@ -83,10 +125,13 @@ export function Kpi({
   href,
   etiquetaEnlace = 'Ver detalle',
 }: PropsKpi) {
+  const conEnlace = Boolean(href);
   return (
     <Card
+      className="ae-kpi"
       sx={{
-        height: '100%',
+        // Sin `height: 100%`: con él la tarjeta deja de estirarse a la altura de su renglón (flex o
+        // rejilla) y las de una misma fila quedaban de alturas distintas.
         position: 'relative',
         transition: 'border-color var(--ae-dur-rapida) var(--ae-curva), box-shadow var(--ae-dur-normal) var(--ae-curva)',
         ...(href && !cargando
@@ -94,10 +139,32 @@ export function Kpi({
           : null),
       }}
     >
-      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+      <CardContent
+        sx={{
+          p: 2,
+          '&:last-child': { pb: 2 },
+          // Teléfono: un renglón de lista —rótulo y cifra en la primera línea, la ayuda debajo a todo lo
+          // ancho, flecha si lleva a algún lado—. Desde 600 px, la tarjeta vertical de siempre. La capataz tachaba dos
+          // tarjetas con texto una al lado de la otra en 158 px: era la web apretada.
+          display: { xs: 'grid', sm: 'block' },
+          gridTemplateColumns: { xs: conEnlace ? 'minmax(0, 1fr) auto 44px' : 'minmax(0, 1fr) auto' },
+          gridTemplateAreas: {
+            xs: conEnlace ? '"etq val flecha" "ayu ayu flecha"' : '"etq val" "ayu ayu"',
+          },
+          columnGap: 2,
+          alignItems: 'center',
+        }}
+      >
+        <Stack
+          direction="row"
+          alignItems="center"
+          // 12 px en el teléfono: el rótulo cae en la misma columna que el texto de las alertas de abajo
+          // (capataz: «bordes izquierdos casi alineados», 64 y 67 px).
+          spacing={{ xs: 1.5, sm: 1 }}
+          sx={{ mb: { xs: 0, sm: 0.5 }, gridArea: { xs: 'etq' }, minWidth: 0 }}
+        >
           {icono && (
-            <Box sx={{ display: 'flex', color: COLOR[tono] }} aria-hidden>
+            <Box sx={{ display: 'flex', width: 24, height: 24, color: COLOR[tono], '& svg': { fontSize: 24 } }} aria-hidden>
               {icono}
             </Box>
           )}
@@ -115,7 +182,9 @@ export function Kpi({
           {/* Sin mayúsculas forzadas: una etiqueta larga en MAYÚSCULAS se lee peor. */}
           <Typography
             variant="overline"
-            sx={{ color: 'var(--ae-texto-suave)', textTransform: 'none', letterSpacing: 0 }}
+            // `minWidth: 0` para que el rótulo largo («Colegiaturas vencidas») se parta en dos renglones en vez de
+            // empujar el botón de ayuda encima de la cifra.
+            sx={{ color: 'var(--ae-texto-suave)', textTransform: 'none', letterSpacing: 0, minWidth: 0 }}
             component="p"
           >
             {etiqueta}
@@ -156,9 +225,11 @@ export function Kpi({
                   minHeight: 24,
                   // En táctil el área sube a 44 px (HIG) sin mover el diseño:
                   // crece hacia fuera con margen negativo.
-                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px' },
+                  // El margen izquierdo de 2 px (no −10) deja el área táctil fuera del rótulo, que si no se le metía debajo.
+                  '@media (pointer: coarse)': { minWidth: 44, minHeight: 44, m: '-10px -10px -10px 2px' },
                   '&:hover, &:active': { backgroundColor: 'var(--ae-superficie-hundida)', color: 'var(--ae-texto-suave)' },
                   p: 0,
+                  flexShrink: 0,
                   border: 0,
                   background: 'none',
                   color: 'var(--ae-texto-tenue)',
@@ -181,25 +252,36 @@ export function Kpi({
           // llegar y se pierde justo lo que el esqueleto venía a evitar.
           <Skeleton
             variant="text"
-            width="55%"
             sx={{
+              width: { xs: 48, sm: '55%' },
+              justifySelf: 'end',
+              gridArea: { xs: 'val' },
               fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           />
         ) : (
+          /**
+           * La cifra va en Instrument Sans con cifras tabulares, no en Geist Mono (decisión del
+           * 04-12-2026). El boceto la dibujaba en mono, pero con datos reales Geist Mono tiene el
+           * cero tachado («Ø») —el subconjunto que sirve `next/font` no trae la variante lisa— y los
+           * montos («$447,000.00») pesan el doble que el rótulo. La mono se queda donde sí manda
+           * la columna: tablas, horas y calificaciones.
+           */
           <Typography
             variant="h2"
             component="p"
-            className="ae-cifras ae-mono"
+            className="ae-cifras"
             sx={{
               color: COLOR[tono],
               lineHeight: 'var(--ae-interlinea-apretada)',
-              // En media columna de teléfono, «$30,300.00» a 28 px no cabe.
               fontSize: { xs: 'var(--ae-texto-xl)', sm: 'var(--ae-texto-2xl)' },
-              // La cifra va en Geist Mono (`.ae-mono`), que es ancha: se aprieta como en el boceto.
-              letterSpacing: '-0.04em',
-              overflowWrap: 'anywhere',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              // «$447,000.00» partido en dos renglones se lee como dos cifras (capataz).
+              whiteSpace: 'nowrap',
+              gridArea: { xs: 'val' },
+              textAlign: { xs: 'right', sm: 'left' },
             }}
           >
             {valor}
@@ -207,7 +289,19 @@ export function Kpi({
         )}
 
         {ayuda && (
-          <Typography variant="caption" className="ae-kpi-ayuda" sx={{ color: 'var(--ae-texto-suave)', display: 'block', mt: 0.5 }}>
+          <Typography
+            variant="caption"
+            className="ae-kpi-ayuda"
+            sx={{
+              color: 'var(--ae-texto-suave)',
+              display: 'block',
+              mt: { xs: 0, sm: 0.5 },
+              gridArea: { xs: 'ayu' },
+              // Un renglón reservado desde el esqueleto; en tarjetas angostas, dos (`globals.css`, `.ae-kpi`): la
+              // ayuda ocupa dos en 200 px y, sin esto, la cifra al llegar empujaba la página (CLS 0.18).
+              minHeight: '1lh',
+            }}
+          >
             {cargando ? <Skeleton variant="text" width="80%" /> : ayuda}
           </Typography>
         )}
@@ -224,28 +318,22 @@ export function Kpi({
             href={href}
             aria-label={`${etiqueta}: ${etiquetaEnlace}`}
             disableRipple
-            sx={{
-              mt: 1,
-              width: 'auto',
-              // `inline-block` y no `inline-flex`: con flex, una etiqueta que
-              // no cabe en media columna de teléfono partía el texto en dos y
-              // dejaba la flecha sola, flotando a la derecha.
-              display: 'inline-block',
-              fontSize: 'var(--ae-texto-xs)',
-              fontWeight: 600,
-              color: 'var(--ae-enlace)',
-              borderRadius: 'var(--ae-radio-sm)',
-              position: 'static',
-              '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 0 },
-              '& .MuiCardActionArea-focusHighlight': { display: 'none' },
-              '&:hover': { textDecoration: 'underline' },
-              // Al tacto el enlace visible mide 44 px de alto (la tarjeta entera también responde).
-              '@media (pointer: coarse)': { minHeight: 44, lineHeight: '44px' },
-            }}
+            sx={ESTILO_ENLACE}
           >
-            {etiquetaEnlace}
-            <ArrowIcon sx={{ fontSize: 14, ml: 0.5, verticalAlign: 'middle' }} aria-hidden />
+            <Box component="span" sx={SOLO_LECTOR_XS}>
+              {etiquetaEnlace}
+            </Box>
+            <ArrowIcon sx={{ fontSize: { xs: 16, sm: 14 }, ml: { xs: 0, sm: 0.5 }, verticalAlign: 'middle', color: { xs: 'var(--ae-texto-tenue)', sm: 'inherit' } }} aria-hidden />
           </CardActionArea>
+        )}
+        {href && cargando && (
+          // Mientras carga, el mismo renglón del enlace pero invisible: la tarjeta reserva su alto final.
+          <Box component="span" aria-hidden sx={{ ...ESTILO_ENLACE, visibility: 'hidden' }}>
+            <Box component="span" sx={SOLO_LECTOR_XS}>
+              {etiquetaEnlace}
+            </Box>
+            <ArrowIcon sx={{ fontSize: { xs: 16, sm: 14 }, ml: { xs: 0, sm: 0.5 }, verticalAlign: 'middle' }} />
+          </Box>
         )}
       </CardContent>
     </Card>
@@ -253,33 +341,55 @@ export function Kpi({
 }
 
 /**
- * Rejilla de indicadores. Responsiva sin que cada pantalla se invente sus
- * `gridTemplateColumns`: una columna en móvil, dos en tableta, cuatro en
- * escritorio.
+ * Rejilla de indicadores, equilibrada.
+ *
+ * Una rejilla `auto-fit` dejaba huérfana a la última tarjeta (cinco indicadores en cuatro columnas:
+ * cuatro arriba y uno solo abajo; capataz, 04-12-2026). Aquí se mide el ancho que hay y cuántas
+ * tarjetas son, y se reparten en renglones iguales: 5 en un portátil son 3 y 2, 7 son 4 y 3. Los
+ * renglones usan flex con crecimiento, así que el último se estira y nunca queda un hueco al lado.
+ * En el teléfono es una sola columna (renglones de lista, ver `Kpi`).
  */
+const useEfectoIsomorfo = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
+
+/** Ancho mínimo de una tarjeta de indicador desde 600 px: lo que cabe «Colegiaturas vencidas» y un monto. */
+const ANCHO_MINIMO_KPI = 224;
+
 export function FilaKpis({ children }: { children: React.ReactNode }) {
+  const caja = React.useRef<HTMLDivElement>(null);
+  const [porFila, setPorFila] = React.useState(1);
+
+  const medir = React.useCallback(() => {
+    const el = caja.current;
+    if (!el) return;
+    const n = el.children.length;
+    if (n === 0) return;
+    const parejo = kpisPorFila(n, el.clientWidth, { minimo: ANCHO_MINIMO_KPI });
+    setPorFila((antes) => (antes === parejo ? antes : parejo));
+  }, []);
+
+  // Sin lista de dependencias a propósito: cuando cambia el número de hijos, este componente se repinta.
+  useEfectoIsomorfo(medir);
+  React.useEffect(() => {
+    const el = caja.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const o = new ResizeObserver(medir);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [medir]);
+
   return (
     <Box
+      ref={caja}
       sx={{
-        display: 'grid',
-        gap: { xs: 1.5, sm: 2 },
-        gridTemplateColumns: {
-          // Dos por fila también en el teléfono: a una por fila, cinco
-          // indicadores medían tres pantallas de alto a 390 px y el director
-          // no veía nunca dos números juntos para compararlos.
-          xs: 'repeat(2, minmax(0, 1fr))',
-          // `auto-fit` y no cuatro fijas: con cinco indicadores la quinta
-          // tarjeta caía sola a una segunda fila, que se lee como «aparte».
-          // Con un mínimo de 13rem caben cinco en un portátil de 1366 px.
-          lg: 'repeat(auto-fit, minmax(13rem, 1fr))',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: { xs: 1, sm: 2 },
+        '--kpi-por-fila': porFila,
+        '--kpi-hueco': { xs: '8px', sm: '16px' },
+        '& > *': {
+          flex: '1 1 calc((100% - (var(--kpi-por-fila) - 1) * var(--kpi-hueco)) / var(--kpi-por-fila) - 0.5px)',
+          minWidth: 0,
         },
-        // Con un número impar de indicadores en dos columnas, el último ocupa
-        // todo el renglón en vez de quedarse solo con un hueco al lado
-        // (capataz, 03-12-2026: «tarjeta huérfana»).
-        '& > :last-child:nth-of-type(odd)': { gridColumn: { xs: '1 / -1', lg: 'auto' } },
-        // En media columna la ayuda casi siempre ocupa dos renglones: se reservan desde el
-        // esqueleto para que la cifra al llegar no empuje la página 50 px (CLS 0.14 en el aula).
-        '& > :not(:last-child:nth-of-type(odd)) .ae-kpi-ayuda': { minHeight: { xs: '2lh', lg: 0 } },
       }}
     >
       {children}

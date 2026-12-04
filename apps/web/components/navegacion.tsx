@@ -161,15 +161,15 @@ function ItemDeMenu({
       aria-current={activo ? 'page' : undefined}
       sx={{
         position: 'relative',
-        mb: 0.25,
+        mb: 0.5,
         // Al tacto, 8 px entre destinos: si no, el dedo toca el de al lado.
         '@media (pointer: coarse)': { mb: 1, minHeight: 48 },
         minHeight: 40,
         // `min-width: 0` y los textos con «…» más abajo: el menú no se desplaza de lado nunca.
         minWidth: 0,
-        gap: 1.25,
+        gap: 1.5,
         py: 0.5,
-        px: 1.25,
+        px: 1.5,
         color: activo ? 'var(--ae-menu-texto-fuerte)' : 'var(--ae-menu-texto)',
         '&:hover': { bgcolor: 'var(--ae-menu-hover)', color: 'var(--ae-menu-texto-fuerte)' },
         '&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible': { bgcolor: 'var(--ae-menu-activo)' },

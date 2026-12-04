@@ -102,6 +102,10 @@ const OPCIONES_FALTA = [
   { valor: 'sin-hijos', etiqueta: 'Sin hijos dados de alta' },
 ] as const;
 
+/** Columnas que se esconden (la primera, primero) cuando la tabla no cabe en su tarjeta: ver `secundarias` en `Tabla`. */
+const SECUNDARIAS_CENSO = ['tutores', 'hijosSinTutor', 'conPortal', 'contacto'] as const;
+const SECUNDARIAS_ADULTOS = ['hijosVinculados', 'conPortal', 'familiaNombre'] as const;
+
 export function PantallaFamilias() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -1050,6 +1054,7 @@ export function PantallaFamilias() {
             onClicFila={verFamiliaDeAdulto}
             vacio={vacioAdultos}
             extra={extraAdultos}
+            secundarias={SECUNDARIAS_ADULTOS}
           />
         </Seccion>
       ) : (
@@ -1074,6 +1079,7 @@ export function PantallaFamilias() {
             onClicFila={verFamilia}
             vacio={vacioCenso}
             extra={extraCenso}
+            secundarias={SECUNDARIAS_CENSO}
           />
         </Seccion>
       )}

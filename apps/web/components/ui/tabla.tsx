@@ -15,6 +15,7 @@ import { esES } from '@mui/x-data-grid/locales';
 import { useTheme } from '@mui/material/styles';
 import { EstadoVacio } from './estado-vacio';
 import { TablaMovil } from './tabla-movil';
+import { columnasQueSeEsconden } from '../../lib/ajuste-responsivo';
 
 /**
  * Tabla del panel. Envoltorio fino sobre `@mui/x-data-grid`.
@@ -81,6 +82,16 @@ export interface PropsTabla<T extends GridValidRowModel> {
    * respeta el filtro y el orden que haya en pantalla.
    */
   exportar?: string;
+  /**
+   * Las columnas que se pueden esconder cuando la tabla no cabe, de la que
+   * se va primero a la que se va última (`field`s). Mientras la suma de los
+   * anchos mínimos de las visibles pase del ancho de la tarjeta, se esconde
+   * la siguiente de la lista: la tabla se ajusta a su caja en vez de
+   * desplazarse de lado (capataz, 04-12-2026: un scroll horizontal que nadie
+   * pidió es un bloqueo). Las que no estén en la lista nunca se esconden.
+   * Lo escondido no se pierde: está en la ficha de cada fila.
+   */
+  secundarias?: readonly string[];
 }
 
 /** Alto de la barra de herramientas, para el cálculo del alto automático. */
@@ -125,7 +136,9 @@ function BarraDeTabla(props: object) {
   );
 }
 
-const ALTO_FILA = { compact: 40, standard: 52, comfortable: 64 } as const;
+// `standard` es la densidad al tacto: el enlace de la celda mide 44 px y con filas de 52 quedaba a 4 px del
+// encabezado (capataz: «objetivos pegados»). 60 deja 8 px arriba y abajo.
+const ALTO_FILA = { compact: 40, standard: 60, comfortable: 64 } as const;
 
 /* ── Todo lo que no cambia, fuera del render ───────────────────────────────
  *
@@ -142,6 +155,9 @@ const ALTO_FILA = { compact: 40, standard: 52, comfortable: 64 } as const;
  * Cada constante de aquí abajo era antes un literal en el JSX. */
 
 const OPCIONES_POR_PAGINA = [10, 25, 50, 100] as const;
+
+/** «Ninguna columna escondida», con identidad fija (ver el bloque de arriba). */
+const SIN_OCULTAS: Record<string, boolean> = {};
 
 const TEXTO_ES = esES.components.MuiDataGrid.defaultProps.localeText;
 
@@ -180,6 +196,7 @@ function TablaBase<T extends GridValidRowModel>({
   extra,
   buscar,
   exportar,
+  secundarias,
 }: PropsTabla<T>) {
   const conBarra = Boolean(buscar || exportar);
   const tema = useTheme();
@@ -214,6 +231,36 @@ function TablaBase<T extends GridValidRowModel>({
     if (etiqueta) rejilla.setAttribute('aria-label', etiqueta);
     else rejilla.removeAttribute('aria-label');
   }, [etiqueta]);
+
+  /**
+   * Cuántas columnas caben.
+   *
+   * Se mide la caja que contiene a la rejilla (no la ventana: con el menú
+   * lateral abierto la tarjeta es 264 px más angosta que la pantalla) y se
+   * esconden las `secundarias` de una en una hasta que la suma de los anchos
+   * mínimos entre. Los 20 px que se restan son la barra de scroll vertical
+   * de la rejilla y su borde: sin ellos, una tabla que «cabe justo» se
+   * desplazaba 15 px.
+   */
+  const [anchoCaja, setAnchoCaja] = React.useState(0);
+  const hayAjuste = Boolean(secundarias && secundarias.length > 0);
+  const usarLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
+  usarLayoutEffect(() => {
+    const el = caja.current;
+    if (!hayAjuste || !el) return;
+    const medir = () => setAnchoCaja((antes) => (antes === el.clientWidth ? antes : el.clientWidth));
+    medir();
+    if (typeof ResizeObserver === 'undefined') return;
+    const o = new ResizeObserver(medir);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [hayAjuste, telefono]);
+
+  const visibilidad = React.useMemo(() => {
+    if (!secundarias || secundarias.length === 0) return SIN_OCULTAS;
+    const fuera = columnasQueSeEsconden(columnas, secundarias, anchoCaja);
+    return fuera.length > 0 ? Object.fromEntries(fuera.map((campo) => [campo, false])) : SIN_OCULTAS;
+  }, [secundarias, columnas, anchoCaja]);
 
   /**
    * Alinea verticalmente las celdas pintadas a mano.
@@ -403,6 +450,7 @@ function TablaBase<T extends GridValidRowModel>({
           columns={columnasAlineadas}
           loading={cargando}
           density={densidad}
+          rowHeight={densidad === 'standard' ? ALTO_FILA.standard : undefined}
           getRowId={dameId}
           initialState={estadoInicial}
           pageSizeOptions={OPCIONES_POR_PAGINA}
@@ -431,6 +479,7 @@ function TablaBase<T extends GridValidRowModel>({
           // Va aquí y no en cada pantalla: lo reportaron dos agentes por
           // separado, que es la señal de que pertenece al primitivo.
           localeText={TEXTO_ES}
+          columnVisibilityModel={visibilidad}
           slots={ranuras}
           slotProps={propsRanuras}
           aria-label={etiqueta}

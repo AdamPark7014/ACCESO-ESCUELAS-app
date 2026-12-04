@@ -599,7 +599,7 @@ function RejillaMes({
                             component="span"
                             sx={{
                               display: { xs: 'none', md: 'inline' },
-                              fontSize: '0.6875rem',
+                              fontSize: 'var(--ae-texto-xs)',
                               fontWeight: 700,
                               letterSpacing: 'var(--ae-tracking-ancho)',
                               textTransform: 'uppercase',
@@ -634,7 +634,7 @@ function RejillaMes({
                           <Box
                             key={ev.id}
                             sx={{
-                              fontSize: '0.6875rem',
+                              fontSize: 'var(--ae-texto-xs)',
                               lineHeight: 1.3,
                               px: 0.5,
                               py: 0.25,
@@ -653,7 +653,7 @@ function RejillaMes({
                           </Box>
                         ))}
                         {delDiaCasilla.length > POR_CASILLA && (
-                          <Box component="span" sx={{ fontSize: '0.6875rem', color: 'var(--ae-texto-suave)', px: 0.5 }}>
+                          <Box component="span" sx={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-texto-suave)', px: 0.5 }}>
                             +{delDiaCasilla.length - POR_CASILLA} más
                           </Box>
                         )}
@@ -790,7 +790,7 @@ function VistaSemana({
                         <Typography lang="es" sx={{ fontSize: '0.8125rem', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word', hyphens: 'auto' }}>
                           {ev.titulo}
                         </Typography>
-                        <Typography className="ae-cifras" sx={{ fontSize: '0.6875rem', color: 'var(--ae-texto-suave)' }}>
+                        <Typography className="ae-cifras" sx={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-texto-suave)' }}>
                           {franja(ev)}
                           {ev.curso ? ` · ${ev.curso.nombre}` : ''}
                         </Typography>

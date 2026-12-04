@@ -105,6 +105,9 @@ const SIN_FILTROS: Filtros = {
   soloFallos: false,
 };
 
+/** Columnas que se esconden cuando la tabla no cabe en su tarjeta (la primera, primero): ver `Tabla`. */
+const SECUNDARIAS = ['duracionMs', 'exito'] as const;
+
 export default function BitacoraPage() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -521,6 +524,7 @@ export default function BitacoraPage() {
         filas={datos?.lista ?? []}
         columnas={columnas}
         cargando={cargando}
+        secundarias={SECUNDARIAS}
         etiqueta="Movimientos del panel"
         porPagina={porPagina}
         onClicFila={(f) => setAbierta(f)}

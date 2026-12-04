@@ -552,7 +552,7 @@ export function PantallaAsistencia() {
               indicador y en el pie de la tabla, y la pantalla de configurarla
               no tiene nada que él pueda hacer. */}
           {!permisos.esTutor && (
-            <Tooltip title="La hora de entrada de cada nivel, y desde dónde se cambia">
+            <Tooltip describeChild title="La hora de entrada de cada nivel, y desde dónde se cambia">
               <Button
                 component={Link}
                 href="/asistencia/jornada"
@@ -563,13 +563,13 @@ export function PantallaAsistencia() {
               </Button>
             </Tooltip>
           )}
-          <Tooltip title="Copia la dirección de esta vista con la fecha y el grupo puestos">
+          <Tooltip describeChild title="Copia la dirección de esta vista con la fecha y el grupo puestos">
             <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => void copiarEnlace()}>
               Copiar enlace
             </Button>
           </Tooltip>
           {puedeProyectar && (
-            <Tooltip title="Convierte los pasos del torniquete en asistencia. Va en tandas de 500 y se repite hasta agotarlas.">
+            <Tooltip describeChild title="Convierte los pasos del torniquete en asistencia. Va en tandas de 500 y se repite hasta agotarlas.">
               <span>
                 <Button
                   variant="contained"
@@ -611,7 +611,7 @@ export function PantallaAsistencia() {
               },
             }}
           >
-            <Stack direction="row" spacing={0.5} alignItems="flex-start">
+            <Stack direction="row" spacing={1} alignItems="flex-start">
               <IconButton
                 size="small"
                 aria-label="Día anterior"
@@ -808,12 +808,14 @@ export function PantallaAsistencia() {
                   : `Con ${numero(activos)} alumnos activos y cero marcajes, lo más probable es que el torniquete no reportara, no que faltara el colegio entero. Por eso esta pantalla no pinta ${numero(activos)} faltas: no tiene con qué demostrarlas.`
           }
           accion={
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0, sm: 1 }} sx={{ flexWrap: 'wrap', gap: 1 }}>
               <Button variant="outlined" onClick={() => fijar({ fecha: correrDias(filtros.fecha, -1) })}>
                 Ver el día anterior
               </Button>
               {puedeProyectar && !finDeSemana && dias <= 0 && (
-                <Button variant="contained" disabled={proyectando} onClick={() => void proyectar()}>
+                // Un solo botón primario por pantalla: el de la cabecera ya es «Registrar pasos
+                // pendientes» y este hace lo mismo, así que aquí va como secundario.
+                <Button variant="outlined" disabled={proyectando} onClick={() => void proyectar()}>
                   Registrar pasos pendientes
                 </Button>
               )}

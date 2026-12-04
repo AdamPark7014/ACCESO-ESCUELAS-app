@@ -92,7 +92,6 @@ import {
   EstadoVacio,
   FilaKpis,
   Kpi,
-  KpisEsqueleto,
   Pagina,
   Seccion,
   useAviso,
@@ -232,7 +231,15 @@ function AlertaDelPanel({ a }: { a: Alerta }) {
   const [abierta, setAbierta] = React.useState(false);
   const idLista = React.useId();
   return (
-    <Alert severity={a.severidad} icon={a.icono} sx={{ '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
+    <Alert
+      severity={a.severidad}
+      icon={a.icono}
+      sx={{
+        '& .MuiAlert-message': { width: '100%', minWidth: 0 },
+        // Una línea de más de ~75 caracteres cansa (capataz: «línea larguísima», 115 en 1366 px).
+        '& .MuiAlert-message p': { maxWidth: '58ch' },
+      }}
+    >
       <AlertTitle sx={{ fontWeight: 700 }}>{a.titulo}</AlertTitle>
       {a.cuerpo}
       {a.lista && (
@@ -241,7 +248,7 @@ function AlertaDelPanel({ a }: { a: Alerta }) {
         </Collapse>
       )}
       {(a.destino || a.lista) && (
-        <Stack direction="row" sx={{ mt: 1, ml: -1, flexWrap: 'wrap', gap: 0.5 }}>
+        <Stack direction="row" sx={{ mt: 1, ml: -1, flexWrap: 'wrap', gap: 1 }}>
           {a.destino && (
             <Button size="small" component={Link} href={a.destino.href} endIcon={<ArrowIcon />}>
               {a.destino.etiqueta}
@@ -1200,7 +1207,18 @@ function PanelPlantel() {
      * que `/cobranza` (`GET /cobranza/cargos` con su sobre de totales). No se
      * suman aquí: ver el bloque T1-DIRECCION de `lib/api.ts`.
      */
-    if (colegio?.hayMovimiento) {
+    if (cargando && (puedeCobrar || puedeVerColegiaturas)) {
+      // Mientras llegan los datos aún no se sabe si el colegio tiene movimiento («Colegiaturas vencidas»)
+      // o no («Por cobrar»), pero en los dos casos hay UNA tarjeta de dinero: se reserva su sitio.
+      tablero.push({
+        etiqueta: 'Colegiaturas vencidas',
+        valor: '—',
+        icono: <PaymentsIcon />,
+        href: '/colegiaturas',
+        etiquetaEnlace: 'Abrir colegiaturas',
+        ayuda: ' ',
+      });
+    } else if (colegio?.hayMovimiento) {
       tablero.push({
         etiqueta: 'Colegiaturas vencidas',
         valor: pesos(colegio.vencido),
@@ -1213,7 +1231,7 @@ function PanelPlantel() {
           'Colegiaturas, inscripciones y demás cargos del colegio que ya pasaron su fecha de pago, sin contar becas. Lo cobrado es del día 1 del mes a hoy, en línea, en caja o por transferencia.',
       });
     }
-    if (puedeCobrar && !colegio?.hayMovimiento) {
+    if (!cargando && puedeCobrar && !colegio?.hayMovimiento) {
       const cargosPorCobrar = totalesDinero
         ? totalesDinero.porEstado.PENDIENTE + totalesDinero.porEstado.VENCIDO
         : null;
@@ -1313,6 +1331,8 @@ function PanelPlantel() {
     permisos.puedeVerAsistencia,
     permisos.puedeVerAula,
     permisos.puedeVerAlumnos,
+    cargando,
+    puedeVerColegiaturas,
   ]);
 
   /* ── Atajos: a dónde va cada rol después de mirar la portada ────────── */
@@ -1487,16 +1507,20 @@ function PanelPlantel() {
       }
       acciones={
         <Stack direction="row" spacing={1} alignItems="center">
-          {actualizadoEn && (
-            <Typography
-              variant="caption"
-              sx={{ color: 'var(--ae-texto-tenue)' }}
-              role="status"
-              aria-live="polite"
-            >
-              {refrescando ? 'Actualizando…' : `Datos de las ${hora(actualizadoEn.toISOString())}`}
-            </Typography>
-          )}
+          {/* Siempre pintado, con su ancho reservado: al aparecer «Datos de las 4:06 a. m.» empujaba el
+              botón «Actualizar» 127 px a la izquierda (CLS del 04-12-2026). */}
+          <Typography
+            variant="caption"
+            sx={{ color: 'var(--ae-texto-tenue)', minWidth: 132, textAlign: 'right' }}
+            role="status"
+            aria-live="polite"
+          >
+            {actualizadoEn
+              ? refrescando
+                ? 'Actualizando…'
+                : `Datos de las ${hora(actualizadoEn.toISOString())}`
+              : ' '}
+          </Typography>
           <Button
             variant="outlined"
             startIcon={<RefreshIcon />}
@@ -1522,12 +1546,13 @@ function PanelPlantel() {
             : 'El día se corta en la zona horaria del colegio, no en la del servidor.'
         }
       >
+        {/* Las mismas tarjetas, en modo carga: el juego lo deciden los permisos, no los datos, así que el
+            esqueleto ya tiene el número y el alto finales y nada se mueve al llegar (CLS 0.18 con
+            cuatro esqueletos que se volvían cinco tarjetas). */}
         <FilaKpis>
-          {cargando ? (
-            <KpisEsqueleto n={4} />
-          ) : (
-            tarjetas.map((t) => <Kpi key={t.etiqueta} {...t} />)
-          )}
+          {tarjetas.map((t) => (
+            <Kpi key={t.etiqueta} {...t} cargando={cargando} />
+          ))}
         </FilaKpis>
       </Seccion>
 
@@ -1658,12 +1683,15 @@ function PanelPlantel() {
                           }
                         />
                       </Stack>
-                      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                      {/* En el teléfono, una debajo de otra y del mismo ancho (capataz: «botones apilados
+                          desparejos»); desde 600 px, en fila. */}
+                      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ flexWrap: 'wrap', gap: 1 }}>
                         {s.puertas.map((p) => (
                           <Button
                             key={p.id}
                             variant="outlined"
                             startIcon={<DoorIcon />}
+                            sx={{ justifyContent: { xs: 'flex-start', sm: 'center' } }}
                             disabled={abriendo === p.id}
                             onClick={() => void abrir(p.id, p.nombre, s.nombre)}
                           >

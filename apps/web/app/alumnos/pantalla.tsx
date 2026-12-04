@@ -10,6 +10,7 @@ import {
   CardContent,
   Chip,
   MenuItem,
+  Skeleton,
   Stack,
   TextField,
   Tooltip,
@@ -116,6 +117,19 @@ const OPCIONES_PENDIENTE = [
   { valor: 'sin-grupo', etiqueta: 'Sin grupo asignado' },
 ] as const;
 
+/**
+ * Las columnas que se esconden, de la primera a la última, cuando el padrón no cabe en su tarjeta
+ * (laptop de 1366 px con el menú abierto, tablet): ver `secundarias` en `Tabla`. «Alumno», «Grupo» y
+ * «Ficha» nunca se esconden. Nivel sale del grupo, y todo lo escondido está en la ficha del alumno.
+ */
+const COLUMNAS_SECUNDARIAS = ['nivelTexto', 'activo', 'familia', 'autorizoRostro', 'tutores'] as const;
+
+/** Quien no ve el aviso de Hik-Connect no tiene nada que esperar: avisa de inmediato. */
+function SinCola({ alTerminar }: { alTerminar: () => void }) {
+  React.useEffect(alTerminar, [alTerminar]);
+  return null;
+}
+
 export function PantallaAlumnos() {
   const yo = useUsuario();
   const permisos = usePermisos();
@@ -158,6 +172,17 @@ export function PantallaAlumnos() {
   const [familias, setFamilias] = React.useState<FamiliaListada[]>([]);
   const [gruposAlta, setGruposAlta] = React.useState<GrupoConCiclo[]>([]);
   const [sinContexto, setSinContexto] = React.useState(false);
+  /* El aviso de Hik-Connect (`ColaHikConnect`) llega por su cuenta y, si hay algo pendiente, se pinta
+     ARRIBA de todo. Si el cuerpo de la pantalla ya estuviera puesto, el aviso lo empujaba 280 px
+     (CLS 0.13). Por eso el cuerpo espera a que el aviso sepa qué decir: mientras tanto va un esqueleto
+     aparte, que se cambia entero por el cuerpo (nodos distintos, `key` distinta) y no se mueve nada. */
+  const [colaLista, setColaLista] = React.useState(false);
+  const terminarCola = React.useCallback(() => setColaLista(true), []);
+  React.useEffect(() => {
+    if (colaLista) return;
+    const t = window.setTimeout(() => setColaLista(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [colaLista]);
   const [cargando, setCargando] = React.useState(true);
   const [cargandoResumen, setCargandoResumen] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
@@ -466,7 +491,8 @@ export function PantallaAlumnos() {
     {
       field: 'grupo',
       headerName: 'Grupo',
-      width: 210,
+      flex: 0.8,
+      minWidth: 160,
       display: 'flex',
       renderCell: (p) =>
         p.row.grupo ? (
@@ -482,7 +508,7 @@ export function PantallaAlumnos() {
     {
       field: 'nivelTexto',
       headerName: 'Nivel',
-      width: 120,
+      width: 100,
       // Orden pedagógico y no alfabético: preescolar antes que primaria, o la
       // lista ordenada por nivel pone preparatoria la primera y no significa
       // nada.
@@ -507,7 +533,8 @@ export function PantallaAlumnos() {
     {
       field: 'tutores',
       headerName: 'Quién responde',
-      width: 200,
+      flex: 0.8,
+      minWidth: 200,
       display: 'flex',
       valueGetter: (_v, row) => row.tutores.length,
       renderCell: (p) => {
@@ -551,7 +578,7 @@ export function PantallaAlumnos() {
     {
       field: 'autorizoRostro',
       headerName: 'Rostro',
-      width: 130,
+      width: 120,
       display: 'flex',
       renderCell: (p) => (
         <Tooltip
@@ -573,7 +600,7 @@ export function PantallaAlumnos() {
     {
       field: 'activo',
       headerName: 'Situación',
-      width: 110,
+      width: 100,
       display: 'flex',
       renderCell: (p) =>
         p.row.activo ? (
@@ -587,7 +614,7 @@ export function PantallaAlumnos() {
     {
       field: 'ficha',
       headerName: 'Ficha',
-      width: 100,
+      width: 88,
       sortable: false,
       display: 'flex',
       // Un botón de verdad y no solo el clic en la fila: la rejilla no activa
@@ -654,8 +681,24 @@ export function PantallaAlumnos() {
         />
       )}
 
-      {permisos.puedeGestionarAlumnos && tenantId && <ColaHikConnect tenantId={tenantId} />}
+      {permisos.puedeGestionarAlumnos && tenantId ? (
+        <ColaHikConnect tenantId={tenantId} alTerminar={terminarCola} />
+      ) : (
+        <SinCola alTerminar={terminarCola} />
+      )}
 
+      {!colaLista ? (
+        <Box key="esqueleto" role="status" aria-busy aria-label="Cargando el padrón">
+          <Stack spacing={3}>
+            <FilaKpis>
+              <KpisEsqueleto n={4} />
+            </FilaKpis>
+            <Skeleton variant="rounded" height={160} />
+            <Skeleton variant="rounded" height={320} />
+          </Stack>
+        </Box>
+      ) : (
+      <React.Fragment key="cuerpo">
       {sinContexto && !cargando && (
         <Alert severity="info">
           No se pudo consultar la lista de familias para el alta. La consulta del padrón sí es
@@ -697,6 +740,7 @@ export function PantallaAlumnos() {
                       ? `${numero(recuentoSafe.sinGrupo)} alumnos todavía sin grupo`
                       : 'todos los inscritos tienen grupo asignado'
                   }
+                  detalle="Cuenta los grupos del ciclo en curso que tienen al menos un alumno inscrito. Para ver un grupo, elígelo en el filtro «Grupo»."
                 />
                 <Kpi
                   etiqueta="Sin quien responda"
@@ -921,8 +965,11 @@ export function PantallaAlumnos() {
             onClicFila={abrirFicha}
             vacio={vacioDeLaTabla}
             extra={extraDeLaTabla}
+            secundarias={COLUMNAS_SECUNDARIAS}
           />
         </Seccion>
+      )}
+      </React.Fragment>
       )}
 
       <AltaDeAlumno

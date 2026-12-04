@@ -100,9 +100,16 @@ export function Pagina({ titulo, descripcion, acciones, migas, children }: Props
           </Box>
           {acciones && (
             <Stack
-              direction="row"
-              spacing={1}
-              sx={{ flexWrap: 'wrap', gap: 1, flexShrink: 0 }}
+              // En el teléfono las acciones van una debajo de otra y del mismo ancho (capataz:
+              // «botones apilados desparejos»); desde 600 px, en fila a la derecha.
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={{ xs: 0, sm: 1 }}
+              sx={{
+                flexWrap: 'wrap',
+                gap: 1,
+                flexShrink: 0,
+                '& > .MuiButton-root, & > span > .MuiButton-root': { width: { xs: '100%', sm: 'auto' } },
+              }}
             >
               {acciones}
             </Stack>

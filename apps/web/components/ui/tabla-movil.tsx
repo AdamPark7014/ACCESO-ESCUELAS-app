@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Box, Button, ButtonBase, Card, InputAdornment, TextField, Typography } from '@mui/material';
+import { Box, Button, Card, InputAdornment, TextField, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/SearchOutlined';
 import type { GridColDef, GridValidRowModel } from '@mui/x-data-grid';
 import { EstadoVacio } from './estado-vacio';
@@ -17,6 +17,56 @@ import { EstadoVacio } from './estado-vacio';
  * «etiqueta: valor», con las mismas celdas que pinta la rejilla
  * (`renderCell`, `valueGetter`, `valueFormatter`).
  */
+/**
+ * Una fila que se puede tocar entera.
+ *
+ * Es un botón (`role="button"`, con teclado) SOLO cuando no lleva otros controles dentro. Si la fila ya trae
+ * un enlace o un botón en sus celdas (el nombre del alumno, «Ver»), envolverlos en un `role="button"` es el
+ * «control interactivo anidado» que axe marca como grave: ahí la fila sigue respondiendo al toque con el
+ * puntero y el teclado llega por los controles de adentro. No se usa un velo `<button>` encima de la fila
+ * porque tapa su propio texto (capataz: «elementos encimados»).
+ */
+function FilaTocable({ onAbrir, children }: { onAbrir: () => void; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [conControles, setConControles] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const hay = !!ref.current?.querySelector('a[href], button, input, select, textarea, [role="button"]');
+    setConControles((antes) => (antes === hay ? antes : hay));
+  });
+  return (
+    <Box
+      ref={ref}
+      role={conControles ? undefined : 'button'}
+      tabIndex={conControles ? undefined : 0}
+      onClick={(e: React.MouseEvent) => {
+        if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+        onAbrir();
+      }}
+      onKeyDown={
+        conControles
+          ? undefined
+          : (e: React.KeyboardEvent) => {
+              if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                e.preventDefault();
+                onAbrir();
+              }
+            }
+      }
+      sx={{
+        width: '100%',
+        cursor: 'pointer',
+        '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' },
+        '&:focus-visible': {
+          outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+          outlineOffset: 'calc(-1 * var(--ae-foco-grosor))',
+        },
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
 export function TablaMovil<T extends GridValidRowModel>({
   filas,
   columnas,
@@ -152,24 +202,7 @@ export function TablaMovil<T extends GridValidRowModel>({
             return (
               <Box component="li" key={id} sx={{ borderTop: i ? '1px solid var(--ae-borde)' : 'none' }}>
                 {onClicFila ? (
-                  <ButtonBase
-                    component="div"
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e: React.MouseEvent) => {
-                      if ((e.target as HTMLElement).closest('button, a, input')) return;
-                      onClicFila(fila);
-                    }}
-                    onKeyDown={(e: React.KeyboardEvent) => {
-                      if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
-                        e.preventDefault();
-                        onClicFila(fila);
-                      }
-                    }}
-                    sx={{ width: '100%', display: 'block', '&:hover': { backgroundColor: 'var(--ae-superficie-hundida)' } }}
-                  >
-                    {cuerpo}
-                  </ButtonBase>
+                  <FilaTocable onAbrir={() => onClicFila(fila)}>{cuerpo}</FilaTocable>
                 ) : (
                   cuerpo
                 )}

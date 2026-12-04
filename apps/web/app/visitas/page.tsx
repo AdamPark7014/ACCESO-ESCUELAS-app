@@ -129,6 +129,9 @@ interface Formulario {
   aperturas: string;
 }
 
+/** Columnas que se esconden cuando la tabla no cabe en su tarjeta (la primera, primero): ver `Tabla`. */
+const SECUNDARIAS = ['hasta', 'desde'] as const;
+
 export default function VisitasPage() {
   const usuario = useUsuario();
   const permisos = usePermisos();
@@ -924,6 +927,7 @@ export default function VisitasPage() {
             filas={visibles}
             columnas={columnas}
             cargando={cargando}
+            secundarias={SECUNDARIAS}
             etiqueta="Pases de visitante"
             vacio={
               lista.length === 0
