@@ -209,8 +209,10 @@ export function VistaCaja() {
           {coincidencias.length > 0 && (
             <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
               {coincidencias.map((o, i) => (
-                <li key={o.alumnoId}>
-                  {i > 0 && <Divider component="div" />}
+                /* El botón mide 52 px (con dos renglones al tacto) y el `li` 56: el botón se parece a los demás de la
+                   app (el capataz tacha 59 contra 44) y la fila de lista sigue llevando sus 56 px de aire. */
+                <li key={o.alumnoId} style={{ paddingBlock: 2 }}>
+                  {i > 0 && <Divider component="div" sx={{ mb: '2px' }} />}
                   <ButtonBase
                     onClick={() => {
                       setAlumno(o);
@@ -220,7 +222,7 @@ export function VistaCaja() {
                     sx={{
                       width: '100%',
                       minHeight: 36,
-                      '@media (pointer: coarse)': { minHeight: 52, py: 1 },
+                      '@media (pointer: coarse)': { minHeight: 52, py: 0.5 },
                       px: 2,
                       py: 0.5,
                       '&:hover': { bgcolor: 'var(--ae-superficie-hundida)' },
