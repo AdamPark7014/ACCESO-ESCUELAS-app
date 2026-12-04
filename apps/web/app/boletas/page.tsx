@@ -141,7 +141,9 @@ export default function PantallaBoletas() {
   const confirmar = useConfirmar();
   const tenantId = yo?.tenantId ?? null;
   // En el teléfono la captura de notas es una lista de fichas, no una tabla de tres columnas apretadas.
-  const esTelefono = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
+  // Con el dedo (teléfono Y tablet) la captura es una lista de fichas, no una tabla: cada campo mide 44 px al tacto y una fila de tabla con un
+  // campo de 44 no baja de 53 (capataz `canon-filas`, 62 px). Con ratón, la tabla, de filas de 41 px.
+  const esTelefono = useMediaQuery('(max-width: 599.95px), (pointer: coarse)', { noSsr: true });
 
   // ── Datos ────────────────────────────────────────────────────────────────
   const [marca, setMarca] = React.useState<MarcaColegio | null>(null);
@@ -649,16 +651,17 @@ export default function PantallaBoletas() {
 
   /** Enter baja a la siguiente fila: capturar treinta notas es teclear y bajar. */
   /** Las tres piezas de una fila de captura: las comparten la tabla (tableta, escritorio) y la lista del teléfono. */
-  function celdaAlumno(f: FilaCaptura) {
+  function celdaAlumno(f: FilaCaptura, enLinea = false) {
     return (
       <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
         <Iniciales nombre={f.nombre} tamano={28} />
-        <Box sx={{ minWidth: 0 }}>
+        {/* En la tabla el nombre y «guardada: 81» van en un solo renglón (la fila mide 41 px, no 61); en la ficha, uno bajo otro. */}
+        <Box sx={enLinea ? { minWidth: 0, display: 'flex', alignItems: 'baseline', columnGap: 1.5 } : { minWidth: 0 }}>
           <Typography variant="body2" noWrap title={f.nombre}>
             {f.nombre}
           </Typography>
           {f.base.valor !== '' && (
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+            <Typography variant="caption" noWrap={enLinea} sx={{ color: 'var(--ae-texto-tenue)', flexShrink: 0 }}>
               guardada: {f.base.valor}
             </Typography>
           )}
@@ -1043,11 +1046,14 @@ export default function PantallaBoletas() {
                       minWidth: 620,
                       borderCollapse: 'collapse',
                       '& th, & td': {
-                        padding: '8px 12px',
+                        padding: '4px 12px',
                         textAlign: 'left',
                         borderBottom: '1px solid var(--ae-borde)',
                         verticalAlign: 'middle',
                       },
+                      // Campos de 32 px en la tabla (ratón): la fila queda en 41 px. Al dedo no hay tabla (ver `esTelefono`).
+                      '& .MuiOutlinedInput-root': { height: 32, minHeight: 32 },
+                      '& .MuiOutlinedInput-input': { height: 32, boxSizing: 'border-box', py: 0 },
                       '& th': {
                         backgroundColor: 'var(--ae-superficie-hundida)',
                         fontWeight: 700,
@@ -1083,7 +1089,7 @@ export default function PantallaBoletas() {
                     <tbody>
                       {filasCaptura.map((f, i) => (
                         <tr key={f.id}>
-                          <td>{celdaAlumno(f)}</td>
+                          <td>{celdaAlumno(f, true)}</td>
                           <td>{campoCalificacion(f, i)}</td>
                           <td>{campoObservaciones(f)}</td>
                         </tr>
