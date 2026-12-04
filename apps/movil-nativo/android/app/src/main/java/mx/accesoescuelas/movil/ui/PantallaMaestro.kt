@@ -1,6 +1,10 @@
 package mx.accesoescuelas.movil.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,8 +80,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
             TopAppBar(
                 title = { Text("Mi jornada") },
                 actions = {
-                    TextButton(onClick = { modelo.cargarJornada() }, enabled = !estado.cargandoJornada) { Text("Actualizar") }
-                    TextButton(onClick = { modelo.salir() }) { Text("Salir") }
+                    AccionesDeCuenta(estado.cargandoJornada, { modelo.cargarJornada() }, { modelo.salir() })
                 },
             )
         },
@@ -259,9 +264,21 @@ private fun Aviso(
     alCerrar: (() -> Unit)? = null,
     alReintentar: (() -> Unit)? = null,
 ) {
-    Card(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(texto, color = color, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+    // Fondo teñido del color al 10 % y texto oscuro: el color va en la barra.
+    // Antes el texto era del color (naranja sobre gris), por debajo de 4.5:1.
+    Card(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        colors = CardDefaults.cardColors(
+            containerColor = color.copy(alpha = 0.10f).compositeOver(MaterialTheme.colorScheme.surface),
+        ),
+    ) {
+        Row(Modifier.height(IntrinsicSize.Min).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(color))
+            Text(
+                texto,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+            )
             alReintentar?.let { TextButton(onClick = it) { Text("Reintentar") } }
             alCerrar?.let { TextButton(onClick = it) { Text("Cerrar") } }
         }

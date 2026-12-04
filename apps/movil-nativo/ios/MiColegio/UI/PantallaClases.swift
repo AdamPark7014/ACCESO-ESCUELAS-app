@@ -105,7 +105,7 @@ struct PantallaClases: View {
             .navigationTitle("Mis clases")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Salir") { modelo.salir() }
+                    MenuDeCuenta { modelo.salir() }
                 }
             }
             .refreshable { modelo.cargarClases() }

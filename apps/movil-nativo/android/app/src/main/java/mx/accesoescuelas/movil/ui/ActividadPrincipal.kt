@@ -20,6 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -192,14 +201,37 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
 
-    Box(
+    // Con el teclado abierto la contraseña y «Entrar» quedaban debajo de él
+    // (capataz de apps, 04-12-2026): el contenido se recorre sobre el teclado
+    // y se desplaza; sin teclado sigue centrado.
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+            .imePadding(),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            // La marca arriba: sin ella la entrada parecía una plantilla vacía.
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_quillslate),
+                contentDescription = null,
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "QuillSlate",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(28.dp))
             Text(
                 stringRes(R.string.acceso_titulo),
                 style = MaterialTheme.typography.headlineSmall,
@@ -218,7 +250,7 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
                 onValueChange = { correo = it },
                 label = { Text(stringRes(R.string.acceso_correo)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -228,7 +260,9 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
                 label = { Text(stringRes(R.string.acceso_contrasena)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                // «Listo» en el teclado entra directo: un toque menos.
+                keyboardActions = KeyboardActions(onDone = { if (!estado.cargando) modelo.entrar(correo, contrasena) }),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -264,9 +298,7 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
             TopAppBar(
                 title = { Text(stringRes(R.string.hijos_titulo)) },
                 actions = {
-                    TextButton(onClick = { modelo.salir() }) {
-                        Text(stringRes(R.string.hijos_salir))
-                    }
+                    AccionesDeCuenta(estado.cargando, { modelo.refrescar() }, { modelo.salir() })
                 },
             )
         },
@@ -343,22 +375,31 @@ private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant, onFi
     val zona = RelojEscolar.zonaOSuplente(zonaId)
     val estado = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
 
+    // El niño arriba (iniciales, nombre y grupo en un renglón) y la respuesta
+    // a lo ancho debajo. Antes las iniciales flotaban a media tarjeta y todo el
+    // texto se apretaba en la columna de la derecha.
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Iniciales(hijo.nombre)
-            Spacer(Modifier.size(14.dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                Text(hijo.nombre, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    hijo.grupo ?: stringRes(R.string.hijos_sin_grupo),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                )
-                Spacer(Modifier.height(8.dp))
-                Renglon(estado)
-                TextButton(onClick = onFicha, modifier = Modifier.height(48.dp)) {
-                    Text("Ficha médica")
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Iniciales(hijo.nombre)
+                Spacer(Modifier.size(14.dp))
+                Column {
+                    Text(hijo.nombre, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        hijo.grupo ?: stringRes(R.string.hijos_sin_grupo),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Renglon(estado)
+            TextButton(
+                onClick = onFicha,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 0.dp),
+            ) {
+                Text("Ficha médica")
             }
         }
     }

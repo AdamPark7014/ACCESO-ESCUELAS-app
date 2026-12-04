@@ -2,7 +2,9 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -24,11 +26,20 @@ import androidx.compose.ui.unit.sp
    estuvieran, un cambio de marca los arrastraría. Viven aparte, en `Acceso`.
    ══════════════════════════════════════════════════════════════════════════ */
 
-private val MarcaAzul = Color(0xFF1B4965)
-private val MarcaClaro = Color(0xFF5FA8D3)
-private val Fondo = Color(0xFFF7F8FA)
-private val Superficie = Color(0xFFFFFFFF)
-private val Tinta = Color(0xFF11202B)
+/*
+ * Identidad QuillSlate (boceto aprobado por Adam, 04-12-2026): pizarra + pluma.
+ * Tinta del logo para lo que se toca, papel cálido de fondo, tiza solo para lo
+ * activo. Antes faltaban los contenedores del esquema y Material los rellenaba
+ * con su lila de fábrica: tarjetas y barra inferior se veían «de plantilla».
+ */
+private val Tinta = Color(0xFF0F4E96)
+private val TintaClara = Color(0xFF7FB0EA)
+private val Pizarra = Color(0xFF101B25)
+private val Pizarra950 = Color(0xFF0B131B)
+private val Papel = Color(0xFFF5F4F0)
+private val Tiza = Color(0xFFF2B632)
+private val Texto = Color(0xFF1B2530)
+private val TextoTenue = Color(0xFF4F5B66)
 
 /** El semáforo. Fuera de la marca a propósito. */
 object Acceso {
@@ -41,14 +52,58 @@ object Acceso {
 }
 
 private val esquema = lightColorScheme(
-    primary = MarcaAzul,
+    primary = Tinta,
     onPrimary = Color.White,
-    primaryContainer = MarcaClaro,
-    background = Fondo,
-    onBackground = Tinta,
-    surface = Superficie,
-    onSurface = Tinta,
+    primaryContainer = Color(0xFFDCE8F7),
+    onPrimaryContainer = Color(0xFF0A3566),
+    secondary = Pizarra,
+    onSecondary = Color.White,
+    // La píldora de la pestaña activa en la barra inferior.
+    secondaryContainer = Color(0xFFDCE8F7),
+    onSecondaryContainer = Color(0xFF0A3566),
+    tertiary = Color(0xFF8A5A00),
+    tertiaryContainer = Color(0xFFFCEBC2),
+    onTertiaryContainer = Color(0xFF4A3000),
+    background = Papel,
+    onBackground = Texto,
+    surface = Color.White,
+    onSurface = Texto,
+    surfaceVariant = Color(0xFFECEAE4),
+    onSurfaceVariant = TextoTenue,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFAF9F6),
+    surfaceContainer = Color.White,
+    // Las tarjetas de Material usan «Highest»: blancas sobre el papel, como en la web.
+    surfaceContainerHigh = Color(0xFFF0EEE9),
+    surfaceContainerHighest = Color.White,
+    outline = Color(0xFF8A8F96),
+    outlineVariant = Color(0xFFDAD7D0),
     error = Acceso.Denegado,
+)
+
+private val esquemaOscuro = darkColorScheme(
+    primary = TintaClara,
+    onPrimary = Color(0xFF062A52),
+    primaryContainer = Color(0xFF14406F),
+    onPrimaryContainer = Color(0xFFDCE8F7),
+    secondary = Color(0xFFC9D3DC),
+    secondaryContainer = Color(0xFF1E3A5C),
+    onSecondaryContainer = Color(0xFFDCE8F7),
+    tertiary = Tiza,
+    background = Pizarra950,
+    onBackground = Color(0xFFE7EBEF),
+    surface = Pizarra,
+    onSurface = Color(0xFFE7EBEF),
+    surfaceVariant = Color(0xFF1C2A36),
+    onSurfaceVariant = Color(0xFFAEB8C2),
+    surfaceContainerLowest = Pizarra950,
+    surfaceContainerLow = Pizarra,
+    surfaceContainer = Color(0xFF15222E),
+    surfaceContainerHigh = Color(0xFF1C2A36),
+    surfaceContainerHighest = Color(0xFF243441),
+    outline = Color(0xFF7D8893),
+    outlineVariant = Color(0xFF2D3B48),
+    error = Color(0xFFFF8A80),
 )
 
 private val tipografia = Typography().let { base ->
@@ -63,5 +118,6 @@ private val tipografia = Typography().let { base ->
 
 @Composable
 fun TemaColegio(contenido: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = esquema, typography = tipografia, content = contenido)
+    val oscuro = isSystemInDarkTheme()
+    MaterialTheme(colorScheme = if (oscuro) esquemaOscuro else esquema, typography = tipografia, content = contenido)
 }

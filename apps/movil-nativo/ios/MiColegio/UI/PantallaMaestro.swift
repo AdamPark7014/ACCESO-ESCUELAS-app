@@ -65,7 +65,7 @@ struct PantallaMaestro: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Actualizar") { modelo.cargarJornada() }.disabled(modelo.estado.cargandoJornada)
                 }
-                ToolbarItem(placement: .navigationBarTrailing) { Button("Salir") { modelo.salir() } }
+                ToolbarItem(placement: .navigationBarTrailing) { MenuDeCuenta { modelo.salir() } }
             }
             .safeAreaInset(edge: .bottom) {
                 if !seleccion.isEmpty {

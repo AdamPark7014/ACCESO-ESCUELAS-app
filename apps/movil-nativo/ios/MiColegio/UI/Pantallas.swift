@@ -115,7 +115,7 @@ struct PantallaHoy: View {
             .navigationTitle(Textos.hijosTitulo)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(Textos.hijosSalir) { modelo.salir() }
+                    MenuDeCuenta { modelo.salir() }
                 }
             }
             .sheet(isPresented: Binding(

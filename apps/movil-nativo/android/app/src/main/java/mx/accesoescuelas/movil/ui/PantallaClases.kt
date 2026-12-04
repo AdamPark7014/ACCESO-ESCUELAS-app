@@ -80,10 +80,7 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
             TopAppBar(
                 title = { Text("Mis clases") },
                 actions = {
-                    TextButton(onClick = { modelo.cargarClases() }, enabled = !estado.cargandoClases) {
-                        Text("Actualizar")
-                    }
-                    TextButton(onClick = { modelo.salir() }) { Text("Salir") }
+                    AccionesDeCuenta(estado.cargandoClases, { modelo.cargarClases() }, { modelo.salir() })
                 },
             )
         },
@@ -168,8 +165,10 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         p.curso,
-                                        modifier = Modifier.width(120.dp),
-                                        maxLines = 1,
+                                        // Dos renglones: «Cálculo Diferencial» se cortaba en «Cálculo Difer…».
+                                        modifier = Modifier.width(132.dp).padding(vertical = 6.dp),
+                                        maxLines = 2,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
                                     LinearProgressIndicator(

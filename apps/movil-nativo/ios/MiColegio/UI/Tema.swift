@@ -27,16 +27,18 @@ import SwiftUI
 
 /// La marca del colegio. Cambiable.
 enum Marca {
-    /// 0xFF1B4965
-    static let azul = Color(red: 27.0 / 255.0, green: 73.0 / 255.0, blue: 101.0 / 255.0)
-    /// 0xFF5FA8D3
-    static let claro = Color(red: 95.0 / 255.0, green: 168.0 / 255.0, blue: 211.0 / 255.0)
-    /// 0xFFF7F8FA
-    static let fondo = Color(red: 247.0 / 255.0, green: 248.0 / 255.0, blue: 250.0 / 255.0)
+    // Identidad QuillSlate (boceto aprobado por Adam, 04-12-2026): tinta del
+    // logo para lo que se toca y papel cálido de fondo. Espejo de `Tema.kt`.
+    /// 0xFF0F4E96 (tinta del logo)
+    static let azul = Color(red: 15.0 / 255.0, green: 78.0 / 255.0, blue: 150.0 / 255.0)
+    /// 0xFF7FB0EA
+    static let claro = Color(red: 127.0 / 255.0, green: 176.0 / 255.0, blue: 234.0 / 255.0)
+    /// 0xFFF5F4F0 (papel)
+    static let fondo = Color(red: 245.0 / 255.0, green: 244.0 / 255.0, blue: 240.0 / 255.0)
     /// 0xFFFFFFFF
     static let superficie = Color.white
-    /// 0xFF11202B
-    static let tinta = Color(red: 17.0 / 255.0, green: 32.0 / 255.0, blue: 43.0 / 255.0)
+    /// 0xFF1B2530
+    static let tinta = Color(red: 27.0 / 255.0, green: 37.0 / 255.0, blue: 48.0 / 255.0)
 }
 
 /// El semáforo. Fuera de la marca a propósito.
