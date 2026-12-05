@@ -25,6 +25,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import ReportOutlinedIcon from '@mui/icons-material/ReportOutlined';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import Link from 'next/link';
 import type { Notificacion, TipoNotificacion } from '@escuela/dominio';
@@ -112,6 +113,16 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
     icono: <SummarizeOutlinedIcon fontSize="inherit" />,
     que: 'Resumen semanal',
     color: 'var(--ae-primario-texto)',
+  },
+  COMUNICADO: {
+    icono: <CampaignOutlinedIcon fontSize="inherit" />,
+    que: 'Comunicado de la escuela',
+    color: 'var(--ae-primario-texto)',
+  },
+  MENSAJE: {
+    icono: <ChatBubbleOutlineIcon fontSize="inherit" />,
+    que: 'Mensaje nuevo',
+    color: 'var(--ae-info)',
   },
 };
 

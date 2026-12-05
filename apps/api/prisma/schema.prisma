@@ -130,6 +130,14 @@ model Tenant {
   incidencias         Incidencia[]
   bloquesHorario      BloqueHorario[]
   asistenciasClase    AsistenciaClase[]
+  comunicados         Comunicado[]
+  destinosComunicado  DestinoComunicado[]
+  destinatariosComunicado DestinatarioComunicado[]
+  adjuntosComunicado  AdjuntoComunicado[]
+  conversaciones      Conversacion[]
+  mensajes            Mensaje[]
+  reportesConversacion ReporteConversacion[]
+  revisionesConversacion RevisionConversacion[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -181,6 +189,12 @@ model Usuario {
   seguimientosIncidencia    SeguimientoIncidencia[]
   asistenciasClaseTomadas   AsistenciaClase[] @relation("AsistenciaClaseTomadaPor")
   comentariosPrivados       ComentarioPrivado[]
+  comunicadosEscritos       Comunicado[] @relation("ComunicadoAutor")
+  conversacionesComoDocente Conversacion[] @relation("ConversacionDocente")
+  mensajesEscritos          Mensaje[]
+  reportesDeConversacion    ReporteConversacion[] @relation("ReporteDeConversacionPor")
+  reportesAtendidos         ReporteConversacion[] @relation("ReporteDeConversacionAtendidoPor")
+  revisionesDeConversacion  RevisionConversacion[]
   tokensAcceso        TokenAcceso[]
 
   @@index([tenantId])
@@ -518,6 +532,8 @@ model Tutor {
   comentarios ComentarioTarea[]
   solicitudesArco SolicitudArco[]
 
+  comunicadosRecibidos DestinatarioComunicado[]
+  conversaciones Conversacion[]
   @@unique([tenantId, email])
 }
 
@@ -563,6 +579,7 @@ model Alumno {
   asistenciasClase  AsistenciaClase[]
   comentariosPrivados ComentarioPrivado[]
 
+  comunicadosRecibidos DestinatarioComunicado[]
   @@index([tenantId])
   @@index([familiaId])
 }
@@ -1130,6 +1147,10 @@ enum TipoNotificacion {
   /// que hay un reporte y que se lea en el portal.
   CONDUCTA
 }
+  /// Un comunicado de la escuela. Lleva al registro exacto con `Notificacion.comunicadoId`.
+  COMUNICADO
+  /// «Tienes un mensaje nuevo»: nunca lleva el contenido. `Notificacion.conversacionId` abre la conversación.
+  MENSAJE
 
 /// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que
 /// nadie reintentaba: un aviso de inasistencia que falla es un aviso que no
@@ -1208,10 +1229,16 @@ model Notificacion {
   alumnoId    String?
 
   tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// El comunicado o la conversación a los que lleva el aviso (el registro exacto, no la bandeja).
+  comunicadoId   String?
+  conversacionId String?
+
   tutor       Tutor? @relation(fields: [tutorId], references: [id], onDelete: Cascade)
   alumno      Alumno? @relation("AvisoSobreAlumno", fields: [alumnoId], references: [id], onDelete: SetNull)
   alumnoDestino Alumno? @relation("AvisoParaAlumno", fields: [alumnoDestinoId], references: [id], onDelete: Cascade)
 
+  comunicado    Comunicado?   @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  conversacion  Conversacion? @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
   @@unique([tenantId, claveUnica])
   @@index([tenantId, tutorId, creadoEn])
   @@index([estado, proximoIntentoEn])
@@ -2271,4 +2298,221 @@ model ComentarioPrivado {
   autor          Usuario? @relation(fields: [autorUsuarioId], references: [id], onDelete: SetNull)
 
   @@index([tareaId, alumnoId, creadoEn])
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  COMUNICADOS, MENSAJES DIRECTOS Y «ENTERADO»
+//  Decisión de Adam por tarjeta, 05-12-2026 19:59 UTC. Spec: .ai/COMUNICADOS-SPEC.md
+// ══════════════════════════════════════════════════════════════════════════
+
+/// A dónde va un comunicado. Plantel solo para administración y rectoría; cada dirección, su nivel o carrera;
+/// el maestro, sus grupos y cursos.
+enum TipoDestinoComunicado {
+  PLANTEL
+  NIVEL
+  PROGRAMA
+  GRUPO
+  CURSO
+}
+
+/// Los dos lados de una conversación directa.
+enum LadoConversacion {
+  DOCENTE
+  TUTOR
+}
+
+/// Por qué la dirección puede abrir una conversación: un reporte de alguno de los dos lados o una alerta.
+enum OrigenReporteConversacion {
+  REPORTE
+  ALERTA
+}
+
+enum EstadoReporteConversacion {
+  ABIERTO
+  ATENDIDO
+}
+
+/// Un comunicado de la escuela a las familias (y a los alumnos con cuenta). Quien lo manda ve quién lo leyó y
+/// quién confirmó. Es institucional: no es un mensaje privado.
+model Comunicado {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// Quién lo manda. Desnormalizado abajo: si la cuenta se borra, el comunicado conserva su firma.
+  autorId          String?
+  autorNombre      String
+  /// El cargo real con que lo mandó (RECTOR aunque entrara «como» dirección).
+  autorRol         RolUsuario
+  titulo           String
+  cuerpo           String
+  /// Si pide «Enterado»: la familia confirma que lo leyó y quien manda ve la lista.
+  pideConfirmacion Boolean  @default(false)
+  creadoEn         DateTime @default(now())
+
+  tenant        Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  autor         Usuario?                 @relation("ComunicadoAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  destinos      DestinoComunicado[]
+  destinatarios DestinatarioComunicado[]
+  adjuntos      AdjuntoComunicado[]
+  avisos        Notificacion[]
+
+  @@index([tenantId, autorId, creadoEn])
+}
+
+/// Una de las partes a las que se mandó el comunicado. Sin llaves foráneas a grupo, curso ni carrera a propósito:
+/// es lo que se eligió ese día, y `etiqueta` conserva cómo se llamaba.
+model DestinoComunicado {
+  id           String                 @id @default(cuid())
+  tenantId     String
+  comunicadoId String
+  tipo         TipoDestinoComunicado
+  nivel        NivelEscolar?
+  programaId   String?
+  grupoId      String?
+  cursoId      String?
+  etiqueta     String
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comunicado Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+
+  @@index([comunicadoId])
+}
+
+/// Quién lo recibe y qué hizo con él: un tutor (la familia) **o** un alumno con cuenta, nunca los dos ni ninguno
+/// (CHECK `DestinatarioComunicado_uno` de la migración 20261205200000). `creadoEn` repite el del comunicado
+/// para que la bandeja ordene con el índice.
+model DestinatarioComunicado {
+  id           String    @id @default(cuid())
+  tenantId     String
+  comunicadoId String
+  tutorId      String?
+  alumnoId     String?
+  leidoEn      DateTime?
+  enteradoEn   DateTime?
+  creadoEn     DateTime  @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comunicado Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  tutor      Tutor?     @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  alumno     Alumno?    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([comunicadoId, tutorId])
+  @@unique([comunicadoId, alumnoId])
+  @@index([tenantId, tutorId, creadoEn])
+  @@index([tenantId, alumnoId, creadoEn])
+  @@index([comunicadoId])
+}
+
+/// PDF o imagen, cifrado en el almacén (como las entregas): aquí solo su ficha. La llave nunca sale de la API.
+model AdjuntoComunicado {
+  id           String          @id @default(cuid())
+  tenantId     String
+  comunicadoId String
+  llave        String          @unique
+  nombre       String
+  tipo         String
+  bytes        Int
+  sha256       String
+  revision     RevisionArchivo
+  creadoEn     DateTime        @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comunicado Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+
+  @@index([comunicadoId])
+}
+
+/// Una conversación uno a uno entre un maestro (cuenta) y una familia (tutor). Nada se borra: cada lado oculta
+/// lo que no quiere ver (`*OcultaHasta`) y la dirección solo la abre con un reporte (`ReporteConversacion`).
+model Conversacion {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  docenteId          String
+  tutorId            String
+  creadoEn           DateTime  @default(now())
+  /// Para ordenar la lista sin leer los mensajes.
+  ultimoMensajeEn    DateTime?
+  /// Ocultar la conversación entera: lo anterior a esta hora no se enseña a ese lado. Un mensaje nuevo la hace reaparecer.
+  docenteOcultaHasta DateTime?
+  tutorOcultaHasta   DateTime?
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  docente   Usuario               @relation("ConversacionDocente", fields: [docenteId], references: [id], onDelete: Cascade)
+  tutor     Tutor                 @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  mensajes  Mensaje[]
+  reportes  ReporteConversacion[]
+  avisos    Notificacion[]
+
+  @@unique([tenantId, docenteId, tutorId])
+  @@index([tenantId, docenteId, ultimoMensajeEn])
+  @@index([tenantId, tutorId, ultimoMensajeEn])
+}
+
+/// Un mensaje. `clienteId` lo pone la app al redactar: un doble toque o un reintento sin señal no lo duplican.
+model Mensaje {
+  id              String           @id @default(cuid())
+  tenantId        String
+  conversacionId  String
+  lado            LadoConversacion
+  autorId         String?
+  cuerpo          String
+  creadoEn        DateTime         @default(now())
+  /// Cuándo lo abrió el otro lado.
+  leidoEn         DateTime?
+  ocultoDocenteEn DateTime?
+  ocultoTutorEn   DateTime?
+  clienteId       String?
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversacion Conversacion @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+  autor        Usuario?     @relation(fields: [autorId], references: [id], onDelete: SetNull)
+
+  @@unique([conversacionId, clienteId])
+  @@index([conversacionId, creadoEn])
+}
+
+/// Lo que habilita a la dirección a abrir una conversación: el botón «Reportar» de cualquiera de los dos lados,
+/// o una alerta (modelada; todavía nada la genera).
+model ReporteConversacion {
+  id             String                    @id @default(cuid())
+  tenantId       String
+  conversacionId String
+  origen         OrigenReporteConversacion @default(REPORTE)
+  /// Desde qué lado se reportó (null en una alerta).
+  lado           LadoConversacion?
+  reportadoPorId String?
+  descripcion    String
+  estado         EstadoReporteConversacion @default(ABIERTO)
+  creadoEn       DateTime                  @default(now())
+  atendidoEn     DateTime?
+  atendidoPorId  String?
+  resolucion     String?
+
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversacion Conversacion           @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+  reportadoPor Usuario?               @relation("ReporteDeConversacionPor", fields: [reportadoPorId], references: [id], onDelete: SetNull)
+  atendidoPor  Usuario?               @relation("ReporteDeConversacionAtendidoPor", fields: [atendidoPorId], references: [id], onDelete: SetNull)
+  revisiones   RevisionConversacion[]
+
+  @@index([tenantId, estado, creadoEn])
+  @@index([conversacionId])
+}
+
+/// Cada vez que la dirección abre una conversación reportada queda aquí (y en la bitácora): quién, cuándo y cuál.
+model RevisionConversacion {
+  id             String     @id @default(cuid())
+  tenantId       String
+  reporteId      String
+  conversacionId String
+  revisorId      String?
+  revisorNombre  String
+  revisorRol     RolUsuario
+  mensajesVistos Int
+  creadoEn       DateTime   @default(now())
+
+  tenant  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reporte ReporteConversacion @relation(fields: [reporteId], references: [id], onDelete: Cascade)
+  revisor Usuario?            @relation(fields: [revisorId], references: [id], onDelete: SetNull)
+
+  @@index([reporteId, creadoEn])
+  @@index([tenantId, creadoEn])
 }

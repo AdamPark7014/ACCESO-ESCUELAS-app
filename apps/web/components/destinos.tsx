@@ -43,6 +43,8 @@ import RuleIcon from '@mui/icons-material/RuleOutlined';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ApartmentIcon from '@mui/icons-material/ApartmentOutlined';
 import EventRepeatIcon from '@mui/icons-material/EventRepeatOutlined';
+import ChatIcon from '@mui/icons-material/ChatBubbleOutline';
+import FlagIcon from '@mui/icons-material/OutlinedFlag';
 
 import type { Modulo } from '@escuela/diseno';
 
@@ -88,6 +90,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   { href: '/mi-aula', palabras: 'alumno clases tareas calificaciones mis', etiqueta: 'Mis clases', icono: <HomeIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 100 },
   // A-03 — cada tarea calificada y el promedio vivo por materia, sin pasar por el maestro.
   { href: '/mi-aula/calificaciones', palabras: 'alumno notas promedio calificaciones tareas materias mis', etiqueta: 'Mis calificaciones', icono: <StarIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 96 },
+  // 05-12-2026 — mensajes directos maestro-familia y comunicados (el predicado va en una línea: lo lee acceso.spec.ts).
+  { href: '/mensajes', palabras: 'mensajes comunicados chat maestro familia enterado avisos', etiqueta: 'Mensajes', icono: <ChatIcon />, ve: (p) => p.puedeMensajearFamilias || p.puedeMensajearDocentes || p.puedeEnviarComunicados || p.puedeVerComunicados, grupo: 'principal', prioridad: 94 },
   // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
   // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
   // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».
@@ -231,6 +235,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
 
   // ── Gobierno ────────────────────────────────────────────────────────
   { href: '/avisos', palabras: 'notificaciones mensajes correo cola', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
+  // Solo con un reporte de por medio; cada apertura queda en la bitácora.
+  { href: '/mensajes/reportadas', palabras: 'conversaciones reportadas revisar mensajes dirección', etiqueta: 'Conversaciones reportadas', icono: <FlagIcon />, ve: (p) => p.puedeRevisarConversacionReportada, grupo: 'gobierno', prioridad: 42 },
   { href: '/privacidad', palabras: 'arco consentimiento datos personales lfpdppp', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
   { href: '/onboarding', palabras: 'alta configuracion inicio hik-connect puesta', etiqueta: 'Alta del colegio', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
   { href: '/consola', palabras: 'escuelas planteles alta comision cuota plataforma operador', etiqueta: 'Consola de escuelas', icono: <ApartmentIcon />, ve: (p) => p.puedeOperarPlataforma, grupo: 'gobierno', prioridad: 30 },

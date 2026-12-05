@@ -38,3 +38,9 @@ export * from './estructura';
  * El motivo de un justificante: categoría cerrada y nota reservada (decisión de Adam, 05-12-2026, e).
  */
 export * from './justificante-motivo';
+
+/**
+ * Comunicados, mensajes directos y «Enterado»: quién manda a dónde, acuses y reglas de la conversación
+ * (decisión de Adam, 05-12-2026 19:59 UTC).
+ */
+export * from './comunicados';

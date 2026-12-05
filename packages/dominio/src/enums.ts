@@ -112,6 +112,10 @@ export const TIPOS_NOTIFICACION = [
   'CONSENTIMIENTO',
   'DIGEST_SEMANAL',
   'CONDUCTA',
+  // Un comunicado de la escuela: lleva al registro exacto (`Notificacion.comunicadoId`).
+  'COMUNICADO',
+  // «Tienes un mensaje nuevo»: nunca lleva el contenido del mensaje.
+  'MENSAJE',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);
@@ -374,3 +378,22 @@ export const EstadoIncidencia = enumerar(ESTADOS_INCIDENCIA);
 export const ESTADOS_ASISTENCIA_CLASE = ['PRESENTE', 'RETARDO', 'FALTA', 'JUSTIFICADA'] as const;
 export type EstadoAsistenciaClase = (typeof ESTADOS_ASISTENCIA_CLASE)[number];
 export const EstadoAsistenciaClase = enumerar(ESTADOS_ASISTENCIA_CLASE);
+
+/** A dónde va un comunicado (decisión de Adam, 05-12-2026 19:59 UTC). */
+export const TIPOS_DESTINO_COMUNICADO = ['PLANTEL', 'NIVEL', 'PROGRAMA', 'GRUPO', 'CURSO'] as const;
+export type TipoDestinoComunicado = (typeof TIPOS_DESTINO_COMUNICADO)[number];
+export const TipoDestinoComunicado = enumerar(TIPOS_DESTINO_COMUNICADO);
+
+/** Los dos lados de una conversación directa: el maestro y la familia. */
+export const LADOS_CONVERSACION = ['DOCENTE', 'TUTOR'] as const;
+export type LadoConversacion = (typeof LADOS_CONVERSACION)[number];
+export const LadoConversacion = enumerar(LADOS_CONVERSACION);
+
+/** Por qué se abre una conversación a la dirección: un reporte de alguno de los dos lados o una alerta. */
+export const ORIGENES_REPORTE_CONVERSACION = ['REPORTE', 'ALERTA'] as const;
+export type OrigenReporteConversacion = (typeof ORIGENES_REPORTE_CONVERSACION)[number];
+export const OrigenReporteConversacion = enumerar(ORIGENES_REPORTE_CONVERSACION);
+
+export const ESTADOS_REPORTE_CONVERSACION = ['ABIERTO', 'ATENDIDO'] as const;
+export type EstadoReporteConversacion = (typeof ESTADOS_REPORTE_CONVERSACION)[number];
+export const EstadoReporteConversacion = enumerar(ESTADOS_REPORTE_CONVERSACION);

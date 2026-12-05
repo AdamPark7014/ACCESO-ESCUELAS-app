@@ -105,6 +105,12 @@ export const CAPACIDADES = [
   // Visitas
   'puedeGestionarVisitas',
   // Privacidad y gobierno
+  // Comunicación (decisión de Adam, 05-12-2026 19:59 UTC)
+  'puedeEnviarComunicados',
+  'puedeVerComunicados',
+  'puedeMensajearFamilias',
+  'puedeMensajearDocentes',
+  'puedeRevisarConversacionReportada',
   'puedeVerPrivacidad',
   'puedeResolverArco',
   'puedeVerBitacora',
@@ -349,6 +355,25 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
 
     // ── Privacidad y gobierno ──────────────────────────────────────────
     /** La pantalla de ARCO: GET privacidad/arco. */
+    // ── Comunicación ───────────────────────────────────────────────────
+    /**
+     * `POST comunicados`: administración y rectoría a todo el plantel, cada dirección a su nivel o carrera y cada
+     * maestro a los grupos y cursos que atiende (`puedeMandarComunicadoA`, en `comunicados.ts`). Caja, prefectura y
+     * recepción no mandan; los demás papeles tampoco (ante la duda, no): su ámbito no es `comunicacion`.
+     */
+    puedeEnviarComunicados: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /** `GET comunicados`: lo que reciben las familias y los alumnos con cuenta. Quien manda ve sus enviados con la capacidad de arriba. */
+    puedeVerComunicados: ['TUTOR', 'ALUMNO'],
+    /** Mensajes directos, lado del maestro: solo con las familias de sus alumnos. */
+    puedeMensajearFamilias: ['DOCENTE'],
+    /** Mensajes directos, lado de la familia: solo con los maestros de sus hijos. */
+    puedeMensajearDocentes: ['TUTOR'],
+    /**
+     * Abrir una conversación reportada: la dirección (con su recorte) y la rectoría. Administración no: la tarjeta
+     * dice «la dirección» y ante la duda, no. Cada apertura queda en la bitácora.
+     */
+    puedeRevisarConversacionReportada: ['DIRECTOR'],
+
     puedeVerPrivacidad: ['ADMIN', 'DIRECTOR', 'TUTOR'],
     /** Resolver / ejecutar una solicitud ARCO. */
     puedeResolverArco: ['ADMIN', 'DIRECTOR'],
@@ -391,6 +416,8 @@ export const AMBITOS = [
   'gobierno',
 ] as const;
 export type Ambito = (typeof AMBITOS)[number];
+  // Comunicados, mensajes directos y su revisión (05-12-2026): ningún papel «como» otro lo cubre, salvo rectoría (`'*'`).
+  'comunicacion',
 
 /**
  * Los papeles nuevos (prefectura, orientación, control escolar, caja,
@@ -505,6 +532,11 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeGestionarVisitas: ['visitas'],
   puedeVerPrivacidad: ['gobierno'],
   puedeResolverArco: ['gobierno'],
+  puedeEnviarComunicados: ['comunicacion'],
+  puedeVerComunicados: ['familia'],
+  puedeMensajearFamilias: ['comunicacion'],
+  puedeMensajearDocentes: ['familia'],
+  puedeRevisarConversacionReportada: ['comunicacion'],
   puedeVerBitacora: ['gobierno'],
   puedeGestionarUsuarios: ['gobierno'],
   puedeHacerOnboarding: ['gobierno'],
@@ -533,6 +565,13 @@ export const CAPACIDADES_SIN_COMODIN_SUPER_ADMIN: readonly Capacidad[] = Object.
   'puedeAnularCobros',
 ]);
 
+  // El soporte de la plataforma no manda comunicados a las familias ni lee conversaciones del colegio, y no tiene
+  // `tutorId` ni `alumnoId` para recibirlos: la API lo niega aunque llame a mano (`SinSoporteGuard`).
+  'puedeEnviarComunicados',
+  'puedeVerComunicados',
+  'puedeMensajearFamilias',
+  'puedeMensajearDocentes',
+  'puedeRevisarConversacionReportada',
 /**
  * Resuelve las capacidades de un rol.
  *
@@ -730,6 +769,16 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
   },
   {
     clave: 'mi-jornada',
+  {
+    // Mensajes directos maestro-familia y comunicados (05-12-2026): lo ve quien manda, quien recibe y quien conversa.
+    clave: 'mensajes',
+    ruta: '/mensajes',
+    etiqueta: 'Mensajes',
+    grupo: 'principal',
+    prioridad: 94,
+    visible: (c) =>
+      c.puedeMensajearFamilias || c.puedeMensajearDocentes || c.puedeEnviarComunicados || c.puedeVerComunicados,
+  },
     ruta: '/docente',
     etiqueta: 'Mi jornada',
     grupo: 'principal',
@@ -903,6 +952,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
   },
   {
     clave: 'privacidad',
+  {
+    // Solo con un reporte de por medio; cada apertura queda en la bitácora.
+    clave: 'conversaciones-reportadas',
+    ruta: '/mensajes/reportadas',
+    etiqueta: 'Conversaciones reportadas',
+    grupo: 'gobierno',
+    prioridad: 42,
+    visible: (c) => c.puedeRevisarConversacionReportada,
+  },
     ruta: '/privacidad',
     etiqueta: 'Privacidad',
     grupo: 'gobierno',

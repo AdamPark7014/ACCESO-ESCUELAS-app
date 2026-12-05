@@ -60,6 +60,10 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
   // Reporte de la escuela: en el portal y por correo, sin el detalle. Sin
   // WhatsApp hasta que haya plantilla aprobada.
   CONDUCTA: ['INAPP', 'CORREO'],
+  // Un comunicado de la escuela: el portal y el correo, según la preferencia de la familia. Sin WhatsApp (no hay plantilla).
+  COMUNICADO: ['INAPP', 'CORREO'],
+  // «Tienes un mensaje nuevo»: el aviso nunca lleva el contenido del mensaje, así que el correo no lo expone.
+  MENSAJE: ['INAPP', 'CORREO'],
 };
 
 export type PreferenciaGuardada = { canales: CanalAviso[] } | null | undefined;

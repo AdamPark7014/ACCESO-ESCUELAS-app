@@ -32,6 +32,10 @@ export const CADUCIDAD_MINUTOS: Record<TipoAviso, number> = {
   DIGEST_SEMANAL: 7 * 24 * 60,
   // Una semana: un reporte sigue vigente aunque llegue tarde.
   CONDUCTA: 7 * 24 * 60,
+  // Un comunicado sigue vigente aunque llegue tarde.
+  COMUNICADO: 7 * 24 * 60,
+  // Un mensaje pierde sentido pronto: dos días.
+  MENSAJE: 2 * 24 * 60,
 };
 
 /**

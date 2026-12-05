@@ -226,6 +226,18 @@ export interface Permisos {
   /** VisitasController → ADMIN, OPERADOR, RECEPCION. OJO: DIRECTOR no está. */
   puedeGestionarVisitas: boolean;
 
+  // ── Comunicación (decisión de Adam, 05-12-2026 19:59 UTC) ─────────────
+  /** POST comunicados → ADMIN, DIRECTOR (su nivel o carrera) y rectoría, DOCENTE (sus grupos). */
+  puedeEnviarComunicados: boolean;
+  /** GET comunicados → las familias y los alumnos con cuenta. */
+  puedeVerComunicados: boolean;
+  /** Mensajes directos, lado del maestro → DOCENTE. */
+  puedeMensajearFamilias: boolean;
+  /** Mensajes directos, lado de la familia → TUTOR. */
+  puedeMensajearDocentes: boolean;
+  /** Abrir una conversación reportada → DIRECTOR y rectoría; cada apertura queda en la bitácora. */
+  puedeRevisarConversacionReportada: boolean;
+
   // ── Privacidad y gobierno ────────────────────────────────────────────
   /** GET privacidad/arco → ADMIN, DIRECTOR, TUTOR. */
   puedeVerPrivacidad: boolean;

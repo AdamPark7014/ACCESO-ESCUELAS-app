@@ -38,6 +38,10 @@ import {
   CUANDO_RESPUESTAS,
   TIPOS_CONCEPTO,
   ESTADOS_CARGO_FAMILIA,
+  ESTADOS_REPORTE_CONVERSACION,
+  LADOS_CONVERSACION,
+  ORIGENES_REPORTE_CONVERSACION,
+  TIPOS_DESTINO_COMUNICADO,
   RECARGO_MODOS,
   MEDIOS_PAGO_COLEGIO,
   ESTADOS_PAGO_COLEGIO,
@@ -131,6 +135,10 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['GravedadIncidencia', GRAVEDADES_INCIDENCIA],
   ['EstadoIncidencia', ESTADOS_INCIDENCIA],
   ['EstadoAsistenciaClase', ESTADOS_ASISTENCIA_CLASE],
+  ['TipoDestinoComunicado', TIPOS_DESTINO_COMUNICADO],
+  ['LadoConversacion', LADOS_CONVERSACION],
+  ['OrigenReporteConversacion', ORIGENES_REPORTE_CONVERSACION],
+  ['EstadoReporteConversacion', ESTADOS_REPORTE_CONVERSACION],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

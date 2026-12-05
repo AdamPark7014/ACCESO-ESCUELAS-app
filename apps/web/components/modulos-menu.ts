@@ -54,6 +54,8 @@ export const MODULO_DE_RUTA: Readonly<Record<string, Modulo>> = {
   // Comunicación y datos personales.
   '/avisos': 'avisos',
   '/familia/avisos': 'avisos',
+  '/mensajes': 'avisos',
+  '/mensajes/reportadas': 'avisos',
   '/privacidad': 'privacidad',
 
   // Administración del plantel y de la plataforma.

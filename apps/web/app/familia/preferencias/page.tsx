@@ -37,6 +37,8 @@ const ETIQUETA_TIPO: Record<TipoNotificacion, string> = {
   CONSENTIMIENTO: 'Permisos y privacidad',
   DIGEST_SEMANAL: 'Resumen semanal',
   CONDUCTA: 'Reportes de conducta',
+  COMUNICADO: 'Comunicados de la escuela',
+  MENSAJE: 'Mensajes de los maestros',
 };
 
 const ETIQUETA_CANAL: Record<CanalNotificacion, string> = {

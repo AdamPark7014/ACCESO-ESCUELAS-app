@@ -507,6 +507,8 @@ describe('el tutor', () => {
     const rutas = destinosDe('TUTOR').map((d) => d.ruta);
     assert.deepEqual(rutas, [
       '/familia',
+      // 05-12-2026: mensajes con los maestros de sus hijos y los comunicados de la escuela.
+      '/mensajes',
       '/asistencia',
       // 02-12-2026: el horario del grupo de sus hijos (horario.controller.ts recorta por vínculo).
       '/horario',
