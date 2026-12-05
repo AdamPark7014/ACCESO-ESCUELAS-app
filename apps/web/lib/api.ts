@@ -4222,6 +4222,12 @@ export const inasistenciaEscolar = {
    TUTOR, SUPER_ADMIN. DOCENTE no lista (usa resumen de inasistencia).
    ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Un justificante vale SOLO cuando prefectura o control escolar lo aprueba (Adam, 05-12-2026, e):
+ * hasta entonces no justifica la falta ni apaga el aviso «no llegó».
+ */
+export type RevisionDeJustificante = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+
 export type Justificante = {
   id: string;
   alumnoId: string;
@@ -4234,6 +4240,15 @@ export type Justificante = {
   tutorId: string | null;
   tutor: string | null;
   creadoEn: string;
+  /** Pendiente hasta que prefectura o control escolar lo revisa. */
+  estado: RevisionDeJustificante;
+  revisadoEn: string | null;
+  /** Quién lo aprobó o lo rechazó (nombre); `null` si sigue pendiente. */
+  revisadoPor: string | null;
+  /** Por qué se rechazó; `null` si no se rechazó. */
+  motivoRechazo: string | null;
+  /** Comprobante opcional (nota del médico…). Nunca viaja la llave del almacén. */
+  comprobante: { nombre: string; tipo: string; bytes: number } | null;
 };
 
 export type RegistrarJustificanteBody = {
@@ -4249,6 +4264,8 @@ export type ListarJustificantesQuery = {
   desde?: string;
   hasta?: string;
   vigentes?: boolean;
+  /** Solo los que están en ese punto de la revisión. */
+  estado?: RevisionDeJustificante;
 };
 
 export type QuitarJustificanteResult = { quitado: true } & Justificante;
@@ -4260,8 +4277,52 @@ export const justificantesEscolares = {
     if (q.desde) params.set('desde', q.desde);
     if (q.hasta) params.set('hasta', q.hasta);
     if (q.vigentes !== undefined) params.set('vigentes', String(q.vigentes));
+    if (q.estado) params.set('estado', q.estado);
     const qs = params.toString();
     return pedir<Justificante[]>(`/tenants/${tenantId}/justificantes${qs ? `?${qs}` : ''}`);
+  },
+
+  /** POST …/:id/aprobar — solo prefectura y control escolar. Apaga los avisos «no llegó» que no salieron. */
+  aprobar: (tenantId: string, id: string) =>
+    pedir<Justificante>(`/tenants/${tenantId}/justificantes/${id}/aprobar`, { method: 'POST' }),
+
+  /** POST …/:id/rechazar — el motivo es obligatorio: la familia lo lee. */
+  rechazar: (tenantId: string, id: string, motivo: string) =>
+    pedir<Justificante>(`/tenants/${tenantId}/justificantes/${id}/rechazar`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    }),
+
+  /** POST …/:id/comprobante — multipart `archivo` (PDF o imagen). Solo mientras está pendiente. */
+  subirComprobante: (tenantId: string, id: string, archivo: File) => {
+    const fd = new FormData();
+    fd.append('archivo', archivo, archivo.name);
+    return pedirFormulario<Justificante>(`/tenants/${tenantId}/justificantes/${id}/comprobante`, fd);
+  },
+
+  /** Un `<a href>` no manda el token: el comprobante se baja como blob con su nombre. */
+  descargarComprobante: async (tenantId: string, j: Pick<Justificante, 'id' | 'comprobante'>) => {
+    const token = sesion.token();
+    const res = await fetch(`${BASE}/tenants/${tenantId}/justificantes/${encodeURIComponent(j.id)}/comprobante`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    });
+    if (res.status === 401) {
+      sesion.cerrar();
+      throw new NoAutenticado();
+    }
+    if (!res.ok) {
+      const c = await res.json().catch(() => ({}) as Record<string, unknown>);
+      throw new ErrorApi(res.status, String((c as { message?: unknown }).message ?? `HTTP ${res.status}`), c);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = j.comprobante?.nombre ?? 'comprobante';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
 
   registrar: (tenantId: string, body: RegistrarJustificanteBody) =>

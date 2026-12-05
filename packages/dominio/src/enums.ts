@@ -341,6 +341,11 @@ export const ESTADOS_PAGO_COLEGIO = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'FALLID
 export type EstadoPagoColegio = (typeof ESTADOS_PAGO_COLEGIO)[number];
 export const EstadoPagoColegio = enumerar(ESTADOS_PAGO_COLEGIO);
 
+/** El punto de la revisión de un justificante: vale solo el APROBADO (Adam, 05-12-2026, e). */
+export const ESTADOS_JUSTIFICANTE = ['PENDIENTE', 'APROBADO', 'RECHAZADO'] as const;
+export type EstadoJustificante = (typeof ESTADOS_JUSTIFICANTE)[number];
+export const EstadoJustificante = enumerar(ESTADOS_JUSTIFICANTE);
+
 export const ESTADOS_CUENTA_COBRO = ['PENDIENTE', 'ACTIVA', 'RESTRINGIDA', 'DESCONECTADA'] as const;
 export type EstadoCuentaCobro = (typeof ESTADOS_CUENTA_COBRO)[number];
 export const EstadoCuentaCobro = enumerar(ESTADOS_CUENTA_COBRO);

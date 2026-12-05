@@ -170,6 +170,8 @@ export interface Permisos {
   puedeVerJustificantes: boolean;
   /** Registrar o quitar justificantes desde el portal de familia → TUTOR. */
   puedeJustificarAusencia: boolean;
+  /** Aprobar o rechazar un justificante → solo prefectura y control escolar. */
+  puedeAprobarJustificantes: boolean;
   /** POST ciclos/:id/boletas/publicar → ADMIN, DIRECTOR. */
   puedePublicarBoletas: boolean;
   /**

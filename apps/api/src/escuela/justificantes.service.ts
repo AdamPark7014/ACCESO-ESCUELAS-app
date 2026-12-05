@@ -1,11 +1,18 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
+  UnprocessableEntityException,
 } from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { AlmacenArchivosService } from './archivos/almacen';
+import { EntregasService, type ArchivoSubido } from './entregas.service';
+import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { claveDeInasistencia } from './dominio/inasistencia';
 import { patronDeBusqueda } from './dominio/busqueda';
 import { hoyEnZona, zonaEscolar } from './dominio/zona-escolar';
@@ -47,6 +54,16 @@ export const RETROACTIVO_MAX_DIAS_TUTOR = 1;
 
 const MOTIVO_MAX = 300;
 
+/**
+ * Quién aprueba o rechaza un justificante (decisión de Adam, 05-12-2026, e): prefectura o control
+ * escolar. Administración y dirección NO: la regla es que valga solo cuando uno de los dos lo
+ * aprueba. SUPER_ADMIN pasa por el comodín del guard (soporte).
+ */
+export const ROLES_QUE_REVISAN = ['PREFECTO', 'CONTROL_ESCOLAR', 'SUPER_ADMIN'] as const;
+
+export type EstadoRevision = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+const ESTADOS_REVISION: readonly EstadoRevision[] = ['PENDIENTE', 'APROBADO', 'RECHAZADO'];
+
 export interface NuevoJustificante {
   alumnoId: string;
   /** «YYYY-MM-DD» en el calendario del plantel. */
@@ -62,8 +79,10 @@ export interface FiltroJustificantes {
   alumnoId?: string;
   desde?: string;
   hasta?: string;
-  /** Solo los que cubren hoy. */
+  /** Solo los que cubren hoy **y están aprobados**: uno pendiente o rechazado no justifica nada. */
   vigentes?: boolean;
+  /** Solo los que están en ese punto de la revisión. */
+  estado?: string;
 }
 
 /**
@@ -90,7 +109,12 @@ export interface FiltroJustificantes {
  */
 @Injectable()
 export class JustificantesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /** Opcionales para que las pruebas que construyen el servicio a mano sigan igual. */
+    @Optional() private readonly almacen?: AlmacenArchivosService,
+    @Optional() private readonly entregas?: EntregasService,
+  ) {}
 
   /**
    * Buscador de alumnos para registrar un justificante sin abrir el padrón
@@ -204,16 +228,231 @@ export class JustificantesService {
         motivo,
         registradoPorId: usuario.id,
         tutorId,
+        // Nace por revisar (Adam, 05-12-2026, e): vale solo cuando prefectura o control escolar lo aprueba.
+        estado: 'PENDIENTE',
       },
       include: { alumno: { select: { persona: { select: { nombre: true } } } } },
     });
 
-    // Apaga avisos ya encolados del rango. Sin esto, la mamá justifica a las
-    // 7:05 y a las 7:12 le llega «su hijo no llegó» porque el cron ya había
-    // dejado la fila en PENDIENTE. Los ENVIADO no se tocan: eso ya salió.
-    await this.descartarAvisosPendientes(tenantId, alumno.id, desde, hasta);
-
+    // Un justificante POR REVISAR no justifica la falta ni apaga el aviso «no llegó»: el aviso que ya
+    // estaba en la cola sigue ahí. Se descarta al APROBARLO (`aprobar`), no antes. Si la familia
+    // recibe el aviso entre tanto, lo que hizo ya está registrado y a la vista de quien revisa.
     return this.aSalida(creado);
+  }
+
+  /**
+   * Aprueba un justificante. Desde aquí —y solo desde aquí— vale: justifica la falta de esos días
+   * (inasistencia, acumulado y expediente solo miran los aprobados) y se descartan los avisos
+   * «no llegó» de esos días que todavía no salieron.
+   *
+   * Qué pasa con el aviso INASISTENCIA pendiente (decisión documentada, 05-12-2026):
+   *  · PENDIENTE en la cola cuando se aprueba → DESCARTADO, como antes lo hacía el alta.
+   *  · ENVIADO → no se recoge (ya salió).
+   *  · Al registrarlo, o al rechazarlo, no se toca la cola.
+   *  · Aprobar un día pasado no vuelve a encolar nada: la clave única evita avisos dobles.
+   */
+  async aprobar(tenantId: string, usuario: UsuarioActual, id: string) {
+    this.exigirRevisor(usuario);
+    const j = await this.cargarParaRevisar(tenantId, id);
+    const r = await this.prisma.justificante.updateMany({
+      where: { id, tenantId, estado: 'PENDIENTE' },
+      data: { estado: 'APROBADO', revisadoPorId: usuario.id, revisadoEn: new Date(), motivoRechazo: null },
+    });
+    if (r.count === 0) throw this.yaRevisado();
+    await this.descartarAvisosPendientes(
+      tenantId,
+      j.alumnoId,
+      j.desde.toISOString().slice(0, 10),
+      j.hasta.toISOString().slice(0, 10),
+      'Justificado: prefectura o control escolar aprobó el justificante',
+    );
+    return this.detalle(tenantId, id);
+  }
+
+  /** Rechaza un justificante. El motivo es obligatorio: la familia lo lee. No toca la cola de avisos. */
+  async rechazar(tenantId: string, usuario: UsuarioActual, id: string, motivo: unknown) {
+    this.exigirRevisor(usuario);
+    const texto = typeof motivo === 'string' ? sanearCuerpoNotificacion(motivo).trim() : '';
+    if (!texto) {
+      throw new BadRequestException({
+        error: 'MOTIVO_DE_RECHAZO_REQUERIDO',
+        message: 'Escribe por qué se rechaza: la familia lo lee.',
+      });
+    }
+    if (texto.length > MOTIVO_MAX) {
+      throw new BadRequestException({
+        error: 'MOTIVO_MUY_LARGO',
+        message: `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`,
+      });
+    }
+    await this.cargarParaRevisar(tenantId, id);
+    const r = await this.prisma.justificante.updateMany({
+      where: { id, tenantId, estado: 'PENDIENTE' },
+      data: { estado: 'RECHAZADO', revisadoPorId: usuario.id, revisadoEn: new Date(), motivoRechazo: texto },
+    });
+    if (r.count === 0) throw this.yaRevisado();
+    return this.detalle(tenantId, id);
+  }
+
+  private exigirRevisor(usuario: UsuarioActual) {
+    if (!(ROLES_QUE_REVISAN as readonly string[]).includes(usuario.rol)) {
+      throw new ForbiddenException(
+        'Un justificante lo aprueba o lo rechaza prefectura o control escolar.',
+      );
+    }
+  }
+
+  private yaRevisado() {
+    return new ConflictException({
+      error: 'JUSTIFICANTE_YA_REVISADO',
+      message: 'Ese justificante ya fue revisado. Recarga la lista para ver cómo quedó.',
+    });
+  }
+
+  private async cargarParaRevisar(tenantId: string, id: string) {
+    const j = await this.prisma.justificante.findFirst({
+      where: { id, tenantId },
+      select: { id: true, alumnoId: true, desde: true, hasta: true, estado: true },
+    });
+    if (!j) throw new NotFoundException('Justificante no encontrado');
+    if (j.estado !== 'PENDIENTE') throw this.yaRevisado();
+    return j;
+  }
+
+  /** Un justificante ya con su salida completa (nombres, comprobante, revisión). */
+  private async detalle(tenantId: string, id: string) {
+    const f = await this.prisma.justificante.findFirst({
+      where: { id, tenantId },
+      include: {
+        alumno: { select: { persona: { select: { nombre: true } } } },
+        tutor: { select: { nombre: true } },
+      },
+    });
+    if (!f) throw new NotFoundException('Justificante no encontrado');
+    return this.aSalida(f, await this.nombresDeRevisores([f]));
+  }
+
+  private async nombresDeRevisores(filas: Array<{ revisadoPorId?: string | null }>) {
+    const ids = [...new Set(filas.map((f) => f.revisadoPorId).filter((x): x is string => !!x))];
+    if (ids.length === 0) return new Map<string, string>();
+    const us = await this.prisma.usuario.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, nombre: true },
+    });
+    return new Map(us.map((u) => [u.id, u.nombre]));
+  }
+
+  /* ── Comprobante (opcional) ─────────────────────────────────────────── */
+
+  /**
+   * Adjunta el comprobante (nota del médico, receta): opcional, uno por justificante, y solo mientras
+   * está por revisar. Mismo filtro y cifrado que las entregas (tamaño, tipo real, antivirus). Lo sube
+   * quien lo registró —la familia— o la ventanilla.
+   */
+  async subirComprobante(
+    tenantId: string,
+    usuario: UsuarioActual,
+    id: string,
+    archivo: ArchivoSubido | undefined,
+  ) {
+    if (!archivo) throw new BadRequestException('Elige el archivo.');
+    if (!this.almacen || !this.entregas) {
+      throw new UnprocessableEntityException('El almacén de archivos no está disponible.');
+    }
+    const j = await this.prisma.justificante.findFirst({
+      where: { id, tenantId },
+      select: {
+        id: true,
+        estado: true,
+        alumnoId: true,
+        registradoPorId: true,
+        comprobanteLlave: true,
+        alumno: { select: { nivel: true, grupo: { select: { programaId: true } } } },
+      },
+    });
+    if (!j) throw new NotFoundException('Justificante no encontrado');
+    await this.exigirManejarComprobante(tenantId, usuario, j);
+    if (j.estado !== 'PENDIENTE') {
+      throw new ConflictException({
+        error: 'JUSTIFICANTE_YA_REVISADO',
+        message: 'El comprobante se adjunta mientras el justificante está por revisar.',
+      });
+    }
+    const [listo] = await this.entregas.verificarArchivos([archivo]);
+    const llave = `justificantes/${tenantId}/${id}/${randomBytes(16).toString('hex')}`;
+    await this.almacen.guardarCifrado(llave, listo.datos);
+    try {
+      await this.prisma.justificante.update({
+        where: { id },
+        data: {
+          comprobanteLlave: llave,
+          comprobanteNombre: listo.nombre,
+          comprobanteTipo: listo.tipo,
+          comprobanteBytes: listo.datos.length,
+          comprobanteSha256: createHash('sha256').update(listo.datos).digest('hex'),
+        },
+      });
+    } catch (e) {
+      await this.almacen.borrar(llave).catch(() => undefined);
+      throw e;
+    }
+    // El comprobante anterior, si lo había, ya no se necesita.
+    if (j.comprobanteLlave) await this.almacen.borrar(j.comprobanteLlave).catch(() => undefined);
+    return this.detalle(tenantId, id);
+  }
+
+  /**
+   * Para bajar el comprobante. Lo ven: la familia del alumno, prefectura, control escolar,
+   * administración y la dirección de ese nivel o carrera. Recepción lo sube pero no lo lee: puede ser
+   * un dato de salud.
+   */
+  async comprobanteParaDescarga(tenantId: string, usuario: UsuarioActual, id: string) {
+    if (!this.almacen) throw new UnprocessableEntityException('El almacén de archivos no está disponible.');
+    const j = await this.prisma.justificante.findFirst({
+      where: { id, tenantId },
+      select: {
+        id: true,
+        alumnoId: true,
+        registradoPorId: true,
+        comprobanteLlave: true,
+        comprobanteNombre: true,
+        comprobanteTipo: true,
+        comprobanteSha256: true,
+        alumno: { select: { nivel: true, grupo: { select: { programaId: true } } } },
+      },
+    });
+    if (!j || !j.comprobanteLlave) throw new NotFoundException('Ese justificante no tiene comprobante');
+    if (usuario.rol === 'RECEPCION') {
+      throw new ForbiddenException('El comprobante lo leen la familia, prefectura, control escolar y la dirección.');
+    }
+    await this.exigirManejarComprobante(tenantId, usuario, j);
+    const datos = await this.almacen.leerDescifrado(j.comprobanteLlave);
+    if (j.comprobanteSha256 && createHash('sha256').update(datos).digest('hex') !== j.comprobanteSha256) {
+      throw new UnprocessableEntityException('El archivo no coincide con el que se subió.');
+    }
+    return {
+      nombre: j.comprobanteNombre ?? 'comprobante',
+      tipo: j.comprobanteTipo ?? 'application/octet-stream',
+      datos,
+    };
+  }
+
+  /** Quién puede tocar el comprobante de ESTE justificante: su familia, o el personal dentro de su alcance. */
+  private async exigirManejarComprobante(
+    tenantId: string,
+    usuario: UsuarioActual,
+    j: {
+      alumnoId: string;
+      registradoPorId: string | null;
+      alumno: { nivel: string; grupo?: { programaId: string | null } | null };
+    },
+  ) {
+    if (usuario.rol === 'TUTOR') {
+      const mios = await this.alumnosDelTutor(tenantId, usuario);
+      if (!mios.includes(j.alumnoId)) throw new ForbiddenException('Ese justificante no es de un hijo tuyo');
+      return;
+    }
+    exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, usuario), j.alumno);
   }
 
   /**
@@ -225,6 +464,7 @@ export class JustificantesService {
     alumnoId: string,
     desde: string,
     hasta: string,
+    motivo = 'Justificado: la familia o el colegio avisó la ausencia',
   ) {
     const claves: string[] = [];
     for (let d = desde; d <= hasta; d = this.sumarDias(d, 1)) {
@@ -240,7 +480,7 @@ export class JustificantesService {
       },
       data: {
         estado: 'DESCARTADO',
-        error: 'Justificado: la familia o el colegio avisó la ausencia',
+        error: motivo,
       },
     });
   }
@@ -255,10 +495,21 @@ export class JustificantesService {
     const alcance = await alcanceParaListar(this.prisma, tenantId, usuario);
     if (alcance.tipo !== 'TODO') where.alumno = dondeAlumno(alcance);
 
+    if (filtros.estado) {
+      if (!(ESTADOS_REVISION as readonly string[]).includes(filtros.estado)) {
+        throw new BadRequestException({
+          error: 'ESTADO_DESCONOCIDO',
+          message: 'El estado es PENDIENTE, APROBADO o RECHAZADO.',
+        });
+      }
+      where.estado = filtros.estado;
+    }
     if (filtros.vigentes) {
       const hoy = this.aFecha(hoyEnZona({ zona: zonaEscolar() }));
       where.desde = { lte: hoy };
       where.hasta = { gte: hoy };
+      // Uno por revisar o rechazado no justifica nada: «vigente» es aprobado y de hoy.
+      where.estado = 'APROBADO';
     } else {
       // Se pide por rango de COBERTURA, no de creación: «qué justificantes
       // tapan esta semana» es la pregunta que hace la escuela.
@@ -276,7 +527,8 @@ export class JustificantesService {
       take: 500,
     });
 
-    return filas.map((f) => this.aSalida(f));
+    const nombres = await this.nombresDeRevisores(filas);
+    return filas.map((f) => this.aSalida(f, nombres));
   }
 
   /**
@@ -318,9 +570,17 @@ export class JustificantesService {
           'Solo el colegio puede quitar un justificante que registró el colegio',
         );
       }
+      // Ya aprobado vale en el expediente: lo quita el colegio, no la familia desde el teléfono.
+      if (existente.estado === 'APROBADO') {
+        throw new ForbiddenException('Ese justificante ya lo aprobó el colegio: solo el colegio puede quitarlo');
+      }
     }
 
     await this.prisma.justificante.delete({ where: { id } });
+    // El comprobante cifrado se va con el justificante.
+    if (existente.comprobanteLlave && this.almacen) {
+      await this.almacen.borrar(existente.comprobanteLlave).catch(() => undefined);
+    }
     return { quitado: true, ...this.aSalida(existente) };
   }
 
@@ -415,18 +675,29 @@ export class JustificantesService {
     return tutor.id;
   }
 
-  private aSalida(f: {
-    id: string;
-    alumnoId: string;
-    desde: Date;
-    hasta: Date;
-    motivo: string;
-    registradoPorId: string | null;
-    tutorId: string | null;
-    creadoEn: Date;
-    alumno?: { persona: { nombre: string } };
-    tutor?: { nombre: string } | null;
-  }) {
+  private aSalida(
+    f: {
+      id: string;
+      alumnoId: string;
+      desde: Date;
+      hasta: Date;
+      motivo: string;
+      registradoPorId: string | null;
+      tutorId: string | null;
+      creadoEn: Date;
+      alumno?: { persona: { nombre: string } };
+      tutor?: { nombre: string } | null;
+      estado?: string | null;
+      revisadoPorId?: string | null;
+      revisadoEn?: Date | null;
+      motivoRechazo?: string | null;
+      comprobanteNombre?: string | null;
+      comprobanteTipo?: string | null;
+      comprobanteBytes?: number | null;
+      comprobanteLlave?: string | null;
+    },
+    nombresDeRevisores: Map<string, string> = new Map(),
+  ) {
     return {
       id: f.id,
       alumnoId: f.alumnoId,
@@ -442,6 +713,14 @@ export class JustificantesService {
       tutorId: f.tutorId,
       tutor: f.tutor?.nombre ?? null,
       creadoEn: f.creadoEn.toISOString(),
+      // Revisión (05-12-2026, e). Nunca viaja la llave del almacén ni la huella del archivo.
+      estado: (f.estado ?? 'PENDIENTE') as EstadoRevision,
+      revisadoEn: f.revisadoEn?.toISOString() ?? null,
+      revisadoPor: f.revisadoPorId ? (nombresDeRevisores.get(f.revisadoPorId) ?? null) : null,
+      motivoRechazo: f.motivoRechazo ?? null,
+      comprobante: f.comprobanteLlave
+        ? { nombre: f.comprobanteNombre ?? 'comprobante', tipo: f.comprobanteTipo ?? '', bytes: f.comprobanteBytes ?? 0 }
+        : null,
     };
   }
 }

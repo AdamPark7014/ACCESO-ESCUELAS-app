@@ -931,3 +931,42 @@ describe('(b) contactos de tutores y estado biométrico, por papel', () => {
     assert.equal(destinos('OPERADOR').includes('acceso'), false); // sin padrón: ya era así
   });
 });
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Decisión de Adam, 05-12-2026 (e): un justificante vale solo cuando
+   prefectura o control escolar lo aprueba.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('(e) quién aprueba un justificante', () => {
+  const aprueba = (rol: RolUsuario) => capacidadesDe(rol).puedeAprobarJustificantes;
+
+  it('solo prefectura y control escolar (y el comodín de SUPER_ADMIN)', () => {
+    for (const rol of ['PREFECTO', 'CONTROL_ESCOLAR', 'SUPER_ADMIN'] as const) {
+      assert.equal(aprueba(rol), true, rol);
+    }
+  });
+
+  it('administración, dirección y los demás papeles no aprueban', () => {
+    for (const rol of [
+      'ADMIN',
+      'DIRECTOR',
+      'RECTOR',
+      'DIRECTOR_ACADEMICO',
+      'ORIENTADOR',
+      'CAJA',
+      'RECEPCION',
+      'OPERADOR',
+      'DOCENTE',
+      'TUTOR',
+      'ALUMNO',
+    ] as const) {
+      assert.equal(aprueba(rol), false, rol);
+    }
+  });
+
+  it('control escolar ve la ventanilla de justificantes para poder aprobar lo que llega', () => {
+    assert.equal(capacidadesDe('CONTROL_ESCOLAR').puedeVerJustificantes, true);
+    assert.equal(capacidadesDe('PREFECTO').puedeVerJustificantes, true);
+    assert.equal(destinosDe('CONTROL_ESCOLAR').some((d) => d.clave === 'justificantes'), true);
+  });
+});

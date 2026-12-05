@@ -199,6 +199,8 @@ export class AcumuladoService {
     const justificantes = await this.prisma.justificante.findMany({
       where: {
         tenantId,
+        // Solo vale el APROBADO (Adam, 05-12-2026, e).
+        estado: 'APROBADO',
         alumnoId: { in: ids },
         desde: { lte: inicioDelDiaEnZona(tramo.hasta, zona) },
         hasta: { gte: inicio },

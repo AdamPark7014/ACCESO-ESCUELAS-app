@@ -11,6 +11,10 @@ import {
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   InputAdornment,
   MenuItem,
@@ -19,6 +23,10 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import HighlightOffIcon from '@mui/icons-material/HighlightOff';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
@@ -61,13 +69,14 @@ import {
   faltaEnFormulario,
   fechaCorta,
   filtrarJustificantes,
+  justificaLaFalta,
   ordenarJustificantes,
   plano,
+  REVISION_LEGIBLE,
   rangoLegible,
   sumarDias,
   type CriteriosJustificantes,
   type DatosAlumno,
-  type EstadoJustificante,
 } from './_piezas/justificantes';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -85,11 +94,13 @@ import {
    rango al revés hasta que el servidor lo rechazaba.
    ══════════════════════════════════════════════════════════════════════════ */
 
-const OPCIONES_ESTADO: Array<{ valor: '' | EstadoJustificante; etiqueta: string }> = [
+const OPCIONES_ESTADO: Array<{ valor: CriteriosJustificantes['estado']; etiqueta: string }> = [
   { valor: '', etiqueta: 'Todos' },
+  { valor: 'POR_REVISAR', etiqueta: 'Por revisar' },
   { valor: 'VIGENTE', etiqueta: 'Cubren hoy' },
   { valor: 'PROXIMO', etiqueta: 'Próximos' },
   { valor: 'PASADO', etiqueta: 'Ya pasaron' },
+  { valor: 'RECHAZADO', etiqueta: 'Rechazados' },
 ];
 
 export function PantallaJustificantes() {
@@ -118,6 +129,11 @@ export function PantallaJustificantes() {
   const [nuevoHasta, setNuevoHasta] = React.useState(hoy);
   const [motivo, setMotivo] = React.useState('');
   const [intentoGuardar, setIntentoGuardar] = React.useState(false);
+  /** Comprobante opcional del alta (nota del médico, receta). */
+  const [archivo, setArchivo] = React.useState<File | null>(null);
+  /** El justificante que se está rechazando y el motivo que se le escribe a la familia. */
+  const [rechazando, setRechazando] = React.useState<Justificante | null>(null);
+  const [motivoRechazo, setMotivoRechazo] = React.useState('');
 
   const rangoInvertido = hasta < desde;
 
@@ -238,6 +254,7 @@ export function PantallaJustificantes() {
     setMotivo('');
     setNuevoDesde(hoy);
     setNuevoHasta(hoy);
+    setArchivo(null);
     setIntentoGuardar(false);
   }
 
@@ -246,15 +263,23 @@ export function PantallaJustificantes() {
     if (!tenantId || !alumno || falta) return;
     setOcupado(true);
     try {
-      await justificantesEscolares.registrar(tenantId, {
+      const creado = await justificantesEscolares.registrar(tenantId, {
         alumnoId: alumno.id,
         desde: nuevoDesde,
         hasta: nuevoHasta,
         motivo: motivo.trim(),
         ...(tutorId ? { tutorId } : {}),
       });
+      if (archivo) {
+        // El comprobante es opcional; si falla la subida el justificante ya existe y se dice.
+        try {
+          await justificantesEscolares.subirComprobante(tenantId, creado.id, archivo);
+        } catch (e) {
+          aviso.desdeError(e);
+        }
+      }
       aviso.exito(
-        `Justificante de ${alumno.persona?.nombre ?? 'el alumno'} registrado. Los avisos pendientes de esos días se descartan.`,
+        `Justificante de ${alumno.persona?.nombre ?? 'el alumno'} registrado: queda por revisar. Vale cuando prefectura o control escolar lo aprueba; hasta entonces el aviso de inasistencia puede salir.`,
       );
       setMostrarAlta(false);
       limpiarFormulario();
@@ -291,6 +316,52 @@ export function PantallaJustificantes() {
     }
   }
 
+  async function aprobar(j: Justificante) {
+    if (!tenantId) return;
+    const r = await confirmar({
+      titulo: `¿Aprobar el justificante de ${j.alumno ?? 'este alumno'}?`,
+      descripcion: `Cubre ${rangoLegible(j)} · «${j.motivo}».`,
+      advertencia:
+        'Al aprobarlo vale: esos días dejan de contar como faltas y los avisos de inasistencia que todavía no salieron se descartan. Los que ya salieron no se pueden recoger.',
+      textoConfirmar: 'Aprobar justificante',
+    });
+    if (!r.confirmado) return;
+    setOcupado(true);
+    try {
+      await justificantesEscolares.aprobar(tenantId, j.id);
+      aviso.exito('Justificante aprobado. Ya justifica esos días.');
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function rechazar() {
+    if (!tenantId || !rechazando || !motivoRechazo.trim()) return;
+    setOcupado(true);
+    try {
+      await justificantesEscolares.rechazar(tenantId, rechazando.id, motivoRechazo.trim());
+      aviso.exito('Justificante rechazado. La familia lo ve con el motivo.');
+      setRechazando(null);
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function verComprobante(j: Justificante) {
+    if (!tenantId) return;
+    try {
+      await justificantesEscolares.descargarComprobante(tenantId, j);
+    } catch (e) {
+      aviso.desdeError(e);
+    }
+  }
+
   function exportar() {
     const texto = aCsv(
       [
@@ -299,7 +370,8 @@ export function PantallaJustificantes() {
         { titulo: 'Desde', valor: (j) => j.desde },
         { titulo: 'Hasta', valor: (j) => j.hasta },
         { titulo: 'Días', valor: (j) => j.dias },
-        { titulo: 'Estado', valor: (j) => ESTADO_LEGIBLE[estadoDe(j, hoy)].texto },
+        { titulo: 'Revisión', valor: (j) => REVISION_LEGIBLE[j.estado].texto },
+        { titulo: 'Estado', valor: (j) => (justificaLaFalta(j) ? ESTADO_LEGIBLE[estadoDe(j, hoy)].texto : '') },
         { titulo: 'Motivo', valor: (j) => j.motivo },
         { titulo: 'Avisó', valor: (j) => j.tutor ?? '' },
         { titulo: 'Registrado', valor: (j) => j.creadoEn.slice(0, 10) },
@@ -315,7 +387,7 @@ export function PantallaJustificantes() {
       <Pagina titulo="Justificantes">
         <EstadoVacio
           titulo="Sin acceso"
-          descripcion="Solo ventanilla y dirección registran ausencias avisadas."
+          descripcion="Solo ventanilla, dirección, prefectura y control escolar atienden ausencias avisadas."
         />
       </Pagina>
     );
@@ -324,7 +396,7 @@ export function PantallaJustificantes() {
   return (
     <Pagina
       titulo="Justificantes"
-      descripcion="Ausencias que la familia o el colegio ya avisaron. Apagan avisos de inasistencia en el rango cubierto."
+      descripcion="Ausencias que la familia o el colegio ya avisaron. Valen cuando prefectura o control escolar las aprueba; solo entonces apagan los avisos de inasistencia."
       // Los botones van sueltos (sin un Stack propio): `Pagina` los apila a todo lo ancho en el teléfono.
       acciones={
         <>
@@ -491,6 +563,20 @@ export function PantallaJustificantes() {
                 required
                 fullWidth
               />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+                <Button component="label" variant="outlined" size="small" startIcon={<AttachFileIcon />} sx={{ minHeight: 44 }}>
+                  {archivo ? 'Cambiar el comprobante' : 'Adjuntar comprobante (opcional)'}
+                  <input
+                    hidden
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg"
+                    onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+                  />
+                </Button>
+                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
+                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la ven quien revisa y la familia.'}
+                </Typography>
+              </Stack>
               {intentoGuardar && falta ? (
                 <Alert severity="warning" role="alert">
                   {falta}
@@ -518,13 +604,24 @@ export function PantallaJustificantes() {
       {/* ══ INDICADORES ══════════════════════════════════════════════════ */}
       <FilaKpis>
         <Kpi
+          etiqueta="Por revisar"
+          valor={lista ? numero(cuentas.porRevisar) : null}
+          cargando={!lista && !error}
+          ayuda={cuentas.porRevisar === 1 ? 'justificante espera aprobación' : 'justificantes esperan aprobación'}
+          tono={cuentas.porRevisar > 0 ? 'aviso' : 'neutro'}
+          icono={<HourglassEmptyIcon fontSize="small" />}
+          detalle="Un justificante vale cuando prefectura o control escolar lo aprueba. Hasta entonces no justifica la falta ni apaga el aviso de inasistencia."
+          alPulsar={() => verLista('POR_REVISAR')}
+          etiquetaEnlace="Ver los que esperan revisión"
+        />
+        <Kpi
           etiqueta="Cubren hoy"
           valor={lista ? numero(cuentas.vigentes) : null}
           cargando={!lista && !error}
           ayuda={`${cuentas.vigentes === 1 ? 'alumno justificado' : 'alumnos justificados'} el ${fechaCorta(hoy)}`}
           tono={cuentas.vigentes > 0 ? 'exito' : 'neutro'}
           icono={<EventAvailableOutlinedIcon fontSize="small" />}
-          detalle="Un justificante vigente apaga el aviso de inasistencia de ese alumno para ese día."
+          detalle="Un justificante aprobado apaga el aviso de inasistencia de ese alumno para ese día."
           alPulsar={() => verLista('VIGENTE')}
           etiquetaEnlace="Ver los que cubren hoy"
         />
@@ -729,6 +826,13 @@ export function PantallaJustificantes() {
                     enlazar={permisos.puedeVerAlumnos}
                     ocupado={ocupado}
                     onQuitar={() => void quitar(j)}
+                    puedeAprobar={permisos.puedeAprobarJustificantes}
+                    onAprobar={() => void aprobar(j)}
+                    onRechazar={() => {
+                      setMotivoRechazo('');
+                      setRechazando(j);
+                    }}
+                    onComprobante={() => void verComprobante(j)}
                   />
                 ))}
               </Stack>
@@ -736,6 +840,41 @@ export function PantallaJustificantes() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Dialog open={rechazando !== null} onClose={() => !ocupado && setRechazando(null)} fullWidth maxWidth="sm">
+        <DialogTitle>¿Rechazar el justificante de {rechazando?.alumno ?? 'este alumno'}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
+            No vale: la falta sigue contando. La familia lo ve con el motivo que escribas aquí.
+          </Typography>
+          <TextField
+            label="Motivo del rechazo"
+            value={motivoRechazo}
+            onChange={(e) => setMotivoRechazo(e.target.value)}
+            multiline
+            minRows={2}
+            inputProps={{ maxLength: MOTIVO_MAX }}
+            helperText={`${motivoRechazo.length}/${MOTIVO_MAX}`}
+            autoFocus
+            required
+            fullWidth
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setRechazando(null)} disabled={ocupado} sx={{ minHeight: 44 }}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={ocupado || !motivoRechazo.trim()}
+            onClick={() => void rechazar()}
+            sx={{ minHeight: 44 }}
+          >
+            Rechazar justificante
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Pagina>
   );
 }
@@ -747,6 +886,10 @@ function FilaJustificante({
   enlazar,
   ocupado,
   onQuitar,
+  puedeAprobar,
+  onAprobar,
+  onRechazar,
+  onComprobante,
 }: {
   j: Justificante;
   hoy: string;
@@ -754,8 +897,16 @@ function FilaJustificante({
   enlazar: boolean;
   ocupado: boolean;
   onQuitar: () => void;
+  /** Solo prefectura y control escolar aprueban o rechazan. */
+  puedeAprobar: boolean;
+  onAprobar: () => void;
+  onRechazar: () => void;
+  onComprobante: () => void;
 }) {
-  const estado = ESTADO_LEGIBLE[estadoDe(j, hoy)];
+  // Uno por revisar o rechazado no «cubre hoy» aunque sus fechas lo digan: el chip es el de la revisión.
+  const estado = justificaLaFalta(j)
+    ? ESTADO_LEGIBLE[estadoDe(j, hoy)]
+    : { texto: REVISION_LEGIBLE[j.estado].texto, color: REVISION_LEGIBLE[j.estado].color };
   const nombre = j.alumno ?? 'Alumno sin nombre';
   return (
     <Stack
@@ -787,6 +938,17 @@ function FilaJustificante({
             <Typography sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{nombre}</Typography>
           )}
           <Chip size="small" label={estado.texto} color={estado.color} variant={estado.color === 'default' ? 'outlined' : 'filled'} />
+          {j.comprobante ? (
+            <Button
+              size="small"
+              startIcon={<AttachFileIcon fontSize="small" />}
+              onClick={onComprobante}
+              aria-label={`Ver el comprobante de ${nombre}`}
+              sx={{ minHeight: 44 }}
+            >
+              Comprobante
+            </Button>
+          ) : null}
         </Stack>
         <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
           {grupo ? `${grupo} · ` : ''}
@@ -799,8 +961,51 @@ function FilaJustificante({
           {j.tutor ? `Avisó ${j.tutor} · ` : ''}
           Registrado {new Date(j.creadoEn).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
         </Typography>
+        {j.estado === 'PENDIENTE' ? (
+          <Typography variant="caption" sx={{ display: 'block', color: 'var(--ae-texto-suave)' }}>
+            {REVISION_LEGIBLE.PENDIENTE.ayuda}
+          </Typography>
+        ) : null}
+        {j.estado === 'RECHAZADO' ? (
+          <Typography variant="caption" sx={{ display: 'block', color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
+            Rechazado{j.revisadoPor ? ` por ${j.revisadoPor}` : ''}
+            {j.motivoRechazo ? `: ${j.motivoRechazo}` : '.'}
+          </Typography>
+        ) : null}
+        {j.estado === 'APROBADO' && j.revisadoPor ? (
+          <Typography variant="caption" sx={{ display: 'block', color: 'var(--ae-texto-tenue)' }}>
+            Aprobado por {j.revisadoPor}
+          </Typography>
+        ) : null}
       </Box>
-      <Box>
+      <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} alignItems="flex-start">
+        {puedeAprobar && j.estado === 'PENDIENTE' ? (
+          <>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<CheckCircleOutlineIcon />}
+              disabled={ocupado}
+              onClick={onAprobar}
+              aria-label={`Aprobar el justificante de ${nombre}`}
+              sx={{ minHeight: 44 }}
+            >
+              Aprobar
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              color="error"
+              startIcon={<HighlightOffIcon />}
+              disabled={ocupado}
+              onClick={onRechazar}
+              aria-label={`Rechazar el justificante de ${nombre}`}
+              sx={{ minHeight: 44 }}
+            >
+              Rechazar
+            </Button>
+          </>
+        ) : null}
         <Button
           size="small"
           color="error"
@@ -813,7 +1018,7 @@ function FilaJustificante({
         >
           Quitar
         </Button>
-      </Box>
+      </Stack>
     </Stack>
   );
 }

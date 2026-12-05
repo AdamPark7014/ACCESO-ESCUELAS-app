@@ -31,6 +31,17 @@ data class Justificante(
     val registradoPorId: String?,
     val tutor: String?,
     val creadoEn: String,
+    /**
+     * `PENDIENTE` hasta que prefectura o control escolar lo revisa; `APROBADO` o `RECHAZADO`. **Solo el
+     * aprobado vale** (Adam, 05-12-2026): uno pendiente no justifica la falta ni apaga el aviso de
+     * inasistencia. Por omisión `PENDIENTE`: un servidor viejo que no manda el campo no hace parecer
+     * justificada una falta.
+     */
+    val estado: String = "PENDIENTE",
+    /** Por qué se rechazó; la familia lo lee. */
+    val motivoRechazo: String? = null,
+    /** Si lleva un comprobante (nota del médico…); el archivo se baja del portal web. */
+    val tieneComprobante: Boolean = false,
 )
 
 object Ausencias {
@@ -86,6 +97,24 @@ object Ausencias {
      */
     fun puedeQuitar(j: Justificante, usuarioId: String?): Boolean =
         usuarioId != null && j.registradoPorId == usuarioId
+
+    /** Solo un justificante aprobado justifica la falta. */
+    fun justificaLaFalta(j: Justificante): Boolean = j.estado == "APROBADO"
+
+    /** Lo que dice la etiqueta de la lista, en palabras de una madre. */
+    fun estadoLegible(j: Justificante): String =
+        when (j.estado) {
+            "APROBADO" -> "Aprobado"
+            "RECHAZADO" -> "Rechazado"
+            else -> "Por revisar"
+        }
+
+    /**
+     * Si este usuario puede quitar el justificante desde el teléfono: el suyo, y mientras el colegio no
+     * lo apruebe (uno aprobado vale en el expediente y lo quita el colegio).
+     */
+    fun puedeQuitarAprobado(j: Justificante, usuarioId: String?): Boolean =
+        puedeQuitar(j, usuarioId) && j.estado != "APROBADO"
 
     /** «12 de marzo» o «12 → 16 de marzo (5 días)». Lo que se lee en la lista. */
     fun rangoLegible(j: Justificante): String =

@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import type { Justificante } from '../../../lib/api';
 import {
   CRITERIOS_VACIOS,
+  REVISION_LEGIBLE,
   atajosDeRango,
   cuentasDe,
   estadoDe,
   faltaEnFormulario,
   fechaCorta,
   filtrarJustificantes,
+  justificaLaFalta,
   ordenarJustificantes,
   rangoLegible,
 } from './justificantes';
@@ -27,7 +29,13 @@ function j(p: Partial<Justificante> = {}): Justificante {
     registradoPorId: null,
     tutorId: null,
     tutor: p.tutor === undefined ? 'Marisol Gómez' : p.tutor,
-    creadoEn: '2026-11-19T15:00:00.000Z',
+    creadoEn: p.creadoEn ?? '2026-11-19T15:00:00.000Z',
+    // Los de estas pruebas vienen aprobados salvo que se diga otra cosa (05-12-2026, e).
+    estado: p.estado ?? 'APROBADO',
+    revisadoEn: null,
+    revisadoPor: null,
+    motivoRechazo: null,
+    comprobante: null,
   };
 }
 
@@ -86,7 +94,51 @@ test('orden de trabajo: hoy, luego lo que viene y al final lo pasado', () => {
 
 test('las cuentas distinguen justificantes de alumnos', () => {
   const c = cuentasDe([j({ id: '1' }), j({ id: '2', desde: '2026-11-25', hasta: '2026-11-25' })], HOY);
-  assert.deepEqual(c, { total: 2, vigentes: 1, proximos: 1, alumnos: 1 });
+  assert.deepEqual(c, { total: 2, vigentes: 1, proximos: 1, porRevisar: 0, alumnos: 1 });
+});
+
+/* Decisión de Adam, 05-12-2026 (e): vale solo cuando prefectura o control escolar lo aprueba. */
+test('uno por revisar o rechazado no justifica la falta ni cuenta como «vigente»', () => {
+  assert.equal(justificaLaFalta(j({ estado: 'APROBADO' })), true);
+  assert.equal(justificaLaFalta(j({ estado: 'PENDIENTE' })), false);
+  assert.equal(justificaLaFalta(j({ estado: 'RECHAZADO' })), false);
+  const c = cuentasDe(
+    [j({ id: '1' }), j({ id: '2', estado: 'PENDIENTE' }), j({ id: '3', estado: 'RECHAZADO' })],
+    HOY,
+  );
+  assert.deepEqual(c, { total: 3, vigentes: 1, proximos: 0, porRevisar: 1, alumnos: 1 });
+});
+
+test('la cola de quien aprueba va primero (lo más viejo arriba) y lo rechazado al final', () => {
+  const lista = [
+    j({ id: 'aprobado-hoy' }),
+    j({ id: 'rechazado', estado: 'RECHAZADO' }),
+    j({ id: 'pendiente-nuevo', estado: 'PENDIENTE', desde: '2026-11-20' }),
+    j({ id: 'pendiente-viejo', estado: 'PENDIENTE', desde: '2026-11-18', hasta: '2026-11-18' }),
+  ];
+  assert.deepEqual(ordenarJustificantes(lista, HOY).map((x) => x.id), [
+    'pendiente-viejo',
+    'pendiente-nuevo',
+    'aprobado-hoy',
+    'rechazado',
+  ]);
+});
+
+test('el filtro «por revisar» y el de «cubre hoy» no mezclan lo que no vale', () => {
+  const lista = [j({ id: 'ok' }), j({ id: 'pend', estado: 'PENDIENTE' }), j({ id: 'rech', estado: 'RECHAZADO' })];
+  const sin = () => undefined;
+  const r = (c: Partial<typeof CRITERIOS_VACIOS>) =>
+    filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, ...c }, HOY, sin).map((x) => x.id);
+  assert.deepEqual(r({ estado: 'POR_REVISAR' }), ['pend']);
+  assert.deepEqual(r({ estado: 'RECHAZADO' }), ['rech']);
+  assert.deepEqual(r({ estado: 'VIGENTE' }), ['ok']);
+});
+
+test('cada punto de la revisión tiene su texto, y el pendiente avisa que no vale todavía', () => {
+  assert.equal(REVISION_LEGIBLE.PENDIENTE.texto, 'Por revisar');
+  assert.match(REVISION_LEGIBLE.PENDIENTE.ayuda, /no vale/i);
+  assert.equal(REVISION_LEGIBLE.APROBADO.texto, 'Aprobado');
+  assert.equal(REVISION_LEGIBLE.RECHAZADO.texto, 'Rechazado');
 });
 
 test('«esta semana» va de lunes a viernes, también si hoy es domingo', () => {

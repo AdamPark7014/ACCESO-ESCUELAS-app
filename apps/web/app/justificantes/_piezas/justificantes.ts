@@ -12,7 +12,7 @@
    servidor, y su mensaje se enseña tal cual si contesta otra cosa.
    ══════════════════════════════════════════════════════════════════════════ */
 
-import type { Justificante } from '../../../lib/api';
+import type { Justificante, RevisionDeJustificante } from '../../../lib/api';
 
 export const MS_DIA = 86_400_000;
 /** `MAX_DIAS_VENTANILLA` del servidor. */
@@ -79,6 +79,29 @@ export const ESTADO_LEGIBLE: Record<
   PASADO: { texto: 'Ya pasó', color: 'default' },
 };
 
+/**
+ * La revisión (Adam, 05-12-2026, e): un justificante vale solo cuando prefectura o control escolar lo
+ * aprueba. Es otra cosa que `EstadoJustificante` (de qué días cubre): uno rechazado o pendiente no
+ * «cubre hoy» aunque sus fechas lo digan.
+ */
+export const REVISION_LEGIBLE: Record<
+  RevisionDeJustificante,
+  { texto: string; color: 'warning' | 'success' | 'error'; ayuda: string }
+> = {
+  PENDIENTE: {
+    texto: 'Por revisar',
+    color: 'warning',
+    ayuda: 'Todavía no vale: la falta sigue contando y el aviso «no llegó» puede salir hasta que prefectura o control escolar lo apruebe.',
+  },
+  APROBADO: { texto: 'Aprobado', color: 'success', ayuda: 'Vale: justifica la falta de esos días.' },
+  RECHAZADO: { texto: 'Rechazado', color: 'error', ayuda: 'No vale: la falta sigue contando.' },
+};
+
+/** Solo un justificante aprobado justifica la falta. */
+export function justificaLaFalta(j: Pick<Justificante, 'estado'>): boolean {
+  return j.estado === 'APROBADO';
+}
+
 export function plano(texto: string): string {
   return texto
     .normalize('NFD')
@@ -90,7 +113,11 @@ export function plano(texto: string): string {
 export interface CriteriosJustificantes {
   busqueda: string;
   grupoId: string;
-  estado: '' | EstadoJustificante;
+  /**
+   * Los días que cubre (de los aprobados) o, aparte, en qué punto de la revisión está: `POR_REVISAR`
+   * (la cola de quien aprueba) y `RECHAZADO`. Vacío = todos.
+   */
+  estado: '' | EstadoJustificante | 'POR_REVISAR' | 'RECHAZADO';
 }
 
 export const CRITERIOS_VACIOS: CriteriosJustificantes = { busqueda: '', grupoId: '', estado: '' };
@@ -109,7 +136,13 @@ export function filtrarJustificantes(
 ): Justificante[] {
   const palabras = plano(c.busqueda).split(/\s+/).filter(Boolean);
   return lista.filter((j) => {
-    if (c.estado && estadoDe(j, hoy) !== c.estado) return false;
+    if (c.estado === 'POR_REVISAR') {
+      if (j.estado !== 'PENDIENTE') return false;
+    } else if (c.estado === 'RECHAZADO') {
+      if (j.estado !== 'RECHAZADO') return false;
+    } else if (c.estado && (!justificaLaFalta(j) || estadoDe(j, hoy) !== c.estado)) {
+      return false;
+    }
     const datos = alumnoDe(j.alumnoId);
     if (c.grupoId && datos?.grupoId !== c.grupoId) return false;
     if (palabras.length > 0) {
@@ -121,12 +154,19 @@ export function filtrarJustificantes(
 }
 
 /**
- * Orden de trabajo: primero lo que cubre hoy, luego lo próximo (el más
- * cercano primero) y al final lo pasado (el más reciente primero).
+ * Orden de trabajo: primero lo que espera revisión (lo más viejo primero: es la cola de quien
+ * aprueba), luego lo que cubre hoy, lo próximo (el más cercano primero), lo pasado (el más
+ * reciente primero) y al final lo rechazado.
  */
 export function ordenarJustificantes(lista: readonly Justificante[], hoy: string): Justificante[] {
-  const peso: Record<EstadoJustificante, number> = { VIGENTE: 0, PROXIMO: 1, PASADO: 2 };
+  const peso: Record<EstadoJustificante, number> = { VIGENTE: 1, PROXIMO: 2, PASADO: 3 };
+  const rango = (j: Justificante) =>
+    j.estado === 'PENDIENTE' ? 0 : j.estado === 'RECHAZADO' ? 9 : peso[estadoDe(j, hoy)];
   return [...lista].sort((a, b) => {
+    const ra = rango(a);
+    const rb = rango(b);
+    if (ra !== rb) return ra - rb;
+    if (a.estado === 'PENDIENTE') return a.desde.localeCompare(b.desde) || a.creadoEn.localeCompare(b.creadoEn);
     const ea = estadoDe(a, hoy);
     const eb = estadoDe(b, hoy);
     if (ea !== eb) return peso[ea] - peso[eb];
@@ -138,14 +178,19 @@ export function ordenarJustificantes(lista: readonly Justificante[], hoy: string
 export function cuentasDe(lista: readonly Justificante[], hoy: string) {
   let vigentes = 0;
   let proximos = 0;
+  let porRevisar = 0;
   const alumnos = new Set<string>();
   for (const j of lista) {
-    const e = estadoDe(j, hoy);
-    if (e === 'VIGENTE') vigentes++;
-    else if (e === 'PROXIMO') proximos++;
+    if (j.estado === 'PENDIENTE') porRevisar++;
+    // Solo uno aprobado cubre: uno por revisar o rechazado no es «vigente» aunque sus fechas lo sean.
+    if (justificaLaFalta(j)) {
+      const e = estadoDe(j, hoy);
+      if (e === 'VIGENTE') vigentes++;
+      else if (e === 'PROXIMO') proximos++;
+    }
     alumnos.add(j.alumnoId);
   }
-  return { total: lista.length, vigentes, proximos, alumnos: alumnos.size };
+  return { total: lista.length, vigentes, proximos, porRevisar, alumnos: alumnos.size };
 }
 
 /** Los rangos que se piden siempre. Semana de lunes a viernes; mes natural. */

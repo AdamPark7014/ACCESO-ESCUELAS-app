@@ -739,7 +739,9 @@ export class InasistenciaService {
   ): Promise<Map<string, string>> {
     const dia = new Date(`${fecha}T00:00:00.000Z`);
     const filas = await this.prisma.justificante.findMany({
-      where: { tenantId, desde: { lte: dia }, hasta: { gte: dia } },
+      // Solo vale el APROBADO (Adam, 05-12-2026, e): uno por revisar o rechazado no justifica la falta
+      // ni apaga el aviso «no llegó».
+      where: { tenantId, estado: 'APROBADO', desde: { lte: dia }, hasta: { gte: dia } },
       select: { alumnoId: true, motivo: true },
       orderBy: { creadoEn: 'asc' },
     });

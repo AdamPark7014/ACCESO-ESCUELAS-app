@@ -7,11 +7,13 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import Link from 'next/link';
@@ -27,6 +29,7 @@ import {
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import { fechaEscolarDeHoy } from '../../../lib/reloj';
+import { REVISION_LEGIBLE } from '../../justificantes/_piezas/justificantes';
 
 const MS_DIA = 86_400_000;
 const MAX_DIAS_TUTOR = 5;
@@ -58,6 +61,8 @@ export default function JustificantesFamiliaPage() {
   const [desde, setDesde] = React.useState(hoy);
   const [hasta, setHasta] = React.useState(hoy);
   const [motivo, setMotivo] = React.useState('');
+  /** Comprobante opcional (nota del médico, receta). */
+  const [archivo, setArchivo] = React.useState<File | null>(null);
 
   const diasCubiertos = diasInclusive(desde, hasta);
   const rangoValido = diasCubiertos >= 1 && diasCubiertos <= MAX_DIAS_TUTOR;
@@ -93,14 +98,23 @@ export default function JustificantesFamiliaPage() {
     if (!tenantId || !alumnoId || !motivo.trim() || !rangoValido || !retroactivoOk) return;
     setOcupado(true);
     try {
-      await justificantesEscolares.registrar(tenantId, {
+      const creado = await justificantesEscolares.registrar(tenantId, {
         alumnoId,
         desde,
         hasta,
         motivo: motivo.trim(),
       });
-      aviso.exito('Ausencia avisada. No te mandaremos avisos de inasistencia esos días.');
+      if (archivo) {
+        // El comprobante es opcional: si la subida falla, el aviso ya quedó y se dice.
+        try {
+          await justificantesEscolares.subirComprobante(tenantId, creado.id, archivo);
+        } catch (e) {
+          aviso.desdeError(e);
+        }
+      }
+      aviso.exito('Ausencia avisada. El colegio la revisa y, cuando la aprueba, vale como justificante.');
       setMotivo('');
+      setArchivo(null);
       setDesde(hoy);
       setHasta(hoy);
       await cargar();
@@ -139,7 +153,7 @@ export default function JustificantesFamiliaPage() {
   return (
     <Pagina
       titulo="Avisar ausencia"
-      descripcion="Si tu hijo no vendrá hoy —o ya faltó ayer— avísalo aquí para que el colegio no te mande avisos de inasistencia."
+      descripcion="Si tu hijo no vendrá hoy —o ya faltó ayer— avísalo aquí. El colegio lo revisa y, cuando lo aprueba, vale como justificante."
       migas={
         <Link href="/familia" style={{ color: 'var(--ae-enlace)' }}>
           Mi familia
@@ -148,7 +162,9 @@ export default function JustificantesFamiliaPage() {
     >
       <Alert severity="info" icon={<EventBusyOutlinedIcon />}>
         Desde el portal puedes cubrir hasta {MAX_DIAS_TUTOR} días, desde ayer en adelante. Para
-        ausencias más largas o más antiguas, llama al colegio.
+        ausencias más largas o más antiguas, llama al colegio. El aviso vale cuando prefectura o
+        control escolar lo aprueba; mientras tanto la falta cuenta y puede llegarte el aviso de
+        inasistencia.
       </Alert>
 
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
@@ -227,6 +243,20 @@ export default function JustificantesFamiliaPage() {
                 fullWidth
                 required
               />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+                <Button component="label" variant="outlined" size="small" startIcon={<AttachFileIcon />} sx={{ minHeight: 44 }}>
+                  {archivo ? 'Cambiar el comprobante' : 'Adjuntar comprobante (opcional)'}
+                  <input
+                    hidden
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg"
+                    onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+                  />
+                </Button>
+                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
+                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la ve quien revisa.'}
+                </Typography>
+              </Stack>
               <Button
                 variant="contained"
                 disabled={ocupado || !alumnoId || !motivo.trim() || !rangoValido || !retroactivoOk}
@@ -252,7 +282,9 @@ export default function JustificantesFamiliaPage() {
             Ausencias avisadas
           </Typography>
           {lista.map((j) => {
-            const puedoQuitar = j.registradoPorId === yo?.id;
+            // Ya aprobado vale en el expediente: lo quita el colegio, no la familia desde el teléfono.
+            const puedoQuitar = j.registradoPorId === yo?.id && j.estado !== 'APROBADO';
+            const revision = REVISION_LEGIBLE[j.estado];
             const rango =
               j.desde === j.hasta
                 ? j.desde
@@ -263,7 +295,10 @@ export default function JustificantesFamiliaPage() {
                   <Stack spacing={1}>
                     <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 700 }}>{j.alumno ?? 'Hijo'}</Typography>
+                        <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.75}>
+                          <Typography sx={{ fontWeight: 700 }}>{j.alumno ?? 'Hijo'}</Typography>
+                          <Chip size="small" label={revision.texto} color={revision.color} variant={j.estado === 'APROBADO' ? 'filled' : 'outlined'} />
+                        </Stack>
                         <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
                           {rango}
                         </Typography>
@@ -287,6 +322,23 @@ export default function JustificantesFamiliaPage() {
                     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                       {j.motivo}
                     </Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
+                      {j.estado === 'RECHAZADO'
+                        ? `El colegio no lo aceptó${j.motivoRechazo ? `: ${j.motivoRechazo}` : '.'} La falta cuenta; si es un error, llama al colegio.`
+                        : revision.ayuda}
+                    </Typography>
+                    {j.comprobante ? (
+                      <Box>
+                        <Button
+                          size="small"
+                          startIcon={<AttachFileIcon fontSize="small" />}
+                          onClick={() => tenantId && void justificantesEscolares.descargarComprobante(tenantId, j).catch((e) => aviso.desdeError(e))}
+                          sx={{ minHeight: 44 }}
+                        >
+                          Tu comprobante
+                        </Button>
+                      </Box>
+                    ) : null}
                   </Stack>
                 </CardContent>
               </Card>

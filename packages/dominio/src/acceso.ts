@@ -81,6 +81,7 @@ export const CAPACIDADES = [
   'puedeVerInasistencia',
   'puedeVerJustificantes',
   'puedeJustificarAusencia',
+  'puedeAprobarJustificantes',
   'puedePublicarBoletas',
   'puedeProyectarPasos',
   'puedeVerResumenJornada',
@@ -271,8 +272,17 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerBoletasNoPublicadas: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** GET inasistencia/resumen (el DOCENTE, acotado en el servicio). */
     puedeVerInasistencia: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'RECEPCION'],
-    /** La ventanilla de justificantes. El TUTOR usa el portal de familia. */
+    /**
+     * La ventanilla de justificantes. El TUTOR usa el portal de familia. Control escolar entra desde
+     * el 05-12-2026 (e): aprueba o rechaza lo que llega.
+     */
     puedeVerJustificantes: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
+    /**
+     * Aprobar o rechazar un justificante (Adam, 05-12-2026, e): **solo prefectura y control escolar**.
+     * Un justificante vale cuando uno de los dos lo aprueba; administración y dirección no (por eso la
+     * lista nombra los dos papeles y no el rol «dirección», que ellos usan como «como»).
+     */
+    puedeAprobarJustificantes: ['PREFECTO', 'CONTROL_ESCOLAR'],
     /**
      * Registrar o quitar un justificante desde el portal de familia.
      *
@@ -458,7 +468,8 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeVerBoletas: ['academico', 'control-escolar', 'orientacion'],
   puedeVerBoletasNoPublicadas: ['academico', 'control-escolar', 'orientacion'],
   puedeVerInasistencia: ['disciplina', 'orientacion', 'academico'],
-  puedeVerJustificantes: ['disciplina', 'orientacion'],
+  puedeVerJustificantes: ['disciplina', 'orientacion', 'control-escolar'],
+  puedeAprobarJustificantes: ['disciplina', 'control-escolar'],
   puedeJustificarAusencia: ['familia'],
   puedePublicarBoletas: ['control-escolar'],
   puedeProyectarPasos: ['acceso'],

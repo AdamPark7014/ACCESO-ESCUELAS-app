@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -65,4 +65,12 @@ export class ListarJustificantesDto {
   @Transform(({ value }) => (typeof value === 'string' ? value === 'true' : value))
   @IsBoolean()
   vigentes?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['PENDIENTE', 'APROBADO', 'RECHAZADO'],
+    description: 'Solo los que están en ese punto de la revisión (05-12-2026, e)',
+  })
+  @IsOptional()
+  @IsIn(['PENDIENTE', 'APROBADO', 'RECHAZADO'], { message: 'El estado es PENDIENTE, APROBADO o RECHAZADO.' })
+  estado?: string;
 }

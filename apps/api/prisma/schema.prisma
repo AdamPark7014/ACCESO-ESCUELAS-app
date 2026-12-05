@@ -1583,12 +1583,34 @@ model Justificante {
   registradoPorId String?
   tutorId   String?
   creadoEn  DateTime @default(now())
+  /// Vale SOLO cuando prefectura o control escolar lo aprueba (Adam, 05-12-2026, e): hasta entonces no
+  /// justifica la falta ni apaga el aviso «no llegó». Nace PENDIENTE; los que ya existían se conservan APROBADO.
+  estado    EstadoJustificante @default(PENDIENTE)
+  /// Quién lo revisó y cuándo (aprobado o rechazado).
+  revisadoPorId String?
+  revisadoEn    DateTime?
+  /// Por qué se rechazó: la familia lo lee.
+  motivoRechazo String?
+  /// Comprobante opcional (nota del médico, receta): cifrado en el almacén; la llave nunca sale de la API.
+  comprobanteLlave  String?
+  comprobanteNombre String?
+  comprobanteTipo   String?
+  comprobanteBytes  Int?
+  comprobanteSha256 String?
 
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   alumno    Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
   tutor     Tutor?   @relation(fields: [tutorId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, alumnoId, desde])
+  @@index([tenantId, estado])
+}
+
+/// El punto de la revisión de un justificante (decisión de Adam, 05-12-2026, e).
+enum EstadoJustificante {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
 }
 
 /// Por dónde quiere cada familia cada tipo de aviso.

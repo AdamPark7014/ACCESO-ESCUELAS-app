@@ -521,6 +521,8 @@ export class ExpedienteService {
       this.prisma.justificante.findMany({
         where: {
           tenantId,
+          // Solo vale el APROBADO (Adam, 05-12-2026, e): el que espera revisión no justifica la falta.
+          estado: 'APROBADO',
           alumnoId: { in: ids },
           desde: { lte: finInclusivo },
           hasta: { gte: inicio },
