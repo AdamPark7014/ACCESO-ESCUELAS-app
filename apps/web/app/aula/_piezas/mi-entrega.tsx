@@ -206,7 +206,12 @@ function RubricaDelAlumno({
                       }}
                     >
                       {mio ? (
-                        <CheckCircleIcon fontSize="small" sx={{ color: 'var(--ae-primario-texto)', mt: '2px' }} aria-hidden />
+                        <CheckCircleIcon
+                          // 20 px fijos, igual que el hueco de los niveles sin marcar: el `small` del tema mide 22.9 px y
+                          // corría 3 px el texto del nivel que le tocó (capataz: «bordes casi alineados 67 y 70 px»).
+                          sx={{ fontSize: 20, color: 'var(--ae-primario-texto)', mt: '2px', flexShrink: 0 }}
+                          aria-hidden
+                        />
                       ) : (
                         <Box aria-hidden sx={{ width: 20, flexShrink: 0 }} />
                       )}
