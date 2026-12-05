@@ -9,7 +9,8 @@
     "build": "nest build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --config jest.config.js --runInBand",
-    "hik:doctor": "ts-node -T src/scripts/doctor.ts"
+    "hik:doctor": "ts-node -T src/scripts/doctor.ts",
+    "alcance:verificar": "ts-node -T src/scripts/verificar-alcance-direcciones.ts"
   },
   "dependencies": {
     "@escuela/dominio": "*",

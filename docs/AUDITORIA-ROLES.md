@@ -200,6 +200,14 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    (cargos y reporte por nivel, que mezclan escrituras de caja) queda como siguiente paso si Adam lo pide. **Pendiente de
    (a):** las escrituras de periodos del ciclo (`periodos.service`), reenviar invitaciones y el promedio por materia, que
    alcanzan todo el plantel sin sacar nombres de menores.
+   **Antes de desplegar cualquier versión que incluya (a) hay que correr `npm run alcance:verificar --workspace=apps/api`
+   (`apps/api/src/scripts/verificar-alcance-direcciones.ts`) contra la base de esa escuela.** Es de solo lectura: lista
+   las cuentas DIRECTOR activas sin nivel ni carrera vigentes y sale con código 1 si hay alguna (0 si todas tienen; 2 si no
+   pudo leer la base); imprime a qué base se conectó, sin credenciales. Las direcciones reales en producción no tienen
+   fila: con (a) quedarían bloqueadas (403 «pide tu nivel»), así que administración o rectoría les asigna su nivel o
+   carrera (Usuarios → «Alcance» o `POST tenants/:id/alcances`) y se vuelve a correr hasta que salga limpio. No lo corren
+   los agentes de desarrollo contra producción, y `/root/desplegar-quillslate.sh` no lo llama: es un paso manual de quien
+   despliega.
 2. **Hecho (b).** Caja ve teléfono y correo del tutor; prefectura solo el teléfono; ninguna de las dos ve el estado
    facial/biométrico (columna, cifra, filtro, ficha y rutas de consentimiento, re-enrolamiento y retiros). Capacidades
    `puedeVerCorreoDeTutores`, `puedeVerTelefonoDeTutores` y `puedeVerEstadoBiometrico`.

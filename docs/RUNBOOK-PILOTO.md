@@ -87,6 +87,7 @@ cd C:\dev\apps\ACCESO-ESCUELAS-app
 docker compose up -d
 npm run local:setup          # generate + migrate + seed
 npm run hik:doctor           # sin AK/SK igual imprime conteos locales
+npm run alcance:verificar --workspace=apps/api   # antes de desplegar: direcciones sin nivel ni carrera (solo lee; ver AUDITORIA-ROLES.md)
 npm test
 npm run smoke                # build + tests (+ health/login si API en :3001)
 npm run dev
