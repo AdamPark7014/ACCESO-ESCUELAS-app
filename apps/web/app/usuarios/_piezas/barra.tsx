@@ -74,7 +74,14 @@ export function BarraUsuarios({
     <Card id="lista-de-cuentas" sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}>
       <CardContent>
         <Stack spacing={1.5}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+          {/* Con `flexWrap` el botón largo de reenviar baja a otra línea en vez de aplastar el buscador (a 1180 px quedaba en 14 px). */}
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            spacing={1.5}
+            useFlexGap
+            alignItems={{ md: 'center' }}
+            sx={{ flexWrap: { md: 'wrap' } }}
+          >
             <TextField
               inputRef={busqueda}
               value={filtro.texto}
@@ -85,6 +92,7 @@ export function BarraUsuarios({
               placeholder="Buscar por nombre o correo"
               size="small"
               fullWidth
+              sx={{ flex: { md: '1 1 240px' }, minWidth: { md: 240 } }}
               inputProps={{ 'aria-label': 'Buscar cuentas por nombre o correo', type: 'search' }}
               InputProps={{
                 startAdornment: (
@@ -128,7 +136,7 @@ export function BarraUsuarios({
               label="Rol"
               value={filtro.rol}
               onChange={(e) => onCambio({ ...filtro, rol: e.target.value as Rol | 'todos' })}
-              sx={{ minWidth: { md: 220 } }}
+              sx={{ width: { md: 220 }, flexShrink: 0 }}
             >
               <MenuItem value="todos">Todos los roles</MenuItem>
               {roles.map(([rol, n]) => (

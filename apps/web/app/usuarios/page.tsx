@@ -522,7 +522,20 @@ export default function UsuariosPage() {
         variant="scrollable"
         scrollButtons={false}
       >
-        <Tab value="personal" label={cargando ? 'Personal del colegio' : `Personal del colegio · ${porAmbito.personal}`} />
+        {/* En el teléfono «Personal» a secas: con «del colegio» y dos contadores las pestañas no caben a 360 px y se desplazan de lado. */}
+        <Tab
+          value="personal"
+          label={
+            // Un solo elemento: la pestaña es una columna flex y cada trozo suelto quedaría en su propio renglón.
+            <span>
+              Personal
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                {' del colegio'}
+              </Box>
+              {cargando ? '' : ` · ${porAmbito.personal}`}
+            </span>
+          }
+        />
         <Tab value="familias" label={cargando ? 'Familias' : `Familias · ${porAmbito.familias}`} />
       </Tabs>
       {!cargando && filtro.ambito === 'familias' && (
