@@ -34,6 +34,17 @@ export class AuthController {
     return this.acceso.solicitarRecuperacion(String(body?.email ?? ''));
   }
 
+  // Lo pregunta /bienvenida y /restablecer al abrirse: no hace escribir una contraseña a quien ya no puede fijarla.
+  @NoAuditar()
+  @Publico()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('enlace/comprobar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Dice si un enlace de invitación o recuperación todavía sirve (misma respuesta para todo lo que no sirve)' })
+  comprobarEnlace(@Body() body: { token?: string }) {
+    return this.acceso.comprobarEnlace(String(body?.token ?? ''));
+  }
+
   @Auditar('auth.fijar-password')
   @Publico()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -126,7 +137,9 @@ export class AuthController {
   @Post('cambiar-password')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cambia mi propia contraseña (exige la actual)' })
-  cambiarPassword(@Usuario() usuario: UsuarioActual, @Body() dto: CambiarPasswordDto) {
-    return this.usuarios.cambiarPasswordPropia(usuario, dto.passwordActual, dto.passwordNueva);
+  async cambiarPassword(@Usuario() usuario: UsuarioActual, @Body() dto: CambiarPasswordDto) {
+    await this.usuarios.cambiarPasswordPropia(usuario, dto.passwordActual, dto.passwordNueva);
+    // Cambiar la contraseña cierra las demás sesiones; esta sigue con un token nuevo.
+    return { ok: true, accessToken: await this.auth.renovarSesion(usuario.id) };
   }
 }

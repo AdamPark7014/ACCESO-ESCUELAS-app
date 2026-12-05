@@ -32,11 +32,16 @@ export class CrearUsuarioDto {
   @MaxLength(120)
   nombre!: string;
 
-  @ApiProperty({ minLength: 10, description: 'Mínimo 10 caracteres' })
+  @ApiPropertyOptional({
+    minLength: 10,
+    description:
+      'Mínimo 10 caracteres. Sin ella la cuenta nace sin clave y sale una invitación por correo para que la persona elija la suya.',
+  })
+  @IsOptional()
   @IsString()
   @MinLength(10)
   @MaxLength(128)
-  password!: string;
+  password?: string;
 
   @ApiPropertyOptional({ enum: ROLES, default: 'OPERADOR' })
   @IsOptional()

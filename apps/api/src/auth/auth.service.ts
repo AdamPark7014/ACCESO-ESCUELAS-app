@@ -62,6 +62,27 @@ export class AuthService implements OnModuleInit {
     }
   }
 
+  /**
+   * Un token nuevo para quien ya está dentro. Lo usa el cambio de contraseña
+   * propio: cierra las otras sesiones (`sesionesValidasDesde`) y esta sigue viva
+   * porque estrena token en el mismo golpe.
+   */
+  async renovarSesion(usuarioId: string): Promise<string> {
+    const u = await this.prisma.usuario.findUniqueOrThrow({
+      where: { id: usuarioId },
+      select: { id: true, email: true, rol: true, tenantId: true, tutorId: true, alumnoId: true },
+    });
+    const payload: JwtPayload = {
+      sub: u.id,
+      email: u.email,
+      rol: u.rol,
+      tid: u.tenantId,
+      tutorId: u.tutorId,
+      alumnoId: u.alumnoId,
+    };
+    return this.jwt.signAsync(payload);
+  }
+
   /** El nivel del alumno de una cuenta ALUMNO, o null si ya no está activo. */
   async nivelDelAlumno(alumnoId: string): Promise<string | null> {
     const a = await this.prisma.alumno.findFirst({

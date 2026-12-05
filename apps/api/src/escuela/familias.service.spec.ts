@@ -123,6 +123,7 @@ function armarPadron() {
     $queryRaw: jest.fn().mockResolvedValue([]),
     familia: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), update: jest.fn() },
     usuario: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    tokenAcceso: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     tutor: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), delete: jest.fn() },
     alumno: { findFirst: jest.fn() },
     relacionTutorAlumno: {
@@ -297,6 +298,11 @@ describe('FamiliasService — abrir el portal a un tutor existente', () => {
     expect(r).toEqual({ ok: true, usuarioId: 'u1' });
     const datos = prisma.usuario.update.mock.calls[0][0].data;
     expect(await bcrypt.compare(CLAVE, datos.passwordHash)).toBe(true);
+    // Reponer cierra las sesiones y los enlaces de invitación o recuperación que seguían vivos.
+    expect(datos.sesionesValidasDesde).toBeInstanceOf(Date);
+    expect(prisma.tokenAcceso.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { usuarioId: 'u1', usadoEn: null },
+    });
   });
 
   it('revocar apaga la cuenta; no borra al tutor ni al usuario', async () => {

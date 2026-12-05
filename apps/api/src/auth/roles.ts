@@ -22,3 +22,17 @@ export const ROLES_USUARIO = [
   'DIRECTOR_ACADEMICO',
 ] as const;
 export type RolUsuario = (typeof ROLES_USUARIO)[number];
+
+/**
+ * Cuentas de familia: no son personal del colegio. Una TUTOR cuelga del
+ * expediente de un adulto (Familias) y una ALUMNO de la ficha del menor; por eso
+ * no se crean desde Usuarios y «Sin estrenar» del personal no las cuenta.
+ */
+export const ROLES_DE_FAMILIA: readonly RolUsuario[] = ['TUTOR', 'ALUMNO'];
+
+/** Personal del colegio: todo lo que no es familia ni alumno (ni la plataforma). */
+export const esPersonal = (rol: RolUsuario): boolean =>
+  !ROLES_DE_FAMILIA.includes(rol) && rol !== 'SUPER_ADMIN';
+
+/** Los roles que se dan de alta desde Usuarios (el personal que el colegio contrata). */
+export const ROLES_DEL_PERSONAL: readonly RolUsuario[] = ROLES_USUARIO.filter(esPersonal);

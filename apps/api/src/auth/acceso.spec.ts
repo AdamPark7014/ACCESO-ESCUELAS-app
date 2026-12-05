@@ -1,6 +1,11 @@
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
-import { AccesoService, hashToken } from './acceso.service';
+import { AccesoService, enmascarar, hashToken } from './acceso.service';
 import { AuthService } from './auth.service';
 import { INTENTOS_MAXIMOS, estaBloqueado, registrarFallo, trasFallo } from './bloqueo';
 
@@ -130,30 +135,52 @@ describe('login con bloqueo', () => {
 });
 
 describe('AccesoService', () => {
-  function armar(opts: { usuario?: unknown; token?: unknown; reciente?: boolean; tomado?: number } = {}) {
+  function armar(
+    opts: {
+      usuario?: unknown;
+      token?: unknown;
+      reciente?: boolean;
+      tomado?: number;
+      correo?: unknown;
+      lote?: unknown[];
+      elegibles?: number;
+      /** Cuántas cuentas sin estrenar ya recibieron una invitación en la última hora. */
+      yaInvitadas?: number;
+    } = {},
+  ) {
     const tx = {
-      tokenAcceso: { updateMany: jest.fn().mockResolvedValue({ count: opts.tomado ?? 1 }) },
+      tokenAcceso: {
+        updateMany: jest.fn().mockResolvedValue({ count: opts.tomado ?? 1 }),
+        create: jest.fn().mockResolvedValue({}),
+      },
       usuario: { update: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
       usuario: {
         findUnique: jest.fn().mockResolvedValue(opts.usuario ?? null),
         findFirst: jest.fn().mockResolvedValue(opts.usuario ?? null),
+        findMany: jest.fn().mockResolvedValue(opts.lote ?? []),
+        // dos cuentas distintas: las que faltan por invitar y las que ya recibieron una en la última hora
+        count: jest.fn(async ({ where }: { where: { tokensAcceso?: { some?: unknown } } }) =>
+          where.tokensAcceso?.some ? (opts.yaInvitadas ?? 0) : (opts.elegibles ?? (opts.lote ?? []).length),
+        ),
       },
       tokenAcceso: {
-        create: jest.fn().mockResolvedValue({}),
         findFirst: jest.fn().mockResolvedValue(opts.reciente ? { id: 'previo' } : null),
         findUnique: jest.fn().mockResolvedValue(opts.token ?? null),
       },
       $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     };
-    const correo = { enviarTransaccional: jest.fn().mockResolvedValue({ ok: true }) };
+    const correo = {
+      enviarTransaccional: jest.fn().mockResolvedValue(opts.correo ?? { ok: true }),
+    };
     const config = { get: (k: string) => (k === 'PUBLIC_WEB_URL' ? 'https://colegio.mx/' : '') };
     const bitacora = { registrar: jest.fn() };
     const svc = new AccesoService(prisma as never, correo as never, config as never, bitacora as never);
     return { prisma, tx, correo, bitacora, svc };
   }
   const activa = { id: 'u1', email: 'ana@colegio.mx', nombre: 'Ana', activo: true, rol: 'DOCENTE', tenantId: 't1' };
+  const admin = { id: 'adm', rol: 'ADMIN', email: 'adm@colegio.mx', tenantId: 't1' } as never;
   const token = (over: Record<string, unknown> = {}) => ({
     id: 'tk1',
     usuarioId: 'u1',
@@ -164,72 +191,340 @@ describe('AccesoService', () => {
     ...over,
   });
 
-  it('pedir recuperación de un correo que no existe contesta igual y no manda nada', async () => {
-    const { correo, svc } = armar();
-    expect(await svc.solicitarRecuperacion('nadie@x.mx')).toEqual({ ok: true });
-    expect(correo.enviarTransaccional).not.toHaveBeenCalled();
-  });
-
-  it('guarda solo el hash, el token va en el fragmento del enlace y queda en la bitácora', async () => {
-    const { prisma, correo, bitacora, svc } = armar({ usuario: activa });
-    await svc.solicitarRecuperacion('Ana@Colegio.mx');
-    const guardado = prisma.tokenAcceso.create.mock.calls[0][0].data;
-    const texto: string = correo.enviarTransaccional.mock.calls[0][2];
-    const t = /#token=([\w-]+)/.exec(texto)![1];
-    expect(guardado.hashToken).toBe(hashToken(t));
-    expect(texto).toContain('https://colegio.mx/restablecer#token=');
-    expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ tenantId: 't1', accion: 'auth.recuperar-enviado' });
-  });
-
-  it('no manda otro enlace si ya salió uno hace menos de 5 minutos', async () => {
-    const { correo, svc } = armar({ usuario: activa, reciente: true });
-    await svc.solicitarRecuperacion('ana@colegio.mx');
-    expect(correo.enviarTransaccional).not.toHaveBeenCalled();
-  });
-
-  it('un enlace usado no sirve', async () => {
-    const { svc } = armar({ token: token({ usadoEn: new Date() }) });
-    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('un enlace vencido no sirve', async () => {
-    const { svc } = armar({ token: token({ expiraEn: new Date(Date.now() - 1000) }) });
-    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('una recuperación de una cuenta apagada no sirve', async () => {
-    const { svc } = armar({ token: token({ usuario: { ...activa, activo: false } }) });
-    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('de dos canjes simultáneos solo gana uno', async () => {
-    const { tx, svc } = armar({ token: token(), tomado: 0 });
-    await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
-    expect(tx.usuario.update).not.toHaveBeenCalled();
-  });
-
-  it('canjear fija la contraseña, cierra sesiones, invalida los demás enlaces y no enciende la cuenta', async () => {
-    const { tx, svc } = armar({
-      token: token({ tipo: 'INVITACION', usuario: { ...activa, activo: false } }),
+  describe('olvidé mi contraseña', () => {
+    it('contesta EXACTAMENTE lo mismo exista o no la cuenta, esté activa o no, o se haya pedido hace un momento', async () => {
+      const inexistente = await armar().svc.solicitarRecuperacion('nadie@x.mx');
+      const sinCorreo = await armar().svc.solicitarRecuperacion('');
+      const apagada = await armar({ usuario: { ...activa, activo: false } }).svc.solicitarRecuperacion('ana@colegio.mx');
+      const reciente = await armar({ usuario: activa, reciente: true }).svc.solicitarRecuperacion('ana@colegio.mx');
+      const real = await armar({ usuario: activa }).svc.solicitarRecuperacion('ana@colegio.mx');
+      for (const r of [sinCorreo, apagada, reciente, real]) {
+        expect(JSON.stringify(r)).toBe(JSON.stringify(inexistente));
+      }
+      expect(inexistente).toEqual({ ok: true });
     });
-    const r = await svc.fijarPassword('tok', 'contraseña-larga');
-    expect(r).toEqual({ ok: true, cuentaActiva: false });
-    const data = tx.usuario.update.mock.calls[0][0].data;
-    expect(data).not.toHaveProperty('activo');
-    expect(data).toMatchObject({ intentosFallidos: 0, bloqueadoHasta: null, sesionesValidasDesde: expect.any(Date) });
-    expect(tx.tokenAcceso.updateMany.mock.calls[1][0].where).toEqual({ usuarioId: 'u1', usadoEn: null });
+
+    it('pedir recuperación de un correo que no existe no manda nada ni crea enlaces', async () => {
+      const { correo, tx, svc } = armar();
+      expect(await svc.solicitarRecuperacion('nadie@x.mx')).toEqual({ ok: true });
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+      expect(tx.tokenAcceso.create).not.toHaveBeenCalled();
+    });
+
+    it('guarda solo el hash, el token va en el fragmento del enlace y queda en la bitácora', async () => {
+      const { tx, correo, bitacora, svc } = armar({ usuario: activa });
+      await svc.solicitarRecuperacion('Ana@Colegio.mx');
+      const guardado = tx.tokenAcceso.create.mock.calls[0][0].data;
+      const texto: string = correo.enviarTransaccional.mock.calls[0][2];
+      const t = /#token=([\w-]+)/.exec(texto)![1];
+      expect(guardado.hashToken).toBe(hashToken(t));
+      expect(guardado.hashToken).not.toContain(t);
+      expect(JSON.stringify(tx.tokenAcceso.create.mock.calls)).not.toContain(t);
+      expect(texto).toContain('https://colegio.mx/restablecer#token=');
+      // vence a los 30 minutos
+      expect(guardado.expiraEn.getTime() - Date.now()).toBeLessThanOrEqual(30 * 60_000);
+      expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ tenantId: 't1', accion: 'auth.recuperar-enviado' });
+    });
+
+    it('mandar un enlace nuevo cierra el que seguía vivo: solo el último sirve', async () => {
+      const { tx, svc } = armar({ usuario: activa });
+      await svc.solicitarRecuperacion('ana@colegio.mx');
+      expect(tx.tokenAcceso.updateMany.mock.calls[0][0].where).toEqual({
+        usuarioId: 'u1',
+        tipo: 'RECUPERACION',
+        usadoEn: null,
+      });
+      // y el cierre ocurre antes de crear el nuevo
+      const cierre = tx.tokenAcceso.updateMany.mock.invocationCallOrder[0];
+      const alta = tx.tokenAcceso.create.mock.invocationCallOrder[0];
+      expect(cierre).toBeLessThan(alta);
+    });
+
+    it('no manda otro enlace si ya salió uno hace menos de 5 minutos', async () => {
+      const { correo, svc } = armar({ usuario: activa, reciente: true });
+      await svc.solicitarRecuperacion('ana@colegio.mx');
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
   });
 
-  it('invitar busca al usuario dentro del plantel', async () => {
-    const { prisma, svc } = armar({ usuario: { ...activa, rol: 'DOCENTE' } });
-    const admin = { id: 'a', rol: 'ADMIN', email: 'a@b.mx', tenantId: 't1' } as never;
-    await svc.invitar(admin, 't1', 'u1');
-    expect(prisma.usuario.findFirst.mock.calls[0][0].where).toEqual({ id: 'u1', tenantId: 't1' });
+  describe('elegir la contraseña con un enlace', () => {
+    it('un enlace usado no sirve', async () => {
+      const { svc } = armar({ token: token({ usadoEn: new Date() }) });
+      await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('un enlace vencido no sirve', async () => {
+      const { svc } = armar({ token: token({ expiraEn: new Date(Date.now() - 1000) }) });
+      await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('un enlace que no existe no sirve', async () => {
+      const { svc } = armar();
+      await expect(svc.fijarPassword('inventado', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('una recuperación de una cuenta apagada no sirve', async () => {
+      const { svc } = armar({ token: token({ usuario: { ...activa, activo: false } }) });
+      await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('de dos canjes simultáneos solo gana uno', async () => {
+      const { tx, svc } = armar({ token: token(), tomado: 0 });
+      await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+      expect(tx.usuario.update).not.toHaveBeenCalled();
+    });
+
+    it('la contraseña corta o igual al correo se rechaza sin gastar el enlace', async () => {
+      const { tx, svc } = armar({ token: token() });
+      await expect(svc.fijarPassword('tok', 'corta')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(svc.fijarPassword('tok', 'Ana@Colegio.mx')).rejects.toThrow(/tu correo/);
+      expect(tx.tokenAcceso.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('canjear fija la contraseña, cierra sesiones, invalida los demás enlaces y no enciende la cuenta', async () => {
+      const { tx, svc } = armar({
+        token: token({ tipo: 'INVITACION', usuario: { ...activa, activo: false } }),
+      });
+      const r = await svc.fijarPassword('tok', 'contraseña-larga');
+      expect(r).toEqual({ ok: true, cuentaActiva: false });
+      const data = tx.usuario.update.mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('activo');
+      expect(data).toMatchObject({ intentosFallidos: 0, bloqueadoHasta: null, sesionesValidasDesde: expect.any(Date) });
+      expect(tx.tokenAcceso.updateMany.mock.calls[1][0].where).toEqual({ usuarioId: 'u1', usadoEn: null });
+    });
+
+    it('canjear anota en la bitácora cuál de las dos vías fue', async () => {
+      const a = armar({ token: token({ tipo: 'INVITACION' }) });
+      await a.svc.fijarPassword('tok', 'contraseña-larga');
+      expect(a.bitacora.registrar.mock.calls[0][0].accion).toBe('auth.invitacion-aceptada');
+      const b = armar({ token: token() });
+      await b.svc.fijarPassword('tok', 'contraseña-larga');
+      expect(b.bitacora.registrar.mock.calls[0][0].accion).toBe('auth.password-restablecida');
+    });
   });
 
-  it('dirección no invita a administración', async () => {
-    const { svc } = armar({ usuario: { ...activa, rol: 'ADMIN' } });
-    const director = { id: 'd', rol: 'DIRECTOR', email: 'd@b.mx', tenantId: 't1' } as never;
-    await expect(svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+  describe('comprobar un enlace antes de pedir la contraseña', () => {
+    it('uno vigente dice de qué es, para quién y enmascara el correo', async () => {
+      const { svc } = armar({ token: token({ tipo: 'INVITACION' }) });
+      expect(await svc.comprobarEnlace('tok')).toEqual({
+        valido: true,
+        tipo: 'INVITACION',
+        nombre: 'Ana',
+        correo: 'a**@colegio.mx',
+      });
+    });
+
+    it('todo lo que no sirve contesta lo mismo: no existe, usado, vencido, cuenta apagada', async () => {
+      const respuestas = await Promise.all([
+        armar().svc.comprobarEnlace('inventado'),
+        armar().svc.comprobarEnlace(''),
+        armar({ token: token({ usadoEn: new Date() }) }).svc.comprobarEnlace('tok'),
+        armar({ token: token({ expiraEn: new Date(Date.now() - 1) }) }).svc.comprobarEnlace('tok'),
+        armar({ token: token({ usuario: { ...activa, activo: false } }) }).svc.comprobarEnlace('tok'),
+      ]);
+      for (const r of respuestas) expect(r).toEqual({ valido: false });
+    });
+
+    it('enmascara el correo sin entregarlo', () => {
+      expect(enmascarar('ana@colegio.mx')).toBe('a**@colegio.mx');
+      expect(enmascarar('maria.fernanda.lopez@colegio.mx')).toBe('m******@colegio.mx');
+      expect(enmascarar('sin-arroba')).toBe('***');
+    });
+  });
+
+  describe('invitar y reenviar', () => {
+    it('busca al usuario dentro del plantel', async () => {
+      const { prisma, svc } = armar({ usuario: { ...activa, rol: 'DOCENTE' } });
+      await svc.invitar(admin, 't1', 'u1');
+      expect(prisma.usuario.findFirst.mock.calls[0][0].where).toEqual({ id: 'u1', tenantId: 't1' });
+    });
+
+    it('dirección no invita a administración', async () => {
+      const { svc } = armar({ usuario: { ...activa, rol: 'ADMIN' } });
+      const director = { id: 'd', rol: 'DIRECTOR', email: 'd@b.mx', tenantId: 't1' } as never;
+      await expect(svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('nadie invita a un superadministrador', async () => {
+      const { svc } = armar({ usuario: { ...activa, rol: 'SUPER_ADMIN' } });
+      await expect(svc.invitar(admin, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('no invita a una cuenta desactivada: el enlace no abriría nada', async () => {
+      const { svc, correo } = armar({ usuario: { ...activa, activo: false } });
+      await expect(svc.invitar(admin, 't1', 'u1')).rejects.toBeInstanceOf(BadRequestException);
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
+
+    it('un reenvío dentro del minuto da 429 y no manda otro correo', async () => {
+      const { svc, correo } = armar({ usuario: activa, reciente: true });
+      const e = await svc.invitar(admin, 't1', 'u1').catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(HttpException);
+      expect((e as HttpException).getStatus()).toBe(429);
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
+
+    it('guarda el hash, vence en 3 días, cierra la invitación anterior y anota quién invitó a quién', async () => {
+      const { tx, correo, bitacora, svc } = armar({ usuario: activa });
+      const r = await svc.invitar(admin, 't1', 'u1');
+      expect(r).toEqual({ enviado: true, registrada: false, motivo: null });
+      const guardado = tx.tokenAcceso.create.mock.calls[0][0].data;
+      const texto: string = correo.enviarTransaccional.mock.calls[0][2];
+      const t = /bienvenida#token=([\w-]+)/.exec(texto)![1];
+      expect(guardado.hashToken).toBe(hashToken(t));
+      expect(guardado.tipo).toBe('INVITACION');
+      expect(guardado.expiraEn.getTime() - Date.now()).toBeGreaterThan(71 * 3_600_000);
+      expect(guardado.expiraEn.getTime() - Date.now()).toBeLessThanOrEqual(72 * 3_600_000);
+      expect(tx.tokenAcceso.updateMany.mock.calls[0][0].where).toEqual({
+        usuarioId: 'u1',
+        tipo: 'INVITACION',
+        usadoEn: null,
+      });
+      const anotado = bitacora.registrar.mock.calls[0][0];
+      expect(anotado).toMatchObject({ accion: 'auth.invitacion-enviada', usuario: admin, tenantId: 't1' });
+      expect(anotado.detalle).toMatchObject({ usuarioId: 'u1', rol: 'DOCENTE', modo: 'correo' });
+      // el token en claro no llega a la bitácora
+      expect(JSON.stringify(anotado)).not.toContain(t);
+    });
+
+    it('en modo bitácora (local) lo dice: queda registrada, no salió correo', async () => {
+      const { svc, bitacora } = armar({ usuario: activa, correo: { ok: true, skipped: true } });
+      const r = await svc.invitar(admin, 't1', 'u1');
+      expect(r).toEqual({ enviado: false, registrada: true, motivo: 'modo bitácora' });
+      expect(bitacora.registrar.mock.calls[0][0].detalle.modo).toBe('bitacora');
+    });
+
+    it('si el proveedor falla lo dice y lo deja anotado como fallo', async () => {
+      const { svc, bitacora } = armar({
+        usuario: activa,
+        correo: { ok: false, error: 'Falta CORREO_REMITENTE' },
+      });
+      const r = await svc.invitar(admin, 't1', 'u1');
+      expect(r).toEqual({ enviado: false, registrada: false, motivo: 'Falta CORREO_REMITENTE' });
+      expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ exito: false, codigo: 502 });
+    });
+  });
+
+  describe('reenviar en lote', () => {
+    const cuentas = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `p${i}`,
+        email: `p${i}@colegio.mx`,
+        nombre: `Persona ${i}`,
+        rol: 'DOCENTE',
+        tenantId: 't1',
+        activo: true,
+      }));
+
+    it('exige confirmar: sin ello no sale ningún correo', async () => {
+      const { svc, correo } = armar({ lote: cuentas(3) });
+      await expect(svc.invitarVarios(admin, 't1', { ambito: 'personal' })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: 'sí' as never }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
+
+    it('pide un ámbito válido', async () => {
+      const { svc } = armar();
+      await expect(svc.invitarVarios(admin, 't1', { confirmar: true })).rejects.toThrow(/personal/);
+      await expect(svc.invitarVarios(admin, 't1', { ambito: 'todos', confirmar: true })).rejects.toThrow(/personal/);
+    });
+
+    it('solo busca activas, sin estrenar, del ámbito y nunca a quien lo pide', async () => {
+      const { prisma, svc } = armar({ lote: cuentas(2) });
+      await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      const donde = prisma.usuario.findMany.mock.calls[0][0].where;
+      expect(donde).toMatchObject({ tenantId: 't1', activo: true, ultimoAcceso: null, id: { not: 'adm' } });
+      expect(donde.rol.in).toContain('CAJA');
+      expect(donde.rol.in).toContain('DOCENTE');
+      // familias, alumnos y superadministradores no entran al «personal»
+      for (const fuera of ['TUTOR', 'ALUMNO', 'SUPER_ADMIN']) expect(donde.rol.in).not.toContain(fuera);
+    });
+
+    it('«familias» busca solo cuentas de tutor y de alumno', async () => {
+      const { prisma, svc } = armar({ lote: [] });
+      await svc.invitarVarios(admin, 't1', { ambito: 'familias', confirmar: true });
+      expect(prisma.usuario.findMany.mock.calls[0][0].where.rol.in.sort()).toEqual(['ALUMNO', 'TUTOR']);
+    });
+
+    it('acotar por ids sigue exigiendo los mismos criterios', async () => {
+      const { prisma, svc } = armar({ lote: cuentas(1) });
+      await svc.invitarVarios(admin, 't1', { ambito: 'personal', usuarioIds: ['p0', 'adm'], confirmar: true });
+      const donde = prisma.usuario.findMany.mock.calls[0][0].where;
+      expect(donde.id).toEqual({ not: 'adm', in: ['p0', 'adm'] });
+      expect(donde.activo).toBe(true);
+      expect(donde.ultimoAcceso).toBeNull();
+    });
+
+    it('manda una a cada una, cuenta lo que pasó y deja UNA sola entrada en la bitácora', async () => {
+      const { svc, correo, bitacora } = armar({ lote: cuentas(7) });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      expect(r).toEqual({
+        elegibles: 7,
+        enviadas: 7,
+        registradas: 0,
+        omitidasRecientes: 0,
+        fallidas: 0,
+        restantes: 0,
+      });
+      expect(correo.enviarTransaccional).toHaveBeenCalledTimes(7);
+      expect(bitacora.registrar).toHaveBeenCalledTimes(1);
+      expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({
+        accion: 'auth.invitacion-lote',
+        usuario: admin,
+        tenantId: 't1',
+      });
+      // ningún correo ni token en la entrada de lote
+      const texto = JSON.stringify(bitacora.registrar.mock.calls[0][0].detalle);
+      expect(texto).not.toContain('@colegio.mx');
+      expect(texto).not.toContain('token=');
+    });
+
+    it('en modo bitácora cuenta las registradas aparte', async () => {
+      const { svc } = armar({ lote: cuentas(3), correo: { ok: true, skipped: true } });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      expect(r).toMatchObject({ enviadas: 3, registradas: 3, fallidas: 0 });
+    });
+
+    it('no repite a quien ya recibió una invitación en la última hora: cada pasada avanza', async () => {
+      const { svc, prisma } = armar({ lote: cuentas(2), elegibles: 2, yaInvitadas: 200 });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      const donde = prisma.usuario.findMany.mock.calls[0][0].where;
+      expect(donde.tokensAcceso.none).toMatchObject({ tipo: 'INVITACION' });
+      expect(donde.tokensAcceso.none.creadoEn.gt).toBeInstanceOf(Date);
+      const hace = Date.now() - donde.tokensAcceso.none.creadoEn.gt.getTime();
+      expect(hace).toBeGreaterThan(59 * 60_000);
+      expect(hace).toBeLessThan(61 * 60_000);
+      // la cuenta de las que ya recibieron una usa la misma ventana, con `some`
+      const cuentaYa = prisma.usuario.count.mock.calls.find(([a]: [{ where: { tokensAcceso?: { some?: unknown } } }]) => a.where.tokensAcceso?.some)![0];
+      expect(cuentaYa.where.tokensAcceso?.some).toMatchObject({ tipo: 'INVITACION' });
+      expect(r).toMatchObject({ elegibles: 2, enviadas: 2, omitidasRecientes: 200, restantes: 0 });
+    });
+
+    it('con más cuentas que el tope manda una tanda y dice cuántas faltan', async () => {
+      const { svc, prisma } = armar({ lote: cuentas(4), elegibles: 650 });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      expect(prisma.usuario.findMany.mock.calls[0][0].take).toBe(200);
+      expect(r.elegibles).toBe(650);
+      expect(r.restantes).toBe(646);
+    });
+
+    it('salta a quien ya recibió una hace menos de un minuto', async () => {
+      const { svc, correo } = armar({ lote: cuentas(3), reciente: true });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      expect(r).toMatchObject({ enviadas: 0, omitidasRecientes: 3 });
+      expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
+
+    it('una falla del proveedor no tumba el lote: se cuenta y el resto sigue', async () => {
+      const { svc, correo } = armar({ lote: cuentas(3) });
+      correo.enviarTransaccional
+        .mockResolvedValueOnce({ ok: true })
+        .mockResolvedValueOnce({ ok: false, error: 'rechazado' })
+        .mockResolvedValueOnce({ ok: true });
+      const r = await svc.invitarVarios(admin, 't1', { ambito: 'personal', confirmar: true });
+      expect(r).toMatchObject({ enviadas: 2, fallidas: 1 });
+    });
   });
 });

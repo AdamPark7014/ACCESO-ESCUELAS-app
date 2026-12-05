@@ -24,7 +24,7 @@ describe('Usuarios no salta la firma del tutor', () => {
         count: jest.fn().mockResolvedValue(1),
       },
     };
-    return { prisma, svc: new UsuariosService(prisma as never) };
+    return { prisma, svc: new UsuariosService(prisma as never, {} as never) };
   }
 
   it('no reactiva la cuenta de un alumno', async () => {

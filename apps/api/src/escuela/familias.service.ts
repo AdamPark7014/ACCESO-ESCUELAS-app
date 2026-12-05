@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
+import { revocarEnlaces } from '../auth/enlaces';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
 import type { UsuarioActual } from '../auth/tipos';
@@ -622,11 +623,14 @@ export class FamiliasService {
             'POST .../acceso-portal/password para reponérsela.',
         );
       }
+      const ahora = new Date();
       const usuario = await this.prisma.usuario.update({
         where: { id: tutor.usuario.id },
-        data: { activo: true, passwordHash },
+        data: { activo: true, passwordHash, sesionesValidasDesde: ahora },
         select: USUARIO_PUBLICO,
       });
+      // Los enlaces que quedaron de antes de apagarla no pueden volver a cambiar esta contraseña.
+      await revocarEnlaces(this.prisma, tutor.usuario.id, ahora);
       return { estado: 'REACTIVADA' as const, usuario, alumnosVinculados, advertencia };
     }
 
@@ -675,10 +679,13 @@ export class FamiliasService {
       );
     }
 
+    const ahora = new Date();
     await this.prisma.usuario.update({
       where: { id: tutor.usuario.id },
-      data: { passwordHash: await bcrypt.hash(dto.password, 10) },
+      // Igual que el reset de administración: cierra las sesiones abiertas y los enlaces pendientes.
+      data: { passwordHash: await bcrypt.hash(dto.password, 10), sesionesValidasDesde: ahora },
     });
+    await revocarEnlaces(this.prisma, tutor.usuario.id, ahora);
     return { ok: true, usuarioId: tutor.usuario.id };
   }
 
