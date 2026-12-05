@@ -24,6 +24,8 @@ import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import ReportOutlinedIcon from '@mui/icons-material/ReportOutlined';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import Link from 'next/link';
 import type { Notificacion, TipoNotificacion } from '@escuela/dominio';
 import { portalFamilia } from '../../../lib/api';
@@ -36,6 +38,7 @@ import {
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import { haceCuanto } from '../../../lib/formato';
+import { enlaceDeAviso, esMensajeDelMaestro } from './_piezas/destino';
 
 /**
  * Los avisos del colegio.
@@ -108,6 +111,16 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
   },
 };
 
+/**
+ * El mensaje privado del maestro viaja con tipo TAREA (no hay tipo propio), pero
+ * no es una tarea: su icono y su rótulo dicen lo que es.
+ */
+const ASPECTO_MENSAJE = {
+  icono: <ChatBubbleOutlineIcon fontSize="inherit" />,
+  que: 'Mensaje del maestro',
+  color: 'var(--ae-info)',
+};
+
 function TarjetaAviso({
   aviso,
   ocupado,
@@ -117,8 +130,12 @@ function TarjetaAviso({
   ocupado: boolean;
   onLeer: () => void;
 }) {
-  const aspecto = ASPECTO[aviso.tipo] ?? ASPECTO.CONSENTIMIENTO;
+  const aspecto = esMensajeDelMaestro(aviso)
+    ? ASPECTO_MENSAJE
+    : (ASPECTO[aviso.tipo] ?? ASPECTO.CONSENTIMIENTO);
   const sinLeer = !aviso.leidaEn;
+  // A-01: tarea, mensaje, calificación y boleta abren SU registro; el resto no lleva botón.
+  const enlace = enlaceDeAviso(aviso);
   // El colegio titula muchos avisos igual que su categoría («Entrada al
   // plantel»), y repetirla debajo solo gasta una línea de un móvil.
   const repiteTitulo = aviso.titulo.trim().toLowerCase() === aspecto.que.toLowerCase();
@@ -175,16 +192,29 @@ function TarjetaAviso({
             {aviso.cuerpo}
           </Typography>
 
-          {sinLeer && (
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={ocupado}
-              onClick={onLeer}
-              sx={{ alignSelf: 'flex-start' }}
-            >
-              Marcar como leído
-            </Button>
+          {(enlace || sinLeer) && (
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'flex-start' }}>
+              {enlace && (
+                <Button
+                  component={Link}
+                  href={enlace.href}
+                  size="small"
+                  variant="contained"
+                  endIcon={<ArrowForwardIcon />}
+                  // Abrir el registro es leer el aviso: no se le pide a la familia que lo marque además.
+                  onClick={() => {
+                    if (sinLeer) onLeer();
+                  }}
+                >
+                  {enlace.etiqueta}
+                </Button>
+              )}
+              {sinLeer && (
+                <Button size="small" variant="outlined" disabled={ocupado} onClick={onLeer}>
+                  Marcar como leído
+                </Button>
+              )}
+            </Stack>
           )}
         </Stack>
       </CardContent>

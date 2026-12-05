@@ -217,6 +217,17 @@ export default function PantallaBoletas() {
     void cargarBoletas();
   }, [cargarBoletas]);
 
+  // A-01 — «Boleta de Ana disponible» llega con `?boleta=<id>` y abre esa boleta, no la lista.
+  // Una sola vez, en cuanto llegan las boletas; `location` y no `useSearchParams` para no pedir <Suspense>.
+  const abrioDeLaUrl = React.useRef(false);
+  React.useEffect(() => {
+    if (abrioDeLaUrl.current || boletas === null) return;
+    abrioDeLaUrl.current = true;
+    const id = new URLSearchParams(window.location.search).get('boleta');
+    const deLaUrl = id ? boletas.find((b) => b.id === id) : undefined;
+    if (deLaUrl) setAbierta(deLaUrl);
+  }, [boletas]);
+
   React.useEffect(() => {
     if (!tenantId) return;
     // La marca es para el membrete de la hoja impresa. Que falle no puede
