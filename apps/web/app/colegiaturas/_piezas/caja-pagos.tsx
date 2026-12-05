@@ -109,6 +109,23 @@ export function useAnularCobro(tenantId: string | null, alAnular: () => void) {
   );
 }
 
+/**
+ * Tabla densa de ERP (Odoo, ERPNext): relleno en la rejilla de 4 px y dos líneas de 14 px en 43 px de alto
+ * (el canon pide filas de 32 a 44 px). `fixed` hace que cada columna mida lo que dice el `colgroup` y que lo
+ * largo se corte con «…» dentro de su celda en vez de empujar a la vecina o a la página.
+ */
+const TABLA_DE_PAGOS = {
+  tableLayout: 'fixed',
+  '& .MuiTableCell-root': { px: 1.5, py: 0.5, overflow: 'hidden' },
+  '& .MuiTableCell-head': { py: 1 },
+} as const;
+const LINEA_DE_TABLA = { fontSize: 'var(--ae-texto-sm)', lineHeight: '17px' } as const;
+
+/** «Terminal en caja · ref. VOUCHER 481516». */
+function medioYReferencia(p: PagoDeCaja): string {
+  return `${ETIQUETA_MEDIO[p.medio]}${p.referencia ? ` · ref. ${p.referencia}` : ''}`;
+}
+
 /** «Anulado por Ana: se cobró al alumno equivocado». */
 function textoDeAnulacion(p: PagoDeCaja): string {
   const a = p.anulacion;
@@ -185,7 +202,11 @@ function AccionesDelPago({
   );
 }
 
-/** La lista de cobros: tabla desde 1200 px y renglones de lista en el teléfono y la tableta (con el menú lateral no caben siete columnas). */
+/**
+ * La lista de cobros: tabla desde 1280 px y renglones de lista en el teléfono y la tableta (con el menú lateral
+ * de 264 px, bajo 1280 no caben las columnas sin cortar el texto). La tabla es de columnas fijas: lo largo se
+ * corta con «…» y se lee completo en el `title`; nunca se encima con la columna de al lado ni se desplaza de lado.
+ */
 export function ListaDePagos({
   pagos,
   etiqueta,
@@ -198,7 +219,7 @@ export function ListaDePagos({
   onAnular: (p: PagoDeCaja) => void;
 }) {
   const tema = useTheme();
-  const lista = useMediaQuery(tema.breakpoints.down('lg'), { noSsr: true });
+  const lista = useMediaQuery(tema.breakpoints.down(1280), { noSsr: true });
 
   if (lista) {
     return (
@@ -251,7 +272,15 @@ export function ListaDePagos({
 
   return (
     <TableContainer component={Paper} variant="outlined">
-      <Table size="small" aria-label={etiqueta}>
+      <Table size="small" aria-label={etiqueta} sx={TABLA_DE_PAGOS}>
+        <colgroup>
+          <col style={{ width: 112 }} />
+          <col style={{ width: 128 }} />
+          <col />
+          <col style={{ width: 248 }} />
+          <col style={{ width: 104 }} />
+          <col style={{ width: 196 }} />
+        </colgroup>
         <TableHead>
           <TableRow sx={{ bgcolor: 'var(--ae-superficie-hundida)' }}>
             <TableCell>Folio</TableCell>
@@ -268,33 +297,41 @@ export function ListaDePagos({
           {pagos.map((p) => (
             <TableRow key={p.id} hover>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                <Typography className="ae-cifras" fontWeight={600} sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+                <Typography className="ae-cifras" fontWeight={600} sx={LINEA_DE_TABLA}>
                   {p.folio ?? '—'}
                 </Typography>
                 <EstadoDelPago p={p} />
               </TableCell>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>{fechaYHoraCorta(p.pagadoEn ?? p.creadoEn)}</TableCell>
-              <TableCell sx={{ maxWidth: 320 }}>
-                <Typography fontWeight={600} noWrap sx={{ fontSize: 'var(--ae-texto-sm)' }} title={p.alumnos.join(', ')}>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                <Typography noWrap sx={LINEA_DE_TABLA} title={fechaYHoraCorta(p.pagadoEn ?? p.creadoEn)}>
+                  {fechaYHoraCorta(p.pagadoEn ?? p.creadoEn)}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography
+                  fontWeight={600}
+                  noWrap
+                  sx={LINEA_DE_TABLA}
+                  title={p.alumnos.join(', ')}
+                >
                   {resumenDeAlumnos(p.alumnos)}
                 </Typography>
                 <Typography
                   noWrap
-                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
+                  sx={{ ...LINEA_DE_TABLA, color: 'var(--ae-texto-suave)' }}
                   title={p.anulacion ? textoDeAnulacion(p) : p.conceptos.join(', ')}
                 >
                   {p.anulacion ? textoDeAnulacion(p) : resumenDeConceptos(p.conceptos)}
                 </Typography>
               </TableCell>
-              <TableCell sx={{ maxWidth: 240 }}>
-                <Typography noWrap sx={{ fontSize: 'var(--ae-texto-sm)' }}>
-                  {ETIQUETA_MEDIO[p.medio]}
-                  {p.referencia ? ` · ref. ${p.referencia}` : ''}
+              <TableCell>
+                <Typography noWrap sx={LINEA_DE_TABLA} title={medioYReferencia(p)}>
+                  {medioYReferencia(p)}
                 </Typography>
                 <Typography
                   noWrap
-                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
-                  title={p.cajero?.nombre ?? undefined}
+                  sx={{ ...LINEA_DE_TABLA, color: 'var(--ae-texto-suave)' }}
+                  title={p.cajero?.nombre ?? 'En línea'}
                 >
                   <Cobro p={p} />
                 </Typography>
@@ -306,7 +343,7 @@ export function ListaDePagos({
               >
                 {pesos(p.montoCentavos)}
               </TableCell>
-              <TableCell align="right" sx={{ width: 220 }}>
+              <TableCell align="right">
                 <AccionesDelPago p={p} onRecibo={onRecibo} onAnular={onAnular} enTabla />
               </TableCell>
             </TableRow>

@@ -57,7 +57,7 @@ function CorteContenido({ c, modo }: { c: CorteDeCaja; modo: 'pantalla' | 'papel
   const papel = modo === 'papel';
   const hayDevuelto = c.totales.devueltoCentavos > 0;
   const quien = c.cajeroId ? (c.cajeros.find((x) => x.id === c.cajeroId)?.nombre ?? 'Una cajera') : 'Todas las cajas';
-  const celda = { fontSize: papel ? '0.8125rem' : 'var(--ae-texto-sm)', py: papel ? 0.5 : undefined } as const;
+  const celda = { fontSize: papel ? '0.8125rem' : 'var(--ae-texto-sm)', py: papel ? 0.5 : 1 } as const;
   return (
     <Box sx={papel ? { ...VARIABLES_DE_PAPEL, p: 0 } : undefined}>
       <Stack spacing={papel ? 2 : 3}>
