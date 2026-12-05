@@ -420,11 +420,16 @@ function PanelPlantel() {
   const puedeVerReenrolamiento = permisos.puedeVerSaludLectores;
 
   /**
-   * Quien da clase y NO lleva la cobranza: el docente. Dirección y
+   * El docente, y solo el docente: su portada son SUS grupos. Dirección y
    * administración también dan clase según la matriz, pero su portada es la
-   * del plantel entero, no la de sus grupos.
+   * del plantel entero.
+   *
+   * B-21 — antes era `puedeDarClase && !puedeCobrar`, y dirección académica
+   * (que actúa como DIRECTOR en el ámbito académico, sin el dinero) caía ahí y
+   * se pintaba como maestro: «Mis grupos / Mis cursos / Tareas abiertas». Se
+   * decide por el papel, no por una resta de capacidades.
    */
-  const esDocentePuro = puedeDarClase && !puedeCobrar;
+  const esDocentePuro = permisos.rol === 'DOCENTE';
   /** Dirección, administración y caja ven las colegiaturas del colegio en la portada. */
   // El reporte del mes es de quien administra el dinero; caja cobra en ventanilla y no lo pide
   // (antes lo pedía y la portada de caja enseñaba «No tienes permiso», 04-12-2026).
@@ -476,7 +481,8 @@ function PanelPlantel() {
     Promise.all([
       // El resumen lo pueden pedir los roles de plantel (ResumenController; el alumno no llega aquí). Al
       // tutor le llega contado sobre su familia, no sobre el plantel.
-      pedir(true, () => panelPortada.resumen(tenantId)),
+      // El docente cuenta SUS alumnos (los de los grupos donde da clase), no también los de su titularidad.
+      pedir(true, () => panelPortada.resumen(tenantId, { mios: esDocentePuro })),
       // /health/escuela solo exige tener tenant, pero los recuentos son de
       // trabajo interno: no se le enseñan a un tutor ni a recepción.
       pedir(puedeGestionarAlumnos, () => panelPortada.salud()),
@@ -487,7 +493,8 @@ function PanelPlantel() {
       // Solo el docente ve sus cursos en la portada. Dirección también puede
       // pedirlos, pero traerse los treinta y nueve del plantel para no
       // enseñarlos es medio segundo regalado en la pantalla que más se abre.
-      pedir(esDocentePuro, () => panelPortada.cursos(tenantId)),
+      // `mios`: el docente VE también los cursos de los grupos donde es titular (lectura), y esos no son suyos.
+      pedir(esDocentePuro, () => panelPortada.cursos(tenantId, { mios: true })),
       pedir(puedeAbrirPuertas, () => api.sitios()),
       pedir(permisos.puedeVerSaludLectores, () => api.conexion()),
       /*
@@ -505,7 +512,9 @@ function PanelPlantel() {
        * dejarían pedirlo y su panel no enseña dinero: sería medio segundo
        * regalado en la pantalla que más se abre.
        */
-      pedir(puedeVerInasistencia, () => inasistenciaEscolar.resumen(tenantId)),
+      pedir(puedeVerInasistencia, () =>
+        inasistenciaEscolar.resumen(tenantId, undefined, { mios: esDocentePuro }),
+      ),
       pedir(puedeVerColaAvisos, () => avisosEscolares.cola(tenantId)),
       pedir(puedeVerCargos && (puedeCobrar || esTutor), () => panelDinero.totales(tenantId)),
       // Colegiaturas: lo que de verdad cobra el colegio. Del día 1 del mes a mañana.
@@ -591,10 +600,12 @@ function PanelPlantel() {
    * 1. Ese campo guarda **un** titular congelado. El auxiliar, el suplente y el
    *    co-titular no aparecen en él nunca, así que el filtro les vaciaba la
    *    portada aunque tuvieran seis grupos.
-   * 2. Ya no hace falta filtrar nada: esta petición solo se hace cuando quien
-   *    mira es un DOCENTE puro, y a un DOCENTE `alcanceDe()` de
-   *    `aula.controller.ts` le recorta la respuesta con `DocenteCurso` y su
-   *    vigencia. Lo que llega YA son sus cursos.
+   * 2. Ya no hace falta filtrar nada en el cliente: esta petición solo se hace
+   *    cuando quien mira es un DOCENTE, y va con `?mios=1`. Sin ese parámetro
+   *    `alcanceDe()` de `aula.controller.ts` le devuelve, además de lo que da,
+   *    los cursos de los grupos donde es titular o coordina (solo lectura): el
+   *    panel decía «Mis cursos 9» y «Mis grupos 6» sobre 5 y 5 (A-21). Con
+   *    `mios` el servidor responde solo con lo que da hoy.
    *
    * Por eso no se pide `GET /docentes/mis-cursos` aquí: contestaría lo mismo y
    * sin las tareas, que es lo que esta pantalla necesita contar. En el aula, en
@@ -1119,7 +1130,7 @@ function PanelPlantel() {
     }
 
     // DOCENTE: lo suyo son sus grupos, no el tablero de dirección.
-    if (puedeDarClase && !puedeCobrar) {
+    if (esDocentePuro) {
       return [
         ...comunes,
         {
@@ -1331,7 +1342,7 @@ function PanelPlantel() {
     colegio,
     datos.puertas,
     puedeCobrar,
-    puedeDarClase,
+    esDocentePuro,
     puedeGestionarAlumnos,
     puedeGestionarVisitas,
     puedeVerAcceso,

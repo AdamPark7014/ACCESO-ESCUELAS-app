@@ -1507,7 +1507,8 @@ export const panelPortada = {
    * mismos cuatro números contados solo sobre su familia: no es que el
    * colegio tenga dos alumnos, es que él tiene dos hijos.
    */
-  resumen: (tenantId: string) => pedir<ResumenDePortada>(`/tenants/${tenantId}/resumen`),
+  resumen: (tenantId: string, opciones: { mios?: boolean } = {}) =>
+    pedir<ResumenDePortada>(`/tenants/${tenantId}/resumen${opciones.mios ? '?mios=1' : ''}`),
 
   /**
    * GET /health/escuela — cualquier rol con tenant, aunque los recuentos son
@@ -1560,8 +1561,14 @@ export const panelPortada = {
    * al auxiliar, al suplente y al co-titular. Si necesitas saber cuáles das tú
    * teniendo además el plantel delante (el caso de dirección), pregúntaselo a
    * `docentesEscolares.misCursos`, más abajo.
+   *
+   * A-21 — **«viene recortado» es a lo que VE, no a lo que DA.** El docente
+   * ve además los cursos de los grupos donde es titular o coordina (lectura).
+   * Quien cuente «mis cursos» —el panel de entrada— pasa `{ mios: true }` y el
+   * servidor responde solo con los que da hoy.
    */
-  cursos: (tenantId: string) => pedir<CursoDelPlantel[]>(`/tenants/${tenantId}/cursos`),
+  cursos: (tenantId: string, opciones: { mios?: boolean } = {}) =>
+    pedir<CursoDelPlantel[]>(`/tenants/${tenantId}/cursos${opciones.mios ? '?mios=1' : ''}`),
 };
 
 /**
@@ -4140,9 +4147,15 @@ export type CandadosInasistencia = {
 };
 
 export const inasistenciaEscolar = {
-  resumen: (tenantId: string, fecha?: string) => {
-    const q = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
-    return pedir<ResumenInasistencia>(`/tenants/${tenantId}/inasistencia/resumen${q}`);
+  resumen: (tenantId: string, fecha?: string, opciones: { mios?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (fecha) q.set('fecha', fecha);
+    // A-21: al docente, solo los alumnos de los grupos donde da clase hoy.
+    if (opciones.mios) q.set('mios', 'true');
+    const texto = q.toString();
+    return pedir<ResumenInasistencia>(
+      `/tenants/${tenantId}/inasistencia/resumen${texto ? `?${texto}` : ''}`,
+    );
   },
 
   /** Previsualiza sin encolar. Devuelve el informe CRUDO, no el resumen. */
