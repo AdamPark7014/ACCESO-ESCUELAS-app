@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   ciclosSeTraslapan,
@@ -141,11 +148,26 @@ export class EstructuraService {
    * Los cambios de ciclos de un plantel se hacen de uno en uno: dos «Hacer vigente» o dos altas a la vez leerían el
    * mismo estado y dejarían dos ciclos vigentes o dos encimados. El candado vive lo que dura la transacción.
    */
-  private conCandadoDelPlantel<T>(tenantId: string, trabajo: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ciclos:${tenantId}`}))`;
-      return trabajo(tx);
-    });
+  private async conCandadoDelPlantel<T>(
+    tenantId: string,
+    trabajo: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ciclos:${tenantId}`}))`;
+          return trabajo(tx);
+        },
+        // Quien espera el candado ocupa una conexión: con los 2 s y 5 s de Prisma por omisión, una ráfaga sobre el
+        // mismo plantel se caería con un error de transacción en vez de turnarse.
+        { maxWait: 10_000, timeout: 15_000 },
+      );
+    } catch (e) {
+      if ((e as { code?: string } | null)?.code === 'P2028') {
+        throw new ServiceUnavailableException('Hay otro cambio de ciclos en curso en este colegio: intenta de nuevo en un momento.');
+      }
+      throw e;
+    }
   }
 
   private async cicloDe(tenantId: string, cicloId: string) {
@@ -171,8 +193,9 @@ export class EstructuraService {
           nombre: v.valor.nombre,
           inicia: aFecha(v.valor.inicia),
           termina: aFecha(v.valor.termina),
-          // El primero del colegio es el vigente; los siguientes esperan a que alguien los active.
-          vigente: !otros.some((c) => c.vigente),
+          // El primero del colegio es el vigente; los siguientes esperan a que alguien los active
+          // (uno que ya terminó no nace vigente: tampoco se activaría después)
+          vigente: !otros.some((c) => c.vigente) && v.valor.termina >= hoyEnZona(),
         },
       });
     });
@@ -265,11 +288,16 @@ export class EstructuraService {
   /** Cierra el ciclo sin abrir otro: el colegio queda sin ciclo vigente hasta que se active uno. */
   async cerrarCiclo(tenantId: string, cicloId: string, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
-    const c = await this.cicloDe(tenantId, cicloId);
-    if (c.cerradoEn) return c;
-    return this.prisma.cicloEscolar.update({
-      where: { id: cicloId },
-      data: { vigente: false, cerradoEn: new Date() },
+    // Con el mismo candado que activar: un «Cerrar» y un «Hacer vigente» sobre el mismo ciclo no pueden dejarlo
+    // vigente y cerrado a la vez.
+    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+      const c = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
+      if (!c) throw new NotFoundException('Ciclo no encontrado en este plantel.');
+      if (c.cerradoEn) return c;
+      return tx.cicloEscolar.update({
+        where: { id: cicloId },
+        data: { vigente: false, cerradoEn: new Date() },
+      });
     });
   }
 

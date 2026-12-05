@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -84,7 +85,7 @@ export interface ResultadoLote {
  *    se enciende desde su ficha, con la firma del tutor.
  */
 @Injectable()
-export class AccesoService {
+export class AccesoService implements OnModuleDestroy {
   private readonly logger = new Logger(AccesoService.name);
 
   constructor(
@@ -190,6 +191,11 @@ export class AccesoService {
 
   async esperarPendientes(): Promise<void> {
     while (this.pendientes.size > 0) await Promise.allSettled([...this.pendientes]);
+  }
+
+  /** Un despliegue en pleno envío no deja el enlace emitido sin correo (el límite de 5 min bloquearía el reintento). */
+  async onModuleDestroy(): Promise<void> {
+    await this.esperarPendientes();
   }
 
   private async mandarRecuperacion(usuario: {

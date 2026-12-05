@@ -6,4 +6,5 @@ UPDATE "CicloEscolar"
 SET "cerradoEn" = "termina"
 WHERE "vigente" = false
   AND "cerradoEn" IS NULL
-  AND "termina" < CURRENT_DATE;
+  -- «hoy» del colegio (México), no el del reloj de la base: pasadas las 18:00 locales la base ya está en el día siguiente
+  AND "termina" < (now() AT TIME ZONE 'America/Mexico_City')::date;

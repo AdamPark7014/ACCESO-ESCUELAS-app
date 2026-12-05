@@ -263,6 +263,20 @@ describe('AccesoService', () => {
       expect(correo.enviarTransaccional).toHaveBeenCalledTimes(1);
     });
 
+    it('al apagar el servidor espera los envíos en curso: un despliegue no deja un enlace emitido sin correo', async () => {
+      const { correo, svc } = armar({ usuario: activa });
+      let soltar!: () => void;
+      correo.enviarTransaccional.mockReturnValueOnce(new Promise((r) => (soltar = () => r({ ok: true }))));
+      await svc.solicitarRecuperacion('ana@colegio.mx');
+      let termino = false;
+      const apagado = svc.onModuleDestroy().then(() => (termino = true));
+      await new Promise((r) => setImmediate(r));
+      expect(termino).toBe(false); // sigue esperando al correo
+      soltar();
+      await apagado;
+      expect(correo.enviarTransaccional).toHaveBeenCalledTimes(1);
+    });
+
     it('si el trabajo de fondo falla (sin PUBLIC_WEB_URL, proveedor caído) la respuesta sigue igual y no se cae el proceso', async () => {
       const caido = armar({ usuario: activa });
       caido.correo.enviarTransaccional.mockRejectedValueOnce(new Error('proveedor caído'));

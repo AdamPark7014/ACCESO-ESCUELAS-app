@@ -49,7 +49,8 @@ export class MarcaService {
    * probarla sin base de datos.
    *
    * El logo, el color y el nombre son del colegio entero: una dirección con nivel o carrera asignado (y una sin
-   * asignación, que falla cerrado) no los cambia; los cambia administración, rectoría o control escolar.
+   * asignación, que falla cerrado) no los cambia; los cambian administración y rectoría (la ruta no admite a control
+   * escolar: su equivalencia con dirección es solo del ámbito `control-escolar`).
    */
   async actualizar(
     tenantId: string,
@@ -64,7 +65,7 @@ export class MarcaService {
     if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
     if (alcance.tipo !== 'TODO') {
       throw new ForbiddenException(
-        'La marca es del colegio entero: la cambia administración, rectoría o control escolar.',
+        'La marca es del colegio entero: la cambia administración o rectoría.',
       );
     }
     const r = normalizarMarca(cambios);
