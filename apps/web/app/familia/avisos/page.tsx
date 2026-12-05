@@ -199,7 +199,9 @@ function TarjetaAviso({
                   component={Link}
                   href={enlace.href}
                   size="small"
-                  variant="contained"
+                  // `outlined` y no `contained`: son cuatro, cinco, diez tarjetas, y un botón primario por
+                  // pantalla es la regla (capataz `canon-primarios`).
+                  variant="outlined"
                   endIcon={<ArrowForwardIcon />}
                   // Abrir el registro es leer el aviso: no se le pide a la familia que lo marque además.
                   onClick={() => {
@@ -210,7 +212,7 @@ function TarjetaAviso({
                 </Button>
               )}
               {sinLeer && (
-                <Button size="small" variant="outlined" disabled={ocupado} onClick={onLeer}>
+                <Button size="small" variant="text" disabled={ocupado} onClick={onLeer}>
                   Marcar como leído
                 </Button>
               )}
