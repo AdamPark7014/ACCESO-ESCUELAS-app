@@ -45,6 +45,18 @@ const ROLES_PLANTEL_COMPLETO = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 /** Tope de cordura: una maestra con más de 300 tareas vivas ya no está leyendo una bandeja. */
 const MAX_TAREAS_BANDEJA = 300;
 
+/**
+ * A-20 — qué entregas cuenta «Por calificar»: las que sí entregó alguien, que
+ * no están exentas y que el maestro todavía no calificó (ni siquiera en
+ * borrador). Exportado para que la prueba compruebe la regla y no solo la forma.
+ */
+export const POR_CALIFICAR = {
+  calificacion: null,
+  calificacionBorrador: null,
+  exenta: false,
+  creadaPorExencion: false,
+} as const;
+
 export interface TareaDeBandeja {
   id: string;
   titulo: string;
@@ -285,9 +297,18 @@ export class DocentesService {
     });
     if (tareas.length === 0) return { vigenteAl: ahora, tareas: [] as TareaDeBandeja[] };
 
+    // A-20 — «por calificar» es lo que el maestro todavía tiene que revisar.
+    // `calificacion: null` solo no basta y mentía: contaba también las entregas
+    // exentas (no cuentan para el promedio), las filas que existen solo porque
+    // se exentó a alguien (no hay nada que calificar: nunca entregó) y las que
+    // ya tienen nota guardada en borrador (ya las calificó; solo falta
+    // «Publicar notas»).
     const sinNota = await this.prisma.entrega.groupBy({
       by: ['tareaId'],
-      where: { tareaId: { in: tareas.map((t) => t.id) }, calificacion: null },
+      where: {
+        tareaId: { in: tareas.map((t) => t.id) },
+        ...POR_CALIFICAR,
+      },
       _count: { _all: true },
     });
     const porCalificar = new Map(sinNota.map((f) => [f.tareaId, f._count._all]));

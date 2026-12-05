@@ -72,6 +72,86 @@ describe('DocentesService.miBandeja', () => {
     expect(prisma.entrega.groupBy.mock.calls[0][0].where).toEqual({
       tareaId: { in: ['t-a', 't-b'] },
       calificacion: null,
+      calificacionBorrador: null,
+      exenta: false,
+      creadaPorExencion: false,
+    });
+  });
+
+  /**
+   * A-20 — «Por calificar» mentía: contaba toda entrega con `calificacion:
+   * null`, también las exentas, las filas que existen solo porque se exentó
+   * a alguien y las que el maestro ya calificó en borrador. Aquí el groupBy
+   * simulado APLICA el `where` que manda el servicio a filas de verdad, así que
+   * la prueba falla si el filtro deja de excluirlas (no solo si cambia de forma).
+   */
+  describe('A-20: «Por calificar» solo cuenta lo que el maestro todavía tiene que revisar', () => {
+    type Entrega = {
+      tareaId: string;
+      calificacion: number | null;
+      calificacionBorrador: number | null;
+      exenta: boolean;
+      creadaPorExencion: boolean;
+    };
+    const fila = (o: Partial<Entrega> = {}): Entrega => ({
+      tareaId: 't-a',
+      calificacion: null,
+      calificacionBorrador: null,
+      exenta: false,
+      creadaPorExencion: false,
+      ...o,
+    });
+
+    /** Evalúa el subconjunto de `where` que usa el servicio: igualdad, `null` y `{ in }`. */
+    function coincide(where: Record<string, unknown>, e: Record<string, unknown>): boolean {
+      return Object.entries(where).every(([campo, esperado]) => {
+        if (esperado !== null && typeof esperado === 'object' && 'in' in (esperado as object)) {
+          return ((esperado as { in: unknown[] }).in).includes(e[campo]);
+        }
+        return e[campo] === esperado;
+      });
+    }
+
+    async function porCalificar(entregas: Entrega[]) {
+      const prisma = prismaMock();
+      prisma.entrega.groupBy.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
+        const n = entregas.filter((e) => coincide(where, e as never)).length;
+        return n > 0 ? [{ tareaId: 't-a', _count: { _all: n } }] : [];
+      });
+      const r = await new DocentesService(prisma as never).miBandeja('t1', docente as never);
+      return r.tareas.find((t) => t.id === 't-a')!.porCalificar;
+    }
+
+    it('una entrega entregada y sin nota cuenta', async () => {
+      expect(await porCalificar([fila(), fila()])).toBe(2);
+    });
+
+    it('una ya calificada no cuenta', async () => {
+      expect(await porCalificar([fila({ calificacion: 8 }), fila()])).toBe(1);
+    });
+
+    it('una exenta no cuenta', async () => {
+      expect(await porCalificar([fila({ exenta: true }), fila()])).toBe(1);
+    });
+
+    it('la fila que existe solo porque se exentó (nunca entregó) no cuenta', async () => {
+      expect(await porCalificar([fila({ exenta: true, creadaPorExencion: true }), fila({ creadaPorExencion: true }), fila()])).toBe(1);
+    });
+
+    it('la que ya tiene nota en borrador no cuenta: ya la calificó, solo falta publicar', async () => {
+      expect(await porCalificar([fila({ calificacionBorrador: 7 }), fila()])).toBe(1);
+    });
+
+    it('con todo mezclado, la cuenta es solo de las pendientes de verdad', async () => {
+      const n = await porCalificar([
+        fila(),
+        fila({ calificacion: 10 }),
+        fila({ exenta: true }),
+        fila({ creadaPorExencion: true }),
+        fila({ calificacionBorrador: 6 }),
+        fila(),
+      ]);
+      expect(n).toBe(2);
     });
   });
 
