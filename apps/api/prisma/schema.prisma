@@ -446,6 +446,8 @@ model CicloEscolar {
   inicia    DateTime
   termina   DateTime
   vigente   Boolean  @default(true)
+  /// Cuándo se cerró el ciclo. Un ciclo cerrado no vuelve a ser el vigente.
+  cerradoEn DateTime?
 
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   grupos    GrupoEscolar[]
@@ -463,6 +465,14 @@ model GrupoEscolar {
   cicloId  String
   nombre   String
   nivel    NivelEscolar
+  /// Grado dentro del nivel (1 a 6 en primaria…). Null en los grupos anteriores a la estructura del colegio.
+  grado    Int?
+  /// «A»–«Z». Null en universidad o en grupos anteriores.
+  letra    String?
+  /// Máximo de alumnos activos. Null = sin tope.
+  cupo     Int?
+  /// Archivar saca el grupo de las listas sin borrarlo ni su historia; solo se archiva uno sin alumnos ni cursos.
+  archivadoEn DateTime?
 
   tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   ciclo    CicloEscolar @relation(fields: [cicloId], references: [id], onDelete: Cascade)

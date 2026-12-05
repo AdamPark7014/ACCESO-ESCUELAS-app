@@ -390,6 +390,7 @@ export class AlumnosService {
       if (!grupo) throw new NotFoundException('Grupo no encontrado en este plantel');
       // B-17 — el alta tampoco puede meter a un alumno en un grupo de otro nivel.
       this.exigirGrupoDelNivel(grupo, params.nivel);
+      await this.exigirLugarEnElGrupo(grupo);
     }
     return this.prisma.alumno.create({
       data: {
@@ -442,6 +443,8 @@ export class AlumnosService {
       // B-17 — un alumno de primaria aceptado en un grupo de universidad (200). Se compara con el nivel que va
       // a quedar: el de este mismo PATCH si también lo cambia, y si no el que ya tiene.
       this.exigirGrupoDelNivel(grupo, dto.nivel ?? alumno.nivel);
+      // Quedarse en su grupo no ocupa un lugar nuevo: el cupo solo se mira al llegar a uno distinto.
+      if (dto.grupoId !== alumno.grupoId) await this.exigirLugarEnElGrupo(grupo);
     }
 
     const datos: Prisma.AlumnoUpdateInput = {
@@ -471,6 +474,23 @@ export class AlumnosService {
   }
 
   /** El grupo tiene que ser del nivel del alumno; si no, 400 con lo que hay que hacer. */
+  /**
+   * Un grupo archivado no recibe a nadie, y uno con cupo lleno tampoco: el cupo cuenta los alumnos ACTIVOS (las
+   * bajas ya no ocupan lugar). Sin cupo no hay tope.
+   */
+  private async exigirLugarEnElGrupo(grupo: { id: string; nombre: string; cupo?: number | null; archivadoEn?: Date | null }) {
+    if (grupo.archivadoEn) {
+      throw new BadRequestException(`El grupo «${grupo.nombre}» está archivado: elige otro.`);
+    }
+    if (grupo.cupo === null || grupo.cupo === undefined) return;
+    const ocupados = await this.prisma.alumno.count({ where: { grupoId: grupo.id, activo: true } });
+    if (ocupados >= grupo.cupo) {
+      throw new ConflictException(
+        `El grupo «${grupo.nombre}» ya tiene ${ocupados} de ${grupo.cupo} alumnos: súbele el cupo o elige otro grupo.`,
+      );
+    }
+  }
+
   private exigirGrupoDelNivel(grupo: { nombre: string; nivel: string }, nivelDelAlumno: string) {
     if (grupoAdmiteAlNivel(nivelDelAlumno, grupo.nivel)) return;
     throw new BadRequestException(

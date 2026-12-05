@@ -128,7 +128,8 @@ export class LmsService {
 
   grupos(tenantId: string, alcance?: AlcanceAula) {
     return this.prisma.grupoEscolar.findMany({
-      where: { tenantId, ...(alcance ? { id: { in: alcance.grupoIds } } : {}) },
+      // Un grupo archivado ya no es un destino de nadie: no sale en los selectores.
+      where: { tenantId, archivadoEn: null, ...(alcance ? { id: { in: alcance.grupoIds } } : {}) },
       include: { ciclo: true },
       orderBy: { nombre: 'asc' },
     });

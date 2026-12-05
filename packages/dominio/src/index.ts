@@ -28,3 +28,8 @@ export * from './acceso';
  * Alcance de una dirección por nivel o carrera (decisión de Adam, 05-12-2026).
  */
 export * from './alcance-direccion';
+
+/**
+ * Ciclos escolares y grupos: nombre generado, grados por nivel y validación (alta del colegio, 05-12-2026).
+ */
+export * from './estructura';

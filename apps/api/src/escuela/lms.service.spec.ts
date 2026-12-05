@@ -83,7 +83,8 @@ describe('LmsService: alcance del aula', () => {
     await svc.grupos('t1');
     await svc.cursos('t1');
 
-    expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
+    // un grupo archivado (B-3) ya no sale en los selectores de nadie
+    expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', archivadoEn: null });
     expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
   });
 
@@ -96,6 +97,7 @@ describe('LmsService: alcance del aula', () => {
 
     expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({
       tenantId: 't1',
+      archivadoEn: null,
       id: { in: ['g-1o-a'] },
     });
     expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
@@ -200,7 +202,7 @@ describe('AulaController: quién recibe el recorte', () => {
 
       await ctrl.grupos('t1', quien);
 
-      expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
+      expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', archivadoEn: null });
       expect(prisma.alumno.findMany).not.toHaveBeenCalled();
       expect(prisma.docenteCurso.findMany).not.toHaveBeenCalled();
       expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
@@ -232,6 +234,7 @@ describe('AulaController: quién recibe el recorte', () => {
     });
     expect(prisma.grupoEscolar.findMany.mock.calls[1][0].where).toEqual({
       tenantId: 't1',
+      archivadoEn: null,
       id: { in: ['g-1p', 'g-isc'] },
     });
   });

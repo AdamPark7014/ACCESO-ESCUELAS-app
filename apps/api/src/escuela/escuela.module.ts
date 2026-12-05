@@ -13,6 +13,8 @@ import { CalificacionesService } from './calificaciones.service';
 import { CobranzaService } from './cobranza.service';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ProgramasController, ProgramasService } from './programas.controller';
+import { EstructuraController } from './estructura.controller';
+import { EstructuraService } from './estructura.service';
 import { ColegiaturasController } from './colegiaturas.controller';
 import { ColegiaturasService } from './colegiaturas.service';
 import { ConsentimientoService } from './consentimiento.service';
@@ -99,6 +101,7 @@ import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
     EscuelaController,
     ColegiaturasController,
     ProgramasController,
+    EstructuraController,
     AulaController,
     PortalFamiliaController,
     PagosController,
@@ -138,6 +141,7 @@ import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
     ColegiaturasService,
     CobroColegioService,
     ProgramasService,
+    EstructuraService,
     ConsentimientoService,
     EnrolamientoService,
     RetiroHctService, // crítica 7: baja y revocación salen de Hik-Connect
