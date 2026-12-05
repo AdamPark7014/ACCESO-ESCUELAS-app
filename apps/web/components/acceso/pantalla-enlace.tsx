@@ -153,10 +153,10 @@ export function PantallaEnlace({ tipo }: { tipo: Tipo }) {
       >
         {error != null && <EstadoError error={error} />}
         <Stack spacing={1.5}>
-          <Button component={Link} href="/olvide" variant="contained" size="large">
+          <Button component={Link} href="/olvide" variant="contained">
             Pedir un enlace nuevo
           </Button>
-          <Button component={Link} href="/" size="large">
+          <Button component={Link} href="/">
             Entrar al panel
           </Button>
         </Stack>
@@ -179,7 +179,7 @@ export function PantallaEnlace({ tipo }: { tipo: Tipo }) {
               El colegio la enciende cuando esté todo listo. Hasta entonces no podrás entrar.
             </Alert>
           )}
-          <Button component={Link} href="/" variant="contained" size="large">
+          <Button component={Link} href="/" variant="contained">
             Entrar al panel
           </Button>
         </Stack>
@@ -214,7 +214,7 @@ export function PantallaEnlace({ tipo }: { tipo: Tipo }) {
               setRepetida(r);
             }}
           />
-          <Button type="submit" variant="contained" size="large" disabled={!v.valida || enviando}>
+          <Button type="submit" variant="contained" disabled={!v.valida || enviando}>
             {enviando ? 'Guardando…' : t.boton}
           </Button>
         </Stack>

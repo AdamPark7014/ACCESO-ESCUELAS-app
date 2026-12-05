@@ -29,9 +29,14 @@ export function EntradaPublica({
       id="contenido"
       sx={{
         display: 'grid',
-        placeItems: 'center',
+        justifyItems: 'center',
+        // En el teléfono la tarjeta se ancla arriba: pasa de «comprobando el enlace» a la
+        // contraseña o al «ya no sirve» y, centrada, crece o se encoge hacia los dos lados y el
+        // logo y el título brincan. Anclada, solo se mueve lo que está debajo (salto de diseño).
+        alignItems: { xs: 'start', sm: 'center' },
         minHeight: '100dvh',
         p: { xs: 2, sm: 4 },
+        pt: { xs: 6, sm: 4 },
         // Un degradado muy leve de la marca: la pantalla de entrada es lo
         // primero que ve el colegio y una caja gris sobre gris no dice nada.
         background:

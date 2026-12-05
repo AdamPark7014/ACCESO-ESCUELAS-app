@@ -74,28 +74,39 @@ function Botones({ g, a }: { g: GrupoDeEstructura; a: Acciones }) {
   );
 }
 
-function Detalle({ g }: { g: GrupoDeEstructura }) {
+/**
+ * En el teléfono el detalle va como texto corrido, no como fichas: el nivel, los alumnos y los cursos en una línea
+ * (el nombre del grupo ya dice el nivel) y la carrera, que es larga, en la suya. Con fichas, cada una arrancaba donde
+ * terminaba la anterior y los bordes izquierdos de un renglón a otro quedaban a 2 o 3 px de distancia.
+ */
+function DetalleTelefono({ g }: { g: GrupoDeEstructura }) {
   const o = ocupacion(g);
+  const alumnos = `${o.texto} ${g.cupo === null ? (g.alumnos === 1 ? 'alumno' : 'alumnos') : 'alumnos'}`;
   return (
-    <>
-      <Chip size="small" variant="outlined" label={ETIQUETA_NIVEL[g.nivel]} />
+    <Stack spacing={0.25} sx={{ mt: 0.5 }}>
+      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+        {ETIQUETA_NIVEL[g.nivel]}
+        {' · '}
+        <Box
+          component="span"
+          sx={o.lleno ? { color: 'warning.main', fontWeight: 700 } : undefined}
+        >
+          {alumnos}
+          {o.lleno ? ' · lleno' : ''}
+        </Box>
+        {g.cursos > 0 ? ` · ${g.cursos === 1 ? '1 curso' : `${g.cursos} cursos`}` : ''}
+      </Typography>
       {g.programa && (
-        <Chip
-          size="small"
-          variant="outlined"
-          label={g.programa}
-          // El nombre de la carrera es largo: se parte en renglones en vez de cortarse con «…».
-          sx={{ height: 'auto', maxWidth: '100%', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 } }}
-        />
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+          {g.programa}
+        </Typography>
       )}
-      <Chip
-        size="small"
-        color={o.lleno ? 'warning' : 'default'}
-        label={`${o.texto} ${g.cupo === null ? (g.alumnos === 1 ? 'alumno' : 'alumnos') : 'alumnos'}`}
-      />
-      {g.cursos > 0 && <Chip size="small" variant="outlined" label={g.cursos === 1 ? '1 curso' : `${g.cursos} cursos`} />}
-      {g.archivadoEn && <Chip size="small" label="Archivado" />}
-    </>
+      {g.archivadoEn && (
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+          Archivado
+        </Typography>
+      )}
+    </Stack>
   );
 }
 
@@ -154,9 +165,7 @@ export function ListaDeGrupos({
                 </Typography>
                 <Botones g={g} a={acciones} />
               </Stack>
-              <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.75} sx={{ mt: 0.75 }}>
-                <Detalle g={g} />
-              </Stack>
+              <DetalleTelefono g={g} />
             </Box>
           ))}
         </Box>

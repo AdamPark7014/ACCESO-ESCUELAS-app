@@ -43,16 +43,19 @@ export function Marca({
 
   // Sobre la pizarra el escudo lleva 3 px de cuadro blanco por lado: el cuadro mide `tamano` en total.
   const lado = sobreOscuro ? tamano - 6 : tamano;
+  // `<img>` nativa y no `<Box component="img">`: `Box` toma `width`/`height` como estilo y no los deja
+  // en el HTML, y sin esos atributos el navegador no reserva el hueco antes de que baje la imagen
+  // (la pantalla de entrada brincaba al cargar el escudo).
   const escudo = marca?.logo ? (
-    <Box
-      component="img"
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
       src={marca.logo}
       // Con el nombre al lado el escudo es decoración y un `alt` vacío evita
       // que el lector lo diga dos veces. Suelto, el escudo ES la marca.
       width={lado}
       height={lado}
       alt={conNombre ? '' : rotulo}
-      sx={{
+      style={{
         width: lado,
         height: lado,
         flexShrink: 0,
@@ -83,13 +86,13 @@ export function Marca({
   ) : (
     // El símbolo de QuillSlate (marca/logo/final): un archivo propio y estático,
     // no una imagen subida por un cliente, así que es seguro como <img>.
-    <Box
-      component="img"
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
       src="/quillslate-simbolo.svg"
       width={tamano}
       height={tamano}
       alt={conNombre ? '' : rotulo}
-      sx={{ width: tamano, height: tamano, flexShrink: 0 }}
+      style={{ width: tamano, height: tamano, flexShrink: 0 }}
     />
   );
 

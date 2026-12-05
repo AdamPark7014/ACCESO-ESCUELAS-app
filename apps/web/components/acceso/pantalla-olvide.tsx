@@ -49,11 +49,10 @@ export function PantallaOlvide() {
             Si ese correo tiene una cuenta, te mandamos un enlace para elegir una contraseña nueva.
             Dura 30 minutos y sirve una sola vez.
           </Alert>
-          <Button component={Link} href="/" variant="contained" size="large">
+          <Button component={Link} href="/" variant="contained">
             Volver a entrar
           </Button>
           <Button
-            size="large"
             onClick={() => {
               setEnviado(false);
               setEmail('');
@@ -85,12 +84,7 @@ export function PantallaOlvide() {
             value={email}
             onChange={(ev) => setEmail(ev.target.value)}
           />
-          <Button
-            type="submit"
-            variant="contained"
-            size="large"
-            disabled={enviando || !email.includes('@')}
-          >
+          <Button type="submit" variant="contained" disabled={enviando || !email.includes('@')}>
             {enviando ? 'Enviando…' : 'Mandarme el enlace'}
           </Button>
           <Button component={Link} href="/" size="small" sx={{ alignSelf: 'flex-start' }}>

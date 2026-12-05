@@ -158,7 +158,6 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
             <Button
               type="submit"
               variant="contained"
-              size="large"
               disabled={enviando}
               startIcon={<LockOutlinedIcon />}
             >

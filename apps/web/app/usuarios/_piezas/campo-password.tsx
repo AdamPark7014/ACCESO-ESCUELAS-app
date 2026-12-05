@@ -172,7 +172,7 @@ function Requisito({ cumplido, children }: { cumplido: boolean; children: React.
         )}
       </Box>
       <Typography
-        variant="caption"
+        variant="body2"
         sx={{ color: cumplido ? 'var(--ae-texto-suave)' : 'var(--ae-texto-tenue)' }}
       >
         {children}
