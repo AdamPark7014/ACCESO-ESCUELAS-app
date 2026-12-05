@@ -67,6 +67,13 @@ export const claveAvisoBoleta = (boletaId: string, tutorId: string) => `boleta:$
 export const claveAvisoMensaje = (comentarioId: string, tutorId: string) =>
   `mensaje-privado:${comentarioId}:${tutorId}`;
 
+/**
+ * El «tutor» de las llaves de arriba cuando el aviso es para la cuenta de un alumno (A-01, mitad del
+ * alumno). Las cuatro llaves siguen teniendo la misma forma —`refDeAviso` las lee igual— y la del alumno
+ * nunca choca con la de su familia: un cuid no empieza con `alumno-`.
+ */
+export const destinatarioAlumno = (alumnoId: string) => `alumno-${alumnoId}`;
+
 /** A qué registro apunta un aviso académico, leído de su llave de idempotencia. */
 export type RefAviso =
   | { tipo: 'TAREA'; id: string }
@@ -195,5 +202,57 @@ export function avisoMensajeDelMaestro(p: {
   return fin(
     `Mensaje del maestro sobre ${pila}`,
     `${autor} escribió sobre la tarea «${p.tarea}» de ${pila}. Léelo y responde en el portal.`,
+  );
+}
+
+// ── Lo mismo, dicho al alumno ────────────────────────────────────────────────
+//
+// La cuenta del alumno recibe los mismos hechos que su familia (tarea nueva, calificación, boleta,
+// mensaje del maestro) en segunda persona. Tampoco lleva la nota ni el texto: dice que hay algo y dónde.
+
+export function avisoTareaNuevaAlumno(p: {
+  curso: string;
+  tarea: string;
+  venceEn: Date | null;
+  zona: string;
+}): { titulo: string; cuerpo: string } {
+  const vence = p.venceEn
+    ? ` Vence el ${new Intl.DateTimeFormat('es-MX', { timeZone: p.zona, day: 'numeric', month: 'long' }).format(p.venceEn)}.`
+    : '';
+  return fin(`Tarea nueva en ${p.curso}`, `Tienes una tarea nueva: «${p.tarea}».${vence} Ábrela para verla.`);
+}
+
+export function avisoCalificacionAlumno(p: {
+  novedad: 'NOTA' | 'COMENTARIO';
+  curso: string;
+  tarea: string;
+}): { titulo: string; cuerpo: string } {
+  if (p.novedad === 'NOTA') {
+    return fin(
+      `Calificación nueva en ${p.curso}`,
+      `Ya tienes calificación en «${p.tarea}». Ábrela para verla.`,
+    );
+  }
+  return fin(
+    `Comentario del maestro en ${p.curso}`,
+    `El maestro dejó un comentario sobre tu tarea «${p.tarea}». Ábrela para leerlo.`,
+  );
+}
+
+export function avisoBoletaAlumno(p: { periodo: string }): { titulo: string; cuerpo: string } {
+  return fin(
+    'Tu boleta ya está disponible',
+    `Ya está publicada tu boleta del periodo «${p.periodo}». Ábrela para consultarla.`,
+  );
+}
+
+export function avisoMensajeDelMaestroAlumno(p: {
+  tarea: string;
+  autor: string | null;
+}): { titulo: string; cuerpo: string } {
+  const autor = texto(p.autor) || 'El maestro';
+  return fin(
+    'Mensaje del maestro',
+    `${autor} te escribió sobre la tarea «${p.tarea}». Léelo y responde en tu aula.`,
   );
 }

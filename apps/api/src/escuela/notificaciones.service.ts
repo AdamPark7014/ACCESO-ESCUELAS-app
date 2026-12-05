@@ -16,9 +16,16 @@ type RelacionAviso = {
   tutor: { id: string; telefono: string | null };
 };
 
-export type ParamsEncolar = {
+/**
+ * A quién va el aviso: a un tutor (la familia) o al alumno con cuenta propia, uno solo. La base lo
+ * exige con un CHECK (`Notificacion_un_destinatario`); aquí el tipo lo vuelve un error de compilación.
+ */
+export type DestinatarioAviso =
+  | { tutorId: string; alumnoDestinoId?: undefined }
+  | { alumnoDestinoId: string; tutorId?: undefined };
+
+export type ParamsEncolar = DestinatarioAviso & {
   tenantId: string;
-  tutorId: string;
   tipo: TipoAviso;
   titulo: string;
   cuerpo: string;
@@ -175,6 +182,33 @@ export class NotificacionesService {
     return salida;
   }
 
+  /**
+   * Lo que ve el alumno en «Mis avisos» (A-01, mitad del alumno): los de su cuenta, no los de su familia.
+   * Las filas de un alumno nunca pasan por un canal externo, así que no hay DESCARTADO por preferencia;
+   * el filtro se queda igual por si el despachador descarta uno (caducidad).
+   */
+  async listarDeAlumno(tenantId: string, alumnoId: string) {
+    const filas = await this.prisma.notificacion.findMany({
+      where: { tenantId, alumnoDestinoId: alumnoId, estado: { not: 'DESCARTADO' } },
+      orderBy: { creadoEn: 'desc' },
+      take: 100,
+    });
+    const destinos = await this.destinosDe(tenantId, filas);
+    return filas.map((f) => ({ ...f, destino: destinos.get(f.id) ?? null }));
+  }
+
+  /** Marca leído un aviso del alumno. Uno ajeno (de un compañero o de un tutor) es un 404. */
+  async marcarLeidaDeAlumno(tenantId: string, alumnoId: string, notificacionId: string) {
+    const n = await this.prisma.notificacion.findFirst({
+      where: { id: notificacionId, tenantId, alumnoDestinoId: alumnoId },
+    });
+    if (!n) throw new NotFoundException('Notificación no encontrada');
+    return this.prisma.notificacion.update({
+      where: { id: n.id },
+      data: { leidaEn: n.leidaEn ?? new Date() },
+    });
+  }
+
   async marcarLeida(tenantId: string, tutorId: string, notificacionId: string) {
     const n = await this.prisma.notificacion.findFirst({
       where: { id: notificacionId, tenantId, tutorId },
@@ -199,9 +233,15 @@ export class NotificacionesService {
     const titulo = sanearCuerpoNotificacion(params.titulo);
     const clave = params.claveUnica?.trim() || null;
 
+    // Uno y solo uno: la base lo exige con un CHECK, pero un error claro aquí vale más que un 500.
+    if (Boolean(params.tutorId) === Boolean(params.alumnoDestinoId)) {
+      throw new BadRequestException('Un aviso va a un tutor o a un alumno, no a los dos ni a ninguno.');
+    }
+
     const datos = {
       tenantId: params.tenantId,
-      tutorId: params.tutorId,
+      tutorId: params.tutorId ?? null,
+      alumnoDestinoId: params.alumnoDestinoId ?? null,
       // Pista, no decisión: el despachador la sobreescribe con el canal real.
       canal: params.canal ?? ('INAPP' as CanalAviso),
       tipo: params.tipo,

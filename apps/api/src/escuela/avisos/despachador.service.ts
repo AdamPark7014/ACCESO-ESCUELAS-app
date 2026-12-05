@@ -89,7 +89,9 @@ export type ResumenDespacho = {
 type FilaCola = {
   id: string;
   tenantId: string;
-  tutorId: string;
+  /** Null cuando el aviso es para la cuenta de un alumno (`alumnoDestinoId`): solo portal. */
+  tutorId: string | null;
+  alumnoDestinoId: string | null;
   tipo: TipoAviso;
   titulo: string;
   cuerpo: string;
@@ -270,6 +272,7 @@ export class DespachadorAvisosService {
             id: true,
             tenantId: true,
             tutorId: true,
+            alumnoDestinoId: true,
             tipo: true,
             titulo: true,
             cuerpo: true,
@@ -296,7 +299,7 @@ export class DespachadorAvisosService {
   }
 
   private async cargarContexto(filas: FilaCola[], ahora: Date): Promise<ContextoLote> {
-    const tutorIds = [...new Set(filas.map((f) => f.tutorId))];
+    const tutorIds = [...new Set(filas.map((f) => f.tutorId).filter(esTexto))];
     const tenantIds = [...new Set(filas.map((f) => f.tenantId))];
     const alumnoIds = [...new Set(filas.map((f) => f.alumnoId).filter(esTexto))];
 
@@ -379,6 +382,16 @@ export class DespachadorAvisosService {
       return descartar(
         `Caducó sin entregarse: ${fila.tipo} vence a los ${minutosDeVida(fila)} min de creado.`,
       );
+    }
+
+    // Un aviso para la cuenta de un alumno (A-01): solo existe en su portal. No hay tutor, ni preferencias
+    // de canal, ni WhatsApp ni correo: la fila es el aviso, luego ya está entregado.
+    if (!fila.tutorId) {
+      return {
+        desenlace: { estado: 'ENVIADO' as const, proximoIntentoEn: null, enviadaEn: ahora, error: null },
+        canal: 'INAPP' as CanalAviso,
+        soloPortal: true,
+      };
     }
 
     const tutor = ctx.tutores.get(fila.tutorId);

@@ -464,7 +464,13 @@ export type DestinoAviso =
 export interface Notificacion {
   id: string;
   tenantId: string;
-  tutorId: string;
+  /**
+   * A quién va, si es a la familia. Un aviso va a un tutor O a un alumno con cuenta propia (A-01, migración
+   * `20261205140000_aviso_para_alumno`, CHECK `Notificacion_un_destinatario`): exactamente uno de los dos.
+   */
+  tutorId: string | null;
+  /** A quién va, si es al alumno con cuenta propia. */
+  alumnoDestinoId?: string | null;
   canal: CanalNotificacion;
   tipo: TipoNotificacion;
   titulo: string;

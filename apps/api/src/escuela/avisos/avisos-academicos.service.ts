@@ -1,14 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { alumnoVeSuBoleta } from '@escuela/dominio';
 import {
   avisoBoleta,
+  avisoBoletaAlumno,
   avisoCalificacion,
+  avisoCalificacionAlumno,
   avisoMensajeDelMaestro,
+  avisoMensajeDelMaestroAlumno,
   avisoTareaNueva,
+  avisoTareaNuevaAlumno,
   claveAvisoBoleta,
   claveAvisoCalificacion,
   claveAvisoMensaje,
   claveAvisoTarea,
+  destinatarioAlumno,
   novedadDeCalificacion,
   VISTA_VACIA,
   type VistaEntrega,
@@ -26,6 +32,12 @@ const NADA: ResultadoAviso = { encolados: 0, duplicados: 0 };
 type Hijo = { id: string; nombre: string };
 /** Una fila de `RelacionTutorAlumno` ya resuelta. */
 type Vinculo = { tutorId: string; alumnoId: string; nombre: string };
+/** Un alumno con cuenta propia activa: el destinatario de los avisos en segunda persona. */
+type CuentaDeAlumno = { alumnoId: string; nivel: string };
+
+function suma(a: ResultadoAviso, b: ResultadoAviso): ResultadoAviso {
+  return { encolados: a.encolados + b.encolados, duplicados: a.duplicados + b.duplicados };
+}
 
 /**
  * El único productor de avisos académicos: tarea nueva, calificación, boleta y
@@ -47,6 +59,13 @@ type Vinculo = { tutorId: string; alumnoId: string; nombre: string };
  * que dice que ese adulto puede enterarse de ese menor. No se filtra por
  * «tutor con cuenta»: igual que conducta, la fila se escribe para todos los
  * vinculados y quien entre después al portal la encuentra.
+ *
+ * ── Y el alumno (A-01, mitad del alumno) ───────────────────────────────────
+ * Un alumno con **cuenta propia activa** recibe los mismos hechos en segunda persona («Tienes una tarea
+ * nueva»), en su «Mis avisos»: la fila lleva `alumnoDestinoId` en vez de `tutorId` y no sale por ningún
+ * canal externo. Sin cuenta, sin aviso. La llave de idempotencia usa `alumno-<id>` donde la familia usa
+ * el tutor, así que ninguna de las dos choca con la otra. Es una pasada aparte con su propio `try`: que
+ * falle no toca lo de la familia.
  *
  * ── Por qué nunca falla la acción del maestro ──────────────────────────────
  * Un aviso que no se pudo encolar no puede tumbar «Publicar notas» ni «Crear
@@ -100,7 +119,25 @@ export class AvisosAcademicosService {
       const curso = tarea.curso.materia?.nombre ?? tarea.curso.nombre;
       const zona = zonaEscolar();
 
-      return await this.paraCadaTutor(vinculos, async (tutorId, hijos) => {
+      const alumnos = await this.paraCadaAlumno(tenantId, { grupoId }, async (cuenta) => {
+        const { titulo, cuerpo } = avisoTareaNuevaAlumno({
+          curso,
+          tarea: tarea.titulo,
+          venceEn: tarea.venceEn,
+          zona,
+        });
+        return this.encolarAlumno({
+          tenantId,
+          alumnoDestinoId: cuenta.alumnoId,
+          tipo: 'TAREA',
+          titulo,
+          cuerpo,
+          alumnoId: cuenta.alumnoId,
+          claveUnica: claveAvisoTarea(tarea.id, destinatarioAlumno(cuenta.alumnoId)),
+        });
+      });
+
+      const familia = await this.paraCadaTutor(vinculos, async (tutorId, hijos) => {
         const { titulo, cuerpo } = avisoTareaNueva({
           alumnos: hijos.map((h) => h.nombre),
           curso,
@@ -118,6 +155,7 @@ export class AvisosAcademicosService {
           claveUnica: claveAvisoTarea(tarea.id, tutorId),
         });
       });
+      return suma(familia, alumnos);
     } catch (err) {
       this.logger.warn(`No se pudo avisar la tarea ${tareaId}: ${String(err)}`);
       return NADA;
@@ -196,6 +234,20 @@ export class AvisosAcademicosService {
 
         const curso = e.tarea.curso.materia?.nombre ?? e.tarea.curso.nombre;
         const delAlumno = vinculos.filter((v) => v.alumnoId === e.alumnoId);
+        const propio = await this.paraCadaAlumno(tenantId, { alumnoIds: [e.alumnoId] }, async (cuenta) => {
+          const { titulo, cuerpo } = avisoCalificacionAlumno({ novedad, curso, tarea: e.tarea.titulo });
+          return this.encolarAlumno({
+            tenantId,
+            alumnoDestinoId: cuenta.alumnoId,
+            tipo: 'CALIFICACION',
+            titulo,
+            cuerpo,
+            alumnoId: cuenta.alumnoId,
+            claveUnica: claveAvisoCalificacion(e.id, e.calificadaEn!, destinatarioAlumno(cuenta.alumnoId)),
+          });
+        });
+        total.encolados += propio.encolados;
+        total.duplicados += propio.duplicados;
         const r = await this.paraCadaTutor(delAlumno, async (tutorId, hijos) => {
           const { titulo, cuerpo } = avisoCalificacion({
             novedad,
@@ -253,6 +305,26 @@ export class AvisosAcademicosService {
       const total = { ...NADA };
       for (const b of boletas) {
         const delAlumno = vinculos.filter((v) => v.alumnoId === b.alumnoId);
+        // Solo a quien de verdad puede abrirla (`alumnoVeSuBoleta`): avisar de algo que su nivel no ve sería mentirle.
+        const propio = await this.paraCadaAlumno(
+          tenantId,
+          { alumnoIds: [b.alumnoId] },
+          async (cuenta) => {
+            if (!alumnoVeSuBoleta(cuenta.nivel)) return 'omitido';
+            const { titulo, cuerpo } = avisoBoletaAlumno({ periodo: b.periodo });
+            return this.encolarAlumno({
+              tenantId,
+              alumnoDestinoId: cuenta.alumnoId,
+              tipo: 'BOLETA',
+              titulo,
+              cuerpo,
+              alumnoId: cuenta.alumnoId,
+              claveUnica: claveAvisoBoleta(b.id, destinatarioAlumno(cuenta.alumnoId)),
+            });
+          },
+        );
+        total.encolados += propio.encolados;
+        total.duplicados += propio.duplicados;
         const r = await this.paraCadaTutor(delAlumno, async (tutorId, hijos) => {
           const { titulo, cuerpo } = avisoBoleta({ alumno: hijos[0]!.nombre, periodo: b.periodo });
           return this.encolar({
@@ -298,7 +370,19 @@ export class AvisosAcademicosService {
       });
       if (!tarea) return NADA;
       const vinculos = await this.vinculos(tenantId, { alumnoIds: [p.alumnoId] });
-      return await this.paraCadaTutor(vinculos, async (tutorId, hijos) => {
+      const alumno = await this.paraCadaAlumno(tenantId, { alumnoIds: [p.alumnoId] }, async (cuenta) => {
+        const { titulo, cuerpo } = avisoMensajeDelMaestroAlumno({ tarea: tarea.titulo, autor: p.autor ?? null });
+        return this.encolarAlumno({
+          tenantId,
+          alumnoDestinoId: cuenta.alumnoId,
+          tipo: 'TAREA',
+          titulo,
+          cuerpo,
+          alumnoId: cuenta.alumnoId,
+          claveUnica: claveAvisoMensaje(p.comentarioId, destinatarioAlumno(cuenta.alumnoId)),
+        });
+      });
+      const familia = await this.paraCadaTutor(vinculos, async (tutorId, hijos) => {
         const { titulo, cuerpo } = avisoMensajeDelMaestro({
           alumno: hijos[0]!.nombre,
           tarea: tarea.titulo,
@@ -314,6 +398,7 @@ export class AvisosAcademicosService {
           claveUnica: claveAvisoMensaje(p.comentarioId, tutorId),
         });
       });
+      return suma(familia, alumno);
     } catch (err) {
       this.logger.warn(`No se pudo avisar el mensaje ${p.comentarioId}: ${String(err)}`);
       return NADA;
@@ -367,6 +452,56 @@ export class AvisosAcademicosService {
       else if (desenlace === 'duplicado') r.duplicados += 1;
     }
     return r;
+  }
+
+  /**
+   * Los alumnos con cuenta propia **activa** (`Usuario` ALUMNO) de un grupo o de una lista, y llama a
+   * `producir` por cada uno. Sin cuenta o con la cuenta apagada no hay aviso: no hay dónde leerlo. Atrapa
+   * sus propios errores (también el de leer las cuentas) para no tocar lo de la familia.
+   */
+  private async paraCadaAlumno(
+    tenantId: string,
+    filtro: { alumnoIds: string[] } | { grupoId: string },
+    producir: (cuenta: CuentaDeAlumno) => Promise<'encolado' | 'duplicado' | 'fallo' | 'omitido'>,
+  ): Promise<ResultadoAviso> {
+    const r = { ...NADA };
+    try {
+      const filas = await this.prisma.alumno.findMany({
+        where: {
+          tenantId,
+          activo: true,
+          usuario: { is: { rol: 'ALUMNO', activo: true } },
+          ...('alumnoIds' in filtro ? { id: { in: filtro.alumnoIds } } : { grupoId: filtro.grupoId }),
+        },
+        select: { id: true, nivel: true },
+      });
+      for (const f of filas) {
+        const desenlace = await producir({ alumnoId: f.id, nivel: f.nivel });
+        if (desenlace === 'encolado') r.encolados += 1;
+        else if (desenlace === 'duplicado') r.duplicados += 1;
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudo avisar a las cuentas de alumno: ${String(err)}`);
+    }
+    return r;
+  }
+
+  private async encolarAlumno(p: {
+    tenantId: string;
+    alumnoDestinoId: string;
+    tipo: TipoAviso;
+    titulo: string;
+    cuerpo: string;
+    alumnoId: string;
+    claveUnica: string;
+  }): Promise<'encolado' | 'duplicado' | 'fallo'> {
+    try {
+      const { duplicado } = await this.avisos.encolar(p);
+      return duplicado ? 'duplicado' : 'encolado';
+    } catch (err) {
+      this.logger.warn(`No se pudo encolar ${p.tipo} al alumno ${p.alumnoDestinoId}: ${String(err)}`);
+      return 'fallo';
+    }
   }
 
   private async encolar(p: {

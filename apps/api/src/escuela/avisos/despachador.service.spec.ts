@@ -6,7 +6,8 @@ const AHORA = new Date('2026-09-07T15:00:00.000Z');
 type Fila = {
   id: string;
   tenantId: string;
-  tutorId: string;
+  tutorId: string | null;
+  alumnoDestinoId?: string | null;
   tipo: string;
   canal: string;
   titulo: string;
@@ -450,5 +451,47 @@ describe('DespachadorAvisosService — lo que NO se manda', () => {
     const detalle = JSON.stringify(bitacora.registrar.mock.calls[0][0]);
     expect(detalle).not.toContain('tu1');
     expect(detalle).not.toContain('Ana');
+  });
+});
+
+describe('DespachadorAvisosService — avisos para la cuenta de un alumno (A-01)', () => {
+  const deAlumno = (parcial: Partial<Fila> = {}) =>
+    fila({
+      id: 'av1',
+      tutorId: null,
+      alumnoDestinoId: 'al1',
+      tipo: 'CALIFICACION',
+      titulo: 'Calificación nueva en Matemáticas',
+      cuerpo: 'Ya tienes calificación en «Fracciones». Ábrela para verla.',
+      ...parcial,
+    });
+
+  it('un aviso del alumno es solo portal: ENVIADO, sin tutor, sin preferencias y sin ningún canal externo', async () => {
+    const { svc, filas, whatsapp, correo, sms, prisma } = entorno({ filas: [deAlumno()] });
+
+    const r = await svc.despachar();
+
+    expect(r).toMatchObject({ reclamados: 1, enviados: 1, soloPortal: 1, descartados: 0, fallidos: 0 });
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'INAPP', enviadaEn: AHORA, error: null });
+    expect(whatsapp.enviar).not.toHaveBeenCalled();
+    expect(correo.enviar).not.toHaveBeenCalled();
+    expect(sms.enviar).not.toHaveBeenCalled();
+    // No hay tutor que buscar: la consulta de tutores recibe una lista vacía, no `[null]`.
+    expect(prisma.tutor.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: [] } } }),
+    );
+  });
+
+  it('no se mezcla con los de la familia en el mismo lote: cada uno sale por lo suyo', async () => {
+    const { svc, filas, whatsapp } = entorno({
+      filas: [deAlumno(), fila({ id: 'av2', creadoEn: new Date(AHORA.getTime() + 1) })],
+    });
+
+    const r = await svc.despachar();
+
+    expect(r).toMatchObject({ reclamados: 2, enviados: 2, soloPortal: 1 });
+    expect(filas.map((f) => f.estado)).toEqual(['ENVIADO', 'ENVIADO']);
+    // La inasistencia de la familia sí salió por WhatsApp; la del alumno, no.
+    expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
   });
 });

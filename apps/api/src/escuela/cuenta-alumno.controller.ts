@@ -1,4 +1,13 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
@@ -7,6 +16,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { AlumnosService } from './alumnos.service';
 import { CuentaAlumnoService } from './cuenta-alumno.service';
 import { LoQueSigueService } from './lo-que-sigue.service';
+import { NotificacionesService } from './notificaciones.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
@@ -74,7 +84,32 @@ export class MiAulaController {
   constructor(
     private readonly cuentas: CuentaAlumnoService,
     private readonly loQueSigue: LoQueSigueService,
+    private readonly avisos: NotificacionesService,
   ) {}
+
+  /** El alumno de la sesión, o 403: sus avisos son de su cuenta, nunca de un `alumnoId` que mande la pantalla. */
+  private alumnoDe(quien: UsuarioActual): string {
+    if (!quien.alumnoId) {
+      throw new ForbiddenException('Tu cuenta no está ligada a una ficha de alumno.');
+    }
+    return quien.alumnoId;
+  }
+
+  @Get('avisos')
+  @ApiOperation({ summary: 'Mis avisos: tarea nueva, calificación, boleta y mensajes (A-01)' })
+  misAvisos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.avisos.listarDeAlumno(tenantId, this.alumnoDe(quien));
+  }
+
+  @Patch('avisos/:avisoId/leer')
+  @ApiOperation({ summary: 'Marca leído un aviso mío; uno ajeno es un 404' })
+  leerAviso(
+    @Param('tenantId') tenantId: string,
+    @Param('avisoId') avisoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.avisos.marcarLeidaDeAlumno(tenantId, this.alumnoDe(quien), avisoId);
+  }
 
   @Get('lo-que-sigue')
   @ApiOperation({ summary: 'Vencida, vence hoy, pronto y calificaciones recientes' })

@@ -538,7 +538,9 @@ model Alumno {
   calificaciones    Calificacion[]
   boletas           Boleta[]
   justificantes     Justificante[]
-  avisos            Notificacion[]
+  avisos            Notificacion[]   @relation("AvisoSobreAlumno")
+  /// Avisos para la cuenta propia del alumno (A-01, mitad del alumno).
+  avisosPropios     Notificacion[]   @relation("AvisoParaAlumno")
   solicitudesArco   SolicitudArco[]
   usuario           Usuario?
   intentos          IntentoEntrega[]
@@ -1164,7 +1166,11 @@ enum EstadoPagoIntento {
 model Notificacion {
   id          String             @id @default(cuid())
   tenantId    String
-  tutorId     String
+  /// A quién va: un tutor (la familia) **o** un alumno con cuenta propia, nunca los dos ni ninguno.
+  /// Lo garantiza el CHECK `Notificacion_un_destinatario` de la migración 20261205140000.
+  tutorId     String?
+  /// El alumno que recibe el aviso en su propia cuenta (solo portal; no hay canales externos).
+  alumnoDestinoId String?
   canal       CanalNotificacion  @default(INAPP)
   tipo        TipoNotificacion
   titulo      String
@@ -1192,8 +1198,9 @@ model Notificacion {
   alumnoId    String?
 
   tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tutor       Tutor  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
-  alumno      Alumno? @relation(fields: [alumnoId], references: [id], onDelete: SetNull)
+  tutor       Tutor? @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  alumno      Alumno? @relation("AvisoSobreAlumno", fields: [alumnoId], references: [id], onDelete: SetNull)
+  alumnoDestino Alumno? @relation("AvisoParaAlumno", fields: [alumnoDestinoId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, claveUnica])
   @@index([tenantId, tutorId, creadoEn])
@@ -1207,6 +1214,7 @@ model NivelAccesoLocal {
   nombre            String
 
   tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, alumnoDestinoId, creadoEn])
   asignaciones NivelAccesoAsignacion[]
 
   @@unique([tenantId, hctAccessLevelId])
