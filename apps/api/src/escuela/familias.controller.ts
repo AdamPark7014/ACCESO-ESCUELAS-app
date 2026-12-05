@@ -123,7 +123,9 @@ export class FamiliasController {
     @Body() body: CrearTutorDto,
     @Usuario() quien: UsuarioActual,
   ) {
-    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
+    // Crea una cuenta de TUTOR con contraseña elegida por quien la da: ve a los adultos de la familia, no solo a los
+    // hijos que se le vinculen después, así que también pide que TODOS los hijos estén dentro.
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId, 'todos');
     return this.familias.crearTutor(tenantId, familiaId, body);
   }
 

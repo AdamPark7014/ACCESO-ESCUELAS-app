@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { Prisma } from '@prisma/client';
 import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
+import { alcanceParaListar, dondeAlumno } from '../alcance-direccion';
 import { inicioDelDiaEnZona, ventanaDeHoy, zonaEscolar } from '../dominio/zona-escolar';
 import type { AtenderAlertaDto, ListarAlertasDto } from './orquestacion.dto';
 
@@ -16,9 +17,19 @@ import type { AtenderAlertaDto, ListarAlertasDto } from './orquestacion.dto';
 export class AlertasAccesoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listar(tenantId: string, f: ListarAlertasDto) {
+  /**
+   * Una dirección con nivel o carrera solo ve y atiende las alertas de SUS alumnos (decisión a, 05-12-2026): la
+   * alerta trae el nombre del menor. Sin nivel ni carrera: 403 que dice qué hacer.
+   */
+  private async recorte(tenantId: string, quien?: UsuarioActual): Promise<Prisma.AlertaAccesoWhereInput> {
+    if (!quien) return {};
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    return alcance.tipo === 'TODO' ? {} : { persona: { is: { alumno: { is: dondeAlumno(alcance) } } } };
+  }
+
+  async listar(tenantId: string, f: ListarAlertasDto, quien?: UsuarioActual) {
     const zona = zonaEscolar();
-    const where: Prisma.AlertaAccesoWhereInput = { tenantId };
+    const where: Prisma.AlertaAccesoWhereInput = { tenantId, ...(await this.recorte(tenantId, quien)) };
     const estado = f.estado ?? 'ABIERTA';
     if (estado !== 'TODAS') where.estado = estado;
     if (f.severidad) where.severidad = f.severidad;
@@ -41,16 +52,17 @@ export class AlertasAccesoService {
   }
 
   /** El contador de la caseta y del panel: abiertas, por severidad, y las de hoy. */
-  async resumen(tenantId: string) {
+  async resumen(tenantId: string, quien?: UsuarioActual) {
     const hoy = ventanaDeHoy({ zona: zonaEscolar() });
+    const recorte = await this.recorte(tenantId, quien);
     const [porSeveridad, hoyTotal] = await Promise.all([
       this.prisma.alertaAcceso.groupBy({
         by: ['severidad'],
-        where: { tenantId, estado: 'ABIERTA' },
+        where: { tenantId, estado: 'ABIERTA', ...recorte },
         _count: { _all: true },
       }),
       this.prisma.alertaAcceso.count({
-        where: { tenantId, ocurrioEn: { gte: hoy.inicio, lt: hoy.fin } },
+        where: { tenantId, ocurrioEn: { gte: hoy.inicio, lt: hoy.fin }, ...recorte },
       }),
     ]);
     const abiertas = { INFO: 0, ATENCION: 0, URGENTE: 0 };
@@ -63,7 +75,8 @@ export class AlertasAccesoService {
   }
 
   async atender(tenantId: string, id: string, dto: AtenderAlertaDto, quien: UsuarioActual) {
-    const alerta = await this.prisma.alertaAcceso.findFirst({ where: { id, tenantId } });
+    const recorte = await this.recorte(tenantId, quien);
+    const alerta = await this.prisma.alertaAcceso.findFirst({ where: { id, tenantId, ...recorte } });
     if (!alerta) throw new NotFoundException('Esa alerta no existe en este plantel.');
     if (alerta.estado !== 'ABIERTA') {
       throw new BadRequestException(
@@ -91,7 +104,7 @@ export class AlertasAccesoService {
   /** Atiende de golpe todas las abiertas (p. ej. al cerrar la jornada). */
   async atenderTodas(tenantId: string, dto: AtenderAlertaDto, quien: UsuarioActual) {
     const r = await this.prisma.alertaAcceso.updateMany({
-      where: { tenantId, estado: 'ABIERTA' },
+      where: { tenantId, estado: 'ABIERTA', ...(await this.recorte(tenantId, quien)) },
       data: {
         estado: dto.estado,
         nota: dto.nota?.trim() || null,

@@ -8,7 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { grupoEnAlcance } from '@escuela/dominio';
-import { alcanceDeLaDireccion } from './alcance-direccion';
+import { alcanceDeLaDireccion, exigirCursoIdEnAlcance } from './alcance-direccion';
 import { docenteVigente, validarVigencia } from './dominio/lms';
 import type { PapelDocenteDto } from './docentes.dto';
 
@@ -386,6 +386,8 @@ export class DocentesService {
   ) {
     this.exigirGestion(quien);
     await this.exigirCurso(tenantId, cursoId);
+    // Poner a un docente en un curso le da el libro, las entregas y los expedientes de ese grupo: solo en SUS cursos.
+    await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, cursoId);
 
     const usuario = await this.prisma.usuario.findFirst({
       where: { id: datos.usuarioId, tenantId },
@@ -433,6 +435,7 @@ export class DocentesService {
   ) {
     this.exigirGestion(quien);
     const fila = await this.exigirAsignacion(tenantId, asignacionId);
+    await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, fila.cursoId);
 
     const desde = datos.desde ? new Date(datos.desde) : fila.desde;
     const hasta =
@@ -478,6 +481,7 @@ export class DocentesService {
   async terminar(tenantId: string, asignacionId: string, quien: UsuarioActual, hastaISO?: string) {
     this.exigirGestion(quien);
     const fila = await this.exigirAsignacion(tenantId, asignacionId);
+    await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, fila.cursoId);
     const hasta = hastaISO ? new Date(hastaISO) : new Date();
     const veredicto = validarVigencia(fila.desde, hasta);
     if (!veredicto.ok) throw new BadRequestException(veredicto.mensaje);

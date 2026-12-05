@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import type { Nivel } from './dto/padron.dto';
+import { exigirCursoIdEnAlcance } from './alcance-direccion';
 import { DocentesService } from './docentes.service';
 import { claveDeMateria, derivarCatalogoDeMaterias } from './dominio/lms';
 
@@ -124,6 +125,7 @@ export class MateriasService {
     this.exigirGestion(quien);
     const curso = await this.prisma.curso.findFirst({ where: { id: cursoId, tenantId } });
     if (!curso) throw new NotFoundException('Curso no encontrado');
+    await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, cursoId);
     if (materiaId) await this.exigirMateria(tenantId, materiaId);
 
     return this.prisma.curso.update({

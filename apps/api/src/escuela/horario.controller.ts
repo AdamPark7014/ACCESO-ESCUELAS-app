@@ -37,16 +37,16 @@ export class HorarioController {
   @Auditar('horario.crear')
   @Post('horario')
   @ApiOperation({ summary: 'Agrega un bloque. 409 con la lista de choques de grupo o de maestro.' })
-  crear(@Param('tenantId') tenantId: string, @Body() cuerpo: unknown) {
-    return this.horario.crear(tenantId, cuerpo);
+  crear(@Param('tenantId') tenantId: string, @Body() cuerpo: unknown, @Usuario() quien: UsuarioActual) {
+    return this.horario.crear(tenantId, cuerpo, new Date(), quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeEditarHorario)
   @Auditar('horario.borrar')
   @Delete('horario/:id')
-  borrar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
-    return this.horario.borrar(tenantId, id);
+  borrar(@Param('tenantId') tenantId: string, @Param('id') id: string, @Usuario() quien: UsuarioActual) {
+    return this.horario.borrar(tenantId, id, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')

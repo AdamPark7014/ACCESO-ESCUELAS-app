@@ -256,11 +256,14 @@ export class AulaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('cursos')
-  crearCurso(
+  async crearCurso(
     @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
     @Body()
     body: { grupoId: string; nombre: string; docenteUsuarioId?: string; materiaId?: string },
   ) {
+    // Una dirección con nivel o carrera solo crea cursos en SUS grupos (decisión a, 05-12-2026).
+    await exigirGrupoIdEnAlcance(this.prisma, tenantId, quien, body.grupoId);
     return this.lms.crearCurso(
       tenantId,
       body.grupoId,

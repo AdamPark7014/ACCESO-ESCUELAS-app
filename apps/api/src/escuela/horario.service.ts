@@ -25,6 +25,7 @@ import {
   alcanceParaListar,
   dondeGrupo,
   exigirAlumnoEnAlcance,
+  exigirCursoIdEnAlcance,
 } from './alcance-direccion';
 
 const PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
@@ -142,7 +143,7 @@ export class HorarioService {
    * candado por plantel: dos personas armando el horario a la vez no pueden
    * meter dos clases en el mismo hueco.
    */
-  async crear(tenantId: string, cuerpo: unknown, ahora = new Date()) {
+  async crear(tenantId: string, cuerpo: unknown, ahora = new Date(), quien?: UsuarioActual) {
     const n = normalizarBloque(cuerpo);
     if (!n.ok) throw new BadRequestException({ error: 'bloque_invalido', errores: n.errores, message: n.errores[0] });
     const curso = await this.prisma.curso.findFirst({
@@ -150,6 +151,8 @@ export class HorarioService {
       select: { grupoId: true, docentes: docentesVigentes(ahora) },
     });
     if (!curso) throw new NotFoundException('Materia no encontrada en este plantel');
+    // Una dirección con nivel o carrera solo arma el horario de SUS cursos (decisión a, 05-12-2026).
+    if (quien) await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, n.datos.cursoId);
     const docenteIds = curso.docentes.map((d) => d.usuarioId);
 
     const id = await this.prisma.$transaction(async (tx) => {
@@ -178,7 +181,11 @@ export class HorarioService {
     return this.vista(b);
   }
 
-  async borrar(tenantId: string, id: string) {
+  async borrar(tenantId: string, id: string, quien?: UsuarioActual) {
+    if (quien) {
+      const bloque = await this.prisma.bloqueHorario.findFirst({ where: { id, tenantId }, select: { cursoId: true } });
+      if (bloque) await exigirCursoIdEnAlcance(this.prisma, tenantId, quien, bloque.cursoId);
+    }
     const r = await this.prisma.bloqueHorario.deleteMany({ where: { id, tenantId } });
     if (r.count === 0) throw new NotFoundException('Bloque no encontrado');
     return { borrado: true };

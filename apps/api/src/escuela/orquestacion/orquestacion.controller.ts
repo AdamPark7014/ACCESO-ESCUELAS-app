@@ -115,15 +115,15 @@ export class AlertasAccesoController {
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get()
   @ApiOperation({ summary: 'Alertas, por omisión las abiertas, de la más urgente a la menos' })
-  listar(@Param('tenantId') tenantId: string, @Query() f: ListarAlertasDto) {
-    return this.alertas.listar(tenantId, f);
+  listar(@Param('tenantId') tenantId: string, @Query() f: ListarAlertasDto, @Usuario() quien: UsuarioActual) {
+    return this.alertas.listar(tenantId, f, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')
   @Get('resumen')
   @ApiOperation({ summary: 'Contador de abiertas por severidad y total de hoy' })
-  resumen(@Param('tenantId') tenantId: string) {
-    return this.alertas.resumen(tenantId);
+  resumen(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.alertas.resumen(tenantId, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'RECEPCION', 'SUPER_ADMIN')

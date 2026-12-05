@@ -183,11 +183,8 @@ export async function exigirGrupoIdEnAlcance(
 /** Para rutas con `cursoId`: el grupo del curso tiene que caer en el alcance. */
 export async function exigirCursoIdEnAlcance(
   prisma: PrismaAlcances & {
-    curso: {
-      findFirst(args: Prisma.CursoFindFirstArgs): Promise<{
-        grupo: { nivel: string; programaId: string | null };
-      } | null>;
-    };
+    // `unknown`: con un `select` anidado Prisma tipa el resultado por genéricos que no encajan con una forma fija.
+    curso: { findFirst(args: Prisma.CursoFindFirstArgs): PromiseLike<unknown> };
   },
   tenantId: string,
   quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
@@ -195,10 +192,10 @@ export async function exigirCursoIdEnAlcance(
 ): Promise<void> {
   const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
   if (alcance.tipo === 'TODO') return;
-  const curso = await prisma.curso.findFirst({
+  const curso = (await prisma.curso.findFirst({
     where: { id: cursoId, tenantId },
     select: { grupo: { select: { nivel: true, programaId: true } } },
-  });
+  })) as { grupo: { nivel: string; programaId: string | null } } | null;
   if (!curso) return;
   exigirGrupoEnAlcance(alcance, curso.grupo);
 }
