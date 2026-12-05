@@ -241,6 +241,7 @@ export default function JustificantesFamiliaPage() {
               ) : null}
               <SelectorDeMotivo
                 idBase="justificante-familia"
+                desdeLaFamilia
                 categoria={categoria}
                 nota={nota}
                 onCategoria={setCategoria}

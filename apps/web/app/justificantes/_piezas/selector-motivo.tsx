@@ -22,6 +22,7 @@ export function SelectorDeMotivo({
   onNota,
   intentoGuardar,
   idBase,
+  desdeLaFamilia = false,
 }: {
   categoria: CategoriaJustificante | null;
   nota: string;
@@ -31,6 +32,8 @@ export function SelectorDeMotivo({
   intentoGuardar: boolean;
   /** Distingue los ids si hubiera dos selectores en una pantalla. */
   idBase: string;
+  /** Quien teclea es la familia: la ayuda no le dice que «la familia» leerá su propia nota. */
+  desdeLaFamilia?: boolean;
 }) {
   const idEtiqueta = `${idBase}-motivo`;
   const notaObligatoria = categoria === 'OTRO';
@@ -58,7 +61,11 @@ export function SelectorDeMotivo({
           })}
         </Stack>
         <FormHelperText error={intentoGuardar && !categoria} sx={{ mx: 0 }}>
-          {categoria ? AYUDAS_CATEGORIA_JUSTIFICANTE[categoria] : 'Elige una: es lo que verá quien abra el expediente.'}
+          {categoria
+            ? AYUDAS_CATEGORIA_JUSTIFICANTE[categoria]
+            : desdeLaFamilia
+              ? 'Elige una: es lo que el colegio anota en el expediente.'
+              : 'Elige una: es lo que verá quien abra el expediente.'}
         </FormHelperText>
       </Stack>
       <TextField
@@ -68,7 +75,11 @@ export function SelectorDeMotivo({
         multiline
         minRows={2}
         inputProps={{ maxLength: NOTA_JUSTIFICANTE_MAX }}
-        helperText={`${nota.length}/${NOTA_JUSTIFICANTE_MAX} · Reservada: la lee quien revisa el justificante y la familia. No sale en avisos ni en el expediente.`}
+        helperText={`${nota.length}/${NOTA_JUSTIFICANTE_MAX} · ${
+          desdeLaFamilia
+            ? 'Reservada: solo la lee quien revisa el justificante en el colegio. No sale en avisos ni en el expediente.'
+            : 'Reservada: la lee quien revisa el justificante y la familia. No sale en avisos ni en el expediente.'
+        }`}
         error={intentoGuardar && notaObligatoria && !nota.trim()}
         required={notaObligatoria}
         fullWidth
