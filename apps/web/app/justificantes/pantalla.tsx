@@ -564,12 +564,28 @@ export function PantallaJustificantes() {
                 fullWidth
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-                <Button component="label" variant="outlined" size="small" startIcon={<AttachFileIcon />} sx={{ minHeight: 44 }}>
+                <Button
+                  component="label"
+                  // Un <label> no puede llevar role="button" (axe aria-allowed-role): el control es el <input>, que
+                  // queda visible para el teclado y el lector de pantalla, solo que sin pintarse.
+                  role={undefined}
+                  tabIndex={-1}
+                  variant="outlined"
+                  size="small"
+                  startIcon={<AttachFileIcon />}
+                  sx={{
+                    minHeight: 44,
+                    '&:has(input:focus-visible)': {
+                      outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+                      outlineOffset: 'var(--ae-foco-separacion)',
+                    },
+                  }}
+                >
                   {archivo ? 'Cambiar el comprobante' : 'Adjuntar comprobante (opcional)'}
                   <input
-                    hidden
                     type="file"
                     accept="application/pdf,image/png,image/jpeg"
+                    style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', opacity: 0 }}
                     onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
                   />
                 </Button>

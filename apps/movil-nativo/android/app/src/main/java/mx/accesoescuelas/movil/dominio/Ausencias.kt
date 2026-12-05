@@ -91,12 +91,13 @@ object Ausencias {
     /**
      * Si este usuario puede quitar el justificante.
      *
-     * Solo quien lo registró. Los que capturó la dirección se ven pero no se
-     * borran desde aquí: si el colegio justificó una falta, quitarla desde el
-     * teléfono sería deshacer una decisión que no es de la familia.
+     * Solo quien lo registró, y mientras el colegio no lo apruebe: uno aprobado vale en el expediente y lo
+     * quita el colegio (la API contesta 403 si la familia lo intenta). Los que capturó la dirección se ven
+     * pero no se borran desde aquí: si el colegio justificó una falta, quitarla desde el teléfono sería
+     * deshacer una decisión que no es de la familia.
      */
     fun puedeQuitar(j: Justificante, usuarioId: String?): Boolean =
-        usuarioId != null && j.registradoPorId == usuarioId
+        usuarioId != null && j.registradoPorId == usuarioId && j.estado != "APROBADO"
 
     /** Solo un justificante aprobado justifica la falta. */
     fun justificaLaFalta(j: Justificante): Boolean = j.estado == "APROBADO"
@@ -108,13 +109,6 @@ object Ausencias {
             "RECHAZADO" -> "Rechazado"
             else -> "Por revisar"
         }
-
-    /**
-     * Si este usuario puede quitar el justificante desde el teléfono: el suyo, y mientras el colegio no
-     * lo apruebe (uno aprobado vale en el expediente y lo quita el colegio).
-     */
-    fun puedeQuitarAprobado(j: Justificante, usuarioId: String?): Boolean =
-        puedeQuitar(j, usuarioId) && j.estado != "APROBADO"
 
     /** «12 de marzo» o «12 → 16 de marzo (5 días)». Lo que se lee en la lista. */
     fun rangoLegible(j: Justificante): String =
