@@ -296,6 +296,8 @@ function ExpedienteCargado({
               : asistencia.denominador
           }
           detalle="Un retardo no es una falta y las ausencias justificadas van aparte. El periodo es el mismo con el que se calcula el promedio."
+          href="#esta-viniendo"
+          etiquetaEnlace="Ver cómo viene"
         />
         <Kpi
           etiqueta={`Promedio de ${periodo.nombre}`}
@@ -304,6 +306,8 @@ function ExpedienteCargado({
           icono={<GradeIcon />}
           ayuda={promedio.ayuda}
           detalle="Sale de las calificaciones capturadas en este tramo, no de un número tecleado. Es el mismo tramo que las faltas."
+          href="#como-va"
+          etiquetaEnlace="Ver las calificaciones por materia"
         />
         <Kpi
           etiqueta="Tareas que se le pasaron"
@@ -311,6 +315,8 @@ function ExpedienteCargado({
           tono={TONO_KPI[tareas.tono]}
           icono={<AssignmentIcon />}
           ayuda={tareas.ayuda}
+          href="#que-debe-entregar"
+          etiquetaEnlace="Ver lo que debe entregar"
         />
         <Kpi
           etiqueta="Colegiatura pendiente"
@@ -318,6 +324,8 @@ function ExpedienteCargado({
           tono={TONO_KPI[saldo.tono]}
           icono={<PaymentsIcon />}
           ayuda={saldo.centavos === null ? exp.quienPregunta.omitido.dinero ?? '' : saldo.ayuda}
+          href="#su-colegiatura"
+          etiquetaEnlace="Ver su colegiatura"
         />
       </FilaKpis>
 
@@ -350,6 +358,7 @@ function BloqueAsistencia({
   const permisos = usePermisos();
   return (
     <Seccion
+      id="esta-viniendo"
       titulo="Está viniendo"
       descripcion={`${periodo.nombre} · del ${fechaMedia(periodo.desde)} al ${fechaMedia(periodo.hasta)}`}
       acciones={
@@ -493,7 +502,7 @@ function BloqueCalificaciones({ exp }: { exp: ExpedienteDelAlumno }) {
   );
 
   return (
-    <Seccion titulo="Cómo va" descripcion={`Por materia, en ${periodo.nombre}.`}>
+    <Seccion id="como-va" titulo="Cómo va" descripcion={`Por materia, en ${periodo.nombre}.`}>
       <Tabla
         filas={filas}
         columnas={columnas}
@@ -681,7 +690,7 @@ function BloqueTareas({
           : '');
 
   return (
-    <Seccion titulo="Qué debe entregar" descripcion={descripcion}>
+    <Seccion id="que-debe-entregar" titulo="Qué debe entregar" descripcion={descripcion}>
       <Tabla
         filas={exp.tareas.lista}
         columnas={columnas}
@@ -817,7 +826,8 @@ const columnasColegiatura: GridColDef<CargoColegiaturaDelExpediente>[] = [
   {
     field: 'venceEn',
     headerName: 'Vence',
-    width: 150,
+    // «10 de septiembre de 2026» a 14 px mide ~170 px: con 150 la fecha salía cortada («…de 20»).
+    width: 200,
     display: 'flex',
     renderCell: (p) => <Typography variant="body2">{fechaMedia(p.row.venceEn)}</Typography>,
   },
@@ -918,7 +928,7 @@ function BloqueDinero({ exp }: { exp: ExpedienteDelAlumno }) {
 
   if (exp.dinero === null) {
     return (
-      <Seccion titulo="Su colegiatura">
+      <Seccion id="su-colegiatura" titulo="Su colegiatura">
         <EstadoVacio
           icono={<PaymentsIcon />}
           titulo="Este apartado no es de tu cuenta"
@@ -936,6 +946,7 @@ function BloqueDinero({ exp }: { exp: ExpedienteDelAlumno }) {
   const col = exp.dinero.colegiaturas;
   return (
     <Seccion
+      id="su-colegiatura"
       titulo="Su colegiatura"
       descripcion={
         col.cargos.length === 0
