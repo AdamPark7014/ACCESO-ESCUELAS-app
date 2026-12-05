@@ -179,8 +179,12 @@ export function PantallaAcceso() {
    *  (activos, bajas, sin autorización, todos) pagina de 25 en 25. */
   const vistaLocal = filtros.vista === 'pendientes' || filtros.vista === 'al-dia';
 
+  // Prefectura y caja no ven el estado del rostro (Adam, 05-12-2026, b): la API les contesta 403 y esta pantalla
+  // solo les muestra el aviso de abajo, así que no se pide nada (el capataz lo marcaba como recurso que falla).
+  const veEstadoDelRostro = permisos.puedeVerEstadoBiometrico;
+
   const cargarContexto = React.useCallback(async () => {
-    if (!tenantId) return;
+    if (!tenantId || !veEstadoDelRostro) return;
     const [pendientesDelCiclo, nivelesLocales, inventario, lectores, resumen] =
       await Promise.allSettled([
         enrolamientoFacial.pendientesDelCiclo(tenantId),
@@ -214,10 +218,10 @@ export function PantallaAcceso() {
       setRecuentoApi(null);
     }
     setContextoListo(true);
-  }, [tenantId]);
+  }, [tenantId, veEstadoDelRostro]);
 
   const cargarPadron = React.useCallback(async () => {
-    if (!tenantId) return;
+    if (!tenantId || !veEstadoDelRostro) return;
     setCargando(true);
     setErrorPadron(null);
     try {
@@ -246,6 +250,7 @@ export function PantallaAcceso() {
     }
   }, [
     tenantId,
+    veEstadoDelRostro,
     pagina,
     vistaLocal,
     filtros.busqueda,
@@ -507,7 +512,12 @@ export function PantallaAcceso() {
       <Pagina titulo="Acceso y enrolamiento">
         <EstadoVacio
           titulo="Esta pantalla no es de tu perfil"
-          descripcion="El estado del rostro de los alumnos lo ven administración, dirección, control escolar y orientación. Para abrir una puerta o registrar una visita, usa la caseta."
+          descripcion={
+            <span style={{ display: 'block', maxWidth: '40ch', margin: '0 auto' }}>
+              El estado del rostro de los alumnos lo ven administración, dirección, control escolar y
+              orientación. Para abrir una puerta o registrar una visita, usa la caseta.
+            </span>
+          }
         />
       </Pagina>
     );
