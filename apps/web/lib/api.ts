@@ -6210,12 +6210,20 @@ export interface EstadoDeCuentaColegio {
 
 export interface ReciboColegio {
   folio: string;
+  /** Un cobro anulado se sigue pudiendo ver y reimprimir, con su sello. */
+  estado: 'PAGADO' | 'ANULADO';
   colegio: string;
   pagadoEn: string | null;
   medio: MedioColegio;
   referencia: string | null;
   moneda: string;
   totalCentavos: number;
+  /** Quién cobró en la ventanilla (null en un pago en línea). */
+  cajero: string | null;
+  /** Lo que entregó quien pagó y el cambio: null si la cajera no lo anotó. */
+  recibidoCentavos: number | null;
+  cambioCentavos: number | null;
+  anulacion: { en: string | null; por: string | null; motivo: string | null } | null;
   lineas: Array<{
     alumno: string | null;
     descripcion: string;
@@ -6225,6 +6233,100 @@ export interface ReciboColegio {
     totalCentavos: number;
   }>;
   leyenda: string;
+}
+
+export type EstadoPagoCaja = 'PAGADO' | 'ANULADO';
+
+/** Un cobro en el historial y en el corte. */
+export interface PagoDeCaja {
+  id: string;
+  folio: string | null;
+  medio: MedioColegio;
+  estado: EstadoPagoCaja | 'PENDIENTE' | 'CANCELADO' | 'FALLIDO';
+  montoCentavos: number;
+  recibidoCentavos: number | null;
+  pagadoEn: string | null;
+  creadoEn: string;
+  referencia: string | null;
+  /** Quién cobró (solo en ventanilla). */
+  cajero: { id: string; nombre: string | null } | null;
+  alumnos: string[];
+  conceptos: string[];
+  anulacion: {
+    en: string | null;
+    por: { id: string; nombre: string | null } | null;
+    motivo: string | null;
+  } | null;
+  /** El servidor ya decidió si ESTA persona puede anularlo (y por qué no). */
+  puedeAnular: boolean;
+  razonNoAnular: string | null;
+}
+
+export interface FiltrosPagosCaja {
+  desde?: string;
+  hasta?: string;
+  /** Vacío: lo cobrado y lo anulado. */
+  estado?: EstadoPagoCaja | '';
+  medio?: MedioColegio | '';
+  q?: string;
+  cajeroId?: string;
+  pagina?: number;
+  porPagina?: number;
+}
+
+export interface PaginaDePagosCaja {
+  items: PagoDeCaja[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  paginas: number;
+  totales: {
+    cobrados: { pagos: number; centavos: number };
+    anulados: { pagos: number; centavos: number };
+  };
+  cajeros: Array<{ id: string; nombre: string }>;
+}
+
+export interface CorteDeCaja {
+  dia: string;
+  desde: string;
+  hasta: string;
+  colegio: string;
+  cajeroId: string | null;
+  /** Quienes han cobrado en la ventanilla del plantel (para elegir de quién es el corte). */
+  cajeros: Array<{ id: string; nombre: string }>;
+  generadoEn: string;
+  generadoPor: { id: string; nombre: string | null };
+  /** El día traía más de 2,000 cobros y la lista se recortó. */
+  truncado: boolean;
+  porMedio: Array<{
+    medio: MedioColegio;
+    pagos: number;
+    centavos: number;
+    /** Lo devuelto hoy por cobros de otros días que se anularon hoy. */
+    devueltoCentavos: number;
+    netoCentavos: number;
+  }>;
+  porCajero: Array<{
+    cajeroId: string | null;
+    nombre: string;
+    pagos: number;
+    centavos: number;
+    efectivoCentavos: number;
+  }>;
+  totales: {
+    pagos: number;
+    cobradoCentavos: number;
+    enCajaCentavos: number;
+    enLineaCentavos: number;
+    devueltoCentavos: number;
+    netoCajaCentavos: number;
+    anulados: { pagos: number; centavos: number };
+  };
+  /** Cobrado ese día. `anuladoDespues`: se anuló otro día, pero ese día sí entró. */
+  pagos: Array<PagoDeCaja & { anuladoDespues: boolean }>;
+  /** Anulado ese día. `deOtroDia`: se cobró antes y hoy se devolvió. */
+  anulados: Array<PagoDeCaja & { deOtroDia: boolean }>;
 }
 
 export interface ConceptoCobro {
@@ -6400,6 +6502,26 @@ export const colegiaturas = {
     pedir<{ pagoId: string; folio: string; totalCentavos: number; cambioCentavos: number }>(
       `${rutaCol(t)}/caja`,
       conCuerpo(d),
+    ),
+  pagos: (t: string, f: FiltrosPagosCaja = {}) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') q.set(k, String(v).trim());
+    }
+    const s = q.toString();
+    return pedir<PaginaDePagosCaja>(`${rutaCol(t)}/pagos${s ? `?${s}` : ''}`);
+  },
+  corte: (t: string, f: { dia?: string; cajeroId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (f.dia) q.set('dia', f.dia);
+    if (f.cajeroId) q.set('cajeroId', f.cajeroId);
+    const s = q.toString();
+    return pedir<CorteDeCaja>(`${rutaCol(t)}/corte${s ? `?${s}` : ''}`);
+  },
+  anular: (t: string, pagoId: string, motivo: string) =>
+    pedir<{ anulado: boolean; folio: string | null; cargosReabiertos: number }>(
+      `${rutaCol(t)}/pagos/${encodeURIComponent(pagoId)}/anular`,
+      conCuerpo({ motivo }),
     ),
   reporte: (t: string, desde: string, hasta: string) =>
     pedir<ReporteColegio>(

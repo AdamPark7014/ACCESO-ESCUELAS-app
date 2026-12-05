@@ -25,7 +25,7 @@
     { "nombre": "alumno-prepa", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumnoprepa.json",
       "rutas": ["/mi-aula", "/horario", "/aula", "/calendario"] },
     { "nombre": "caja", "tipo": "erp", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-caja.json",
-      "rutas": ["/", "/alumnos", "/familias", "/cobranza", "/colegiaturas"] },
+      "rutas": ["/", "/alumnos", "/familias", "/cobranza", "/colegiaturas", "/colegiaturas?vista=pagos", "/colegiaturas?vista=corte"] },
     { "nombre": "prefectura", "tipo": "erp", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-prefecto.json",
       "rutas": ["/", "/caseta", "/acceso", "/asistencia", "/inasistencia", "/justificantes", "/conducta", "/horario", "/alumnos", "/reglas"],
       "quiosco": { "rutas": ["/caseta"], "decididoPor": "coordinacion, por delegacion de Adam", "fecha": "2026-12-04", "confirmacionDeAdam": "pendiente", "motivo": "La caseta se lee de pie y de lejos y se toca con prisa: se mide con la norma «quiosco» (objetivos >= 48 px, letra >= 16 y cuerpo >= 18, contraste >= 7:1, <= 5 tamanos, consistencia solo contra otros quioscos), no con la de un ERP de escritorio. Decidido por la coordinacion por delegacion de Adam el 2026-12-04; pendiente de confirmacion directa de Adam. No es una excepcion: es una vara mas estricta." } },

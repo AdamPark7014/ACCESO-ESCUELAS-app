@@ -104,6 +104,10 @@ const NOMBRE: Record<string, string> = {
   // Un cargo dado por pagado sin que entrara dinero. Mismo peso que condonar.
   'cobranza.pago-simulado': 'Cargo dado por pagado SIN cobrar',
 
+  // Caja: un cobro de ventanilla y su anulación (con motivo; el recibo queda ANULADO, no se borra).
+  'colegiaturas.caja': 'Cobro en caja',
+  'colegiaturas.anular': 'Cobro de caja ANULADO',
+
   'privacidad.publicar-aviso': 'Aviso de privacidad publicado en versión nueva',
 
   'familias.crear': 'Alta de familia',
@@ -195,6 +199,9 @@ export function gravedadDe(e: { exito: boolean; accion: string }): Gravedad {
     /* Dar por pagado sin cobrar es el mismo acto contable que condonar: una
        deuda de $300 que desaparece sin que entre dinero. */
     e.accion === 'cobranza.pago-simulado' ||
+    /* Anular un cobro de caja deshace dinero que ya se recibió: el recibo se conserva ANULADO y los cargos
+       vuelven a deberse. Se lee en ámbar, como condonar. */
+    e.accion === 'colegiaturas.anular' ||
     /* Publicar un aviso nuevo deja sin efecto todas las autorizaciones
        biométricas del plantel. No es un cambio de texto. */
     e.accion === 'privacidad.publicar-aviso' ||

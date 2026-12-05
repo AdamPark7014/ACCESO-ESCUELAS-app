@@ -1,0 +1,562 @@
+'use client';
+
+import * as React from 'react';
+import {
+  Box,
+  Button,
+  Chip,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
+import PrintIcon from '@mui/icons-material/PrintOutlined';
+import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
+
+import {
+  EstadoError,
+  EstadoVacio,
+  FilasEsqueleto,
+  SoloLector,
+  useAviso,
+  useConfirmar,
+} from '../../../components/ui';
+import { useUsuario } from '../../../components/sesion-guard';
+import {
+  colegiaturas,
+  type MedioColegio,
+  type PagoDeCaja,
+  type PaginaDePagosCaja,
+} from '../../../lib/api';
+import { pesos } from '../../../lib/formato';
+import { fechaEscolarDeHoy } from '../../../lib/reloj';
+import {
+  ETIQUETA_RANGO,
+  cuantosCobros,
+  filtrosAConsulta,
+  filtrosIniciales,
+  hayFiltros,
+  rangoActivo,
+  rangoRapido,
+  resumenDeAlumnos,
+  resumenDeConceptos,
+  textoDePagina,
+  type FiltrosPagos,
+  type RangoRapido,
+} from './caja-filtros';
+import { ETIQUETA_MEDIO, fechaYHoraCorta } from './etiquetas';
+import { DialogoRecibo } from './recibo';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CAJA · PAGOS — el historial de lo cobrado
+
+   La cajera (o administración) encuentra un cobro por día, medio, quién lo
+   cobró, alumno o folio; vuelve a imprimir su recibo y, si se equivocó, lo
+   anula con motivo (el pago NO se borra: queda ANULADO con quién y por qué).
+   Quién puede anular qué lo decide el servidor y llega en cada fila
+   (`puedeAnular`); aquí solo se pinta.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const POR_PAGINA = 25;
+
+/** Anular un cobro: pide el motivo, avisa y deja que la pantalla se refresque. */
+export function useAnularCobro(tenantId: string | null, alAnular: () => void) {
+  const confirmar = useConfirmar();
+  const aviso = useAviso();
+  return React.useCallback(
+    async (p: PagoDeCaja) => {
+      if (!tenantId) return;
+      const r = await confirmar({
+        titulo: `Anular el recibo ${p.folio ?? ''}`.trim(),
+        descripcion: (
+          <>
+            Se anulan <strong className="ae-cifras">{pesos(p.montoCentavos)}</strong> cobrados en{' '}
+            {ETIQUETA_MEDIO[p.medio].toLowerCase()} a {resumenDeAlumnos(p.alumnos)}. Los cargos (
+            {resumenDeConceptos(p.conceptos)}) vuelven a deberse. El recibo queda en el historial como
+            ANULADO, con tu nombre y el motivo.
+          </>
+        ),
+        textoConfirmar: 'Anular cobro',
+        destructivo: true,
+        exigeMotivo: true,
+        minimoMotivo: 8,
+        etiquetaMotivo: 'Motivo de la anulación (queda en la bitácora)',
+      });
+      if (!r.confirmado) return;
+      try {
+        const res = await colegiaturas.anular(tenantId, p.id, r.motivo);
+        aviso.exito(
+          `${res.folio ?? 'El recibo'} quedó anulado. ${res.cargosReabiertos} ${
+            res.cargosReabiertos === 1 ? 'cargo vuelve' : 'cargos vuelven'
+          } a pendiente.`,
+          'Cobro anulado',
+        );
+        alAnular();
+      } catch (e) {
+        aviso.desdeError(e);
+      }
+    },
+    [tenantId, confirmar, aviso, alAnular],
+  );
+}
+
+/** «Anulado por Ana: se cobró al alumno equivocado». */
+function textoDeAnulacion(p: PagoDeCaja): string {
+  const a = p.anulacion;
+  if (!a) return '';
+  return `Anulado${a.por?.nombre ? ` por ${a.por.nombre}` : ''}${a.motivo ? `: ${a.motivo}` : ''}`;
+}
+
+/**
+ * «Anulado» con palabra y color: nunca solo color. En el corte de un día, un cobro que se anuló DESPUÉS
+ * sigue contando ese día y se marca «Anulado después».
+ */
+export function EstadoDelPago({ p }: { p: PagoDeCaja & { anuladoDespues?: boolean } }) {
+  if (p.estado !== 'ANULADO') return null;
+  return <Chip size="small" color="error" label={p.anuladoDespues ? 'Anulado después' : 'Anulado'} />;
+}
+
+/** Quién cobró: nombre en ventanilla, «En línea» si pagó la familia en la pasarela. */
+export function Cobro({ p }: { p: PagoDeCaja }) {
+  if (p.cajero) return <>{p.cajero.nombre ?? 'Cajera'}</>;
+  return <>En línea</>;
+}
+
+function AccionesDelPago({
+  p,
+  onRecibo,
+  onAnular,
+  enTabla = false,
+}: {
+  p: PagoDeCaja;
+  onRecibo: (p: PagoDeCaja) => void;
+  onAnular: (p: PagoDeCaja) => void;
+  /** En la tabla los botones van en un renglón; en la lista del teléfono pueden pasar al siguiente. */
+  enTabla?: boolean;
+}) {
+  const vigenteDeCaja = p.estado === 'PAGADO' && p.cajero !== null;
+  return (
+    <Stack
+      direction="row"
+      spacing={0.5}
+      alignItems="center"
+      justifyContent={enTabla ? 'flex-end' : 'flex-start'}
+      sx={{ flexWrap: enTabla ? 'nowrap' : 'wrap', whiteSpace: enTabla ? 'nowrap' : 'normal' }}
+    >
+      <Button
+        size="small"
+        startIcon={<PrintIcon />}
+        onClick={() => onRecibo(p)}
+        aria-label={`Reimprimir el recibo ${p.folio ?? ''}`.trim()}
+        disabled={!p.folio}
+      >
+        Reimprimir
+      </Button>
+      {p.puedeAnular && (
+        <Button
+          size="small"
+          color="error"
+          onClick={() => onAnular(p)}
+          aria-label={`Anular el recibo ${p.folio ?? ''}`.trim()}
+        >
+          Anular
+        </Button>
+      )}
+      {!p.puedeAnular && vigenteDeCaja && (
+        // Sin botón apagado: al tacto no hay «pasar el ratón» y nadie sabría por qué no se puede.
+        <Typography
+          variant="caption"
+          title={p.razonNoAnular ?? undefined}
+          sx={{ color: 'var(--ae-texto-suave)' }}
+        >
+          Solo administración la anula
+        </Typography>
+      )}
+    </Stack>
+  );
+}
+
+/** La lista de cobros: tabla desde 1200 px y renglones de lista en el teléfono y la tableta (con el menú lateral no caben siete columnas). */
+export function ListaDePagos({
+  pagos,
+  etiqueta,
+  onRecibo,
+  onAnular,
+}: {
+  pagos: ReadonlyArray<PagoDeCaja & { anuladoDespues?: boolean }>;
+  etiqueta: string;
+  onRecibo: (p: PagoDeCaja) => void;
+  onAnular: (p: PagoDeCaja) => void;
+}) {
+  const tema = useTheme();
+  const lista = useMediaQuery(tema.breakpoints.down('lg'), { noSsr: true });
+
+  if (lista) {
+    return (
+      <Paper variant="outlined" component="ul" aria-label={etiqueta} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {pagos.map((p, i) => (
+          <Box
+            component="li"
+            key={p.id}
+            sx={{ px: 2, py: 1.5, borderTop: i ? '1px solid var(--ae-borde)' : 'none' }}
+          >
+            <Stack direction="row" spacing={1.5} justifyContent="space-between" alignItems="flex-start">
+              <Box sx={{ minWidth: 0 }}>
+                <Typography fontWeight={600} sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+                  {resumenDeAlumnos(p.alumnos)}
+                </Typography>
+                <Typography sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
+                  {p.folio ?? 'Sin folio'} · {fechaYHoraCorta(p.pagadoEn ?? p.creadoEn)}
+                </Typography>
+                <Typography sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
+                  {ETIQUETA_MEDIO[p.medio]} · <Cobro p={p} />
+                </Typography>
+              </Box>
+              <Stack alignItems="flex-end" spacing={0.5} sx={{ flexShrink: 0 }}>
+                <Typography
+                  className="ae-cifras"
+                  fontWeight={600}
+                  sx={{
+                    fontSize: 'var(--ae-texto-sm)',
+                    textDecoration: p.estado === 'ANULADO' ? 'line-through' : undefined,
+                  }}
+                >
+                  {pesos(p.montoCentavos)}
+                </Typography>
+                <EstadoDelPago p={p} />
+              </Stack>
+            </Stack>
+            {p.anulacion && (
+              <Typography sx={{ mt: 0.5, color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
+                {textoDeAnulacion(p)}
+              </Typography>
+            )}
+            <Box sx={{ mt: 0.5 }}>
+              <AccionesDelPago p={p} onRecibo={onRecibo} onAnular={onAnular} />
+            </Box>
+          </Box>
+        ))}
+      </Paper>
+    );
+  }
+
+  return (
+    <TableContainer component={Paper} variant="outlined">
+      <Table size="small" aria-label={etiqueta}>
+        <TableHead>
+          <TableRow sx={{ bgcolor: 'var(--ae-superficie-hundida)' }}>
+            <TableCell>Folio</TableCell>
+            <TableCell>Fecha y hora</TableCell>
+            <TableCell>Alumno y concepto</TableCell>
+            <TableCell>Medio y quién cobró</TableCell>
+            <TableCell align="right">Importe</TableCell>
+            <TableCell align="right">
+              <SoloLector>Acciones</SoloLector>
+            </TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {pagos.map((p) => (
+            <TableRow key={p.id} hover>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                <Typography className="ae-cifras" fontWeight={600} sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+                  {p.folio ?? '—'}
+                </Typography>
+                <EstadoDelPago p={p} />
+              </TableCell>
+              <TableCell sx={{ whiteSpace: 'nowrap' }}>{fechaYHoraCorta(p.pagadoEn ?? p.creadoEn)}</TableCell>
+              <TableCell sx={{ maxWidth: 320 }}>
+                <Typography fontWeight={600} noWrap sx={{ fontSize: 'var(--ae-texto-sm)' }} title={p.alumnos.join(', ')}>
+                  {resumenDeAlumnos(p.alumnos)}
+                </Typography>
+                <Typography
+                  noWrap
+                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
+                  title={p.anulacion ? textoDeAnulacion(p) : p.conceptos.join(', ')}
+                >
+                  {p.anulacion ? textoDeAnulacion(p) : resumenDeConceptos(p.conceptos)}
+                </Typography>
+              </TableCell>
+              <TableCell sx={{ maxWidth: 240 }}>
+                <Typography noWrap sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+                  {ETIQUETA_MEDIO[p.medio]}
+                  {p.referencia ? ` · ref. ${p.referencia}` : ''}
+                </Typography>
+                <Typography
+                  noWrap
+                  sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}
+                  title={p.cajero?.nombre ?? undefined}
+                >
+                  <Cobro p={p} />
+                </Typography>
+              </TableCell>
+              <TableCell
+                align="right"
+                className="ae-cifras"
+                sx={{ whiteSpace: 'nowrap', textDecoration: p.estado === 'ANULADO' ? 'line-through' : undefined }}
+              >
+                {pesos(p.montoCentavos)}
+              </TableCell>
+              <TableCell align="right" sx={{ width: 220 }}>
+                <AccionesDelPago p={p} onRecibo={onRecibo} onAnular={onAnular} enTabla />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+export function VistaPagos({ inicial }: { inicial?: Partial<FiltrosPagos> }) {
+  const yo = useUsuario();
+  const tenantId = yo?.tenantId ?? null;
+  const hoy = React.useMemo(() => fechaEscolarDeHoy(), []);
+  const [filtros, setFiltros] = React.useState<FiltrosPagos>(() => filtrosIniciales(hoy, inicial));
+  // Lo que se teclea en «Alumno o folio» tarda un momento en volverse filtro (no pide en cada letra).
+  const [busqueda, setBusqueda] = React.useState(filtros.q);
+  const [pagina, setPagina] = React.useState(1);
+  const [datos, setDatos] = React.useState<PaginaDePagosCaja | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
+  const [cargando, setCargando] = React.useState(true);
+  const [recibo, setRecibo] = React.useState<string | null>(null);
+  const pedido = React.useRef(0);
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      setFiltros((f) => (f.q === busqueda ? f : { ...f, q: busqueda }));
+      setPagina(1);
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [busqueda]);
+
+  const cargar = React.useCallback(async () => {
+    if (!tenantId) return;
+    const mio = ++pedido.current;
+    setCargando(true);
+    setError(null);
+    try {
+      const r = await colegiaturas.pagos(tenantId, filtrosAConsulta(filtros, pagina, POR_PAGINA));
+      // Una respuesta vieja (el filtro ya cambió) no pisa a la nueva.
+      if (mio === pedido.current) setDatos(r);
+    } catch (e) {
+      if (mio === pedido.current) setError(e);
+    } finally {
+      if (mio === pedido.current) setCargando(false);
+    }
+  }, [tenantId, filtros, pagina]);
+  React.useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const anular = useAnularCobro(tenantId, () => void cargar());
+  const cambiar = (c: Partial<FiltrosPagos>) => {
+    setFiltros((f) => ({ ...f, ...c }));
+    setPagina(1);
+  };
+  const aplicarRango = (r: RangoRapido) => cambiar(rangoRapido(r, hoy));
+  const activo = rangoActivo(filtros.desde, filtros.hasta, hoy);
+  const quitarFiltros = () => {
+    setBusqueda('');
+    setFiltros(filtrosIniciales(hoy));
+    setPagina(1);
+  };
+  const cajeros = datos?.cajeros ?? [];
+
+  return (
+    <Stack spacing={2}>
+      <Paper variant="outlined" sx={{ p: 2 }}>
+        <Stack spacing={2}>
+          <Stack
+            direction="row"
+            spacing={1}
+            role="group"
+            aria-label="Periodo"
+            sx={{ flexWrap: 'wrap', gap: 1 }}
+          >
+            {(Object.keys(ETIQUETA_RANGO) as RangoRapido[]).map((r) => (
+              <Chip
+                key={r}
+                label={ETIQUETA_RANGO[r]}
+                clickable
+                color={activo === r ? 'primary' : 'default'}
+                variant={activo === r ? 'filled' : 'outlined'}
+                onClick={() => aplicarRango(r)}
+                aria-pressed={activo === r}
+              />
+            ))}
+          </Stack>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 2,
+              // Dos columnas desde el teléfono: seis campos uno bajo otro eran media pantalla antes de ver un cobro.
+              gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+            }}
+          >
+            <TextField
+              label="Desde"
+              type="date"
+              value={filtros.desde}
+              onChange={(e) => cambiar({ desde: e.target.value })}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ max: hoy }}
+            />
+            <TextField
+              label="Hasta"
+              type="date"
+              value={filtros.hasta}
+              onChange={(e) => cambiar({ hasta: e.target.value })}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ max: hoy }}
+            />
+            <TextField
+              select
+              label="Medio de pago"
+              value={filtros.medio}
+              onChange={(e) => cambiar({ medio: e.target.value as FiltrosPagos['medio'] })}
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+            >
+              <MenuItem value="">Todos</MenuItem>
+              {(Object.keys(ETIQUETA_MEDIO) as MedioColegio[]).map((m) => (
+                <MenuItem key={m} value={m}>
+                  {ETIQUETA_MEDIO[m]}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Estado"
+              value={filtros.estado}
+              onChange={(e) => cambiar({ estado: e.target.value as FiltrosPagos['estado'] })}
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+            >
+              <MenuItem value="">Todos</MenuItem>
+              <MenuItem value="PAGADO">Cobrados</MenuItem>
+              <MenuItem value="ANULADO">Anulados</MenuItem>
+            </TextField>
+            <TextField
+              select
+              label="Cobró"
+              value={filtros.cajeroId}
+              onChange={(e) => cambiar({ cajeroId: e.target.value })}
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+            >
+              <MenuItem value="">Todas</MenuItem>
+              {cajeros.map((c) => (
+                <MenuItem key={c.id} value={c.id}>
+                  {c.nombre}
+                </MenuItem>
+              ))}
+              {/* Un filtro que llegó de otra pestaña y la lista todavía no trae a esa persona. */}
+              {filtros.cajeroId && !cajeros.some((c) => c.id === filtros.cajeroId) && (
+                <MenuItem value={filtros.cajeroId}>Esa persona</MenuItem>
+              )}
+            </TextField>
+            <TextField
+              label="Alumno o folio"
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Nombre o folio"
+              autoComplete="off"
+              inputProps={{ inputMode: 'search', enterKeyHint: 'search', maxLength: 80 }}
+              InputLabelProps={{ shrink: true }}
+            />
+          </Box>
+          {hayFiltros(filtros, hoy) && (
+            <Box>
+              <Button size="small" onClick={quitarFiltros}>
+                Quitar filtros
+              </Button>
+            </Box>
+          )}
+        </Stack>
+      </Paper>
+
+      {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+
+      {/* El resumen reserva su renglón desde que carga: la lista no salta al llegar. */}
+      <Typography
+        role="status"
+        aria-live="polite"
+        sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)', minHeight: '1.5em' }}
+      >
+        {datos && (
+          <>
+            <Box component="span" className="ae-cifras" sx={{ color: 'var(--ae-texto)', fontWeight: 600 }}>
+              {cuantosCobros(datos.totales.cobrados.pagos)} · {pesos(datos.totales.cobrados.centavos)}
+            </Box>{' '}
+            cobrados
+            {datos.totales.anulados.pagos > 0 && (
+              <>
+                {' · '}
+                <Box component="span" className="ae-cifras">
+                  {datos.totales.anulados.pagos} anulados ({pesos(datos.totales.anulados.centavos)})
+                </Box>
+              </>
+            )}
+          </>
+        )}
+      </Typography>
+
+      {datos === null && !error && <FilasEsqueleto n={6} alto={52} />}
+
+      {datos && datos.items.length === 0 && (
+        <EstadoVacio
+          icono={<ReceiptIcon />}
+          titulo="No hay cobros con estos filtros"
+          descripcion="Prueba con otro día o quita los filtros. Un cobro de hoy aparece aquí en cuanto se registra."
+          accion={
+            hayFiltros(filtros, hoy) ? (
+              <Button onClick={quitarFiltros}>Quitar filtros</Button>
+            ) : (
+              <Button onClick={() => aplicarRango('mes')}>Ver todo el mes</Button>
+            )
+          }
+        />
+      )}
+
+      {datos && datos.items.length > 0 && (
+        <Box aria-busy={cargando} sx={{ opacity: cargando ? 0.6 : 1, transition: 'opacity 120ms' }}>
+          <ListaDePagos
+            pagos={datos.items}
+            etiqueta="Cobros de caja"
+            onRecibo={(p) => setRecibo(p.id)}
+            onAnular={(p) => void anular(p)}
+          />
+        </Box>
+      )}
+
+      {datos && datos.paginas > 1 && (
+        <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
+          <Button disabled={pagina <= 1 || cargando} onClick={() => setPagina((p) => p - 1)}>
+            Anterior
+          </Button>
+          <Typography className="ae-cifras" sx={{ fontSize: 'var(--ae-texto-sm)' }}>
+            {textoDePagina(datos.pagina, datos.paginas)}
+          </Typography>
+          <Button disabled={pagina >= datos.paginas || cargando} onClick={() => setPagina((p) => p + 1)}>
+            Siguiente
+          </Button>
+        </Stack>
+      )}
+
+      {recibo && tenantId && (
+        <DialogoRecibo tenantId={tenantId} pagoId={recibo} onCerrar={() => setRecibo(null)} />
+      )}
+    </Stack>
+  );
+}

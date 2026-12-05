@@ -117,14 +117,16 @@ export function ProveedorAvisos({ children }: { children: React.ReactNode }) {
           <Alert
             onClose={() => cerrar()}
             severity={SEVERIDAD[actual.tipo]}
-            variant="filled"
+            // `outlined` y no `filled`: el tema pinta el fondo de toda alerta con la superficie (blanca), y con
+            // `filled` la letra también era blanca: «Pago registrado» salía como un recuadro en blanco (05-12-2026).
+            variant="outlined"
             // El tema pone `status` por omisión en todos los avisos, que es lo
             // correcto para «guardado» o «se envió la apertura». Un aviso de
             // error es la excepción: se va solo a los pocos segundos, así que
             // si el lector espera un hueco puede desaparecer sin haberse
             // anunciado nunca. Ese sí interrumpe.
             role={SEVERIDAD[actual.tipo] === 'error' ? 'alert' : 'status'}
-            sx={{ width: '100%', maxWidth: 520 }}
+            sx={{ width: '100%', maxWidth: 520, boxShadow: 'var(--ae-sombra-md)' }}
           >
             {actual.titulo && <AlertTitle>{actual.titulo}</AlertTitle>}
             {actual.texto}

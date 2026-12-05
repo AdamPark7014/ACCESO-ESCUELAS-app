@@ -11,32 +11,61 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSaleOutlined';
 
-import { Cargando, EstadoError, EstadoVacio, Seccion, useAviso } from '../../../components/ui';
+import {
+  Cargando,
+  EstadoError,
+  EstadoVacio,
+  FilaKpis,
+  FilasEsqueleto,
+  Kpi,
+  KpisEsqueleto,
+  Seccion,
+  useAviso,
+} from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import {
   colegiaturas,
   type CargoColegioAdmin,
+  type CorteDeCaja,
   type EstadoDeCuentaColegio,
   type MedioEnCaja,
 } from '../../../lib/api';
 import { pesos } from '../../../lib/formato';
+import { cuantosCobros, type FiltrosPagos } from './caja-filtros';
+import { VistaCorte } from './caja-corte';
+import { ListaDePagos, VistaPagos, useAnularCobro } from './caja-pagos';
 import { DialogoRecibo, MarcasCargo, fechaCorta } from './comun';
 
 /* ══════════════════════════════════════════════════════════════════════════
-   CAJA — cobrar en ventanilla
+   CAJA — la ventanilla del colegio, en tres vistas
 
-   La cajera tiene a alguien enfrente. Tres pasos, sin desplazarse:
+     Cobrar          ← lo de todos los días (abajo)
+     Pagos           ← el historial: buscar un cobro, reimprimir, anular (caja-pagos.tsx)
+     Corte del día   ← lo que se entrega al cerrar, imprimible (caja-corte.tsx)
+
+   COBRAR. La cajera tiene a alguien enfrente. Tres pasos, sin desplazarse:
      1. ¿Quién?        ← buscar al alumno entre los que deben
      2. ¿Qué paga?     ← sus cargos con el total de hoy (beca y recargo ya
                           calculados por el servidor)
      3. ¿Con qué?      ← efectivo (con cambio), transferencia o terminal
-   Al registrar sale el folio y el recibo para imprimir.
+   Al registrar sale el folio y el recibo para imprimir. Sin alumno elegido,
+   arriba va «cómo va el día» (cada cifra lleva a su lista) y los últimos cobros.
    ══════════════════════════════════════════════════════════════════════════ */
+
+type Vista = 'cobrar' | 'pagos' | 'corte';
+const VISTAS: ReadonlyArray<{ id: Vista; etiqueta: string }> = [
+  { id: 'cobrar', etiqueta: 'Cobrar' },
+  { id: 'pagos', etiqueta: 'Pagos' },
+  { id: 'corte', etiqueta: 'Corte del día' },
+];
+const esVista = (v: string | null): v is Vista => v === 'cobrar' || v === 'pagos' || v === 'corte';
 
 interface Deudor {
   alumnoId: string;
@@ -45,7 +74,11 @@ interface Deudor {
   centavos: number;
 }
 
-export function VistaCaja() {
+function CobrarEnCaja({
+  irA,
+}: {
+  irA: (v: Vista, filtros?: Partial<FiltrosPagos>) => void;
+}) {
   const yo = useUsuario();
   const aviso = useAviso();
   const tenantId = yo?.tenantId ?? null;
@@ -60,6 +93,27 @@ export function VistaCaja() {
   const [registrando, setRegistrando] = React.useState(false);
   const [recibo, setRecibo] = React.useState<string | null>(null);
   const [busqueda, setBusqueda] = React.useState('');
+  // «Cómo va el día»: el corte de hoy, para las cifras y los últimos recibos.
+  const [dia, setDia] = React.useState<CorteDeCaja | null>(null);
+  const [errorDia, setErrorDia] = React.useState<unknown>(null);
+  const [verRecibo, setVerRecibo] = React.useState<string | null>(null);
+
+  const cargarDia = React.useCallback(async () => {
+    if (!tenantId) return;
+    setErrorDia(null);
+    try {
+      setDia(await colegiaturas.corte(tenantId, { cajeroId: yo?.rol === 'CAJA' ? yo.id : undefined }));
+    } catch (e) {
+      setErrorDia(e);
+    }
+  }, [tenantId, yo?.rol, yo?.id]);
+  React.useEffect(() => {
+    void cargarDia();
+  }, [cargarDia]);
+  const anular = useAnularCobro(tenantId, () => {
+    void cargarDia();
+    void cargarDeudores();
+  });
 
   const cargarDeudores = React.useCallback(async () => {
     if (!tenantId) return;
@@ -146,7 +200,7 @@ export function VistaCaja() {
       setRecibo(r.pagoId);
       setReferencia('');
       setRecibido('');
-      await Promise.all([cargarCuenta(alumno.alumnoId), cargarDeudores()]);
+      await Promise.all([cargarCuenta(alumno.alumnoId), cargarDeudores(), cargarDia()]);
     } catch (e) {
       aviso.desdeError(e);
     } finally {
@@ -154,9 +208,60 @@ export function VistaCaja() {
     }
   };
 
+  const adeudoTotal = (deudores ?? []).reduce((s, d) => s + d.centavos, 0);
+  const efectivo = dia?.porMedio.find((m) => m.medio === 'EFECTIVO');
+  const cobrosDeCaja = dia ? dia.porMedio.filter((m) => m.medio !== 'STRIPE' && m.medio !== 'MERCADOPAGO') : [];
+  const recientes = dia ? [...dia.pagos].reverse().slice(0, 5) : [];
+
   return (
-    <Stack spacing={3}>
+    // `gap` y no `spacing`: en el teléfono las cifras del día bajan DEBAJO del buscador (`order`) y el
+    // espaciado por hermanos del Stack no sigue el orden visual.
+    <Stack sx={{ gap: 3 }}>
       {error != null && <EstadoError error={error} onReintentar={() => void cargarDeudores()} />}
+      {errorDia != null && <EstadoError error={errorDia} onReintentar={() => void cargarDia()} />}
+      {/* Cómo va el día: cada cifra lleva a su lista (pagos, corte, adeudos). Sin alumno elegido. */}
+      {!alumno && errorDia == null && (
+        // En el teléfono lo primero es buscar a quién cobrar: las cifras van después de la lista.
+        <Box sx={{ order: { xs: 5, lg: 0 } }}>
+        <FilaKpis>
+          {dia === null || deudores === null ? (
+            <KpisEsqueleto n={4} />
+          ) : (
+            <>
+              <Kpi
+                etiqueta="Cobrado hoy"
+                valor={pesos(dia.totales.enCajaCentavos)}
+                ayuda={`${cuantosCobros(cobrosDeCaja.reduce((n, m) => n + m.pagos, 0))} en caja`}
+                alPulsar={() => irA('pagos', { estado: 'PAGADO' })}
+                etiquetaEnlace="Ver los cobros de hoy"
+              />
+              <Kpi
+                etiqueta="Efectivo en caja"
+                valor={pesos(efectivo?.netoCentavos ?? 0)}
+                ayuda="lo que debe haber en el cajón"
+                alPulsar={() => irA('corte')}
+                etiquetaEnlace="Abrir el corte del día"
+              />
+              <Kpi
+                etiqueta="Adeudo total"
+                valor={pesos(adeudoTotal)}
+                ayuda={`${deudores.length} ${deudores.length === 1 ? 'alumno debe' : 'alumnos deben'}`}
+                tono={adeudoTotal ? 'aviso' : 'neutro'}
+                href="#alumnos-con-adeudo"
+                etiquetaEnlace="Buscar a quién cobrar"
+              />
+              <Kpi
+                etiqueta="Anulados hoy"
+                valor={dia.totales.anulados.pagos}
+                ayuda={dia.totales.anulados.pagos ? `${pesos(dia.totales.anulados.centavos)} que no cuentan` : 'ninguno'}
+                alPulsar={() => irA('pagos', { estado: 'ANULADO' })}
+                etiquetaEnlace="Ver los cobros anulados"
+              />
+            </>
+          )}
+        </FilaKpis>
+        </Box>
+      )}
       {/* Buscador propio y no Autocomplete: el botón «abrir» de MUI quedaba
           encima del campo (capataz) y la cajera ve de un vistazo quién debe. */}
       {alumno ? (
@@ -179,7 +284,7 @@ export function VistaCaja() {
           </Button>
         </Stack>
       ) : (
-        <>
+        <Stack id="alumnos-con-adeudo" spacing={3}>
           {/* Etiqueta encima y no flotando: la flotante se enciman con el campo (capataz). */}
           <Box>
             <Typography
@@ -205,7 +310,8 @@ export function VistaCaja() {
               }}
             />
           </Box>
-          {deudores === null && !error && <Cargando etiqueta="Cargando adeudos…" alto={120} />}
+          {/* Diez renglones del alto de los reales: las cifras y los últimos cobros que van debajo no brincan al llegar (capataz: CLS). */}
+          {deudores === null && !error && <FilasEsqueleto n={10} alto={56} />}
           {coincidencias.length > 0 && (
             <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
               {coincidencias.map((o, i) => (
@@ -242,7 +348,8 @@ export function VistaCaja() {
                       }}
                     >
                       <Typography variant="body2">{o.nombre}</Typography>
-                      <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      {/* 14 px y no `caption` (12): el grupo era el texto más abundante de la pantalla y el capataz exige 13–14 de cuerpo. */}
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                         {o.grupo ?? 'Sin grupo'}
                       </Typography>
                     </Box>
@@ -259,7 +366,7 @@ export function VistaCaja() {
               Nadie con adeudo se llama así.
             </Typography>
           )}
-        </>
+        </Stack>
       )}
 
       {!alumno && deudores?.length === 0 && (
@@ -390,9 +497,76 @@ export function VistaCaja() {
         </>
       )}
 
+      {/* Lo último que se cobró: reimprimir un recibo sin buscarlo. */}
+      {!alumno && dia && recientes.length > 0 && (
+        <Box sx={{ order: { xs: 6, lg: 0 } }}>
+          <Seccion
+            titulo="Últimos cobros de hoy"
+            acciones={
+              <Button onClick={() => irA('pagos')} aria-label="Ver todos los cobros en el historial">
+                Ver todos
+              </Button>
+            }
+          >
+            <ListaDePagos
+              pagos={recientes}
+              etiqueta="Últimos cobros de hoy"
+              onRecibo={(p) => setVerRecibo(p.id)}
+              onAnular={(p) => void anular(p)}
+            />
+          </Seccion>
+        </Box>
+      )}
+
       {recibo && tenantId && (
         <DialogoRecibo tenantId={tenantId} pagoId={recibo} onCerrar={() => setRecibo(null)} />
       )}
+      {verRecibo && tenantId && (
+        <DialogoRecibo tenantId={tenantId} pagoId={verRecibo} onCerrar={() => setVerRecibo(null)} />
+      )}
+    </Stack>
+  );
+}
+
+/**
+ * La caja: tres vistas. La que se abre sale de `?vista=` (así un enlace o el capataz llegan directo),
+ * y las cifras de «Cobrar» llevan a «Pagos» con el filtro puesto.
+ */
+export function VistaCaja() {
+  const [vista, setVista] = React.useState<Vista>('cobrar');
+  const [filtros, setFiltros] = React.useState<Partial<FiltrosPagos> | undefined>(undefined);
+  // `?vista=` solo se lee al abrir: no se usa `useSearchParams` porque la caja también va
+  // dentro de las pestañas de administración, que no están en la dirección.
+  React.useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('vista');
+    if (esVista(v)) setVista(v);
+  }, []);
+
+  const irA = React.useCallback((v: Vista, f?: Partial<FiltrosPagos>) => {
+    setFiltros(f);
+    setVista(v);
+  }, []);
+
+  return (
+    <Stack spacing={3}>
+      <Tabs
+        value={vista}
+        onChange={(_e, v: Vista) => irA(v)}
+        aria-label="Vistas de la caja"
+        variant="scrollable"
+        allowScrollButtonsMobile
+        data-scroll-x
+      >
+        {VISTAS.map((v) => (
+          <Tab key={v.id} value={v.id} label={v.etiqueta} id={`caja-vista-${v.id}`} />
+        ))}
+      </Tabs>
+      <Box role="tabpanel" aria-labelledby={`caja-vista-${vista}`}>
+        {vista === 'cobrar' && <CobrarEnCaja irA={irA} />}
+        {/* `key`: un filtro que llega de una cifra reinicia la lista con ese filtro. */}
+        {vista === 'pagos' && <VistaPagos key={JSON.stringify(filtros ?? {})} inicial={filtros} />}
+        {vista === 'corte' && <VistaCorte />}
+      </Box>
     </Stack>
   );
 }
