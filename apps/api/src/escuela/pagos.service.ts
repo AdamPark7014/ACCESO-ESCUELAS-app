@@ -410,7 +410,8 @@ export class PagosService {
       include: {
         alumno: {
           include: {
-            persona: true,
+            // Solo el nombre: caja ve los cargos y no el estado del rostro del menor (decisión b, 05-12-2026).
+            persona: { select: { nombre: true } },
             familia: { select: { id: true, nombre: true } },
           },
         },
@@ -455,7 +456,7 @@ export class PagosService {
   ) {
     const cargo = await this.prisma.cargoPlataforma.findFirst({
       where: { id: cargoId, tenantId },
-      include: { alumno: { include: { persona: true } } },
+      include: { alumno: { include: { persona: { select: { nombre: true } } } } },
     });
     if (!cargo) throw new NotFoundException('Cargo no encontrado');
     await this.assertPuedeCheckout(actor, cargo);

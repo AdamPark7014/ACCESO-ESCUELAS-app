@@ -42,3 +42,26 @@ describe('GET accesos/eventos con el alcance de la dirección', () => {
     expect(prisma.eventoAcceso.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('GET accesos/eventos y el estado del rostro (b)', () => {
+  const PREFECTO = { id: 'u-pre', email: 'p@x.mx', rol: 'OPERADOR' as const, rolReal: 'PREFECTO' as const, tenantId: 't1' };
+
+  it('prefectura recibe la persona SIN el espejo biométrico ni la llave del rostro', async () => {
+    const { prisma, ctl } = armar([]);
+    await ctl.eventos(PREFECTO as never);
+    expect(prisma.eventoAcceso.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.eventoAcceso.findMany.mock.calls[0][0].include.persona.select).toEqual({
+      id: true,
+      nombre: true,
+      tipo: true,
+      tenantId: true,
+      activo: true,
+    });
+  });
+
+  it('administración conserva la persona completa', async () => {
+    const { prisma, ctl } = armar([]);
+    await ctl.eventos(ADMIN);
+    expect(prisma.eventoAcceso.findMany.mock.calls[0][0].include.persona).toBe(true);
+  });
+});

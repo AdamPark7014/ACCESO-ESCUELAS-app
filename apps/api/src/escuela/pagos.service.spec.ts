@@ -614,3 +614,22 @@ describe('buscar en cobranza no rompe el alcance del tutor', () => {
     expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where.AND).toBeUndefined();
   });
 });
+
+describe('PagosService: la persona del alumno viaja sin el estado del rostro (b)', () => {
+  it('el checkout pide de la persona solo el nombre', async () => {
+    const { svc, prisma } = servicio(CON_SIMULACION);
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(cargoBase);
+    prisma.pagoIntento.findUnique.mockResolvedValue({
+      id: 'pi-1',
+      cargoId: 'cargo-1',
+      proveedor: 'DEMO',
+      estado: 'PAGADO',
+      idempotencyKey: 'demo:cargo-1',
+    });
+    prisma.cargoPlataforma.update.mockResolvedValue({ ...cargoBase, estado: 'PAGADO' });
+    await svc.checkout('t1', 'cargo-1', 'DEMO', actor({ id: 'u1', rol: 'ADMIN' }), MOTIVO_OK);
+    expect(prisma.cargoPlataforma.findFirst.mock.calls[0][0].include.alumno.include.persona).toEqual({
+      select: { nombre: true },
+    });
+  });
+});

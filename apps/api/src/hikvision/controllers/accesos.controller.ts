@@ -18,6 +18,7 @@ import { AbrirPuertaDto } from '../dto/abrir-puerta.dto';
 import { ConsultarRegistrosDto } from '../dto/consultar-registros.dto';
 import { Ambito } from '../../auth/decoradores/ambito.decorator';
 import { alcanceParaListar, dondeAlumno } from '../../escuela/alcance-direccion';
+import { vistaDeContactos } from '../../escuela/dominio/padron-visible';
 
 @ApiTags('accesos')
 @ApiBearerAuth('jwt')
@@ -92,7 +93,14 @@ export class AccesosController {
       },
       orderBy: { ocurrioEn: 'desc' },
       take: 200,
-      include: { persona: true, puerta: true },
+      // Prefectura y caja no ven el estado del rostro del menor (decisión b, 05-12-2026): su `persona` viaja sin el
+      // espejo de la autorización biométrica ni la llave del rostro, solo con lo que pinta la caseta.
+      include: {
+        persona: vistaDeContactos(quien).biometria
+          ? true
+          : { select: { id: true, nombre: true, tipo: true, tenantId: true, activo: true } },
+        puerta: true,
+      },
     });
   }
 
