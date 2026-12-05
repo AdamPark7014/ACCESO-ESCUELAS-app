@@ -359,12 +359,20 @@ export class EntregasService {
       }),
     ]);
     // Lo que no se ha publicado no sale de aquí para el alumno ni su familia:
-    // ni la nota en borrador, ni el comentario, ni los niveles de la rúbrica.
+    // ni la nota en borrador, ni el comentario, ni los niveles de la rúbrica. Con las notas en borrador
+    // (`notasEnBorrador`) una rúbrica a medias no deja ninguna nota en borrador todavía, pero sus niveles y
+    // comentarios ya están guardados: tampoco salen hasta publicar (A-03, 05-12-2026).
     const familia = quien.rol === 'ALUMNO' || quien.rol === 'TUTOR';
     const visibles = familia
       ? intentos.map(({ calificacionBorrador, observacionBorrador, ...i }) => ({
           ...i,
-          evaluaciones: i.calificacion === null && (calificacionBorrador !== null || observacionBorrador !== null) ? [] : i.evaluaciones,
+          evaluaciones:
+            i.calificacion === null &&
+            (calificacionBorrador !== null ||
+              observacionBorrador !== null ||
+              (tarea.notasEnBorrador && i.estado !== 'DEVUELTO'))
+              ? []
+              : i.evaluaciones,
         }))
       : intentos;
     return {

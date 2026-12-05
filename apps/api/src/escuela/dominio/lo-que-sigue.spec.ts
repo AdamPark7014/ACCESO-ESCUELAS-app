@@ -174,3 +174,29 @@ describe('loQueSigue', () => {
     expect(por.extra.seAcepta).toBe(true);
   });
 });
+
+describe('loQueSigue — el curso de cada tarea', () => {
+  it('lo que sigue y lo calificado llevan el cursoId para abrir la tarea exacta', () => {
+    const r = loQueSigue(
+      [
+        tarea({ id: 'pend', cursoId: 'c-1', venceEn: new Date('2026-12-03T05:59:00Z') }),
+        tarea({
+          id: 'cal',
+          cursoId: 'c-2',
+          entregada: true,
+          calificacion: 90,
+          calificadaEn: new Date('2026-12-01T16:00:00Z'),
+        }),
+      ],
+      AHORA,
+      ZONA,
+    );
+    expect(r.hoy[0].cursoId).toBe('c-1');
+    expect(r.recientes[0].cursoId).toBe('c-2');
+  });
+
+  it('sin cursoId (otro productor) la forma no cambia', () => {
+    const r = loQueSigue([tarea({ venceEn: new Date('2026-12-03T05:59:00Z') })], AHORA, ZONA);
+    expect('cursoId' in r.hoy[0]).toBe(false);
+  });
+});

@@ -2,7 +2,13 @@
 
 import * as React from 'react';
 import type { Rol, UsuarioSesion } from '../../lib/api';
-import { alumnoPagaSuColegiatura, banderasDe, capacidadesDe, dineroDeDireccion } from '@escuela/dominio';
+import {
+  alumnoPagaSuColegiatura,
+  alumnoVeSuBoleta,
+  banderasDe,
+  capacidadesDe,
+  dineroDeDireccion,
+} from '@escuela/dominio';
 import { useUsuario } from '../sesion-guard';
 
 /**
@@ -280,6 +286,24 @@ export function permisosDe(rol: Rol | undefined): Permisos {
 }
 
 /**
+ * Lo que el nivel del alumno le quita a la matriz. Versión pura de lo que hace `usePermisos`, para que se
+ * pueda probar sin montar React.
+ *
+ * Solo el alumno universitario paga lo suyo (en K-12 paga la familia): al de prepa ni siquiera se le enseña
+ * «Colegiaturas» en el menú (la API le daba 403, 04-12-2026). Y la boleta propia es de prepa y universidad
+ * (A-17, 05-12-2026): al de secundaria para abajo no se le enseña «Boletas», porque la API le contestaría 403
+ * `BOLETA_DE_LA_FAMILIA`. Sin saber su nivel, no la ve.
+ */
+export function permisosDeAlumnoPorNivel(p: Permisos, nivel: string | null | undefined): Permisos {
+  if (p.rol !== 'ALUMNO') return p;
+  return {
+    ...p,
+    puedePagarColegiaturas: p.puedePagarColegiaturas && alumnoPagaSuColegiatura(nivel),
+    puedeVerBoletas: p.puedeVerBoletas && alumnoVeSuBoleta(nivel),
+  };
+}
+
+/**
  * Lo que el alcance de la dirección le quita a la matriz. Una dirección con nivel o carrera ve en Cobranza solo
  * los adeudos de su recorte, en lectura (Adam, 05-12-2026): no cobra, no condona, no emite cargos ni ve
  * Colegiaturas, y la API le niega cada una de esas rutas. Sin asignación tampoco lee cargos. Ningún papel ve un
@@ -291,13 +315,12 @@ export function permisosDeDireccionPorAlcance(p: Permisos, alcance: UsuarioSesio
 
 export function usePermisos(): Permisos {
   const usuario = useUsuario();
-  return React.useMemo(() => {
-    let p = permisosDe(usuario?.rol);
-    // Solo el alumno universitario paga lo suyo (en K-12 paga la familia): al de prepa
-    // ni siquiera se le enseña «Colegiaturas» en el menú (la API le daba 403, 04-12-2026).
-    if (usuario?.rol === 'ALUMNO' && !alumnoPagaSuColegiatura(usuario.nivelAlumno)) {
-      p = { ...p, puedePagarColegiaturas: false };
-    }
-    return permisosDeDireccionPorAlcance(p, usuario?.direccionAlcance);
-  }, [usuario?.rol, usuario?.nivelAlumno, usuario?.direccionAlcance]);
+  return React.useMemo(
+    () =>
+      permisosDeDireccionPorAlcance(
+        permisosDeAlumnoPorNivel(permisosDe(usuario?.rol), usuario?.nivelAlumno),
+        usuario?.direccionAlcance,
+      ),
+    [usuario?.rol, usuario?.nivelAlumno, usuario?.direccionAlcance],
+  );
 }

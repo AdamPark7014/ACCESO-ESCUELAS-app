@@ -15,6 +15,7 @@ import {
   ETIQUETA_ROL,
   GRUPOS_NAVEGACION,
   MATRIZ_CAPACIDADES,
+  alumnoVeSuBoleta,
   banderasDe,
   capacidadesDe,
   destacadosDe,
@@ -30,7 +31,7 @@ import { ROLES_USUARIO, type RolUsuario } from './enums';
 // El navegador de la web, ejecutado de verdad —no leído, no imitado—. Es la
 // mitad del contrato: si alguien toca `permisosDe()` y no toca la matriz de
 // aquí, esta prueba se pone roja en CI y no un padre en su teléfono.
-import { permisosDe } from '../../../apps/web/components/ui/permisos';
+import { permisosDe, permisosDeAlumnoPorNivel } from '../../../apps/web/components/ui/permisos';
 
 /* ══════════════════════════════════════════════════════════════════════════
    B1-NAVEGACION — la prueba de contrato entre la web y el endpoint
@@ -609,8 +610,11 @@ describe('la respuesta del endpoint', () => {
     // Recepción vive en la puerta: Caseta primero, y sin padrón.
     assert.equal(de('RECEPCION')[0], 'caseta');
     assert.ok(!de('RECEPCION').includes('alumnos'));
+    // El alumno lleva en la barra sus clases, sus notas, su horario y su colegiatura; la boleta, el calendario
+    // y el aula (se llega a ella desde «Mis clases») se abren de vez en cuando y van en «Más» (A-03, A-17).
+    assert.deepEqual(de('ALUMNO'), ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas']);
     // Los que tienen cinco destinos o menos los llevan todos: no necesitan «Más».
-    for (const rol of ['CAJA', 'OPERADOR', 'ALUMNO'] as const) {
+    for (const rol of ['CAJA', 'OPERADOR'] as const) {
       const nav = resolverNavegacion(quien(rol));
       assert.equal(nav.destinos.length, nav.destacados.length, `${rol} debería llevar todo en la barra`);
     }
@@ -1001,5 +1005,43 @@ describe('(e) quién aprueba un justificante', () => {
     assert.equal(capacidadesDe('CONTROL_ESCOLAR').puedeVerJustificantes, true);
     assert.equal(capacidadesDe('PREFECTO').puedeVerJustificantes, true);
     assert.equal(destinosDe('CONTROL_ESCOLAR').some((d) => d.clave === 'justificantes'), true);
+  });
+});
+
+describe('A-03 y A-17 — el alumno ve lo suyo', () => {
+  it('la boleta propia depende del nivel: prepa y universidad sí, K-12 no', () => {
+    assert.equal(alumnoVeSuBoleta('PREPARATORIA'), true);
+    assert.equal(alumnoVeSuBoleta('UNIVERSIDAD'), true);
+    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', null, undefined, '']) {
+      assert.equal(alumnoVeSuBoleta(nivel), false, String(nivel));
+    }
+  });
+
+  it('el rol ALUMNO tiene la capacidad de ver boletas, pero NO las que no se publicaron', () => {
+    assert.equal(capacidadesDe('ALUMNO').puedeVerBoletas, true);
+    assert.equal(capacidadesDe('ALUMNO').puedeVerBoletasNoPublicadas, false);
+  });
+
+  it('la web le quita «Boletas» al alumno de K-12 y a quien no se sabe de qué nivel es', () => {
+    const alumno = permisosDe('ALUMNO');
+    assert.equal(alumno.puedeVerBoletas, true, 'la matriz sí se la da');
+    for (const nivel of ['PREPARATORIA', 'UNIVERSIDAD']) {
+      assert.equal(permisosDeAlumnoPorNivel(alumno, nivel).puedeVerBoletas, true, nivel);
+    }
+    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', null, undefined]) {
+      assert.equal(permisosDeAlumnoPorNivel(alumno, nivel).puedeVerBoletas, false, String(nivel));
+    }
+    // Y a la familia no se le toca nada.
+    const tutor = permisosDe('TUTOR');
+    assert.deepEqual(permisosDeAlumnoPorNivel(tutor, 'PRIMARIA'), tutor);
+  });
+
+  it('«Mis calificaciones» es del alumno y de nadie más', () => {
+    for (const rol of ROLES_USUARIO) {
+      const tiene = destinosDe(rol).some((d) => d.clave === 'mis-calificaciones');
+      assert.equal(tiene, rol === 'ALUMNO', rol);
+    }
+    const d = destinosDe('ALUMNO').find((x) => x.clave === 'mis-calificaciones');
+    assert.equal(d?.ruta, '/mi-aula/calificaciones');
   });
 });

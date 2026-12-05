@@ -22,6 +22,8 @@ export const MODULO_DE_RUTA: Readonly<Record<string, Modulo>> = {
   '/familia': 'panel',
   '/docente': 'panel',
   '/mi-aula': 'aula',
+  '/mi-aula/calificaciones': 'boletas',
+  '/mi-aula/avisos': 'avisos',
 
   // Asistencia y lo que nace de ella.
   '/asistencia': 'asistencia',

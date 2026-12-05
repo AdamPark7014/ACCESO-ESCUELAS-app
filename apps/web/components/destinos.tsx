@@ -28,6 +28,7 @@ import SchoolIcon from '@mui/icons-material/MenuBookOutlined';
 import CalendarIcon from '@mui/icons-material/CalendarMonthOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import GradeIcon from '@mui/icons-material/GradingOutlined';
+import StarIcon from '@mui/icons-material/GradeOutlined';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import ShieldIcon from '@mui/icons-material/PolicyOutlined';
 import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
@@ -84,6 +85,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   { href: '/familia', palabras: 'hijos portal tutor inicio', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
   // CUENTAS-F1 — la entrada del alumno con cuenta propia.
   { href: '/mi-aula', palabras: 'alumno clases tareas calificaciones mis', etiqueta: 'Mis clases', icono: <HomeIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 100 },
+  // A-03 — cada tarea calificada y el promedio vivo por materia, sin pasar por el maestro.
+  { href: '/mi-aula/calificaciones', palabras: 'alumno notas promedio calificaciones tareas materias mis', etiqueta: 'Mis calificaciones', icono: <StarIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 96 },
   // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
   // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
   // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».

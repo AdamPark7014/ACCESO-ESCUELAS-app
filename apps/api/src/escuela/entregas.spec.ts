@@ -239,6 +239,71 @@ describe('leer y descargar', () => {
     await svc.listar('t1', alumno, 'ta-1', 'al-2');
     expect(prisma.intentoEntrega.findMany.mock.calls[0][0].where).toEqual({ tareaId: 'ta-1', alumnoId: 'al-1' });
   });
+
+  describe('lo que el alumno ve de su calificación (A-03)', () => {
+    const evaluacion = {
+      criterioId: 'cr-1',
+      nivelId: 'ni-1',
+      puntos: 4,
+      comentario: 'Falta la fuente',
+      criterio: { nombre: 'Fuentes', maxPuntos: 5 },
+      nivel: { nombre: 'Bueno' },
+    };
+    const intento = (parcial: Record<string, unknown>) => ({
+      id: 'i-1',
+      numero: 1,
+      estado: 'ENVIADO',
+      calificacion: null,
+      observacion: null,
+      calificacionBorrador: null,
+      observacionBorrador: null,
+      evaluaciones: [evaluacion],
+      archivos: [],
+      ...parcial,
+    });
+
+    it('nunca le llega la nota ni el comentario en borrador', async () => {
+      const { prisma, svc } = armar();
+      prisma.intentoEntrega.findMany.mockResolvedValue([
+        intento({ calificacionBorrador: 90, observacionBorrador: 'Excelente (sin publicar)' }),
+      ]);
+      const r = await svc.listar('t1', alumno, 'ta-1');
+      expect(JSON.stringify(r)).not.toMatch(/Borrador|sin publicar/);
+      expect(r.intentos[0].evaluaciones).toEqual([]);
+    });
+
+    it('con las notas en borrador, una rúbrica a medias tampoco sale hasta publicar', async () => {
+      const { prisma, svc } = armar({ tarea: { notasEnBorrador: true } });
+      prisma.intentoEntrega.findMany.mockResolvedValue([intento({})]);
+      const r = await svc.listar('t1', alumno, 'ta-1');
+      expect(r.intentos[0].evaluaciones).toEqual([]);
+    });
+
+    it('publicada la nota, sí ve los criterios, el nivel y el comentario de cada uno', async () => {
+      const { prisma, svc } = armar({ tarea: { notasEnBorrador: true } });
+      prisma.intentoEntrega.findMany.mockResolvedValue([
+        intento({ estado: 'CALIFICADO', calificacion: 80, observacion: 'Buen trabajo' }),
+      ]);
+      const r = await svc.listar('t1', alumno, 'ta-1');
+      expect(r.intentos[0]).toMatchObject({ calificacion: 80, observacion: 'Buen trabajo' });
+      expect(r.intentos[0].evaluaciones).toEqual([evaluacion]);
+    });
+
+    it('un intento devuelto enseña la corrección aunque la tarea tenga notas en borrador', async () => {
+      const { prisma, svc } = armar({ tarea: { notasEnBorrador: true } });
+      prisma.intentoEntrega.findMany.mockResolvedValue([intento({ estado: 'DEVUELTO', observacion: 'Corrige la fuente' })]);
+      const r = await svc.listar('t1', alumno, 'ta-1');
+      expect(r.intentos[0].evaluaciones).toEqual([evaluacion]);
+    });
+
+    it('el maestro sí ve todo, incluida la nota en borrador', async () => {
+      const { prisma, svc, docentes } = armar({ tarea: { notasEnBorrador: true } });
+      docentes.puedeConCurso.mockResolvedValue(true);
+      prisma.intentoEntrega.findMany.mockResolvedValue([intento({ calificacionBorrador: 90 })]);
+      const r = await svc.listar('t1', docente, 'ta-1', 'al-1');
+      expect(r.intentos[0]).toMatchObject({ calificacionBorrador: 90 });
+    });
+  });
 });
 
 describe('calificar un intento', () => {

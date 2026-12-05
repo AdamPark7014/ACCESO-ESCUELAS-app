@@ -336,6 +336,123 @@ export class LibroService {
     };
   }
 
+  /**
+   * «Mis calificaciones» (A-03): por materia, cada tarea del periodo con lo que el alumno **sí puede ver**
+   * y el promedio **en vivo** de la materia.
+   *
+   * El promedio sale de la **misma** función que el libro del maestro (`promedioDeAlumno`) y con las mismas
+   * tareas que `promediosDeAlumno`, así que coincide con el de «Mis clases». **No es la calificación de la
+   * boleta**: esa la captura el maestro por periodo (A-08, dos verdades) y no se toca aquí; la pantalla
+   * lo dice con todas sus letras. Solo viaja lo publicado: `Entrega.calificacion` y `observacion` se
+   * escriben al publicar, el borrador vive en otras columnas que esta consulta ni selecciona. Una tarea
+   * que todavía no abre no sale en la lista (el alumno no la ve en el aula), aunque el promedio no la
+   * distingue porque sin nota y sin vencer no cuenta.
+   */
+  async calificacionesDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId, activo: true },
+      select: { grupoId: true, grupo: { select: { cicloId: true } } },
+    });
+    if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
+    const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
+    const cursos = await this.prisma.curso.findMany({
+      where: { tenantId, grupoId: alumno.grupoId },
+      orderBy: { nombre: 'asc' },
+      select: {
+        id: true,
+        nombre: true,
+        materia: { select: { nombre: true } },
+        categorias: true,
+        tareas: {
+          where: filtroDePeriodo(periodo),
+          orderBy: [{ venceEn: { sort: 'desc', nulls: 'last' } }, { titulo: 'asc' }],
+          select: {
+            id: true,
+            titulo: true,
+            venceEn: true,
+            abreEn: true,
+            puntos: true,
+            categoriaId: true,
+            entregas: {
+              where: { alumnoId },
+              select: {
+                calificacion: true,
+                observacion: true,
+                calificadaEn: true,
+                exenta: true,
+                creadaPorExencion: true,
+              },
+            },
+            excepciones: { where: { alumnoId }, select: { venceEn: true } },
+            intentos: {
+              where: { alumnoId },
+              orderBy: { numero: 'desc' },
+              take: 1,
+              select: { estado: true },
+            },
+          },
+        },
+      },
+    });
+    return {
+      periodo: periodo ? { id: periodo.id, nombre: periodo.nombre } : null,
+      cursos: cursos.map((c) => {
+        const notas = new Map<string, NotaLibro>(
+          c.tareas.map((t) => [
+            t.id,
+            {
+              calificacion: t.entregas[0]?.calificacion ?? null,
+              exenta: t.entregas[0]?.exenta ?? false,
+              entregada: t.entregas.length > 0 && !t.entregas[0].creadaPorExencion,
+              venceEnPropio: t.excepciones[0]?.venceEn ?? null,
+            },
+          ]),
+        );
+        const p = promedioDeAlumno(c.categorias, c.tareas, notas, ahora);
+        const nombreDe = new Map(c.categorias.map((k) => [k.id, k.nombre]));
+        return {
+          cursoId: c.id,
+          curso: c.materia?.nombre ?? c.nombre,
+          total: p.total,
+          porCategoria: p.porCategoria,
+          tareas: c.tareas
+            .filter((t) => !t.abreEn || t.abreEn <= ahora)
+            .map((t) => {
+              const n = notas.get(t.id)!;
+              const valor = valorQueCuenta(t, n, ahora);
+              const estado = n.exenta
+                ? ('EXENTA' as const)
+                : t.intentos[0]?.estado === 'DEVUELTO'
+                  ? ('DEVUELTA' as const)
+                  : n.calificacion !== null
+                    ? ('CALIFICADA' as const)
+                    : n.entregada
+                      ? ('POR_CALIFICAR' as const)
+                      : valor === 0
+                        ? ('SIN_ENTREGAR' as const)
+                        : n.venceEnPropio
+                          ? ('CON_PRORROGA' as const)
+                          : ('PENDIENTE' as const);
+              return {
+                tareaId: t.id,
+                titulo: t.titulo,
+                venceEn: t.venceEn,
+                categoria: t.categoriaId ? (nombreDe.get(t.categoriaId) ?? null) : null,
+                puntos: t.puntos,
+                estado,
+                calificacion: n.calificacion,
+                // La retroalimentación solo cuenta si hay algo que ver: una nota o un comentario publicados.
+                observacion: t.entregas[0]?.observacion ?? null,
+                calificadaEn: t.entregas[0]?.calificadaEn ?? null,
+                /** Lo que esta tarea aporta al promedio en vivo (null = todavía no cuenta). */
+                valor,
+              };
+            }),
+        };
+      }),
+    };
+  }
+
   /** El promedio de un alumno en cada uno de sus cursos (para él o su familia). */
   async promediosDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
     const alumno = await this.prisma.alumno.findFirst({

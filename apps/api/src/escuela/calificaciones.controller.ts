@@ -45,12 +45,12 @@ export class CalificacionesController {
     return this.calificaciones.listarPorAlumno(tenantId, alumnoId, quien);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('boletas')
   @ApiOperation({
     summary:
-      'Lista boletas. Tutor solo ve publicadas de sus hijos. No afirma certificación ni formato oficial SEP.',
+      'Lista boletas. Tutor solo ve publicadas de sus hijos; el alumno (preparatoria y universidad), solo las publicadas suyas. No afirma certificación ni formato oficial SEP.',
   })
   listarBoletas(
     @Param('tenantId') tenantId: string,
@@ -60,10 +60,10 @@ export class CalificacionesController {
     return this.calificaciones.listarBoletas(tenantId, quien, alumnoId);
   }
 
-  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerBoletas)
   @Get('alumnos/:alumnoId/boletas')
-  @ApiOperation({ summary: 'Boletas de un alumno (tutor: solo publicadas)' })
+  @ApiOperation({ summary: 'Boletas de un alumno (tutor y alumno: solo publicadas; el alumno, solo las suyas)' })
   boletasDeAlumno(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,

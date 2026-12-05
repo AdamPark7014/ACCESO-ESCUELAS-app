@@ -12,6 +12,8 @@ export interface TareaParaSeguir {
   id: string;
   titulo: string;
   curso: string;
+  /** El curso de la tarea: con él la pantalla abre la tarea exacta (`/aula?curso=…&tarea=…`). */
+  cursoId?: string;
   venceEn: Date | null;
   abreEn: Date | null;
   cierraEn: Date | null;
@@ -47,6 +49,7 @@ export interface ItemSigue {
   tareaId: string;
   titulo: string;
   curso: string;
+  cursoId?: string;
   venceEn: string | null;
   grupo: Grupo;
   /** ¿Todavía se puede entregar? (las vencidas con entrega tarde abierta, sí). */
@@ -76,6 +79,7 @@ export interface LoQueSigue {
     tareaId: string;
     titulo: string;
     curso: string;
+    cursoId?: string;
     calificacion: number;
     calificadaEn: string;
     observacion: string | null;
@@ -127,6 +131,7 @@ export function loQueSigue(
         tareaId: t.id,
         titulo: t.titulo,
         curso: t.curso,
+        ...(t.cursoId ? { cursoId: t.cursoId } : {}),
         venceEn: vence?.toISOString() ?? null,
         seAcepta: veredicto.permitido,
         aceptaHasta: null as string | null,
@@ -166,6 +171,7 @@ export function loQueSigue(
         tareaId: t.id,
         titulo: t.titulo,
         curso: t.curso,
+        ...(t.cursoId ? { cursoId: t.cursoId } : {}),
         calificacion: t.calificacion,
         calificadaEn: t.calificadaEn.toISOString(),
         observacion: t.observacion ?? null,

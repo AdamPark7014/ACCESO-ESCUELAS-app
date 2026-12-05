@@ -23,6 +23,7 @@ import {
   puedeCapturarseEn,
   validarCalificacion,
 } from './dominio/boleta';
+import { alumnoVeSuBoleta } from '@escuela/dominio';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import { PeriodosService } from './periodos.service';
@@ -171,6 +172,25 @@ export class CalificacionesService {
     quien: UsuarioActual,
     alumnoId?: string,
   ) {
+    // El alumno con cuenta propia (A-17): solo SU boleta y solo publicada. Cualquier otro `alumnoId` es un 403.
+    if (quien.rol === 'ALUMNO') {
+      const propio = await this.alumnoQueVeSuBoleta(tenantId, quien);
+      if (alumnoId && alumnoId !== propio) {
+        throw new ForbiddenException('Solo puedes ver tu propia boleta');
+      }
+      const filas = await this.prisma.boleta.findMany({
+        where: { tenantId, publicada: true, alumnoId: propio },
+        include: {
+          // El grupo viaja para el membrete de la hoja: la pantalla no puede pedir el padrón (403).
+          alumno: { include: { persona: true, grupo: { select: { id: true, nombre: true } } } },
+          ciclo: true,
+          periodoEval: true,
+        },
+        orderBy: { publicadaEn: 'desc' },
+      });
+      return filas.map((b) => this.conPromedio(b));
+    }
+
     if (quien.rol === 'TUTOR') {
       const alumnoIds = await this.idsAlumnosDelTutor(quien.id);
       if (alumnoId && !alumnoIds.includes(alumnoId)) {
@@ -240,6 +260,28 @@ export class CalificacionesService {
       orderBy: [{ periodo: 'asc' }, { alumnoId: 'asc' }],
     });
     return filas.map((b) => this.conPromedio(b));
+  }
+
+  /**
+   * El alumno de una cuenta ALUMNO si su nivel abre su propia boleta (`alumnoVeSuBoleta`: preparatoria y
+   * universidad); si no, 403 con el motivo. Una cuenta sin ficha ligada tampoco entra.
+   */
+  private async alumnoQueVeSuBoleta(tenantId: string, quien: UsuarioActual): Promise<string> {
+    if (!quien.alumnoId) {
+      throw new ForbiddenException('Tu cuenta no está ligada a una ficha de alumno.');
+    }
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: quien.alumnoId, tenantId, activo: true },
+      select: { id: true, nivel: true },
+    });
+    if (!alumno) throw new NotFoundException('Alumno no encontrado');
+    if (!alumnoVeSuBoleta(alumno.nivel)) {
+      throw new ForbiddenException({
+        error: 'BOLETA_DE_LA_FAMILIA',
+        message: 'La boleta de tu nivel la consulta tu familia.',
+      });
+    }
+    return alumno.id;
   }
 
   /**

@@ -35,6 +35,7 @@ export class LoQueSigueService {
         tipoEntrega: true,
         intentosMax: true,
         cuestionario: { select: { minutos: true } },
+        cursoId: true,
         curso: { select: { nombre: true, materia: { select: { nombre: true } } } },
         entregas: {
           where: { alumnoId },
@@ -60,6 +61,7 @@ export class LoQueSigueService {
         id: t.id,
         titulo: t.titulo,
         curso: t.curso.materia?.nombre ?? t.curso.nombre,
+        cursoId: t.cursoId,
         venceEn: t.venceEn,
         abreEn: t.abreEn,
         cierraEn: t.cierraEn,

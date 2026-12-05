@@ -54,6 +54,11 @@ const DIFERENCIAS_A_PROPOSITO: Record<string, string> = {
   'asistencia/roster|puedeVerAsistencia': 'tutor sin roster',
   // El servidor recorta al tutor a sus hijos; la pantalla de plantel no es suya.
   '|puedeVerInasistencia': 'tutor por API, sin pantalla',
+  // A-17 (05-12-2026): el alumno abre SU boleta publicada (`GET boletas` y `GET alumnos/:id/boletas`, con
+  // ALUMNO). Estas dos son lo que el maestro CAPTURA —calificaciones sueltas y promedios del ciclo, antes
+  // de publicar—: el alumno no las ve; su vista de lo capturado es `mi-aula/calificaciones`.
+  'alumnos/:alumnoId/calificaciones|puedeVerBoletas': 'alumno solo ve boletas publicadas, no lo capturado',
+  'ciclos/:cicloId/alumnos/:alumnoId/promedios|puedeVerBoletas': 'alumno solo ve boletas publicadas, no lo capturado',
 };
 
 describe('contrato matriz ↔ API', () => {

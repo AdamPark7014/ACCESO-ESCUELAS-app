@@ -120,6 +120,18 @@ export class LibroController {
     return this.libro.promediosDeAlumno(tenantId, quien.alumnoId);
   }
 
+  @Roles('ALUMNO')
+  @Get('mi-aula/calificaciones')
+  @ApiOperation({
+    summary:
+      'Mis calificaciones: por materia, cada tarea del periodo con lo publicado y el promedio en vivo (el del libro, no el de la boleta)',
+  })
+  misCalificaciones(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    if (!quien.alumnoId)
+      throw new ForbiddenException('Tu cuenta no está ligada a una ficha de alumno.');
+    return this.libro.calificacionesDeAlumno(tenantId, quien.alumnoId);
+  }
+
   @Roles('TUTOR')
   @Get('familia/hijos/:alumnoId/promedios')
   @ApiOperation({ summary: 'Promedio de un hijo en cada materia del periodo actual' })

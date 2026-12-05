@@ -267,8 +267,11 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerCatalogoMaterias: ['ADMIN', 'DIRECTOR'],
     /** GET /cursos/:cursoId/docentes. */
     puedeVerDocentesDeCurso: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
-    /** GET boletas / calificaciones. OPERADOR fuera. */
-    puedeVerBoletas: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
+    /**
+     * GET boletas / calificaciones. OPERADOR fuera. El ALUMNO ve **solo las suyas y publicadas**, y solo en
+     * preparatoria y universidad (`alumnoVeSuBoleta`): la web le quita la capacidad a quien no cumple.
+     */
+    puedeVerBoletas: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'],
     /** Borradores sin publicar: la familia solo ve publicadas. */
     puedeVerBoletasNoPublicadas: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /** GET inasistencia/resumen (el DOCENTE, acotado en el servicio). */
@@ -708,6 +711,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (_c, q) => q.esAlumno,
   },
   {
+    // A-03 (05-12-2026): cada tarea calificada y el promedio vivo, por materia. Solo del alumno.
+    clave: 'mis-calificaciones',
+    ruta: '/mi-aula/calificaciones',
+    etiqueta: 'Mis calificaciones',
+    grupo: 'principal',
+    prioridad: 96,
+    visible: (_c, q) => q.esAlumno,
+  },
+  {
     clave: 'mi-jornada',
     ruta: '/docente',
     etiqueta: 'Mi jornada',
@@ -1020,7 +1032,9 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
   {
     id: 'alumno',
     cuando: (_c, q) => q.esAlumno,
-    diario: ['mi-aula', 'horario', 'colegiaturas', 'calendario', 'aula'],
+    // Lo de cada día: sus clases, sus notas, su horario y (si paga) su colegiatura; la boleta y el calendario
+    // se abren de vez en cuando y viven en «Más».
+    diario: ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas', 'aula', 'calendario', 'boletas'],
   },
   {
     id: 'familia',
@@ -1175,4 +1189,16 @@ export function resolverNavegacion(quien: QuienNavega): Navegacion {
  */
 export function alumnoPagaSuColegiatura(nivel: string | null | undefined): boolean {
   return nivel === 'UNIVERSIDAD';
+}
+
+/**
+ * ¿Una cuenta ALUMNO abre **su propia** boleta publicada? Decisión de la sesión del 05-12-2026 (A-17), a
+ * confirmar por Adam: sí en universidad (el alumno es mayor de edad y titular de su expediente, y ya decide
+ * quién más ve sus calificaciones) y en preparatoria (ya ve sus notas por tarea y su promedio por materia
+ * desde su cuenta, que un menor solo tiene con el consentimiento `CUENTA_ALUMNO` de un tutor). No en
+ * preescolar, primaria ni secundaria: ahí la boleta es de la familia. Es la misma forma que
+ * `alumnoPagaSuColegiatura`: una función por nivel, en un solo sitio, que la API y la web comparten.
+ */
+export function alumnoVeSuBoleta(nivel: string | null | undefined): boolean {
+  return nivel === 'PREPARATORIA' || nivel === 'UNIVERSIDAD';
 }
