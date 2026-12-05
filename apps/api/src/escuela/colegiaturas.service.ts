@@ -5,12 +5,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma, TipoConcepto } from '@prisma/client';
+import type { MedioPagoColegio as PagoColegioMedio, Prisma, TipoConcepto } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { fechaEnZona, hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import {
+  MEDIOS_DE_CAJA,
+  MINIMO_MOTIVO_ANULACION,
+  armarCorte,
+  esMedioDeCaja,
+  puedeAnularCobro,
+} from './dominio/caja';
 import {
   descuentoDeBeca,
   desglosar,
@@ -1059,9 +1066,13 @@ export class ColegiaturasService {
           estado: 'PAGADO',
           montoCentavos: totalCentavos,
           moneda,
+          // La cajera queda en el cobro: sale en el recibo, en el historial y en su corte.
           usuarioId: actor.id,
           idempotencyKey: `caja:${randomBytes(9).toString('hex')}`,
           referenciaExterna: referencia,
+          // Lo que entregó quien paga, solo si la cajera lo anotó: el recibo enseña recibido y cambio.
+          recibidoCentavos:
+            dto.medio === 'EFECTIVO' && dto.recibidoCentavos !== undefined ? recibido : null,
           pagadoEn: ahora,
           lineas: { create: lineas.map(({ alumnoId: _a, descripcion: _d, ...l }) => l) },
         },
@@ -1085,7 +1096,18 @@ export class ColegiaturasService {
     };
   }
 
-  // ─── Recibo, pagos y reporte ────────────────────────────────────────────
+  // ─── Recibo, historial, corte y anulación ───────────────────────────────
+
+  /** Nombre de cada usuario por id, de un solo golpe. Ids vacíos o repetidos no cuentan. */
+  private async nombresDe(ids: Array<string | null | undefined>) {
+    const unicos = [...new Set(ids.filter((i): i is string => !!i))];
+    if (!unicos.length) return new Map<string, string>();
+    const filas = await this.prisma.usuario.findMany({
+      where: { id: { in: unicos } },
+      select: { id: true, nombre: true },
+    });
+    return new Map(filas.map((u) => [u.id, u.nombre]));
+  }
 
   async recibo(tenantId: string, actor: UsuarioActual, pagoId: string) {
     const pago = await this.prisma.pagoColegio.findFirst({
@@ -1116,17 +1138,34 @@ export class ColegiaturasService {
         throw new ForbiddenException('No puedes ver este recibo.');
       }
     }
-    if (pago.estado !== 'PAGADO' || pago.folio === null) {
+    // Un recibo anulado se puede volver a ver (y a imprimir): lleva su sello de ANULADO.
+    if ((pago.estado !== 'PAGADO' && pago.estado !== 'ANULADO') || pago.folio === null) {
       throw new BadRequestException('Este pago todavía no se acredita.');
     }
+    const deCaja = esMedioDeCaja(pago.medio);
+    const nombres = await this.nombresDe([deCaja ? pago.usuarioId : null, pago.anuladoPorId]);
+    const recibido = pago.recibidoCentavos;
     return {
       folio: folioRecibo(pago.folio),
+      estado: pago.estado,
       colegio: pago.tenant.nombre,
       pagadoEn: pago.pagadoEn,
       medio: pago.medio,
       referencia: pago.referenciaExterna,
       moneda: pago.moneda,
       totalCentavos: pago.montoCentavos,
+      // Quién cobró: solo en la ventanilla (en línea, el «usuario» es la familia que pagó).
+      cajero: deCaja && pago.usuarioId ? (nombres.get(pago.usuarioId) ?? null) : null,
+      recibidoCentavos: deCaja && recibido !== null ? recibido : null,
+      cambioCentavos: deCaja && recibido !== null ? Math.max(0, recibido - pago.montoCentavos) : null,
+      anulacion:
+        pago.estado === 'ANULADO'
+          ? {
+              en: pago.anuladoEn,
+              por: pago.anuladoPorId ? (nombres.get(pago.anuladoPorId) ?? null) : null,
+              motivo: pago.motivoAnulacion,
+            }
+          : null,
       lineas: pago.lineas.map((l) => ({
         alumno: l.cargo.alumno.persona?.nombre ?? null,
         descripcion: l.cargo.descripcion,
@@ -1139,38 +1178,398 @@ export class ColegiaturasService {
     };
   }
 
+  /** Las personas que han cobrado en la ventanilla del plantel: el filtro «Cobró» del historial y del corte. */
+  private async cajerasDelPlantel(tenantId: string) {
+    const filas = await this.prisma.pagoColegio.groupBy({
+      by: ['usuarioId'],
+      where: {
+        tenantId,
+        medio: { in: [...MEDIOS_DE_CAJA] },
+        estado: { in: ['PAGADO', 'ANULADO'] },
+        usuarioId: { not: null },
+      },
+      _count: { _all: true },
+    });
+    const nombres = await this.nombresDe(filas.map((c) => c.usuarioId));
+    return filas
+      .filter((c) => c.usuarioId)
+      .map((c) => ({
+        id: c.usuarioId as string,
+        nombre: nombres.get(c.usuarioId as string) ?? 'Cajera',
+      }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'));
+  }
+
+  /**
+   * «2026-12-05» es un día completo del colegio (de 00:00 a 00:00 de su zona);
+   * cualquier otra cosa se toma como instante. Inválido → null (no filtra).
+   */
+  private instanteDeFiltro(valor: string | undefined, extremo: 'desde' | 'hasta'): Date | null {
+    const t = String(valor ?? '').trim();
+    if (!t) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) {
+      const v = ventanaDelDia(t, zonaEscolar());
+      return extremo === 'desde' ? v.inicio : v.fin;
+    }
+    const d = new Date(t);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  /** La fila de un cobro como la ve la pantalla: quién cobró, de quién, y si esta persona puede anularlo. */
+  private async filasDePagos(
+    actor: UsuarioActual,
+    pagos: Array<{
+      id: string;
+      folio: number | null;
+      medio: PagoColegioMedio;
+      estado: string;
+      montoCentavos: number;
+      recibidoCentavos: number | null;
+      pagadoEn: Date | null;
+      creadoEn: Date;
+      referenciaExterna: string | null;
+      usuarioId: string | null;
+      anuladoEn: Date | null;
+      anuladoPorId: string | null;
+      motivoAnulacion: string | null;
+      lineas: Array<{
+        totalCentavos: number;
+        cargo: { descripcion: string; alumno: { persona: { nombre: string } | null } };
+      }>;
+    }>,
+    ahora: Date,
+  ) {
+    const nombres = await this.nombresDe(
+      pagos.flatMap((p) => [esMedioDeCaja(p.medio) ? p.usuarioId : null, p.anuladoPorId]),
+    );
+    const zona = zonaEscolar();
+    const hoy = hoyEnZona({ ahora, zona });
+    const quien = { id: actor.id, rolReal: actor.rolReal ?? actor.rol };
+    return pagos.map((p) => {
+      const deCaja = esMedioDeCaja(p.medio);
+      const decision = puedeAnularCobro(quien, p, hoy, (d) => fechaEnZona(d, zona));
+      return {
+        id: p.id,
+        folio: p.folio === null ? null : folioRecibo(p.folio),
+        medio: p.medio,
+        estado: p.estado,
+        montoCentavos: p.montoCentavos,
+        recibidoCentavos: deCaja ? p.recibidoCentavos : null,
+        pagadoEn: p.pagadoEn,
+        creadoEn: p.creadoEn,
+        referencia: p.referenciaExterna,
+        // Quién cobró: solo en la ventanilla. En línea no hubo cajera.
+        cajero:
+          deCaja && p.usuarioId ? { id: p.usuarioId, nombre: nombres.get(p.usuarioId) ?? null } : null,
+        alumnos: [
+          ...new Set(p.lineas.map((l) => l.cargo.alumno.persona?.nombre).filter((n): n is string => !!n)),
+        ],
+        conceptos: p.lineas.map((l) => l.cargo.descripcion),
+        anulacion:
+          p.estado === 'ANULADO'
+            ? {
+                en: p.anuladoEn,
+                por: p.anuladoPorId ? { id: p.anuladoPorId, nombre: nombres.get(p.anuladoPorId) ?? null } : null,
+                motivo: p.motivoAnulacion,
+              }
+            : null,
+        puedeAnular: decision.puede,
+        razonNoAnular: decision.puede ? null : decision.razon,
+      };
+    });
+  }
+
+  /**
+   * Historial de pagos con filtros y páginas. Sin `estado` trae lo cobrado y
+   * lo anulado (los pagos en línea sin acreditar no son cobros todavía).
+   */
   async pagos(
     tenantId: string,
     actor: UsuarioActual,
-    f: { desde?: string; hasta?: string; estado?: string },
+    f: {
+      desde?: string;
+      hasta?: string;
+      estado?: string;
+      medio?: string;
+      alumnoId?: string;
+      q?: string;
+      cajeroId?: string;
+      pagina?: number | string;
+      porPagina?: number | string;
+    },
+    ahora = new Date(),
   ) {
     this.exigirCobranza(actor);
+    const ESTADOS = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'FALLIDO', 'ANULADO'];
+    const MEDIOS = [...MEDIOS_DE_CAJA, 'STRIPE', 'MERCADOPAGO'];
+    if (f.estado && f.estado !== 'TODOS' && !ESTADOS.includes(f.estado)) {
+      throw new BadRequestException('Estado de pago desconocido.');
+    }
+    if (f.medio && !MEDIOS.includes(f.medio)) throw new BadRequestException('Medio de pago desconocido.');
+    const pagina = Math.max(1, Math.trunc(Number(f.pagina) || 1));
+    const porPagina = Math.min(100, Math.max(1, Math.trunc(Number(f.porPagina) || 25)));
+
     const where: Prisma.PagoColegioWhereInput = { tenantId };
-    if (f.estado) where.estado = f.estado as never;
-    const desde = f.desde ? new Date(f.desde) : null;
-    const hasta = f.hasta ? new Date(f.hasta) : null;
-    if (desde && !Number.isNaN(desde.getTime())) where.creadoEn = { gte: desde };
-    if (hasta && !Number.isNaN(hasta.getTime()))
-      where.creadoEn = { ...(where.creadoEn as object), lt: hasta };
-    return this.prisma.pagoColegio.findMany({
-      where,
+    if (f.estado === 'TODOS') {
+      // sin filtro de estado
+    } else if (f.estado) where.estado = f.estado as never;
+    else where.estado = { in: ['PAGADO', 'ANULADO'] };
+    if (f.medio) where.medio = f.medio as never;
+    if (f.cajeroId) {
+      where.usuarioId = String(f.cajeroId);
+      where.medio = f.medio ? (f.medio as never) : { in: [...MEDIOS_DE_CAJA] };
+    }
+    // Las fechas miden cuándo se pagó; un pago aún abierto en línea no tiene fecha de pago y se mide por su alta.
+    const campoFecha = !f.estado || f.estado === 'PAGADO' || f.estado === 'ANULADO' ? 'pagadoEn' : 'creadoEn';
+    const desde = this.instanteDeFiltro(f.desde, 'desde');
+    const hasta = this.instanteDeFiltro(f.hasta, 'hasta');
+    if (desde || hasta) {
+      where[campoFecha] = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lt: hasta } : {}) };
+    }
+    const condiciones: Prisma.PagoColegioWhereInput[] = [];
+    if (f.alumnoId) {
+      condiciones.push({ lineas: { some: { cargo: { alumnoId: String(f.alumnoId) } } } });
+    }
+    const q = String(f.q ?? '').trim().slice(0, 80);
+    if (q) {
+      // «R-000657», «657» o parte del nombre del alumno.
+      const folio = /^r?-?\s*0*(\d{1,9})$/i.exec(q);
+      condiciones.push({
+        OR: [
+          ...(folio ? [{ folio: Number(folio[1]) }] : []),
+          {
+            lineas: {
+              some: {
+                cargo: { alumno: { persona: { nombre: { contains: q, mode: 'insensitive' as const } } } },
+              },
+            },
+          },
+        ],
+      });
+    }
+    if (condiciones.length) where.AND = condiciones;
+
+    const [total, filas, resumen, cajeros] = await Promise.all([
+      this.prisma.pagoColegio.count({ where }),
+      this.prisma.pagoColegio.findMany({
+        where,
+        select: {
+          id: true,
+          folio: true,
+          medio: true,
+          estado: true,
+          montoCentavos: true,
+          recibidoCentavos: true,
+          pagadoEn: true,
+          creadoEn: true,
+          referenciaExterna: true,
+          usuarioId: true,
+          anuladoEn: true,
+          anuladoPorId: true,
+          motivoAnulacion: true,
+          lineas: {
+            select: {
+              totalCentavos: true,
+              cargo: {
+                select: {
+                  descripcion: true,
+                  alumno: { select: { persona: { select: { nombre: true } } } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ pagadoEn: { sort: 'desc', nulls: 'last' } }, { creadoEn: 'desc' }, { id: 'desc' }],
+        skip: (pagina - 1) * porPagina,
+        take: porPagina,
+      }),
+      // El total de lo que se filtró (no solo de la página): lo cobrado y lo anulado, por separado.
+      this.prisma.pagoColegio.groupBy({
+        by: ['estado'],
+        where,
+        _sum: { montoCentavos: true },
+        _count: { _all: true },
+      }),
+      this.cajerasDelPlantel(tenantId),
+    ]);
+    const suma = (estado: string) => {
+      const r = resumen.find((x) => x.estado === estado);
+      return { pagos: r?._count._all ?? 0, centavos: r?._sum.montoCentavos ?? 0 };
+    };
+    return {
+      items: await this.filasDePagos(actor, filas, ahora),
+      total,
+      pagina,
+      porPagina,
+      paginas: Math.max(1, Math.ceil(total / porPagina)),
+      totales: { cobrados: suma('PAGADO'), anulados: suma('ANULADO') },
+      cajeros,
+    };
+  }
+
+  /**
+   * Corte de un día de caja: lo cobrado por medio, quién lo cobró, lo anulado
+   * aparte y la lista de cobros. Mide el día del colegio (no el de Greenwich).
+   */
+  async corte(
+    tenantId: string,
+    actor: UsuarioActual,
+    f: { dia?: string; cajeroId?: string },
+    ahora = new Date(),
+  ) {
+    this.exigirCobranza(actor);
+    const zona = zonaEscolar();
+    const dia = String(f.dia ?? '').trim() || hoyEnZona({ ahora, zona });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || Number.isNaN(Date.parse(`${dia}T00:00:00Z`))) {
+      throw new BadRequestException('El día del corte va como AAAA-MM-DD.');
+    }
+    const ventana = ventanaDelDia(dia, zona);
+    const TOPE = 2000;
+    const cajeroId = f.cajeroId ? String(f.cajeroId) : null;
+    const filas = await this.prisma.pagoColegio.findMany({
+      where: {
+        tenantId,
+        ...(cajeroId ? { usuarioId: cajeroId, medio: { in: [...MEDIOS_DE_CAJA] } } : {}),
+        OR: [
+          { estado: { in: ['PAGADO', 'ANULADO'] }, pagadoEn: { gte: ventana.inicio, lt: ventana.fin } },
+          { estado: 'ANULADO', anuladoEn: { gte: ventana.inicio, lt: ventana.fin } },
+        ],
+      },
       select: {
         id: true,
+        folio: true,
         medio: true,
         estado: true,
         montoCentavos: true,
-        comisionCentavos: true,
-        moneda: true,
-        folio: true,
+        recibidoCentavos: true,
         pagadoEn: true,
         creadoEn: true,
         referenciaExterna: true,
-        requiereDevolucion: true,
-        lineas: { select: { cargoId: true, totalCentavos: true } },
+        usuarioId: true,
+        anuladoEn: true,
+        anuladoPorId: true,
+        motivoAnulacion: true,
+        lineas: {
+          select: {
+            totalCentavos: true,
+            cargo: {
+              select: {
+                descripcion: true,
+                alumno: { select: { persona: { select: { nombre: true } } } },
+              },
+            },
+          },
+        },
       },
-      orderBy: { creadoEn: 'desc' },
-      take: 500,
+      orderBy: { creadoEn: 'asc' },
+      take: TOPE + 1,
     });
+    const truncado = filas.length > TOPE;
+    const recortadas = truncado ? filas.slice(0, TOPE) : filas;
+    const armado = armarCorte(
+      recortadas.map((p) => ({ ...p, estado: p.estado as 'PAGADO' | 'ANULADO' })),
+      ventana,
+    );
+    const [cobrados, anulados, tenant, generadoPor, cajeras] = await Promise.all([
+      this.filasDePagos(actor, armado.cobrados, ahora),
+      this.filasDePagos(actor, armado.anulados, ahora),
+      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { nombre: true } }),
+      this.nombresDe([actor.id]),
+      this.cajerasDelPlantel(tenantId),
+    ]);
+    const nombres = await this.nombresDe(armado.porCajero.map((c) => c.cajeroId));
+    return {
+      dia,
+      desde: ventana.inicio,
+      hasta: ventana.fin,
+      colegio: tenant?.nombre ?? '',
+      cajeroId,
+      cajeros: cajeras,
+      generadoEn: ahora,
+      generadoPor: { id: actor.id, nombre: generadoPor.get(actor.id) ?? actor.nombre ?? null },
+      truncado,
+      porMedio: armado.porMedio,
+      porCajero: armado.porCajero.map((c) => ({
+        ...c,
+        nombre: c.cajeroId ? (nombres.get(c.cajeroId) ?? 'Cajera') : 'Sin cajera',
+      })),
+      totales: armado.totales,
+      // Las filas llevan el aviso de «anulado después» / «de otro día» que armó el corte.
+      pagos: cobrados.map((c, i) => ({ ...c, anuladoDespues: armado.cobrados[i].anuladoDespues })),
+      anulados: anulados.map((c, i) => ({ ...c, deOtroDia: armado.anulados[i].deOtroDia })),
+    };
+  }
+
+  /**
+   * Anula un cobro de caja con motivo. El pago NO se borra: queda ANULADO con
+   * quién, cuándo y por qué (y conserva su folio en la serie), y los cargos que
+   * saldó vuelven a PENDIENTE para que se puedan cobrar bien. Quién puede
+   * hacerlo: `puedeAnularCobro` (dominio/caja.ts).
+   */
+  async anular(tenantId: string, actor: UsuarioActual, pagoId: string, motivo: string, ahora = new Date()) {
+    this.exigirCobranza(actor);
+    const limpio = String(motivo ?? '').trim().slice(0, 500);
+    if (limpio.length < MINIMO_MOTIVO_ANULACION) {
+      throw new BadRequestException(`Escribe el motivo (${MINIMO_MOTIVO_ANULACION} letras o más).`);
+    }
+    const zona = zonaEscolar();
+    const resultado = await this.prisma.$transaction(async (tx) => {
+      await candadoDeCobro(tx, tenantId);
+      const pago = await tx.pagoColegio.findFirst({
+        where: { id: pagoId, tenantId },
+        include: { lineas: { select: { cargoId: true } } },
+      });
+      if (!pago) throw new NotFoundException('Pago no encontrado');
+      const decision = puedeAnularCobro(
+        { id: actor.id, rolReal: actor.rolReal ?? actor.rol },
+        pago,
+        hoyEnZona({ ahora, zona }),
+        (d) => fechaEnZona(d, zona),
+      );
+      if (!decision.puede) {
+        throw pago.estado === 'ANULADO'
+          ? new ConflictException(decision.razon)
+          : new ForbiddenException(decision.razon);
+      }
+      // El cambio de estado es condicional: dos personas anulando a la vez, una sola gana.
+      const r = await tx.pagoColegio.updateMany({
+        where: { id: pago.id, tenantId, estado: 'PAGADO' },
+        data: {
+          estado: 'ANULADO',
+          anuladoEn: ahora,
+          anuladoPorId: actor.id,
+          motivoAnulacion: limpio,
+        },
+      });
+      if (r.count !== 1) throw new ConflictException('El cobro cambió mientras tanto; recarga.');
+      // Los cargos que este pago saldó vuelven a deberse (con su recargo de hoy, lo calcula el servidor).
+      const cargosIds = pago.lineas.map((l) => l.cargoId);
+      const reabiertos = await tx.cargoFamilia.updateMany({
+        where: { id: { in: cargosIds }, tenantId, estado: 'PAGADO' },
+        data: { estado: 'PENDIENTE', pagadoEn: null },
+      });
+      if (reabiertos.count !== cargosIds.length) {
+        throw new ConflictException(
+          'Algún cargo de este cobro ya no está pagado (cambió por otra vía). Revísalo antes de anular.',
+        );
+      }
+      return { pago, cargos: reabiertos.count };
+    });
+    await this.registrar(tenantId, actor, 'colegiaturas.anular', {
+      pagoId,
+      folio: resultado.pago.folio === null ? null : folioRecibo(resultado.pago.folio),
+      medio: resultado.pago.medio,
+      montoCentavos: resultado.pago.montoCentavos,
+      cobradoPorId: resultado.pago.usuarioId,
+      cargosReabiertos: resultado.cargos,
+      // El motivo es del colegio, no de un menor: se guarda completo para la auditoría.
+      motivo: limpio,
+    });
+    return {
+      anulado: true,
+      folio: resultado.pago.folio === null ? null : folioRecibo(resultado.pago.folio),
+      cargosReabiertos: resultado.cargos,
+    };
   }
 
   /** Lo cobrado en un rango (por medio y concepto) y la morosidad de hoy por grupo. */

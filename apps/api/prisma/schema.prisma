@@ -1887,6 +1887,8 @@ enum EstadoPagoColegio {
   PAGADO
   CANCELADO
   FALLIDO
+  /// Un cobro de caja que se anuló con motivo: conserva folio, monto y quién lo cobró y lo anuló.
+  ANULADO
 }
 
 enum EstadoCuentaCobro {
@@ -2043,11 +2045,20 @@ model PagoColegio {
   /// El cobro entró pero algún cargo ya estaba pagado por otra vía: toca devolver.
   requiereDevolucion Boolean          @default(false)
   creadoEn          DateTime          @default(now())
+  /// Lo que entregó quien pagó en la ventanilla (efectivo: puede ser más que el total y la diferencia es el
+  /// cambio). Null en los pagos anteriores a la caja completa y en los de línea.
+  recibidoCentavos  Int?
+  /// Anulación de un cobro de caja: el pago NO se borra (el folio queda en la serie y en el recibo), pasa a
+  /// ANULADO y aquí queda quién, cuándo y por qué. Los cargos que saldó vuelven a PENDIENTE.
+  anuladoEn         DateTime?
+  anuladoPorId      String?
+  motivoAnulacion   String?
 
   tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lineas            PagoColegioLinea[]
 
   @@index([tenantId, estado])
+  @@index([tenantId, pagadoEn])
   @@unique([tenantId, folio])
 }
 

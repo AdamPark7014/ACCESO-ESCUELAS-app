@@ -211,6 +211,12 @@ describe('ColegiaturasService', () => {
       AHORA,
     );
     expect(r).toMatchObject({ folio: 'R-000042', totalCentavos: 495_000, cambioCentavos: 5_000 });
+    // La cajera y lo que entregó quedan en el pago: salen en el recibo, el historial y el corte.
+    expect(tx.pagoColegio.create.mock.calls[0][0].data).toMatchObject({
+      usuarioId: 'u-adm',
+      recibidoCentavos: 500_000,
+      medio: 'EFECTIVO',
+    });
     expect(tx.cargoFamilia.updateMany.mock.calls[0][0].where).toEqual({
       id: 'c-1',
       tenantId: 't1',

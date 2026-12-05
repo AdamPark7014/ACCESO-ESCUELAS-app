@@ -337,7 +337,7 @@ export const MEDIOS_PAGO_COLEGIO = [
 export type MedioPagoColegio = (typeof MEDIOS_PAGO_COLEGIO)[number];
 export const MedioPagoColegio = enumerar(MEDIOS_PAGO_COLEGIO);
 
-export const ESTADOS_PAGO_COLEGIO = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'FALLIDO'] as const;
+export const ESTADOS_PAGO_COLEGIO = ['PENDIENTE', 'PAGADO', 'CANCELADO', 'FALLIDO', 'ANULADO'] as const;
 export type EstadoPagoColegio = (typeof ESTADOS_PAGO_COLEGIO)[number];
 export const EstadoPagoColegio = enumerar(ESTADOS_PAGO_COLEGIO);
 

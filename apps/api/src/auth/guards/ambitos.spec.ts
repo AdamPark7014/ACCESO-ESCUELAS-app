@@ -112,10 +112,12 @@ const escriturasDe = (rol: RolUsuario) =>
     .sort();
 
 describe('qué escrituras alcanza cada papel nuevo', () => {
-  it('caja solo cobra en ventanilla (y lo de su propia cuenta)', () => {
+  it('caja solo cobra en ventanilla, anula SUS cobros del día (lo decide el servicio) y lo de su propia cuenta', () => {
     expect(escriturasDe('CAJA')).toEqual(
       [
         'POST tenants/:tenantId/colegiaturas/caja',
+        // La ruta la alcanza; `puedeAnularCobro` (dominio/caja.ts) limita a lo suyo y de hoy.
+        'POST tenants/:tenantId/colegiaturas/pagos/:id/anular',
         'POST tenants/:tenantId/cobranza/cargos/:cargoId/checkout',
         'PUT tenants/:tenantId/avisos/preferencias/:tipo',
         'DELETE tenants/:tenantId/avisos/preferencias/:tipo',

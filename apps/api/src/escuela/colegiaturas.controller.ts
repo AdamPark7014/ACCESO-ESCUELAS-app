@@ -197,14 +197,61 @@ export class ColegiaturasController {
   @Roles(...COBRANZA)
   @Ambito('caja')
   @Get('pagos')
+  @ApiOperation({
+    summary:
+      'Historial de pagos con quién cobró, filtros (días, medio, alumno o folio, cajera) y páginas',
+  })
   pagos(
     @Param('tenantId') t: string,
     @Usuario() u: UsuarioActual,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
     @Query('estado') estado?: string,
+    @Query('medio') medio?: string,
+    @Query('alumnoId') alumnoId?: string,
+    @Query('q') q?: string,
+    @Query('cajeroId') cajeroId?: string,
+    @Query('pagina') pagina?: string,
+    @Query('porPagina') porPagina?: string,
   ) {
-    return this.colegiaturas.pagos(t, u, { desde, hasta, estado });
+    return this.colegiaturas.pagos(t, u, {
+      desde,
+      hasta,
+      estado,
+      medio,
+      alumnoId,
+      q,
+      cajeroId,
+      pagina,
+      porPagina,
+    });
+  }
+
+  @Roles(...COBRANZA)
+  @Ambito('caja')
+  @Get('corte')
+  @ApiOperation({ summary: 'Corte de caja de un día: por medio, por cajera, anulados aparte y la lista de cobros' })
+  corte(
+    @Param('tenantId') t: string,
+    @Usuario() u: UsuarioActual,
+    @Query('dia') dia?: string,
+    @Query('cajeroId') cajeroId?: string,
+  ) {
+    return this.colegiaturas.corte(t, u, { dia, cajeroId });
+  }
+
+  // Mismo ámbito que cobrar: la caja entra. Quién anula qué lo decide el servicio (`puedeAnularCobro`).
+  @Roles(...COBRANZA)
+  @Ambito('caja')
+  @Post('pagos/:id/anular')
+  @ApiOperation({ summary: 'Anula un cobro de caja con motivo: queda registrado y los cargos vuelven a pendiente' })
+  anular(
+    @Param('tenantId') t: string,
+    @Param('id') id: string,
+    @Usuario() u: UsuarioActual,
+    @Body() b: { motivo?: string },
+  ) {
+    return this.colegiaturas.anular(t, u, id, b?.motivo ?? '');
   }
 
   @Roles(...COBRANZA)
