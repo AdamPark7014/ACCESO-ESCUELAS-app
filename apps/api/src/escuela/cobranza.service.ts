@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import type { UsuarioActual } from '../auth/tipos';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { resolverQuienPaga } from './dominio/cobranza';
 
 @Injectable()
@@ -29,8 +31,15 @@ export class CobranzaService {
     return { emitidos, montoCentavos: tenant.montoAnualCentavos, moneda: tenant.moneda };
   }
 
-  async resumen(tenantId: string) {
-    const cargos = await this.prisma.cargoPlataforma.findMany({ where: { tenantId } });
+  /**
+   * El resumen de cobranza. Una dirección con nivel o carrera lo recibe calculado solo sobre los cargos de
+   * los alumnos de su recorte (decisión a, 05-12-2026): ni el total ni los pendientes cuentan a otros niveles.
+   */
+  async resumen(tenantId: string, quien: UsuarioActual) {
+    const direccion = await alcanceParaListar(this.prisma, tenantId, quien);
+    const cargos = await this.prisma.cargoPlataforma.findMany({
+      where: { tenantId, ...(direccion.tipo === 'TODO' ? {} : { alumno: dondeAlumno(direccion) }) },
+    });
     const porEstado = cargos.reduce<Record<string, number>>((acc, c) => {
       acc[c.estado] = (acc[c.estado] ?? 0) + 1;
       return acc;

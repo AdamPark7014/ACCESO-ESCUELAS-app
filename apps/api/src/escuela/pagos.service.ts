@@ -13,6 +13,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { EstadoCargo, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { patronDeBusqueda } from './dominio/busqueda';
 import type { UsuarioActual } from '../auth/tipos';
 
@@ -35,6 +36,13 @@ const ROLES_QUE_CANCELAN_DEUDA = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'];
  * la verificación. Stripe lo documenta como paso obligatorio, no opcional.
  */
 const TOLERANCIA_FIRMA_SEGUNDOS = 300;
+
+/** El `where` de los cargos que ve quien pregunta: su plantel y, si aplica, sus hijos o su nivel o carrera. */
+type AlcanceDeCargos = {
+  tenantId: string;
+  alumnoId?: { in: string[] };
+  alumno?: Prisma.AlumnoWhereInput;
+};
 
 @Injectable()
 export class PagosService {
@@ -203,14 +211,16 @@ export class PagosService {
   }
 
   /**
-   * El alcance del que pregunta. Un TUTOR solo ve los cargos de sus hijos;
-   * todo lo demás, el plantel entero. `null` = no ve nada.
+   * El alcance del que pregunta. Un TUTOR solo ve los cargos de sus hijos; una dirección con nivel o carrera,
+   * solo los de los alumnos de ese recorte (Adam, 05-12-2026: en Cobranza ve únicamente los adeudos y la
+   * morosidad de su nivel o carrera, en lectura); todo lo demás, el plantel entero. `null` = no ve nada. Una
+   * dirección sin asignación recibe el 403 que dice a quién pedirla.
    */
   private async alcanceDeCargos(
     tenantId: string,
     actor: UsuarioActual,
-  ): Promise<{ tenantId: string; alumnoId?: { in: string[] } } | null> {
-    const where: { tenantId: string; alumnoId?: { in: string[] } } = { tenantId };
+  ): Promise<AlcanceDeCargos | null> {
+    const where: AlcanceDeCargos = { tenantId };
     if (actor.rol === 'TUTOR') {
       const tutorId = await this.tutorIdEfectivo(actor);
       if (!tutorId) return null;
@@ -219,6 +229,9 @@ export class PagosService {
         select: { alumnoId: true },
       });
       where.alumnoId = { in: relaciones.map((r) => r.alumnoId) };
+    } else {
+      const direccion = await alcanceParaListar(this.prisma, tenantId, actor);
+      if (direccion.tipo !== 'TODO') where.alumno = dondeAlumno(direccion);
     }
     return where;
   }
@@ -256,7 +269,7 @@ export class PagosService {
    * suma en el navegador sobre los 201 cargos enteros; en cuanto se pagine,
    * esa suma pasa a ser la de una página y miente sin avisar.
    */
-  private async totalesDeCargos(where: { tenantId: string; alumnoId?: { in: string[] } }) {
+  private async totalesDeCargos(where: AlcanceDeCargos) {
     const [grupos, simulados] = await Promise.all([
       this.prisma.cargoPlataforma.groupBy({
         by: ['estado'],
@@ -405,6 +418,13 @@ export class PagosService {
       // filtros tienen que sumarse, no reemplazarse.
       ...(q ? { AND: [{ alumnoId: { in: await this.alumnosQueCasan(tenantId, q) } }] } : {}),
     };
+    // Una dirección recortada lee adeudos y nada más: ni los intentos de pago (enlaces y referencias de la pasarela).
+    const soloLectura = alcance.alumno !== undefined;
+    const filaDeLista = <C extends { intentos: unknown[] } & Parameters<PagosService['esSimulado']>[0]>(c: C) => ({
+      ...c,
+      ...(soloLectura ? { intentos: [] } : {}),
+      simulado: this.esSimulado(c),
+    });
     const consulta = {
       where,
       include: {
@@ -423,7 +443,7 @@ export class PagosService {
 
     if (!pide) {
       const cargos = await this.prisma.cargoPlataforma.findMany(consulta);
-      return cargos.map((c) => ({ ...c, simulado: this.esSimulado(c) }));
+      return cargos.map(filaDeLista);
     }
 
     // Totales del alcance (sin q/estado/ciclo de la tabla): KPIs del plantel.
@@ -441,7 +461,7 @@ export class PagosService {
       total,
       pagina,
       porPagina,
-      lista: cargos.map((c) => ({ ...c, simulado: this.esSimulado(c) })),
+      lista: cargos.map(filaDeLista),
       paginas: Math.ceil(total / porPagina),
       totales,
     };

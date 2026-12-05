@@ -1,8 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import type { Rol } from '../../lib/api';
-import { alumnoPagaSuColegiatura, banderasDe, capacidadesDe } from '@escuela/dominio';
+import type { Rol, UsuarioSesion } from '../../lib/api';
+import { alumnoPagaSuColegiatura, banderasDe, capacidadesDe, dineroDeDireccion } from '@escuela/dominio';
 import { useUsuario } from '../sesion-guard';
 
 /**
@@ -279,15 +279,25 @@ export function permisosDe(rol: Rol | undefined): Permisos {
   return { rol, ...banderasDe(rol), ...capacidadesDe(rol) };
 }
 
+/**
+ * Lo que el alcance de la dirección le quita a la matriz. Una dirección con nivel o carrera ve en Cobranza solo
+ * los adeudos de su recorte, en lectura (Adam, 05-12-2026): no cobra, no condona, no emite cargos ni ve
+ * Colegiaturas, y la API le niega cada una de esas rutas. Sin asignación tampoco lee cargos. Ningún papel ve un
+ * módulo, un botón ni un atajo que luego le contesta 403. Sin dato de alcance (otro papel) no cambia nada.
+ */
+export function permisosDeDireccionPorAlcance(p: Permisos, alcance: UsuarioSesion['direccionAlcance']): Permisos {
+  return dineroDeDireccion(p, p.rol, alcance);
+}
+
 export function usePermisos(): Permisos {
   const usuario = useUsuario();
   return React.useMemo(() => {
-    const p = permisosDe(usuario?.rol);
+    let p = permisosDe(usuario?.rol);
     // Solo el alumno universitario paga lo suyo (en K-12 paga la familia): al de prepa
     // ni siquiera se le enseña «Colegiaturas» en el menú (la API le daba 403, 04-12-2026).
     if (usuario?.rol === 'ALUMNO' && !alumnoPagaSuColegiatura(usuario.nivelAlumno)) {
-      return { ...p, puedePagarColegiaturas: false };
+      p = { ...p, puedePagarColegiaturas: false };
     }
-    return p;
-  }, [usuario?.rol, usuario?.nivelAlumno]);
+    return permisosDeDireccionPorAlcance(p, usuario?.direccionAlcance);
+  }, [usuario?.rol, usuario?.nivelAlumno, usuario?.direccionAlcance]);
 }

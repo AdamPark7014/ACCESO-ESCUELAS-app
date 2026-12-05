@@ -130,6 +130,10 @@ export class AuthController {
     if (usuario.rol === 'ALUMNO' && usuario.alumnoId) {
       return { ...usuario, nivelAlumno: await this.auth.nivelDelAlumno(usuario.alumnoId) };
     }
+    // La dirección lleva su alcance (`TODO`, `RECORTADO` o `SIN_ASIGNAR`): con nivel o carrera lee en Cobranza solo
+    // los adeudos de su recorte y no cobra, condona ni ve Colegiaturas; la web decide con él qué le ofrece.
+    const direccionAlcance = await this.auth.alcanceDeDireccion(usuario);
+    if (direccionAlcance) return { ...usuario, direccionAlcance };
     return usuario;
   }
 

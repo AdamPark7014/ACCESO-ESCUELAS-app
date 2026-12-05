@@ -359,6 +359,128 @@ async function main() {
   const sinToken = await pedir(null, 'GET', `/tenants/${T}/mi-aula/lo-que-sigue`);
   ok(sinToken.status === 401, 'sin sesión no se entra', sinToken.status);
 
+  /* ── 6b. Dirección con nivel: en Cobranza lee SOLO los adeudos de su recorte (Adam, 05-12-2026) ── */
+  seccion('Dirección con nivel: cobranza de lectura recortada');
+  // Cargos de todo el plantel (los que emite administración) para tener contra qué comparar.
+  const emite = await pedir(admin.token, 'POST', `/tenants/${T}/cobranza/ciclos/${ciclo.id}/emitir`);
+  ok(emite.status < 300, 'administración emite los cargos del ciclo', emite.status);
+  const todosCargos = (await pedir(admin.token, 'GET', `/tenants/${T}/cobranza/cargos`)).datos ?? [];
+  const NIVEL_DIR = 'PRIMARIA';
+  const deSuNivel = todosCargos.filter((c) => c.alumno?.nivel === NIVEL_DIR);
+  const deOtros = todosCargos.filter((c) => c.alumno?.nivel !== NIVEL_DIR);
+  ok(deSuNivel.length > 0 && deOtros.length > 0, `hay cargos de ${NIVEL_DIR} y de otros niveles para comparar`, {
+    suyos: deSuNivel.length,
+    ajenos: deOtros.length,
+  });
+  const correoDir = `direccion.${marca}@e2e.test`;
+  const altaDir = await pedir(admin.token, 'POST', `/tenants/${T}/usuarios`, {
+    email: correoDir,
+    nombre: `Dirección ${NIVEL_DIR} E2E`,
+    password: PASS,
+    rol: 'DIRECTOR',
+  });
+  ok(altaDir.status < 300, 'administración da de alta una dirección', altaDir);
+  const sinNivel = await entrar(correoDir); // aún sin nivel asignado
+  const antes = await pedir(sinNivel.token, 'GET', `/tenants/${T}/cobranza/cargos`);
+  ok(antes.status === 403, 'una dirección sin nivel ni carrera no lee cargos (403)', antes.status);
+  const navAntes = (await pedir(sinNivel.token, 'GET', `/tenants/${T}/me/navegacion`)).datos;
+  ok(
+    navAntes && !navAntes.destinos.some((d) => ['cobranza', 'colegiaturas'].includes(d.clave)),
+    'sin nivel asignado su menú no ofrece Cobranza ni Colegiaturas',
+  );
+  const alcance = await pedir(admin.token, 'POST', `/tenants/${T}/alcances`, {
+    usuarioId: altaDir.datos.id,
+    papel: 'COORDINADOR_NIVEL',
+    nivel: NIVEL_DIR,
+  });
+  ok(alcance.status < 300, `administración le asigna ${NIVEL_DIR}`, alcance);
+  const dir = await entrar(correoDir);
+
+  const idsSuyos = new Set(deSuNivel.map((c) => c.id));
+  const suma = (cargos, f) => cargos.reduce((n, c) => n + (f(c) ? c.montoCentavos : 0), 0);
+  const vistos = await pedir(dir.token, 'GET', `/tenants/${T}/cobranza/cargos`);
+  ok(vistos.status === 200, 'la dirección con nivel abre la lista de cargos', vistos.status);
+  const suLista = Array.isArray(vistos.datos) ? vistos.datos : [];
+  ok(suLista.length === deSuNivel.length && suLista.every((c) => idsSuyos.has(c.id)), 've exactamente los cargos de su nivel', {
+    ve: suLista.length,
+    suyos: deSuNivel.length,
+  });
+  const crudo = JSON.stringify(vistos.datos);
+  const nombresAjenos = [...new Set(deOtros.map((c) => c.alumno?.persona?.nombre).filter(Boolean))].filter(
+    (n) => !deSuNivel.some((c) => c.alumno?.persona?.nombre === n),
+  );
+  ok(nombresAjenos.length > 0 && nombresAjenos.every((n) => !crudo.includes(n)), 'ningún nombre de otro nivel viaja en la respuesta');
+  ok(lista.every((c) => (c.intentos ?? []).length === 0), 'no lleva los intentos de pago de la pasarela');
+  const pag = (await pedir(dir.token, 'GET', `/tenants/${T}/cobranza/cargos?pagina=1&porPagina=500`)).datos;
+  const abiertoSuyo = (c) => c.estado === 'PENDIENTE' || c.estado === 'VENCIDO';
+  ok(
+    pag?.totales?.cargos === deSuNivel.length &&
+      pag.totales.emitidoCentavos === suma(deSuNivel, () => true) &&
+      pag.totales.porCobrarCentavos === suma(deSuNivel, abiertoSuyo),
+    'los totales y los KPIs se calculan solo sobre su nivel',
+    { suyos: pag?.totales, esperado: { cargos: deSuNivel.length, emitido: suma(deSuNivel, () => true) } },
+  );
+  ok(
+    pag?.totales?.emitidoCentavos !== suma(todosCargos, () => true) || deOtros.every((c) => c.montoCentavos === 0),
+    'el total del plantel no se le cuela',
+  );
+  const adminPag = (await pedir(admin.token, 'GET', `/tenants/${T}/cobranza/cargos?pagina=1&porPagina=500`)).datos;
+  ok(adminPag?.totales?.cargos === todosCargos.length, 'administración sigue viendo el plantel entero', adminPag?.totales?.cargos);
+  const resumenDir = await pedir(dir.token, 'GET', `/tenants/${T}/cobranza/resumen`);
+  ok(resumenDir.status === 200 && resumenDir.datos?.total === deSuNivel.length, 'el resumen de cobranza cuenta solo su nivel', resumenDir.datos);
+  const apellidoAjeno = (nombresAjenos[0] ?? '').split(' ').slice(-1)[0];
+  if (apellidoAjeno) {
+    const busca = await pedir(dir.token, 'GET', `/tenants/${T}/cobranza/cargos?q=${encodeURIComponent(apellidoAjeno)}`);
+    ok(
+      busca.status === 200 && (busca.datos ?? []).every((c) => idsSuyos.has(c.id)),
+      'buscar un apellido de otro nivel no saca sus cargos',
+      busca.status,
+    );
+  }
+
+  // Lectura y nada más: cobrar, condonar, emitir, conciliar, comprobantes y colegiaturas dan 403, aun con un cargo suyo.
+  const cargoAbierto = deSuNivel.find((c) => abiertoSuyo(c));
+  const pagado = deSuNivel.find((c) => c.estado === 'PAGADO');
+  const escrituras = [
+    ['POST', `/tenants/${T}/cobranza/ciclos/${ciclo.id}/emitir`, undefined, 'no emite cargos'],
+    ...(cargoAbierto
+      ? [
+          ['POST', `/tenants/${T}/cobranza/cargos/${cargoAbierto.id}/condonar`, { motivo: 'prueba de que no condona' }, 'no condona ni un cargo de su nivel'],
+          ['POST', `/tenants/${T}/cobranza/cargos/${cargoAbierto.id}/checkout`, { proveedor: 'DEMO', motivo: 'prueba de que no cobra' }, 'no cobra ni un cargo de su nivel'],
+        ]
+      : []),
+    ['POST', `/tenants/${T}/cobranza/conciliar`, undefined, 'no concilia pagos'],
+    ...(pagado ? [['GET', `/tenants/${T}/cobranza/cargos/${pagado.id}/comprobante`, undefined, 'no abre comprobantes']] : []),
+    ['GET', `/tenants/${T}/colegiaturas/reporte?desde=2026-01-01&hasta=2026-12-31`, undefined, 'no abre el reporte de colegiaturas'],
+    ['GET', `/tenants/${T}/colegiaturas/cargos`, undefined, 'no abre los cargos de colegiaturas'],
+    ['POST', `/tenants/${T}/colegiaturas/caja`, { cargoIds: [], medio: 'EFECTIVO', recibidoCentavos: 100 }, 'no cobra en caja'],
+    ['POST', `/tenants/${T}/avisos/digest-semanal`, undefined, 'no dispara el digest de todo el plantel'],
+  ];
+  for (const [metodo, ruta, cuerpo, que] of escrituras) {
+    const r = await pedir(dir.token, metodo, ruta, cuerpo);
+    ok(r.status === 403, `la dirección con nivel ${que} (403)`, r.status);
+  }
+  const yoDir = (await pedir(dir.token, 'GET', '/auth/yo')).datos;
+  ok(yoDir?.direccionAlcance === 'RECORTADO', 'la sesión dice que su alcance es recortado', yoDir?.direccionAlcance);
+  const navDir = (await pedir(dir.token, 'GET', `/tenants/${T}/me/navegacion`)).datos;
+  ok(
+    navDir?.destinos.some((d) => d.clave === 'cobranza') && !navDir.destinos.some((d) => d.clave === 'colegiaturas'),
+    'su menú ofrece Cobranza y no Colegiaturas',
+  );
+  ok(
+    navDir?.capacidades.puedeVerCargos === true &&
+      ['puedeCobrar', 'puedeCondonar', 'puedePagar', 'puedeAdministrarColegiaturas', 'puedeCobrarColegiaturas'].every(
+        (c) => navDir.capacidades[c] === false,
+      ),
+    'lee cargos pero no cobra, condona ni emite',
+  );
+  const navAdmin = (await pedir(admin.token, 'GET', `/tenants/${T}/me/navegacion`)).datos;
+  ok(
+    navAdmin?.destinos.some((d) => d.clave === 'colegiaturas') && navAdmin.capacidades.puedeCondonar === true,
+    'administración conserva su menú y sus permisos de dinero',
+  );
+  console.log(`  (cuenta para el recorrido de pantallas: E2E_DIRECCION=${correoDir})`);
+
   /* ── 7. Carreras: lo que pasa con dos toques a la vez o mala señal ── */
   seccion('Carreras');
   const tc = await pedir(docente.token, 'POST', `/tenants/${T}/cursos/${curso.id}/tareas`, {

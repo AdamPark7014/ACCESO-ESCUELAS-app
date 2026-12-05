@@ -29,6 +29,7 @@ import { hoyEnZona } from './dominio/zona-escolar';
 import { ActualizarAlumnoDto, CrearAlumnoDto } from './dto/alumnos.dto';
 import { ListarAlumnosDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { LecturaRecortada } from '../auth/decoradores/lectura-recortada.decorator';
 import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { capacidadesDe, type RolUsuario } from '@escuela/dominio';
@@ -374,9 +375,11 @@ export class EscuelaController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito('dinero')
   @UseGuards(PlantelEnteroGuard)
+  // Lectura de cobranza que una dirección con nivel o carrera sí puede abrir: el servicio la recorta a su alcance.
+  @LecturaRecortada()
   @Get('cobranza/resumen')
-  resumen(@Param('tenantId') tenantId: string) {
-    return this.cobranza.resumen(tenantId);
+  resumen(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.cobranza.resumen(tenantId, quien);
   }
 
   // LMS / aula → AulaController (incluye TUTOR en lectura y comentarios)

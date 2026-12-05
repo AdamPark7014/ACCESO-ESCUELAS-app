@@ -12,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { SIN_BLOQUEO, estaBloqueado, registrarFallo } from './bloqueo';
 import { cifrar, descifrar, nuevoSecreto, uriOtpauth, verificarCodigo } from './totp';
+import { direccionConAlcance, type TipoAlcanceDireccion } from '@escuela/dominio';
+import { alcanceDeLaDireccion } from '../escuela/alcance-direccion';
 import type { JwtPayload, UsuarioActual } from './tipos';
 
 export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
@@ -81,6 +83,17 @@ export class AuthService implements OnModuleInit {
       alumnoId: u.alumnoId,
     };
     return this.jwt.signAsync(payload);
+  }
+
+  /**
+   * Qué parte del plantel ve esta cuenta, solo si es una dirección de verdad (`undefined` para cualquier otra:
+   * administración, rectoría y los papeles que entran «como» dirección ven todo y no lo preguntan). La web lo
+   * usa para no ofrecerle a una dirección con nivel o carrera lo que `PlantelEnteroGuard` le niega.
+   */
+  async alcanceDeDireccion(usuario: UsuarioActual): Promise<TipoAlcanceDireccion | undefined> {
+    if (!direccionConAlcance(usuario)) return undefined;
+    if (!usuario.tenantId) return 'SIN_ASIGNAR';
+    return (await alcanceDeLaDireccion(this.prisma, usuario.tenantId, usuario)).tipo;
   }
 
   /** El nivel del alumno de una cuenta ALUMNO, o null si ya no está activo. */

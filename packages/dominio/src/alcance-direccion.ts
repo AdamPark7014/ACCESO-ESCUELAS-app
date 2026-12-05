@@ -34,6 +34,7 @@
  * `apps/api/src/escuela/alcance-direccion.ts`.
  */
 
+import { destacadosDe, type Capacidad, type Navegacion } from './acceso';
 import type { NivelEscolar, RolUsuario } from './enums';
 
 export type AlcanceDireccion =
@@ -120,4 +121,113 @@ function enAlcance(
   if (alcance.tipo === 'SIN_ASIGNAR') return false;
   if (alcance.niveles.includes(dato.nivel as NivelEscolar)) return true;
   return !!dato.programaId && alcance.programaIds.includes(dato.programaId);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EL DINERO DE UNA DIRECCIÓN RECORTADA: SOLO LEE LOS ADEUDOS DE SU RECORTE
+   ══════════════════════════════════════════════════════════════════════════
+
+   Decisión de Adam, 05-12-2026: la dirección con nivel o carrera ve en Cobranza SOLO los adeudos y la
+   morosidad de los alumnos de su nivel o carrera, en modo lectura: no cobra, no anula, no condona, no emite
+   cargos, no ve otros niveles y sus totales se calculan solo sobre su recorte. Las colegiaturas (conceptos,
+   becas, caja, reportes) siguen siendo de administración, rectoría y caja.
+
+   La API lo cumple por defecto cerrado: `PlantelEnteroGuard` niega a la dirección recortada TODA ruta de
+   dinero, salvo las que se marcan `@LecturaRecortada()` y que recortan por alcance (la lista de cargos y el
+   resumen de cobranza). Y como ningún papel debe ver un módulo que luego le contesta 403, el menú, los atajos,
+   la portada y `GET /me/navegacion` quitan desde aquí lo que esa dirección no puede usar.
+*/
+
+/**
+ * Lo que una dirección recortada NO tiene del dinero: cobrar, condonar, emitir cargos (`puedeCobrar` es el
+ * botón «Emitir cargos» y `GET cobranza/resumen` ya no depende de él) y todo colegiaturas. `puedeVerCargos`
+ * sí la conserva: es la lectura de adeudos, recortada por el servidor. `puedePagarColegiaturas` no entra: es
+ * de la familia y del alumno, nunca de una dirección. `puedeListarCiclos` tampoco: sirve también para
+ * publicar boletas.
+ */
+export const CAPACIDADES_DE_DINERO_QUE_NO_TIENE_UNA_DIRECCION_RECORTADA = [
+  'puedeCobrar',
+  'puedeCondonar',
+  'puedePagar',
+  'puedeAdministrarColegiaturas',
+  'puedeCobrarColegiaturas',
+] as const satisfies readonly Capacidad[];
+
+/** Una dirección sin nivel ni carrera asignados no ve ningún adeudo: además pierde la lectura de cargos. */
+export const CAPACIDADES_DE_DINERO_DE_UNA_DIRECCION_SIN_ASIGNAR = [
+  ...CAPACIDADES_DE_DINERO_QUE_NO_TIENE_UNA_DIRECCION_RECORTADA,
+  'puedeVerCargos',
+] as const satisfies readonly Capacidad[];
+
+/** Destinos del menú que la dirección recortada no usa (claves de `DESTINOS` en `acceso.ts`). */
+export const DESTINOS_QUE_NO_VE_UNA_DIRECCION_RECORTADA = ['colegiaturas'] as const;
+/** Los que además no ve la dirección sin asignar (Cobranza le contestaría el 403 de «pide tu nivel»). */
+export const DESTINOS_QUE_NO_VE_UNA_DIRECCION_SIN_ASIGNAR = ['colegiaturas', 'cobranza'] as const;
+
+/** El texto del 403 de las rutas de dinero que la dirección recortada no puede usar. */
+export const MENSAJE_DINERO_SOLO_DE_ADMINISTRACION =
+  'Tu dirección ve en Cobranza los adeudos de su nivel o carrera, solo para consulta. Cobrar, condonar, emitir ' +
+  'cargos, las colegiaturas, los pagos y los avisos masivos los atienden administración, rectoría y caja.';
+
+/** Lo que la API le cuenta a la web de la dirección: `TODO` o solo una parte. */
+export type TipoAlcanceDireccion = AlcanceDireccion['tipo'];
+
+/**
+ * ¿Su dinero se reduce a leer lo de su recorte? Una dirección de verdad con nivel o carrera —o sin ninguna
+ * asignada—. Administración, rectoría y los papeles que entran «como» dirección (caja…) no pasan por aquí:
+ * para ellos la API manda `TODO` o no manda nada.
+ */
+export function direccionDeSoloLecturaDelDinero(
+  rol: RolUsuario | string | undefined,
+  tipo: TipoAlcanceDireccion | null | undefined,
+): boolean {
+  return rol === 'DIRECTOR' && (tipo === 'RECORTADO' || tipo === 'SIN_ASIGNAR');
+}
+
+/**
+ * Las capacidades de quien es `rol` con el alcance `tipo`: la misma matriz salvo que una dirección recortada
+ * no cobra, no condona, no emite ni ve colegiaturas (y sin asignar, tampoco lee cargos). Sirve a las
+ * capacidades completas y a la matriz de la web (`Permisos`), que lleva las mismas claves y más.
+ */
+export function dineroDeDireccion<T extends Partial<Record<Capacidad, boolean>>>(
+  c: T,
+  rol: RolUsuario | string | undefined,
+  tipo: TipoAlcanceDireccion | null | undefined,
+): T {
+  if (!direccionDeSoloLecturaDelDinero(rol, tipo)) return c;
+  const fuera: Partial<Record<Capacidad, boolean>> = {};
+  const claves =
+    tipo === 'SIN_ASIGNAR'
+      ? CAPACIDADES_DE_DINERO_DE_UNA_DIRECCION_SIN_ASIGNAR
+      : CAPACIDADES_DE_DINERO_QUE_NO_TIENE_UNA_DIRECCION_RECORTADA;
+  for (const clave of claves) fuera[clave] = false;
+  return { ...c, ...fuera };
+}
+
+/**
+ * `Navegacion` de una dirección recortada: sin Colegiaturas en el menú (y sin Cobranza si no tiene alcance),
+ * las capacidades de dinero recortadas, y los grupos, el inicio y la barra inferior recalculados sobre lo que
+ * queda. Para cualquier otra cuenta devuelve la misma respuesta.
+ */
+export function navegacionDeDireccion(
+  nav: Navegacion,
+  tipo: TipoAlcanceDireccion | null | undefined,
+): Navegacion {
+  if (!direccionDeSoloLecturaDelDinero(nav.usuario.rol, tipo)) return nav;
+  const fuera = new Set<string>(
+    tipo === 'SIN_ASIGNAR'
+      ? DESTINOS_QUE_NO_VE_UNA_DIRECCION_SIN_ASIGNAR
+      : DESTINOS_QUE_NO_VE_UNA_DIRECCION_RECORTADA,
+  );
+  const destinos = nav.destinos.filter((d) => !fuera.has(d.clave));
+  if (destinos.length === 0) return nav; // nunca cero destinos: el contrato de /me/navegacion
+  const claves = destinos.map((d) => d.clave);
+  return {
+    ...nav,
+    capacidades: dineroDeDireccion(nav.capacidades, nav.usuario.rol, tipo),
+    destinos,
+    grupos: nav.grupos.filter((g) => destinos.some((d) => d.grupo === g.clave)),
+    inicio: claves.includes(nav.inicio) ? nav.inicio : claves[0],
+    destacados: destacadosDe(nav.usuario.rol, claves),
+  };
 }

@@ -633,3 +633,114 @@ describe('PagosService: la persona del alumno viaja sin el estado del rostro (b)
     });
   });
 });
+
+/**
+ * Decisión de Adam, 05-12-2026 (a): en Cobranza la dirección con nivel o carrera ve SOLO los adeudos y la morosidad
+ * de los alumnos de su recorte, en lectura. Ni los cargos, ni los nombres, ni los montos, ni los totales o KPIs del
+ * plantel: todo se calcula sobre su recorte.
+ */
+describe('la dirección con nivel o carrera lee solo los adeudos de su recorte', () => {
+  const DIRECCION = () => actor({ id: 'u-dir', rol: 'DIRECTOR' });
+  const PRIMARIA = [{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }];
+  const CARRERA = [{ papel: 'COORDINADOR_PROGRAMA', nivel: null, programaId: 'prog-isc' }];
+
+  function conAlcance(filas: unknown[]) {
+    const { svc, prisma } = servicio();
+    prisma.asignacionDeAlcance = { findMany: jest.fn().mockResolvedValue(filas) };
+    prisma.cargoPlataforma.findMany.mockResolvedValue([]);
+    prisma.cargoPlataforma.count.mockResolvedValue(0);
+    prisma.cargoPlataforma.groupBy.mockResolvedValue([]);
+    prisma.cargoPlataforma.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { montoCentavos: null } });
+    return { svc, prisma };
+  }
+
+  it('la lista, el conteo y los totales llevan el mismo recorte por nivel', async () => {
+    const { svc, prisma } = conAlcance(PRIMARIA);
+
+    await svc.listarCargos('t1', DIRECCION(), { porPagina: 25 });
+
+    const recorte = { OR: [{ nivel: { in: ['PRIMARIA'] } }] };
+    expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't1', alumno: recorte });
+    expect(prisma.cargoPlataforma.count.mock.calls[0][0].where).toMatchObject({ alumno: recorte });
+    // Los KPIs del plantel son lo que más fácil se cuela: groupBy y aggregate también se recortan.
+    expect(prisma.cargoPlataforma.groupBy.mock.calls[0][0].where).toMatchObject({ alumno: recorte });
+    expect(prisma.cargoPlataforma.aggregate.mock.calls[0][0].where).toMatchObject({ alumno: recorte });
+  });
+
+  it('también sin paginar: el arreglo completo sale recortado', async () => {
+    const { svc, prisma } = conAlcance(PRIMARIA);
+
+    await svc.listarCargos('t1', DIRECCION());
+
+    expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where.alumno).toEqual({
+      OR: [{ nivel: { in: ['PRIMARIA'] } }],
+    });
+  });
+
+  it('una carrera recorta por el programa del grupo', async () => {
+    const { svc, prisma } = conAlcance(CARRERA);
+
+    await svc.listarCargos('t1', DIRECCION(), { porPagina: 25 });
+
+    expect(prisma.cargoPlataforma.groupBy.mock.calls[0][0].where.alumno).toEqual({
+      OR: [{ grupo: { is: { programaId: { in: ['prog-isc'] } } } }],
+    });
+  });
+
+  it('el buscador no saca a otros niveles: el texto se SUMA al recorte, no lo sustituye', async () => {
+    const { svc, prisma } = conAlcance(PRIMARIA);
+    prisma.$queryRaw.mockResolvedValue([{ id: 'al-prim' }, { id: 'al-univ' }]);
+
+    await svc.listarCargos('t1', DIRECCION(), { q: 'martinez', porPagina: 25 });
+
+    const where = prisma.cargoPlataforma.findMany.mock.calls[0][0].where;
+    expect(where.alumno).toEqual({ OR: [{ nivel: { in: ['PRIMARIA'] } }] });
+    expect(where.AND).toEqual([{ alumnoId: { in: ['al-prim', 'al-univ'] } }]);
+  });
+
+  it('no regala los intentos de pago (enlaces y referencias de la pasarela)', async () => {
+    const { svc, prisma } = conAlcance(PRIMARIA);
+    prisma.cargoPlataforma.findMany.mockResolvedValue([
+      { ...cargoBase, estado: 'VENCIDO', intentos: [{ proveedor: 'STRIPE', estado: 'PENDIENTE', urlCheckout: 'https://pasarela/x' }] },
+    ]);
+
+    const out = (await svc.listarCargos('t1', DIRECCION())) as Array<{ intentos: unknown[]; estado: string }>;
+
+    expect(out).toHaveLength(1);
+    expect(out[0]!.estado).toBe('VENCIDO');
+    expect(out[0]!.intentos).toEqual([]);
+  });
+
+  it('sin nivel ni carrera asignados: 403 que dice a quién pedirlo, sin consultar cargos', async () => {
+    const { svc, prisma } = conAlcance([]);
+
+    await expect(svc.listarCargos('t1', DIRECCION(), { porPagina: 25 })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.cargoPlataforma.findMany).not.toHaveBeenCalled();
+    expect(prisma.cargoPlataforma.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('administración, rectoría, caja y el plantel entero no se recortan ni consultan alcances', async () => {
+    for (const usuario of [
+      actor({ id: 'u-adm', rol: 'ADMIN' }),
+      actor({ id: 'u-rec', rol: 'DIRECTOR', rolReal: 'RECTOR' }),
+      actor({ id: 'u-caj', rol: 'DIRECTOR', rolReal: 'CAJA' }),
+    ]) {
+      const { svc, prisma } = conAlcance(PRIMARIA);
+      await svc.listarCargos('t1', usuario, { porPagina: 25 });
+      expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where.alumno).toBeUndefined();
+      expect(prisma.cargoPlataforma.groupBy.mock.calls[0][0].where.alumno).toBeUndefined();
+      expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('conserva los intentos para quien sí cobra (administración)', async () => {
+    const { svc, prisma } = conAlcance(PRIMARIA);
+    prisma.cargoPlataforma.findMany.mockResolvedValue([
+      { ...cargoBase, intentos: [{ proveedor: 'STRIPE', estado: 'PENDIENTE' }] },
+    ]);
+
+    const out = (await svc.listarCargos('t1', actor({ id: 'u-adm', rol: 'ADMIN' }))) as Array<{ intentos: unknown[] }>;
+
+    expect(out[0]!.intentos).toHaveLength(1);
+  });
+});

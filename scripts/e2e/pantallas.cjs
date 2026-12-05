@@ -4,7 +4,8 @@
  * de su propio menú. Falla si una pantalla truena, pinta un error, la API
  * contesta 5xx o 4xx, o el papel ve un «No tienes permiso» o un 403: cada quien
  * ve solo lo que le toca, y lo que no le toca ni se pide ni se pinta (Adam,
- * 04-12-2026).
+ * 04-12-2026). Un destino de su menú que contesta 403 es una falla, y también lo es que el menú ofrezca lo que
+ * la API le niega (la dirección con nivel o carrera no ve Colegiaturas, ni botones de cobrar en Cobranza).
  *
  *   E2E_WEB=http://localhost:3478 E2E_PASSWORD=... node scripts/e2e/pantallas.cjs
  *
@@ -21,10 +22,17 @@ const { chromium } = ruta;
 const WEB = process.env.E2E_WEB ?? 'http://localhost:3478';
 const PASS = process.env.E2E_PASSWORD;
 const ALUMNO = process.env.E2E_ALUMNO; // correo de la cuenta de alumno creada por flujos.mjs
+const SOLO = process.env.E2E_SOLO?.split(',').map((c) => c.trim()).filter(Boolean); // recorrer solo estas cuentas
+const DIRECCION = process.env.E2E_DIRECCION; // dirección de PRIMARIA que crea flujos.mjs (la demo coordina los cinco niveles)
+
+// Una dirección con nivel o carrera lee en Cobranza solo los adeudos de su recorte y no ve Colegiaturas (Adam,
+// 05-12-2026): su menú no ofrece lo que la API le niega, y en Cobranza no hay botones de cobrar, condonar ni emitir.
+const DIRECCION_RECORTADA = { sinMenu: ['/colegiaturas'], sinBotones: /^(Cobrar|Condonar|Emitir cargos)/i };
 
 const papeles = [
   ['admin@e2e.test', ['/', '/alumnos', '/familias', '/aula', '/boletas', '/colegiaturas', '/cobranza', '/asistencia', '/inasistencia', '/justificantes', '/calendario', '/usuarios', '/bitacora', '/privacidad', '/academico', '/visitas', '/avisos', '/reglas', '/acceso', '/conducta', '/horario']],
-  ['director@acceso-escuelas.mx', ['/', '/alumnos', '/colegiaturas', '/aula', '/boletas', '/conducta']],
+  ['director@acceso-escuelas.mx', ['/', '/alumnos', '/cobranza', '/aula', '/boletas', '/conducta'], DIRECCION_RECORTADA],
+  ...(DIRECCION ? [[DIRECCION, ['/', '/alumnos', '/cobranza', '/aula', '/boletas'], DIRECCION_RECORTADA]] : []),
   ['docente@acceso-escuelas.mx', ['/', '/docente', '/aula', '/asistencia', '/boletas', '/calendario', '/conducta', '/horario']],
   ['tutor@acceso-escuelas.mx', ['/', '/familia', '/familia/avisos', '/familia/justificantes', '/familia/preferencias', '/colegiaturas', '/horario']],
   ['recepcion@acceso-escuelas.mx', ['/', '/visitas']],
@@ -37,7 +45,8 @@ const papeles = [
   const fallas = [];
   const avisos = new Set();
   let vistas = 0;
-  for (const [correo, rutas] of papeles) {
+  for (const [correo, rutas, reglas = {}] of papeles) {
+    if (SOLO && !SOLO.includes(correo)) continue;
     const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
     const pg = await ctx.newPage();
     let actual = '';
@@ -66,6 +75,15 @@ const papeles = [
     const delMenu = await pg.evaluate(() =>
       [...document.querySelectorAll('nav a[href^="/"], aside a[href^="/"]')].map((a) => a.getAttribute('href')),
     );
+    // Lo que su papel no puede usar no se le ofrece: ni en el menú ni en los atajos de la portada.
+    const enPortada = await pg.evaluate(() => [...document.querySelectorAll('main a[href^="/"]')].map((a) => a.getAttribute('href')));
+    for (const prohibido of reglas.sinMenu ?? []) {
+      actual = '/';
+      if (delMenu.includes(prohibido)) anota(`el menú le ofrece ${prohibido}, que la API le niega`);
+      if (enPortada.some((h) => h === prohibido || h.startsWith(`${prohibido}?`))) {
+        anota(`la portada le ofrece ${prohibido}, que la API le niega`);
+      }
+    }
     for (const r of [...new Set([...rutas, ...delMenu])]) {
       actual = r;
       await pg.goto(`${WEB}${r}`, { waitUntil: 'networkidle', timeout: 180000 }).catch((e) => anota(`no carga ${e.message.slice(0, 80)}`));
@@ -77,6 +95,11 @@ const papeles = [
       }
       if (/No tienes permiso|Lo puede hacer:|reservada a otros roles/i.test(texto)) {
         anota('la pantalla le enseña un bloque sin permiso');
+      }
+      if (reglas.sinBotones) {
+        const botones = await pg.evaluate(() => [...document.querySelectorAll('button')].map((b) => (b.innerText || '').trim()));
+        const sobra = botones.find((t) => reglas.sinBotones.test(t));
+        if (sobra) anota(`la pantalla le enseña el botón «${sobra}», que la API le niega`);
       }
     }
     console.log(`${correo}: ${new Set([...rutas, ...delMenu]).size} pantallas (${delMenu.length} de su menú)`);

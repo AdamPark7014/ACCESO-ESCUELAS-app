@@ -3,6 +3,8 @@
 import * as React from 'react';
 import LockIcon from '@mui/icons-material/LockOutlined';
 
+import { MENSAJE_DIRECCION_SIN_ALCANCE } from '@escuela/dominio';
+import { useUsuario } from '../../components/sesion-guard';
 import { EstadoVacio, Pagina, usePermisos } from '../../components/ui';
 import { Administracion } from './_piezas/administracion';
 import { EstadoDeCuenta } from './_piezas/estado-cuenta';
@@ -23,6 +25,7 @@ import { EstadoDeCuenta } from './_piezas/estado-cuenta';
  */
 export function PantallaCobranza() {
   const permisos = usePermisos();
+  const usuario = useUsuario();
 
   if (permisos.esTutor) return <EstadoDeCuenta />;
 
@@ -31,12 +34,18 @@ export function PantallaCobranza() {
   // llega aquí escribiendo la dirección — y entonces vale más explicarlo que
   // provocar un rechazo del servidor para enseñar el mismo mensaje.
   if (!permisos.puedeVerCargos) {
+    // Una dirección sin nivel ni carrera asignados no ve ningún adeudo hasta que se le asigne uno.
+    const sinAsignar = usuario?.rol === 'DIRECTOR' && usuario.direccionAlcance === 'SIN_ASIGNAR';
     return (
       <Pagina titulo="Cobranza">
         <EstadoVacio
           icono={<LockIcon />}
           titulo="Tu cuenta no ve la cobranza"
-          descripcion="El dinero del colegio lo llevan dirección y administración. Si necesitas consultar un cargo, pídeselo a quien lleve la cobranza del plantel."
+          descripcion={
+            sinAsignar
+              ? MENSAJE_DIRECCION_SIN_ALCANCE
+              : 'El dinero del colegio lo llevan dirección y administración. Si necesitas consultar un cargo, pídeselo a quien lleve la cobranza del plantel.'
+          }
         />
       </Pagina>
     );

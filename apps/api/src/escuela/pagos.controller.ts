@@ -5,6 +5,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService, type ProveedorCheckout } from './pagos.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { LecturaRecortada } from '../auth/decoradores/lectura-recortada.decorator';
 import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
@@ -33,7 +34,8 @@ function numero(valor: string | undefined, campo: string, maximo?: number): numb
 // F3-PAGOS — checkout / condonar / listado (TUTOR puede pagar, no condonar)
 @ApiTags('pagos')
 @Ambito('dinero')
-// Una dirección con nivel o carrera no entra: los cargos todavía no se recortan por nivel (decisión a, 05-12-2026).
+// Una dirección con nivel o carrera solo lee la lista de cargos de su recorte (`@LecturaRecortada`); cobrar,
+// condonar, conciliar y los comprobantes le dan 403 (decisión a, 05-12-2026).
 @UseGuards(PlantelEnteroGuard)
 @Controller('tenants/:tenantId/cobranza')
 export class PagosController {
@@ -49,6 +51,7 @@ export class PagosController {
    */
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'TUTOR')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerCargos)
+  @LecturaRecortada()
   @Get('cargos')
   @ApiQuery({ name: 'pagina', required: false, type: Number })
   @ApiQuery({ name: 'porPagina', required: false, type: Number, description: 'Máximo 500' })

@@ -187,12 +187,19 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    Solo administración y rectoría fijan el alcance de una dirección (pantalla en Usuarios; control escolar y dirección
    académica ya no). Corregir o dar de alta un alumno revisa también el destino (nivel, grupo y familia), las reglas de
    acceso son del plantel entero y los avisos de una familia (`?tutorId=`) solo los configura quien gestiona familias.
-   **Cobranza, colegiaturas, pagos y el digest semanal:** una dirección con nivel o carrera NO entra (403, `PlantelEnteroGuard`);
-   es una puerta provisional hasta recortarlas por nivel (decide Adam: recorte o bloqueo). **Pendiente de (a):** las
-   escrituras de periodos del ciclo (`periodos.service`), reenviar invitaciones y el promedio por materia, que alcanzan
-   todo el plantel sin sacar nombres de menores; y que el menú web de una dirección con nivel todavía muestra la
-   cobranza (la pantalla contesta 403). Las direcciones reales en producción no tienen fila y verían 403 hasta que
-   administración se les asigne.
+   **Dinero (Adam, 05-12-2026, 17:04 UTC):** en **Cobranza** la dirección con nivel o carrera ve SOLO los adeudos y la
+   morosidad de los alumnos de su recorte, en lectura: la lista de cargos (`GET cobranza/cargos`, paginada o no) y el
+   resumen (`GET cobranza/resumen`) se recortan por `alumno: dondeAlumno(alcance)`, y los totales y KPIs (`groupBy`,
+   `aggregate`, `count`) se calculan sobre ese mismo recorte; el buscador se suma al recorte, no lo sustituye, y la
+   respuesta no lleva los intentos de pago de la pasarela. Cobrar, condonar, emitir cargos, conciliar, comprobantes,
+   **todo Colegiaturas** (reporte, cargos, caja, becas) y el digest semanal le dan 403: `PlantelEnteroGuard` niega toda
+   ruta de dinero a esa dirección salvo las marcadas `@LecturaRecortada()` (por omisión una ruta nueva nace cerrada). Sin
+   nivel ni carrera asignados no lee ni cargos (403 «pide tu nivel»). El menú, los atajos, la portada y
+   `GET /me/navegacion` ya no le ofrecen lo que se le niega: sin Colegiaturas, sin Cobrar, Condonar ni Emitir
+   (`dineroDeDireccion` y `navegacionDeDireccion` en `@escuela/dominio`; `/auth/yo` lleva `direccionAlcance`). Colegiaturas
+   (cargos y reporte por nivel, que mezclan escrituras de caja) queda como siguiente paso si Adam lo pide. **Pendiente de
+   (a):** las escrituras de periodos del ciclo (`periodos.service`), reenviar invitaciones y el promedio por materia, que
+   alcanzan todo el plantel sin sacar nombres de menores.
 2. **Hecho (b).** Caja ve teléfono y correo del tutor; prefectura solo el teléfono; ninguna de las dos ve el estado
    facial/biométrico (columna, cifra, filtro, ficha y rutas de consentimiento, re-enrolamiento y retiros). Capacidades
    `puedeVerCorreoDeTutores`, `puedeVerTelefonoDeTutores` y `puedeVerEstadoBiometrico`.

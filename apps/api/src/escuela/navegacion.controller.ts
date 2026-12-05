@@ -47,6 +47,6 @@ export class NavegacionController {
       'Quién soy, mis capacidades ya resueltas y los destinos que me tocan con su etiqueta, su grupo y su orden. Pensado para que un cliente pinte su menú entero sin saber qué es un rol. Nunca devuelve cero destinos.',
   })
   mia(@Param('tenantId') _tenantId: string, @Usuario() quien: UsuarioActual) {
-    return this.navegacion.deQuien(quien);
+    return this.navegacion.deQuienConAlcance(quien);
   }
 }

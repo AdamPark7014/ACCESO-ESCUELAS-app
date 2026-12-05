@@ -138,6 +138,12 @@ export function Administracion() {
   const { filtros, busquedaEnVivo, escribirBusqueda, fijar, limpiar, hayFiltros } = useFiltros();
   const retorno = useRetornoDePago();
   const tenantId = yo?.tenantId ?? null;
+  /**
+   * Una dirección con nivel o carrera ve aquí SOLO los adeudos y la morosidad de sus alumnos, en lectura (Adam,
+   * 05-12-2026): el servidor recorta los cargos y los totales a su recorte, y `usePermisos` le quita Cobrar,
+   * Condonar y Emitir. Lo único que falta decirle es qué está mirando.
+   */
+  const deSuRecorte = yo?.rol === 'DIRECTOR' && yo.direccionAlcance === 'RECORTADO';
 
   const [sobre, setSobre] = React.useState<PaginaDeCargos | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[]>([]);
@@ -640,6 +646,14 @@ export function Administracion() {
         ) : undefined
       }
     >
+      {deSuRecorte && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          <AlertTitle>Cobranza de tu nivel o carrera</AlertTitle>
+          Ves los adeudos y la morosidad de los alumnos que atiende tu dirección, solo para consulta. Los totales de
+          arriba también son solo de ese recorte. Cobrar, condonar y emitir cargos lo hacen administración y caja.
+        </Alert>
+      )}
+
       {/* ── Vuelta de la pasarela ───────────────────────────────────── */}
       {retorno.resultado &&
         (() => {
@@ -868,7 +882,11 @@ export function Administracion() {
                   size="small"
                   variant="outlined"
                   label={`${numero(filtradas.length)} de ${numero(todas.length)} ${
-                    tenemosTodo && filtros.estado === 'todos' ? 'cargos del plantel' : 'cargos a la vista'
+                    tenemosTodo && filtros.estado === 'todos'
+                      ? deSuRecorte
+                        ? 'cargos de tu nivel o carrera'
+                        : 'cargos del plantel'
+                      : 'cargos a la vista'
                   }`}
                 />
               </>
@@ -879,7 +897,7 @@ export function Administracion() {
 
       {/* ── La tabla ────────────────────────────────────────────────── */}
       {cargando ? (
-        <Cargando etiqueta="Cargando los cargos del plantel…" alto={320} />
+        <Cargando etiqueta={deSuRecorte ? 'Cargando los cargos de tu nivel o carrera…' : 'Cargando los cargos del plantel…'} alto={320} />
       ) : sinNingunCargo && !error ? (
         <EstadoVacio
           icono={<ReceiptIcon />}
@@ -887,7 +905,9 @@ export function Administracion() {
           descripcion={
             permisos.puedeCobrar
               ? 'Los cargos se crean de golpe para todos los alumnos activos de un ciclo. Hasta que se emitan, ninguna familia ve nada que pagar.'
-              : 'Nadie ha emitido los cargos del ciclo. Eso lo hace la dirección del colegio.'
+              : deSuRecorte
+                ? 'No hay cargos emitidos para los alumnos de tu nivel o carrera. Emitirlos lo hace administración.'
+                : 'Nadie ha emitido los cargos del ciclo. Eso lo hace la dirección del colegio.'
           }
           accion={
             permisos.puedeCobrar && cicloParaEmitir ? (
@@ -921,7 +941,7 @@ export function Administracion() {
               <AlertTitle>El filtro «solo simulados» mira esta página</AlertTitle>
               Hay {numero(sobre?.total ?? 0)} cargos en la selección y caben {numero(todas.length)}{' '}
               por página. Estado, ciclo y búsqueda sí van al servidor; el chip DEMO no. Los
-              indicadores de arriba son del plantel entero (sin esos filtros).
+              indicadores de arriba son {deSuRecorte ? 'de tu nivel o carrera' : 'del plantel entero'} (sin esos filtros).
             </Alert>
           )}
 

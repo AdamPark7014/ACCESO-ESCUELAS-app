@@ -97,6 +97,12 @@ export interface UsuarioSesion {
   tutorId?: string | null;
   /** Solo en cuentas ALUMNO: su nivel (decide si paga su colegiatura). */
   nivelAlumno?: string | null;
+  /**
+   * Solo en cuentas de dirección: qué parte del plantel ve (`TODO`, `RECORTADO` por nivel o carrera, o
+   * `SIN_ASIGNAR`). Decide si se le ofrece cobrar y las colegiaturas: con nivel o carrera lee en Cobranza solo
+   * los adeudos de su recorte (decisión a, 05-12-2026).
+   */
+  direccionAlcance?: 'TODO' | 'RECORTADO' | 'SIN_ASIGNAR';
 }
 
 export interface Conexion {

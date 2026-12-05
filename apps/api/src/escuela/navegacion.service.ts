@@ -1,6 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { resolverNavegacion, type Navegacion } from '@escuela/dominio';
+import {
+  direccionConAlcance,
+  navegacionDeDireccion,
+  resolverNavegacion,
+  type Navegacion,
+  type TipoAlcanceDireccion,
+} from '@escuela/dominio';
 import type { UsuarioActual } from '../auth/tipos';
+import { PrismaService } from '../prisma/prisma.service';
+import { alcanceDeLaDireccion } from './alcance-direccion';
 
 /**
  * B1-NAVEGACION — el menú, resuelto por el servidor.
@@ -25,9 +33,19 @@ import type { UsuarioActual } from '../auth/tipos';
  * El efecto secundario bueno es que la navegación sigue en pie aunque Postgres
  * esté caído: quien ya tiene token ve su menú y falla —si falla— la pantalla
  * concreta que abra, no el chasis entero.
+ *
+ * ── La única excepción: la dirección con nivel o carrera ──
+ *
+ * `deQuienConAlcance` hace UNA consulta indexada, y solo si quien pregunta es una dirección de cuenta, para
+ * quitarle del menú lo que `PlantelEnteroGuard` le niega (Cobranza, Colegiaturas). Ningún papel ve un módulo
+ * que luego le contesta 403 (Adam, 05-12-2026). La política sigue en `@escuela/dominio`
+ * (`navegacionDeDireccion`); aquí solo se averigua el alcance. Si la consulta falla, la dirección conserva su
+ * menú sin el dinero: se cierra, no se abre.
  */
 @Injectable()
 export class NavegacionService {
+  constructor(private readonly prisma: PrismaService) {}
+
   /**
    * Todo lo que un cliente necesita para pintar su navegación sin saber qué es
    * un rol: quién es, sus capacidades ya resueltas y sus destinos con etiqueta,
@@ -48,5 +66,21 @@ export class NavegacionService {
       tenantId: quien.tenantId,
       tutorId: quien.tutorId ?? null,
     });
+  }
+
+  /** `deQuien`, y para una dirección de cuenta sin el dinero de todo el plantel mientras su alcance sea parcial. */
+  async deQuienConAlcance(quien: UsuarioActual): Promise<Navegacion> {
+    const nav = this.deQuien(quien);
+    if (!direccionConAlcance(quien)) return nav;
+    return navegacionDeDireccion(nav, await this.alcanceDe(quien));
+  }
+
+  private async alcanceDe(quien: UsuarioActual): Promise<TipoAlcanceDireccion> {
+    if (!quien.tenantId) return 'SIN_ASIGNAR';
+    try {
+      return (await alcanceDeLaDireccion(this.prisma, quien.tenantId, quien)).tipo;
+    } catch {
+      return 'RECORTADO';
+    }
   }
 }
