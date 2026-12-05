@@ -7,8 +7,24 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  Validate,
+  ValidateIf,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
+import { MENSAJE_CURP_INVALIDA, curpValida, normalizarCurp } from '../dominio/curp';
 import { NIVELES, type Nivel } from './padron.dto';
+
+/** B-17 — la CURP con el formato oficial y su dígito verificador; vacía o nula la deja sin CURP. */
+@ValidatorConstraint({ name: 'curpOficial', async: false })
+class CurpOficial implements ValidatorConstraintInterface {
+  validate(valor: unknown): boolean {
+    return typeof valor === 'string' && curpValida(valor);
+  }
+  defaultMessage(): string {
+    return MENSAJE_CURP_INVALIDA;
+  }
+}
 
 const recortar = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -93,8 +109,11 @@ export class ActualizarAlumnoDto {
   @ApiPropertyOptional({ nullable: true, description: 'Dato personal del menor: no se busca ni se exporta' })
   @IsOptional()
   @IsString()
-  @Transform(recortar)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? normalizarCurp(value) : value))
   @MaxLength(18)
+  // Vacía (`''`) o nula limpia el campo; cualquier otra cosa tiene que ser una CURP de verdad.
+  @ValidateIf((o: { curp?: string | null }) => typeof o.curp === 'string' && o.curp !== '')
+  @Validate(CurpOficial)
   curp?: string | null;
 
   @ApiPropertyOptional()
