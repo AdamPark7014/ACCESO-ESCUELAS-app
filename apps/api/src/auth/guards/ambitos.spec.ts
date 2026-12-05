@@ -112,17 +112,36 @@ const escriturasDe = (rol: RolUsuario) =>
     .sort();
 
 describe('qué escrituras alcanza cada papel nuevo', () => {
-  it('caja solo cobra en ventanilla, anula SUS cobros del día (lo decide el servicio) y lo de su propia cuenta', () => {
+  it('caja solo cobra en ventanilla y lo de su propia cuenta: no anula (solo administración, 05-12-2026)', () => {
+    expect(escriturasDe('CAJA')).not.toContain('POST tenants/:tenantId/colegiaturas/pagos/:id/anular');
     expect(escriturasDe('CAJA')).toEqual(
       [
         'POST tenants/:tenantId/colegiaturas/caja',
-        // La ruta la alcanza; `puedeAnularCobro` (dominio/caja.ts) limita a lo suyo y de hoy.
-        'POST tenants/:tenantId/colegiaturas/pagos/:id/anular',
         'POST tenants/:tenantId/cobranza/cargos/:cargoId/checkout',
         'PUT tenants/:tenantId/avisos/preferencias/:tipo',
         'DELETE tenants/:tenantId/avisos/preferencias/:tipo',
       ].sort(),
     );
+  });
+
+  it('anular un cobro es solo de administración: ni dirección, ni rectoría, ni caja, ni nadie «como» otro', () => {
+    const ruta = 'POST tenants/:tenantId/colegiaturas/pagos/:id/anular';
+    for (const rol of [
+      'DIRECTOR',
+      'RECTOR',
+      'CAJA',
+      'DIRECTOR_ACADEMICO',
+      'CONTROL_ESCOLAR',
+      'PREFECTO',
+      'ORIENTADOR',
+      'DOCENTE',
+      'TUTOR',
+      'ALUMNO',
+    ] as RolUsuario[]) {
+      expect({ rol, alcanza: escriturasDe(rol).includes(ruta) }).toEqual({ rol, alcanza: false });
+    }
+    const roles = rutas().find((r) => r.ruta === ruta)?.roles;
+    expect(roles).toEqual(['SUPER_ADMIN', 'ADMIN']);
   });
 
   it('orientación abre y sigue sus casos (incidencias) y no escribe nada más fuera de sus preferencias', () => {

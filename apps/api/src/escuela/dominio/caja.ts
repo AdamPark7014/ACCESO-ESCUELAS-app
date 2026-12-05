@@ -31,36 +31,39 @@ export const MINIMO_MOTIVO_ANULACION = 8;
 export interface PagoParaAnular {
   medio: string;
   estado: string;
-  /** Quién lo cobró (en caja es la cajera; en línea, la familia). */
-  usuarioId: string | null;
-  pagadoEn: Date | null;
 }
 
 export interface QuienAnula {
   id: string;
-  /** El rol de la cuenta, aunque entre «como» otro (caja entra como dirección). */
+  /** El rol de la cuenta, aunque entre «como» otro (caja y dirección entran «como» dirección). */
   rolReal: string;
 }
 
 export type PuedeAnular = { puede: true } | { puede: false; razon: string };
 
 /**
+ * Quién anula un cobro de ventanilla. Decisión de Adam (05-12-2026): **solo administración**. La caja se
+ * equivoca y lo avisa; dirección y rectoría ven el historial pero no lo corrigen. `SUPER_ADMIN` es el
+ * operador de la plataforma y pasa por el mismo comodín de siempre (`CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`).
+ * Es el espejo de `capacidades.puedeAnularCobros` (`packages/dominio`), que la web usa para no enseñar el
+ * botón a quien no puede.
+ */
+export const ROLES_QUE_ANULAN: readonly string[] = ['SUPER_ADMIN', 'ADMIN'];
+export const RAZON_SOLO_ADMINISTRACION =
+  'Solo administración anula un cobro. Pídele a administración que lo anule.';
+
+export function puedeAnularPorRol(rolReal: string): boolean {
+  return ROLES_QUE_ANULAN.includes(rolReal);
+}
+
+/**
  * ¿Puede esta persona anular este cobro?
  *
  * - Solo un cobro vigente de ventanilla. Uno en línea se devuelve desde la
  *   pasarela (Stripe o Mercado Pago), no se «borra» aquí.
- * - Administración, dirección y rectoría anulan cualquiera de esos.
- * - La caja solo anula lo SUYO y del MISMO DÍA: la cajera se equivoca y lo
- *   corrige antes de cerrar su corte; corregir el de ayer o el de una
- *   compañera es una decisión de quien supervisa. (Regla puesta por la
- *   coordinación; Adam decide si la quiere más abierta o más cerrada.)
+ * - Solo administración (`puedeAnularPorRol`).
  */
-export function puedeAnularCobro(
-  quien: QuienAnula,
-  pago: PagoParaAnular,
-  hoy: string,
-  diaDe: (instante: Date) => string,
-): PuedeAnular {
+export function puedeAnularCobro(quien: QuienAnula, pago: PagoParaAnular): PuedeAnular {
   if (pago.estado === 'ANULADO') return { puede: false, razon: 'Este cobro ya está anulado.' };
   if (pago.estado !== 'PAGADO') {
     return { puede: false, razon: 'Solo se anula un cobro ya registrado.' };
@@ -71,19 +74,7 @@ export function puedeAnularCobro(
       razon: 'Un pago en línea se devuelve desde la pasarela, no se anula en caja.',
     };
   }
-  if (quien.rolReal !== 'CAJA') return { puede: true };
-  if (pago.usuarioId !== quien.id) {
-    return {
-      puede: false,
-      razon: 'La caja solo anula sus propios cobros. Pide a administración o dirección que lo anule.',
-    };
-  }
-  if (!pago.pagadoEn || diaDe(pago.pagadoEn) !== hoy) {
-    return {
-      puede: false,
-      razon: 'La caja solo anula cobros de hoy. Pide a administración o dirección que lo anule.',
-    };
-  }
+  if (!puedeAnularPorRol(quien.rolReal)) return { puede: false, razon: RAZON_SOLO_ADMINISTRACION };
   return { puede: true };
 }
 

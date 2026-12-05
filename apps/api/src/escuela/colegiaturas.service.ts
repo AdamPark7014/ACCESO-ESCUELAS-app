@@ -10,13 +10,15 @@ import { randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { fechaEnZona, hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import {
   MEDIOS_DE_CAJA,
   MINIMO_MOTIVO_ANULACION,
   armarCorte,
   esMedioDeCaja,
   puedeAnularCobro,
+  puedeAnularPorRol,
+  RAZON_SOLO_ADMINISTRACION,
 } from './dominio/caja';
 import {
   descuentoDeBeca,
@@ -1237,17 +1239,14 @@ export class ColegiaturasService {
         cargo: { descripcion: string; alumno: { persona: { nombre: string } | null } };
       }>;
     }>,
-    ahora: Date,
   ) {
     const nombres = await this.nombresDe(
       pagos.flatMap((p) => [esMedioDeCaja(p.medio) ? p.usuarioId : null, p.anuladoPorId]),
     );
-    const zona = zonaEscolar();
-    const hoy = hoyEnZona({ ahora, zona });
     const quien = { id: actor.id, rolReal: actor.rolReal ?? actor.rol };
     return pagos.map((p) => {
       const deCaja = esMedioDeCaja(p.medio);
-      const decision = puedeAnularCobro(quien, p, hoy, (d) => fechaEnZona(d, zona));
+      const decision = puedeAnularCobro(quien, p);
       return {
         id: p.id,
         folio: p.folio === null ? null : folioRecibo(p.folio),
@@ -1397,7 +1396,7 @@ export class ColegiaturasService {
       return { pagos: r?._count._all ?? 0, centavos: r?._sum.montoCentavos ?? 0 };
     };
     return {
-      items: await this.filasDePagos(actor, filas, ahora),
+      items: await this.filasDePagos(actor, filas),
       total,
       pagina,
       porPagina,
@@ -1471,8 +1470,8 @@ export class ColegiaturasService {
       ventana,
     );
     const [cobrados, anulados, tenant, generadoPor, cajeras] = await Promise.all([
-      this.filasDePagos(actor, armado.cobrados, ahora),
-      this.filasDePagos(actor, armado.anulados, ahora),
+      this.filasDePagos(actor, armado.cobrados),
+      this.filasDePagos(actor, armado.anulados),
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { nombre: true } }),
       this.nombresDe([actor.id]),
       this.cajerasDelPlantel(tenantId),
@@ -1508,11 +1507,13 @@ export class ColegiaturasService {
    */
   async anular(tenantId: string, actor: UsuarioActual, pagoId: string, motivo: string, ahora = new Date()) {
     this.exigirCobranza(actor);
+    // Solo administración (Adam, 05-12-2026): antes que el motivo y que cualquier consulta, para que ni
+    // siquiera se entere de si el cobro existe.
+    if (!puedeAnularPorRol(actor.rolReal ?? actor.rol)) throw new ForbiddenException(RAZON_SOLO_ADMINISTRACION);
     const limpio = String(motivo ?? '').trim().slice(0, 500);
     if (limpio.length < MINIMO_MOTIVO_ANULACION) {
       throw new BadRequestException(`Escribe el motivo (${MINIMO_MOTIVO_ANULACION} letras o más).`);
     }
-    const zona = zonaEscolar();
     const resultado = await this.prisma.$transaction(async (tx) => {
       await candadoDeCobro(tx, tenantId);
       const pago = await tx.pagoColegio.findFirst({
@@ -1520,12 +1521,7 @@ export class ColegiaturasService {
         include: { lineas: { select: { cargoId: true } } },
       });
       if (!pago) throw new NotFoundException('Pago no encontrado');
-      const decision = puedeAnularCobro(
-        { id: actor.id, rolReal: actor.rolReal ?? actor.rol },
-        pago,
-        hoyEnZona({ ahora, zona }),
-        (d) => fechaEnZona(d, zona),
-      );
+      const decision = puedeAnularCobro({ id: actor.id, rolReal: actor.rolReal ?? actor.rol }, pago);
       if (!decision.puede) {
         throw pago.estado === 'ANULADO'
           ? new ConflictException(decision.razon)

@@ -6,6 +6,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ColegiaturasService } from './colegiaturas.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 
 const COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
@@ -243,9 +244,10 @@ export class ColegiaturasController {
     return this.colegiaturas.corte(t, u, { dia, cajeroId });
   }
 
-  // Mismo ámbito que cobrar: la caja entra. Quién anula qué lo decide el servicio (`puedeAnularCobro`).
-  @Roles(...COBRANZA)
-  @Ambito('caja')
+  // Solo administración (Adam, 05-12-2026): ni la caja ni dirección ni rectoría. El mismo juego de roles que la
+  // capacidad `puedeAnularCobros` (la web no enseña el botón a nadie más); el servicio lo vuelve a comprobar.
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeAnularCobros)
   @Post('pagos/:id/anular')
   @ApiOperation({ summary: 'Anula un cobro de caja con motivo: queda registrado y los cargos vuelven a pendiente' })
   anular(

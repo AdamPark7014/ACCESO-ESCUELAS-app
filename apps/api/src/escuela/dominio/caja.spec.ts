@@ -2,12 +2,13 @@ import {
   armarCorte,
   esMedioDeCaja,
   puedeAnularCobro,
+  puedeAnularPorRol,
+  RAZON_SOLO_ADMINISTRACION,
   type PagoParaCorte,
 } from './caja';
-import { fechaEnZona, ventanaDelDia } from './zona-escolar';
+import { ventanaDelDia } from './zona-escolar';
 
 const ZONA = 'America/Mexico_City';
-const diaDe = (d: Date) => fechaEnZona(d, ZONA);
 const HOY = '2026-12-05';
 // 12:00 de México = 18:00 UTC.
 const hoyALas = (hora: number, min = 0) => new Date(Date.UTC(2026, 11, 5, hora + 6, min));
@@ -25,45 +26,50 @@ const pago = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe('puedeAnularCobro', () => {
-  it('la caja anula lo suyo del mismo día', () => {
-    expect(puedeAnularCobro(caja, pago(), HOY, diaDe)).toEqual({ puede: true });
+describe('puedeAnularCobro: solo administración (Adam, 05-12-2026)', () => {
+  it('administración anula cualquier cobro de caja, de cualquier día y de cualquier cajera', () => {
+    expect(puedeAnularCobro(admin, pago({ pagadoEn: ayer, usuarioId: 'u-otra' }))).toEqual({ puede: true });
+    expect(puedeAnularCobro(admin, pago({ medio: 'TERMINAL' }))).toEqual({ puede: true });
+    expect(puedeAnularCobro(admin, pago({ medio: 'TRANSFERENCIA' }))).toEqual({ puede: true });
   });
 
-  it('la caja no anula lo de otra cajera', () => {
-    const r = puedeAnularCobro(caja, pago({ usuarioId: 'u-otra' }), HOY, diaDe);
+  it('el operador de la plataforma (SUPER_ADMIN) pasa por el comodín de siempre', () => {
+    expect(puedeAnularCobro({ id: 'u-sup', rolReal: 'SUPER_ADMIN' }, pago())).toEqual({ puede: true });
+  });
+
+  it.each(['CAJA', 'DIRECTOR', 'RECTOR', 'DIRECTOR_ACADEMICO', 'CONTROL_ESCOLAR', 'DOCENTE', 'TUTOR', 'ALUMNO'])(
+    '%s no anula, ni lo suyo ni lo de hoy',
+    (rol) => {
+      const r = puedeAnularCobro({ id: 'u-x', rolReal: rol }, pago({ usuarioId: 'u-x' }));
+      expect(r).toEqual({ puede: false, razon: RAZON_SOLO_ADMINISTRACION });
+      expect(puedeAnularPorRol(rol)).toBe(false);
+    },
+  );
+
+  it('la caja ya no anula ni su propio cobro del día', () => {
+    const r = puedeAnularCobro(caja, pago());
     expect(r).toMatchObject({ puede: false });
-    expect((r as { razon: string }).razon).toMatch(/propios cobros/);
-  });
-
-  it('la caja no anula lo de ayer, aunque sea suyo', () => {
-    const r = puedeAnularCobro(caja, pago({ pagadoEn: ayer }), HOY, diaDe);
-    expect(r).toMatchObject({ puede: false });
-    expect((r as { razon: string }).razon).toMatch(/de hoy/);
-  });
-
-  it('administración y dirección anulan cualquier cobro de caja, de cualquier día y de cualquiera', () => {
-    expect(puedeAnularCobro(admin, pago({ pagadoEn: ayer, usuarioId: 'u-otra' }), HOY, diaDe)).toEqual({
-      puede: true,
-    });
-    expect(
-      puedeAnularCobro({ id: 'u-dir', rolReal: 'RECTOR' }, pago({ medio: 'TERMINAL' }), HOY, diaDe),
-    ).toEqual({ puede: true });
+    expect((r as { razon: string }).razon).toMatch(/Solo administración/);
   });
 
   it('un pago en línea no se anula en caja, ni siquiera por administración', () => {
-    const r = puedeAnularCobro(admin, pago({ medio: 'STRIPE' }), HOY, diaDe);
+    const r = puedeAnularCobro(admin, pago({ medio: 'STRIPE' }));
     expect(r).toMatchObject({ puede: false });
     expect((r as { razon: string }).razon).toMatch(/pasarela/);
   });
 
   it('uno ya anulado o sin acreditar no se vuelve a anular', () => {
-    expect(puedeAnularCobro(admin, pago({ estado: 'ANULADO' }), HOY, diaDe)).toMatchObject({
+    expect(puedeAnularCobro(admin, pago({ estado: 'ANULADO' }))).toMatchObject({
       puede: false,
       razon: expect.stringMatching(/ya está anulado/),
     });
-    expect(puedeAnularCobro(admin, pago({ estado: 'PENDIENTE' }), HOY, diaDe)).toMatchObject({
+    expect(puedeAnularCobro(admin, pago({ estado: 'PENDIENTE' }))).toMatchObject({ puede: false });
+  });
+
+  it('el «ya anulado» se dice igual a quien no puede anular (no es un permiso, es el estado)', () => {
+    expect(puedeAnularCobro(caja, pago({ estado: 'ANULADO' }))).toMatchObject({
       puede: false,
+      razon: expect.stringMatching(/ya está anulado/),
     });
   });
 });

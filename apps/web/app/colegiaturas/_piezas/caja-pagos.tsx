@@ -29,6 +29,7 @@ import {
   SoloLector,
   useAviso,
   useConfirmar,
+  usePermisos,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
 import {
@@ -62,8 +63,8 @@ import { DialogoRecibo } from './recibo';
    La cajera (o administración) encuentra un cobro por día, medio, quién lo
    cobró, alumno o folio; vuelve a imprimir su recibo y, si se equivocó, lo
    anula con motivo (el pago NO se borra: queda ANULADO con quién y por qué).
-   Quién puede anular qué lo decide el servidor y llega en cada fila
-   (`puedeAnular`); aquí solo se pinta.
+   Anular es solo de administración (capacidad `puedeAnularCobros`); lo demás
+   lo decide el servidor y llega en cada fila (`puedeAnular`). Aquí solo se pinta.
    ══════════════════════════════════════════════════════════════════════════ */
 
 const POR_PAGINA = 25;
@@ -160,7 +161,11 @@ function AccionesDelPago({
   /** En la tabla los botones van en un renglón; en la lista del teléfono pueden pasar al siguiente. */
   enTabla?: boolean;
 }) {
-  const vigenteDeCaja = p.estado === 'PAGADO' && p.cajero !== null;
+  // Solo administración anula (Adam, 05-12-2026). La capacidad lo dice antes de pedir nada; la fila trae
+  // además lo que decide el servidor (cobro ya anulado, pago en línea). Nadie ve un botón que se le niegue,
+  // ni apagado: al tacto no hay «pasar el ratón»; el porqué va una sola vez arriba de la lista (VistaPagos).
+  const permisos = usePermisos();
+  const puedeAnular = permisos.puedeAnularCobros && p.puedeAnular;
   return (
     <Stack
       direction="row"
@@ -178,7 +183,7 @@ function AccionesDelPago({
       >
         Reimprimir
       </Button>
-      {p.puedeAnular && (
+      {puedeAnular && (
         <Button
           size="small"
           color="error"
@@ -187,16 +192,6 @@ function AccionesDelPago({
         >
           Anular
         </Button>
-      )}
-      {!p.puedeAnular && vigenteDeCaja && (
-        // Sin botón apagado: al tacto no hay «pasar el ratón» y nadie sabría por qué no se puede.
-        <Typography
-          variant="caption"
-          title={p.razonNoAnular ?? undefined}
-          sx={{ color: 'var(--ae-texto-suave)' }}
-        >
-          Solo administración la anula
-        </Typography>
       )}
     </Stack>
   );
@@ -356,6 +351,7 @@ export function ListaDePagos({
 
 export function VistaPagos({ inicial }: { inicial?: Partial<FiltrosPagos> }) {
   const yo = useUsuario();
+  const permisos = usePermisos();
   const tenantId = yo?.tenantId ?? null;
   const hoy = React.useMemo(() => fechaEscolarDeHoy(), []);
   const [filtros, setFiltros] = React.useState<FiltrosPagos>(() => filtrosIniciales(hoy, inicial));
@@ -548,6 +544,12 @@ export function VistaPagos({ inicial }: { inicial?: Partial<FiltrosPagos> }) {
           </>
         )}
       </Typography>
+
+      {!permisos.puedeAnularCobros && (
+        <Typography sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
+          Solo administración anula un cobro. Si te equivocaste, avísale con el folio del recibo.
+        </Typography>
+      )}
 
       {datos === null && !error && <FilasEsqueleto n={6} alto={52} />}
 

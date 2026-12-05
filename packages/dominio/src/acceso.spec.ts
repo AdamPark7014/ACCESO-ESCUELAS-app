@@ -937,6 +937,39 @@ describe('(b) contactos de tutores y estado biométrico, por papel', () => {
    prefectura o control escolar lo aprueba.
    ══════════════════════════════════════════════════════════════════════════ */
 
+describe('anular un cobro de caja: solo administración (Adam, 05-12-2026)', () => {
+  const anula = (rol: RolUsuario) => capacidadesDe(rol).puedeAnularCobros;
+
+  it('administración sí, y el operador de la plataforma por el comodín de siempre', () => {
+    assert.equal(anula('ADMIN'), true);
+    assert.equal(anula('SUPER_ADMIN'), true);
+  });
+
+  it('la caja, dirección, rectoría y los demás papeles no, ni «como» dirección dentro de su ámbito', () => {
+    for (const rol of [
+      'CAJA',
+      'DIRECTOR',
+      'RECTOR',
+      'DIRECTOR_ACADEMICO',
+      'CONTROL_ESCOLAR',
+      'PREFECTO',
+      'ORIENTADOR',
+      'RECEPCION',
+      'OPERADOR',
+      'DOCENTE',
+      'TUTOR',
+      'ALUMNO',
+    ] as const) {
+      assert.equal(anula(rol), false, rol);
+    }
+  });
+
+  it('la matriz lista a un solo rol, y la caja sigue pudiendo cobrar (no es lo mismo cobrar que anular)', () => {
+    assert.deepEqual([...MATRIZ_CAPACIDADES.puedeAnularCobros], ['ADMIN']);
+    assert.equal(capacidadesDe('CAJA').puedeCobrarColegiaturas, true);
+  });
+});
+
 describe('(e) quién aprueba un justificante', () => {
   const aprueba = (rol: RolUsuario) => capacidadesDe(rol).puedeAprobarJustificantes;
 

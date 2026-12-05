@@ -211,6 +211,8 @@ export interface Permisos {
   puedeAdministrarColegiaturas: boolean;
   /** Colegiaturas: estado de cuenta y cobro en ventanilla (incluye CAJA). */
   puedeCobrarColegiaturas: boolean;
+  /** Anular un cobro de ventanilla: solo administración (Adam, 05-12-2026). */
+  puedeAnularCobros: boolean;
   /** Pagar colegiaturas en línea: la familia o el alumno universitario. */
   puedePagarColegiaturas: boolean;
 

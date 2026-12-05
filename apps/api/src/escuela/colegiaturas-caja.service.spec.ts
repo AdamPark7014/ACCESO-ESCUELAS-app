@@ -201,39 +201,41 @@ describe('Caja · anular un cobro', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('la caja anula SU cobro de HOY', async () => {
-    const { svc } = armar();
+  it('la caja ya no anula, ni su propio cobro de hoy: 403 antes de tocar la base (Adam, 05-12-2026)', async () => {
+    const { prisma, tx, bitacora, svc } = armar();
     await expect(
       svc.anular('t1', caja, 'pg-1', 'Me equivoqué de alumno', AHORA),
-    ).resolves.toMatchObject({ anulado: true });
+    ).rejects.toThrow(/Solo administración/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.pagoColegio.updateMany).not.toHaveBeenCalled();
+    expect(bitacora.registrar).not.toHaveBeenCalled();
   });
 
-  it('la caja no anula el cobro de otra cajera ni el de ayer; rectoría sí', async () => {
+  it('dirección y rectoría tampoco anulan: solo administración', async () => {
+    const { prisma, svc } = armar();
+    const direccion = { id: 'u-dir', rol: 'DIRECTOR', email: 'd@x.mx', tenantId: 't1' } as UsuarioActual;
+    for (const quien of [rector, direccion]) {
+      await expect(
+        svc.anular('t1', quien, 'pg-1', 'Corrección autorizada', AHORA),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('el motivo corto no le gana al permiso: a quien no puede anular le dicen 403, no 400', async () => {
+    const { svc } = armar();
+    await expect(svc.anular('t1', caja, 'pg-1', 'x', AHORA)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('administración anula el cobro de ayer y el de otra cajera, sin importar la zona horaria', async () => {
     const { tx, svc } = armar();
-    tx.pagoColegio.findFirst.mockResolvedValue(fila({ usuarioId: 'u-otra' }));
-    await expect(
-      svc.anular('t1', caja, 'pg-1', 'Motivo suficiente', AHORA),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    tx.pagoColegio.findFirst.mockResolvedValue(fila({ pagadoEn: AYER }));
-    await expect(
-      svc.anular('t1', caja, 'pg-1', 'Motivo suficiente', AHORA),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(tx.pagoColegio.updateMany).not.toHaveBeenCalled();
-    // Rectoría (entra como dirección) anula aunque sea de ayer y de otra cajera.
     tx.pagoColegio.findFirst.mockResolvedValue(fila({ pagadoEn: AYER, usuarioId: 'u-otra' }));
     await expect(
-      svc.anular('t1', rector, 'pg-1', 'Corrección autorizada', AHORA),
+      svc.anular('t1', admin, 'pg-1', 'Corrección autorizada', AHORA),
     ).resolves.toMatchObject({ anulado: true });
-  });
-
-  it('el día se mide en la zona del colegio, no en UTC', async () => {
-    const { tx, svc } = armar();
-    // Cobrado a las 21:30 de México del 5 (03:30 UTC del 6), anulado a las 23:00 de México: mismo día local.
-    tx.pagoColegio.findFirst.mockResolvedValue(
-      fila({ pagadoEn: new Date('2026-12-06T03:30:00Z') }),
-    );
+    tx.pagoColegio.findFirst.mockResolvedValue(fila({ pagadoEn: new Date('2026-12-06T03:30:00Z') }));
     await expect(
-      svc.anular('t1', caja, 'pg-1', 'Motivo suficiente', new Date('2026-12-06T05:00:00Z')),
+      svc.anular('t1', admin, 'pg-1', 'Motivo suficiente', new Date('2026-12-06T05:00:00Z')),
     ).resolves.toMatchObject({ anulado: true });
   });
 
@@ -278,7 +280,8 @@ describe('Caja · historial de pagos', () => {
       cajero: { id: 'u-caja', nombre: 'Gilberto Núñez' },
       alumnos: ['Sofía Rojas Castillo'],
       conceptos: ['Colegiatura octubre', 'Colegiatura noviembre'],
-      puedeAnular: true,
+      // La caja ve el historial pero no anula (solo administración).
+      puedeAnular: false,
     });
   });
 
@@ -357,10 +360,13 @@ describe('Caja · historial de pagos', () => {
       }),
     ]);
     const { items } = await svc.pagos('t1', caja, {}, AHORA);
-    expect(items.map((i) => i.puedeAnular)).toEqual([true, false, false, false, false]);
-    expect(items[1].razonNoAnular).toMatch(/propios cobros/);
-    expect(items[2].razonNoAnular).toMatch(/de hoy/);
+    // La caja ve el historial pero ninguna fila se le puede anular (solo administración).
+    expect(items.map((i) => i.puedeAnular)).toEqual([false, false, false, false, false]);
+    expect(items[0].razonNoAnular).toMatch(/Solo administración/);
+    expect(items[1].razonNoAnular).toMatch(/Solo administración/);
+    expect(items[2].razonNoAnular).toMatch(/Solo administración/);
     expect(items[3].razonNoAnular).toMatch(/pasarela/);
+    expect(items[4].razonNoAnular).toMatch(/ya está anulado/);
     expect(items[3].cajero).toBeNull(); // en línea no hubo cajera
     expect(items[4].anulacion).toMatchObject({
       motivo: 'Error',

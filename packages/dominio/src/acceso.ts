@@ -100,6 +100,7 @@ export const CAPACIDADES = [
   'puedePagar',
   'puedeAdministrarColegiaturas',
   'puedeCobrarColegiaturas',
+  'puedeAnularCobros',
   'puedePagarColegiaturas',
   // Visitas
   'puedeGestionarVisitas',
@@ -329,6 +330,11 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeAdministrarColegiaturas: ['ADMIN', 'DIRECTOR'],
     /** Colegiaturas: estado de cuenta y cobro en ventanilla (`POST colegiaturas/caja`). */
     puedeCobrarColegiaturas: ['ADMIN', 'DIRECTOR'],
+    /**
+     * `POST colegiaturas/pagos/:id/anular`: anular un cobro de ventanilla. **Solo administración** (Adam,
+     * 05-12-2026): la caja, dirección y rectoría no lo anulan; ven el historial y piden la anulación.
+     */
+    puedeAnularCobros: ['ADMIN'],
     /** `POST colegiaturas/pagar`: la familia, o el alumno universitario lo suyo. */
     puedePagarColegiaturas: ['TUTOR', 'ALUMNO'],
 
@@ -487,6 +493,9 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedePagar: ['dinero', 'caja'],
   puedeAdministrarColegiaturas: ['dinero'],
   puedeCobrarColegiaturas: ['dinero', 'caja'],
+  // Ningún papel «como» otro entra aquí: las equivalencias (caja, rectoría) apuntan a dirección y esta
+  // capacidad es de administración.
+  puedeAnularCobros: ['dinero'],
   puedePagarColegiaturas: ['familia'],
   puedeGestionarVisitas: ['visitas'],
   puedeVerPrivacidad: ['gobierno'],
