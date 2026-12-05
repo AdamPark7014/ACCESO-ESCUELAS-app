@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   Alert,
+  AlertTitle,
   Autocomplete,
   Button,
   Card,
@@ -64,6 +65,7 @@ import {
   leerCola,
   ordenarAusentes,
   situacionDe,
+  sinPasosEseDia,
   titular,
 } from './_piezas/ausentes';
 
@@ -251,7 +253,7 @@ export default function InasistenciaPage() {
       const out = await inasistenciaEscolar.guardarCandados(tenantId, puertasIgnoradas);
       setPuertasIgnoradas(out.puertasIgnoradas);
       setCandadosSucios(false);
-      aviso.exito('Candados guardados. El cron y las detecciones las leen solas.');
+      aviso.exito('Candados guardados. Se tienen en cuenta en la próxima revisión de quién faltó.');
       await cargar();
     } catch (e) {
       aviso.desdeError(e);
@@ -344,11 +346,12 @@ export default function InasistenciaPage() {
       }
     >
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
+      {/* B-41 — antes hablaba del servidor («cron», variables de entorno). Quien lee esto es un prefecto o
+          dirección: qué pasa con los avisos y qué hace ella. */}
       <Alert severity="info">
-        El cron está apagado por omisión; no lo enciendas sin candados +{' '}
-        <code>INASISTENCIA_TENANTS</code> (y <code>INASISTENCIA_AUTOMATICA</code> en el
-        servidor). Desde el navegador no se puede saber si está encendido; aquí solo
-        previsualizas y encolas a mano.
+        {puedeEncolar
+          ? 'Revisa la lista y pulsa «Encolar avisos» para avisar a las familias. Si tu colegio tiene el envío automático encendido, los avisos también salen solos; desde aquí no se puede saber. Lo que ya salió aparece justo debajo, en la cola del día.'
+          : 'Aquí ves quién no llegó y a quién ya se le avisó. Los avisos a las familias los manda dirección. A quien aparezca sin aviso hay que llamarlo: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
       </Alert>
 
       {/* Debajo del aviso fijo y no encima: al llegar el resumen el esqueleto se quita y el aviso no sube (CLS 0.1 a 390). */}
@@ -356,6 +359,15 @@ export default function InasistenciaPage() {
 
       {resumen ? (
         <Stack spacing={2}>
+          {/* B-20 — la misma regla que Asistencia: sin ni un paso registrado no hay con qué afirmar una falta. */}
+          {sinPasosEseDia(resumen) ? (
+            <Alert severity="warning">
+              <AlertTitle>Hoy no hay ni un solo paso registrado</AlertTitle>
+              Con {numero(resumen.alumnos.evaluables)} alumnos activos y cero pasos, lo más probable es que los
+              lectores no estén reportando, no que haya faltado todo el colegio. Revisa que funcionen antes de
+              llamar a las familias de la lista.
+            </Alert>
+          ) : null}
           {/* El titular se cuenta sobre la lista nominal y no sobre
               `avisadas`/`retenidas`: el servidor mete «ya avisado» y «candado
               que retuvo» en el mismo saco de retenidas, y esa es justo la
@@ -412,7 +424,8 @@ export default function InasistenciaPage() {
 
           {puedeEncolar ? (
             <Alert severity="warning">
-              «Encolar avisos» escribe notificaciones PENDIENTE. No reenvía las ya entregadas.
+              «Encolar avisos» deja los avisos listos para salir. Los que ya llegaron a una familia
+              no se vuelven a mandar.
             </Alert>
           ) : null}
 
@@ -615,8 +628,9 @@ export default function InasistenciaPage() {
                     Candados de puertas
                   </Typography>
                   <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                    Lectores fuera de servicio a sabiendas. Se persisten por plantel: el cron y
-                    las detecciones las fusionan con cualquier lista extra de una corrida puntual.
+                    Lectores que ya sabes que no funcionan. Se guardan para todo el colegio y se tienen
+                    en cuenta cada vez que se revisa quién faltó: así, un lector descompuesto que ya
+                    conoces no frena los avisos a las familias.
                   </Typography>
                   {puertasIgnoradas.length === 0 ? (
                     <Typography variant="body2">Ninguna puerta ignorada.</Typography>
