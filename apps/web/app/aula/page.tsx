@@ -28,7 +28,6 @@ import LaunchIcon from '@mui/icons-material/Launch';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import SearchIcon from '@mui/icons-material/Search';
-import SendIcon from '@mui/icons-material/Send';
 import type {
   ComentarioConAutor,
   CursoConTareas,
@@ -232,7 +231,6 @@ export default function PantallaAula() {
   const [nuevoCurso, setNuevoCurso] = React.useState({ nombre: '', grupoId: '' });
   const [nuevaTarea, setNuevaTarea] = React.useState({ titulo: '', descripcion: '', venceEn: '' });
   const [nuevoMaterial, setNuevoMaterial] = React.useState({ titulo: '', url: '' });
-  const [nuevoComentario, setNuevoComentario] = React.useState('');
   const [alumnoEntrega, setAlumnoEntrega] = React.useState('');
 
   // ── Carga ────────────────────────────────────────────────────────────────
@@ -327,7 +325,10 @@ export default function PantallaAula() {
   }, [cursoId, cargarDetalle]);
 
   React.useEffect(() => {
-    if (!tenantId || !tareaId) {
+    // Los comentarios públicos de la tarea ya no los ve la familia ni el alumno (decisión de Adam,
+    // 05-12-2026, d): solo el personal lee los que ya existían. La API les contesta 403, así que ni
+    // se piden.
+    if (!tenantId || !tareaId || !puedeDarClase) {
       setComentarios(null);
       return;
     }
@@ -347,7 +348,7 @@ export default function PantallaAula() {
     return () => {
       cancelado = true;
     };
-  }, [tenantId, tareaId]);
+  }, [tenantId, tareaId, puedeDarClase]);
 
   // ── Derivados ────────────────────────────────────────────────────────────
 
@@ -533,21 +534,6 @@ export default function PantallaAula() {
       setNuevoMaterial({ titulo: '', url: '' });
       aviso.exito('Se agregó el enlace al material');
       await cargarDetalle(cursoId);
-    } catch (err) {
-      aviso.desdeError(err);
-    } finally {
-      setEnviando(null);
-    }
-  }
-
-  async function comentar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tenantId || !tareaId || !nuevoComentario.trim()) return;
-    setEnviando('comentario');
-    try {
-      await aulaEscolar.comentar(tenantId, tareaId, nuevoComentario.trim());
-      setNuevoComentario('');
-      setComentarios(await aulaEscolar.comentarios(tenantId, tareaId));
     } catch (err) {
       aviso.desdeError(err);
     } finally {
@@ -1251,54 +1237,28 @@ export default function PantallaAula() {
                       </Seccion>
                     )}
 
-                    {/* ── Hilo ──────────────────────────────────────────── */}
-                    <Card>
-                      <CardContent>
-                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-                          <ForumIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
-                          <Typography variant="subtitle1" component="h3">
-                            Conversación
-                          </Typography>
-                        </Stack>
-
-                        {comentarios === null ? (
-                          <Cargando etiqueta="Cargando la conversación…" alto={80} />
-                        ) : comentarios.length === 0 ? (
-                          <EstadoVacio
-                            enTarjeta={false}
-                            icono={<ForumIcon />}
-                            titulo="Nadie ha escrito todavía"
-                            descripcion="El hilo lo ven el docente y las familias del grupo. Lo que se escriba aquí no es privado."
-                          />
-                        ) : (
-                          <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
-                        )}
-
-                        <Divider sx={{ my: 2 }} />
-                        <Box component="form" onSubmit={(e) => void comentar(e)}>
-                          <Stack spacing={1} alignItems="flex-end">
-                            <TextField
-                              size="small"
-                              label="Escribe un mensaje"
-                              multiline
-                              minRows={2}
-                              fullWidth
-                              value={nuevoComentario}
-                              onChange={(e) => setNuevoComentario(e.target.value)}
-                              helperText="Lo leen el docente y las familias del grupo. No es un mensaje privado."
-                            />
-                            <Button
-                              type="submit"
-                              variant="contained"
-                              startIcon={<SendIcon />}
-                              disabled={enviando === 'comentario' || !nuevoComentario.trim()}
-                            >
-                              {enviando === 'comentario' ? 'Publicando…' : 'Publicar'}
-                            </Button>
+                    {/* ── Comentarios anteriores (solo personal) ────────── */}
+                    {/* Desde el 05-12-2026 (decisión de Adam, d) la conversación de una tarea es
+                        privada entre el maestro, cada alumno y su familia: no hay hilo para el
+                        grupo. Lo que se escribió antes se conserva y lo lee solo el personal. */}
+                    {puedeVerEntregas && comentarios !== null && comentarios.length > 0 && (
+                      <Card>
+                        <CardContent>
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                            <ForumIcon fontSize="small" sx={{ color: 'var(--ae-texto-tenue)' }} aria-hidden />
+                            <Typography variant="subtitle1" component="h3">
+                              Comentarios anteriores
+                            </Typography>
                           </Stack>
-                        </Box>
-                      </CardContent>
-                    </Card>
+                          <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
+                            Eran públicos para el grupo. Ahora la conversación de la tarea es privada
+                            entre el maestro, cada alumno y su familia; estos solo los ve el personal
+                            y ya no se puede escribir aquí.
+                          </Typography>
+                          <Hilo comentarios={comentarios} usuarioId={yo?.id} tutorId={yo?.tutorId} />
+                        </CardContent>
+                      </Card>
+                    )}
 
                     {/* ── Mensajes privados con el maestro (familia) ─────── */}
                     {permisos.esTutor && hijos.length > 0 && tarea && (

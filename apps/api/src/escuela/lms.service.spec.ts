@@ -385,28 +385,16 @@ describe('AulaController: quién recibe el recorte', () => {
     expect(prisma.grupoEscolar.findMany).not.toHaveBeenCalled();
   });
 
-  it('un DOCENTE no puede comentar en tarea ajena', async () => {
-    const prisma = {
-      ...prismaMock(),
-      tarea: {
-        findFirst: jest.fn().mockResolvedValue({
-          cursoId: 'c-ajeno',
-          curso: { grupoId: 'g-otro' },
-        }),
-      },
-    };
-    prisma.docenteCurso.findFirst.mockResolvedValue(null);
-    const lms = new LmsService(prisma as never);
+  it('nadie escribe ya en el hilo público de una tarea: los comentarios son privados (05-12-2026, d)', () => {
+    const prisma = prismaMock();
     const ctrl = new AulaController(
-      lms,
+      new LmsService(prisma as never),
       prisma as never,
       familiaReal(),
       new DocentesService(prisma as never), {} as never,
     );
-
-    await expect(
-      ctrl.comentar('t1', 't-1', actor({ id: 'u-doc', rol: 'DOCENTE' }), { cuerpo: 'Hola' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(() => ctrl.comentar()).toThrow(ForbiddenException);
+    expect(() => ctrl.comentar()).toThrow(/Mensajes privados/);
   });
 
   it('un DOCENTE no puede leer comentarios de tarea ajena', async () => {

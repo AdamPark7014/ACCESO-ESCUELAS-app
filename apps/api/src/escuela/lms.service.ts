@@ -171,8 +171,9 @@ export class LmsService {
         tareas: {
           where: this.soloAbiertas(alcance, ahora),
           include: {
-            // Cuántos del grupo entregaron es dato del maestro, no de cada familia.
-            _count: { select: { entregas: !familia, comentarios: true } },
+            // Cuántos del grupo entregaron es dato del maestro, no de cada familia. Los comentarios
+            // públicos ya no son de la familia ni del alumno (05-12-2026, d): solo los cuenta el personal.
+            _count: { select: { entregas: !familia, comentarios: !familia } },
             cuestionario: { select: { id: true, minutos: true } },
           },
         },
@@ -210,7 +211,9 @@ export class LmsService {
         tareas: {
           where: this.soloAbiertas(alcance, ahora),
           include: {
-            comentarios: { orderBy: { creadoEn: 'asc' } },
+            // El hilo público de la tarea ya no lo ve la familia ni el alumno (05-12-2026, d): su
+            // conversación es la privada con el maestro. El personal conserva lo que ya estaba.
+            comentarios: alcance?.alumnoIds ? false : { orderBy: { creadoEn: 'asc' } },
             entregas: alcance?.alumnoIds
               ? {
                   where: { alumnoId: { in: alcance.alumnoIds } },
@@ -243,6 +246,10 @@ export class LmsService {
       },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
+    // La forma de la respuesta no cambia para la familia y el alumno: `comentarios` llega, vacío.
+    if (alcance?.alumnoIds) {
+      return { ...curso, tareas: curso.tareas.map((t) => ({ ...t, comentarios: [] as unknown[] })) };
+    }
     return curso;
   }
 
@@ -337,44 +344,21 @@ export class LmsService {
   }
 
   /**
-   * El hilo de una tarea. `sinCorreos` para familia y alumno: el correo de un
-   * compañero, de otra familia o del docente no es de su incumbencia.
+   * El hilo PÚBLICO de una tarea, solo para el personal (decisión de Adam, 05-12-2026, d).
+   *
+   * Era un hilo que leía todo el grupo y mostraba el nombre de menores y de sus familias. Ya
+   * no se escribe ahí (ver `AulaController.comentar`) ni lo leen la familia o el alumno: la
+   * conversación de una tarea es privada entre el maestro, ese alumno y su familia
+   * (`ComentarioPrivado`). Lo que ya se había escrito se conserva y lo lee solo el personal.
    */
-  comentarios(tareaId: string, sinCorreos = false) {
+  comentarios(tareaId: string) {
     return this.prisma.comentarioTarea.findMany({
       where: { tareaId },
       include: {
-        autorUsuario: {
-          select: { id: true, nombre: true, rol: true, ...(sinCorreos ? {} : { email: true }) },
-        },
-        autorTutor: { select: { id: true, nombre: true, ...(sinCorreos ? {} : { email: true }) } },
-      },
-      orderBy: { creadoEn: 'asc' },
-    });
-  }
-
-  async comentar(
-    tareaId: string,
-    cuerpo: string,
-    autor: { autorUsuarioId?: string; autorTutorId?: string },
-  ) {
-    // Texto libre visible a todo el grupo: mismo saneado y tope que la retroalimentación.
-    const limpio = sanearCuerpoNotificacion(cuerpo ?? '').trim();
-    if (!limpio) throw new BadRequestException('El comentario está vacío.');
-    if (limpio.length > 1000) {
-      throw new BadRequestException('El comentario no puede pasar de 1000 caracteres.');
-    }
-    return this.prisma.comentarioTarea.create({
-      data: {
-        tareaId,
-        cuerpo: limpio,
-        autorUsuarioId: autor.autorUsuarioId,
-        autorTutorId: autor.autorTutorId,
-      },
-      include: {
-        autorUsuario: { select: { id: true, nombre: true, email: true, rol: true } },
+        autorUsuario: { select: { id: true, nombre: true, rol: true, email: true } },
         autorTutor: { select: { id: true, nombre: true, email: true } },
       },
+      orderBy: { creadoEn: 'asc' },
     });
   }
 

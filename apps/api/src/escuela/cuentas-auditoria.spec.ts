@@ -99,7 +99,7 @@ describe('Entregas, comentarios y el detalle del curso', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         findFirst: jest.fn().mockResolvedValue({ cursoId: 'c-1', curso: { grupoId: 'g-1' } }),
       },
-      curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
+      curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', tareas: [] }) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'otro', tutorId: 'tut-1' }) },
       excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
       entrega: {
@@ -136,12 +136,15 @@ describe('Entregas, comentarios y el detalle del curso', () => {
     expect(prisma.entrega.upsert).not.toHaveBeenCalled();
   });
 
-  it('familia y alumno leen los comentarios sin correos', async () => {
-    const { prisma, ctrl, quien } = montar('ALUMNO', { alumnoId: 'al-1' });
-    await ctrl.comentarios('t1', 'ta-1', quien);
-    const sel = prisma.comentarioTarea.findMany.mock.calls[0][0].include;
-    expect(sel.autorUsuario.select).not.toHaveProperty('email');
-    expect(sel.autorTutor.select).not.toHaveProperty('email');
+  it('familia y alumno ya no leen el hilo público de la tarea (05-12-2026, d)', async () => {
+    for (const quien of [
+      montar('ALUMNO', { alumnoId: 'al-1' }).quien,
+      montar('TUTOR', { tutorId: 'tut-1' }).quien,
+    ]) {
+      const { prisma, ctrl } = montar(quien.rol, quien);
+      await expect(ctrl.comentarios('t1', 'ta-1', quien)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.comentarioTarea.findMany).not.toHaveBeenCalled();
+    }
   });
 
   it('un TUTOR solo recibe las entregas de sus hijos en el detalle del curso', async () => {
@@ -152,11 +155,4 @@ describe('Entregas, comentarios y el detalle del curso', () => {
     expect(entregas.select.observacionBorrador).toBeUndefined();
   });
 
-  it('un comentario vacío o enorme se rechaza', async () => {
-    const { lms } = montar('ALUMNO');
-    await expect(lms.comentar('ta-1', '   ', {})).rejects.toBeInstanceOf(BadRequestException);
-    await expect(lms.comentar('ta-1', 'x'.repeat(1001), {})).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-  });
 });

@@ -37,6 +37,15 @@ import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
  * y comentarios sin abrir el resto de rutas escolares a padres.
  */
+/** El 403 del hilo público de la tarea (05-12-2026, d): dice a dónde se escribe ahora. */
+function comentariosPrivados() {
+  return new ForbiddenException({
+    error: 'COMENTARIOS_PRIVADOS',
+    message:
+      'Los comentarios de una tarea ya no son públicos para el grupo: la conversación es privada entre el maestro, el alumno y su familia. Escribe en «Mensajes privados» de la tarea.',
+  });
+}
+
 @ApiTags('aula')
 @ApiBearerAuth('jwt')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
@@ -390,38 +399,29 @@ export class AulaController {
     return this.clase.comentarPrivado(tenantId, tareaId, a, quien, body?.cuerpo);
   }
 
+  /**
+   * Decisión de Adam, 05-12-2026 (d): los comentarios de una tarea son privados entre el
+   * maestro, ese alumno y su familia (`tareas/:id/privados`). El hilo público —que leía todo el
+   * grupo y mostraba el nombre de menores y de sus familias— ya no lo ven la familia ni el
+   * alumno; lo que ya estaba escrito se conserva y lo lee solo el personal (quien da el curso y
+   * la dirección de ese nivel o carrera).
+   */
   @Get('tareas/:tareaId/comentarios')
   async comentarios(
     @Param('tenantId') tenantId: string,
     @Param('tareaId') tareaId: string,
     @Usuario() quien: UsuarioActual,
   ) {
+    if (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') throw comentariosPrivados();
     await this.exigirTarea(tenantId, tareaId, quien);
-    return this.lms.comentarios(tareaId, quien.rol === 'TUTOR' || quien.rol === 'ALUMNO');
+    return this.lms.comentarios(tareaId);
   }
 
+  /** Ya no se escribe en el hilo público de la tarea: se contesta con el porqué, no con un 404. */
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO', 'SUPER_ADMIN')
   @Post('tareas/:tareaId/comentarios')
-  async comentar(
-    @Param('tenantId') tenantId: string,
-    @Param('tareaId') tareaId: string,
-    @Usuario() quien: UsuarioActual,
-    @Body() body: { cuerpo: string; autorUsuarioId?: string },
-  ) {
-    await this.exigirTarea(tenantId, tareaId, quien);
-    const puedeSuplantar = ['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(quien.rol);
-    const autorUsuarioId = puedeSuplantar && body.autorUsuarioId ? body.autorUsuarioId : quien.id;
-    if (quien.rol === 'TUTOR') {
-      const usuario = await this.prisma.usuario.findUnique({
-        where: { id: quien.id },
-        select: { tutorId: true },
-      });
-      return this.lms.comentar(tareaId, body.cuerpo, {
-        autorTutorId: usuario?.tutorId ?? undefined,
-        autorUsuarioId,
-      });
-    }
-    return this.lms.comentar(tareaId, body.cuerpo, { autorUsuarioId });
+  comentar() {
+    throw comentariosPrivados();
   }
 
   /**
