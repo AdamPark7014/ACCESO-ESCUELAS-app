@@ -41,6 +41,18 @@ export class RegistrarJustificanteDto {
 }
 
 /** Filtros de GET /tenants/:id/justificantes. */
+/**
+ * Aprobar liga la aprobación al comprobante que quien revisa tuvo en pantalla: si la familia lo cambió mientras tanto,
+ * 409 y vuelve a abrirlo. `null` = «no vi ninguno»; sin el campo (clientes viejos) no se compara.
+ */
+export class AprobarJustificanteDto {
+  @ApiPropertyOptional({ description: 'Versión del comprobante que se revisó (`comprobante.version`), o null si no había.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  comprobanteVersion?: string | null;
+}
+
 export class ListarJustificantesDto {
   @ApiPropertyOptional()
   @IsOptional()

@@ -4248,7 +4248,7 @@ export type Justificante = {
   /** Por qué se rechazó; `null` si no se rechazó. */
   motivoRechazo: string | null;
   /** Comprobante opcional (nota del médico…). Nunca viaja la llave del almacén. */
-  comprobante: { nombre: string; tipo: string; bytes: number } | null;
+  comprobante: { nombre: string; tipo: string; bytes: number; version: string } | null;
 };
 
 export type RegistrarJustificanteBody = {
@@ -4283,8 +4283,12 @@ export const justificantesEscolares = {
   },
 
   /** POST …/:id/aprobar — solo prefectura y control escolar. Apaga los avisos «no llegó» que no salieron. */
-  aprobar: (tenantId: string, id: string) =>
-    pedir<Justificante>(`/tenants/${tenantId}/justificantes/${id}/aprobar`, { method: 'POST' }),
+  aprobar: (tenantId: string, id: string, j?: Pick<Justificante, 'comprobante'>) =>
+    pedir<Justificante>(`/tenants/${tenantId}/justificantes/${id}/aprobar`, {
+      method: 'POST',
+      // Se aprueba el comprobante que se tuvo a la vista; si la familia lo cambió mientras tanto, 409.
+      ...(j ? { body: JSON.stringify({ comprobanteVersion: j.comprobante?.version ?? null }) } : {}),
+    }),
 
   /** POST …/:id/rechazar — el motivo es obligatorio: la familia lo lee. */
   rechazar: (tenantId: string, id: string, motivo: string) =>

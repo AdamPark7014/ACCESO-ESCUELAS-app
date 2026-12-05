@@ -225,6 +225,31 @@ describe('aprobar (e)', () => {
     expect(prisma.notificacion.updateMany).not.toHaveBeenCalled();
   });
 
+  it('se aprueba lo que se vio: la versión del comprobante entra al UPDATE y, si cambió, 409 sin tocar la cola', async () => {
+    const { prisma } = revision();
+    await svc(prisma).aprobar(TENANT, prefecto, 'j1', 'abc123');
+    expect(prisma.justificante.updateMany.mock.calls[0][0].where).toMatchObject({
+      estado: 'PENDIENTE',
+      comprobanteSha256: { startsWith: 'abc123' },
+    });
+    // «No vi ninguno»: si mientras tanto la familia subió uno, la fila ya no tiene sha null.
+    const sinVer = revision();
+    await svc(sinVer.prisma).aprobar(TENANT, prefecto, 'j1', null);
+    expect(sinVer.prisma.justificante.updateMany.mock.calls[0][0].where).toMatchObject({ comprobanteSha256: null });
+    // Sin el campo (cliente viejo) no se compara.
+    const viejo = revision();
+    await svc(viejo.prisma).aprobar(TENANT, prefecto, 'j1');
+    expect(viejo.prisma.justificante.updateMany.mock.calls[0][0].where).not.toHaveProperty('comprobanteSha256');
+
+    // Cambió: el UPDATE no escribe y la fila sigue PENDIENTE → conflicto del comprobante, no «ya revisado».
+    const cambio = revision();
+    cambio.prisma.justificante.updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc(cambio.prisma).aprobar(TENANT, prefecto, 'j1', 'abc123')).rejects.toMatchObject({
+      response: { error: 'COMPROBANTE_CAMBIO' },
+    });
+    expect(cambio.prisma.notificacion.updateMany).not.toHaveBeenCalled();
+  });
+
   it('un justificante de otro plantel no existe (404)', async () => {
     const { prisma } = revision();
     prisma.justificante.findFirst.mockResolvedValue(null);

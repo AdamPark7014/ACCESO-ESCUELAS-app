@@ -187,6 +187,18 @@ export class DespachadorAvisosService {
           },
         });
         if (count === 0) {
+          // Lo descartaron (prefectura aprobó el justificante) en el hueco entre mirar la fila y entregar. Si el aviso
+          // ya salió, la bitácora dice la verdad: ENVIADO y contado como enviado, no «descartado» con el mensaje fuera.
+          if (desenlace.estado === 'ENVIADO') {
+            await this.prisma.notificacion.updateMany({
+              where: { id: fila.id, estado: 'DESCARTADO' },
+              data: { canal, estado: 'ENVIADO', enviadaEn: desenlace.enviadaEn, error: null },
+            });
+            this.logger.warn(`Aviso ${fila.id} salió justo cuando lo descartaban: se deja como ENVIADO.`);
+            resumen.enviados += 1;
+            if (soloPortal) resumen.soloPortal += 1;
+            continue;
+          }
           this.logger.warn(`Aviso ${fila.id} cambió de estado mientras se entregaba: se deja como está.`);
           resumen.descartados += 1;
           continue;

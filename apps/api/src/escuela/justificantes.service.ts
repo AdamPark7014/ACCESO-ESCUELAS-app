@@ -251,14 +251,31 @@ export class JustificantesService {
    *  · Al registrarlo, o al rechazarlo, no se toca la cola.
    *  · Aprobar un día pasado no vuelve a encolar nada: la clave única evita avisos dobles.
    */
-  async aprobar(tenantId: string, usuario: UsuarioActual, id: string) {
+  async aprobar(tenantId: string, usuario: UsuarioActual, id: string, comprobanteVisto?: string | null) {
     this.exigirRevisor(usuario);
     const j = await this.cargarParaRevisar(tenantId, id);
     const r = await this.prisma.justificante.updateMany({
-      where: { id, tenantId, estado: 'PENDIENTE' },
+      where: {
+        id,
+        tenantId,
+        estado: 'PENDIENTE',
+        // Se aprueba lo que se vio: si la familia cambió o subió el comprobante mientras se revisaba, no pasa.
+        ...(comprobanteVisto === undefined
+          ? {}
+          : { comprobanteSha256: comprobanteVisto === null ? null : { startsWith: comprobanteVisto } }),
+      },
       data: { estado: 'APROBADO', revisadoPorId: usuario.id, revisadoEn: new Date(), motivoRechazo: null },
     });
-    if (r.count === 0) throw this.yaRevisado();
+    if (r.count === 0) {
+      const sigue = await this.prisma.justificante.findFirst({ where: { id, tenantId }, select: { estado: true } });
+      if (sigue?.estado === 'PENDIENTE') {
+        throw new ConflictException({
+          error: 'COMPROBANTE_CAMBIO',
+          message: 'El comprobante cambió mientras lo revisabas: ábrelo de nuevo antes de aprobar.',
+        });
+      }
+      throw this.yaRevisado();
+    }
     await this.descartarAvisosPendientes(
       tenantId,
       j.alumnoId,
@@ -715,6 +732,7 @@ export class JustificantesService {
       comprobanteTipo?: string | null;
       comprobanteBytes?: number | null;
       comprobanteLlave?: string | null;
+      comprobanteSha256?: string | null;
     },
     nombresDeRevisores: Map<string, string> = new Map(),
   ) {
@@ -733,13 +751,19 @@ export class JustificantesService {
       tutorId: f.tutorId,
       tutor: f.tutor?.nombre ?? null,
       creadoEn: f.creadoEn.toISOString(),
-      // Revisión (05-12-2026, e). Nunca viaja la llave del almacén ni la huella del archivo.
+      // Revisión (05-12-2026, e). Nunca viaja la llave del almacén ni la huella completa del archivo.
       estado: (f.estado ?? 'PENDIENTE') as EstadoRevision,
       revisadoEn: f.revisadoEn?.toISOString() ?? null,
       revisadoPor: f.revisadoPorId ? (nombresDeRevisores.get(f.revisadoPorId) ?? null) : null,
       motivoRechazo: f.motivoRechazo ?? null,
       comprobante: f.comprobanteLlave
-        ? { nombre: f.comprobanteNombre ?? 'comprobante', tipo: f.comprobanteTipo ?? '', bytes: f.comprobanteBytes ?? 0 }
+        ? {
+            nombre: f.comprobanteNombre ?? 'comprobante',
+            tipo: f.comprobanteTipo ?? '',
+            bytes: f.comprobanteBytes ?? 0,
+            // Solo el arranque de la huella: sirve para que «aprobar» ligue lo que se vio, no para reconocer el archivo.
+            version: (f.comprobanteSha256 ?? '').slice(0, 16),
+          }
         : null,
     };
   }

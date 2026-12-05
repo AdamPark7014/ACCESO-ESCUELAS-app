@@ -127,6 +127,19 @@ describe('InasistenciaService.detectar', () => {
     expect(corte.toISOString()).toBe('2026-09-02T16:15:00.000Z');
   });
 
+  it('solo un justificante APROBADO justifica la falta y apaga el aviso (decisión e)', async () => {
+    // Uno por revisar o rechazado no puede entrar al mapa de «justificados»: la consulta lo recorta por estado.
+    const prisma = prismaMock({ alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) } });
+    const { svc } = armar(prisma);
+    await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(prisma.justificante.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.justificante.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: TENANT,
+      estado: 'APROBADO',
+    });
+  });
+
   it('sábado y domingo no son faltas: el plantel no abre y nadie debe salir «ausente»', async () => {
     // El 21-nov-2026 (sábado) el informe decía «194 ausencias» y solo el
     // candado de concentración evitaba el aviso. Asistencia y el acumulado ya

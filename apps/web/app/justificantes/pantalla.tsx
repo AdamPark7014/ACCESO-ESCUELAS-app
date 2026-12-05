@@ -328,7 +328,7 @@ export function PantallaJustificantes() {
     if (!r.confirmado) return;
     setOcupado(true);
     try {
-      await justificantesEscolares.aprobar(tenantId, j.id);
+      await justificantesEscolares.aprobar(tenantId, j.id, j);
       aviso.exito('Justificante aprobado. Ya justifica esos días.');
       await cargar();
     } catch (e) {

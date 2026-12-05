@@ -17,7 +17,7 @@ import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
-import { ListarJustificantesDto, RegistrarJustificanteDto } from './justificantes.dto';
+import { AprobarJustificanteDto, ListarJustificantesDto, RegistrarJustificanteDto } from './justificantes.dto';
 import { MAX_BYTES_ARCHIVO } from './dominio/intento';
 import type { ArchivoSubido } from './entregas.service';
 import { JustificantesService } from './justificantes.service';
@@ -104,8 +104,13 @@ export class JustificantesController {
   @Auditar('justificante.aprobar')
   @Post(':id/aprobar')
   @ApiOperation({ summary: 'Aprueba el justificante: justifica la falta y descarta los avisos «no llegó» que no salieron' })
-  aprobar(@Param('tenantId') tenantId: string, @Param('id') id: string, @Usuario() quien: UsuarioActual) {
-    return this.justificantes.aprobar(tenantId, quien, id);
+  aprobar(
+    @Param('tenantId') tenantId: string,
+    @Param('id') id: string,
+    @Usuario() quien: UsuarioActual,
+    @Body() body?: AprobarJustificanteDto,
+  ) {
+    return this.justificantes.aprobar(tenantId, quien, id, body?.comprobanteVersion);
   }
 
   @Roles('PREFECTO', 'CONTROL_ESCOLAR', 'SUPER_ADMIN')

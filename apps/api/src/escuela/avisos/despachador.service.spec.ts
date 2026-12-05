@@ -318,6 +318,23 @@ describe('DespachadorAvisosService — reintento y tope', () => {
     expect(filas2[0].estado).toBe('DESCARTADO');
   });
 
+  it('si el aviso SALIO justo cuando lo descartaban, queda ENVIADO y se cuenta como enviado (la bitacora no miente)', async () => {
+    const filas3 = [fila()];
+    const { svc, whatsapp } = entorno({
+      filas: filas3,
+      // El mensaje ya va en camino cuando prefectura aprueba el justificante y descarta la fila.
+      whatsapp: () => {
+        filas3[0].estado = 'DESCARTADO';
+        return { ok: true };
+      },
+    });
+    const r = await svc.despachar();
+    expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
+    expect(filas3[0].estado).toBe('ENVIADO');
+    expect(filas3[0].enviadaEn).toBeTruthy();
+    expect(r).toMatchObject({ enviados: 1, descartados: 0 });
+  });
+
   it('un fallo permanente no gasta cinco intentos: FALLIDO al primero', async () => {
     const { svc, filas } = entorno({
       filas: [fila({ tipo: 'BOLETA' })],

@@ -40,8 +40,19 @@ data class Justificante(
     val estado: String = "PENDIENTE",
     /** Por qué se rechazó; la familia lo lee. */
     val motivoRechazo: String? = null,
-    /** Si lleva un comprobante (nota del médico…); el archivo se baja del portal web. */
-    val tieneComprobante: Boolean = false,
+    /** El comprobante (nota del médico…) si lo lleva; `null` si no. El archivo se baja del portal web. */
+    val comprobante: ComprobanteDeJustificante? = null,
+) {
+    /** Si lleva un comprobante. La API manda `comprobante: { … } | null`, no un booleano. */
+    val tieneComprobante: Boolean get() = comprobante != null
+}
+
+/** Lo que la API cuenta del comprobante: nunca la llave del almacén ni el archivo. */
+data class ComprobanteDeJustificante(
+    val nombre: String = "",
+    val tipo: String = "",
+    val bytes: Long = 0,
+    val version: String = "",
 )
 
 object Ausencias {

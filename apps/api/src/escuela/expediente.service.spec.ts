@@ -457,6 +457,16 @@ describe('ExpedienteService — asistencia del periodo', () => {
     expect(where.sentido).toBe('ENTRADA');
   });
 
+  it('el expediente solo cuenta los justificantes APROBADOS (decisión e): uno por revisar no justifica la falta', async () => {
+    const { prisma, servicio } = armar({});
+    await servicio.delAlumno('t1', 'al-1', ADMIN);
+
+    expect(prisma.justificante.findMany.mock.calls[0]?.[0].where).toMatchObject({
+      tenantId: 't1',
+      estado: 'APROBADO',
+    });
+  });
+
   it('el expediente de un alumno de baja también cuenta sus faltas', async () => {
     // `AcumuladoService` filtra `activo: true` porque el portal no enseña
     // bajas; un expediente sí tiene que abrirse para quien ya no está.

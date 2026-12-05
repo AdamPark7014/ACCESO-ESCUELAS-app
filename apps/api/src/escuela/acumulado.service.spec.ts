@@ -87,6 +87,19 @@ describe('AcumuladoService — asistencia: cuentan todos los orígenes', () => {
   });
 });
 
+describe('AcumuladoService — justificantes: solo vale el APROBADO (decisión e)', () => {
+  it('la consulta de justificantes recorta por estado APROBADO', async () => {
+    const prisma = prismaMock([]);
+    await svc(prisma).deTodoElPlantel('t1');
+
+    expect(prisma.justificante.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.justificante.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 't1',
+      estado: 'APROBADO',
+    });
+  });
+});
+
 describe('AcumuladoService — puntualidad: solo TORNIQUETE', () => {
   it('un RETARDO del torniquete sí se cuenta', async () => {
     const prisma = prismaMock([
