@@ -13,7 +13,10 @@ import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
 import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.ReciboDeEntrega
+import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.MisAvisos
+import mx.accesoescuelas.movil.dominio.MisCalificaciones
 import mx.accesoescuelas.movil.dominio.BloqueHorario
 import mx.accesoescuelas.movil.dominio.FichaDelHijo
 import mx.accesoescuelas.movil.dominio.ReporteDelHijo
@@ -30,7 +33,7 @@ import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
 
-enum class Pestana { HOY, CLASES, HORARIO, PAGOS }
+enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS }
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -58,6 +61,14 @@ data class EstadoPortal(
     val clases: ClasesDelAlumno? = null,
     val cargandoClases: Boolean = false,
     val errorClases: String? = null,
+    /** Mis calificaciones del alumno (A-03). `null` = todavía no se pide. */
+    val notas: MisCalificaciones? = null,
+    val cargandoNotas: Boolean = false,
+    val errorNotas: String? = null,
+    /** Mis avisos del alumno (A-01). `null` = todavía no se piden. */
+    val avisos: List<AvisoDelPortal>? = null,
+    val cargandoAvisos: Boolean = false,
+    val errorAvisos: String? = null,
     /** Tarea con el diálogo de entrega abierto (sobrevive a girar el teléfono). */
     val entregaAbierta: String? = null,
     /** Envío en curso y su resultado: son de `entregaAbierta`. */
@@ -154,6 +165,8 @@ class ModeloPortal(
         val s = _estado.value.sesion ?: return
         if (s.rol == "ALUMNO") {
             cargarClases()
+            // Los avisos también: la pestaña muestra cuántos hay sin leer sin abrirla.
+            cargarAvisos()
             return
         }
         if (s.rol == "DOCENTE") {
@@ -194,6 +207,8 @@ class ModeloPortal(
     fun irA(p: Pestana) {
         _estado.value = _estado.value.copy(pestana = p)
         if (p == Pestana.CLASES) cargarClases()
+        if (p == Pestana.NOTAS) cargarNotas()
+        if (p == Pestana.AVISOS) cargarAvisos()
         if (p == Pestana.HORARIO) cargarHorario()
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
         // el botón diría un monto distinto al que cobra la pasarela. Lo anterior
@@ -313,7 +328,13 @@ class ModeloPortal(
         if (pagoId == null || tenant == null) {
             if (antes.pestana == Pestana.PAGOS) cargarCuenta()
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
-            else if (antes.sesion?.rol == "ALUMNO" && !antes.entregando) cargarClases()
+            else if (antes.sesion?.rol == "ALUMNO" && !antes.entregando) {
+                when (antes.pestana) {
+                    Pestana.NOTAS -> cargarNotas()
+                    Pestana.AVISOS -> cargarAvisos()
+                    else -> cargarClases()
+                }
+            }
             else if (antes.sesion?.rol == "DOCENTE" && !antes.marcando) cargarJornada()
             return
         }
@@ -352,6 +373,66 @@ class ModeloPortal(
                         )
                     }
                 }
+        }
+    }
+
+    fun cargarNotas() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId
+        if (tenant == null) {
+            _estado.value = antes.copy(errorNotas = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoNotas = true, errorNotas = null)
+        viewModelScope.launch {
+            runCatching { fuente.calificacionesDelAlumno(tenant) }
+                .onSuccess { n -> siSigue(token) { it.copy(notas = n, cargandoNotas = false) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            cargandoNotas = false,
+                            errorNotas = MensajeDelServidor.de(err, "No pudimos traer tus calificaciones. Revisa tu conexión."),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun cargarAvisos() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId
+        if (tenant == null) {
+            _estado.value = antes.copy(errorAvisos = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoAvisos = true, errorAvisos = null)
+        viewModelScope.launch {
+            runCatching { fuente.avisosDelAlumno(tenant) }
+                .onSuccess { a -> siSigue(token) { it.copy(avisos = MisAvisos.ordenados(a), cargandoAvisos = false) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            cargandoAvisos = false,
+                            errorAvisos = MensajeDelServidor.de(err, "No pudimos traer tus avisos. Revisa tu conexión."),
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Marca leído al instante en pantalla y avisa al servidor; si falla, vuelve a pedir la bandeja real. */
+    fun marcarAvisoLeido(avisoId: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val ahora = Instant.now().toString()
+        _estado.value = antes.copy(
+            avisos = antes.avisos?.map { MisAvisos.marcado(it, avisoId, ahora) },
+        )
+        viewModelScope.launch {
+            runCatching { fuente.marcarAvisoLeido(tenant, avisoId) }
+                .onFailure { cargarAvisos() }
         }
     }
 

@@ -44,6 +44,8 @@ data class AvisoDelPortal(
     /** `null` = sin leer. */
     val leidaEn: String?,
     val creadoEn: String,
+    /** De los avisos del alumno: a qué lleva (`TAREA`, `CALIFICACION`…); `null` = a ninguna parte. */
+    val destinoTipo: String? = null,
 )
 
 data class AvisoConHijo(

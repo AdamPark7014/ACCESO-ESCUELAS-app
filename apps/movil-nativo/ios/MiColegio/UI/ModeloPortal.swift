@@ -27,6 +27,14 @@ struct EstadoPortal: Equatable {
     var clases: ClasesDelAlumno?
     var cargandoClases: Bool = false
     var errorClases: String?
+    /// Mis calificaciones del alumno (A-03). `nil` = todavía no se pide.
+    var notas: MisCalificaciones?
+    var cargandoNotas: Bool = false
+    var errorNotas: String?
+    /// Mis avisos del alumno (A-01). `nil` = todavía no se piden.
+    var avisos: [AvisoDelPortal]?
+    var cargandoAvisos: Bool = false
+    var errorAvisos: String?
     var entregando: Bool = false
     var errorEntrega: String?
     var recibo: ReciboDeEntrega?
@@ -70,7 +78,7 @@ struct EstadoPortal: Equatable {
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
-enum Pestana: Equatable { case hoy, clases, horario, pagos }
+enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos }
 
 /// El estado del portal.
 ///
@@ -144,6 +152,8 @@ final class ModeloPortal: ObservableObject {
         // El día de los hijos no aplica al alumno (el servidor le daría 403).
         if sesion.rol == "ALUMNO" {
             cargarClases()
+            // Los avisos también: la pestaña muestra cuántos hay sin leer sin abrirla.
+            cargarAvisos()
             return
         }
         if sesion.rol == "DOCENTE" {
@@ -187,6 +197,8 @@ final class ModeloPortal: ObservableObject {
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
         if p == .pagos { cargarCuenta() }
         if p == .clases { cargarClases() }
+        if p == .notas { cargarNotas() }
+        if p == .avisos { cargarAvisos() }
         if p == .horario { cargarHorario() }
     }
 
@@ -349,7 +361,13 @@ final class ModeloPortal: ObservableObject {
         guard let pagoId = estado.pagoEnCurso, let tenant = estado.sesion?.tenantId else {
             if estado.pestana == .pagos { cargarCuenta() }
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
-            else if estado.sesion?.rol == "ALUMNO" && !estado.entregando { cargarClases() }
+            else if estado.sesion?.rol == "ALUMNO" && !estado.entregando {
+                switch estado.pestana {
+                case .notas: cargarNotas()
+                case .avisos: cargarAvisos()
+                default: cargarClases()
+                }
+            }
             else if estado.sesion?.rol == "DOCENTE" && !estado.marcando { cargarJornada() }
             return
         }
@@ -384,6 +402,57 @@ final class ModeloPortal: ObservableObject {
             } catch {
                 let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus tareas. Revisa tu conexión.")
                 self.siSigue(token) { var e = $0; e.cargandoClases = false; e.errorClases = m; return e }
+            }
+        }
+    }
+
+    func cargarNotas() {
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorNotas = Textos.hijosSinTenant; return e }
+            return
+        }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoNotas = true; e.errorNotas = nil; return e }
+        Task {
+            do {
+                let n = try await self.fuente.calificacionesDelAlumno(tenantId: tenant)
+                self.siSigue(token) { var e = $0; e.notas = n; e.cargandoNotas = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus calificaciones. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoNotas = false; e.errorNotas = m; return e }
+            }
+        }
+    }
+
+    func cargarAvisos() {
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorAvisos = Textos.hijosSinTenant; return e }
+            return
+        }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoAvisos = true; e.errorAvisos = nil; return e }
+        Task {
+            do {
+                let a = try await self.fuente.avisosDelAlumno(tenantId: tenant)
+                let ordenados = MisAvisos.ordenados(a)
+                self.siSigue(token) { var e = $0; e.avisos = ordenados; e.cargandoAvisos = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus avisos. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoAvisos = false; e.errorAvisos = m; return e }
+            }
+        }
+    }
+
+    /// Marca leído al instante en pantalla y avisa al servidor; si falla, vuelve a pedir la bandeja real.
+    func marcarAvisoLeido(_ avisoId: String) {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let ahora = ISO8601DateFormatter().string(from: Date())
+        publicar { var e = $0; e.avisos = e.avisos?.map { MisAvisos.marcado($0, id: avisoId, en: ahora) }; return e }
+        Task {
+            do {
+                try await self.fuente.marcarAvisoLeido(tenantId: tenant, avisoId: avisoId)
+            } catch {
+                self.cargarAvisos()
             }
         }
     }

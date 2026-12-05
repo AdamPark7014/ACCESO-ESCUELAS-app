@@ -377,6 +377,44 @@ struct PromedioCursoDto: Decodable { let cursoId: String; let curso: String; let
 struct PromediosDto: Decodable { let periodo: PeriodoDto?; let cursos: [PromedioCursoDto]? }
 struct ReciboDeEntregaDto: Decodable { let recibo: String; let tarde: Bool? }
 
+/// `GET /mi-aula/calificaciones`: cada tarea del periodo con lo publicado y el promedio en vivo.
+struct TareaConNotaDto: Decodable {
+    let tareaId: String
+    let titulo: String
+    let categoria: String?
+    let venceEn: String?
+    let puntos: Double?
+    let estado: String?
+    let calificacion: Double?
+    let observacion: String?
+}
+
+struct MateriaConNotasDto: Decodable {
+    let cursoId: String
+    let curso: String
+    let total: Double?
+    let tareas: [TareaConNotaDto]?
+}
+
+struct CalificacionesDto: Decodable {
+    let periodo: PeriodoDto?
+    let cursos: [MateriaConNotasDto]?
+}
+
+/// Un aviso de «Mis avisos» del alumno (`GET /mi-aula/avisos`): la misma fila de Notificacion de la familia.
+struct DestinoDeAvisoDto: Decodable { let tipo: String? }
+
+struct AvisoDelAlumnoDto: Decodable {
+    let id: String
+    let tipo: String
+    let titulo: String
+    let cuerpo: String
+    let canal: String?
+    let leidaEn: String?
+    let creadoEn: String
+    let destino: DestinoDeAvisoDto?
+}
+
 struct ApiMiAula {
     private let cliente: ClienteApi
 
@@ -390,6 +428,21 @@ struct ApiMiAula {
     func promedios(tenantId: String) async throws -> PromediosDto {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/promedios")
         return try decodificar(PromediosDto.self, datos)
+    }
+
+    func calificaciones(tenantId: String) async throws -> CalificacionesDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/calificaciones")
+        return try decodificar(CalificacionesDto.self, datos)
+    }
+
+    func avisos(tenantId: String) async throws -> [AvisoDelAlumnoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/avisos")
+        return try decodificar([AvisoDelAlumnoDto].self, datos)
+    }
+
+    /// Uno ajeno es un 404: el servidor solo deja leer los de la cuenta.
+    func marcarAvisoLeido(tenantId: String, avisoId: String) async throws {
+        _ = try await cliente.modificar("tenants/\(segmento(tenantId))/mi-aula/avisos/\(segmento(avisoId))/leer", cuerpo: [String: String]())
     }
 
     /// El servidor revisa el tipo real, el antivirus, los intentos y el cierre.
@@ -430,6 +483,35 @@ extension LoQueSigueDto {
             },
             periodo: promedios?.periodo?.nombre,
             promedios: (promedios?.cursos ?? []).map { PromedioMateria(cursoId: $0.cursoId, curso: $0.curso, total: $0.total) }
+        )
+    }
+}
+
+extension CalificacionesDto {
+    func aDominio() -> MisCalificaciones {
+        MisCalificaciones(
+            periodo: periodo?.nombre,
+            materias: (cursos ?? []).map { c in
+                MateriaConNotas(
+                    cursoId: c.cursoId, curso: c.curso, total: c.total,
+                    tareas: (c.tareas ?? []).map { t in
+                        TareaConNota(
+                            tareaId: t.tareaId, titulo: t.titulo, categoria: t.categoria, venceEn: t.venceEn,
+                            puntos: t.puntos, estado: EstadoDeTarea.de(t.estado ?? "PENDIENTE"),
+                            calificacion: t.calificacion, observacion: t.observacion
+                        )
+                    }
+                )
+            }
+        )
+    }
+}
+
+extension AvisoDelAlumnoDto {
+    func aDominio() -> AvisoDelPortal {
+        AvisoDelPortal(
+            id: id, tipo: tipo, titulo: titulo, cuerpo: cuerpo, canal: canal ?? "INAPP", alumnoId: nil,
+            leidaEn: leidaEn, creadoEn: creadoEn, destinoTipo: destino?.tipo
         )
     }
 }

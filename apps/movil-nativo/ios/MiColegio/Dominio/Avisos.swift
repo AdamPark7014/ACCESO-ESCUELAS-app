@@ -19,8 +19,10 @@ struct AvisoDelPortal: Equatable {
     /// `nil` = es de la familia entera, no de un hijo en concreto.
     let alumnoId: String?
     /// `nil` = sin leer. Es el filtro de la bandeja.
-    let leidaEn: String?
+    var leidaEn: String?
     let creadoEn: String
+    /// De los avisos del alumno: a qué lleva (`TAREA`, `CALIFICACION`…); `nil` = a ninguna parte.
+    var destinoTipo: String? = nil
 }
 
 /// Un aviso con el hijo del que habla, si es de alguno.

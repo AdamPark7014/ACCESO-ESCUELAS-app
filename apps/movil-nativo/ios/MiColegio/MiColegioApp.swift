@@ -48,6 +48,15 @@ private struct Raiz: View {
                     PantallaClases(modelo: modelo)
                         .tabItem { Label("Clases", systemImage: "book") }
                         .tag(Pestana.clases)
+                    // A-03: sus calificaciones por materia, sin pasar por el maestro.
+                    PantallaNotas(modelo: modelo)
+                        .tabItem { Label("Notas", systemImage: "star") }
+                        .tag(Pestana.notas)
+                    // A-01: los avisos de SU cuenta, con cuántos van sin leer.
+                    PantallaAvisos(modelo: modelo)
+                        .tabItem { Label("Avisos", systemImage: "bell") }
+                        .badge(MisAvisos.sinLeer(modelo.estado.avisos ?? []))
+                        .tag(Pestana.avisos)
                     PantallaHorario(modelo: modelo)
                         .tabItem { Label("Horario", systemImage: "calendar") }
                         .tag(Pestana.horario)

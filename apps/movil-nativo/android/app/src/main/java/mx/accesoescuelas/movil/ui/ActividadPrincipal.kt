@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +58,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -74,6 +78,7 @@ import mx.accesoescuelas.movil.datos.AvisosDeSesion
 import mx.accesoescuelas.movil.datos.HijoConSuDia
 import mx.accesoescuelas.movil.datos.RepositorioPortal
 import mx.accesoescuelas.movil.dominio.DiaDelHijo
+import mx.accesoescuelas.movil.dominio.MisAvisos
 import mx.accesoescuelas.movil.dominio.EstadoDelDia
 import mx.accesoescuelas.movil.dominio.Puntualidad
 import mx.accesoescuelas.movil.dominio.RelojEscolar
@@ -167,6 +172,28 @@ private fun Portal(modelo: ModeloPortal) {
                                 icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
                                 label = { Text("Clases") },
                             )
+                            // A-03: sus calificaciones por materia, sin pasar por el maestro.
+                            NavigationBarItem(
+                                selected = pestana == Pestana.NOTAS,
+                                onClick = { modelo.irA(Pestana.NOTAS) },
+                                icon = { Icon(painterResource(R.drawable.ic_notas), contentDescription = null) },
+                                label = { Text("Notas") },
+                            )
+                            // A-01: los avisos de SU cuenta, con cuántos van sin leer.
+                            val sinLeer = MisAvisos.sinLeer(estado.avisos.orEmpty())
+                            NavigationBarItem(
+                                selected = pestana == Pestana.AVISOS,
+                                onClick = { modelo.irA(Pestana.AVISOS) },
+                                icon = {
+                                    BadgedBox(badge = { if (sinLeer > 0) Badge { Text("$sinLeer") } }) {
+                                        Icon(painterResource(R.drawable.ic_avisos), contentDescription = null)
+                                    }
+                                },
+                                label = { Text("Avisos") },
+                                modifier = Modifier.semantics {
+                                    contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos"
+                                },
+                            )
                         } else {
                             NavigationBarItem(
                                 selected = pestana == Pestana.HOY,
@@ -197,6 +224,8 @@ private fun Portal(modelo: ModeloPortal) {
                 when {
                     conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
                     pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
+                    alumno && pestana == Pestana.NOTAS -> PantallaNotas(estado, modelo)
+                    alumno && pestana == Pestana.AVISOS -> PantallaAvisos(estado, modelo)
                     alumno -> PantallaClases(estado, modelo)
                     // El maestro: pase de lista de sus grupos y lo que le falta calificar.
                     rol == "DOCENTE" -> PantallaMaestro(estado, modelo)

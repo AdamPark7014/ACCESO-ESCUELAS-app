@@ -322,6 +322,49 @@ data class PromediosDto(val periodo: PeriodoDto? = null, val cursos: List<Promed
 @JsonClass(generateAdapter = true)
 data class ReciboDeEntregaDto(val id: String, val recibo: String, val numero: Int = 1, val tarde: Boolean = false)
 
+/** `GET /mi-aula/calificaciones`: cada tarea del periodo con lo publicado y el promedio en vivo. */
+@JsonClass(generateAdapter = true)
+data class TareaConNotaDto(
+    val tareaId: String,
+    val titulo: String,
+    val categoria: String? = null,
+    val venceEn: String? = null,
+    val puntos: Double? = null,
+    val estado: String = "PENDIENTE",
+    val calificacion: Double? = null,
+    val observacion: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class MateriaConNotasDto(
+    val cursoId: String,
+    val curso: String,
+    val total: Double? = null,
+    val tareas: List<TareaConNotaDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class CalificacionesDto(
+    val periodo: PeriodoDto? = null,
+    val cursos: List<MateriaConNotasDto> = emptyList(),
+)
+
+/** Un aviso de «Mis avisos» del alumno (`GET /mi-aula/avisos`): la misma fila de Notificacion de la familia. */
+@JsonClass(generateAdapter = true)
+data class AvisoDelAlumnoDto(
+    val id: String,
+    val tipo: String,
+    val titulo: String,
+    val cuerpo: String,
+    val canal: String? = null,
+    val leidaEn: String? = null,
+    val creadoEn: String,
+    val destino: DestinoDeAvisoDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class DestinoDeAvisoDto(val tipo: String? = null)
+
 interface ApiMiAula {
     /** El servidor revisa el tipo real, el antivirus, los intentos y el cierre. */
     @retrofit2.http.Multipart
@@ -338,6 +381,16 @@ interface ApiMiAula {
 
     @GET("tenants/{tenantId}/mi-aula/promedios")
     suspend fun promedios(@Path("tenantId") tenantId: String): PromediosDto
+
+    @GET("tenants/{tenantId}/mi-aula/calificaciones")
+    suspend fun calificaciones(@Path("tenantId") tenantId: String): CalificacionesDto
+
+    @GET("tenants/{tenantId}/mi-aula/avisos")
+    suspend fun avisos(@Path("tenantId") tenantId: String): List<AvisoDelAlumnoDto>
+
+    /** Uno ajeno es un 404: el servidor solo deja leer los de la cuenta. */
+    @PATCH("tenants/{tenantId}/mi-aula/avisos/{avisoId}/leer")
+    suspend fun marcarAvisoLeido(@Path("tenantId") tenantId: String, @Path("avisoId") avisoId: String): AvisoDelAlumnoDto
 }
 
 /* ── El maestro: mis cursos, pase de lista y lo que falta calificar ──

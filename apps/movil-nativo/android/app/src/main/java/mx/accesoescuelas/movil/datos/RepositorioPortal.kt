@@ -3,7 +3,9 @@ package mx.accesoescuelas.movil.datos
 import mx.accesoescuelas.movil.dominio.Calificar
 import mx.accesoescuelas.movil.dominio.CalificacionGuardada
 import mx.accesoescuelas.movil.dominio.DestinoDeNota
+import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.MisCalificaciones
 import mx.accesoescuelas.movil.dominio.EntregasParaCalificar
 import mx.accesoescuelas.movil.dominio.FilaParaCalificar
 import mx.accesoescuelas.movil.dominio.PorGuardar
@@ -69,6 +71,11 @@ interface FuenteDelPortal {
     suspend fun estadoDePago(tenantId: String, pagoId: String): String
     /** Lo que sigue, calificaciones nuevas y promedios del alumno con cuenta propia. */
     suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno
+    /** «Mis calificaciones»: cada tarea del periodo con lo publicado y el promedio en vivo (A-03). */
+    suspend fun calificacionesDelAlumno(tenantId: String): MisCalificaciones
+    /** «Mis avisos»: los de la cuenta del alumno, no los de su familia (A-01). */
+    suspend fun avisosDelAlumno(tenantId: String): List<AvisoDelPortal>
+    suspend fun marcarAvisoLeido(tenantId: String, avisoId: String)
     /** Manda un intento; devuelve el recibo y si llegó tarde. */
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
@@ -233,6 +240,16 @@ class RepositorioPortal(
         val sigue = miAula.loQueSigue(tenantId)
         val promedios = runCatching { miAula.promedios(tenantId) }.getOrNull()
         return sigue.aDominio(promedios)
+    }
+
+    override suspend fun calificacionesDelAlumno(tenantId: String): MisCalificaciones =
+        miAula.calificaciones(tenantId).aDominio()
+
+    override suspend fun avisosDelAlumno(tenantId: String): List<AvisoDelPortal> =
+        miAula.avisos(tenantId).map { it.aDominio() }
+
+    override suspend fun marcarAvisoLeido(tenantId: String, avisoId: String) {
+        miAula.marcarAvisoLeido(tenantId, avisoId)
     }
 
     override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia =
