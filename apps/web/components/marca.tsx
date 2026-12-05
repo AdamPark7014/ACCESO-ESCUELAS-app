@@ -47,7 +47,6 @@ export function Marca({
   // en el HTML, y sin esos atributos el navegador no reserva el hueco antes de que baje la imagen
   // (la pantalla de entrada brincaba al cargar el escudo).
   const escudo = marca?.logo ? (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={marca.logo}
       // Con el nombre al lado el escudo es decoración y un `alt` vacío evita
@@ -86,7 +85,6 @@ export function Marca({
   ) : (
     // El símbolo de QuillSlate (marca/logo/final): un archivo propio y estático,
     // no una imagen subida por un cliente, así que es seguro como <img>.
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src="/quillslate-simbolo.svg"
       width={tamano}

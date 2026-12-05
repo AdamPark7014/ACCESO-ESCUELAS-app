@@ -469,13 +469,15 @@ describe('AccesoService', () => {
 
       it('rectoría (entra «como» dirección) y administración invitan a cualquiera sin leer alcances', async () => {
         const rector = { id: 'r', rol: 'DIRECTOR', rolReal: 'RECTOR', email: 'r@b.mx', tenantId: 't1' } as never;
-        const r = armarDireccion({ ...activa, rol: 'CAJA' });
-        await r.svc.invitar(rector, 't1', 'u1');
-        await r.svc.invitar(admin, 't1', 'u1').catch(() => undefined);
-        expect(r.correo.enviarTransaccional).toHaveBeenCalled();
-        expect(
-          (r.prisma as never as { asignacionDeAlcance: { findMany: jest.Mock } }).asignacionDeAlcance.findMany,
-        ).not.toHaveBeenCalled();
+        // Cada quien con su propia cuenta de prueba: la segunda invitación a la misma cuenta toparía con el límite por hora.
+        for (const quien of [rector, admin]) {
+          const r = armarDireccion({ ...activa, rol: 'CAJA' });
+          await r.svc.invitar(quien, 't1', 'u1');
+          expect(r.correo.enviarTransaccional).toHaveBeenCalled();
+          expect(
+            (r.prisma as never as { asignacionDeAlcance: { findMany: jest.Mock } }).asignacionDeAlcance.findMany,
+          ).not.toHaveBeenCalled();
+        }
       });
     });
 

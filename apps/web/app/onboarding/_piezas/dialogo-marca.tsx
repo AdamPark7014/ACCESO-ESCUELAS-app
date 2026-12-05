@@ -207,7 +207,6 @@ export function DialogoMarca({
                 </Button>
                 {logo && (
                   // Se pinta con <img>, nunca incrustando un SVG: dentro de un <img> sus scripts no corren.
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={logo} alt="Vista previa del logo" style={{ maxHeight: 40, maxWidth: 160 }} />
                 )}
                 {logo && (
