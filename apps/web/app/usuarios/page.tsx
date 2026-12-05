@@ -147,6 +147,12 @@ export default function UsuariosPage() {
     );
   }
 
+  /** Cada cifra de arriba abre su lista: pone el filtro y baja a las cuentas. */
+  const verLista = (f: Partial<FiltroUsuarios>) => {
+    setFiltro({ ...FILTRO_INICIAL, ...f });
+    requestAnimationFrame(() => document.getElementById('lista-de-cuentas')?.scrollIntoView({ block: 'start' }));
+  };
+
   const conteos = React.useMemo(() => {
     const activos = todos.filter((u) => u.activo);
     return {
@@ -399,6 +405,8 @@ export default function UsuariosPage() {
               valor={conteos.activos}
               ayuda={`de ${todos.length} dadas de alta`}
               icono={<BadgeIcon fontSize="small" />}
+              alPulsar={() => verLista({ estado: 'activas' })}
+              etiquetaEnlace="Ver las cuentas con acceso"
             />
             <Kpi
               etiqueta="Con administración"
@@ -411,6 +419,8 @@ export default function UsuariosPage() {
               tono={conteos.administradores === 1 ? 'aviso' : 'neutro'}
               icono={<AdminPanelSettingsIcon fontSize="small" />}
               detalle="El sistema impide quitar el rol o desactivar al último administrador activo del plantel."
+              alPulsar={() => verLista({ rol: 'ADMIN', estado: 'activas' })}
+              etiquetaEnlace="Ver las cuentas con administración"
             />
             <Kpi
               etiqueta="Sin estrenar"
@@ -418,6 +428,8 @@ export default function UsuariosPage() {
               ayuda="cuentas activas que nunca han entrado"
               icono={<HelpOutlineIcon fontSize="small" />}
               detalle="Suele significar que la contraseña temporal no llegó a su destinatario."
+              alPulsar={() => verLista({ estado: 'sin-estrenar' })}
+              etiquetaEnlace="Ver las cuentas sin estrenar"
             />
             <Kpi
               etiqueta="Sin acceso"
@@ -425,6 +437,8 @@ export default function UsuariosPage() {
               ayuda="desactivadas, no borradas"
               icono={<PersonOffIcon fontSize="small" />}
               detalle="Las cuentas no se borran nunca: si desaparecieran, la bitácora quedaría con huecos."
+              alPulsar={() => verLista({ estado: 'sin-acceso' })}
+              etiquetaEnlace="Ver las cuentas sin acceso"
             />
           </>
         )}

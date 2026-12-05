@@ -63,7 +63,7 @@ export function BarraUsuarios({
   }, []);
 
   return (
-    <Card>
+    <Card id="lista-de-cuentas" sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto, 64px) + 16px)' }}>
       <CardContent>
         <Stack spacing={1.5}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
