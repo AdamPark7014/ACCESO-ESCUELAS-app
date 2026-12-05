@@ -13,6 +13,10 @@ async function bootstrap() {
   // rawBody: webhooks Stripe necesitan el cuerpo crudo para Stripe-Signature.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
+  // Sin esto Nest no corre `onModuleDestroy` al recibir SIGTERM (un despliegue): un correo de recuperación a medio
+  // enviar se perdería y el límite de 5 minutos por cuenta bloquearía el reintento.
+  app.enableShutdownHooks();
+
   const logger = new Logger('acceso-escuelas');
 
   app.setGlobalPrefix('api');

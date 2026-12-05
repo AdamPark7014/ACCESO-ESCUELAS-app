@@ -113,12 +113,18 @@ function armar(
     $executeRaw: jest.fn().mockResolvedValue(0),
     $transaction: jest.fn(),
   };
+  // El candado de plantel solo vale tomado con el cliente de LA transacción (`base`). El cliente de fuera lo revienta: un
+  // `this.prisma.$executeRaw` lo tomaría en otra conexión y lo soltaría al instante, y las pruebas de abajo se pondrían rojas.
+  const candado = base.$executeRaw;
   // Las transacciones con candado reciben el cliente de la transacción (`base`). Mientras corre, tocar los ciclos por el
   // cliente de fuera (`this.prisma`) revienta: una lectura o escritura que se sale de la transacción rompería el candado
   // y estas pruebas tienen que ponerse rojas.
   let dentro = false;
   const prisma = {
     ...base,
+    $executeRaw: jest.fn(() => {
+      throw new Error('El candado se tomó con this.prisma: debe ser tx, dentro de la transacción.');
+    }),
     get cicloEscolar() {
       if (dentro) throw new Error('Los ciclos se tocaron con this.prisma DENTRO de la transacción: debe ser tx.');
       return base.cicloEscolar;
@@ -133,7 +139,7 @@ function armar(
       dentro = false;
     }
   });
-  return { prisma, svc: new EstructuraService(prisma as never) };
+  return { prisma, candado, svc: new EstructuraService(prisma as never) };
 }
 
 async function error(p: Promise<unknown>): Promise<unknown> {
@@ -158,6 +164,15 @@ describe('crear un ciclo', () => {
     const { prisma, svc } = armar({ ciclos: [] });
     await svc.crearCiclo('t1', { nombre: '2024-2025', inicia: '2024-08-26', termina: '2025-07-11' }, ADMIN);
     expect(prisma.cicloEscolar.create.mock.calls[0][0].data.vigente).toBe(false);
+  });
+
+  it('uno que termina HOY todavía es el vigente del colegio vacío; el que terminó ayer no', async () => {
+    const hoy = armar({ ciclos: [] });
+    await hoy.svc.crearCiclo('t1', { nombre: '2025-2026', inicia: '2026-01-05', termina: '2026-12-05' }, ADMIN);
+    expect(hoy.prisma.cicloEscolar.create.mock.calls[0][0].data.vigente).toBe(true);
+    const ayer = armar({ ciclos: [] });
+    await ayer.svc.crearCiclo('t1', { nombre: '2025-2026', inicia: '2026-01-05', termina: '2026-12-04' }, ADMIN);
+    expect(ayer.prisma.cicloEscolar.create.mock.calls[0][0].data.vigente).toBe(false);
   });
 
   it('si ya hay uno vigente, el nuevo espera a que alguien lo active', async () => {
@@ -220,13 +235,13 @@ describe('crear un ciclo', () => {
   });
 
   it('crear toma el candado del plantel y lee y escribe dentro de la misma transacción', async () => {
-    const { prisma, svc } = armar({ ciclos: [] });
+    const { prisma, candado, svc } = armar({ ciclos: [] });
     await svc.crearCiclo('t1', { nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-16' }, ADMIN);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(candado).toHaveBeenCalledTimes(1);
     // el candado es del plantel: la cadena lleva su tenantId
-    expect(JSON.stringify(prisma.$executeRaw.mock.calls[0])).toContain('ciclos:t1');
-    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.create.mock.invocationCallOrder[0]);
+    expect(JSON.stringify(candado.mock.calls[0])).toContain('ciclos:t1');
+    expect(candado.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.create.mock.invocationCallOrder[0]);
   });
 
   it('una dirección sin nivel ni carrera falla cerrado con el 403 que dice qué hacer', async () => {
@@ -245,6 +260,17 @@ describe('editar, activar y cerrar un ciclo', () => {
     const e = await error(svc.editarCiclo('t1', 'c-2526', { nombre: 'Otro' }, ADMIN));
     expect(e).toBeInstanceOf(ConflictException);
     expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
+  });
+
+  it('mover el fin de un ciclo al pasado se rechaza (para darlo por terminado está Cerrar); renombrarlo no', async () => {
+    const { prisma, svc } = armar({ ciclo: CICLO_2627, ciclos: [] });
+    const e = await error(svc.editarCiclo('t1', 'c-2627', { termina: '2026-12-04' }, ADMIN));
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
+    // un ciclo viejo que ya terminó y que no se toca en fechas: renombrar sigue valiendo
+    const viejo = armar({ ciclo: { ...CICLO_2526, termina: dia('2026-07-10'), vigente: false }, ciclos: [] });
+    await viejo.svc.editarCiclo('t1', 'c-2526', { nombre: '2025-2026 (anterior)' }, ADMIN);
+    expect(viejo.prisma.cicloEscolar.update).toHaveBeenCalled();
   });
 
   it('editar se compara con los OTROS ciclos, no consigo mismo', async () => {
@@ -299,11 +325,12 @@ describe('editar, activar y cerrar un ciclo', () => {
   });
 
   it('activar toma el candado del plantel antes de leer y cerrar', async () => {
-    const { prisma, svc } = armar({ ciclo: CICLO_2627 });
+    const { prisma, candado, svc } = armar({ ciclo: CICLO_2627 });
     prisma.cicloEscolar.findMany.mockResolvedValue([]);
     await svc.activarCiclo('t1', 'c-2627', ADMIN);
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.updateMany.mock.invocationCallOrder[0]);
+    expect(candado).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(candado.mock.calls[0])).toContain('ciclos:t1');
+    expect(candado.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.updateMany.mock.invocationCallOrder[0]);
   });
 
   it('un ciclo que ya terminó sin haber sido vigente no se activa: cerraría el actual para siempre', async () => {
@@ -356,11 +383,13 @@ describe('editar, activar y cerrar un ciclo', () => {
   });
 
   it('cerrar toma el mismo candado que activar: no pueden dejar un ciclo vigente y cerrado a la vez', async () => {
-    const { prisma, svc } = armar({ ciclo: CICLO_2526 });
+    const { prisma, candado, svc } = armar({ ciclo: CICLO_2526 });
     await svc.cerrarCiclo('t1', 'c-2526', ADMIN);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.update.mock.invocationCallOrder[0]);
+    expect(candado).toHaveBeenCalledTimes(1);
+    // la MISMA llave que usa activar: si fueran distintas no se excluirían
+    expect(JSON.stringify(candado.mock.calls[0])).toContain('ciclos:t1');
+    expect(candado.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.update.mock.invocationCallOrder[0]);
   });
 
   it('si el candado no se consigue a tiempo (P2028) el error dice que se intente otra vez, no un 500', async () => {

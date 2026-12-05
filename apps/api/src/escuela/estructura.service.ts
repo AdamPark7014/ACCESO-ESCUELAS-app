@@ -164,7 +164,7 @@ export class EstructuraService {
       );
     } catch (e) {
       if ((e as { code?: string } | null)?.code === 'P2028') {
-        throw new ServiceUnavailableException('Hay otro cambio de ciclos en curso en este colegio: intenta de nuevo en un momento.');
+        throw new ServiceUnavailableException('El sistema está ocupado con otro cambio de ciclos de este colegio: intenta de nuevo en un momento.');
       }
       throw e;
     }
@@ -215,6 +215,11 @@ export class EstructuraService {
         termina: dto.termina ?? dia(actual.termina),
       });
       if (!v.ok) throw new BadRequestException(v.mensaje);
+      // Mover el fin al pasado dejaba un ciclo que ya no se podría activar (o un vigente ya terminado): para dar uno por
+      // terminado está «Cerrar». Solo cuenta si se tocó la fecha: renombrar un ciclo viejo sigue siendo posible.
+      if (v.valor.termina !== dia(actual.termina) && v.valor.termina < hoyEnZona()) {
+        throw new BadRequestException('Un ciclo no puede terminar antes de hoy. Para darlo por terminado, ciérralo.');
+      }
       const otros = await tx.cicloEscolar.findMany({
         where: { tenantId, id: { not: cicloId } },
         select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },

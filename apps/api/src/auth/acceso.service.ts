@@ -189,8 +189,19 @@ export class AccesoService implements OnModuleDestroy {
   /** Trabajos de recuperación que aún corren (las pruebas y el apagado ordenado esperan a que terminen). */
   private readonly pendientes = new Set<Promise<unknown>>();
 
-  async esperarPendientes(): Promise<void> {
-    while (this.pendientes.size > 0) await Promise.allSettled([...this.pendientes]);
+  async esperarPendientes(plazoMs = 8_000): Promise<void> {
+    // Con tope: un despliegue no se cuelga por un proveedor de correo que no contesta (Docker mata a los 10 s).
+    const limite = Date.now() + plazoMs;
+    while (this.pendientes.size > 0 && Date.now() < limite) {
+      let reloj: NodeJS.Timeout | undefined;
+      await Promise.race([
+        Promise.allSettled([...this.pendientes]),
+        new Promise<void>((alcanzado) => {
+          reloj = setTimeout(alcanzado, Math.max(0, limite - Date.now()));
+        }),
+      ]);
+      clearTimeout(reloj);
+    }
   }
 
   /** Un despliegue en pleno envío no deja el enlace emitido sin correo (el límite de 5 min bloquearía el reintento). */

@@ -277,6 +277,15 @@ describe('AccesoService', () => {
       expect(correo.enviarTransaccional).toHaveBeenCalledTimes(1);
     });
 
+    it('el apagado no se cuelga por un correo que nunca contesta: espera hasta el tope y sigue', async () => {
+      const { correo, svc } = armar({ usuario: activa });
+      correo.enviarTransaccional.mockReturnValueOnce(new Promise(() => undefined));
+      await svc.solicitarRecuperacion('ana@colegio.mx');
+      const inicio = Date.now();
+      await svc.esperarPendientes(60);
+      expect(Date.now() - inicio).toBeLessThan(2_000);
+    });
+
     it('si el trabajo de fondo falla (sin PUBLIC_WEB_URL, proveedor caído) la respuesta sigue igual y no se cae el proceso', async () => {
       const caido = armar({ usuario: activa });
       caido.correo.enviarTransaccional.mockRejectedValueOnce(new Error('proveedor caído'));
