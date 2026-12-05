@@ -174,13 +174,39 @@ el justificante, 0 pantallas con 403 sueltos, baja con cola de retiros en Hik-Co
 
 ### Por impacto (lo que separa a QuillSlate de Blackboard/Canvas/PowerSchool)
 
-**Decide Adam (cambia quién ve qué o datos de menores):**
-1. Recorte por nivel o carrera para direcciones: hoy el director de primaria abre expediente y ficha médica de un
-   universitario (B-1). Cambio de modelo, XL.
-2. Caja y prefectura reciben correo y teléfono de tutores y el estado biométrico del menor en el padrón (B-2).
-3. Orientación solo lee: no puede abrir incidencia ni seguimiento (B-13).
-4. El hilo de cada tarea es público para el grupo y muestra el nombre del menor (A-19).
-5. Justificante sin adjunto ni revisión y con motivo de salud en texto libre (B-27).
+**Decidió Adam el 05-12-2026 (tarjeta de las 05:04 UTC) — decididas e implementadas** (cada una en su commit; el detalle
+de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.md`):
+1. **Hecho (a).** Cada dirección ve solo su nivel o carrera; rectoría y administración, todo. Se lee de
+   `AsignacionDeAlcance` (`COORDINADOR_NIVEL` / `COORDINADOR_PROGRAMA`); sin asignación **falla cerrado** (403 «pide a
+   administración que te asigne un nivel o carrera», nunca «todo el plantel»). Solo se recorta a la cuenta con rol
+   DIRECTOR; rectoría, administración y los papeles que entran «como» dirección (control escolar, dirección académica,
+   prefectura, orientación, caja) no. Cubre expediente, ficha médica, padrón, familias, incidencias, justificantes,
+   calificaciones y boletas, horario, ARCO, inasistencia, panel, aula, y (tras la revisión fría) las escrituras de
+   familias y adultos (tomar la cuenta de un tutor exige que TODOS sus hijos estén dentro), la cuenta del alumno, el QR y
+   los niveles de acceso, los eventos de puerta (`accesos/eventos`), el alta de alumno y la hora de entrada por nivel.
+   Solo administración y rectoría fijan el alcance de una dirección (pantalla en Usuarios; control escolar y dirección
+   académica ya no). Corregir o dar de alta un alumno revisa también el destino (nivel, grupo y familia), las reglas de
+   acceso son del plantel entero y los avisos de una familia (`?tutorId=`) solo los configura quien gestiona familias.
+   **Cobranza, colegiaturas, pagos y el digest semanal:** una dirección con nivel o carrera NO entra (403, `PlantelEnteroGuard`);
+   es una puerta provisional hasta recortarlas por nivel (decide Adam: recorte o bloqueo). **Pendiente de (a):** las
+   escrituras de periodos del ciclo (`periodos.service`), reenviar invitaciones y el promedio por materia, que alcanzan
+   todo el plantel sin sacar nombres de menores; y que el menú web de una dirección con nivel todavía muestra la
+   cobranza (la pantalla contesta 403). Las direcciones reales en producción no tienen fila y verían 403 hasta que
+   administración se les asigne.
+2. **Hecho (b).** Caja ve teléfono y correo del tutor; prefectura solo el teléfono; ninguna de las dos ve el estado
+   facial/biométrico (columna, cifra, filtro, ficha y rutas de consentimiento, re-enrolamiento y retiros). Capacidades
+   `puedeVerCorreoDeTutores`, `puedeVerTelefonoDeTutores` y `puedeVerEstadoBiometrico`.
+3. **Hecho (c).** Orientación abre y sigue sus propios casos (incidencias y seguimientos) y no cierra los de disciplina
+   (conducta, acoso y daño material); cierra los suyos de orientación (académica, salud, otra). Avisar a la familia sigue
+   siendo de prefectura y dirección.
+4. **Hecho (d).** Los comentarios de una tarea son privados entre el maestro, ese alumno y su familia; se cerró el hilo
+   público (la familia y el alumno reciben 403; nadie escribe ya ahí). Lo escrito antes se conserva y solo lo ve el
+   personal.
+5. **Hecho (e).** Justificante con comprobante opcional (cifrado) que vale solo cuando prefectura o control escolar lo
+   aprueba: pendiente / aprobado / rechazado; hasta la aprobación no justifica la falta ni cancela el aviso «no llegó».
+   Aprobar liga la aprobación a la versión del comprobante que se tuvo a la vista (409 si cambió). El aviso «no llegó»
+   que se descarta al aprobar y ya salió en ese instante queda ENVIADO (hueco aceptado, documentado en el despachador).
+   **Pendiente de (e):** el motivo de salud sigue siendo texto libre (el comprobante lo complementa, no lo reemplaza).
 
 **Comunicación (lo que más se nota frente a Canvas/Brightwheel):**
 6. Ningún aviso académico llega (tarea, calificación, boleta, mensaje del maestro) — **en construcción (rebanada 7)**.
