@@ -27,7 +27,8 @@ import Link from 'next/link';
 import { colorDeModulo } from '@escuela/diseno';
 
 import { IconoModulo } from './ui';
-import { estaActivo, puntuar, type Destino } from './destinos';
+import { hrefActivo } from '../lib/ruta-activa';
+import { puntuar, type Destino } from './destinos';
 import type { AccionPaleta } from './paleta-comandos';
 import { seccionesDeLanzadera } from '../lib/lanzadera';
 
@@ -165,6 +166,8 @@ export function Lanzadera({
   }, [ruta, abierta, onCerrar]);
 
   const secciones = React.useMemo(() => seccionesDeLanzadera(destinos, consulta), [destinos, consulta]);
+  // Una sola ficha encendida: la más específica (`/mi-aula/calificaciones` apaga a `/mi-aula`).
+  const encendida = hrefActivo(destinos.map((d) => d.href), ruta);
   const accionesCoincidentes = React.useMemo(() => {
     if (!consulta.trim()) return [];
     return acciones.filter(
@@ -268,7 +271,7 @@ export function Lanzadera({
                 <Ficha
                   key={d.href}
                   destino={d}
-                  activo={estaActivo(d.href, ruta)}
+                  activo={d.href === encendida}
                   cuenta={d.insignia ? (insignias?.[d.href] ?? 0) : 0}
                   onNavegar={onCerrar}
                 />

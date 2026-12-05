@@ -48,3 +48,36 @@ export function enlaceDeAviso(aviso: Pick<Notificacion, 'destino'>): EnlaceDeAvi
 export function esMensajeDelMaestro(aviso: Pick<Notificacion, 'destino'>): boolean {
   return aviso.destino?.tipo === 'TAREA' && aviso.destino.mensaje;
 }
+
+/**
+ * A dónde lleva un aviso en «Mis avisos» del **alumno** (A-01, mitad del alumno). Lo mismo que
+ * `enlaceDeAviso`, pero a las pantallas del alumno: el aula le enseña SU entrega y SU nota (no el expediente
+ * `/alumnos/<id>` de la familia), y la boleta abre la suya.
+ *
+ *  · tarea nueva  → `/aula?curso=…&tarea=…` (su entrega, la rúbrica y los mensajes con el maestro);
+ *  · calificación → la misma tarea, que ahora trae la nota y lo que escribió el maestro;
+ *  · boleta       → `/boletas?boleta=<id>`.
+ */
+export function enlaceDeAvisoAlumno(aviso: Pick<Notificacion, 'destino'>): EnlaceDeAviso | null {
+  const d = aviso.destino;
+  if (!d) return null;
+  switch (d.tipo) {
+    case 'TAREA':
+      return {
+        href: `/aula?curso=${encodeURIComponent(d.cursoId)}&tarea=${encodeURIComponent(d.tareaId)}`,
+        etiqueta: d.mensaje ? 'Leer el mensaje' : 'Ver la tarea',
+      };
+    case 'CALIFICACION':
+      return {
+        href: `/aula?curso=${encodeURIComponent(d.cursoId)}&tarea=${encodeURIComponent(d.tareaId)}`,
+        etiqueta: 'Ver mi calificación',
+      };
+    case 'BOLETA':
+      return {
+        href: `/boletas?boleta=${encodeURIComponent(d.boletaId)}`,
+        etiqueta: 'Abrir mi boleta',
+      };
+    default:
+      return null;
+  }
+}

@@ -67,6 +67,7 @@ import { Entregas } from './_piezas/entregas';
 import { DialogoConstructorCuestionario } from './_piezas/constructor-cuestionario';
 import { Hilo } from './_piezas/hilo';
 import { HiloPrivado } from './_piezas/hilo-privado';
+import { MiEntrega } from './_piezas/mi-entrega';
 import { DialogoReglasTarea } from './_piezas/reglas-tarea';
 import { Rubricas } from './_piezas/rubricas';
 
@@ -417,6 +418,8 @@ export default function PantallaAula() {
    * son treinta menores con sus notas. Lo suyo le llega por el portal.
    */
   const puedeVerEntregas = puedeDarClase;
+  /** A-03: el alumno con cuenta propia ve SU entrega, su nota y su rúbrica; no la lista del grupo. */
+  const esAlumno = permisos.rol === 'ALUMNO';
   /**
    * Una materia sin nadie asignado HOY no aparece en el aula de ningún
    * maestro, porque el alcance del docente se resuelve contra `DocenteCurso`.
@@ -1062,7 +1065,15 @@ export default function PantallaAula() {
                 </Seccion>
 
                 {/* ── Tareas ──────────────────────────────────────────────── */}
-                <Seccion id="tareas" titulo="Tareas" descripcion="Elige una para ver su hilo y sus entregas.">
+                <Seccion
+                  id="tareas"
+                  titulo="Tareas"
+                  descripcion={
+                    esAlumno
+                      ? 'Elige una para ver tu entrega, tu calificación y lo que te escribió tu maestro.'
+                      : 'Elige una para ver su hilo y sus entregas.'
+                  }
+                >
                   <Card>
                     <CardContent>
                       {detalle.tareas.length === 0 ? (
@@ -1163,18 +1174,23 @@ export default function PantallaAula() {
                         )}
 
                         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
-                          />
-                          <Tooltip title="La calificación de una entrega es de esa tarea. La que va a la boleta se captura en Boletas, por materia y periodo.">
+                          {/* Los conteos son del grupo: al alumno su propia entrega le dice más (abajo). */}
+                          {!esAlumno && (
                             <Chip
                               size="small"
                               variant="outlined"
-                              label={`${tarea.entregas.filter((e) => e.calificacion !== null).length} con calificación`}
+                              label={`${tarea.entregas.length} ${tarea.entregas.length === 1 ? 'entrega' : 'entregas'}`}
                             />
-                          </Tooltip>
+                          )}
+                          {!esAlumno && (
+                            <Tooltip title="La calificación de una entrega es de esa tarea. La que va a la boleta se captura en Boletas, por materia y periodo.">
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                label={`${tarea.entregas.filter((e) => e.calificacion !== null).length} con calificación`}
+                              />
+                            </Tooltip>
+                          )}
                           {tarea.rubrica && (
                             <Chip
                               size="small"
@@ -1200,6 +1216,35 @@ export default function PantallaAula() {
                         )}
                       </CardContent>
                     </Card>
+
+                    {/* ── Mi entrega, mi nota y mi rúbrica (alumno) ───────── */}
+                    {esAlumno && tenantId && (
+                      <MiEntrega
+                        tenantId={tenantId}
+                        tarea={{
+                          id: tarea.id,
+                          titulo: tarea.titulo,
+                          tipoEntrega: (tarea as { tipoEntrega?: string }).tipoEntrega ?? 'AMBOS',
+                          puntos: (tarea as { puntos?: number | null }).puntos ?? null,
+                          rubrica: tarea.rubrica,
+                        }}
+                        entrega={tarea.entregas[0] ?? null}
+                      />
+                    )}
+
+                    {/* ── Mensajes con el maestro (alumno) ───────────────── */}
+                    {esAlumno && tenantId && (
+                      <Seccion
+                        titulo="Mensajes con tu maestro"
+                        descripcion="Solo los ven tu maestro, tú y tu familia. El resto del grupo no."
+                      >
+                        <Card>
+                          <CardContent>
+                            <HiloPrivado tenantId={tenantId} tareaId={tarea.id} conQuien="tu maestro y tu familia" />
+                          </CardContent>
+                        </Card>
+                      </Seccion>
+                    )}
 
                     {/* ── Quién entregó, y qué se le contestó ────────────── */}
                     {puedeVerEntregas && (

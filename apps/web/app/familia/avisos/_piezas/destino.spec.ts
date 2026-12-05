@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { DestinoAviso } from '@escuela/dominio';
-import { enlaceDeAviso, esMensajeDelMaestro } from './destino';
+import { enlaceDeAviso, enlaceDeAvisoAlumno, esMensajeDelMaestro } from './destino';
 
 const con = (destino: DestinoAviso | null | undefined) => ({ destino });
 
@@ -47,5 +47,33 @@ test('una tarea nueva no es un mensaje del maestro', () => {
   assert.equal(
     esMensajeDelMaestro(con({ tipo: 'TAREA', cursoId: 'cu1', tareaId: 'ta1', mensaje: false })),
     false,
+  );
+});
+
+test('el alumno: una tarea nueva y una calificación abren la MISMA tarea, con su entrega y su nota', () => {
+  const tarea = enlaceDeAvisoAlumno(con({ tipo: 'TAREA', cursoId: 'cu1', tareaId: 'ta1', mensaje: false }));
+  assert.deepEqual(tarea, { href: '/aula?curso=cu1&tarea=ta1', etiqueta: 'Ver la tarea' });
+  const nota = enlaceDeAvisoAlumno(con({ tipo: 'CALIFICACION', alumnoId: 'al1', cursoId: 'cu1', tareaId: 'ta1' }));
+  // No va al expediente `/alumnos/<id>` de la familia: el alumno no entra ahí.
+  assert.deepEqual(nota, { href: '/aula?curso=cu1&tarea=ta1', etiqueta: 'Ver mi calificación' });
+});
+
+test('el alumno: el mensaje del maestro y la boleta', () => {
+  assert.equal(
+    enlaceDeAvisoAlumno(con({ tipo: 'TAREA', cursoId: 'cu1', tareaId: 'ta1', mensaje: true }))?.etiqueta,
+    'Leer el mensaje',
+  );
+  assert.deepEqual(enlaceDeAvisoAlumno(con({ tipo: 'BOLETA', boletaId: 'bo1', alumnoId: 'al1' })), {
+    href: '/boletas?boleta=bo1',
+    etiqueta: 'Abrir mi boleta',
+  });
+});
+
+test('el alumno: sin destino no hay botón, y los ids se escapan', () => {
+  assert.equal(enlaceDeAvisoAlumno(con(null)), null);
+  assert.equal(enlaceDeAvisoAlumno(con(undefined)), null);
+  assert.equal(
+    enlaceDeAvisoAlumno(con({ tipo: 'TAREA', cursoId: 'a b', tareaId: 'c&d', mensaje: false }))?.href,
+    '/aula?curso=a%20b&tarea=c%26d',
   );
 });

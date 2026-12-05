@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { Box, Button, Divider, LinearProgress, Paper, Stack, Typography } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined';
 import LockIcon from '@mui/icons-material/LockOutlined';
@@ -26,6 +27,7 @@ import { ZONA_ESCOLAR } from '../../lib/reloj';
 import { DialogoCuestionario } from './_piezas/cuestionario';
 import { DialogoEntregar } from './_piezas/entregar';
 import { nombreDePila } from '../../lib/nombre';
+import { enlaceDeTarea, promedioDeMaterias } from './_piezas/calificaciones';
 
 /* ══════════════════════════════════════════════════════════════════════════
    MIS CLASES — la portada del alumno con cuenta propia (boceto v2 aprobado)
@@ -141,11 +143,8 @@ export default function MiAulaPage() {
   const atrasadas = sigue?.vencidas.filter((v) => v.seAcepta && v.tipoEntrega !== 'PAPEL') ?? [];
   const primeraConAccion = pendientes.find((i) => etiquetaAccion(i))?.tareaId ?? null;
   const cursosConNota = (promedios?.cursos ?? []).filter((c) => c.total !== null);
-  const promedioGeneral = cursosConNota.length
-    ? Math.round(
-        (cursosConNota.reduce((s, c) => s + (c.total ?? 0), 0) / cursosConNota.length) * 10,
-      ) / 10
-    : null;
+  // La misma cuenta que «Mis calificaciones» (`calificaciones.ts`): las dos pantallas no se contradicen.
+  const promedioGeneral = promedioDeMaterias(promedios?.cursos ?? []);
   const nombre = nombreDePila(yo?.nombre);
 
   return (
@@ -190,8 +189,8 @@ export default function MiAulaPage() {
             etiqueta="Promedio del periodo"
             valor={promedioGeneral ?? '—'}
             ayuda={`${cursosConNota.length} materias con nota`}
-            href={promedios && promedios.cursos.length > 0 ? '#promedio-por-materia' : undefined}
-            etiquetaEnlace="Ver el promedio por materia"
+            href={promedios && promedios.cursos.length > 0 ? '/mi-aula/calificaciones' : undefined}
+            etiquetaEnlace="Ver mis calificaciones"
           />
         </FilaKpis>
       )}
@@ -220,7 +219,13 @@ export default function MiAulaPage() {
                   >
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography variant="body2" fontWeight={600}>
-                        {i.titulo}
+                        {i.cursoId ? (
+                          <Link href={enlaceDeTarea(i.cursoId, i.tareaId)} style={{ color: 'var(--ae-enlace)' }}>
+                            {i.titulo}
+                          </Link>
+                        ) : (
+                          i.titulo
+                        )}
                       </Typography>
                       {/* En 14 y no en el «caption» de 12: en una cuenta con pocas tareas era el texto más abundante y el
                           cuerpo de la página salía en 12 contra 14 en las demás (capataz `canon-cuerpo`). */}
@@ -263,14 +268,28 @@ export default function MiAulaPage() {
       </Seccion>
 
       {sigue && sigue.recientes.length > 0 && (
-        <Seccion titulo="Calificaciones nuevas" descripcion="De las últimas dos semanas.">
+        <Seccion
+          titulo="Calificaciones nuevas"
+          descripcion="De las últimas dos semanas."
+          acciones={
+            <Button component={Link} href="/mi-aula/calificaciones" variant="outlined" size="small">
+              Ver todas mis calificaciones
+            </Button>
+          }
+        >
           <Stack spacing={1}>
             {sigue.recientes.map((r) => (
               <Paper key={r.tareaId} variant="outlined" sx={{ px: 2, py: 1.5 }}>
                 <Stack direction="row" spacing={2} alignItems="center">
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="body2" fontWeight={600}>
-                      {r.titulo}
+                      {r.cursoId ? (
+                        <Link href={enlaceDeTarea(r.cursoId, r.tareaId)} style={{ color: 'var(--ae-enlace)' }}>
+                          {r.titulo}
+                        </Link>
+                      ) : (
+                        r.titulo
+                      )}
                     </Typography>
                     <Typography variant="body2" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
                       {r.curso}

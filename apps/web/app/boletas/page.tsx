@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
   Alert,
   AlertTitle,
@@ -200,6 +201,14 @@ export default function PantallaBoletas() {
   const puedeCapturar = permisos.puedeCapturarCalificaciones;
   const puedePublicar = permisos.puedePublicarBoletas;
   const veBorradores = permisos.puedeVerBoletasNoPublicadas;
+  /**
+   * A-17 (05-12-2026): el alumno de prepa y de universidad abre SU boleta publicada. Como la familia, no pide el
+   * padrón ni el roster (la API le contestaba 403 en `alumnos/resumen` y en `asistencia/roster`): lo único que
+   * necesita sale en cada boleta, con su grupo.
+   */
+  const esAlumno = permisos.rol === 'ALUMNO';
+  /** La lista es de una sola persona (o de una familia): sin «Buscar alumno» ni conteos del plantel. */
+  const listaPropia = permisos.esTutor || esAlumno;
 
   // ── Carga inicial ────────────────────────────────────────────────────────
   const cargarBoletas = React.useCallback(async () => {
@@ -249,6 +258,8 @@ export default function PantallaBoletas() {
         .catch(() => setHijos([]));
       return;
     }
+    // El alumno tampoco: su grupo viene en su boleta (`grupoDe`, abajo).
+    if (esAlumno) return;
     // Grupos del plantel sin matrícula entera; el roster ligero arma el mapa
     // alumno→grupo para la lista de boletas.
     void gobiernoPadron
@@ -272,7 +283,7 @@ export default function PantallaBoletas() {
         setGrupoDeRoster(m);
       })
       .catch(() => setGrupoDeRoster({}));
-  }, [tenantId, permisos.esTutor]);
+  }, [tenantId, permisos.esTutor, esAlumno]);
 
   // Captura: solo el grupo elegido (no el plantel).
   React.useEffect(() => {
@@ -355,8 +366,15 @@ export default function PantallaBoletas() {
     const m: Record<string, string> = { ...grupoDeRoster };
     for (const a of alumnos ?? []) if (a.grupo) m[a.id] = a.grupo.nombre;
     for (const h of hijos ?? []) if (h.grupo) m[h.id] = h.grupo.nombre;
+    // La boleta del alumno trae su grupo (`alumno.grupo`): no hace falta pedir el roster del plantel.
+    if (esAlumno) {
+      for (const b of boletas ?? []) {
+        const g = (b.alumno as { grupo?: { nombre: string } | null }).grupo;
+        if (g) m[b.alumnoId] = g.nombre;
+      }
+    }
     return m;
-  }, [alumnos, hijos, grupoDeRoster]);
+  }, [alumnos, hijos, grupoDeRoster, boletas, esAlumno]);
 
   /** Las materias que doy, según `DocenteCurso`. Vacío también significa «aún no se sabe». */
   const mios = React.useMemo(() => idsDeMisCursos(alcance), [alcance]);
@@ -779,6 +797,24 @@ export default function PantallaBoletas() {
     );
   }
 
+  if (!permisos.puedeVerBoletas && esAlumno) {
+    // Secundaria para abajo: la boleta es de la familia (`alumnoVeSuBoleta`). Sus notas por tarea sí las ve.
+    return (
+      <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="La boleta la recibe tu familia"
+          descripcion="En tu nivel el colegio entrega la boleta a tu madre, tu padre o tu tutor. Tus calificaciones por tarea y tu promedio los ves en «Mis calificaciones»."
+          accion={
+            <Button component={Link} href="/mi-aula/calificaciones" variant="contained">
+              Ver mis calificaciones
+            </Button>
+          }
+        />
+      </Pagina>
+    );
+  }
+
   if (!permisos.puedeVerBoletas) {
     return (
       <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
@@ -841,7 +877,9 @@ export default function PantallaBoletas() {
     <Pagina
       titulo="Boletas"
       descripcion={
-        permisos.esTutor
+        esAlumno
+          ? `Tus boletas publicadas. Se pueden abrir e imprimir. ${AVISO_SEP}`
+          : permisos.esTutor
           ? `Las boletas publicadas de tus hijos. Se pueden abrir e imprimir. ${AVISO_SEP}`
           : `Se capturan por grupo, se publican por periodo y se imprimen desde aquí. ${AVISO_SEP}`
       }
@@ -850,14 +888,14 @@ export default function PantallaBoletas() {
 
       <FilaKpis>
         {cargandoBoletas ? (
-          <KpisEsqueleto n={permisos.esTutor ? 2 : 3} />
+          <KpisEsqueleto n={esAlumno ? 1 : permisos.esTutor ? 2 : 3} />
         ) : (
           <>
             <Kpi
               etiqueta="Boletas publicadas"
               valor={numero(publicadas)}
               ayuda={
-                permisos.esTutor
+                listaPropia
                   ? 'las que puedes abrir e imprimir'
                   : `de ${numero(boletas!.length)} generadas en el plantel`
               }
@@ -878,6 +916,7 @@ export default function PantallaBoletas() {
                 etiquetaEnlace={puedePublicar ? 'Ir a publicar' : 'Ver las boletas'}
               />
             )}
+            {!esAlumno && (
             <Kpi
               etiqueta="Alumnos con boleta"
               valor={numero(new Set((boletas ?? []).map((b) => b.alumnoId)).size)}
@@ -890,6 +929,7 @@ export default function PantallaBoletas() {
               href="#boletas"
               etiquetaEnlace="Ver las boletas"
             />
+            )}
           </>
         )}
       </FilaKpis>
@@ -1221,9 +1261,9 @@ export default function PantallaBoletas() {
         {/* ── Lista ───────────────────────────────────────────────────────── */}
         <Seccion
           id="boletas"
-          titulo={permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
+          titulo={esAlumno ? 'Mis boletas' : permisos.esTutor ? 'Boletas de tus hijos' : 'Boletas del plantel'}
           descripcion={
-            permisos.esTutor
+            listaPropia
               ? 'Solo salen las publicadas. Las que el colegio no ha entregado todavía no se ven desde aquí.'
               : 'Abre una para verla como sale en papel.'
           }
@@ -1271,14 +1311,16 @@ export default function PantallaBoletas() {
                     </TextField>
                   )}
 
-                  <TextField
-                    size="small"
-                    label="Buscar alumno"
-                    fullWidth
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-                  />
+                  {!esAlumno && (
+                    <TextField
+                      size="small"
+                      label="Buscar alumno"
+                      fullWidth
+                      value={busqueda}
+                      onChange={(e) => setBusqueda(e.target.value)}
+                      InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                    />
+                  )}
                 </Box>
               </CardContent>
             </Card>
@@ -1293,12 +1335,12 @@ export default function PantallaBoletas() {
             etiqueta="Boletas"
             onClicFila={(f) => setAbierta(f.boleta)}
             vacio={{
-              titulo: permisos.esTutor
+              titulo: listaPropia
                 ? 'Todavía no hay boletas publicadas'
                 : (boletas ?? []).length === 0
                   ? 'Sin boletas en el plantel'
                   : 'Ninguna boleta coincide con el filtro',
-              descripcion: permisos.esTutor
+              descripcion: listaPropia
                 ? 'El colegio publica la boleta al cerrar cada periodo. Hasta entonces no hay nada que enseñar, aunque las calificaciones ya estén capturadas.'
                 : (boletas ?? []).length === 0
                   ? 'Captura las calificaciones de un periodo y después publícalo: la boleta se genera en ese momento.'

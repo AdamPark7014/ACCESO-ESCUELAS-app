@@ -6821,6 +6821,8 @@ export interface ItemQueSigue {
 }
 
 export interface LoQueSigueAlumno {
+  /** Con él se abre la tarea exacta: `/aula?curso=…&tarea=…`. */
+  cursoId?: string;
   vencidas: ItemQueSigue[];
   hoy: ItemQueSigue[];
   pronto: ItemQueSigue[];
@@ -6845,6 +6847,7 @@ export interface PromediosAlumno {
     porCategoria: Array<{ nombre: string; peso: number; promedio: number | null }>;
   }>;
 }
+    cursoId?: string;
 
 export interface PreguntaParaContestar {
   id: string;
@@ -6862,6 +6865,51 @@ export const miAula = {
   promedios: (t: string) => pedir<PromediosAlumno>(`/tenants/${t}/mi-aula/promedios`),
   entregar: (t: string, tareaId: string, archivos: File[], texto?: string) => {
     const f = new FormData();
+/**
+ * «Mis calificaciones» (A-03): por materia, cada tarea del periodo con lo que el alumno SÍ puede ver y el
+ * promedio en vivo. `GET /mi-aula/calificaciones`.
+ *
+ * El `total` es el del libro del maestro (la misma función que «Mis clases»): se actualiza con cada nota que
+ * se publica. **No es la calificación de la boleta**, que el maestro captura por periodo: la pantalla lo dice.
+ */
+export type EstadoDeMiTarea =
+  | 'CALIFICADA'
+  | 'POR_CALIFICAR'
+  | 'DEVUELTA'
+  | 'EXENTA'
+  | 'SIN_ENTREGAR'
+  | 'CON_PRORROGA'
+  | 'PENDIENTE';
+
+export interface TareaDeMisCalificaciones {
+  tareaId: string;
+  titulo: string;
+  venceEn: string | null;
+  categoria: string | null;
+  puntos: number | null;
+  estado: EstadoDeMiTarea;
+  /** Solo la publicada; nunca el borrador. */
+  calificacion: number | null;
+  observacion: string | null;
+  calificadaEn: string | null;
+  /** Lo que esta tarea aporta al promedio en vivo; `null` = todavía no cuenta. */
+  valor: number | null;
+}
+
+export interface CalificacionesDelAlumno {
+  periodo: { id: string; nombre: string } | null;
+  cursos: Array<{
+    cursoId: string;
+    curso: string;
+    total: number | null;
+    porCategoria: Array<{ nombre: string; peso: number; promedio: number | null }>;
+    tareas: TareaDeMisCalificaciones[];
+  }>;
+}
+
+/** Un aviso de «Mis avisos» del alumno: el mismo del portal de la familia, pero para su cuenta (A-01). */
+export type AvisoDelAlumno = import('@escuela/dominio').Notificacion;
+
     for (const a of archivos) f.append('archivos', a);
     if (texto) f.append('texto', texto);
     return pedirFormulario<{
@@ -6876,6 +6924,16 @@ export const miAula = {
     pedir<{ intentoId: string; limiteEn: string | null; preguntas: PreguntaParaContestar[] }>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/intentos`,
       { method: 'POST' },
+  /** GET /mi-aula/calificaciones — cada tarea del periodo con lo publicado y el promedio en vivo. */
+  calificaciones: (t: string) =>
+    pedir<CalificacionesDelAlumno>(`/tenants/${t}/mi-aula/calificaciones`),
+  /** GET /mi-aula/avisos — los de mi cuenta (no los de mi familia). */
+  avisos: (t: string) => pedir<AvisoDelAlumno[]>(`/tenants/${t}/mi-aula/avisos`),
+  /** PATCH /mi-aula/avisos/:id/leer — uno ajeno es un 404. */
+  marcarAvisoLeido: (t: string, avisoId: string) =>
+    pedir<AvisoDelAlumno>(`/tenants/${t}/mi-aula/avisos/${encodeURIComponent(avisoId)}/leer`, {
+      method: 'PATCH',
+    }),
     ),
   enviarCuestionario: (
     t: string,
@@ -6960,6 +7018,12 @@ export const intentosDeTarea = {
       body: JSON.stringify(datos),
     }),
   /** PUT /intentos/:id/rubrica — lo enviado se suma a lo ya evaluado. */
+  /**
+   * GET /tareas/:id/intentos — los míos (el alumno de la sesión: el servidor ignora cualquier `alumnoId`),
+   * con archivos, recibo, si fue tarde y, solo si ya se publicó, la nota, el comentario y la rúbrica.
+   */
+  mios: (t: string, tareaId: string) =>
+    pedir<IntentosDelAlumno>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos`),
   rubrica: (
     t: string,
     intentoId: string,
