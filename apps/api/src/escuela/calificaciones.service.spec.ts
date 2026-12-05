@@ -83,6 +83,41 @@ describe('CalificacionesService (tutor)', () => {
     );
   });
 
+  it('A-01: publicarBoleta avisa a la familia de cada boleta con materias; la vacía no', async () => {
+    const admin: any = { id: 'u-admin', email: 'a@x.com', rol: 'DIRECTOR', tenantId: 't1' };
+    const prisma: Record<string, any> = {
+      cicloEscolar: { findFirst: jest.fn().mockResolvedValue({ id: 'ciclo1' }) },
+      alumno: { findMany: jest.fn().mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]) },
+      calificacion: {
+        // a1 tiene una materia capturada; a2, ninguna: su boleta sale vacía.
+        findMany: jest.fn().mockImplementation(async ({ where }) =>
+          where.alumnoId === 'a1'
+            ? [{ cursoId: 'c1', valor: 9, comentario: '', curso: { nombre: 'Historia' } }]
+            : [],
+        ),
+      },
+      boleta: {
+        upsert: jest.fn().mockImplementation(async ({ create }) => ({ id: `b-${create.alumnoId}`, ...create })),
+      },
+      periodoEvaluacion: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const avisos = { boletasPublicadas: jest.fn().mockResolvedValue({ encolados: 1, duplicados: 0 }) };
+    const svc = new CalificacionesService(
+      prisma as any,
+      new DocentesService(prisma as any),
+      new PeriodosService(prisma as any),
+      avisos as any,
+    );
+
+    const r = await svc.publicarBoleta('t1', 'ciclo1', 'Bimestre 1', admin);
+
+    expect(r.total).toBe(2);
+    expect(avisos.boletasPublicadas).toHaveBeenCalledTimes(1);
+    expect(avisos.boletasPublicadas).toHaveBeenCalledWith('t1', [
+      { id: 'b-a1', alumnoId: 'a1', periodo: 'Bimestre 1' },
+    ]);
+  });
+
   it('publicarBoleta arma snapshot con cursoNombre y valor', async () => {
     const admin: any = {
       id: 'u-admin',

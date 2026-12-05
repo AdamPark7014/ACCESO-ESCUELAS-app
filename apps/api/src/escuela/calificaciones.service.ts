@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +16,7 @@ import {
   puedeCapturarseEn,
   validarCalificacion,
 } from './dominio/boleta';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import { PeriodosService } from './periodos.service';
 
@@ -29,6 +31,8 @@ export class CalificacionesService {
     // S3-ACADEMICO
     private readonly docentes: DocentesService,
     private readonly periodos: PeriodosService,
+    /** A-01 — avisa a la familia; opcional por la misma razón que en `LmsService`. */
+    @Optional() private readonly avisosAcademicos?: AvisosAcademicosService,
   ) {}
 
   async upsert(
@@ -336,6 +340,16 @@ export class CalificacionesService {
         materias: califs.length,
       });
     }
+
+    // A-01 — la boleta ya se puede abrir: un aviso BOLETA por tutor y alumno.
+    // Una boleta sin una sola materia capturada está vacía; avisar «ya está tu
+    // boleta» de algo que no tiene nada que leer sería mentirle a la familia.
+    await this.avisosAcademicos?.boletasPublicadas(
+      tenantId,
+      publicadas
+        .filter((b) => b.materias > 0)
+        .map((b) => ({ id: b.id, alumnoId: b.alumnoId, periodo: b.periodo })),
+    );
 
     const promedios = publicadas
       .map((b) => b.promedio)

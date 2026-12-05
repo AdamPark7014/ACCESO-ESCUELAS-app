@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlmacenArchivosService } from './archivos/almacen';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { EntregasService, type ArchivoSubido } from './entregas.service';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 
@@ -19,6 +20,8 @@ export class ClaseService {
     private readonly prisma: PrismaService,
     private readonly almacen: AlmacenArchivosService,
     private readonly entregas: EntregasService,
+    /** A-01 — avisa a la familia; opcional por la misma razón que en `LmsService`. */
+    @Optional() private readonly avisosAcademicos?: AvisosAcademicosService,
   ) {}
 
   /** La tarea tiene que ser de ese curso: si no, el material «de la tarea» se colaría en otro grupo. */
@@ -155,9 +158,19 @@ export class ClaseService {
     const limpio = typeof cuerpo === 'string' ? sanearCuerpoNotificacion(cuerpo).trim() : '';
     if (!limpio) throw new BadRequestException('El mensaje está vacío.');
     if (limpio.length > MAX_PRIVADO) throw new BadRequestException(`El mensaje admite ${MAX_PRIVADO} caracteres.`);
-    await this.prisma.comentarioPrivado.create({
+    const creado = await this.prisma.comentarioPrivado.create({
       data: { tenantId, tareaId, alumnoId, autorUsuarioId: quien.id, cuerpo: limpio },
     });
+    // A-01 — si escribió la escuela (maestro o dirección), la familia se entera.
+    // Lo que escribe la familia o el propio alumno no avisa a la familia.
+    if (quien.rol !== 'TUTOR' && quien.rol !== 'ALUMNO') {
+      await this.avisosAcademicos?.mensajeDelMaestro(tenantId, {
+        comentarioId: creado.id,
+        tareaId,
+        alumnoId,
+        autor: quien.nombre ?? null,
+      });
+    }
     return this.privados(tenantId, tareaId, alumnoId);
   }
 }

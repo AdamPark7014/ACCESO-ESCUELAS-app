@@ -128,6 +128,38 @@ describe('CuestionariosService', () => {
     expect(entregas.recalcularResumen).toHaveBeenCalled();
   });
 
+  it('A-01: al calificarse solo, avisa a la familia de la nota nueva (sin llevar la nota)', async () => {
+    const intento = {
+      tarea: {
+        ...tareaBase,
+        curso: { id: 'c-1', grupoId: 'g-1', tenantId: 't1' },
+        cuestionario: { mostrarRespuestas: 'AL_CERRAR', preguntas },
+      },
+    };
+    const { prisma, entregas, docentes } = armar({ intento });
+    const avisos = { calificacionesPublicadas: jest.fn().mockResolvedValue({ encolados: 2, duplicados: 0 }) };
+    const svc = new CuestionariosService(prisma as never, docentes as never, entregas as never, avisos as never);
+
+    await svc.enviar('t1', alumno, 'iq-1', { p1: true, p2: 8 }, AHORA);
+
+    expect(avisos.calificacionesPublicadas).toHaveBeenCalledTimes(1);
+    expect(avisos.calificacionesPublicadas).toHaveBeenCalledWith('t1', 'ta-1', ['al-1']);
+  });
+
+  it('A-01: sin servicio de avisos (pruebas viejas) el alumno recibe su nota igual', async () => {
+    const intento = {
+      tarea: {
+        ...tareaBase,
+        curso: { id: 'c-1', grupoId: 'g-1', tenantId: 't1' },
+        cuestionario: { mostrarRespuestas: 'AL_CERRAR', preguntas },
+      },
+    };
+    const { prisma, entregas, docentes } = armar({ intento });
+    const svc = new CuestionariosService(prisma as never, docentes as never, entregas as never);
+
+    await expect(svc.enviar('t1', alumno, 'iq-1', { p1: true, p2: 8 }, AHORA)).resolves.toMatchObject({ calificacion: 50 });
+  });
+
   it('con «al enviar» sí devuelve qué estuvo bien', async () => {
     const { svc } = armar({ intento: {}, mostrar: 'AL_ENVIAR' });
     const r = await svc.enviar('t1', alumno, 'iq-1', { p1: true, p2: 9 }, AHORA);

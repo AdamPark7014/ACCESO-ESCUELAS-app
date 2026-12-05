@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
@@ -11,6 +12,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
 import {
@@ -61,7 +63,29 @@ export class EntregasService {
     private readonly almacen: AlmacenArchivosService,
     private readonly antivirus: AntivirusService,
     private readonly docentes: DocentesService,
+    /** A-01 — avisa a la familia; opcional por la misma razón que en `LmsService`. */
+    @Optional() private readonly avisosAcademicos?: AvisosAcademicosService,
   ) {}
+
+  /**
+   * A-01 — corre `accion` (que califica) y, si lo que la familia ve de la
+   * entrega cambió, le avisa. Se lee la vista de la familia ANTES: es lo que
+   * permite no avisar dos veces la misma nota y sí avisar la corregida.
+   * Si lo que se guardó fue solo un borrador, la vista no cambia y no hay aviso.
+   */
+  private async avisandoCalificacion<T>(
+    tenantId: string,
+    tareaId: string,
+    alumnoId: string,
+    accion: () => Promise<T>,
+  ): Promise<T> {
+    const avisos = this.avisosAcademicos;
+    if (!avisos) return accion();
+    const antes = await avisos.vistaDeLaFamilia(tareaId, alumnoId);
+    const resultado = await accion();
+    await avisos.calificaciones(tenantId, tareaId, [{ alumnoId, antes }]);
+    return resultado;
+  }
 
   async tareaDelPlantel(tenantId: string, tareaId: string) {
     const tarea = await this.prisma.tarea.findFirst({
@@ -438,7 +462,7 @@ export class EntregasService {
 
     // Intento y resumen en una transacción: dos docentes a la vez no dejan un
     // resumen que no corresponde a los intentos.
-    return this.prisma.$transaction(async (tx) => {
+    const guardar = () => this.prisma.$transaction(async (tx) => {
       const actualizado = await tx.intentoEntrega.update({
         where: { id: intento.id },
         data: {
@@ -458,6 +482,7 @@ export class EntregasService {
       );
       return actualizado;
     });
+    return this.avisandoCalificacion(tenantId, intento.tareaId, intento.alumnoId, guardar);
   }
 
   private async pendientesDePublicar(tareaId: string) {
@@ -483,7 +508,7 @@ export class EntregasService {
       throw new ForbiddenException('Publica las notas quien da el curso o dirección.');
     }
     const ahora = new Date();
-    return this.prisma.$transaction(async (tx) => {
+    const r = await this.prisma.$transaction(async (tx) => {
       const intentos = await tx.intentoEntrega.findMany({
         where: { tareaId, OR: [{ calificacionBorrador: { not: null } }, { observacionBorrador: { not: null } }] },
       });
@@ -524,8 +549,14 @@ export class EntregasService {
           },
         });
       }
-      return { publicadas: alumnos.size + papel.length };
+      return {
+        publicadas: alumnos.size + papel.length,
+        alumnoIds: [...new Set([...alumnos, ...papel.map((e) => e.alumnoId)])],
+      };
     });
+    // A-01 — lo que estaba en borrador ya es visible: un aviso por familia.
+    await this.avisosAcademicos?.calificacionesPublicadas(tenantId, tareaId, r.alumnoIds);
+    return { publicadas: r.publicadas };
   }
 
   /**
@@ -883,7 +914,7 @@ export class EntregasService {
     const r = calificarConRubrica(conNiveles, todas.filter((t) => conNiveles.some((c) => c.id === t.criterioId)));
     if (!r.ok) throw new BadRequestException(r.error);
 
-    return this.prisma.$transaction(async (tx) => {
+    const guardar = () => this.prisma.$transaction(async (tx) => {
       // Si la tarea cambió de rúbrica, las evaluaciones de la anterior se quitan.
       await tx.evaluacionCriterio.deleteMany({
         where: { intentoId, criterioId: { notIn: criterios.map((c) => c.id) } },
@@ -922,6 +953,7 @@ export class EntregasService {
       }
       return { intento: actualizado, completa: r.completa, calificacion: r.calificacion };
     });
+    return this.avisandoCalificacion(tenantId, intento.tareaId, intento.alumnoId, guardar);
   }
 }
 

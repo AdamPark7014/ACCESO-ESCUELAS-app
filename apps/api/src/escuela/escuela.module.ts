@@ -91,6 +91,7 @@ import { CuestionariosController } from './cuestionarios.controller';
 import { CuestionariosService } from './cuestionarios.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 
 @Module({
   imports: [HikvisionModule, AsistenciaSinkModule],
@@ -152,6 +153,7 @@ import { AntivirusService } from './archivos/antivirus';
     CorreoEnviador, // S1-AVISOS
     PreferenciasAvisoService, // S1-AVISOS
     DespachadorAvisosService, // S1-AVISOS
+    AvisosAcademicosService, // A-01: tarea, calificación, boleta y mensaje del maestro
     PeriodosService, // S3-ACADEMICO
     MateriasService, // S3-ACADEMICO
     DocentesService, // S3-ACADEMICO

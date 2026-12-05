@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import {
   calificarCuestionario,
@@ -44,6 +46,8 @@ export class CuestionariosService {
     private readonly prisma: PrismaService,
     private readonly docentes: DocentesService,
     private readonly entregas: EntregasService,
+    /** A-01 — avisa a la familia; opcional por la misma razón que en `LmsService`. */
+    @Optional() private readonly avisosAcademicos?: AvisosAcademicosService,
   ) {}
 
   private async exigirDocente(tenantId: string, tareaId: string, quien: UsuarioActual) {
@@ -328,7 +332,14 @@ export class CuestionariosService {
   ) {
     const intento = await this.prisma.intentoCuestionario.findUnique({
       where: { id: intentoId },
-      include: { tarea: { include: { cuestionario: { include: { preguntas: true } } } } },
+      include: {
+        tarea: {
+          include: {
+            cuestionario: { include: { preguntas: true } },
+            curso: { select: { tenantId: true } },
+          },
+        },
+      },
     });
     if (!intento?.tarea.cuestionario) throw new NotFoundException('Intento no encontrado');
     const { tarea } = intento;
@@ -415,6 +426,10 @@ export class CuestionariosService {
       if (esDuplicado(e)) throw new ConflictException('Otro envío llegó al mismo tiempo; recarga.');
       throw e;
     }
+
+    // A-01 — el cuestionario se califica solo y la nota ya es visible para la
+    // familia: un aviso por tutor, con la misma llave por versión que el resto.
+    await this.avisosAcademicos?.calificacionesPublicadas(tarea.curso.tenantId, tareaId, [alumnoId]);
 
     const verCorrectas = await this.puedeVerCorrectas(tarea, cuestionario.mostrarRespuestas, ahora);
     return {

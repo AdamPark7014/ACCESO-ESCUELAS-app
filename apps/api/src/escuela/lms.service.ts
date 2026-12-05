@@ -3,8 +3,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { puntosMaximosRubrica, tutorPuedeEntregar } from './dominio/lms';
 import { puedeEnviarIntento } from './dominio/intento';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
@@ -98,7 +100,15 @@ export function validarEvento(titulo: string, inicia: Date, termina: Date): stri
 
 @Injectable()
 export class LmsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /**
+     * A-01 — avisa a la familia. Opcional: es de mejor esfuerzo y las pruebas
+     * que construyen el servicio a mano no lo necesitan; `EscuelaModule` lo
+     * provee y una prueba de cableado lo comprueba.
+     */
+    @Optional() private readonly avisosAcademicos?: AvisosAcademicosService,
+  ) {}
 
   /**
    * Grupos donde están los hijos del tutor. Mismo criterio que ya aplican
@@ -311,9 +321,12 @@ export class LmsService {
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
       select: { id: true },
     });
-    return this.prisma.tarea.create({
+    const tarea = await this.prisma.tarea.create({
       data: { cursoId, titulo, descripcion, venceEn, rubricaId, categoriaId: primera?.id ?? null },
     });
+    // A-01 — la tarea ya existe: a cada tutor del grupo le llega un aviso TAREA.
+    await this.avisosAcademicos?.tareaNueva(tarea.id);
+    return tarea;
   }
 
   /** Solo URL — no subimos binarios de menores. */
@@ -899,7 +912,7 @@ export class LmsService {
     // Si no queda ni nota ni texto, la entrega vuelve a estar sin revisar.
     const revisada = calificacion !== null || observacion !== null;
 
-    return this.prisma.entrega.update({
+    const guardada = await this.prisma.entrega.update({
       where: { id: entregaId },
       data: {
         calificacion,
@@ -912,6 +925,15 @@ export class LmsService {
         calificadaPor: { select: { id: true, nombre: true, email: true } },
       },
     });
+    // A-01 — ya es visible para la familia. Lo que veía antes es lo que se leyó
+    // arriba: si la nota y el comentario quedaron igual, no hay novedad.
+    await this.avisosAcademicos?.calificaciones(tenantId, tareaId, [
+      {
+        alumnoId: guardada.alumnoId,
+        antes: { calificacion: entrega.calificacion, observacion: entrega.observacion },
+      },
+    ]);
+    return guardada;
   }
 
   /**
