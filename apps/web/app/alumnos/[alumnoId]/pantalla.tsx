@@ -416,10 +416,14 @@ function BloqueAsistencia({
                       {j.desde === j.hasta
                         ? fechaMedia(j.desde)
                         : `Del ${fechaMedia(j.desde)} al ${fechaMedia(j.hasta)}`}
-                      {' — '}
-                      <Typography component="span" variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                        {j.motivo}
-                      </Typography>
+                      {j.motivo ? (
+                        <>
+                          {' — '}
+                          <Typography component="span" variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                            {j.motivo}
+                          </Typography>
+                        </>
+                      ) : null}
                     </Typography>
                   ))}
                 </Stack>

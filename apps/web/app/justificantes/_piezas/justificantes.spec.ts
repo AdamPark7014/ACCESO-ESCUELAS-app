@@ -12,7 +12,9 @@ import {
   filtrarJustificantes,
   justificaLaFalta,
   ordenarJustificantes,
+  leeElMotivoDelJustificante,
   rangoLegible,
+  resumenParaConfirmar,
 } from './justificantes';
 
 const HOY = '2026-11-20'; // viernes
@@ -25,8 +27,9 @@ function j(p: Partial<Justificante> = {}): Justificante {
     desde: p.desde ?? HOY,
     hasta: p.hasta ?? HOY,
     dias: p.dias ?? 1,
-    motivo: p.motivo ?? 'Cita médica',
-    categoria: p.categoria ?? 'CITA_MEDICA',
+    // `null` es lo que manda la API a quien no puede leer la categoría: no se confunde con «no dijeron nada».
+    motivo: p.motivo === undefined ? 'Cita médica' : p.motivo,
+    categoria: p.categoria === undefined ? 'CITA_MEDICA' : p.categoria,
     notaReservada: p.notaReservada === undefined ? null : p.notaReservada,
     registradoPorId: null,
     tutorId: null,
@@ -67,6 +70,29 @@ test('la búsqueda también mira la nota reservada, que solo ve quien ya puede a
     filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, busqueda: 'cancun' }, HOY, () => undefined).map((x) => x.id),
     ['1'],
   );
+});
+
+test('sin motivo ni nota (rol que no los recibe) la búsqueda sigue funcionando y no encuentra «null»', () => {
+  const lista = [j({ id: '1', motivo: null, categoria: null, notaReservada: null })];
+  const f = (busqueda: string) => filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, busqueda }, HOY, () => undefined).map((x) => x.id);
+  assert.deepEqual(f('gomez'), ['1']);
+  assert.deepEqual(f('null'), []);
+  assert.deepEqual(f('cita'), []);
+});
+
+test('el resumen de los diálogos no deja comillas vacías cuando el motivo no llega', () => {
+  assert.equal(resumenParaConfirmar(j({ desde: '2026-11-20', hasta: '2026-11-20', motivo: 'Enfermedad' })), 'Cubre vie 20 nov · «Enfermedad».');
+  const sin = resumenParaConfirmar(j({ desde: '2026-11-20', hasta: '2026-11-20', motivo: null }));
+  assert.equal(sin, 'Cubre vie 20 nov.');
+  assert.doesNotMatch(sin, /«|»|null/);
+});
+
+test('solo administración, prefectura y control escolar leen el motivo en el panel; el resto ve el aviso', () => {
+  const ven = ['ADMIN', 'PREFECTO', 'CONTROL_ESCOLAR', 'TUTOR'] as const;
+  const noVen = ['DIRECTOR', 'RECTOR', 'RECEPCION', 'ORIENTADOR', 'DOCENTE', 'SUPER_ADMIN', 'OPERADOR', 'CAJA', 'DIRECTOR_ACADEMICO'] as const;
+  for (const rol of ven) assert.equal(leeElMotivoDelJustificante(rol), true, rol);
+  for (const rol of noVen) assert.equal(leeElMotivoDelJustificante(rol), false, rol);
+  assert.equal(leeElMotivoDelJustificante(undefined), false);
 });
 
 test('la búsqueda ignora acentos y mira alumno, motivo, tutor y grupo', () => {

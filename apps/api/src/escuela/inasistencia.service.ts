@@ -742,11 +742,13 @@ export class InasistenciaService {
       // Solo vale el APROBADO (Adam, 05-12-2026, e): uno por revisar o rechazado no justifica la falta
       // ni apaga el aviso «no llegó».
       where: { tenantId, estado: 'APROBADO', desde: { lte: dia }, hasta: { gte: dia } },
-      select: { alumnoId: true, motivo: true },
+      // Ni la categoría ni la nota del justificante entran aquí (dato de salud de un menor, pedido de la coordinación,
+      // 05-12-2026): este texto sale en el informe de la detección, que leen administración, dirección y la plataforma.
+      select: { alumnoId: true },
       orderBy: { creadoEn: 'asc' },
     });
     const mapa = new Map<string, string>();
-    for (const f of filas) if (!mapa.has(f.alumnoId)) mapa.set(f.alumnoId, f.motivo);
+    for (const f of filas) if (!mapa.has(f.alumnoId)) mapa.set(f.alumnoId, 'Justificante aprobado');
     return mapa;
   }
 

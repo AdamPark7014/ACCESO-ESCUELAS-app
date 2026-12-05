@@ -140,6 +140,24 @@ describe('InasistenciaService.detectar', () => {
     });
   });
 
+  it('el informe no repite la categoría del justificante: «Enfermedad» es dato de salud de un menor', async () => {
+    // El informe de la detección lo leen administración, dirección y la plataforma; solo prefectura, control escolar,
+    // administración y la familia ven la categoría (pedido de la coordinación, 05-12-2026). Aquí solo hace falta
+    // saber que HAY un justificante aprobado, así que la consulta ni siquiera la trae.
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      puerta: { findMany: jest.fn().mockResolvedValue([puertaFila({ eventos: [] })]) },
+      justificante: { findMany: jest.fn().mockResolvedValue([{ alumnoId: 'a1', motivo: 'Enfermedad' }]) },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(prisma.justificante.findMany.mock.calls[0][0].select).toEqual({ alumnoId: true });
+    const justificados = r.descartes.filter((d) => d.motivo === 'JUSTIFICADO');
+    expect(justificados.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r)).not.toMatch(/Enfermedad|Cita m[eé]dica|nota/i);
+  });
+
   it('sábado y domingo no son faltas: el plantel no abre y nadie debe salir «ausente»', async () => {
     // El 21-nov-2026 (sábado) el informe decía «194 ausencias» y solo el
     // candado de concentración evitaba el aviso. Asistencia y el acumulado ya

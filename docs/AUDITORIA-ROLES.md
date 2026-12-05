@@ -247,8 +247,20 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    aditiva; los motivos que ya existían pasan a `OTRO` con su texto como nota reservada. Un cliente viejo que manda
    `motivo` sigue funcionando (categoría `OTRO`, su texto como nota); si llegan las dos cosas, manda la categoría.
    Web (ventanilla y familia) con el mismo `SelectorDeMotivo`; Android con el modelo y la regla (`Ausencias.kt`); iOS no
-   aplica (la app nativa de iOS no trae este flujo todavía). **Pendiente:** la nota la ve cualquier rol que abre la lista de
-   justificantes; si se quisiera que la dirección con recorte no la vea, es otro recorte por rol.
+   aplica (la app nativa de iOS no trae este flujo todavía).
+   **Quién recibe la categoría y la nota (pedido de la coordinación, 05-12-2026; no es decisión directa de Adam):**
+   son dato de salud de un menor, así que solo las traen **prefectura, control escolar, administración (dueña del
+   dato), el tutor de la familia del alumno y el propio alumno** (con cuenta y suyo). Todos los demás roles que abren la
+   lista (dirección y sus papeles rectoría, orientación, dirección académica y caja «como» dirección; recepción;
+   docente; operador; superadministrador) reciben el justificante con fechas y estado, y `motivo`, `categoria` y
+   `notaReservada` en `null`. Se decide en el serializador de la API (`JustificantesService.aSalida`, con la regla
+   `puedeVerMotivoDeJustificante` del dominio, que mira el rol REAL de la cuenta, no el «como»), de modo que cubre la lista,
+   el alta, aprobar, rechazar, el comprobante y quitar. También en el expediente (`asistencia.justificantes[].motivo`) y en el
+   informe de la detección de inasistencia, que ya no repite la etiqueta («Justificante aprobado»). La web no pinta hueco:
+   sin motivo, la tarjeta no trae la línea, los diálogos no llevan comillas vacías y el CSV no trae la columna «Motivo».
+   **Notado, no tocado:** el comprobante (`GET …/comprobante`) lo siguen pudiendo bajar dirección y superadministrador —puede
+   ser una nota médica—; `motivoRechazo` y el nombre del comprobante siguen visibles para quien abre la lista; el
+   papel `ALUMNO` no tiene ruta de justificantes (la rama del serializador es defensiva).
 
 **Comunicación (lo que más se nota frente a Canvas/Brightwheel):**
 6. Ningún aviso académico llega (tarea, calificación, boleta, mensaje del maestro) — **en construcción (rebanada 7)**.

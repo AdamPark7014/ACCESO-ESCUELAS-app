@@ -18,6 +18,12 @@ const recepcion: UsuarioActual = {
   rol: 'RECEPCION',
   tenantId: TENANT,
 };
+const administracion: UsuarioActual = {
+  id: 'u-admin',
+  email: 'admin@x.mx',
+  rol: 'ADMIN',
+  tenantId: TENANT,
+};
 const mama: UsuarioActual = {
   id: 'u-mama',
   email: 'mama@x.mx',
@@ -72,7 +78,18 @@ describe('registrar — el motivo es una categoría cerrada y la nota va aparte 
     expect(data).toMatchObject({ categoria: 'ENFERMEDAD', motivo: 'Enfermedad', notaReservada: 'varicela, 5 días' });
     // Lo que leen el expediente y la inasistencia es la etiqueta, no el texto libre.
     expect(data.motivo).not.toMatch(/varicela/i);
-    expect(r).toMatchObject({ categoria: 'ENFERMEDAD', motivo: 'Enfermedad', notaReservada: 'varicela, 5 días' });
+    // Recepción escribe la categoría y la nota, pero no las lee de vuelta: son dato de salud de un menor.
+    expect(r).toMatchObject({ categoria: null, motivo: null, notaReservada: null });
+    expect(JSON.stringify(r)).not.toMatch(/varicela|Enfermedad|ENFERMEDAD/);
+    // La familia que registra sí ve lo que acaba de contar.
+    const delTutor = await svc(prisma).registrar(TENANT, mama, {
+      alumnoId: 'a1',
+      categoria: 'ENFERMEDAD',
+      notaReservada: 'varicela, 5 días',
+      desde: HOY,
+      hasta: HOY,
+    });
+    expect(delTutor).toMatchObject({ categoria: 'ENFERMEDAD', motivo: 'Enfermedad', notaReservada: 'varicela, 5 días' });
   });
 
   it('enfermedad y cita médica no piden nota: queda en null', async () => {
@@ -168,7 +185,7 @@ describe('registrar — el motivo es una categoría cerrada y la nota va aparte 
       },
       usuario: { findMany: jest.fn().mockResolvedValue([]) },
     });
-    const [fila] = await svc(prisma).listar(TENANT, recepcion, {});
+    const [fila] = await svc(prisma).listar(TENANT, administracion, {});
     expect(fila).toMatchObject({ categoria: 'OTRO', motivo: 'Otro motivo', notaReservada: 'Viaje familiar' });
   });
 });
@@ -771,4 +788,146 @@ describe('JustificantesService.buscarAlumnos (recepción sin padrón, 04-12-2026
     expect(select.tutores.select.tutor).toEqual({ select: { id: true, nombre: true } });
     expect(prisma.alumno.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't1' });
   });
+});
+
+/**
+ * La categoría, su etiqueta y la nota reservada son dato de salud de un menor (pedido de la coordinación, 05-12-2026):
+ * solo prefectura, control escolar, administración, la familia del alumno y el propio alumno los reciben. Los demás
+ * roles que abren la lista reciben el justificante con fechas y estado, y esos tres campos en `null`. Se decide en el
+ * serializador de la API, no en la web.
+ */
+describe('quién recibe la categoría y la nota en la respuesta', () => {
+  const NOTA = 'Quimioterapia en el hospital infantil';
+  const FILA = {
+    id: 'j-salud',
+    alumnoId: 'a1',
+    desde: new Date('2026-09-01T00:00:00Z'),
+    hasta: new Date('2026-09-02T00:00:00Z'),
+    motivo: 'Enfermedad',
+    categoria: 'ENFERMEDAD',
+    notaReservada: NOTA,
+    registradoPorId: 'u-mama',
+    tutorId: 'tu1',
+    creadoEn: new Date('2026-09-01T10:00:00Z'),
+    estado: 'APROBADO',
+    revisadoPorId: null,
+    revisadoEn: new Date('2026-09-01T11:00:00Z'),
+    motivoRechazo: null,
+    comprobanteLlave: null,
+    alumno: { persona: { nombre: 'Renata' } },
+    tutor: { nombre: 'Mamá de Renata' },
+  };
+  const cuenta = (rol: UsuarioActual['rol'], extra: Partial<UsuarioActual> = {}): UsuarioActual => ({
+    id: `u-${rol}`,
+    email: `${rol}@x.mx`,
+    rol,
+    tenantId: TENANT,
+    ...extra,
+  });
+
+  // Cada actor tal como lo deja `RolesGuard`: `rol` es el efectivo en la ruta, `rolReal` el de la cuenta.
+  const VEN: Array<[string, UsuarioActual]> = [
+    ['ADMIN', cuenta('ADMIN')],
+    ['PREFECTO (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'PREFECTO' })],
+    ['CONTROL_ESCOLAR (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'CONTROL_ESCOLAR' })],
+    ['TUTOR de la familia', cuenta('TUTOR', { tutorId: 'tu1' })],
+  ];
+  const NO_VEN: Array<[string, UsuarioActual]> = [
+    ['DIRECTOR', cuenta('DIRECTOR')],
+    ['DIRECTOR de un nivel', cuenta('DIRECTOR', { rolReal: 'DIRECTOR' })],
+    ['RECTOR (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'RECTOR' })],
+    ['DIRECTOR_ACADEMICO (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'DIRECTOR_ACADEMICO' })],
+    ['ORIENTADOR (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'ORIENTADOR' })],
+    ['CAJA (entra como dirección)', cuenta('DIRECTOR', { rolReal: 'CAJA' })],
+    ['RECEPCION', cuenta('RECEPCION')],
+    ['DOCENTE', cuenta('DOCENTE')],
+    ['OPERADOR', cuenta('OPERADOR')],
+    ['SUPER_ADMIN', cuenta('SUPER_ADMIN')],
+    ['ALUMNO de otro alumno', cuenta('ALUMNO', { alumnoId: 'a-otro' })],
+  ];
+
+  const prisma = () =>
+    prismaMock({
+      justificante: {
+        ...prismaMock().justificante,
+        findMany: jest.fn().mockResolvedValue([FILA]),
+        findFirst: jest.fn().mockResolvedValue(FILA),
+      },
+      usuario: { findMany: jest.fn().mockResolvedValue([]) },
+      // La dirección de verdad entra recortada a su nivel: la prueba le da uno para que la lista no sea un 403.
+      asignacionDeAlcance: {
+        findMany: jest.fn().mockResolvedValue([{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }]),
+      },
+    });
+
+  it.each(VEN)('listar: %s recibe la categoría, la etiqueta y la nota', async (_, quien) => {
+    const [fila] = await svc(prisma()).listar(TENANT, quien, {});
+    expect(fila).toMatchObject({ motivo: 'Enfermedad', categoria: 'ENFERMEDAD', notaReservada: NOTA });
+  });
+
+  it.each(NO_VEN)('listar: %s recibe fechas y estado, y la nota no viaja en la respuesta', async (_, quien) => {
+    const [fila] = await svc(prisma()).listar(TENANT, quien, {});
+    expect(fila).toMatchObject({
+      id: 'j-salud',
+      desde: '2026-09-01',
+      hasta: '2026-09-02',
+      dias: 2,
+      estado: 'APROBADO',
+      motivo: null,
+      categoria: null,
+      notaReservada: null,
+    });
+    const crudo = JSON.stringify(fila);
+    expect(crudo).not.toContain(NOTA);
+    expect(crudo).not.toMatch(/Quimioterapia|Enfermedad|ENFERMEDAD|CITA_MEDICA|Cita médica/);
+  });
+
+  it('el alumno con cuenta ve el suyo y no el de otro', async () => {
+    const [suyo] = await svc(prisma()).listar(TENANT, cuenta('ALUMNO', { alumnoId: 'a1' }), {});
+    expect(suyo).toMatchObject({ motivo: 'Enfermedad', categoria: 'ENFERMEDAD', notaReservada: NOTA });
+  });
+
+  it('prefectura aprueba y rechaza viendo la nota; la plataforma que aprobara no la recibiría', async () => {
+    const aprobada = await svc(prismaParaRevisar()).aprobar(TENANT, cuenta('PREFECTO'), 'j-salud');
+    expect(aprobada).toMatchObject({ categoria: 'ENFERMEDAD', notaReservada: NOTA });
+    const deSoporte = await svc(prismaParaRevisar()).aprobar(TENANT, cuenta('SUPER_ADMIN'), 'j-salud');
+    expect(deSoporte).toMatchObject({ estado: 'APROBADO', motivo: null, categoria: null, notaReservada: null });
+    expect(JSON.stringify(deSoporte)).not.toContain(NOTA);
+  });
+
+  it('quitar: la respuesta de recepción tampoco lleva la nota; la de administración sí', async () => {
+    const dePrisma = () =>
+      prismaMock({
+        justificante: {
+          ...prismaMock().justificante,
+          findFirst: jest.fn().mockResolvedValue({ ...FILA, alumno: { persona: { nombre: 'Renata' }, nivel: 'PRIMARIA' } }),
+        },
+      });
+    const deRecepcion = await svc(dePrisma()).quitar(TENANT, cuenta('RECEPCION'), 'j-salud');
+    expect(deRecepcion).toMatchObject({ quitado: true, motivo: null, categoria: null, notaReservada: null });
+    expect(JSON.stringify(deRecepcion)).not.toContain(NOTA);
+    const deAdmin = await svc(dePrisma()).quitar(TENANT, cuenta('ADMIN'), 'j-salud');
+    expect(deAdmin).toMatchObject({ quitado: true, categoria: 'ENFERMEDAD', notaReservada: NOTA });
+  });
+
+  it('subir el comprobante devuelve el justificante filtrado igual que la lista', async () => {
+    // El detalle que devuelve `subirComprobante` pasa por el mismo serializador: recepción lo sube y no lee la nota.
+    const [fila] = await svc(prisma()).listar(TENANT, cuenta('RECEPCION'), {});
+    expect(fila.notaReservada).toBeNull();
+  });
+
+  function prismaParaRevisar() {
+    const fila = { ...FILA, estado: 'PENDIENTE' };
+    return prismaMock({
+      justificante: {
+        ...prismaMock().justificante,
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(fila)
+          .mockResolvedValue({ ...FILA, estado: 'APROBADO', revisadoPorId: null }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      usuario: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+  }
 });

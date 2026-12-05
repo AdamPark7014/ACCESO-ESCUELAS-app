@@ -12,7 +12,12 @@
    servidor, y su mensaje se enseña tal cual si contesta otra cosa.
    ══════════════════════════════════════════════════════════════════════════ */
 
-import { motivoDeJustificante, type CategoriaJustificante } from '@escuela/dominio';
+import {
+  motivoDeJustificante,
+  puedeVerMotivoDeJustificante,
+  type CategoriaJustificante,
+  type RolUsuario,
+} from '@escuela/dominio';
 import type { Justificante, RevisionDeJustificante } from '../../../lib/api';
 
 export const MS_DIA = 86_400_000;
@@ -44,6 +49,20 @@ export function fechaCorta(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(t)) return iso;
   const d = new Date(t);
   return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+}
+
+/**
+ * ¿Esta cuenta recibe la categoría y la nota de los justificantes? Solo para el texto de la pantalla: quien decide es
+ * la API, que manda `motivo`, `categoria` y `notaReservada` en `null` a los demás (pedido de la coordinación,
+ * 05-12-2026: dato de salud de un menor). El panel nunca pinta un hueco en su lugar: lo que no llega, no se muestra.
+ */
+export function leeElMotivoDelJustificante(rol: RolUsuario | undefined): boolean {
+  return rol !== undefined && puedeVerMotivoDeJustificante({ rol });
+}
+
+/** «Cubre vie 20 nov · «Enfermedad».» o, sin motivo, «Cubre vie 20 nov.»: sin comillas vacías. */
+export function resumenParaConfirmar(j: Pick<Justificante, 'desde' | 'hasta' | 'dias' | 'motivo'>): string {
+  return `Cubre ${rangoLegible(j)}${j.motivo ? ` · «${j.motivo}»` : ''}.`;
 }
 
 /** «vie 20 nov» o «lun 16 → vie 20 nov · 5 días». */
@@ -137,7 +156,7 @@ export function filtrarJustificantes(
     const datos = alumnoDe(j.alumnoId);
     if (c.grupoId && datos?.grupoId !== c.grupoId) return false;
     if (palabras.length > 0) {
-      const pajar = plano(`${j.alumno ?? ''} ${j.motivo} ${j.notaReservada ?? ''} ${j.tutor ?? ''} ${datos?.grupo ?? ''}`);
+      const pajar = plano(`${j.alumno ?? ''} ${j.motivo ?? ''} ${j.notaReservada ?? ''} ${j.tutor ?? ''} ${datos?.grupo ?? ''}`);
       if (!palabras.every((p) => pajar.includes(p))) return false;
     }
     return true;

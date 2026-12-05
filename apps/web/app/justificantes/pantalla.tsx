@@ -69,10 +69,12 @@ import {
   fechaCorta,
   filtrarJustificantes,
   justificaLaFalta,
+  leeElMotivoDelJustificante,
   ordenarJustificantes,
   plano,
   REVISION_LEGIBLE,
   rangoLegible,
+  resumenParaConfirmar,
   sumarDias,
   type CriteriosJustificantes,
   type DatosAlumno,
@@ -299,7 +301,7 @@ export function PantallaJustificantes() {
     if (!tenantId) return;
     const r = await confirmar({
       titulo: `¿Quitar el justificante de ${j.alumno ?? 'este alumno'}?`,
-      descripcion: `Cubre ${rangoLegible(j)} · «${j.motivo}».`,
+      descripcion: resumenParaConfirmar(j),
       advertencia:
         estadoDe(j, hoy) === 'PASADO'
           ? 'Esos días vuelven a contar como faltas sin justificar en su expediente.'
@@ -324,7 +326,7 @@ export function PantallaJustificantes() {
     if (!tenantId) return;
     const r = await confirmar({
       titulo: `¿Aprobar el justificante de ${j.alumno ?? 'este alumno'}?`,
-      descripcion: `Cubre ${rangoLegible(j)} · «${j.motivo}».`,
+      descripcion: resumenParaConfirmar(j),
       advertencia:
         'Al aprobarlo vale: esos días dejan de contar como faltas y los avisos de inasistencia que todavía no salieron se descartan. Los que ya salieron no se pueden recoger.',
       textoConfirmar: 'Aprobar justificante',
@@ -376,7 +378,10 @@ export function PantallaJustificantes() {
         { titulo: 'Días', valor: (j) => j.dias },
         { titulo: 'Revisión', valor: (j) => REVISION_LEGIBLE[j.estado].texto },
         { titulo: 'Estado', valor: (j) => (justificaLaFalta(j) ? ESTADO_LEGIBLE[estadoDe(j, hoy)].texto : '') },
-        { titulo: 'Motivo', valor: (j) => j.motivo },
+        // Quien no lee el motivo (la API lo manda en `null`) no recibe una columna vacía.
+        ...(filtrados.some((j) => j.motivo)
+          ? [{ titulo: 'Motivo', valor: (j: Justificante) => j.motivo ?? '' }]
+          : []),
         { titulo: 'Avisó', valor: (j) => j.tutor ?? '' },
         { titulo: 'Registrado', valor: (j) => j.creadoEn.slice(0, 10) },
       ],
@@ -400,7 +405,11 @@ export function PantallaJustificantes() {
   return (
     <Pagina
       titulo="Justificantes"
-      descripcion="Ausencias que la familia o el colegio ya avisaron. Valen cuando prefectura o control escolar las aprueba; solo entonces apagan los avisos de inasistencia."
+      descripcion={`Ausencias que la familia o el colegio ya avisaron. Valen cuando prefectura o control escolar las aprueba; solo entonces apagan los avisos de inasistencia.${
+        leeElMotivoDelJustificante(yo?.rol)
+          ? ''
+          : ' El motivo es dato de salud del alumno: solo lo leen prefectura, control escolar, administración y la familia.'
+      }`}
       // Los botones van sueltos (sin un Stack propio): `Pagina` los apila a todo lo ancho en el teléfono.
       acciones={
         <>
@@ -676,7 +685,7 @@ export function PantallaJustificantes() {
               />
               <TextField
                 size="small"
-                label="Buscar alumno, motivo o tutor"
+                label={leeElMotivoDelJustificante(yo?.rol) ? 'Buscar alumno, motivo o tutor' : 'Buscar alumno o tutor'}
                 value={criterios.busqueda}
                 onChange={(e) => fijar({ busqueda: e.target.value })}
                 sx={{ flex: 2, minWidth: 0 }}
@@ -958,9 +967,11 @@ function FilaJustificante({
           {grupo ? `${grupo} · ` : ''}
           {rangoLegible(j)}
         </Typography>
-        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5, overflowWrap: 'anywhere' }}>
-          {j.motivo}
-        </Typography>
+        {j.motivo ? (
+          <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5, overflowWrap: 'anywhere' }}>
+            {j.motivo}
+          </Typography>
+        ) : null}
         {j.notaReservada ? (
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
             Nota: {j.notaReservada}
@@ -970,13 +981,15 @@ function FilaJustificante({
           {j.tutor ? `Avisó ${j.tutor} · ` : ''}
           Registrado {new Date(j.creadoEn).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
         </Typography>
+        {/* Cuerpo y no «caption»: es lo que explica por qué la falta sigue contando; en 12 px la tarjeta (sobre todo sin
+            el motivo, que algunos roles no reciben) quedaba con el texto dominante por debajo del canon. */}
         {j.estado === 'PENDIENTE' ? (
-          <Typography variant="caption" sx={{ display: 'block', color: 'var(--ae-texto-suave)' }}>
+          <Typography variant="body2" sx={{ display: 'block', color: 'var(--ae-texto-suave)', mt: 0.5 }}>
             {REVISION_LEGIBLE.PENDIENTE.ayuda}
           </Typography>
         ) : null}
         {j.estado === 'RECHAZADO' ? (
-          <Typography variant="caption" sx={{ display: 'block', color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
+          <Typography variant="body2" sx={{ display: 'block', color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere', mt: 0.5 }}>
             Rechazado{j.revisadoPor ? ` por ${j.revisadoPor}` : ''}
             {j.motivoRechazo ? `: ${j.motivoRechazo}` : '.'}
           </Typography>
@@ -992,7 +1005,9 @@ function FilaJustificante({
           <>
             <Button
               size="small"
-              variant="contained"
+              // Contorno y no relleno: con una cola de pendientes, un «Aprobar» relleno por tarjeta dejaba varios
+              // primarios en la primera pantalla; el único relleno es «Registrar justificante».
+              variant="outlined"
               startIcon={<CheckCircleOutlineIcon />}
               disabled={ocupado}
               onClick={onAprobar}

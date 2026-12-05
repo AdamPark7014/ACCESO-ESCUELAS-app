@@ -13,7 +13,7 @@
  * Aquí vive lo que la API y los formularios comparten, para que nadie vuelva a repetir los topes ni los textos.
  */
 
-import { CATEGORIAS_JUSTIFICANTE, type CategoriaJustificante } from './enums';
+import { CATEGORIAS_JUSTIFICANTE, type CategoriaJustificante, type RolUsuario } from './enums';
 
 /** Lo que cabe en la nota reservada (y en el motivo de los clientes viejos). */
 export const NOTA_JUSTIFICANTE_MAX = 300;
@@ -97,4 +97,39 @@ export function motivoDeJustificante(entrada: {
     };
   }
   return { ok: true, categoria: entrada.categoria, nota: nota.length > 0 ? nota : null };
+}
+
+/**
+ * Quién lee la categoría y la nota de un justificante (pedido de la coordinación, 05-12-2026: son un dato de salud de
+ * un menor, así que se restringe más, no menos).
+ *
+ * Sí: prefectura y control escolar (revisan el justificante), administración (dueña del dato: ya ve la ficha médica y el
+ * comprobante), la familia del alumno y el propio alumno con cuenta. Nadie más: dirección, rectoría, recepción,
+ * orientación, docentes, operación, caja y la plataforma reciben el justificante solo con fechas y estado.
+ */
+export const ROLES_QUE_VEN_EL_MOTIVO_DEL_JUSTIFICANTE: readonly RolUsuario[] = Object.freeze([
+  'ADMIN',
+  'PREFECTO',
+  'CONTROL_ESCOLAR',
+]);
+
+/**
+ * ¿Puede este usuario leer la categoría y la nota del justificante de `alumnoDelJustificante`?
+ *
+ * Se decide por el rol REAL de la cuenta (`rolReal`, el que tenía antes de entrar «como» otro rol por su ámbito): una
+ * rectora que entra como dirección, o orientación como dirección, no gana el permiso de la dirección; prefectura y
+ * control escolar, que también entran como dirección, sí lo conservan. Falla cerrado: un rol desconocido no ve.
+ *
+ * La familia: el servicio ya limita a un tutor a los justificantes de sus hijos, así que aquí basta el rol. El alumno
+ * solo el suyo.
+ */
+export function puedeVerMotivoDeJustificante(
+  quien: { rol: RolUsuario; rolReal?: RolUsuario | null; alumnoId?: string | null },
+  alumnoDelJustificante?: string | null,
+): boolean {
+  const real = quien.rolReal ?? quien.rol;
+  if (ROLES_QUE_VEN_EL_MOTIVO_DEL_JUSTIFICANTE.includes(real)) return true;
+  if (real === 'TUTOR') return true;
+  if (real === 'ALUMNO') return !!quien.alumnoId && !!alumnoDelJustificante && quien.alumnoId === alumnoDelJustificante;
+  return false;
 }

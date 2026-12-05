@@ -4407,11 +4407,15 @@ export type Justificante = {
   desde: string;
   hasta: string;
   dias: number;
-  /** La etiqueta de la categoría («Enfermedad»…): lo único que sale en avisos, expediente y CSV. */
-  motivo: string;
-  /** Categoría de lista cerrada del motivo (Adam, 05-12-2026, e). */
-  categoria: 'ENFERMEDAD' | 'CITA_MEDICA' | 'OTRO';
-  /** Nota libre y reservada: solo la ve quien revisa el justificante y la familia; nunca en avisos ni bitácora. */
+  /**
+   * La etiqueta de la categoría («Enfermedad»…). Dato de salud de un menor: la API solo la manda a prefectura,
+   * control escolar, administración, la familia del alumno y el propio alumno; a los demás roles llega `null` y el
+   * justificante trae solo fechas y estado (pedido de la coordinación, 05-12-2026). Nunca sale en avisos.
+   */
+  motivo: string | null;
+  /** Categoría de lista cerrada del motivo (Adam, 05-12-2026, e). `null` para quien no puede leerla, igual que `motivo`. */
+  categoria: 'ENFERMEDAD' | 'CITA_MEDICA' | 'OTRO' | null;
+  /** Nota libre y reservada, con la misma regla de quién la recibe; nunca en avisos ni bitácora. */
   notaReservada: string | null;
   registradoPorId: string | null;
   tutorId: string | null;
@@ -5623,7 +5627,8 @@ export interface ExpedienteDelAlumno {
     faltasTipicasDelGrupo: number | null;
     /** Días presentes que solo constan por una captura a mano. */
     diasSoloConMarcajeManual: number;
-    justificantes: Array<{ id: string; desde: string; hasta: string; motivo: string }>;
+    /** `motivo` solo llega a quien puede leer la categoría del justificante; para los demás es `null`. */
+    justificantes: Array<{ id: string; desde: string; hasta: string; motivo: string | null }>;
   };
   academico: {
     promedioDelPeriodo: number | null;

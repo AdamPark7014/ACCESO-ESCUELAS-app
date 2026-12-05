@@ -13,7 +13,9 @@ import {
 /**
  * El motivo de un justificante, igual en la ventanilla y en el portal de la familia (Adam, 05-12-2026, e): una
  * categoría de lista cerrada —lo que lee el expediente— y, aparte, una nota reservada. «Otro motivo» pide la
- * nota; con las otras dos es opcional. La nota no sale en avisos ni en la bitácora.
+ * nota; con las otras dos es opcional. La categoría y la nota son dato de salud
+ * de un menor: la API solo las manda a prefectura, control escolar, administración, la familia y el propio alumno. No
+ * salen en avisos ni en la bitácora.
  */
 export function SelectorDeMotivo({
   categoria,
@@ -64,8 +66,8 @@ export function SelectorDeMotivo({
           {categoria
             ? AYUDAS_CATEGORIA_JUSTIFICANTE[categoria]
             : desdeLaFamilia
-              ? 'Elige una: es lo que el colegio anota en el expediente.'
-              : 'Elige una: es lo que verá quien abra el expediente.'}
+              ? 'Elige una: solo la leen prefectura, control escolar y administración.'
+              : 'Elige una: solo la leen prefectura, control escolar, administración y la familia.'}
         </FormHelperText>
       </Stack>
       <TextField
@@ -77,8 +79,8 @@ export function SelectorDeMotivo({
         inputProps={{ maxLength: NOTA_JUSTIFICANTE_MAX }}
         helperText={`${nota.length}/${NOTA_JUSTIFICANTE_MAX} · ${
           desdeLaFamilia
-            ? 'Reservada: solo la lee quien revisa el justificante en el colegio. No sale en avisos ni en el expediente.'
-            : 'Reservada: la lee quien revisa el justificante y la familia. No sale en avisos ni en el expediente.'
+            ? 'Reservada: solo la leen prefectura, control escolar y administración. No sale en avisos ni en el expediente.'
+            : 'Reservada: la leen prefectura, control escolar, administración y la familia. Los demás roles solo ven fechas y estado.'
         }`}
         error={intentoGuardar && notaObligatoria && !nota.trim()}
         required={notaObligatoria}

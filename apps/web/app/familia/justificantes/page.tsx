@@ -340,9 +340,11 @@ export default function JustificantesFamiliaPage() {
                         </Typography>
                       )}
                     </Stack>
-                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                      {j.motivo}
-                    </Typography>
+                    {j.motivo ? (
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        {j.motivo}
+                      </Typography>
+                    ) : null}
                     {j.notaReservada ? (
                       <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
                         Tu nota: {j.notaReservada}

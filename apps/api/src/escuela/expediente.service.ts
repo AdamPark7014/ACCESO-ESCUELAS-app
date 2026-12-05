@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { NivelEscolar } from '@escuela/dominio';
+import { puedeVerMotivoDeJustificante, type NivelEscolar } from '@escuela/dominio';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsentimientoService } from './consentimiento.service';
@@ -184,7 +184,12 @@ export interface ExpedienteDelAlumno {
      * descartan en silencio, se dicen.
      */
     diasSoloConMarcajeManual: number;
-    justificantes: Array<{ id: string; desde: string; hasta: string; motivo: string }>;
+    /**
+     * `motivo` es la etiqueta de la categoría del justificante («Enfermedad»…): dato de salud de un menor. Solo lo
+     * traen prefectura, control escolar, administración, la familia y el propio alumno; para los demás roles es `null`
+     * y el justificante llega con fechas nada más (pedido de la coordinación, 05-12-2026).
+     */
+    justificantes: Array<{ id: string; desde: string; hasta: string; motivo: string | null }>;
   };
 
   academico: {
@@ -384,7 +389,7 @@ export class ExpedienteService {
     );
     const sinPrivacidad = ['PREFECTO', 'ORIENTADOR'].includes(rolReal);
     const [asistencia, academico, tareas, dinero, privacidad] = await Promise.all([
-      this.asistenciaDelTramo(tenantId, alumno, periodo, zona),
+      this.asistenciaDelTramo(tenantId, alumno, periodo, zona, puedeVerMotivoDeJustificante(quien, alumno.id)),
       this.academico(tenantId, alumnoId, periodo, quien.rol === 'TUTOR'),
       this.tareas(tenantId, alumnoId, alumno.grupoId),
       alcance === 'MIS_GRUPOS' || sinDinero
@@ -486,6 +491,7 @@ export class ExpedienteService {
     alumno: { id: string; nivel: string; grupoId: string | null },
     periodo: { desde: string; hasta: string },
     zona: string,
+    veMotivoDeJustificantes: boolean,
   ): Promise<ExpedienteDelAlumno['asistencia']> {
     const inicio = inicioDelDiaEnZona(periodo.desde, zona);
     const finInclusivo = inicioDelDiaEnZona(periodo.hasta, zona);
@@ -614,7 +620,7 @@ export class ExpedienteService {
           id: j.id,
           desde: fechaEnZona(j.desde, 'UTC'),
           hasta: fechaEnZona(j.hasta, 'UTC'),
-          motivo: j.motivo,
+          motivo: veMotivoDeJustificantes ? j.motivo : null,
         }))
         .sort((a, b) => b.desde.localeCompare(a.desde)),
     };

@@ -421,6 +421,47 @@ describe('ExpedienteService — asistencia del periodo', () => {
     ]);
   });
 
+  describe('la etiqueta del justificante es dato de salud de un menor (pedido de la coordinación, 05-12-2026)', () => {
+    const dia = HABILES[0] as string;
+    const justificantes = [
+      {
+        id: 'j-1',
+        alumnoId: 'al-1',
+        desde: new Date(`${dia}T00:00:00Z`),
+        hasta: new Date(`${dia}T00:00:00Z`),
+        motivo: 'Enfermedad',
+      },
+    ];
+    const como = (rol: 'DIRECTOR', rolReal: string) => ({ ...ADMIN, id: `u-${rolReal}`, rol, rolReal }) as never;
+
+    it.each([
+      ['ADMIN', ADMIN as never],
+      ['TUTOR de la familia', TUTOR as never],
+      ['PREFECTO', como('DIRECTOR', 'PREFECTO')],
+      ['CONTROL_ESCOLAR', como('DIRECTOR', 'CONTROL_ESCOLAR')],
+    ])('%s recibe la etiqueta', async (_, quien) => {
+      const { servicio } = armar({ justificantes });
+      const exp = await servicio.delAlumno('t1', 'al-1', quien);
+      expect(exp.asistencia.justificantes).toEqual([{ id: 'j-1', desde: dia, hasta: dia, motivo: 'Enfermedad' }]);
+    });
+
+    it.each([
+      ['DOCENTE', DOCENTE as never],
+      ['SUPER_ADMIN', { ...ADMIN, rol: 'SUPER_ADMIN' } as never],
+      ['RECTOR', como('DIRECTOR', 'RECTOR')],
+      ['DIRECTOR_ACADEMICO', como('DIRECTOR', 'DIRECTOR_ACADEMICO')],
+      ['ORIENTADOR', como('DIRECTOR', 'ORIENTADOR')],
+      ['CAJA', como('DIRECTOR', 'CAJA')],
+    ])('%s recibe el justificante con fechas y la etiqueta no viaja', async (_, quien) => {
+      const { servicio } = armar({ justificantes });
+      const exp = await servicio.delAlumno('t1', 'al-1', quien);
+      // Cuenta la falta como justificada, pero sin decir por qué.
+      expect(exp.asistencia.faltasJustificadas).toBe(1);
+      expect(exp.asistencia.justificantes).toEqual([{ id: 'j-1', desde: dia, hasta: dia, motivo: null }]);
+      expect(JSON.stringify(exp.asistencia)).not.toMatch(/Enfermedad/);
+    });
+  });
+
   it('con un salón de menos de cinco no se publica «lo normal del grupo»', async () => {
     const { servicio } = armar({
       grupo: [

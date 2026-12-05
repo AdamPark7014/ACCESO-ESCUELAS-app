@@ -8,7 +8,11 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { etiquetaDeCategoriaDeJustificante, motivoDeJustificante } from '@escuela/dominio';
+import {
+  etiquetaDeCategoriaDeJustificante,
+  motivoDeJustificante,
+  puedeVerMotivoDeJustificante,
+} from '@escuela/dominio';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { AlmacenArchivosService } from './archivos/almacen';
@@ -246,7 +250,8 @@ export class JustificantesService {
     // Un justificante POR REVISAR no justifica la falta ni apaga el aviso «no llegó»: el aviso que ya
     // estaba en la cola sigue ahí. Se descarta al APROBARLO (`aprobar`), no antes. Si la familia
     // recibe el aviso entre tanto, lo que hizo ya está registrado y a la vista de quien revisa.
-    return this.aSalida(creado);
+    // Quien registra puede no ver la categoría ni la nota que acaba de teclear (recepción): se escribe, no se lee.
+    return this.aSalida(creado, undefined, this.vistaDelMotivo(usuario));
   }
 
   /**
@@ -292,7 +297,7 @@ export class JustificantesService {
       j.hasta.toISOString().slice(0, 10),
       'Justificado: prefectura o control escolar aprobó el justificante',
     );
-    return this.detalle(tenantId, id);
+    return this.detalle(tenantId, id, usuario);
   }
 
   /** Rechaza un justificante. El motivo es obligatorio: la familia lo lee. No toca la cola de avisos. */
@@ -317,7 +322,7 @@ export class JustificantesService {
       data: { estado: 'RECHAZADO', revisadoPorId: usuario.id, revisadoEn: new Date(), motivoRechazo: texto },
     });
     if (r.count === 0) throw this.yaRevisado();
-    return this.detalle(tenantId, id);
+    return this.detalle(tenantId, id, usuario);
   }
 
   private exigirRevisor(usuario: UsuarioActual) {
@@ -346,7 +351,7 @@ export class JustificantesService {
   }
 
   /** Un justificante ya con su salida completa (nombres, comprobante, revisión). */
-  private async detalle(tenantId: string, id: string) {
+  private async detalle(tenantId: string, id: string, usuario: UsuarioActual) {
     const f = await this.prisma.justificante.findFirst({
       where: { id, tenantId },
       include: {
@@ -355,7 +360,7 @@ export class JustificantesService {
       },
     });
     if (!f) throw new NotFoundException('Justificante no encontrado');
-    return this.aSalida(f, await this.nombresDeRevisores([f]));
+    return this.aSalida(f, await this.nombresDeRevisores([f]), this.vistaDelMotivo(usuario));
   }
 
   private async nombresDeRevisores(filas: Array<{ revisadoPorId?: string | null }>) {
@@ -432,7 +437,7 @@ export class JustificantesService {
     }
     // El comprobante anterior, si lo había, ya no se necesita.
     if (j.comprobanteLlave) await this.almacen.borrar(j.comprobanteLlave).catch(() => undefined);
-    return this.detalle(tenantId, id);
+    return this.detalle(tenantId, id, usuario);
   }
 
   /**
@@ -564,7 +569,8 @@ export class JustificantesService {
     });
 
     const nombres = await this.nombresDeRevisores(filas);
-    return filas.map((f) => this.aSalida(f, nombres));
+    const veMotivo = this.vistaDelMotivo(usuario);
+    return filas.map((f) => this.aSalida(f, nombres, veMotivo));
   }
 
   /**
@@ -627,7 +633,7 @@ export class JustificantesService {
     if (existente.comprobanteLlave && this.almacen) {
       await this.almacen.borrar(existente.comprobanteLlave).catch(() => undefined);
     }
-    return { quitado: true, ...this.aSalida(existente) };
+    return { quitado: true, ...this.aSalida(existente, undefined, this.vistaDelMotivo(usuario)) };
   }
 
   // ── Interno ───────────────────────────────────────────────────────────────
@@ -721,6 +727,11 @@ export class JustificantesService {
     return tutor.id;
   }
 
+  /** Quién lee la categoría y la nota (`puedeVerMotivoDeJustificante`): decide por el rol REAL de la cuenta. */
+  private vistaDelMotivo(usuario: UsuarioActual): (alumnoId: string) => boolean {
+    return (alumnoId) => puedeVerMotivoDeJustificante(usuario, alumnoId);
+  }
+
   private aSalida(
     f: {
       id: string;
@@ -746,7 +757,13 @@ export class JustificantesService {
       comprobanteSha256?: string | null;
     },
     nombresDeRevisores: Map<string, string> = new Map(),
+    /**
+     * ¿Ve quien pregunta la categoría y la nota de este justificante? Sin valor por omisión a propósito: una llamada
+     * nueva que olvide decidirlo no compila, en vez de filtrar un dato de salud de un menor.
+     */
+    veMotivo: (alumnoId: string) => boolean,
   ) {
+    const ve = veMotivo(f.alumnoId);
     return {
       id: f.id,
       alumnoId: f.alumnoId,
@@ -757,11 +774,13 @@ export class JustificantesService {
         f.desde.toISOString().slice(0, 10),
         f.hasta.toISOString().slice(0, 10),
       ),
-      // La etiqueta de la categoría (los clientes que solo conocen `motivo` siguen leyendo algo con sentido)...
-      motivo: f.motivo,
-      categoria: (f.categoria ?? 'OTRO') as CategoriaDeJustificante,
-      // ...y la nota reservada, que solo viaja en las rutas de justificantes: quien revisa y la familia.
-      notaReservada: f.notaReservada ?? null,
+      // La etiqueta de la categoría (los clientes que solo conocen `motivo` siguen leyendo algo con sentido), la categoría
+      // y la nota reservada son un dato de salud de un menor: solo prefectura, control escolar, administración, la
+      // familia del alumno y el propio alumno los reciben. Los demás roles reciben fechas y estado, con estos tres en
+      // `null` (pedido de la coordinación, 05-12-2026).
+      motivo: ve ? f.motivo : null,
+      categoria: ve ? ((f.categoria ?? 'OTRO') as CategoriaDeJustificante) : null,
+      notaReservada: ve ? (f.notaReservada ?? null) : null,
       registradoPorId: f.registradoPorId,
       tutorId: f.tutorId,
       tutor: f.tutor?.nombre ?? null,

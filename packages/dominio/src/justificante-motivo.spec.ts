@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 
-import { CATEGORIAS_JUSTIFICANTE } from './enums';
+import { CATEGORIAS_JUSTIFICANTE, ROLES_USUARIO, type RolUsuario } from './enums';
 import {
   AYUDAS_CATEGORIA_JUSTIFICANTE,
   ETIQUETAS_CATEGORIA_JUSTIFICANTE,
@@ -9,6 +9,7 @@ import {
   esCategoriaDeJustificante,
   etiquetaDeCategoriaDeJustificante,
   motivoDeJustificante,
+  puedeVerMotivoDeJustificante,
 } from './justificante-motivo';
 
 describe('el motivo de un justificante: categoría cerrada y nota reservada', () => {
@@ -96,5 +97,42 @@ describe('el motivo de un justificante: categoría cerrada y nota reservada', ()
       assert.equal(r.ok, false);
       if (!r.ok) assert.equal(r.error, 'MOTIVO_REQUERIDO');
     }
+  });
+});
+
+describe('puedeVerMotivoDeJustificante — la categoría y la nota son dato de salud de un menor', () => {
+  const ALUMNO = 'al-1';
+
+  it('lo ven administración, prefectura, control escolar y la familia; ningún otro de los 14 roles', () => {
+    const ven: RolUsuario[] = ['ADMIN', 'PREFECTO', 'CONTROL_ESCOLAR', 'TUTOR'];
+    for (const rol of ROLES_USUARIO) {
+      assert.equal(
+        puedeVerMotivoDeJustificante({ rol }, ALUMNO),
+        ven.includes(rol),
+        `${rol} ${ven.includes(rol) ? 'debe' : 'no debe'} ver el motivo`,
+      );
+    }
+  });
+
+  it('manda el rol real: entrar «como» dirección no da el permiso de la dirección, pero tampoco quita el propio', () => {
+    // Rectoría, orientación, dirección académica y caja entran como dirección y siguen sin verlo.
+    for (const real of ['RECTOR', 'ORIENTADOR', 'DIRECTOR_ACADEMICO', 'CAJA'] as const) {
+      assert.equal(puedeVerMotivoDeJustificante({ rol: 'DIRECTOR', rolReal: real }, ALUMNO), false, real);
+    }
+    // Prefectura y control escolar entran como dirección u operación y lo conservan.
+    for (const real of ['PREFECTO', 'CONTROL_ESCOLAR'] as const) {
+      assert.equal(puedeVerMotivoDeJustificante({ rol: 'DIRECTOR', rolReal: real }, ALUMNO), true, real);
+    }
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'OPERADOR', rolReal: 'PREFECTO' }, ALUMNO), true);
+    // Un `rolReal` nulo (la cuenta entró con su propio rol) usa el rol.
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'ADMIN', rolReal: null }, ALUMNO), true);
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'DIRECTOR', rolReal: null }, ALUMNO), false);
+  });
+
+  it('el alumno con cuenta solo ve el suyo', () => {
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'ALUMNO', alumnoId: ALUMNO }, ALUMNO), true);
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'ALUMNO', alumnoId: ALUMNO }, 'al-2'), false);
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'ALUMNO', alumnoId: null }, ALUMNO), false);
+    assert.equal(puedeVerMotivoDeJustificante({ rol: 'ALUMNO', alumnoId: ALUMNO }), false);
   });
 });
