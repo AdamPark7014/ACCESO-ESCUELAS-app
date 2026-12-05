@@ -10,7 +10,13 @@ import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
 import { type Pagina, pidioPaginar, tramo } from './dto/paginacion.dto';
 import type { UsuarioActual } from '../auth/tipos';
-import { alcanceParaListar, dondeAlumno, exigirAlumnoIdEnAlcance } from './alcance-direccion';
+import {
+  alcanceDeLaDireccion,
+  alcanceParaListar,
+  dondeAlumno,
+  exigirAlumnoEnAlcance,
+  exigirAlumnoIdEnAlcance,
+} from './alcance-direccion';
 
 const INCLUDE_ALUMNO = {
   persona: true,
@@ -67,6 +73,23 @@ export class AlumnosService {
   /** Lanza 403 si el alumno es de otro nivel o carrera que la dirección que pide. */
   exigirEnAlcance(tenantId: string, quien: UsuarioActual, alumnoId: string) {
     return exigirAlumnoIdEnAlcance(this.prisma, tenantId, quien, alumnoId);
+  }
+
+  /** El alta también: una dirección con nivel o carrera no da de alta a un alumno de otro nivel u otra carrera. */
+  async exigirNuevoEnAlcance(
+    tenantId: string,
+    quien: UsuarioActual,
+    destino: { nivel: string; grupoId?: string },
+  ): Promise<void> {
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'TODO') return;
+    const grupo = destino.grupoId
+      ? await this.prisma.grupoEscolar.findFirst({
+          where: { id: destino.grupoId, tenantId },
+          select: { programaId: true },
+        })
+      : null;
+    exigirAlumnoEnAlcance(alcance, { nivel: destino.nivel, grupo });
   }
 
   /**

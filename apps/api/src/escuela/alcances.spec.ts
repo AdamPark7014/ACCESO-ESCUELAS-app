@@ -115,6 +115,44 @@ describe('AlcancesService.asignar: el alcance de una dirección (05-12-2026, a)'
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('solo administración y rectoría fijan el alcance de una dirección: control escolar y dirección académica no', async () => {
+    // Entran «como» dirección (rol DIRECTOR con rolReal), no tienen recorte propio y antes pasaban por «administración».
+    const CONTROL = { id: 'ce', rol: 'DIRECTOR' as const, rolReal: 'CONTROL_ESCOLAR' as const };
+    const ACADEMICA = { id: 'da', rol: 'DIRECTOR' as const, rolReal: 'DIRECTOR_ACADEMICO' as const };
+    const RECTOR = { id: 'rec', rol: 'DIRECTOR' as const, rolReal: 'RECTOR' as const };
+    for (const actor of [CONTROL, ACADEMICA]) {
+      const { prisma, svc } = armar({ id: 'u-dir', rol: 'DIRECTOR' });
+      await expect(
+        svc.asignar('t1', { usuarioId: 'u-dir', papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA' }, actor.id, actor),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.asignacionDeAlcance.create).not.toHaveBeenCalled();
+    }
+    const { prisma, svc } = armar({ id: 'u-dir', rol: 'DIRECTOR' });
+    await svc.asignar('t1', { usuarioId: 'u-dir', papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA' }, 'rec', RECTOR);
+    expect(prisma.asignacionDeAlcance.create).toHaveBeenCalled();
+
+    // Terminar el alcance de una dirección: lo mismo.
+    const base = {
+      asignacionDeAlcance: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'as9',
+          nivel: 'PRIMARIA',
+          programaId: null,
+          hasta: null,
+          usuario: { rol: 'DIRECTOR' },
+          grupo: null,
+        }),
+        findMany: jest.fn().mockResolvedValue([]),
+        update: jest.fn(),
+      },
+    };
+    const s = new AlcancesService(base as never);
+    await expect(s.terminar('t1', 'as9', CONTROL)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(base.asignacionDeAlcance.update).not.toHaveBeenCalled();
+    await s.terminar('t1', 'as9', RECTOR);
+    expect(base.asignacionDeAlcance.update).toHaveBeenCalled();
+  });
+
   it('una dirección con alcance solo da a un docente lo que ella misma ve', async () => {
     const fuera = armar({ id: 'u-doc', rol: 'DOCENTE' }, [
       { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },

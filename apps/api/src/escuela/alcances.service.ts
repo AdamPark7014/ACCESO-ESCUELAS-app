@@ -86,6 +86,7 @@ export class AlcancesService {
           'A una dirección se le asigna un nivel o una carrera, no un grupo.',
         );
       }
+      exigirQuienFijaElAlcanceDeUnaDireccion(quien);
       if (alcanceActor.tipo !== 'TODO') {
         throw new ForbiddenException(
           'Solo administración o rectoría asignan el nivel o la carrera de una dirección.',
@@ -160,6 +161,7 @@ export class AlcancesService {
     });
     if (!a) throw new NotFoundException('Asignación no encontrada.');
     if (quien) {
+      if (a.usuario?.rol === 'DIRECTOR') exigirQuienFijaElAlcanceDeUnaDireccion(quien);
       const alcanceActor = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
       // Una dirección con alcance no toca la de otra dirección y solo termina lo de su nivel o carrera.
       if (
@@ -177,6 +179,20 @@ export class AlcancesService {
     if (a.hasta && a.hasta.getTime() <= Date.now()) return a;
     return this.prisma.asignacionDeAlcance.update({ where: { id }, data: { hasta: new Date() } });
   }
+}
+
+/**
+ * El alcance de una DIRECTOR lo fija solo administración o rectoría (decisión a, 05-12-2026; revisión fría).
+ * Control escolar y dirección académica entran «como» dirección (rol DIRECTOR + `rolReal`) y no tienen recorte
+ * propio, así que sin esta puerta pasaban por administración: se asignaban o quitaban el límite a cualquiera.
+ */
+function exigirQuienFijaElAlcanceDeUnaDireccion(quien?: Pick<UsuarioActual, 'rol' | 'rolReal'>) {
+  if (!quien) return;
+  const real = quien.rolReal ?? quien.rol;
+  if (real === 'ADMIN' || real === 'SUPER_ADMIN' || real === 'RECTOR') return;
+  throw new ForbiddenException(
+    'Solo administración o rectoría asignan el nivel o la carrera de una dirección.',
+  );
 }
 
 function fueraDeTuAlcance() {

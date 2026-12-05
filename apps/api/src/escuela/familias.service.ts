@@ -9,7 +9,12 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
 import type { UsuarioActual } from '../auth/tipos';
-import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
+import {
+  alcanceParaListar,
+  dondeAlumno,
+  exigirAlumnoIdEnAlcance,
+  exigirFamiliaIdEnAlcance,
+} from './alcance-direccion';
 import { patronDeBusqueda } from './dominio/busqueda';
 import type {
   AbrirAccesoPortalDto,
@@ -88,6 +93,25 @@ export class FamiliasService {
   ): Promise<Prisma.AlumnoWhereInput | undefined> {
     const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
     return alcance.tipo === 'TODO' ? undefined : dondeAlumno(alcance);
+  }
+
+  /**
+   * Las ESCRITURAS sobre una familia o sus adultos también se recortan (revisión fría, 05-12-2026): sin esto
+   * una dirección de primaria le ponía contraseña al tutor de una familia de secundaria y entraba como él.
+   * `todos` para las que toman una cuenta (correo, abrir portal, contraseña); `alMenosUno` para el resto.
+   */
+  exigirFamiliaEnAlcance(
+    tenantId: string,
+    quien: UsuarioActual,
+    familiaId: string,
+    modo: 'alMenosUno' | 'todos' = 'alMenosUno',
+  ): Promise<void> {
+    return exigirFamiliaIdEnAlcance(this.prisma, tenantId, quien, familiaId, modo);
+  }
+
+  /** El menor de un vínculo (alta, parentesco, baja) tiene que caer en el alcance de quien lo toca. */
+  exigirAlumnoEnAlcance(tenantId: string, quien: UsuarioActual, alumnoId: string): Promise<void> {
+    return exigirAlumnoIdEnAlcance(this.prisma, tenantId, quien, alumnoId);
   }
 
   /**

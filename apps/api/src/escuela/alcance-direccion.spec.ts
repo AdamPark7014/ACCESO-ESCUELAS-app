@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { MENSAJE_DIRECCION_SIN_ALCANCE } from '@escuela/dominio';
 import {
   alcanceDeLaDireccion,
   dondeAlumno,
@@ -6,6 +7,7 @@ import {
   exigirAlumnoIdEnAlcance,
   exigirAlumnosIdsEnAlcance,
   exigirCursoIdEnAlcance,
+  exigirFamiliaIdEnAlcance,
   exigirGrupoIdEnAlcance,
 } from './alcance-direccion';
 import { AlumnosService } from './alumnos.service';
@@ -124,6 +126,40 @@ describe('exigir… por id', () => {
     );
   });
 
+  it('una familia: «al menos un hijo dentro» o, para credenciales, «todos los hijos dentro»', async () => {
+    // count se llama dos veces, en este orden: hijos de la familia y los que caen en el alcance.
+    const conHijos = (hijos: number, dentro: number) =>
+      prismaCon(NIVEL_PRIMARIA, {
+        alumno: { count: jest.fn().mockResolvedValueOnce(hijos).mockResolvedValueOnce(dentro) },
+      });
+    // Familia solo de secundaria: fuera.
+    await expect(exigirFamiliaIdEnAlcance(conHijos(2, 0), 't1', DIRECTOR, 'f1')).rejects.toThrow(
+      ForbiddenException,
+    );
+    // Familia con un hijo de primaria y otro de secundaria: basta uno para la ficha...
+    await expect(exigirFamiliaIdEnAlcance(conHijos(2, 1), 't1', DIRECTOR, 'f1')).resolves.toBeUndefined();
+    // ...pero para tomar la cuenta del adulto (que ve a TODOS los hijos) tienen que estar todos dentro.
+    await expect(
+      exigirFamiliaIdEnAlcance(conHijos(2, 1), 't1', DIRECTOR, 'f1', 'todos'),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      exigirFamiliaIdEnAlcance(conHijos(2, 2), 't1', DIRECTOR, 'f1', 'todos'),
+    ).resolves.toBeUndefined();
+    // Una familia recién creada, sin hijos, no tiene a quién proteger.
+    await expect(exigirFamiliaIdEnAlcance(conHijos(0, 0), 't1', DIRECTOR, 'f1')).resolves.toBeUndefined();
+    // Administración y rectoría: sin tocar la base.
+    const sinBase = prismaCon(NIVEL_PRIMARIA, { alumno: { count: jest.fn() } });
+    await expect(exigirFamiliaIdEnAlcance(sinBase, 't1', ADMIN, 'f1', 'todos')).resolves.toBeUndefined();
+    await expect(exigirFamiliaIdEnAlcance(sinBase, 't1', RECTOR, 'f1', 'todos')).resolves.toBeUndefined();
+  });
+
+  it('una dirección sin nivel ni carrera no toca ninguna familia, ni la vacía', async () => {
+    const prisma = prismaCon([], { alumno: { count: jest.fn().mockResolvedValue(0) } });
+    await expect(exigirFamiliaIdEnAlcance(prisma, 't1', DIRECTOR, 'f1')).rejects.toThrow(
+      MENSAJE_DIRECCION_SIN_ALCANCE,
+    );
+  });
+
   it('pase de lista en lote: todo o nada', async () => {
     const prisma = prismaCon(NIVEL_PRIMARIA, { alumno: { count: jest.fn().mockResolvedValue(1) } });
     await expect(
@@ -150,6 +186,22 @@ describe('puertas de la API para una dirección con nivel o carrera', () => {
     // Pidió universitarios: sale la intersección (vacía), no los universitarios.
     expect(where.nivel).toBe('UNIVERSIDAD');
     expect(where.AND).toEqual([{ OR: [{ nivel: { in: ['PRIMARIA'] } }] }]);
+  });
+
+  it('alta de alumno: una dirección solo da de alta en su nivel o carrera', async () => {
+    const prisma = {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) },
+      grupoEscolar: { findFirst: jest.fn().mockResolvedValue({ programaId: null }) },
+    };
+    const svc = new AlumnosService(prisma as never);
+    await expect(svc.exigirNuevoEnAlcance('t1', DIRECTOR, { nivel: 'UNIVERSIDAD' })).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(svc.exigirNuevoEnAlcance('t1', DIRECTOR, { nivel: 'PRIMARIA', grupoId: 'g1' })).resolves.toBeUndefined();
+    // Administración y rectoría: sin tocar la base.
+    const libre = new AlumnosService({} as never);
+    await expect(libre.exigirNuevoEnAlcance('t1', ADMIN, { nivel: 'UNIVERSIDAD' })).resolves.toBeUndefined();
+    await expect(libre.exigirNuevoEnAlcance('t1', RECTOR, { nivel: 'UNIVERSIDAD' })).resolves.toBeUndefined();
   });
 
   it('padrón: rectoría y administración no se recortan', async () => {

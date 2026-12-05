@@ -17,6 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AbrirPuertaDto } from '../dto/abrir-puerta.dto';
 import { ConsultarRegistrosDto } from '../dto/consultar-registros.dto';
 import { Ambito } from '../../auth/decoradores/ambito.decorator';
+import { alcanceParaListar, dondeAlumno } from '../../escuela/alcance-direccion';
 
 @ApiTags('accesos')
 @ApiBearerAuth('jwt')
@@ -75,14 +76,19 @@ export class AccesosController {
   @ApiOperation({
     summary: 'Eventos ya ingeridos por el worker (rápido, sin gastar cuota)',
   })
-  eventos(@Usuario() quien: UsuarioActual) {
+  async eventos(@Usuario() quien: UsuarioActual) {
     if (!quien.tenantId) {
       throw new ForbiddenException('Se requiere tenant para listar eventos');
     }
     const tenantId = quien.tenantId;
+    // Una dirección con nivel o carrera solo ve los pasos de SUS alumnos (decisión a, 05-12-2026): el evento
+    // lleva el nombre del menor. Sin nivel ni carrera: 403 que dice qué hacer, no «no pasó nadie».
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    const soloSusAlumnos =
+      alcance.tipo === 'TODO' ? [] : [{ persona: { is: { alumno: { is: dondeAlumno(alcance) } } } }];
     return this.prisma.eventoAcceso.findMany({
       where: {
-        OR: [{ persona: { tenantId } }, { puerta: { sitio: { tenantId } } }],
+        AND: [{ OR: [{ persona: { tenantId } }, { puerta: { sitio: { tenantId } } }] }, ...soloSusAlumnos],
       },
       orderBy: { ocurrioEn: 'desc' },
       take: 200,

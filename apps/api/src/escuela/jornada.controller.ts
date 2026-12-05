@@ -11,6 +11,10 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
+import { Usuario } from '../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../auth/tipos';
+import { PrismaService } from '../prisma/prisma.service';
+import { alcanceParaListar, exigirGrupoEnAlcance, negarFueraDeAlcance } from './alcance-direccion';
 import {
   ActualizarJornadaDto,
   DeshacerReclasificacionDto,
@@ -40,7 +44,20 @@ import { AMBITOS, AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 @Ambito('gobierno')
 @Controller('tenants/:tenantId/jornada')
 export class JornadaController {
-  constructor(private readonly jornada: JornadaService) {}
+  constructor(
+    private readonly jornada: JornadaService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /**
+   * Una dirección con nivel o carrera (decisión a, 05-12-2026) mueve la hora de SU nivel, no la de otro; una de
+   * carrera no mueve la de todo el nivel universitario. Reclasificar marcajes es de todo el plantel: solo quien
+   * ve todo el plantel. Sin nivel ni carrera: el 403 que dice a quién pedirlo.
+   */
+  private async exigirTodoElPlantel(tenantId: string, quien: UsuarioActual) {
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    if (alcance.tipo !== 'TODO') negarFueraDeAlcance(alcance);
+  }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITOS)
@@ -67,12 +84,16 @@ export class JornadaController {
   @Auditar('jornada.actualizar')
   @Patch(':nivel')
   @ApiOperation({ summary: 'Cambia la hora de entrada de un nivel' })
-  actualizar(
+  async actualizar(
     @Param('tenantId') tenantId: string,
     @Param('nivel') nivel: string,
     @Body() body: ActualizarJornadaDto,
+    @Usuario() quien: UsuarioActual,
   ) {
-    return this.jornada.actualizar(tenantId, this.nivelValido(nivel), body);
+    const nivelOk = this.nivelValido(nivel);
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    if (alcance.tipo !== 'TODO') exigirGrupoEnAlcance(alcance, { nivel: nivelOk, programaId: null });
+    return this.jornada.actualizar(tenantId, nivelOk, body);
   }
 
   /**
@@ -85,7 +106,12 @@ export class JornadaController {
   @Auditar('jornada.reclasificar')
   @Post('reclasificar')
   @ApiOperation({ summary: 'Clasifica marcajes de un rango con la jornada de hoy' })
-  reclasificar(@Param('tenantId') tenantId: string, @Body() body: ReclasificarDto) {
+  async reclasificar(
+    @Param('tenantId') tenantId: string,
+    @Body() body: ReclasificarDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirTodoElPlantel(tenantId, quien);
     return this.jornada.reclasificar(tenantId, body);
   }
 
@@ -93,7 +119,12 @@ export class JornadaController {
   @Auditar('jornada.reclasificar-deshacer')
   @Post('reclasificar/deshacer')
   @ApiOperation({ summary: 'Devuelve un rango a «sin clasificar»' })
-  deshacer(@Param('tenantId') tenantId: string, @Body() body: DeshacerReclasificacionDto) {
+  async deshacer(
+    @Param('tenantId') tenantId: string,
+    @Body() body: DeshacerReclasificacionDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirTodoElPlantel(tenantId, quien);
     return this.jornada.limpiar(tenantId, body);
   }
 

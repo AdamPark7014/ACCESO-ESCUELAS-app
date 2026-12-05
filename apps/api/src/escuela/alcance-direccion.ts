@@ -204,6 +204,33 @@ export async function exigirCursoIdEnAlcance(
 }
 
 /**
+ * Para escrituras sobre una familia o sus adultos. `alMenosUno`: la familia tiene un hijo dentro del
+ * alcance (basta para corregir un nombre o un vínculo). `todos`: TODOS sus hijos caen dentro; es lo que
+ * se exige para tomar la cuenta de un adulto (cambiar su correo, abrirle el portal o ponerle contraseña),
+ * porque ese adulto ve a todos sus hijos, también a los de otro nivel. Una familia sin hijos todavía no
+ * tiene a quién proteger; una dirección sin nivel ni carrera no toca ninguna.
+ */
+export async function exigirFamiliaIdEnAlcance(
+  prisma: PrismaAlcances & {
+    alumno: { count(args: Prisma.AlumnoCountArgs): Promise<number> };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  familiaId: string,
+  modo: 'alMenosUno' | 'todos' = 'alMenosUno',
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'TODO') return;
+  if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+  const [hijos, dentro] = await Promise.all([
+    prisma.alumno.count({ where: { tenantId, familiaId } }),
+    prisma.alumno.count({ where: { tenantId, familiaId, AND: [dondeAlumno(alcance)] } }),
+  ]);
+  if (hijos === 0) return;
+  if (modo === 'todos' ? dentro < hijos : dentro === 0) negarFueraDeAlcance(alcance);
+}
+
+/**
  * Para escrituras en lote (pase de lista a mano): todos los alumnos pedidos
  * tienen que caer en el alcance; si uno no, no se escribe a ninguno.
  */

@@ -99,11 +99,13 @@ export class FamiliasController {
   @ApiOperation({
     summary: 'Corrige el nombre de la familia. No hay baja de familia (ver el servicio).',
   })
-  actualizar(
+  async actualizar(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Body() body: ActualizarFamiliaDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
     return this.familias.actualizar(tenantId, familiaId, body);
   }
 
@@ -115,11 +117,13 @@ export class FamiliasController {
     summary:
       'Crea Tutor + Usuario rol TUTOR (contraseña temporal) ligado a la familia. No cruza de tenant.',
   })
-  crearTutor(
+  async crearTutor(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Body() body: CrearTutorDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
     return this.familias.crearTutor(tenantId, familiaId, body);
   }
 
@@ -129,12 +133,20 @@ export class FamiliasController {
     summary:
       'Corrige nombre, correo o teléfono. Si ya tiene cuenta, el correo nuevo es también su nuevo inicio de sesión.',
   })
-  actualizarTutor(
+  async actualizarTutor(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
     @Body() body: ActualizarTutorDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    // El correo del adulto es su inicio de sesión: cambiarlo es tomar su cuenta (ve a TODOS sus hijos).
+    await this.familias.exigirFamiliaEnAlcance(
+      tenantId,
+      quien,
+      familiaId,
+      body.email !== undefined ? 'todos' : 'alMenosUno',
+    );
     return this.familias.actualizarTutor(tenantId, familiaId, tutorId, body);
   }
 
@@ -145,11 +157,13 @@ export class FamiliasController {
   @Ambito('gobierno')
   @Delete('familias/:familiaId/tutores/:tutorId')
   @ApiOperation({ summary: 'Deshace un alta equivocada. Solo si el adulto no tiene historia.' })
-  eliminarTutor(
+  async eliminarTutor(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
     return this.familias.eliminarTutor(tenantId, familiaId, tutorId);
   }
 
@@ -165,12 +179,14 @@ export class FamiliasController {
     summary:
       'Abre el portal a un tutor que ya está en el padrón. La contraseña llega en el cuerpo y nunca se devuelve.',
   })
-  abrirAccesoPortal(
+  async abrirAccesoPortal(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
     @Body() body: AbrirAccesoPortalDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId, 'todos');
     return this.familias.abrirAccesoPortal(tenantId, familiaId, tutorId, body);
   }
 
@@ -178,12 +194,14 @@ export class FamiliasController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/tutores/:tutorId/acceso-portal/password')
   @ApiOperation({ summary: 'Repone la contraseña del portal a un tutor que ya tiene cuenta' })
-  reponerPasswordPortal(
+  async reponerPasswordPortal(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
     @Body() body: AbrirAccesoPortalDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId, 'todos');
     return this.familias.reponerPasswordPortal(tenantId, familiaId, tutorId, body);
   }
 
@@ -193,11 +211,13 @@ export class FamiliasController {
   @ApiOperation({
     summary: 'Apaga la cuenta de portal del tutor. No borra al tutor ni su historia.',
   })
-  revocarAccesoPortal(
+  async revocarAccesoPortal(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
     return this.familias.revocarAccesoPortal(tenantId, familiaId, tutorId);
   }
 
@@ -206,24 +226,29 @@ export class FamiliasController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Post('familias/:familiaId/relaciones')
   @ApiOperation({ summary: 'Vincula tutor y alumno (RelacionTutorAlumno) de la misma familia' })
-  vincular(
+  async vincular(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Body() body: VincularAlumnoDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirFamiliaEnAlcance(tenantId, quien, familiaId);
+    await this.familias.exigirAlumnoEnAlcance(tenantId, quien, body.alumnoId);
     return this.familias.vincularAlumno(tenantId, familiaId, body);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Patch('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
   @ApiOperation({ summary: 'Corrige el parentesco o quién puede consentir por el menor' })
-  actualizarRelacion(
+  async actualizarRelacion(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
     @Param('alumnoId') alumnoId: string,
     @Body() body: ActualizarRelacionDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirAlumnoEnAlcance(tenantId, quien, alumnoId);
     return this.familias.actualizarRelacion(tenantId, familiaId, tutorId, alumnoId, body);
   }
 
@@ -234,12 +259,14 @@ export class FamiliasController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Delete('familias/:familiaId/tutores/:tutorId/alumnos/:alumnoId')
   @ApiOperation({ summary: 'Desvincula al adulto del menor. No borra al adulto.' })
-  desvincular(
+  async desvincular(
     @Param('tenantId') tenantId: string,
     @Param('familiaId') familiaId: string,
     @Param('tutorId') tutorId: string,
     @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.familias.exigirAlumnoEnAlcance(tenantId, quien, alumnoId);
     return this.familias.desvincularAlumno(tenantId, familiaId, tutorId, alumnoId);
   }
 }

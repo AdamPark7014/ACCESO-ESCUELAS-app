@@ -144,7 +144,12 @@ export class EscuelaController {
   @Ambito('control-escolar')
   @Post('alumnos')
   /** Requiere familiaId del plantel (ABM en FamiliasController / UI Familias). */
-  crearAlumno(@Param('tenantId') tenantId: string, @Body() body: CrearAlumnoDto) {
+  async crearAlumno(
+    @Param('tenantId') tenantId: string,
+    @Body() body: CrearAlumnoDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.alumnos.exigirNuevoEnAlcance(tenantId, quien, { nivel: body.nivel, grupoId: body.grupoId });
     return this.alumnos.crear({ tenantId, ...body });
   }
 
@@ -385,22 +390,26 @@ export class EscuelaController {
   @Roles('ADMIN', 'DIRECTOR')
   @Ambito('acceso')
   @Post('alumnos/:alumnoId/niveles-acceso')
-  asignarNivelAcceso(
+  async asignarNivelAcceso(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
     @Body() body: { hctAccessLevelId: string },
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.niveles.asignarAlumno(tenantId, alumnoId, body.hctAccessLevelId);
   }
 
   @Roles('ADMIN', 'DIRECTOR')
   @Ambito('acceso')
   @Post('alumnos/:alumnoId/niveles-acceso/quitar')
-  quitarNivelAcceso(
+  async quitarNivelAcceso(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
     @Body() body: { hctAccessLevelId: string },
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.niveles.quitarAlumno(tenantId, alumnoId, body.hctAccessLevelId);
   }
 
@@ -409,7 +418,12 @@ export class EscuelaController {
   // El QR vivo abre puertas.
   @Ambito('acceso')
   @Get('alumnos/:alumnoId/qr')
-  qrAlumno(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
+  async qrAlumno(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.enrolamiento.qrDeAlumno(tenantId, alumnoId);
   }
 
