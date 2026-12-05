@@ -9,10 +9,15 @@ import {
   IconButton,
   Stack,
   Switch,
+  Tab,
+  Tabs,
   Tooltip,
   Typography,
   useMediaQuery,
 } from '@mui/material';
+import Link from 'next/link';
+import ForwardToInboxIcon from '@mui/icons-material/ForwardToInbox';
+import GroupsIcon from '@mui/icons-material/Groups';
 import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1';
 import EditIcon from '@mui/icons-material/Edit';
 import KeyIcon from '@mui/icons-material/Key';
@@ -39,16 +44,24 @@ import {
 import { useUsuario } from '../../components/sesion-guard';
 import { gobiernoUsuarios, puedeUsuario, type Rol, type UsuarioDelPanel } from '../../lib/api';
 
-import { ROL, ultimoAccesoLegible } from './_piezas/roles';
+import { ROL } from './_piezas/roles';
 import { DialogoAlta, DialogoEditar, DialogoPassword } from './_piezas/dialogos';
+import { EntradaDeCuenta } from './_piezas/estado-invitacion';
+import { mensajeDeInvitacion, mensajeDeLote, type Mensaje } from './_piezas/invitaciones';
 import { BarraUsuarios } from './_piezas/barra';
 import { TarjetasUsuarios } from './_piezas/tarjetas';
 import {
   FILTRO_INICIAL,
   cumpleEstado,
+  delAmbito,
+  esCuentaDeFamilia,
+  estadoDeInvitacion,
   filtrarUsuarios,
   hayFiltro,
+  porInvitar,
   rolesPresentes,
+  sinFiltros,
+  type AmbitoCuentas,
   type EstadoCuenta,
   type FiltroUsuarios,
 } from './_piezas/filtro';
@@ -77,6 +90,18 @@ import { fechaEscolarDeHoy } from '../../lib/reloj';
  * motivo escrito al pasar el ratón, en vez de habilitado y con un error rojo
  * después. La contraseña se escribe en un diálogo propio, oculta, repetida y
  * con generador.
+ *
+ * ── Personal y familias, cada quien en su pestaña ──
+ *
+ * La misma tabla mezclaba a las 14 personas del colegio con 390 cuentas de tutores sin estrenar: los KPIs
+ * decían «404 cuentas, 390 sin estrenar» y nadie sabía si eso era un problema del personal. Ahora son dos
+ * listas (las familias se crean en Familias, desde el expediente del tutor) y cada una cuenta lo suyo.
+ *
+ * ── Entrar por invitación ──
+ *
+ * La cuenta nueva no lleva contraseña: sale un correo con un enlace de un solo uso y la persona elige la suya.
+ * La contraseña entregada en persona sigue existiendo, pero es la excepción. Quien no entra recibe un
+ * «Reenviar invitación» por fila, o uno para todas las que faltan con su confirmación.
  */
 
 /** Columnas que se esconden cuando la tabla no cabe en su tarjeta (la primera, primero): ver `Tabla`. */
@@ -95,6 +120,7 @@ export default function UsuariosPage() {
   const [alta, setAlta] = React.useState(false);
   const [editando, setEditando] = React.useState<UsuarioDelPanel | null>(null);
   const [cambiandoPassword, setCambiandoPassword] = React.useState<UsuarioDelPanel | null>(null);
+  const [invitando, setInvitando] = React.useState<string | null>(null);
 
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
@@ -122,14 +148,22 @@ export default function UsuariosPage() {
   const esTelefono = useMediaQuery('(max-width:599.95px)');
   const [filtro, setFiltro] = React.useState<FiltroUsuarios>(FILTRO_INICIAL);
   const filtrados = React.useMemo(() => filtrarUsuarios(todos, filtro), [todos, filtro]);
-  const roles = React.useMemo(() => rolesPresentes(todos), [todos]);
+  /* Todo lo de arriba de la tabla (KPIs, chips de rol y de estado) cuenta solo la pestaña en la que estás. */
+  const enAmbito = React.useMemo(() => delAmbito(todos, filtro.ambito), [todos, filtro.ambito]);
+  const porAmbito = React.useMemo(
+    () => ({ personal: delAmbito(todos, 'personal').length, familias: delAmbito(todos, 'familias').length }),
+    [todos],
+  );
+  const roles = React.useMemo(() => rolesPresentes(enAmbito), [enAmbito]);
   const conteoEstado = React.useMemo(() => {
     const c = {} as Record<EstadoCuenta, number>;
     for (const e of ['todas', 'activas', 'sin-estrenar', 'sin-acceso'] as EstadoCuenta[]) {
-      c[e] = todos.filter((u) => cumpleEstado(u, e)).length;
+      c[e] = enAmbito.filter((u) => cumpleEstado(u, e)).length;
     }
     return c;
-  }, [todos]);
+  }, [enAmbito]);
+  /* A quién llegaría «reenviar a todas»: lo que se ve en la tabla, no el plantel entero. */
+  const aInvitar = React.useMemo(() => porInvitar(filtrados, yo?.id ?? null), [filtrados, yo?.id]);
 
   /* Lo que se ve, tal cual, sin contraseñas (la API nunca las devuelve). */
   function exportar() {
@@ -149,36 +183,96 @@ export default function UsuariosPage() {
 
   /** Cada cifra de arriba abre su lista: pone el filtro y baja a las cuentas. */
   const verLista = (f: Partial<FiltroUsuarios>) => {
-    setFiltro({ ...FILTRO_INICIAL, ...f });
+    setFiltro({ ...sinFiltros(filtro), ...f });
     requestAnimationFrame(() => document.getElementById('lista-de-cuentas')?.scrollIntoView({ block: 'start' }));
   };
 
   const conteos = React.useMemo(() => {
-    const activos = todos.filter((u) => u.activo);
+    const activos = enAmbito.filter((u) => u.activo);
+    const sinEstrenar = activos.filter((u) => !u.ultimoAcceso);
     return {
       activos: activos.length,
-      administradores: activos.filter((u) => u.rol === 'ADMIN' || u.rol === 'SUPER_ADMIN').length,
-      inactivos: todos.length - activos.length,
-      sinEstrenar: activos.filter((u) => !u.ultimoAcceso).length,
+      administradores: todos.filter((u) => u.activo && (u.rol === 'ADMIN' || u.rol === 'SUPER_ADMIN')).length,
+      inactivos: enAmbito.length - activos.length,
+      sinEstrenar: sinEstrenar.length,
+      conInvitacion: sinEstrenar.filter((u) => estadoDeInvitacion(u) === 'vigente').length,
     };
-  }, [todos]);
+  }, [enAmbito, todos]);
+
+  const avisar = (m: Mensaje) => aviso[m.tipo](m.texto);
 
   /* ── Acciones ──────────────────────────────────────────────────────────── */
 
-  async function crear(datos: { nombre: string; email: string; password: string; rol: Rol }) {
+  async function crear(datos: { nombre: string; email: string; password?: string; rol: Rol }) {
     if (!tenantId) return;
     setGuardando(true);
     try {
       const creado = await gobiernoUsuarios.crear(tenantId, datos);
-      aviso.exito(
-        `${creado.nombre} ya puede entrar como ${ROL[creado.rol].etiqueta.toLowerCase()}. Entrégale la contraseña en persona.`,
-      );
+      if (datos.password) {
+        aviso.exito(
+          `${creado.nombre} ya puede entrar como ${ROL[creado.rol].etiqueta.toLowerCase()}. Entrégale la contraseña en persona.`,
+        );
+      } else {
+        avisar(mensajeDeInvitacion(creado.nombre, creado.email, creado.invitacion, true));
+      }
       setAlta(false);
+      setFiltro((f) => ({ ...sinFiltros(f), ambito: 'personal' }));
       await cargar();
+      // Una dirección sin alcance no ve nada: se abre su ficha para que lo elijan ahora, no «después».
+      if (creado.rol === 'DIRECTOR') setEditando(creado);
     } catch (e) {
       aviso.desdeError(e);
     } finally {
       setGuardando(false);
+    }
+  }
+
+  /** «Reenviar invitación» de una fila: un enlace nuevo; el anterior deja de servir. */
+  async function reenviar(u: UsuarioDelPanel) {
+    if (!tenantId) return;
+    setInvitando(u.id);
+    try {
+      avisar(mensajeDeInvitacion(u.nombre, u.email, await gobiernoUsuarios.invitar(tenantId, u.id)));
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setInvitando(null);
+    }
+  }
+
+  /** «Reenviar a todas las sin estrenar»: pregunta antes, porque son tantos correos como cuentas. */
+  async function reenviarTodas() {
+    if (!tenantId || aInvitar.length === 0) return;
+    const n = aInvitar.length;
+    const acotado = hayFiltro(filtro);
+    const r = await confirmar({
+      titulo: `¿Mandar ${n === 1 ? 'una invitación' : `${n} invitaciones`}?`,
+      descripcion: (
+        <>
+          Sale un correo a {n === 1 ? 'la persona' : <strong>{n} personas</strong>} del{' '}
+          {filtro.ambito === 'familias' ? 'portal de las familias' : 'personal'} que{' '}
+          {n === 1 ? 'nunca ha entrado' : 'nunca han entrado'}, cada una con su propio enlace para elegir su
+          contraseña. El enlace anterior de cada una deja de servir.
+          {acotado ? ' Solo las que ves ahora, con el filtro que tienes puesto.' : ''}
+          {n > 200 ? ' Se mandan hasta 200 por vez: al terminar, vuelve a pulsar para las que falten.' : ''}
+        </>
+      ),
+      textoConfirmar: n === 1 ? 'Mandar la invitación' : `Mandar ${Math.min(n, 200)} invitaciones`,
+    });
+    if (!r.confirmado) return;
+    setInvitando('todas');
+    try {
+      const res = await gobiernoUsuarios.invitarVarios(tenantId, {
+        ambito: filtro.ambito as AmbitoCuentas,
+        ...(acotado ? { usuarioIds: aInvitar.map((u) => u.id) } : {}),
+      });
+      avisar(mensajeDeLote(res));
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setInvitando(null);
     }
   }
 
@@ -277,8 +371,34 @@ export default function UsuariosPage() {
 
   function accionesDe(u: UsuarioDelPanel) {
     const reglas = puedeUsuario(u, quien, todos);
+    const sinEstrenar = !u.ultimoAcceso;
+    const propia = u.id === yo?.id;
+    const motivoSinInvitar = !u.activo
+      ? 'Está sin acceso: reactívala primero.'
+      : propia
+        ? 'Tu propia cuenta ya entró: cámbiala desde «Mi cuenta».'
+        : null;
     return (
       <Stack direction="row" spacing={0.5}>
+        <Tooltip
+          title={
+            motivoSinInvitar ??
+            (sinEstrenar
+              ? 'Reenviar la invitación para que elija su contraseña'
+              : 'Mandarle un enlace para elegir una contraseña nueva')
+          }
+        >
+          <span>
+            <IconButton
+              size="small"
+              disabled={Boolean(motivoSinInvitar) || invitando !== null}
+              onClick={() => void reenviar(u)}
+              aria-label={`${sinEstrenar ? 'Reenviar la invitación a' : 'Mandar un enlace de contraseña a'} ${u.nombre}`}
+            >
+              <ForwardToInboxIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
         <Tooltip title="Cambiar el nombre o el rol">
           <IconButton size="small" onClick={() => setEditando(u)} aria-label={`Editar a ${u.nombre}`}>
             <EditIcon fontSize="small" />
@@ -337,16 +457,9 @@ export default function UsuariosPage() {
     {
       field: 'ultimoAcceso',
       headerName: 'Última entrada',
-      width: 150,
+      width: 170,
       valueGetter: (_, row) => row.ultimoAcceso ?? '',
-      renderCell: (p) => (
-        <Typography
-          variant="caption"
-          sx={{ color: p.row.ultimoAcceso ? 'var(--ae-texto-suave)' : 'var(--ae-texto-tenue)' }}
-        >
-          {ultimoAccesoLegible(p.row.ultimoAcceso)}
-        </Typography>
-      ),
+      renderCell: (p) => <EntradaDeCuenta u={p.row} />,
     },
     {
       field: 'activo',
@@ -358,7 +471,7 @@ export default function UsuariosPage() {
     {
       field: 'acciones',
       headerName: 'Gestionar',
-      width: 120,
+      width: 160,
       sortable: false,
       align: 'right',
       headerAlign: 'right',
@@ -388,12 +501,36 @@ export default function UsuariosPage() {
       titulo="Usuarios"
       descripcion="Quién entra al panel del colegio y hasta dónde llega. No son las personas que abren la puerta con la cara: eso vive en Hik-Connect y se gestiona desde Acceso."
       acciones={
-        <Button variant="contained" startIcon={<PersonAddAlt1Icon />} onClick={() => setAlta(true)}>
-          Nueva cuenta
-        </Button>
+        filtro.ambito === 'personal' ? (
+          <Button variant="contained" startIcon={<PersonAddAlt1Icon />} onClick={() => setAlta(true)}>
+            Nueva cuenta
+          </Button>
+        ) : (
+          <Button component={Link} href="/familias" variant="outlined" startIcon={<GroupsIcon />}>
+            Ir a Familias
+          </Button>
+        )
       }
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+
+      {/* Siempre presentes: si entraran con la lista, empujarían los KPIs hacia abajo. */}
+      <Tabs
+        value={filtro.ambito}
+        onChange={(_, ambito: AmbitoCuentas) => setFiltro({ ...FILTRO_INICIAL, ambito })}
+        aria-label="Tipo de cuenta"
+        variant="scrollable"
+        scrollButtons={false}
+      >
+        <Tab value="personal" label={cargando ? 'Personal del colegio' : `Personal del colegio · ${porAmbito.personal}`} />
+        <Tab value="familias" label={cargando ? 'Familias' : `Familias · ${porAmbito.familias}`} />
+      </Tabs>
+      {!cargando && filtro.ambito === 'familias' && (
+        <Alert severity="info">
+          Las cuentas de las familias se crean y se dan de baja desde el expediente del tutor, en
+          Familias. Aquí ves quién ya entró al portal y puedes reenviar su invitación.
+        </Alert>
+      )}
 
       <FilaKpis>
         {cargando ? (
@@ -403,31 +540,43 @@ export default function UsuariosPage() {
             <Kpi
               etiqueta="Cuentas con acceso"
               valor={conteos.activos}
-              ayuda={`de ${todos.length} dadas de alta`}
+              ayuda={`de ${enAmbito.length} dadas de alta`}
               icono={<BadgeIcon fontSize="small" />}
               alPulsar={() => verLista({ estado: 'activas' })}
               etiquetaEnlace="Ver las cuentas con acceso"
             />
-            <Kpi
-              etiqueta="Con administración"
-              valor={conteos.administradores}
-              ayuda={
-                conteos.administradores === 1
-                  ? 'solo una: si se pierde, nadie más gestiona usuarios'
-                  : 'pueden gestionar usuarios y bitácora'
-              }
-              tono={conteos.administradores === 1 ? 'aviso' : 'neutro'}
-              icono={<AdminPanelSettingsIcon fontSize="small" />}
-              detalle="El sistema impide quitar el rol o desactivar al último administrador activo del plantel."
-              alPulsar={() => verLista({ rol: 'ADMIN', estado: 'activas' })}
-              etiquetaEnlace="Ver las cuentas con administración"
-            />
+            {filtro.ambito === 'personal' ? (
+              <Kpi
+                etiqueta="Con administración"
+                valor={conteos.administradores}
+                ayuda={
+                  conteos.administradores === 1
+                    ? 'solo una: si se pierde, nadie más gestiona usuarios'
+                    : 'pueden gestionar usuarios y bitácora'
+                }
+                tono={conteos.administradores === 1 ? 'aviso' : 'neutro'}
+                icono={<AdminPanelSettingsIcon fontSize="small" />}
+                detalle="El sistema impide quitar el rol o desactivar al último administrador activo del plantel."
+                alPulsar={() => verLista({ rol: 'ADMIN', estado: 'activas' })}
+                etiquetaEnlace="Ver las cuentas con administración"
+              />
+            ) : (
+              <Kpi
+                etiqueta="Con invitación vigente"
+                valor={conteos.conInvitacion}
+                ayuda="de las que aún no entran"
+                icono={<ForwardToInboxIcon fontSize="small" />}
+                detalle="Se les mandó un enlace y todavía sirve (dura 3 días). Las demás sin estrenar tienen la invitación vencida o nunca se les mandó."
+                alPulsar={() => verLista({ estado: 'sin-estrenar' })}
+                etiquetaEnlace="Ver las cuentas sin estrenar"
+              />
+            )}
             <Kpi
               etiqueta="Sin estrenar"
               valor={conteos.sinEstrenar}
               ayuda="cuentas activas que nunca han entrado"
               icono={<HelpOutlineIcon fontSize="small" />}
-              detalle="Suele significar que la contraseña temporal no llegó a su destinatario."
+              detalle="Suele significar que la invitación no llegó o venció. Reenvíala desde su fila, o a todas las que faltan con el botón de arriba de la lista."
               alPulsar={() => verLista({ estado: 'sin-estrenar' })}
               etiquetaEnlace="Ver las cuentas sin estrenar"
             />
@@ -450,7 +599,7 @@ export default function UsuariosPage() {
         <Cargando etiqueta="Cargando las cuentas…" alto={420} />
       ) : (
         <>
-        {conteos.administradores === 1 && !cargando && (
+        {filtro.ambito === 'personal' && conteos.administradores === 1 && !cargando && (
           <Alert severity="warning">
             Solo hay una cuenta con administración en el plantel. Si se pierde el acceso a ella,
             nadie podrá dar de alta usuarios ni consultar la bitácora sin soporte. Nombra a una
@@ -458,15 +607,18 @@ export default function UsuariosPage() {
           </Alert>
         )}
 
-        {!cargando && todos.length > 0 && (
+        {!cargando && enAmbito.length > 0 && (
           <BarraUsuarios
             filtro={filtro}
             onCambio={setFiltro}
             roles={roles}
             conteoEstado={conteoEstado}
             mostrando={filtrados.length}
-            total={todos.length}
+            total={enAmbito.length}
             onExportar={exportar}
+            porInvitar={aInvitar.length}
+            onReenviarTodas={() => void reenviarTodas()}
+            ocupado={invitando !== null || guardando}
           />
         )}
 
@@ -477,9 +629,11 @@ export default function UsuariosPage() {
             controlAcceso={controlAcceso}
             acciones={accionesDe}
             vacio={
-              hayFiltro(filtro) && todos.length > 0
+              hayFiltro(filtro) && enAmbito.length > 0
                 ? 'Ninguna cuenta coincide. Prueba con otra palabra o quita los filtros.'
-                : 'Aquí aparecerán las personas del plantel que entran al panel.'
+                : filtro.ambito === 'familias'
+                  ? 'Todavía no hay cuentas de familias: se crean desde el expediente del tutor, en Familias.'
+                  : 'Aquí aparecerán las personas del plantel que entran al panel.'
             }
           />
         ) : (
@@ -494,20 +648,25 @@ export default function UsuariosPage() {
           alto={56 + Math.min(Math.max(filtrados.length, cargando ? 5 : 1), 25) * 58 + 52}
           extra={{ density: 'standard', rowHeight: 58 }}
           vacio={
-            hayFiltro(filtro) && todos.length > 0
+            hayFiltro(filtro) && enAmbito.length > 0
               ? {
                   titulo: 'Ninguna cuenta coincide',
                   descripcion: 'Prueba con otra palabra o quita los filtros.',
                   accion: (
-                    <Button size="small" onClick={() => setFiltro(FILTRO_INICIAL)}>
+                    <Button size="small" onClick={() => setFiltro(sinFiltros(filtro))}>
                       Quitar filtros
                     </Button>
                   ),
                 }
-              : {
-                  titulo: 'Ninguna cuenta todavía',
-                  descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
-                }
+              : filtro.ambito === 'familias'
+                ? {
+                    titulo: 'Ninguna cuenta de familia todavía',
+                    descripcion: 'Se crean desde el expediente del tutor, en Familias.',
+                  }
+                : {
+                    titulo: 'Ninguna cuenta todavía',
+                    descripcion: 'Aquí aparecerán las personas del plantel que entran al panel.',
+                  }
           }
         />
         )}
@@ -526,7 +685,7 @@ export default function UsuariosPage() {
         usuario={editando}
         tenantId={tenantId ?? null}
         guardando={guardando}
-        puedeCambiarRol={reglasEditando?.cambiarRol ?? false}
+        puedeCambiarRol={(reglasEditando?.cambiarRol ?? false) && !(editando && esCuentaDeFamilia(editando.rol))}
         porQueNo={reglasEditando?.porQueNo ?? null}
         onCerrar={() => setEditando(null)}
         onGuardar={(cambios) => editando && void guardarEdicion(editando, cambios)}

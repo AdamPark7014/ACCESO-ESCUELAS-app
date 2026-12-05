@@ -40,7 +40,8 @@ export const ROL: Record<Rol, DescripcionRol> = {
   },
   OPERADOR: {
     etiqueta: ETIQUETA_ROL.OPERADOR,
-    resumen: 'Puertas, pases de visita, padrón, asistencia y cobros. No entra al aula.',
+    resumen:
+      'La caseta y las puertas: abre puertas, atiende alertas, ve eventos y asistencia y gestiona pases de visita. No entra al aula ni a cobros.',
   },
   RECEPCION: {
     etiqueta: ETIQUETA_ROL.RECEPCION,
@@ -86,15 +87,24 @@ export const ROL: Record<Rol, DescripcionRol> = {
 };
 
 /**
- * Los roles que se dan de alta desde esta pantalla.
+ * Los roles de personal: los once que se dan de alta desde esta pantalla, agrupados como los piensa quien
+ * contrata (dirección, académico, operación) y no como están en el enum.
  *
- * `TUTOR` no está: una cuenta de familia se crea junto con el expediente del
- * tutor, en Familias, porque sin ese expediente la cuenta entra al portal y no
- * ve a ningún hijo. `ALUMNO` tampoco: se abre desde la ficha del alumno, que
- * exige el consentimiento del tutor. `SUPER_ADMIN` tampoco: el servidor solo deja crearlo a
- * otro superadministrador y no es una figura del plantel.
+ * `TUTOR` no está: una cuenta de familia se crea junto con el expediente del tutor, en Familias, porque sin ese
+ * expediente la cuenta entra al portal y no ve a ningún hijo. `ALUMNO` tampoco: se abre desde la ficha del
+ * alumno, que exige el consentimiento del tutor. `SUPER_ADMIN` tampoco: el servidor solo deja crearlo a otro
+ * superadministrador y no es una figura del plantel.
  */
-export const ROLES_DEL_PANEL: Rol[] = ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'];
+export const GRUPOS_DE_ROLES: ReadonlyArray<{ titulo: string; roles: Rol[] }> = [
+  { titulo: 'Dirección y administración', roles: ['ADMIN', 'RECTOR', 'DIRECTOR', 'DIRECTOR_ACADEMICO'] },
+  { titulo: 'Escolar y académico', roles: ['CONTROL_ESCOLAR', 'DOCENTE', 'ORIENTADOR', 'PREFECTO'] },
+  { titulo: 'Operación y caja', roles: ['CAJA', 'OPERADOR', 'RECEPCION'] },
+];
+
+export const ROLES_DEL_PANEL: Rol[] = GRUPOS_DE_ROLES.flatMap((g) => g.roles);
+
+/** Las dos cuentas de familia: no son personal del colegio y viven en su propia pestaña. */
+export const ROLES_DE_FAMILIA: readonly Rol[] = ['TUTOR', 'ALUMNO'];
 
 /**
  * «Hace 3 días» / «Nunca». Para la columna de último acceso.

@@ -260,11 +260,15 @@ export const api = {
     return r.usuario;
   },
   yo: () => pedir<UsuarioSesion>('/auth/yo'),
-  cambiarPassword: (passwordActual: string, passwordNueva: string) =>
-    pedir('/auth/cambiar-password', {
+  cambiarPassword: async (passwordActual: string, passwordNueva: string) => {
+    const r = await pedir<{ ok: true; accessToken?: string }>('/auth/cambiar-password', {
       method: 'POST',
       body: JSON.stringify({ passwordActual, passwordNueva }),
-    }),
+    });
+    // Cambiar la contraseña cierra las demás sesiones; esta sigue con el token que manda el servidor.
+    if (r.accessToken) sesion.guardar(r.accessToken);
+    return r;
+  },
   saludEscuela: () =>
     pedir<{
       tenants: number;
@@ -2605,9 +2609,57 @@ export const gobiernoUsuarios = {
   /** GET /tenants/:t/usuarios — @Roles('ADMIN'). Activos primero, luego alfabético. */
   listar: (tenantId: string) => pedir<UsuarioDelPanel[]>(`/tenants/${tenantId}/usuarios`),
 
-  /** POST — la contraseña exige 10 caracteres mínimo (`CrearUsuarioDto`). */
-  crear: (tenantId: string, datos: { email: string; nombre: string; password: string; rol: Rol }) =>
-    pedir<UsuarioDelPanel>(`/tenants/${tenantId}/usuarios`, {
+  /** Cuándo salió la última invitación (null: nunca se le mandó una). */
+  invitadoEn?: string | null;
+  /** La invitación más reciente todavía sirve (no se usó ni venció). */
+  invitacionVigente?: boolean;
+}
+
+/**
+ * Las tres pantallas sin sesión (`/olvide`, `/bienvenida`, `/restablecer`). Ninguna manda token de
+ * sesión: `pedir` solo lo agrega si existe, y aquí quien llega no tiene.
+ */
+export type EstadoDeEnlace =
+  | { valido: false }
+  | { valido: true; tipo: 'INVITACION' | 'RECUPERACION'; nombre: string; correo: string };
+
+export const accesoPublico = {
+  /** POST /auth/recuperar — contesta lo mismo exista o no el correo (5 por minuto por IP). */
+  olvide: (email: string) =>
+    pedir<{ ok: true }>('/auth/recuperar', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  /** POST /auth/enlace/comprobar — ¿el enlace todavía sirve? Todo lo que no sirve contesta igual. */
+  comprobarEnlace: (token: string) =>
+    pedir<EstadoDeEnlace>('/auth/enlace/comprobar', { method: 'POST', body: JSON.stringify({ token }) }),
+
+  /** POST /auth/fijar-password — canjea el enlace (una sola vez) y fija la contraseña. */
+  fijarPassword: (token: string, password: string) =>
+    pedir<{ ok: true; cuentaActiva: boolean }>('/auth/fijar-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+};
+
+/** Lo que dice el servidor de una invitación: salió, quedó registrada (modo bitácora) o falló. */
+export interface ResultadoInvitacion {
+  enviado: boolean;
+  registrada: boolean;
+  motivo: string | null;
+}
+
+export interface ResultadoLoteInvitaciones {
+  elegibles: number;
+  enviadas: number;
+  registradas: number;
+  omitidasRecientes: number;
+  fallidas: number;
+  restantes: number;
+  /**
+   * POST — sin `password` sale una invitación por correo y la persona elige la suya; con ella (10
+   * caracteres mínimo, `CrearUsuarioDto`) se entrega en persona. Una cuenta TUTOR no se crea aquí.
+   */
+  crear: (tenantId: string, datos: { email: string; nombre: string; password?: string; rol: Rol }) =>
+    pedir<UsuarioDelPanel & { invitacion: ResultadoInvitacion | null }>(`/tenants/${tenantId}/usuarios`, {
       method: 'POST',
       body: JSON.stringify(datos),
     }),
@@ -2633,6 +2685,23 @@ export const gobiernoUsuarios = {
       body: JSON.stringify({ passwordNueva }),
     }),
 };
+
+  /** POST .../:id/invitacion — manda o reenvía el enlace para elegir contraseña (429 si hace menos de un minuto). */
+  invitar: (tenantId: string, id: string) =>
+    pedir<ResultadoInvitacion>(`/tenants/${tenantId}/usuarios/${id}/invitacion`, { method: 'POST' }),
+
+  /**
+   * POST .../invitaciones — reenvía a todas las cuentas activas que nunca han entrado, del ámbito
+   * pedido. El servidor exige `confirmar: true`; la pantalla lo pone solo tras el diálogo.
+   */
+  invitarVarios: (
+    tenantId: string,
+    body: { ambito: 'personal' | 'familias'; usuarioIds?: string[] },
+  ) =>
+    pedir<ResultadoLoteInvitaciones>(`/tenants/${tenantId}/usuarios/invitaciones`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, confirmar: true }),
+    }),
 
 /**
  * Qué parte del plantel ve cada dirección (decisión de Adam, 05-12-2026, a): su nivel o su carrera. Sin

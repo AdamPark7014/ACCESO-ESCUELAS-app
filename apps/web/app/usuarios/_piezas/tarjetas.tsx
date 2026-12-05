@@ -4,7 +4,8 @@ import * as React from 'react';
 import { Box, Button, Card, Chip, Stack, Typography } from '@mui/material';
 import { Iniciales } from '../../../components/ui';
 import type { UsuarioDelPanel } from '../../../lib/api';
-import { ROL, ultimoAccesoLegible } from './roles';
+import { ROL } from './roles';
+import { EntradaDeCuenta } from './estado-invitacion';
 
 /**
  * Las cuentas en el teléfono: una tarjeta por persona con lo mismo que la
@@ -62,9 +63,13 @@ export function TarjetasUsuarios({
                 </Typography>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75, flexWrap: 'wrap', rowGap: 0.5 }}>
                   <Chip size="small" variant="outlined" label={ROL[u.rol].etiqueta} />
-                  <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {u.activo ? ultimoAccesoLegible(u.ultimoAcceso) : 'Sin acceso'}
-                  </Typography>
+                  {u.activo ? (
+                    <EntradaDeCuenta u={u} />
+                  ) : (
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      Sin acceso
+                    </Typography>
+                  )}
                 </Stack>
               </Box>
             </Stack>

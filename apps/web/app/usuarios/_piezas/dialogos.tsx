@@ -10,16 +10,20 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  ListSubheader,
   MenuItem,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import type { Rol, UsuarioDelPanel } from '../../../lib/api';
 
 import { CampoPassword, validarPassword } from './campo-password';
 import { AlcanceDeDireccion } from './alcance-direccion';
-import { ROL, ROLES_DEL_PANEL } from './roles';
+import { GRUPOS_DE_ROLES, ROL, ROLES_DEL_PANEL } from './roles';
+import { esCuentaDeFamilia } from './filtro';
 
 /**
  * Los tres diálogos de la pantalla de usuarios.
@@ -33,6 +37,28 @@ import { ROL, ROLES_DEL_PANEL } from './roles';
 
 /* ── Alta ────────────────────────────────────────────────────────────────── */
 
+export type ModoDeAlta = 'invitacion' | 'contrasena';
+
+/** Los roles del desplegable agrupados como los piensa quien contrata; el superadministrador va aparte. */
+function opcionesDeRol(incluirSuper: boolean): React.ReactNode[] {
+  const grupos = GRUPOS_DE_ROLES.flatMap((g) => [
+    <ListSubheader key={`g-${g.titulo}`}>{g.titulo}</ListSubheader>,
+    ...g.roles.map((r) => (
+      <MenuItem key={r} value={r}>
+        {ROL[r].etiqueta}
+      </MenuItem>
+    )),
+  ]);
+  if (!incluirSuper) return grupos;
+  return [
+    ...grupos,
+    <ListSubheader key="g-soporte">Soporte</ListSubheader>,
+    <MenuItem key="SUPER_ADMIN" value="SUPER_ADMIN">
+      {ROL.SUPER_ADMIN.etiqueta}
+    </MenuItem>,
+  ];
+}
+
 export function DialogoAlta({
   abierto,
   guardando,
@@ -45,11 +71,13 @@ export function DialogoAlta({
   /** Solo un superadministrador puede crear a otro (`usuarios.service.ts`). */
   puedeCrearSuper: boolean;
   onCerrar: () => void;
-  onCrear: (datos: { nombre: string; email: string; password: string; rol: Rol }) => void;
+  /** Sin `password` la cuenta nace por invitación: la persona elige la suya con un enlace del correo. */
+  onCrear: (datos: { nombre: string; email: string; password?: string; rol: Rol }) => void;
 }) {
   const [nombre, setNombre] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [rol, setRol] = React.useState<Rol>('OPERADOR');
+  const [modo, setModo] = React.useState<ModoDeAlta>('invitacion');
   const [password, setPassword] = React.useState('');
   const [repetida, setRepetida] = React.useState('');
 
@@ -60,24 +88,33 @@ export function DialogoAlta({
       setNombre('');
       setEmail('');
       setRol('OPERADOR');
+      setModo('invitacion');
       setPassword('');
       setRepetida('');
     }
   }, [abierto]);
 
-  const opciones = puedeCrearSuper ? ([...ROLES_DEL_PANEL, 'SUPER_ADMIN'] as Rol[]) : ROLES_DEL_PANEL;
+  // Un superadministrador no se invita: el servidor exige que nazca con su contraseña.
+  const modoEfectivo: ModoDeAlta = rol === 'SUPER_ADMIN' ? 'contrasena' : modo;
   const v = validarPassword(password, repetida, email);
-  const listo = nombre.trim().length > 1 && email.includes('@') && v.valida;
+  const base = nombre.trim().length > 1 && email.includes('@');
+  const listo = base && (modoEfectivo === 'invitacion' || v.valida);
 
   return (
     <Dialog open={abierto} onClose={onCerrar} fullWidth maxWidth="sm">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (listo) onCrear({ nombre: nombre.trim(), email: email.trim(), password, rol });
+          if (!listo) return;
+          onCrear({
+            nombre: nombre.trim(),
+            email: email.trim(),
+            rol,
+            ...(modoEfectivo === 'contrasena' ? { password } : {}),
+          });
         }}
       >
-        <DialogTitle>Nueva cuenta del panel</DialogTitle>
+        <DialogTitle>Nueva cuenta del personal</DialogTitle>
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 1 }}>
             <DialogContentText component="div">
@@ -100,7 +137,7 @@ export function DialogoAlta({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              helperText="Es con lo que entra al panel. No se puede cambiar después desde aquí."
+              helperText="Es con lo que entra al panel y a donde llega su invitación. No se puede cambiar después desde aquí."
               fullWidth
             />
             <TextField
@@ -108,37 +145,67 @@ export function DialogoAlta({
               label="Qué va a poder hacer"
               value={rol}
               onChange={(e) => setRol(e.target.value as Rol)}
-              helperText={ROL[rol].resumen}
+              helperText={
+                rol === 'DIRECTOR'
+                  ? `${ROL[rol].resumen} Al crearla podrás acotar hasta dónde ve (nivel o programa).`
+                  : ROL[rol].resumen
+              }
               fullWidth
             >
-              {opciones.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {ROL[r].etiqueta}
-                </MenuItem>
-              ))}
+              {opcionesDeRol(puedeCrearSuper)}
             </TextField>
 
-            <CampoPassword
-              valor={password}
-              repetida={repetida}
-              correo={email}
-              etiqueta="Contraseña temporal"
-              onCambiar={(p, r) => {
-                setPassword(p);
-                setRepetida(r);
-              }}
-            />
+            <Stack spacing={1}>
+              <Typography variant="body2" component="span" id="modo-de-alta" sx={{ fontWeight: 600 }}>
+                Cómo va a entrar
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                color="primary"
+                fullWidth
+                value={modoEfectivo}
+                aria-labelledby="modo-de-alta"
+                onChange={(_, m: ModoDeAlta | null) => m && setModo(m)}
+              >
+                <ToggleButton value="invitacion" disabled={rol === 'SUPER_ADMIN'}>
+                  Mandarle una invitación
+                </ToggleButton>
+                <ToggleButton value="contrasena">Darle una contraseña yo</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
 
-            <Alert severity="info">
-              Entrégasela en persona y pídele que la cambie desde su cuenta. El panel no manda
-              correos de bienvenida.
-            </Alert>
+            {modoEfectivo === 'invitacion' ? (
+              <Alert severity="info">
+                Le llega un correo con un enlace, que sirve una sola vez y por 3 días, para que elija su
+                propia contraseña. Tú no la ves ni la conoces. Si no le llega, la reenvías desde la
+                lista.
+              </Alert>
+            ) : (
+              <>
+                <CampoPassword
+                  valor={password}
+                  repetida={repetida}
+                  correo={email}
+                  etiqueta="Contraseña temporal"
+                  onCambiar={(p, r) => {
+                    setPassword(p);
+                    setRepetida(r);
+                  }}
+                />
+                <Alert severity="info">
+                  {rol === 'SUPER_ADMIN'
+                    ? 'Un superadministrador no se invita: nace con la contraseña que le des aquí.'
+                    : 'Entrégasela en persona y pídele que la cambie desde su cuenta. No se manda ningún correo.'}
+                </Alert>
+              </>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={onCerrar}>Cancelar</Button>
           <Button type="submit" variant="contained" disabled={!listo || guardando}>
-            {guardando ? 'Creando…' : 'Crear la cuenta'}
+            {guardando ? 'Creando…' : modoEfectivo === 'invitacion' ? 'Crear y mandar la invitación' : 'Crear la cuenta'}
           </Button>
         </DialogActions>
       </form>
@@ -189,6 +256,7 @@ export function DialogoEditar({
   const opciones = ROLES_DEL_PANEL.includes(usuario.rol)
     ? ROLES_DEL_PANEL
     : [usuario.rol, ...ROLES_DEL_PANEL];
+  const deFamilia = esCuentaDeFamilia(usuario.rol);
 
   return (
     <Dialog open onClose={onCerrar} fullWidth maxWidth="sm">
@@ -220,9 +288,15 @@ export function DialogoEditar({
               select
               label="Qué puede hacer"
               value={rol}
-              disabled={!puedeCambiarRol}
+              disabled={!puedeCambiarRol || deFamilia}
               onChange={(e) => setRol(e.target.value as Rol)}
-              helperText={puedeCambiarRol ? ROL[rol].resumen : porQueNo}
+              helperText={
+                deFamilia
+                  ? 'Una cuenta de familia no cambia de rol: se administra desde su expediente, en Familias.'
+                  : puedeCambiarRol
+                    ? ROL[rol].resumen
+                    : porQueNo
+              }
               fullWidth
             >
               {opciones.map((r) => (
@@ -297,7 +371,8 @@ export function DialogoPassword({
             <DialogContentText component="div">
               Su contraseña actual deja de servir en cuanto guardes. No hace falta la anterior:
               esto es un restablecimiento de administración y queda anotado en la bitácora con tu
-              usuario.
+              usuario. Si prefieres que ella misma elija la suya, cierra esto y usa{' '}
+              <strong>Reenviar invitación</strong>.
             </DialogContentText>
 
             <CampoPassword
@@ -312,10 +387,10 @@ export function DialogoPassword({
               }}
             />
 
-            <Alert severity="warning">
-              <AlertTitle>Su sesión abierta no se corta</AlertTitle>
-              Si ya estaba dentro, sigue dentro hasta que su acceso caduque. Para dejar fuera a
-              alguien ahora mismo hay que desactivar la cuenta, no cambiarle la contraseña.
+            <Alert severity="info">
+              <AlertTitle>También se cierran sus sesiones abiertas</AlertTitle>
+              Si ya estaba dentro, tendrá que entrar de nuevo con la contraseña nueva. Cualquier
+              invitación o enlace de recuperación que tuviera pendiente deja de servir.
             </Alert>
           </Stack>
         </DialogContent>

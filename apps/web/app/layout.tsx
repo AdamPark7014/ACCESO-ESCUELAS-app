@@ -5,7 +5,7 @@ import * as React from 'react';
 import { MARCA_BASE } from '@escuela/diseno';
 import './globals.css';
 import { Proveedores } from '../components/proveedores';
-import { Chasis } from '../components/navegacion';
+import { ChasisSiAplica } from '../components/chasis-si-aplica';
 import { SesionGuard } from '../components/sesion-guard';
 import { SincronizarMarcaDelColegio } from '../components/sincronizar-marca';
 
@@ -108,7 +108,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <a className="ae-saltar" href="#contenido">
               Saltar al contenido
             </a>
-            <Chasis>{children}</Chasis>
+            <ChasisSiAplica>{children}</ChasisSiAplica>
           </SesionGuard>
         </Proveedores>
       </body>

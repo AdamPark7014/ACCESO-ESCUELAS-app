@@ -16,9 +16,10 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import ForwardToInboxIcon from '@mui/icons-material/ForwardToInbox';
 import type { Rol } from '../../../lib/api';
 import { ROL } from './roles';
-import { FILTRO_INICIAL, hayFiltro, type EstadoCuenta, type FiltroUsuarios } from './filtro';
+import { hayFiltro, sinFiltros, type EstadoCuenta, type FiltroUsuarios } from './filtro';
 
 const ESTADOS: Array<{ id: EstadoCuenta; etiqueta: string }> = [
   { id: 'todas', etiqueta: 'Todas' },
@@ -39,6 +40,9 @@ export function BarraUsuarios({
   mostrando,
   total,
   onExportar,
+  porInvitar,
+  onReenviarTodas,
+  ocupado,
 }: {
   filtro: FiltroUsuarios;
   onCambio: (f: FiltroUsuarios) => void;
@@ -47,6 +51,10 @@ export function BarraUsuarios({
   mostrando: number;
   total: number;
   onExportar: () => void;
+  /** Cuántas de las que se ven nunca han entrado y se pueden invitar; 0 oculta el botón. */
+  porInvitar: number;
+  onReenviarTodas: () => void;
+  ocupado: boolean;
 }) {
   const busqueda = React.useRef<HTMLInputElement>(null);
 
@@ -138,6 +146,17 @@ export function BarraUsuarios({
             >
               Exportar CSV
             </Button>
+            {porInvitar > 0 && (
+              <Button
+                variant="outlined"
+                startIcon={<ForwardToInboxIcon />}
+                onClick={onReenviarTodas}
+                disabled={ocupado}
+                sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+              >
+                Reenviar invitación a {porInvitar} sin estrenar
+              </Button>
+            )}
           </Stack>
 
           <Stack
@@ -167,7 +186,7 @@ export function BarraUsuarios({
               {mostrando === total ? `${total} cuentas` : `${mostrando} de ${total} cuentas`}
             </Typography>
             {hayFiltro(filtro) && (
-              <Button size="small" onClick={() => onCambio(FILTRO_INICIAL)}>
+              <Button size="small" onClick={() => onCambio(sinFiltros(filtro))}>
                 Quitar filtros
               </Button>
             )}

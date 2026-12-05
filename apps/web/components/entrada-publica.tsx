@@ -1,0 +1,66 @@
+'use client';
+
+import * as React from 'react';
+import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Marca } from './marca';
+
+/**
+ * El marco de lo que se ve SIN sesión: entrar, pedir un enlace, elegir contraseña.
+ *
+ * Es una sola tarjeta centrada sobre el degradado leve de la marca, sin menú
+ * lateral ni barra: todavía no es el panel de nadie. Entrar al panel
+ * (`SesionGuard`) y las tres pantallas de contraseña (`/olvide`, `/bienvenida`,
+ * `/restablecer`) lo comparten para que se vean como lo que son: la misma puerta.
+ */
+export function EntradaPublica({
+  titulo,
+  descripcion,
+  pie,
+  children,
+}: {
+  titulo: string;
+  descripcion?: React.ReactNode;
+  pie?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Box
+      component="main"
+      id="contenido"
+      sx={{
+        display: 'grid',
+        placeItems: 'center',
+        minHeight: '100dvh',
+        p: { xs: 2, sm: 4 },
+        // Un degradado muy leve de la marca: la pantalla de entrada es lo
+        // primero que ve el colegio y una caja gris sobre gris no dice nada.
+        background:
+          'radial-gradient(120% 80% at 50% -10%, var(--ae-primario-fondo), var(--ae-fondo) 60%)',
+      }}
+    >
+      <Card sx={{ maxWidth: 420, width: '100%' }}>
+        <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+          <Stack spacing={3}>
+            <Stack spacing={1.5} alignItems="flex-start">
+              <Marca tamano={44} conNombre />
+              <Typography variant="h3" component="h1">
+                {titulo}
+              </Typography>
+              {descripcion ? (
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                  {descripcion}
+                </Typography>
+              ) : null}
+            </Stack>
+            {children}
+            {pie ? (
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                {pie}
+              </Typography>
+            ) : null}
+          </Stack>
+        </CardContent>
+      </Card>
+    </Box>
+  );
+}

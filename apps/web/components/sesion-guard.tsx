@@ -1,17 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Box, Button, Stack, TextField } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { api, sesion, type UsuarioSesion } from '../lib/api';
+import { esRutaPublica } from '../lib/rutas-publicas';
+import { EntradaPublica } from './entrada-publica';
 import { EstadoError } from './ui/estado-error';
 import { SoloLector } from './ui/solo-lector';
 import { Marca } from './marca';
@@ -47,8 +43,14 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
   const [cargando, setCargando] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
   const [enviando, setEnviando] = React.useState(false);
+  // `/bienvenida`, `/olvide` y `/restablecer` las abre quien NO tiene sesión (o la tiene de otra persona): no
+  // se le pregunta quién es ni se le pinta el menú del panel.
+  const publica = esRutaPublica(usePathname());
 
   React.useEffect(() => {
+    if (publica) return;
+    // Volvió de una pantalla pública a una privada: hay que comprobar la sesión otra vez.
+    setCargando(true);
     // «Entrar con un clic» desde la consola central: /soporte#token=… se canjea
     // una vez por una sesión anclada a esa escuela y se limpia el enlace.
     const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
@@ -72,7 +74,7 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
       .then(setUsuario)
       .catch(() => sesion.cerrar())
       .finally(() => setCargando(false));
-  }, []);
+  }, [publica]);
 
   // Vigilancia del token. Dos segundos es suficiente: el usuario todavía está
   // mirando la pantalla donde le rebotó la petición cuando aparece el login.
@@ -110,6 +112,8 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
     }
   }
 
+  if (publica) return <>{children}</>;
+
   if (cargando) {
     return (
       <Box
@@ -128,71 +132,46 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
 
   if (!usuario) {
     return (
-      <Box
-        component="main"
-        sx={{
-          display: 'grid',
-          placeItems: 'center',
-          minHeight: '100dvh',
-          p: { xs: 2, sm: 4 },
-          // Un degradado muy leve de la marca: la pantalla de entrada es lo
-          // primero que ve el colegio y una caja gris sobre gris no dice nada.
-          background:
-            'radial-gradient(120% 80% at 50% -10%, var(--ae-primario-fondo), var(--ae-fondo) 60%)',
-        }}
+      <EntradaPublica
+        titulo="Entrar al panel"
+        descripcion="Control de acceso, asistencia y aula del colegio. Usa el correo con el que te dieron de alta."
+        pie="¿No tienes acceso? Lo da administración del colegio. Nadie de soporte te pedirá nunca tu contraseña."
       >
-        <Card sx={{ maxWidth: 420, width: '100%' }}>
-          <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-            <Stack spacing={3}>
-              <Stack spacing={1.5} alignItems="flex-start">
-                <Marca tamano={44} conNombre />
-                <Typography variant="h3" component="h1">
-                  Entrar al panel
-                </Typography>
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Control de acceso, asistencia y aula del colegio. Usa el correo con el
-                  que te dieron de alta.
-                </Typography>
-              </Stack>
-
-              <form onSubmit={entrar} noValidate>
-                <Stack spacing={2}>
-                  {error != null && <EstadoError error={error} />}
-                  <TextField
-                    name="email"
-                    label="Correo"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    autoFocus
-                  />
-                  <TextField
-                    name="password"
-                    label="Contraseña"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    size="large"
-                    disabled={enviando}
-                    startIcon={<LockOutlinedIcon />}
-                  >
-                    {enviando ? 'Entrando…' : 'Entrar'}
-                  </Button>
-                </Stack>
-              </form>
-
-              <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                ¿No tienes acceso? Lo da administración del colegio. Nadie de soporte te
-                pedirá nunca tu contraseña.
-              </Typography>
-            </Stack>
-          </CardContent>
-        </Card>
-      </Box>
+        <form onSubmit={entrar} noValidate>
+          <Stack spacing={2}>
+            {error != null && <EstadoError error={error} />}
+            <TextField
+              name="email"
+              label="Correo"
+              type="email"
+              autoComplete="username"
+              required
+              autoFocus
+            />
+            <TextField
+              name="password"
+              label="Contraseña"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+            <Button
+              type="submit"
+              variant="contained"
+              size="large"
+              disabled={enviando}
+              startIcon={<LockOutlinedIcon />}
+            >
+              {enviando ? 'Entrando…' : 'Entrar'}
+            </Button>
+            {/* Recuperar o estrenar la contraseña es autoservicio: sin esto, quien la olvida
+                tenía que pedir que un administrador le tecleara otra. */}
+            <Button component={Link} href="/olvide" size="small" sx={{ alignSelf: 'flex-start' }}>
+              ¿Olvidaste tu contraseña?
+            </Button>
+          </Stack>
+        </form>
+      </EntradaPublica>
     );
   }
 

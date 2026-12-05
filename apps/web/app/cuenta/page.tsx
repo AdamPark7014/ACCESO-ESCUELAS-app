@@ -205,7 +205,7 @@ export default function MiCuenta() {
       setNueva('');
       setRepetida('');
       setTocado(false);
-      aviso.exito('Tu contraseña quedó cambiada. La sesión sigue abierta.');
+      aviso.exito('Tu contraseña quedó cambiada. Esta sesión sigue abierta; las demás se cerraron.');
     } catch (err) {
       // En línea, no en un aviso efímero: «la contraseña actual no coincide»
       // hay que poder releerlo mientras se vuelve a teclear.
