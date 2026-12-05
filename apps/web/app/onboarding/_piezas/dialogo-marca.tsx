@@ -45,6 +45,37 @@ export function problemaDeMarca(v: { nombreCorto: string; color: string; logo: s
   return null;
 }
 
+type CambiosDeMarca = {
+  marcaNombreCorto?: string | null;
+  marcaColorPrimario?: string | null;
+  marcaLogoUrl?: string | null;
+};
+
+/**
+ * Solo lo que cambió respecto a la marca que el colegio ya tiene (vacío = quitarlo). Si la marca actual no se pudo
+ * leer (`actual === null`) no se sabe qué hay guardado, así que solo se manda lo que la persona escribió y NUNCA un
+ * campo vacío: guardar el nombre corto no puede borrar sin avisar el logo ni el color que ya estaban.
+ */
+export function cambiosDeMarca(
+  actual: MarcaColegio | null,
+  v: { nombreCorto: string; color: string; logo: string },
+): CambiosDeMarca {
+  const nuevo = {
+    marcaNombreCorto: v.nombreCorto.trim() || null,
+    marcaColorPrimario: v.color.trim() || null,
+    marcaLogoUrl: v.logo.trim() || null,
+  };
+  const cambios: CambiosDeMarca = {};
+  for (const campo of ['marcaNombreCorto', 'marcaColorPrimario', 'marcaLogoUrl'] as const) {
+    if (actual === null) {
+      if (nuevo[campo] !== null) cambios[campo] = nuevo[campo];
+    } else if (nuevo[campo] !== (actual[campo] || null)) {
+      cambios[campo] = nuevo[campo];
+    }
+  }
+  return cambios;
+}
+
 export function DialogoMarca({
   abierto,
   marca,
@@ -56,11 +87,7 @@ export function DialogoMarca({
   marca: MarcaColegio | null;
   guardando: boolean;
   onCerrar: () => void;
-  onGuardar: (cambios: {
-    marcaNombreCorto: string | null;
-    marcaColorPrimario: string | null;
-    marcaLogoUrl: string | null;
-  }) => void;
+  onGuardar: (cambios: CambiosDeMarca) => void;
 }) {
   const [nombreCorto, setNombreCorto] = React.useState('');
   const [color, setColor] = React.useState('');
@@ -105,11 +132,10 @@ export function DialogoMarca({
         onSubmit={(e) => {
           e.preventDefault();
           if (problema) return;
-          onGuardar({
-            marcaNombreCorto: nombreCorto.trim() || null,
-            marcaColorPrimario: color.trim() || null,
-            marcaLogoUrl: logo.trim() || null,
-          });
+          const cambios = cambiosDeMarca(marca, { nombreCorto, color, logo });
+          // Nada cambió: no hay nada que mandar al servidor.
+          if (Object.keys(cambios).length === 0) onCerrar();
+          else onGuardar(cambios);
         }}
       >
         <DialogTitle>Marca del colegio</DialogTitle>
@@ -119,6 +145,12 @@ export function DialogoMarca({
               Con esto el panel, el portal de las familias y las boletas dejan de verse como de la plataforma.
               Todo es opcional y se cambia cuando quieras.
             </DialogContentText>
+            {marca === null && (
+              <Alert severity="info">
+                No pudimos leer la marca que ya tiene el colegio. Lo que escribas se guarda y no se borra nada de lo que
+                ya había.
+              </Alert>
+            )}
             <TextField
               label="Nombre corto"
               value={nombreCorto}

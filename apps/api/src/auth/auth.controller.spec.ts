@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ForbiddenException } from '@nestjs/common';
 import { THROTTLER_LIMIT, THROTTLER_TTL } from '@nestjs/throttler/dist/throttler.constants';
 import { AuthController } from './auth.controller';
 
@@ -40,5 +41,22 @@ describe('rutas públicas de contraseña', () => {
     expect(usuarios.cambiarPasswordPropia).toHaveBeenCalledWith({ id: 'u1' }, 'vieja-123456', 'nueva-123456');
     expect(auth.renovarSesion).toHaveBeenCalledWith('u1');
     expect(r).toEqual({ ok: true, accessToken: 'jwt-nuevo' });
+  });
+
+  it('en una sesión de soporte (SUPER_ADMIN anclado a un plantel) no se cambia la contraseña: el token nuevo perdería el ancla', async () => {
+    const usuarios = { cambiarPasswordPropia: jest.fn() };
+    const auth = { renovarSesion: jest.fn() };
+    const ctrl = new AuthController(auth as never, usuarios as never, {} as never, {} as never);
+    const dto = { passwordActual: 'vieja-123456', passwordNueva: 'nueva-123456' };
+    await expect(ctrl.cambiarPassword({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1' } as never, dto)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(usuarios.cambiarPasswordPropia).not.toHaveBeenCalled();
+    expect(auth.renovarSesion).not.toHaveBeenCalled();
+    // el mismo SUPER_ADMIN sin plantel (entró por la consola) sí cambia la suya
+    usuarios.cambiarPasswordPropia.mockResolvedValue({ ok: true });
+    auth.renovarSesion.mockResolvedValue('jwt');
+    await ctrl.cambiarPassword({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: null } as never, dto);
+    expect(auth.renovarSesion).toHaveBeenCalledWith('sa');
   });
 });

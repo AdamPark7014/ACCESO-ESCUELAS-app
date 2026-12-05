@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
+import { alcanceDeLaDireccion, negarFueraDeAlcance } from './alcance-direccion';
 import { normalizarMarca, type MarcaColegio } from './dominio/marca';
 
 /** Lo que la interfaz necesita para pintarse como el colegio. */
@@ -45,6 +47,9 @@ export class MarcaService {
    * Escritura parcial: lo que no viene en el cuerpo no se toca, y una cadena
    * vacía limpia el campo. La validación vive en el dominio para poder
    * probarla sin base de datos.
+   *
+   * El logo, el color y el nombre son del colegio entero: una dirección con nivel o carrera asignado (y una sin
+   * asignación, que falla cerrado) no los cambia; los cambia administración, rectoría o control escolar.
    */
   async actualizar(
     tenantId: string,
@@ -53,7 +58,15 @@ export class MarcaService {
       marcaLogoUrl?: string | null;
       marcaNombreCorto?: string | null;
     },
+    quien: UsuarioActual,
   ): Promise<MarcaLeida> {
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+    if (alcance.tipo !== 'TODO') {
+      throw new ForbiddenException(
+        'La marca es del colegio entero: la cambia administración, rectoría o control escolar.',
+      );
+    }
     const r = normalizarMarca(cambios);
     if (!r.ok) {
       throw new BadRequestException({ error: r.codigo, message: r.mensaje });

@@ -6,6 +6,8 @@ import { ActualizarMarcaDto } from './dto/actualizar-marca.dto';
 import { MarcaService } from './marca.service';
 import { AMBITOS } from '@escuela/dominio';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { Usuario } from '../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../auth/tipos';
 
 /**
  * Marca del colegio (white-label).
@@ -39,7 +41,11 @@ export class MarcaController {
   @ApiOperation({
     summary: 'Cambia la marca del plantel; cadena vacía o null limpia el campo',
   })
-  actualizar(@Param('tenantId') tenantId: string, @Body() body: ActualizarMarcaDto) {
-    return this.marca.actualizar(tenantId, body);
+  actualizar(
+    @Param('tenantId') tenantId: string,
+    @Body() body: ActualizarMarcaDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.marca.actualizar(tenantId, body, quien);
   }
 }

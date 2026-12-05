@@ -156,7 +156,11 @@ export class AccesoService {
     return token;
   }
 
-  /** Respuesta idéntica para correos que existen y que no: no se confirma quién tiene cuenta. */
+  /**
+   * Respuesta idéntica para correos que existen y que no: no se confirma quién tiene cuenta, ni por el texto ni por
+   * lo que tarda. Por eso la respuesta sale justo después de una sola lectura (la misma exista o no) y todo lo demás
+   * —el límite por cuenta, el enlace, la bitácora y el correo— se hace aparte, sin que quien pide lo espere.
+   */
   async solicitarRecuperacion(email: string) {
     const correo = (email ?? '').toLowerCase().trim();
     const usuario = correo
@@ -172,7 +176,29 @@ export class AccesoService {
           },
         })
       : null;
-    if (!usuario?.activo) return { ...RESPUESTA_RECUPERAR };
+    if (usuario?.activo) {
+      const trabajo = this.mandarRecuperacion(usuario)
+        .catch((e: unknown) => this.logger.warn(`Error al preparar la recuperación: ${String(e)}`))
+        .finally(() => this.pendientes.delete(trabajo));
+      this.pendientes.add(trabajo);
+    }
+    return { ...RESPUESTA_RECUPERAR };
+  }
+
+  /** Trabajos de recuperación que aún corren (las pruebas y el apagado ordenado esperan a que terminen). */
+  private readonly pendientes = new Set<Promise<unknown>>();
+
+  async esperarPendientes(): Promise<void> {
+    while (this.pendientes.size > 0) await Promise.allSettled([...this.pendientes]);
+  }
+
+  private async mandarRecuperacion(usuario: {
+    id: string;
+    email: string;
+    nombre: string;
+    rol: string;
+    tenantId: string | null;
+  }) {
     // Un enlace cada 5 minutos por cuenta: sin esto se agota la cuota de
     // correo del plantel y se inunda el buzón de la persona.
     const reciente = await this.prisma.tokenAcceso.findFirst({
@@ -183,11 +209,10 @@ export class AccesoService {
       },
       select: { id: true },
     });
-    if (reciente) return { ...RESPUESTA_RECUPERAR };
+    if (reciente) return;
     const token = await this.emitir(usuario.id, 'RECUPERACION');
     await this.anotar('auth.recuperar-enviado', usuario);
-    // Sin esperar al proveedor: la respuesta tarda lo mismo exista o no la cuenta.
-    void this.correo
+    const r = await this.correo
       .enviarTransaccional(
         usuario.email,
         'Restablece tu contraseña',
@@ -200,12 +225,8 @@ export class AccesoService {
           'Si no lo pediste, ignora este correo: tu contraseña sigue igual.',
         ].join('\n'),
       )
-      .then((r) => {
-        if (!r.ok)
-          this.logger.warn(`No salió el correo de recuperación: ${r.error ?? 'sin detalle'}`);
-      })
-      .catch((e: unknown) => this.logger.warn(`Error al mandar la recuperación: ${String(e)}`));
-    return { ...RESPUESTA_RECUPERAR };
+      .catch((e: unknown) => ({ ok: false, error: String(e) }));
+    if (!r.ok) this.logger.warn(`No salió el correo de recuperación: ${r.error ?? 'sin detalle'}`);
   }
 
   /**
@@ -427,7 +448,14 @@ export class AccesoService {
           include: { usuario: { select: { nombre: true, email: true, activo: true } } },
         })
       : null;
-    if (!fila || fila.usadoEn || fila.expiraEn.getTime() <= Date.now() || !fila.usuario.activo) {
+    // El enlace de soporte (consola central) entra por su propia puerta: aquí no fija contraseñas ni se anuncia.
+    if (
+      !fila ||
+      fila.tipo === 'SOPORTE' ||
+      fila.usadoEn ||
+      fila.expiraEn.getTime() <= Date.now() ||
+      !fila.usuario.activo
+    ) {
       return { valido: false };
     }
     return {
@@ -460,7 +488,7 @@ export class AccesoService {
         })
       : null;
     const ahora = new Date();
-    if (!fila || fila.usadoEn || fila.expiraEn.getTime() <= ahora.getTime()) {
+    if (!fila || fila.tipo === 'SOPORTE' || fila.usadoEn || fila.expiraEn.getTime() <= ahora.getTime()) {
       throw new BadRequestException('El enlace ya no es válido. Pide uno nuevo.');
     }
     if (fila.tipo === 'RECUPERACION' && !fila.usuario.activo) {

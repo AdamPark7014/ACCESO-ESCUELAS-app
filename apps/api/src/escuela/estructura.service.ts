@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import {
   ciclosSeTraslapan,
   grupoEnAlcance,
@@ -9,6 +10,7 @@ import {
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { alcanceDeLaDireccion, exigirGrupoEnAlcance, negarFueraDeAlcance } from './alcance-direccion';
+import { hoyEnZona } from './dominio/zona-escolar';
 import type { CrearCicloDto, CrearGrupoDto, EditarCicloDto, EditarGrupoDto } from './dto/estructura.dto';
 
 /**
@@ -97,7 +99,7 @@ export class EstructuraService {
 
     return {
       /** `true` cuando quien mira puede abrir y cerrar ciclos (el plantel entero). */
-      puedeGestionarCiclos: alcance.tipo === 'TODO',
+      puedeGestionarCiclos: alcance.tipo === 'TODO' && !this.esDireccionAcademica(quien),
       /** `null` = sin recorte. Con recorte, los niveles y carreras donde quien mira puede crear grupos. */
       alcance:
         alcance.tipo === 'TODO' ? null : { niveles: [...alcance.niveles], programaIds: [...alcance.programaIds] },
@@ -117,14 +119,33 @@ export class EstructuraService {
 
   /* ── Ciclos ────────────────────────────────────────────────────────────── */
 
+  /**
+   * La dirección académica entra como dirección en control escolar, con el plantel entero a la vista, pero abrir
+   * o cerrar ciclos es de administración, rectoría o control escolar (el encargo lo nombra así).
+   */
+  private esDireccionAcademica(quien: UsuarioActual) {
+    return quien.rolReal === 'DIRECTOR_ACADEMICO';
+  }
+
   /** Abrir o cerrar un ciclo afecta a todo el colegio: no es de una dirección acotada a su nivel. */
   private async exigirPlantelEntero(tenantId: string, quien: UsuarioActual) {
     const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
-    if (alcance.tipo === 'TODO') return;
     if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+    if (alcance.tipo === 'TODO' && !this.esDireccionAcademica(quien)) return;
     throw new ForbiddenException(
       'Abrir, editar o cerrar un ciclo cambia todo el colegio: lo hace administración, rectoría o control escolar.',
     );
+  }
+
+  /**
+   * Los cambios de ciclos de un plantel se hacen de uno en uno: dos «Hacer vigente» o dos altas a la vez leerían el
+   * mismo estado y dejarían dos ciclos vigentes o dos encimados. El candado vive lo que dura la transacción.
+   */
+  private conCandadoDelPlantel<T>(tenantId: string, trabajo: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ciclos:${tenantId}`}))`;
+      return trabajo(tx);
+    });
   }
 
   private async cicloDe(tenantId: string, cicloId: string) {
@@ -137,58 +158,72 @@ export class EstructuraService {
     await this.exigirPlantelEntero(tenantId, quien);
     const v = validarCiclo(dto);
     if (!v.ok) throw new BadRequestException(v.mensaje);
-    const otros = await this.prisma.cicloEscolar.findMany({
-      where: { tenantId },
-      select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
-    });
-    this.exigirSinChoque(otros, v.valor, null);
-    return this.prisma.cicloEscolar.create({
-      data: {
-        tenantId,
-        nombre: v.valor.nombre,
-        inicia: aFecha(v.valor.inicia),
-        termina: aFecha(v.valor.termina),
-        // El primero del colegio es el vigente; los siguientes esperan a que alguien los active.
-        vigente: !otros.some((c) => c.vigente),
-      },
+    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+      const otros = await tx.cicloEscolar.findMany({
+        where: { tenantId },
+        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
+      });
+      this.exigirNombreDeCicloLibre(otros, v.valor.nombre, null);
+      this.exigirFechasLibres(otros, v.valor, null);
+      return tx.cicloEscolar.create({
+        data: {
+          tenantId,
+          nombre: v.valor.nombre,
+          inicia: aFecha(v.valor.inicia),
+          termina: aFecha(v.valor.termina),
+          // El primero del colegio es el vigente; los siguientes esperan a que alguien los active.
+          vigente: !otros.some((c) => c.vigente),
+        },
+      });
     });
   }
 
   async editarCiclo(tenantId: string, cicloId: string, dto: EditarCicloDto, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
-    const actual = await this.cicloDe(tenantId, cicloId);
-    if (actual.cerradoEn) {
-      throw new ConflictException('Un ciclo cerrado ya no se edita: con él se cerraron boletas y cargos.');
-    }
-    const v = validarCiclo({
-      nombre: dto.nombre ?? actual.nombre,
-      inicia: dto.inicia ?? dia(actual.inicia),
-      termina: dto.termina ?? dia(actual.termina),
-    });
-    if (!v.ok) throw new BadRequestException(v.mensaje);
-    const otros = await this.prisma.cicloEscolar.findMany({
-      where: { tenantId, id: { not: cicloId } },
-      select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
-    });
-    this.exigirSinChoque(otros, v.valor, cicloId);
-    return this.prisma.cicloEscolar.update({
-      where: { id: cicloId },
-      data: { nombre: v.valor.nombre, inicia: aFecha(v.valor.inicia), termina: aFecha(v.valor.termina) },
+    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+      const actual = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
+      if (!actual) throw new NotFoundException('Ciclo no encontrado en este plantel.');
+      if (actual.cerradoEn) {
+        throw new ConflictException('Un ciclo cerrado ya no se edita: con él se cerraron boletas y cargos.');
+      }
+      const v = validarCiclo({
+        nombre: dto.nombre ?? actual.nombre,
+        inicia: dto.inicia ?? dia(actual.inicia),
+        termina: dto.termina ?? dia(actual.termina),
+      });
+      if (!v.ok) throw new BadRequestException(v.mensaje);
+      const otros = await tx.cicloEscolar.findMany({
+        where: { tenantId, id: { not: cicloId } },
+        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
+      });
+      // Solo se revisa lo que cambió: un colegio con ciclos viejos encimados puede renombrar uno sin mover fechas.
+      if (v.valor.nombre.toLowerCase() !== actual.nombre.trim().toLowerCase()) {
+        this.exigirNombreDeCicloLibre(otros, v.valor.nombre, cicloId);
+      }
+      if (v.valor.inicia !== dia(actual.inicia) || v.valor.termina !== dia(actual.termina)) {
+        this.exigirFechasLibres(otros, v.valor, cicloId);
+      }
+      return tx.cicloEscolar.update({
+        where: { id: cicloId },
+        data: { nombre: v.valor.nombre, inicia: aFecha(v.valor.inicia), termina: aFecha(v.valor.termina) },
+      });
     });
   }
 
-  private exigirSinChoque(
+  private exigirNombreDeCicloLibre(otros: Array<{ id: string; nombre: string }>, nombre: string, yo: string | null) {
+    if (otros.some((c) => c.id !== yo && c.nombre.trim().toLowerCase() === nombre.toLowerCase())) {
+      throw new ConflictException(`Ya existe un ciclo llamado «${nombre}».`);
+    }
+  }
+
+  private exigirFechasLibres(
     otros: Array<{ id: string; nombre: string; inicia: Date; termina: Date }>,
-    nuevo: { nombre: string; inicia: string; termina: string },
+    nuevo: { inicia: string; termina: string },
     yo: string | null,
   ) {
-    const resto = otros.filter((c) => c.id !== yo);
-    if (resto.some((c) => c.nombre.trim().toLowerCase() === nuevo.nombre.toLowerCase())) {
-      throw new ConflictException(`Ya existe un ciclo llamado «${nuevo.nombre}».`);
-    }
-    const choque = resto.find((c) =>
-      ciclosSeTraslapan({ inicia: dia(c.inicia), termina: dia(c.termina) }, nuevo),
-    );
+    const choque = otros
+      .filter((c) => c.id !== yo)
+      .find((c) => ciclosSeTraslapan({ inicia: dia(c.inicia), termina: dia(c.termina) }, nuevo));
     if (choque) {
       throw new ConflictException(
         `Las fechas se encíman con el ciclo «${choque.nombre}» (${dia(choque.inicia)} a ${dia(choque.termina)}). ` +
@@ -200,24 +235,31 @@ export class EstructuraService {
   /** Hace vigente a este ciclo y cierra el que lo era. */
   async activarCiclo(tenantId: string, cicloId: string, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
-    const c = await this.cicloDe(tenantId, cicloId);
-    if (c.cerradoEn) {
-      throw new ConflictException('Ese ciclo ya se cerró y no vuelve a abrirse. Crea un ciclo nuevo.');
-    }
-    if (c.vigente) return { ciclo: c, cerrados: [] as string[] };
-    const ahora = new Date();
-    const previos = await this.prisma.cicloEscolar.findMany({
-      where: { tenantId, vigente: true, id: { not: cicloId } },
-      select: { id: true, nombre: true },
-    });
-    const [, ciclo] = await this.prisma.$transaction([
-      this.prisma.cicloEscolar.updateMany({
+    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+      const c = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
+      if (!c) throw new NotFoundException('Ciclo no encontrado en este plantel.');
+      if (c.cerradoEn) {
+        throw new ConflictException('Ese ciclo ya se cerró y no vuelve a abrirse. Crea un ciclo nuevo.');
+      }
+      if (c.vigente) return { ciclo: c, cerrados: [] as string[] };
+      // Un ciclo que ya terminó sin haber sido vigente es historia: activarlo cerraría el actual para siempre.
+      // «Hoy» es el día del colegio (México), no el de Greenwich: a las 7 de la noche local ya es mañana en UTC.
+      if (dia(c.termina) < hoyEnZona()) {
+        throw new ConflictException(
+          `El ciclo «${c.nombre}» terminó el ${dia(c.termina)}: ya no se hace vigente. Crea el ciclo que sigue.`,
+        );
+      }
+      const previos = await tx.cicloEscolar.findMany({
         where: { tenantId, vigente: true, id: { not: cicloId } },
-        data: { vigente: false, cerradoEn: ahora },
-      }),
-      this.prisma.cicloEscolar.update({ where: { id: cicloId }, data: { vigente: true } }),
-    ]);
-    return { ciclo, cerrados: previos.map((p) => p.nombre) };
+        select: { id: true, nombre: true },
+      });
+      await tx.cicloEscolar.updateMany({
+        where: { tenantId, vigente: true, id: { not: cicloId } },
+        data: { vigente: false, cerradoEn: new Date() },
+      });
+      const ciclo = await tx.cicloEscolar.update({ where: { id: cicloId }, data: { vigente: true } });
+      return { ciclo, cerrados: previos.map((p) => p.nombre) };
+    });
   }
 
   /** Cierra el ciclo sin abrir otro: el colegio queda sin ciclo vigente hasta que se active uno. */
@@ -279,18 +321,39 @@ export class EstructuraService {
     if (!v.ok) throw new BadRequestException(v.mensaje);
     exigirGrupoEnAlcance(alcance, { nivel: v.valor.nivel, programaId: programa?.id ?? null });
     await this.exigirNombreLibre(ciclo.id, ciclo.nombre, v.valor.nombre, null);
-    return this.prisma.grupoEscolar.create({
-      data: {
-        tenantId,
-        cicloId: ciclo.id,
-        nombre: v.valor.nombre,
-        nivel: v.valor.nivel,
-        grado: v.valor.grado,
-        letra: v.valor.letra,
-        cupo: v.valor.cupo,
-        programaId: programa?.id ?? null,
-      },
-    });
+    return this.guardandoGrupo(v.valor.nombre, ciclo.nombre, () =>
+      this.prisma.grupoEscolar.create({
+        data: {
+          tenantId,
+          cicloId: ciclo.id,
+          nombre: v.valor.nombre,
+          nivel: v.valor.nivel,
+          grado: v.valor.grado,
+          letra: v.valor.letra,
+          cupo: v.valor.cupo,
+          programaId: programa?.id ?? null,
+        },
+      }),
+    );
+  }
+
+  /** Un ciclo cerrado conserva sus grupos tal como quedaron: con ellos se cerraron boletas y cargos. */
+  private exigirCicloAbierto(ciclo: { nombre: string; cerradoEn: Date | null }) {
+    if (ciclo.cerradoEn) {
+      throw new ConflictException(`El ciclo «${ciclo.nombre}» está cerrado: sus grupos ya no se cambian.`);
+    }
+  }
+
+  /** Dos altas a la vez del mismo grupo: la restricción única de la base decide y quien perdió recibe un 409. */
+  private async guardandoGrupo<T>(nombre: string, ciclo: string, operacion: () => Promise<T>): Promise<T> {
+    try {
+      return await operacion();
+    } catch (e) {
+      if ((e as { code?: string } | null)?.code === 'P2002') {
+        throw new ConflictException(`Ya existe «${nombre}» en ${ciclo}.`);
+      }
+      throw e;
+    }
   }
 
   private async exigirNombreLibre(cicloId: string, cicloNombre: string, nombre: string, yo: string | null) {
@@ -311,6 +374,7 @@ export class EstructuraService {
     const g = await this.grupoDe(tenantId, grupoId);
     exigirGrupoEnAlcance(alcance, { nivel: g.nivel, programaId: g.programaId });
     if (g.archivadoEn) throw new ConflictException('Restaura el grupo para poder editarlo.');
+    this.exigirCicloAbierto(g.ciclo);
 
     const nivel = (dto.nivel ?? g.nivel) as NivelEscolar;
     if (nivel !== g.nivel && (g._count.alumnos > 0 || g._count.cursos > 0)) {
@@ -319,7 +383,13 @@ export class EstructuraService {
     const cambiaForma =
       dto.nivel !== undefined || dto.grado !== undefined || dto.letra !== undefined || dto.programaId !== undefined;
     const programaId = dto.programaId !== undefined ? dto.programaId : nivel === g.nivel ? g.programaId : null;
-    const programa = await this.programaDe(tenantId, nivel, programaId);
+    // Si solo cambia el cupo, la carrera no se vuelve a exigir: un grupo viejo de universidad sin carrera puede
+    // recibir cupo sin que primero haya que asignarle una.
+    const programa = cambiaForma
+      ? await this.programaDe(tenantId, nivel, programaId)
+      : g.programaId
+        ? { id: g.programaId, nombre: g.programa?.nombre ?? 'Carrera' }
+        : null;
 
     let nombre = g.nombre;
     let grado = g.grado;
@@ -349,7 +419,7 @@ export class EstructuraService {
         grado: g.grado ?? 1,
         letra: g.letra ?? 'A',
         cupo: dto.cupo,
-        programa: programa?.nombre ?? g.programa?.nombre ?? 'Carrera',
+        programa: programa?.nombre ?? 'Carrera',
       });
       if (!v.ok) throw new BadRequestException(v.mensaje);
       cupo = v.valor.cupo;
@@ -360,10 +430,12 @@ export class EstructuraService {
         `Hay ${letras(g._count.alumnos, 'alumno activo', 'alumnos activos')} en el grupo: el cupo no puede ser menor.`,
       );
     }
-    return this.prisma.grupoEscolar.update({
-      where: { id: g.id },
-      data: { nombre, nivel, grado, letra, cupo, programaId: programa?.id ?? null },
-    });
+    return this.guardandoGrupo(nombre, g.ciclo.nombre, () =>
+      this.prisma.grupoEscolar.update({
+        where: { id: g.id },
+        data: { nombre, nivel, grado, letra, cupo, programaId: programa?.id ?? null },
+      }),
+    );
   }
 
   async archivarGrupo(tenantId: string, grupoId: string, quien: UsuarioActual) {
@@ -372,6 +444,7 @@ export class EstructuraService {
     const g = await this.grupoDe(tenantId, grupoId);
     exigirGrupoEnAlcance(alcance, { nivel: g.nivel, programaId: g.programaId });
     if (g.archivadoEn) return g;
+    this.exigirCicloAbierto(g.ciclo);
     if (g._count.alumnos > 0) {
       throw new ConflictException(
         `«${g.nombre}» tiene ${letras(g._count.alumnos, 'alumno activo', 'alumnos activos')}: pásalos a otro grupo antes de archivarlo.`,

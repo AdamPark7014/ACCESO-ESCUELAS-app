@@ -447,6 +447,13 @@ export class AlumnosService {
       if (dto.grupoId !== alumno.grupoId) await this.exigirLugarEnElGrupo(grupo);
     }
 
+    // Reactivar a un alumno dado de baja le vuelve a ocupar un lugar: el cupo y el archivo se miran igual que al
+    // inscribirlo. Si en este mismo PATCH cambia de grupo, el bloque de arriba ya revisó el nuevo.
+    if (dto.activo === true && !alumno.activo && alumno.grupoId && (dto.grupoId === undefined || dto.grupoId === alumno.grupoId)) {
+      const suyo = await this.prisma.grupoEscolar.findFirst({ where: { id: alumno.grupoId, tenantId } });
+      if (suyo) await this.exigirLugarEnElGrupo(suyo);
+    }
+
     const datos: Prisma.AlumnoUpdateInput = {
       ...(dto.nivel !== undefined ? { nivel: dto.nivel as NivelEscolar } : {}),
       ...(dto.curp !== undefined ? { curp: dto.curp || null } : {}),

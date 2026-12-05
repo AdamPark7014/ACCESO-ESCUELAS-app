@@ -364,6 +364,50 @@ describe('AlumnosService — corregir y dar de baja', () => {
     });
   });
 
+  describe('B-3: reactivar a un alumno dado de baja también ocupa un lugar', () => {
+    const baja = { ...alumno, nivel: 'PRIMARIA', grupoId: 'g1', activo: false };
+    const suyo = (extra: Record<string, unknown> = {}) => ({
+      id: 'g1', tenantId: 't1', nombre: '1o Primaria A', nivel: 'PRIMARIA', cupo: 2, archivadoEn: null, ...extra,
+    });
+
+    it('con el grupo lleno o archivado no se reactiva, y no escribe', async () => {
+      const lleno = armar();
+      lleno.prisma.alumno.findFirst.mockResolvedValue(baja);
+      lleno.prisma.grupoEscolar.findFirst.mockResolvedValue(suyo());
+      lleno.prisma.alumno.count.mockResolvedValue(2);
+      await expect(lleno.svc.actualizar('t1', 'al1', { activo: true })).rejects.toBeInstanceOf(ConflictException);
+      // mandar su mismo grupo en el PATCH no es un pase libre
+      await expect(lleno.svc.actualizar('t1', 'al1', { activo: true, grupoId: 'g1' })).rejects.toBeInstanceOf(ConflictException);
+      expect(lleno.prisma.alumno.update).not.toHaveBeenCalled();
+
+      const archivado = armar();
+      archivado.prisma.alumno.findFirst.mockResolvedValue(baja);
+      archivado.prisma.grupoEscolar.findFirst.mockResolvedValue(suyo({ archivadoEn: new Date() }));
+      await expect(archivado.svc.actualizar('t1', 'al1', { activo: true })).rejects.toThrow(/archivado/);
+      expect(archivado.prisma.alumno.update).not.toHaveBeenCalled();
+    });
+
+    it('con lugar libre se reactiva; dar de baja o editar a uno ya activo no mira el cupo', async () => {
+      const libre = armar();
+      libre.prisma.alumno.update.mockResolvedValue({});
+      libre.prisma.alumno.findFirst.mockResolvedValue(baja);
+      libre.prisma.grupoEscolar.findFirst.mockResolvedValue(suyo());
+      libre.prisma.alumno.count.mockResolvedValue(1);
+      await libre.svc.actualizar('t1', 'al1', { activo: true });
+      expect(libre.prisma.alumno.update).toHaveBeenCalledTimes(1);
+
+      const activo = armar();
+      activo.prisma.alumno.update.mockResolvedValue({});
+      activo.prisma.alumno.findFirst.mockResolvedValue({ ...baja, activo: true });
+      activo.prisma.grupoEscolar.findFirst.mockResolvedValue(suyo());
+      activo.prisma.alumno.count.mockResolvedValue(2);
+      await activo.svc.actualizar('t1', 'al1', { activo: true, nombre: 'Ana María' });
+      await activo.svc.actualizar('t1', 'al1', { activo: false });
+      expect(activo.prisma.alumno.count).not.toHaveBeenCalled();
+      expect(activo.prisma.alumno.update).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('grupoId null lo deja sin grupo en vez de reventar', async () => {
     const { prisma, svc } = armar();
     prisma.alumno.findFirst.mockResolvedValue(alumno);

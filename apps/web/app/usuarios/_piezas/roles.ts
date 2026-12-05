@@ -41,7 +41,7 @@ export const ROL: Record<Rol, DescripcionRol> = {
   OPERADOR: {
     etiqueta: ETIQUETA_ROL.OPERADOR,
     resumen:
-      'La caseta y las puertas: abre puertas, atiende alertas, ve eventos y asistencia y gestiona pases de visita. No entra al aula ni a cobros.',
+      'La caseta y las puertas: abre puertas, atiende alertas, ve eventos y asistencia y gestiona pases de visita. No entra al aula ni al dinero del colegio.',
   },
   RECEPCION: {
     etiqueta: ETIQUETA_ROL.RECEPCION,

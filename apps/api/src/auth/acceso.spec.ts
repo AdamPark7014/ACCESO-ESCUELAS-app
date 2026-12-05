@@ -197,7 +197,9 @@ describe('AccesoService', () => {
       const sinCorreo = await armar().svc.solicitarRecuperacion('');
       const apagada = await armar({ usuario: { ...activa, activo: false } }).svc.solicitarRecuperacion('ana@colegio.mx');
       const reciente = await armar({ usuario: activa, reciente: true }).svc.solicitarRecuperacion('ana@colegio.mx');
-      const real = await armar({ usuario: activa }).svc.solicitarRecuperacion('ana@colegio.mx');
+      const conCuenta = armar({ usuario: activa });
+      const real = await conCuenta.svc.solicitarRecuperacion('ana@colegio.mx');
+      await conCuenta.svc.esperarPendientes();
       for (const r of [sinCorreo, apagada, reciente, real]) {
         expect(JSON.stringify(r)).toBe(JSON.stringify(inexistente));
       }
@@ -214,6 +216,7 @@ describe('AccesoService', () => {
     it('guarda solo el hash, el token va en el fragmento del enlace y queda en la bitácora', async () => {
       const { tx, correo, bitacora, svc } = armar({ usuario: activa });
       await svc.solicitarRecuperacion('Ana@Colegio.mx');
+      await svc.esperarPendientes();
       const guardado = tx.tokenAcceso.create.mock.calls[0][0].data;
       const texto: string = correo.enviarTransaccional.mock.calls[0][2];
       const t = /#token=([\w-]+)/.exec(texto)![1];
@@ -229,6 +232,7 @@ describe('AccesoService', () => {
     it('mandar un enlace nuevo cierra el que seguía vivo: solo el último sirve', async () => {
       const { tx, svc } = armar({ usuario: activa });
       await svc.solicitarRecuperacion('ana@colegio.mx');
+      await svc.esperarPendientes();
       expect(tx.tokenAcceso.updateMany.mock.calls[0][0].where).toEqual({
         usuarioId: 'u1',
         tipo: 'RECUPERACION',
@@ -243,11 +247,38 @@ describe('AccesoService', () => {
     it('no manda otro enlace si ya salió uno hace menos de 5 minutos', async () => {
       const { correo, svc } = armar({ usuario: activa, reciente: true });
       await svc.solicitarRecuperacion('ana@colegio.mx');
+      await svc.esperarPendientes();
       expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+    });
+
+    it('la respuesta sale sin esperar el enlace, la bitácora ni el correo: el tiempo no delata si la cuenta existe', async () => {
+      const { correo, tx, svc } = armar({ usuario: activa });
+      let soltar!: () => void;
+      correo.enviarTransaccional.mockReturnValueOnce(new Promise((r) => (soltar = () => r({ ok: true }))));
+      // el correo queda colgado y aun así la respuesta llega
+      expect(await svc.solicitarRecuperacion('ana@colegio.mx')).toEqual({ ok: true });
+      soltar();
+      await svc.esperarPendientes();
+      expect(tx.tokenAcceso.create).toHaveBeenCalledTimes(1);
+      expect(correo.enviarTransaccional).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el trabajo de fondo falla (sin PUBLIC_WEB_URL, proveedor caído) la respuesta sigue igual y no se cae el proceso', async () => {
+      const caido = armar({ usuario: activa });
+      caido.correo.enviarTransaccional.mockRejectedValueOnce(new Error('proveedor caído'));
+      expect(await caido.svc.solicitarRecuperacion('ana@colegio.mx')).toEqual({ ok: true });
+      await expect(caido.svc.esperarPendientes()).resolves.toBeUndefined();
     });
   });
 
   describe('elegir la contraseña con un enlace', () => {
+    it('el enlace de soporte de la consola no se anuncia ni fija contraseñas: no es de invitación ni de recuperación', async () => {
+      const { tx, svc } = armar({ token: token({ tipo: 'SOPORTE' }) });
+      expect(await svc.comprobarEnlace('tok')).toEqual({ valido: false });
+      await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);
+      expect(tx.usuario.update).not.toHaveBeenCalled();
+    });
+
     it('un enlace usado no sirve', async () => {
       const { svc } = armar({ token: token({ usadoEn: new Date() }) });
       await expect(svc.fijarPassword('tok', 'contraseña-larga')).rejects.toBeInstanceOf(BadRequestException);

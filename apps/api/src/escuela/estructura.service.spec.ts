@@ -18,6 +18,20 @@ const CARRERA_ISC = [{ papel: 'COORDINADOR_PROGRAMA', nivel: null, programaId: '
 
 const dia = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
+// «Hoy» fijo: las reglas de «ya terminó» no pueden depender del día en que corra la prueba.
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: new Date('2026-12-05T12:00:00.000Z'),
+    doNotFake: [
+      'nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+      'queueMicrotask', 'performance', 'hrtime',
+    ],
+  });
+});
+afterAll(() => {
+  jest.useRealTimers();
+});
+
 const CICLO_2526 = {
   id: 'c-2526',
   tenantId: 't1',
@@ -90,8 +104,13 @@ function armar(
       findFirst: jest.fn().mockResolvedValue(opts.programa === undefined ? { id: 'prog-isc', nombre: 'Ingeniería en Sistemas' } : opts.programa),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    $transaction: jest.fn(async (ops: Array<Promise<unknown>>) => Promise.all(ops)),
+    $executeRaw: jest.fn().mockResolvedValue(0),
+    $transaction: jest.fn(),
   };
+  // Las transacciones con candado reciben el cliente de la transacción: aquí, el mismo mock.
+  prisma.$transaction.mockImplementation(async (arg: unknown) =>
+    typeof arg === 'function' ? (arg as (tx: unknown) => Promise<unknown>)(prisma) : Promise.all(arg as Array<Promise<unknown>>),
+  );
   return { prisma, svc: new EstructuraService(prisma as never) };
 }
 
@@ -155,6 +174,33 @@ describe('crear un ciclo', () => {
     expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
   });
 
+  it('la dirección académica ve el plantel entero pero no abre ciclos (el encargo nombra a administración, rectoría y control escolar)', async () => {
+    const ACADEMICA = { ...RECTOR, rolReal: 'DIRECTOR_ACADEMICO' } as UsuarioActual;
+    const { prisma, svc } = armar();
+    const e = await error(
+      svc.crearCiclo('t1', { nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-16' }, ACADEMICA),
+    );
+    expect(e).toBeInstanceOf(ForbiddenException);
+    expect(await error(svc.activarCiclo('t1', 'c-2627', ACADEMICA))).toBeInstanceOf(ForbiddenException);
+    expect(await error(svc.cerrarCiclo('t1', 'c-2627', ACADEMICA))).toBeInstanceOf(ForbiddenException);
+    expect(await error(svc.editarCiclo('t1', 'c-2627', { nombre: 'Otro' }, ACADEMICA))).toBeInstanceOf(ForbiddenException);
+    expect(prisma.cicloEscolar.create).not.toHaveBeenCalled();
+    expect((await svc.resumen('t1', ACADEMICA)).puedeGestionarCiclos).toBe(false);
+    // los grupos sí: con el plantel entero a la vista
+    await svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'PRIMARIA', grado: 1, letra: 'A' }, ACADEMICA);
+    expect(prisma.grupoEscolar.create).toHaveBeenCalled();
+  });
+
+  it('crear toma el candado del plantel y lee y escribe dentro de la misma transacción', async () => {
+    const { prisma, svc } = armar({ ciclos: [] });
+    await svc.crearCiclo('t1', { nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-16' }, ADMIN);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    // el candado es del plantel: la cadena lleva su tenantId
+    expect(JSON.stringify(prisma.$executeRaw.mock.calls[0])).toContain('ciclos:t1');
+    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.create.mock.invocationCallOrder[0]);
+  });
+
   it('una dirección sin nivel ni carrera falla cerrado con el 403 que dice qué hacer', async () => {
     const { svc } = armar({ alcance: [] });
     const e = (await error(
@@ -180,6 +226,18 @@ describe('editar, activar y cerrar un ciclo', () => {
     expect((prisma.cicloEscolar.update.mock.calls[0][0].data.termina as Date).toISOString()).toBe('2027-07-20T00:00:00.000Z');
   });
 
+  it('renombrar un ciclo cuyas fechas ya se encimaban desde antes no choca: solo se revisa lo que cambió', async () => {
+    const viejo = { ...CICLO_2627, id: 'c-viejo', inicia: dia('2026-09-01'), termina: dia('2027-06-30') };
+    const { prisma, svc } = armar({ ciclo: viejo, ciclos: [CICLO_2627, CICLO_2526] });
+    await svc.editarCiclo('t1', 'c-viejo', { nombre: 'Intensivo 2026' }, ADMIN);
+    expect(prisma.cicloEscolar.update).toHaveBeenCalled();
+    // pero si mueve las fechas, sí se revisa contra los demás
+    const mueve = armar({ ciclo: viejo, ciclos: [CICLO_2627] });
+    expect(await error(mueve.svc.editarCiclo('t1', 'c-viejo', { termina: '2027-06-29' }, ADMIN))).toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
   it('editar hacia las fechas de otro ciclo es 409', async () => {
     const { svc } = armar({ ciclo: CICLO_2627, ciclos: [CICLO_2526] });
     const e = await error(svc.editarCiclo('t1', 'c-2627', { inicia: '2026-06-01' }, ADMIN));
@@ -187,10 +245,16 @@ describe('editar, activar y cerrar un ciclo', () => {
   });
 
   it('un ciclo de otro plantel es 404', async () => {
-    const { svc } = armar({ ciclo: null });
+    const { prisma, svc } = armar({ ciclo: null });
     expect(await error(svc.editarCiclo('t1', 'ajeno', { nombre: 'X' }, ADMIN))).toBeInstanceOf(NotFoundException);
     expect(await error(svc.activarCiclo('t1', 'ajeno', ADMIN))).toBeInstanceOf(NotFoundException);
     expect(await error(svc.cerrarCiclo('t1', 'ajeno', ADMIN))).toBeInstanceOf(NotFoundException);
+    // el 404 sale de buscar con el plantel de quien pide, no de que el mock devuelva null
+    for (const [args] of prisma.cicloEscolar.findFirst.mock.calls) {
+      expect(args.where).toEqual({ id: 'ajeno', tenantId: 't1' });
+    }
+    expect(prisma.cicloEscolar.findFirst).toHaveBeenCalledTimes(3);
+    expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
   });
 
   it('activar uno cierra el vigente anterior en la misma transacción y dice cuál', async () => {
@@ -206,18 +270,61 @@ describe('editar, activar y cerrar un ciclo', () => {
     expect(r.cerrados).toEqual(['2025-2026']);
   });
 
+  it('activar toma el candado del plantel antes de leer y cerrar', async () => {
+    const { prisma, svc } = armar({ ciclo: CICLO_2627 });
+    prisma.cicloEscolar.findMany.mockResolvedValue([]);
+    await svc.activarCiclo('t1', 'c-2627', ADMIN);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prisma.cicloEscolar.updateMany.mock.invocationCallOrder[0]);
+  });
+
+  it('un ciclo que ya terminó sin haber sido vigente no se activa: cerraría el actual para siempre', async () => {
+    const pasado = { ...CICLO_2526, vigente: false, cerradoEn: null };
+    const { prisma, svc } = armar({ ciclo: pasado });
+    const e = (await error(svc.activarCiclo('t1', 'c-2526', ADMIN))) as Error;
+    expect(e).toBeInstanceOf(ConflictException);
+    expect(e.message).toContain('terminó');
+    expect(prisma.cicloEscolar.updateMany).not.toHaveBeenCalled();
+    expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
+  });
+
+  it('un ciclo que termina hoy todavía se puede activar', async () => {
+    const { prisma, svc } = armar({ ciclo: { ...CICLO_2627, termina: dia('2026-12-05') } });
+    prisma.cicloEscolar.findMany.mockResolvedValue([]);
+    await svc.activarCiclo('t1', 'c-2627', ADMIN);
+    expect(prisma.cicloEscolar.update).toHaveBeenCalled();
+  });
+
+  it('«hoy» es el día de México: a las 8 de la noche local un ciclo que termina hoy todavía se activa', async () => {
+    jest.setSystemTime(new Date('2026-12-06T02:00:00.000Z')); // 20:00 del 5 de diciembre en México
+    try {
+      const { prisma, svc } = armar({ ciclo: { ...CICLO_2627, termina: dia('2026-12-05') } });
+      prisma.cicloEscolar.findMany.mockResolvedValue([]);
+      await svc.activarCiclo('t1', 'c-2627', ADMIN);
+      expect(prisma.cicloEscolar.update).toHaveBeenCalled();
+      // y el 6 ya sí terminó
+      jest.setSystemTime(new Date('2026-12-06T18:00:00.000Z'));
+      const manana = armar({ ciclo: { ...CICLO_2627, termina: dia('2026-12-05') } });
+      expect(await error(manana.svc.activarCiclo('t1', 'c-2627', ADMIN))).toBeInstanceOf(ConflictException);
+    } finally {
+      jest.setSystemTime(new Date('2026-12-05T12:00:00.000Z'));
+    }
+  });
+
   it('activar el que ya es vigente no toca nada', async () => {
     const { prisma, svc } = armar({ ciclo: CICLO_2526 });
     const r = await svc.activarCiclo('t1', 'c-2526', ADMIN);
     expect(r.cerrados).toEqual([]);
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.cicloEscolar.updateMany).not.toHaveBeenCalled();
+    expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
   });
 
   it('un ciclo cerrado no vuelve a abrirse', async () => {
     const { prisma, svc } = armar({ ciclo: { ...CICLO_2526, vigente: false, cerradoEn: new Date() } });
     const e = await error(svc.activarCiclo('t1', 'c-2526', ADMIN));
     expect(e).toBeInstanceOf(ConflictException);
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.cicloEscolar.updateMany).not.toHaveBeenCalled();
+    expect(prisma.cicloEscolar.update).not.toHaveBeenCalled();
   });
 
   it('cerrar deja al colegio sin ciclo vigente y es idempotente', async () => {
@@ -297,9 +404,22 @@ describe('crear un grupo', () => {
   });
 
   it('un ciclo de otro plantel es 404', async () => {
-    const { svc } = armar({ ciclo: null });
+    const { prisma, svc } = armar({ ciclo: null });
     const e = await error(svc.crearGrupo('t1', { cicloId: 'ajeno', nivel: 'PRIMARIA', grado: 1, letra: 'A' }, ADMIN));
     expect(e).toBeInstanceOf(NotFoundException);
+    expect(prisma.cicloEscolar.findFirst.mock.calls[0][0].where).toEqual({ id: 'ajeno', tenantId: 't1' });
+    expect(prisma.grupoEscolar.create).not.toHaveBeenCalled();
+  });
+
+  it('dos altas a la vez del mismo grupo: la que pierde la carrera de la base recibe 409, no 500', async () => {
+    const { prisma, svc } = armar();
+    prisma.grupoEscolar.create.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+    const e = await error(svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'PRIMARIA', grado: 1, letra: 'A' }, ADMIN));
+    expect(e).toBeInstanceOf(ConflictException);
+    // cualquier otro error de la base sigue siendo error
+    prisma.grupoEscolar.create.mockRejectedValueOnce(new Error('se cayó la base'));
+    const otro = await error(svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'PRIMARIA', grado: 1, letra: 'B' }, ADMIN));
+    expect(otro).not.toBeInstanceOf(ConflictException);
   });
 
   it('universidad pide carrera, y la carrera da el nombre; los demás niveles no admiten carrera', async () => {
@@ -447,8 +567,41 @@ describe('editar un grupo', () => {
   });
 
   it('un grupo de otro plantel es 404', async () => {
-    const { svc } = armar({ grupo: null });
+    const { prisma, svc } = armar({ grupo: null });
     expect(await error(svc.editarGrupo('t1', 'ajeno', { cupo: 20 }, ADMIN))).toBeInstanceOf(NotFoundException);
+    expect(await error(svc.archivarGrupo('t1', 'ajeno', ADMIN))).toBeInstanceOf(NotFoundException);
+    expect(await error(svc.restaurarGrupo('t1', 'ajeno', ADMIN))).toBeInstanceOf(NotFoundException);
+    // el 404 sale de buscar con el plantel de quien pide
+    expect(prisma.grupoEscolar.findFirst).toHaveBeenCalledTimes(3);
+    for (const [args] of prisma.grupoEscolar.findFirst.mock.calls) {
+      expect(args.where).toEqual({ id: 'ajeno', tenantId: 't1' });
+    }
+    expect(prisma.grupoEscolar.update).not.toHaveBeenCalled();
+  });
+
+  it('los grupos de un ciclo cerrado no se editan ni se archivan', async () => {
+    const cerrado = { ciclo: { nombre: '2025-2026', cerradoEn: new Date() } };
+    const { prisma, svc } = armar({ grupo: grupo(cerrado) });
+    expect(await error(svc.editarGrupo('t1', 'g1', { cupo: 20 }, ADMIN))).toBeInstanceOf(ConflictException);
+    expect(await error(svc.archivarGrupo('t1', 'g1', ADMIN))).toBeInstanceOf(ConflictException);
+    expect(prisma.grupoEscolar.update).not.toHaveBeenCalled();
+  });
+
+  it('dos ediciones a la vez que chocan en nombre: 409 y no 500', async () => {
+    const { prisma, svc } = armar();
+    prisma.grupoEscolar.update.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+    expect(await error(svc.editarGrupo('t1', 'g1', { grado: 2 }, ADMIN))).toBeInstanceOf(ConflictException);
+  });
+
+  it('un grupo viejo de universidad sin carrera deja ponerle cupo sin pedir carrera primero', async () => {
+    const viejo = grupo({ nivel: 'UNIVERSIDAD', nombre: 'Ingeniería', grado: null, letra: null, cupo: null, programaId: null });
+    const { prisma, svc } = armar({ grupo: viejo });
+    await svc.editarGrupo('t1', 'g1', { cupo: 40 }, ADMIN);
+    expect(prisma.grupoEscolar.update.mock.calls[0][0].data).toMatchObject({ nombre: 'Ingeniería', cupo: 40, programaId: null });
+    expect(prisma.programaAcademico.findFirst).not.toHaveBeenCalled();
+    // pero cambiarle el grado sí pide la carrera
+    const cambia = armar({ grupo: viejo });
+    expect(await error(cambia.svc.editarGrupo('t1', 'g1', { grado: 2 }, ADMIN))).toBeInstanceOf(BadRequestException);
   });
 
   it('la dirección acotada no edita un grupo de otro nivel ni lo saca de su nivel', async () => {

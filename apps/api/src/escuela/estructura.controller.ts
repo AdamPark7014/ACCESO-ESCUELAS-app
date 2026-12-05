@@ -15,8 +15,9 @@ import { EstructuraService } from './estructura.service';
  */
 @ApiTags('estructura')
 @ApiBearerAuth('jwt')
-@Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarProgramas)
+// @Roles va primero: `contrato-api.spec.ts` lee el par @Roles → @Ambito para comparar con la matriz de capacidades.
 @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+@Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarProgramas)
 @Controller('tenants/:tenantId/estructura')
 export class EstructuraController {
   constructor(private readonly estructura: EstructuraService) {}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -142,6 +142,11 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Cambia mi propia contraseña (exige la actual)' })
   async cambiarPassword(@Usuario() usuario: UsuarioActual, @Body() dto: CambiarPasswordDto) {
+    // Una sesión de soporte es el SUPER_ADMIN anclado a un plantel (su cuenta no tiene plantel; la sesión sí): el
+    // token nuevo saldría sin ese ancla y sin su duración corta, así que ahí no se cambia la contraseña.
+    if (usuario.rol === 'SUPER_ADMIN' && usuario.tenantId) {
+      throw new ForbiddenException('Desde una sesión de soporte no se cambia la contraseña: hazlo entrando a la consola.');
+    }
     await this.usuarios.cambiarPasswordPropia(usuario, dto.passwordActual, dto.passwordNueva);
     // Cambiar la contraseña cierra las demás sesiones; esta sigue con un token nuevo.
     return { ok: true, accessToken: await this.auth.renovarSesion(usuario.id) };

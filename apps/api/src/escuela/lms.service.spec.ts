@@ -7,7 +7,10 @@ import { PortalFamiliaService } from './portal-familia.service';
 
 function prismaMock() {
   return {
-    grupoEscolar: { findMany: jest.fn().mockResolvedValue([]) },
+    grupoEscolar: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue({ nombre: '1o A', archivadoEn: null }),
+    },
     curso: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(),
@@ -767,6 +770,23 @@ describe('LmsService: un curso no debe nacer sin maestro', () => {
       usuarioId: 'u-doc',
       papel: 'TITULAR',
     });
+  });
+
+  it('un grupo archivado o de otro plantel no recibe cursos', async () => {
+    const archivado = conTransaccion(prismaMock());
+    archivado.grupoEscolar.findFirst.mockResolvedValue({ nombre: '1o A', archivadoEn: new Date() });
+    await expect(new LmsService(archivado as never).crearCurso('t1', 'g-1o-a', 'Historia')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(archivado.curso.create).not.toHaveBeenCalled();
+
+    const ajeno = conTransaccion(prismaMock());
+    ajeno.grupoEscolar.findFirst.mockResolvedValue(null);
+    await expect(new LmsService(ajeno as never).crearCurso('t1', 'g-ajeno', 'Historia')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(ajeno.grupoEscolar.findFirst.mock.calls[0][0].where).toEqual({ id: 'g-ajeno', tenantId: 't1' });
+    expect(ajeno.curso.create).not.toHaveBeenCalled();
   });
 
   it('un docente que no existe no deja un curso mudo detrás', async () => {

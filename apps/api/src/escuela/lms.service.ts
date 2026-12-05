@@ -267,6 +267,17 @@ export class LmsService {
     docenteUsuarioId?: string,
     materiaId?: string,
   ) {
+    // El grupo es de este plantel y no está archivado: archivar es «sin alumnos ni cursos», y un curso nuevo lo
+    // contradiría (el selector de la pantalla ya lo oculta, pero la API no puede fiarse de la pantalla).
+    const grupo = await this.prisma.grupoEscolar.findFirst({
+      where: { id: grupoId, tenantId },
+      select: { nombre: true, archivadoEn: true },
+    });
+    if (!grupo) throw new NotFoundException('Grupo no encontrado en este plantel');
+    if (grupo.archivadoEn) {
+      throw new BadRequestException(`El grupo «${grupo.nombre}» está archivado: restáuralo o elige otro grupo.`);
+    }
+
     // T1-CALIFICAR — un curso sin fila en `DocenteCurso` es un curso que no ve
     // NADIE: `alcanceDe()` recorta al docente por esa tabla y no hay respaldo
     // al campo viejo. Antes esto se creaba en dos escrituras sueltas: si la
