@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { PagosService, type ProveedorCheckout } from './pagos.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 
 /** Los cuatro de `EstadoCargo`. Se valida a mano: la ruta no usa DTO. */
@@ -32,6 +33,8 @@ function numero(valor: string | undefined, campo: string, maximo?: number): numb
 // F3-PAGOS — checkout / condonar / listado (TUTOR puede pagar, no condonar)
 @ApiTags('pagos')
 @Ambito('dinero')
+// Una dirección con nivel o carrera no entra: los cargos todavía no se recortan por nivel (decisión a, 05-12-2026).
+@UseGuards(PlantelEnteroGuard)
 @Controller('tenants/:tenantId/cobranza')
 export class PagosController {
   constructor(private readonly pagos: PagosService) {}

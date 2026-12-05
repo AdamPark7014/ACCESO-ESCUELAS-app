@@ -1,6 +1,9 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { MENSAJE_DIRECCION_SIN_ALCANCE } from '@escuela/dominio';
 import { AlertasAccesoService } from './orquestacion/alertas-acceso.service';
+import { ReglasAccesoService } from './orquestacion/reglas-acceso.service';
+import { PreferenciasAvisoService } from './avisos/preferencias.service';
+import { AlumnosService } from './alumnos.service';
 import { AulaController } from './aula.controller';
 import { DocentesService } from './docentes.service';
 import { FamiliasController } from './familias.controller';
@@ -291,5 +294,142 @@ describe('crear la cuenta de un tutor: tienen que estar TODOS los hijos dentro',
     const ctl = new FamiliasController(familias);
     expect(await error(ctl.crearTutor('t1', 'f1', {} as never, DIRECTOR))).toBeInstanceOf(ForbiddenException);
     expect(crearTutor).not.toHaveBeenCalled();
+  });
+});
+
+describe('corregir un alumno: el DESTINO también tiene que ser suyo (revisión fría ronda 3)', () => {
+  function armar(filas: unknown[], alumno = { nivel: 'PRIMARIA', grupoId: 'g1' }, grupo: unknown = { programaId: null }) {
+    const prisma = {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(filas) },
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue(alumno),
+        // hijos de la familia de destino y cuántos caen dentro del alcance
+        count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(0),
+      },
+      grupoEscolar: { findFirst: jest.fn().mockResolvedValue(grupo) },
+    };
+    return { prisma, svc: new AlumnosService(prisma as never) };
+  }
+
+  it('sacar a su alumno de su nivel (PATCH nivel) da 403', async () => {
+    const { svc } = armar(NIVEL_PRIMARIA);
+    expect(await error(svc.exigirCambioEnAlcance('t1', DIRECTOR, 'a1', { nivel: 'SECUNDARIA' }))).toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(svc.exigirCambioEnAlcance('t1', DIRECTOR, 'a1', { nivel: 'PRIMARIA' })).resolves.toBeUndefined();
+  });
+
+  it('pasarlo a un grupo de otra carrera da 403', async () => {
+    const { svc } = armar(CARRERA_ISC, { nivel: 'UNIVERSIDAD', grupoId: 'g-isc' }, { programaId: 'prog-lic' });
+    expect(await error(svc.exigirCambioEnAlcance('t1', DIRECTOR, 'a1', { grupoId: 'g-lic' }))).toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('meterlo en una familia con hijos de otro nivel (2 hijos, 0 dentro) da 403; en una sin hijos, no', async () => {
+    const { svc } = armar(NIVEL_PRIMARIA);
+    expect(await error(svc.exigirCambioEnAlcance('t1', DIRECTOR, 'a1', { familiaId: 'f-sec' }))).toBeInstanceOf(
+      ForbiddenException,
+    );
+    const vacia = armar(NIVEL_PRIMARIA);
+    vacia.prisma.alumno.count = jest.fn().mockResolvedValue(0);
+    await expect(vacia.svc.exigirCambioEnAlcance('t1', DIRECTOR, 'a1', { familiaId: 'f-nueva' })).resolves.toBeUndefined();
+  });
+
+  it('el alta con la familia de otro nivel también da 403', async () => {
+    const { svc } = armar(NIVEL_PRIMARIA);
+    expect(
+      await error(svc.exigirNuevoEnAlcance('t1', DIRECTOR, { nivel: 'PRIMARIA', familiaId: 'f-sec' })),
+    ).toBeInstanceOf(ForbiddenException);
+  });
+
+  it('administración y rectoría no se recortan y no tocan la base', async () => {
+    for (const quien of [ADMIN, RECTOR]) {
+      const { prisma, svc } = armar(NIVEL_PRIMARIA);
+      await expect(
+        svc.exigirCambioEnAlcance('t1', quien, 'a1', { nivel: 'SECUNDARIA', familiaId: 'f-sec', grupoId: 'g9' }),
+      ).resolves.toBeUndefined();
+      expect(prisma.alumno.findFirst).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('avisos de una familia (?tutorId=): solo quien gestiona familias y, con nivel, familias enteras suyas', () => {
+  function armar(filas: unknown[]) {
+    const prisma = {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(filas) },
+      tutor: { findFirst: jest.fn().mockResolvedValue({ familiaId: 'f1' }) },
+      alumno: { count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(1) },
+    };
+    return { prisma, svc: new PreferenciasAvisoService(prisma as never) };
+  }
+  const CAJA = { ...DIRECTOR, id: 'u-caja', rolReal: 'CAJA' as const };
+  const PREFECTO = { id: 'u-pre', email: 'p@x.mx', rol: 'DIRECTOR' as const, rolReal: 'PREFECTO' as const, tenantId: 't1' };
+  const TUTOR = { id: 'u-tut', email: 't@x.mx', rol: 'TUTOR' as const, tenantId: 't1', tutorId: 'tu1' };
+
+  it('caja y prefectura (como dirección) no apagan el «no llegó» de una familia', async () => {
+    for (const quien of [CAJA, PREFECTO]) {
+      const { svc } = armar(NIVEL_PRIMARIA);
+      expect(await error(svc.exigirPuedeConfigurar('t1', quien, 'tu9'))).toBeInstanceOf(ForbiddenException);
+    }
+  });
+
+  it('una dirección de primaria no configura a una familia con un hijo de otro nivel (todos dentro)', async () => {
+    const { svc } = armar(NIVEL_PRIMARIA);
+    expect(await error(svc.exigirPuedeConfigurar('t1', DIRECTOR, 'tu9'))).toBeInstanceOf(ForbiddenException);
+  });
+
+  it('administración, rectoría y la propia familia sí', async () => {
+    for (const quien of [ADMIN, RECTOR]) {
+      const { svc } = armar(NIVEL_PRIMARIA);
+      await expect(svc.exigirPuedeConfigurar('t1', quien, 'tu9')).resolves.toBeUndefined();
+    }
+    const { svc, prisma } = armar(NIVEL_PRIMARIA);
+    await expect(svc.exigirPuedeConfigurar('t1', TUTOR, 'tu1')).resolves.toBeUndefined();
+    expect(prisma.tutor.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('reglas de acceso: son del plantel entero', () => {
+  function armar(filas: unknown[]) {
+    const prisma = {
+      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(filas) },
+      reglaAcceso: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+      persona: {
+        findFirst: jest.fn().mockResolvedValue({
+          nombre: 'Luis',
+          tipo: 'ALUMNO',
+          alumno: { nivel: 'UNIVERSIDAD', grupoId: 'g-lic', grupo: { programaId: 'prog-lic' } },
+        }),
+      },
+    };
+    const orquestacion = { invalidar: jest.fn() };
+    return { prisma, svc: new ReglasAccesoService(prisma as never, orquestacion as never, {} as never) };
+  }
+
+  it('una dirección con nivel o carrera no crea, edita ni borra una regla', async () => {
+    const { prisma, svc } = armar(CARRERA_ISC);
+    expect(await error(svc.crear('t1', { nombre: 'x' } as never, DIRECTOR))).toBeInstanceOf(ForbiddenException);
+    expect(await error(svc.actualizar('t1', 'r1', { nombre: 'x' } as never, DIRECTOR))).toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(await error(svc.eliminar('t1', 'r1', DIRECTOR))).toBeInstanceOf(ForbiddenException);
+    expect(prisma.reglaAcceso.create).not.toHaveBeenCalled();
+    expect(prisma.reglaAcceso.update).not.toHaveBeenCalled();
+    expect(prisma.reglaAcceso.delete).not.toHaveBeenCalled();
+  });
+
+  it('sin nivel ni carrera el 403 dice a quién pedirlo', async () => {
+    const { svc } = armar([]);
+    const e = await error(svc.eliminar('t1', 'r1', DIRECTOR));
+    expect(e).toBeInstanceOf(ForbiddenException);
+    expect((e as Error).message).toContain(MENSAJE_DIRECCION_SIN_ALCANCE);
+  });
+
+  it('simular con un alumno de otra carrera da 403 y no devuelve su nombre', async () => {
+    const { svc } = armar(CARRERA_ISC);
+    expect(
+      await error(svc.simular('t1', { tipoPersona: 'ALUMNO', personaId: 'p-lic', fecha: '2026-09-02', hora: '08:00', sentido: 'ENTRADA' } as never, DIRECTOR)),
+    ).toBeInstanceOf(ForbiddenException);
   });
 });

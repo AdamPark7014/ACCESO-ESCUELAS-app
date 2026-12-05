@@ -329,8 +329,14 @@ export class FamiliasService {
         // Con recorte, los hijos de otro nivel no se nombran en la ficha del adulto.
         ...(donde ? { where: { alumno: donde } } : {}),
         include: {
+          // Solo lo que pinta la ficha del adulto: sin la CURP ni la credencial del menor (caja y recepción también
+          // llegan aquí, y no las ven).
           alumno: {
-            include: {
+            select: {
+              id: true,
+              activo: true,
+              nivel: true,
+              grupoId: true,
               persona: { select: { nombre: true } },
               grupo: { select: { id: true, nombre: true } },
             },

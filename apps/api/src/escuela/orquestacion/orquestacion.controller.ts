@@ -48,8 +48,8 @@ export class ReglasAccesoController {
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Post('simular')
   @ApiOperation({ summary: 'Qué pasaría con un paso hipotético, con la traza de cada regla' })
-  simular(@Param('tenantId') tenantId: string, @Body() dto: SimularPasoDto) {
-    return this.reglas.simular(tenantId, dto);
+  simular(@Param('tenantId') tenantId: string, @Body() dto: SimularPasoDto, @Usuario() quien: UsuarioActual) {
+    return this.reglas.simular(tenantId, dto, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -87,8 +87,9 @@ export class ReglasAccesoController {
     @Param('tenantId') tenantId: string,
     @Param('id') id: string,
     @Body() dto: ReglaAccesoDto,
+    @Usuario() quien: UsuarioActual,
   ) {
-    return this.reglas.actualizar(tenantId, id, dto);
+    return this.reglas.actualizar(tenantId, id, dto, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -96,8 +97,8 @@ export class ReglasAccesoController {
   @Ambito('gobierno')
   @Delete(':id')
   @ApiOperation({ summary: 'Borra una regla; sus alertas se conservan' })
-  eliminar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
-    return this.reglas.eliminar(tenantId, id);
+  eliminar(@Param('tenantId') tenantId: string, @Param('id') id: string, @Usuario() quien: UsuarioActual) {
+    return this.reglas.eliminar(tenantId, id, quien);
   }
 }
 

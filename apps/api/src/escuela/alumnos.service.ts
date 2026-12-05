@@ -16,6 +16,7 @@ import {
   dondeAlumno,
   exigirAlumnoEnAlcance,
   exigirAlumnoIdEnAlcance,
+  exigirFamiliaIdEnAlcance,
 } from './alcance-direccion';
 
 const INCLUDE_ALUMNO = {
@@ -79,7 +80,7 @@ export class AlumnosService {
   async exigirNuevoEnAlcance(
     tenantId: string,
     quien: UsuarioActual,
-    destino: { nivel: string; grupoId?: string },
+    destino: { nivel: string; grupoId?: string; familiaId?: string },
   ): Promise<void> {
     const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
     if (alcance.tipo === 'TODO') return;
@@ -90,6 +91,40 @@ export class AlumnosService {
         })
       : null;
     exigirAlumnoEnAlcance(alcance, { nivel: destino.nivel, grupo });
+    // Meter al alumno en una familia de otro nivel le abriría a esa dirección los adultos y los hermanos de ahí:
+    // la familia de destino tiene que estar entera dentro de su alcance (una recién creada, sin hijos, sí).
+    if (destino.familiaId) await exigirFamiliaIdEnAlcance(this.prisma, tenantId, quien, destino.familiaId, 'todos');
+  }
+
+  /**
+   * Corregir un alumno (PATCH): además de que el alumno de hoy sea suyo, el DESTINO tiene que serlo: el nivel y el
+   * grupo con que quedará, y la familia a la que pasa. Si no, la dirección sacaría al alumno de su alcance (escribe
+   * fuera) o se traería una familia de otro nivel con solo mover a un alumno suyo.
+   */
+  async exigirCambioEnAlcance(
+    tenantId: string,
+    quien: UsuarioActual,
+    alumnoId: string,
+    cambio: { nivel?: string; grupoId?: string | null; familiaId?: string },
+  ): Promise<void> {
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'TODO') return;
+    if (cambio.nivel !== undefined || cambio.grupoId !== undefined) {
+      const actual = await this.prisma.alumno.findFirst({
+        where: { id: alumnoId, tenantId },
+        select: { nivel: true, grupoId: true },
+      });
+      if (actual) {
+        const grupoId = cambio.grupoId === undefined ? actual.grupoId : cambio.grupoId;
+        const grupo = grupoId
+          ? await this.prisma.grupoEscolar.findFirst({ where: { id: grupoId, tenantId }, select: { programaId: true } })
+          : null;
+        exigirAlumnoEnAlcance(alcance, { nivel: cambio.nivel ?? actual.nivel, grupo });
+      }
+    }
+    if (cambio.familiaId !== undefined) {
+      await exigirFamiliaIdEnAlcance(this.prisma, tenantId, quien, cambio.familiaId, 'todos');
+    }
   }
 
   /**

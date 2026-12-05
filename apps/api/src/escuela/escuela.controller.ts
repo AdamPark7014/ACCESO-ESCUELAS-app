@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
@@ -28,6 +29,7 @@ import { hoyEnZona } from './dominio/zona-escolar';
 import { ActualizarAlumnoDto, CrearAlumnoDto } from './dto/alumnos.dto';
 import { ListarAlumnosDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { capacidadesDe, type RolUsuario } from '@escuela/dominio';
 import { alumnoParaLista, recortarRespuesta, vistaDeContactos } from './dominio/padron-visible';
@@ -149,7 +151,11 @@ export class EscuelaController {
     @Body() body: CrearAlumnoDto,
     @Usuario() quien: UsuarioActual,
   ) {
-    await this.alumnos.exigirNuevoEnAlcance(tenantId, quien, { nivel: body.nivel, grupoId: body.grupoId });
+    await this.alumnos.exigirNuevoEnAlcance(tenantId, quien, {
+      nivel: body.nivel,
+      grupoId: body.grupoId,
+      familiaId: body.familiaId,
+    });
     return this.alumnos.crear({ tenantId, ...body });
   }
 
@@ -168,6 +174,7 @@ export class EscuelaController {
     @Usuario() quien: UsuarioActual,
   ) {
     await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
+    await this.alumnos.exigirCambioEnAlcance(tenantId, quien, alumnoId, body);
     return this.alumnos.actualizar(tenantId, alumnoId, body);
   }
 
@@ -358,6 +365,7 @@ export class EscuelaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito('dinero')
+  @UseGuards(PlantelEnteroGuard)
   @Post('cobranza/ciclos/:cicloId/emitir')
   emitir(@Param('tenantId') tenantId: string, @Param('cicloId') cicloId: string) {
     return this.cobranza.emitirCargosDelCiclo(tenantId, cicloId);
@@ -365,6 +373,7 @@ export class EscuelaController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito('dinero')
+  @UseGuards(PlantelEnteroGuard)
   @Get('cobranza/resumen')
   resumen(@Param('tenantId') tenantId: string) {
     return this.cobranza.resumen(tenantId);

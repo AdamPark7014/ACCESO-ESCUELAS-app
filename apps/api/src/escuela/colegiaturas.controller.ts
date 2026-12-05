@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
@@ -6,6 +6,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ColegiaturasService } from './colegiaturas.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 
 const COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
 const PAGAN = ['TUTOR', 'ALUMNO'] as const;
@@ -18,6 +19,8 @@ const PAGAN = ['TUTOR', 'ALUMNO'] as const;
  */
 @ApiTags('colegiaturas')
 @Ambito('dinero')
+// Una dirección con nivel o carrera no entra: la cobranza todavía no se recorta por nivel (decisión a, 05-12-2026).
+@UseGuards(PlantelEnteroGuard)
 @Controller('tenants/:tenantId/colegiaturas')
 export class ColegiaturasController {
   constructor(

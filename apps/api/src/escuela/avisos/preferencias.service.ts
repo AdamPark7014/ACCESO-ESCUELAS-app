@@ -1,5 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { capacidadesDe, type RolUsuario } from '@escuela/dominio';
+import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
+import { exigirFamiliaIdEnAlcance } from '../alcance-direccion';
 import { tiposConPlantilla, tipoTienePlantilla } from '../mensajeria/plantillas-whatsapp';
 import { TIPOS_AVISO, type CanalAviso, type TipoAviso } from '../mensajeria/puerto';
 import {
@@ -112,6 +115,23 @@ export class PreferenciasAvisoService {
       bajaVoluntaria: false,
       permitidos: canalesPermitidos(tipo),
     };
+  }
+
+  /**
+   * Quien configura los avisos de OTRO tutor (`?tutorId=`) apaga o enciende, entre otros, el «no llegó» de esa familia:
+   * tiene que gestionar familias (administración, dirección y rectoría, control escolar; recepción atiende por
+   * teléfono) y, si es una dirección con nivel o carrera, esa familia tiene que estar ENTERA dentro de su alcance
+   * (decisión a, 05-12-2026). Caja, prefectura y orientación, que entran «como» dirección, no.
+   */
+  async exigirPuedeConfigurar(tenantId: string, quien: UsuarioActual, tutorId: string): Promise<void> {
+    if (quien.rol === 'TUTOR' || quien.tutorId === tutorId) return;
+    const papel = (quien.rolReal ?? quien.rol) as RolUsuario;
+    if (quien.rol !== 'RECEPCION' && !capacidadesDe(papel).puedeGestionarFamilias) {
+      throw new ForbiddenException('Los avisos de una familia los configura quien gestiona familias.');
+    }
+    const tutor = await this.prisma.tutor.findFirst({ where: { id: tutorId, tenantId }, select: { familiaId: true } });
+    if (!tutor) return; // el 404 es de la ruta
+    await exigirFamiliaIdEnAlcance(this.prisma, tenantId, quien, tutor.familiaId, 'todos');
   }
 
   private async exigirTutor(tenantId: string, tutorId: string): Promise<void> {

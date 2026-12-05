@@ -1,11 +1,17 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma, ReglaAcceso as ReglaFila } from '@prisma/client';
 import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  alcanceDeLaDireccion,
+  exigirAlumnoEnAlcance,
+  negarFueraDeAlcance,
+} from '../alcance-direccion';
 import type { ClasificacionPaso } from '../dominio/acceso';
 import {
   orquestarPaso,
@@ -89,7 +95,23 @@ export class ReglasAccesoService {
     return this.plantillas(usadas.map((u) => u.plantilla as string));
   }
 
+  /**
+   * Una regla de acceso cambia cómo cuenta la puntualidad y qué avisos reciben las familias de niveles enteros: es del
+   * plantel entero. Una dirección con nivel o carrera no la crea, edita ni borra (decisión a, 05-12-2026); administración
+   * y rectoría sí. Sin asignación, 403 que dice a quién pedirla.
+   */
+  private async exigirPlantelEntero(tenantId: string, quien?: UsuarioActual): Promise<void> {
+    if (!quien) return;
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'TODO') return;
+    if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+    throw new ForbiddenException(
+      'Las reglas de acceso son de todo el plantel: pide a administración o rectoría que las cree, las cambie o las borre.',
+    );
+  }
+
   async crear(tenantId: string, dto: ReglaAccesoDto, quien?: UsuarioActual, plantilla?: string) {
+    await this.exigirPlantelEntero(tenantId, quien);
     const regla = { ...VACIA, ...definidos(dto) } as Omit<ReglaAcceso, 'id'>;
     this.validar(regla);
     await this.validarReferencias(tenantId, regla);
@@ -119,7 +141,8 @@ export class ReglasAccesoService {
     return this.crear(tenantId, { ...p.regla, activa: true } as ReglaAccesoDto, quien, p.clave);
   }
 
-  async actualizar(tenantId: string, id: string, dto: ReglaAccesoDto) {
+  async actualizar(tenantId: string, id: string, dto: ReglaAccesoDto, quien?: UsuarioActual) {
+    await this.exigirPlantelEntero(tenantId, quien);
     const actual = await this.buscar(tenantId, id);
     const regla = { ...reglaDesdeFila(actual), ...definidos(dto) };
     this.validar(regla);
@@ -139,7 +162,8 @@ export class ReglasAccesoService {
    * Borra la regla. Sus alertas se quedan —con el nombre de la regla
    * congelado— porque son el registro de lo que la caseta vio y atendió.
    */
-  async eliminar(tenantId: string, id: string) {
+  async eliminar(tenantId: string, id: string, quien?: UsuarioActual) {
+    await this.exigirPlantelEntero(tenantId, quien);
     await this.buscar(tenantId, id);
     await this.prisma.reglaAcceso.delete({ where: { id } });
     this.orquestacion.invalidar(tenantId);
@@ -154,16 +178,25 @@ export class ReglasAccesoService {
    * prueba una regla antes de prenderla, y ve la traza completa de por qué
    * cada regla aplicó o no.
    */
-  async simular(tenantId: string, dto: SimularPasoDto) {
+  async simular(tenantId: string, dto: SimularPasoDto, quien?: UsuarioActual) {
+    // La simulación con una persona devuelve su nombre, nivel y grupo: una dirección con nivel o carrera solo simula
+    // a SUS alumnos (decisión a, 05-12-2026).
+    const alcance = quien ? await alcanceDeLaDireccion(this.prisma, tenantId, quien) : ({ tipo: 'TODO' } as const);
+    if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
     let { nivel, grupoId } = dto;
     let tipoPersona = dto.tipoPersona;
     let personaNombre: string | null = null;
     if (dto.personaId) {
       const persona = await this.prisma.persona.findFirst({
         where: { id: dto.personaId, tenantId },
-        select: { nombre: true, tipo: true, alumno: { select: { nivel: true, grupoId: true } } },
+        select: {
+          nombre: true,
+          tipo: true,
+          alumno: { select: { nivel: true, grupoId: true, grupo: { select: { programaId: true } } } },
+        },
       });
       if (!persona) throw new NotFoundException('Esa persona no es de este plantel.');
+      if (persona.alumno && alcance.tipo !== 'TODO') exigirAlumnoEnAlcance(alcance, persona.alumno);
       personaNombre = persona.nombre;
       tipoPersona = persona.tipo;
       nivel = persona.alumno?.nivel ?? nivel;

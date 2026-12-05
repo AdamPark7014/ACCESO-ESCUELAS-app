@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
@@ -23,6 +24,7 @@ import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
 import { AMBITOS } from '@escuela/dominio';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
+import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
 
 /**
  * Avisos: preferencia de canal de la familia y estado de la cola.
@@ -49,12 +51,14 @@ export class NotificacionesController {
   @ApiOperation({
     summary: 'Preferencia de canal por tipo de aviso, ya resuelta con las omisiones',
   })
-  listar(
+  async listar(
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
     @Query('tutorId') tutorIdQuery?: string,
   ) {
-    return this.preferencias.listar(tenantId, resolverTutorId(quien, tutorIdQuery));
+    const tutorId = resolverTutorId(quien, tutorIdQuery);
+    if (tutorIdQuery) await this.preferencias.exigirPuedeConfigurar(tenantId, quien, tutorId);
+    return this.preferencias.listar(tenantId, tutorId);
   }
 
   @Auditar('avisos.preferencias.guardar')
@@ -64,19 +68,16 @@ export class NotificacionesController {
   @ApiOperation({
     summary: 'Fija los canales de un tipo de aviso. Arreglo vacío = no lo quiero',
   })
-  guardar(
+  async guardar(
     @Param('tenantId') tenantId: string,
     @Param('tipo') tipo: string,
     @Body() cuerpo: GuardarPreferenciaDto,
     @Usuario() quien: UsuarioActual,
     @Query('tutorId') tutorIdQuery?: string,
   ) {
-    return this.preferencias.guardar(
-      tenantId,
-      resolverTutorId(quien, tutorIdQuery),
-      exigirTipo(tipo),
-      cuerpo.canales,
-    );
+    const tutorId = resolverTutorId(quien, tutorIdQuery);
+    if (tutorIdQuery) await this.preferencias.exigirPuedeConfigurar(tenantId, quien, tutorId);
+    return this.preferencias.guardar(tenantId, tutorId, exigirTipo(tipo), cuerpo.canales);
   }
 
   @Auditar('avisos.preferencias.restablecer')
@@ -84,17 +85,15 @@ export class NotificacionesController {
   @Ambito(...AMBITOS)
   @Delete('preferencias/:tipo')
   @ApiOperation({ summary: 'Borra la elección y vuelve a los canales por omisión' })
-  restablecer(
+  async restablecer(
     @Param('tenantId') tenantId: string,
     @Param('tipo') tipo: string,
     @Usuario() quien: UsuarioActual,
     @Query('tutorId') tutorIdQuery?: string,
   ) {
-    return this.preferencias.restablecer(
-      tenantId,
-      resolverTutorId(quien, tutorIdQuery),
-      exigirTipo(tipo),
-    );
+    const tutorId = resolverTutorId(quien, tutorIdQuery);
+    if (tutorIdQuery) await this.preferencias.exigirPuedeConfigurar(tenantId, quien, tutorId);
+    return this.preferencias.restablecer(tenantId, tutorId, exigirTipo(tipo));
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -132,6 +131,8 @@ export class NotificacionesController {
    */
   @Auditar('avisos.digest.ejecutar')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  // Encola un resumen por cada tutor del plantel: una dirección con nivel o carrera no lo dispara (decisión a).
+  @UseGuards(PlantelEnteroGuard)
   @Post('digest-semanal')
   @ApiOperation({ summary: 'Encola el resumen semanal (faltas + califs + entregas) a cada tutor' })
   ejecutarDigest(@Param('tenantId') tenantId: string) {
