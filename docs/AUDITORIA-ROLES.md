@@ -155,3 +155,68 @@ Brightwheel. Viven fuera del repo (traen conteos de la base simulada):
 - **Administración:** un colegio nuevo no puede arrancar solo (sin alta de ciclos/grupos, sin `/bienvenida` ni
   `/restablecer`, 2FA exigido sin pantallas, Usuarios da de alta 5 de 11 roles).
 - **Recepción:** registra justificantes sin poder elegir alumno; el personal abre en las apps una pantalla de familia.
+
+## Recorrido del día real por rol (05-12-2026, contra Blackboard Ultra, Canvas, Schoology, Classroom, PowerSchool y Brightwheel)
+
+Se abrió una pestaña por rol con sesión en la escuela simulada y se hizo el trabajo de un día (no solo mirar): el
+docente creó tareas con rúbrica y un cuestionario, calificó, pasó lista y escribió a la familia; el alumno entregó con
+archivo; la familia revisó a cada hijo, intentó pagar y justificó; caja cobró; recepción registró un justificante;
+control escolar cambió de grupo a un alumno; dirección intentó publicar boletas. 123 pantallas en 13 papeles.
+Informes completos (traen conteos de la base simulada, por eso viven fuera del repo):
+`C:\dev\datos\proyectos-claude\sistema-escolar\recorrido-2026-12-05\` → `A-aula-familia.md` (38 brechas: docente,
+alumno, familia) y `B-gestion.md` (41 brechas: administración, rectoría, direcciones, control, caja, prefectura,
+orientación, recepción), con capturas y guiones.
+
+### Ya cerradas (probadas el 05-12)
+C1 (cursos de otro colegio), C3 (CURP y `hctPersonId` fuera de las listas), C4/C5 (colegiaturas reales en la portada
+y el expediente), C2 (operación ya no gestiona familias ni cobranza: 403 en 5 rutas), recepción busca al alumno para
+el justificante, 0 pantallas con 403 sueltos, baja con cola de retiros en Hik-Connect (sin lectores reales).
+
+### Por impacto (lo que separa a QuillSlate de Blackboard/Canvas/PowerSchool)
+
+**Decide Adam (cambia quién ve qué o datos de menores):**
+1. Recorte por nivel o carrera para direcciones: hoy el director de primaria abre expediente y ficha médica de un
+   universitario (B-1). Cambio de modelo, XL.
+2. Caja y prefectura reciben correo y teléfono de tutores y el estado biométrico del menor en el padrón (B-2).
+3. Orientación solo lee: no puede abrir incidencia ni seguimiento (B-13).
+4. El hilo de cada tarea es público para el grupo y muestra el nombre del menor (A-19).
+5. Justificante sin adjunto ni revisión y con motivo de salud en texto libre (B-27).
+
+**Comunicación (lo que más se nota frente a Canvas/Brightwheel):**
+6. Ningún aviso académico llega (tarea, calificación, boleta, mensaje del maestro) — **en construcción (rebanada 7)**.
+7. Sin mensajería ni bandeja; sin comunicados con acuse de lectura; el calendario no pinta entregas ni tiene audiencia
+   (A-02, A-10, A-13, B-6, B-29).
+8. Las apps de familia y alumno no traen avisos, calificaciones, tareas ni mensajes; sin push (A-04). Sin app de
+   gestión para prefectura (B-34).
+9. Sin citas con maestros, orientación o prefectura (A-09, B-28).
+
+**Aula (LMS):**
+10. El alumno no ve su entrega, nota, retroalimentación ni rúbrica; no ve su boleta (A-03, A-17).
+11. Calificar no es SpeedGrader; la rúbrica no tiene niveles; libro y boleta dan dos promedios distintos (A-06–A-08).
+12. Sin módulos/unidades ni planeación; no se corrige ni borra una tarea publicada (A-14, A-15).
+13. Cuestionarios de 4 tipos sin banco de preguntas; tardanza sin penalización; prórroga sin pantalla (A-23–A-25).
+14. Sin cuentas de alumno de preescolar a secundaria, sin modo niño, sin guardería ni maternal (A-11, A-18).
+
+**Gestión escolar (SIS):**
+15. No se abre ciclo ni se crean grupos desde la web (`POST /ciclos`, `POST /grupos` 404); sin inscripción,
+    reinscripción, importación de padrón ni admisiones (B-3, B-4, B-18).
+16. Sin constancias, kárdex, documentos SEP ni estadística 911; el modelo no guarda matrícula, nacimiento, CCT ni RVOE (B-5).
+17. Sin «olvidé mi contraseña», invitación ni 2FA en la web; 390 de 404 cuentas nunca entraron (B-7, B-8).
+18. Usuarios da de alta 5 de 13 roles (B-9, B-35).
+19. Caja: sin corte, lista de pagos, reimpresión ni anulación; «Imprimir» imprime toda la pantalla; sin CFDI
+    (B-10, B-11, B-22, B-24, B-40).
+20. Rectoría sin tablero institucional; ningún indicador tiene tendencia (no hay librería de gráficas) (B-14, B-32).
+21. Dirección publica boletas de todo el plantel sin vista previa ni «docentes sin calificar» (B-15).
+22. Límite de 120 peticiones por minuto por IP: una escuela detrás de una sola red lo rompe (B-16).
+23. Recepción no registra visitante sin puertas de Hik-Connect (B-12).
+
+**Arreglos chicos (sin decisión):** números del panel del docente y de dirección académica (A-21, B-21), «Alumnos 300»
+cuenta bajas (B-20), «Por calificar» cuenta exentas (A-20), atajo «Académico» de control escolar (B-38), jerga del
+servidor en `/inasistencia` (B-41), validación de nivel al cambiar de grupo y de CURP (B-17).
+
+### Orden de construcción
+Rebanadas pequeñas en `main`, pruebas en verde y capataz 10 en lo visible, sin desplegar: (a) avisos académicos;
+(b) arreglos chicos; (c) caja completa (corte, pagos, reimpresión, impresión); (d) lo que ve el alumno de su trabajo y
+su boleta; (e) ciclos y grupos, usuarios de todos los roles, invitación y contraseña olvidada; (f) bandeja de mensajes
+y comunicados con acuse; (g) calendario con entregas; (h) rúbrica con niveles y calificación tipo SpeedGrader; luego
+tablero de rectoría con tendencias, citas, módulos de aula y lo que Adam decida de la lista de arriba.
