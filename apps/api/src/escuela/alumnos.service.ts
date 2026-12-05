@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { patronDeBusqueda } from './dominio/busqueda';
 import { NIVELES_SIN_TUTOR } from './dominio/cuenta-alumno';
 import { hayAlerta } from './dominio/ficha-medica';
+import { grupoAdmiteAlNivel, mensajeGrupoDeOtroNivel } from './dominio/grupo-nivel';
 import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
 import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
@@ -324,6 +325,14 @@ export class AlumnosService {
     nivel: NivelEscolar;
     credencialAlterna?: boolean;
   }) {
+    if (params.grupoId) {
+      const grupo = await this.prisma.grupoEscolar.findFirst({
+        where: { id: params.grupoId, tenantId: params.tenantId },
+      });
+      if (!grupo) throw new NotFoundException('Grupo no encontrado en este plantel');
+      // B-17 — el alta tampoco puede meter a un alumno en un grupo de otro nivel.
+      this.exigirGrupoDelNivel(grupo, params.nivel);
+    }
     return this.prisma.alumno.create({
       data: {
         tenant: { connect: { id: params.tenantId } },
@@ -372,6 +381,9 @@ export class AlumnosService {
         where: { id: dto.grupoId, tenantId },
       });
       if (!grupo) throw new NotFoundException('Grupo no encontrado en este plantel');
+      // B-17 — un alumno de primaria aceptado en un grupo de universidad (200). Se compara con el nivel que va
+      // a quedar: el de este mismo PATCH si también lo cambia, y si no el que ya tiene.
+      this.exigirGrupoDelNivel(grupo, dto.nivel ?? alumno.nivel);
     }
 
     const datos: Prisma.AlumnoUpdateInput = {
@@ -398,6 +410,18 @@ export class AlumnosService {
     // Apagar por PATCH es una baja igual que el DELETE: también sale de Hik-Connect.
     if (dto.activo === false && alumno.activo) await this.retiro?.retirarPorBaja(tenantId, alumnoId);
     return actualizado;
+  }
+
+  /** El grupo tiene que ser del nivel del alumno; si no, 400 con lo que hay que hacer. */
+  private exigirGrupoDelNivel(grupo: { nombre: string; nivel: string }, nivelDelAlumno: string) {
+    if (grupoAdmiteAlNivel(nivelDelAlumno, grupo.nivel)) return;
+    throw new BadRequestException(
+      mensajeGrupoDeOtroNivel({
+        grupo: grupo.nombre,
+        nivelDelGrupo: grupo.nivel,
+        nivelDelAlumno,
+      }),
+    );
   }
 
   /**

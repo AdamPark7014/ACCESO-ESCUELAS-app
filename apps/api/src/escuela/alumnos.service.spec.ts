@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { CLAVE_ROLES } from '../auth/decoradores/roles.decorator';
 import { AlumnosService } from './alumnos.service';
@@ -197,6 +197,103 @@ describe('AlumnosService — corregir y dar de baja', () => {
 
     expect(prisma.alumno.update.mock.calls[0][0].data).toEqual({
       persona: { update: { nombre: 'Luis Ángel Rodríguez' } },
+    });
+  });
+
+  describe('B-17: el grupo tiene que ser del nivel del alumno', () => {
+    const primaria = { ...alumno, nivel: 'PRIMARIA' };
+    const grupoDe = (nivel: string) => ({ id: 'g1', tenantId: 't1', nombre: 'Ing. en Sistemas', nivel });
+
+    it('un alumno de primaria NO entra a un grupo de universidad: 400, sin tocar nada', async () => {
+      const { prisma, svc } = armar();
+      prisma.alumno.findFirst.mockResolvedValue(primaria);
+      prisma.grupoEscolar.findFirst.mockResolvedValue(grupoDe('UNIVERSIDAD'));
+
+      const intento = svc.actualizar('t1', 'al1', { grupoId: 'g1' });
+
+      await expect(intento).rejects.toBeInstanceOf(BadRequestException);
+      await expect(intento).rejects.toThrow(/es de universidad.*el alumno es de primaria/);
+      expect(prisma.alumno.update).not.toHaveBeenCalled();
+    });
+
+    it('un grupo de su mismo nivel sí procede', async () => {
+      const { prisma, svc } = armar();
+      prisma.alumno.findFirst.mockResolvedValue(primaria);
+      prisma.grupoEscolar.findFirst.mockResolvedValue(grupoDe('PRIMARIA'));
+      prisma.alumno.update.mockResolvedValue({});
+
+      await svc.actualizar('t1', 'al1', { grupoId: 'g1' });
+
+      expect(prisma.alumno.update.mock.calls[0][0].data).toEqual({ grupo: { connect: { id: 'g1' } } });
+    });
+
+    it('si el mismo PATCH cambia el nivel, el grupo se compara con el nivel nuevo', async () => {
+      const { prisma, svc } = armar();
+      prisma.alumno.findFirst.mockResolvedValue(primaria);
+      prisma.grupoEscolar.findFirst.mockResolvedValue(grupoDe('SECUNDARIA'));
+      prisma.alumno.update.mockResolvedValue({});
+
+      await svc.actualizar('t1', 'al1', { nivel: 'SECUNDARIA', grupoId: 'g1' });
+
+      expect(prisma.alumno.update).toHaveBeenCalledTimes(1);
+      // Y a la inversa: el grupo de primaria ya no le corresponde con el nivel nuevo.
+      prisma.grupoEscolar.findFirst.mockResolvedValue(grupoDe('PRIMARIA'));
+      await expect(
+        svc.actualizar('t1', 'al1', { nivel: 'SECUNDARIA', grupoId: 'g1' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('el alta con grupo de otro nivel tampoco entra', async () => {
+      const { prisma, svc } = armar();
+      prisma.grupoEscolar.findFirst.mockResolvedValue(grupoDe('UNIVERSIDAD'));
+
+      await expect(
+        svc.crear({
+          tenantId: 't1',
+          nombre: 'Ana',
+          hctPersonId: 'h1',
+          familiaId: 'fam1',
+          grupoId: 'g1',
+          nivel: 'PRIMARIA',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.alumno.create).not.toHaveBeenCalled();
+    });
+
+    it('el alta con un grupo que no es de este plantel es 404, no un error de la base', async () => {
+      const { prisma, svc } = armar();
+      prisma.grupoEscolar.findFirst.mockResolvedValue(null);
+
+      await expect(
+        svc.crear({
+          tenantId: 't1',
+          nombre: 'Ana',
+          hctPersonId: 'h1',
+          familiaId: 'fam1',
+          grupoId: 'g-ajeno',
+          nivel: 'PRIMARIA',
+        }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.grupoEscolar.findFirst.mock.calls[0][0].where).toEqual({
+        id: 'g-ajeno',
+        tenantId: 't1',
+      });
+    });
+
+    it('el alta sin grupo no consulta ni valida nada de grupos', async () => {
+      const { prisma, svc } = armar();
+      prisma.alumno.create.mockResolvedValue({});
+
+      await svc.crear({
+        tenantId: 't1',
+        nombre: 'Ana',
+        hctPersonId: 'h1',
+        familiaId: 'fam1',
+        nivel: 'PRIMARIA',
+      });
+
+      expect(prisma.grupoEscolar.findFirst).not.toHaveBeenCalled();
+      expect(prisma.alumno.create).toHaveBeenCalledTimes(1);
     });
   });
 
