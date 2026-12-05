@@ -382,8 +382,10 @@ export class JustificantesService {
     const llave = `justificantes/${tenantId}/${id}/${randomBytes(16).toString('hex')}`;
     await this.almacen.guardarCifrado(llave, listo.datos);
     try {
-      await this.prisma.justificante.update({
-        where: { id },
+      // Con condición: si prefectura lo aprobó o rechazó entre la lectura y esta escritura, el comprobante de un
+      // justificante ya revisado no cambia (lo revisado es lo que se aprobó).
+      const { count } = await this.prisma.justificante.updateMany({
+        where: { id, tenantId, estado: 'PENDIENTE' },
         data: {
           comprobanteLlave: llave,
           comprobanteNombre: listo.nombre,
@@ -392,6 +394,12 @@ export class JustificantesService {
           comprobanteSha256: createHash('sha256').update(listo.datos).digest('hex'),
         },
       });
+      if (count === 0) {
+        throw new ConflictException({
+          error: 'JUSTIFICANTE_YA_REVISADO',
+          message: 'El comprobante se adjunta mientras el justificante está por revisar.',
+        });
+      }
     } catch (e) {
       await this.almacen.borrar(llave).catch(() => undefined);
       throw e;
@@ -475,7 +483,9 @@ export class JustificantesService {
       where: {
         tenantId,
         tipo: 'INASISTENCIA',
-        estado: 'PENDIENTE',
+        // PENDIENTE (aún no sale) y FALLIDO (la dirección podría «reintentarlo» con la falta ya justificada).
+        // ENVIADO no se retira.
+        estado: { in: ['PENDIENTE', 'FALLIDO'] },
         claveUnica: { in: claves },
       },
       data: {

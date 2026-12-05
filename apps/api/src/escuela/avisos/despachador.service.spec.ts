@@ -92,6 +92,10 @@ function entorno(op: OpcionesEntorno = {}) {
           return { count: 1 };
         },
       ),
+      findFirst: jest.fn(async ({ where }: { where: { id: string; estado?: string } }) => {
+        const f = filas.find((x) => x.id === where.id && (where.estado === undefined || x.estado === where.estado));
+        return f ? { id: f.id } : null;
+      }),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<Fila> }) => {
         const f = filas.find((x) => x.id === where.id);
         if (f) Object.assign(f, data);
@@ -285,6 +289,33 @@ describe('DespachadorAvisosService — reintento y tope', () => {
     const r = await svc.despachar();
     expect(filas[0].estado).toBe('DESCARTADO');
     expect(r.reprogramados).toBe(0);
+  });
+
+  it('un aviso que se descartó DESPUES de reclamarlo y ANTES de entregarlo no sale', async () => {
+    const { svc, prisma, filas, whatsapp, correo } = entorno();
+    // Entre el reclamo y la entrega (se cargan tutores y preferencias) prefectura aprueba el justificante.
+    prisma.tutor.findMany.mockImplementationOnce(async () => {
+      filas[0].estado = 'DESCARTADO';
+      return [{ id: 'tu1', nombre: 'Adriana', email: 'adriana@ejemplo.mx', telefono: '5215550000000' }];
+    });
+    const r = await svc.despachar();
+    expect(whatsapp.enviar).not.toHaveBeenCalled();
+    expect(correo.enviar).not.toHaveBeenCalled();
+    expect(filas[0].estado).toBe('DESCARTADO');
+    expect(r.enviados).toBe(0);
+  });
+
+  it('si el envio ya salio y el aviso ya no esta pendiente, el desenlace no lo vuelve a ENVIADO ni a FALLIDO por encima del descarte', async () => {
+    const filas2 = [fila()];
+    const { svc } = entorno({
+      filas: filas2,
+      whatsapp: () => {
+        filas2[0].estado = 'DESCARTADO';
+        return { ok: false, error: 'WhatsApp HTTP 400: permanente' };
+      },
+    });
+    await svc.despachar();
+    expect(filas2[0].estado).toBe('DESCARTADO');
   });
 
   it('un fallo permanente no gasta cinco intentos: FALLIDO al primero', async () => {

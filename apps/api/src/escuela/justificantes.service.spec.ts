@@ -198,7 +198,8 @@ describe('aprobar (e)', () => {
       where: {
         tenantId: TENANT,
         tipo: 'INASISTENCIA',
-        estado: 'PENDIENTE', // solo los que todavía no salieron
+        // Los que todavía no salieron y los que fallaron (la dirección podría «reintentarlos» ya justificada la falta).
+        estado: { in: ['PENDIENTE', 'FALLIDO'] },
         claveUnica: { in: ['inasistencia:a1:2026-09-01', 'inasistencia:a1:2026-09-02'] },
       },
       data: {
@@ -312,6 +313,7 @@ describe('comprobante (e)', () => {
       ...over,
     });
     prisma.justificante.update = jest.fn().mockResolvedValue({});
+    prisma.justificante.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const almacen = {
       guardarCifrado: jest.fn().mockResolvedValue(undefined),
       leerDescifrado: jest.fn().mockResolvedValue(Buffer.from('%PDF')),
@@ -328,12 +330,23 @@ describe('comprobante (e)', () => {
     const { s, prisma, almacen } = armarComprobante();
     await s.subirComprobante(TENANT, mama, 'j1', archivo);
     expect(almacen.guardarCifrado).toHaveBeenCalledWith(expect.stringMatching(/^justificantes\/t1\/j1\//), expect.any(Buffer));
-    expect(prisma.justificante.update.mock.calls[0][0].data).toMatchObject({
+    // Con condición: solo mientras sigue PENDIENTE (ver la prueba de la carrera con la aprobación).
+    expect(prisma.justificante.updateMany.mock.calls[0][0].where).toMatchObject({ id: 'j1', estado: 'PENDIENTE' });
+    expect(prisma.justificante.updateMany.mock.calls[0][0].data).toMatchObject({
       comprobanteNombre: 'receta.pdf',
       comprobanteTipo: 'application/pdf',
       comprobanteBytes: 4,
     });
-    expect(prisma.justificante.update.mock.calls[0][0].data.comprobanteSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(prisma.justificante.updateMany.mock.calls[0][0].data.comprobanteSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('si prefectura aprueba entre la lectura y la escritura, el archivo nuevo no se queda y el aprobado no cambia', async () => {
+    const { s, prisma, almacen } = armarComprobante();
+    prisma.justificante.updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    await expect(s.subirComprobante(TENANT, mama, 'j1', archivo)).rejects.toBeInstanceOf(ConflictException);
+    // Se guardó cifrado y se borra ese mismo archivo nuevo; el comprobante anterior (si había) no se toca.
+    const llaveNueva = almacen.guardarCifrado.mock.calls[0][0];
+    expect(almacen.borrar).toHaveBeenCalledWith(llaveNueva);
   });
 
   it('es opcional y se adjunta mientras está por revisar: uno ya aprobado no acepta archivo (409)', async () => {

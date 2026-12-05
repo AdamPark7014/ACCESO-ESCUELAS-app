@@ -163,27 +163,33 @@ export class DespachadorAvisosService {
 
     for (const fila of filas) {
       try {
+        // Volver a mirar justo antes de entregar: si mientras tanto la descartaron (p. ej. prefectura aprobó el
+        // justificante que la volvía innecesaria), no sale.
+        const sigue = await this.prisma.notificacion.findFirst({
+          where: { id: fila.id, estado: 'PENDIENTE' },
+          select: { id: true },
+        });
+        if (!sigue) {
+          resumen.descartados += 1;
+          continue;
+        }
         const { desenlace, canal, soloPortal } = await this.entregar(fila, contexto, ahora);
-        const datos = {
-          canal,
-          estado: desenlace.estado,
-          enviadaEn: desenlace.enviadaEn,
-          proximoIntentoEn: desenlace.proximoIntentoEn,
-          error: desenlace.error,
-        };
-        if (desenlace.estado === 'PENDIENTE') {
-          // Reprogramar solo si sigue PENDIENTE: si otro la descartó mientras iba en camino (p. ej. prefectura
-          // aprobó el justificante que la volvía innecesaria) no se resucita ni sale tarde.
-          const { count } = await this.prisma.notificacion.updateMany({
-            where: { id: fila.id, estado: 'PENDIENTE' },
-            data: datos,
-          });
-          if (count === 0) {
-            resumen.descartados += 1;
-            continue;
-          }
-        } else {
-          await this.prisma.notificacion.update({ where: { id: fila.id }, data: datos });
+        // El desenlace solo se escribe si sigue PENDIENTE: un aviso descartado en el camino no se pisa con
+        // ENVIADO/FALLIDO ni se resucita con una reprogramación (y la dirección no lo «reintenta» después).
+        const { count } = await this.prisma.notificacion.updateMany({
+          where: { id: fila.id, estado: 'PENDIENTE' },
+          data: {
+            canal,
+            estado: desenlace.estado,
+            enviadaEn: desenlace.enviadaEn,
+            proximoIntentoEn: desenlace.proximoIntentoEn,
+            error: desenlace.error,
+          },
+        });
+        if (count === 0) {
+          this.logger.warn(`Aviso ${fila.id} cambió de estado mientras se entregaba: se deja como está.`);
+          resumen.descartados += 1;
+          continue;
         }
         if (desenlace.estado === 'ENVIADO') {
           resumen.enviados += 1;
