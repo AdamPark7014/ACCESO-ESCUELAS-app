@@ -87,6 +87,22 @@ export class DetectarInasistenciaDto {
   puertasIgnoradas?: string[];
 }
 
+/**
+ * Query de GET /inasistencia/resumen: lo de la detección, más `mios` (A-21).
+ * Aparte del DTO base para que `detectar` y `ejecutar` no lo acepten.
+ */
+export class ResumenInasistenciaQueryDto extends DetectarInasistenciaDto {
+  @ApiPropertyOptional({
+    description:
+      'Solo DOCENTE: cuenta únicamente a los alumnos de los grupos donde da clase hoy, ' +
+      'no también los de los grupos que ve por titular o coordinación.',
+  })
+  @IsOptional()
+  @aBooleano()
+  @IsBoolean()
+  mios?: boolean;
+}
+
 /** Cuerpo de PUT /inasistencia/candados — lista persistida por plantel. */
 export class CandadosInasistenciaDto {
   @ApiProperty({

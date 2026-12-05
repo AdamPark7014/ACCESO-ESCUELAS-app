@@ -49,8 +49,9 @@ describe('ResumenService (alcance)', () => {
       cargosPendientes: 3,
       marcajesHoy: 5,
     });
+    // B-20: «Alumnos» son los inscritos; las bajas no cuentan.
     expect(prisma.alumno.count).toHaveBeenCalledWith({
-      where: { tenantId: 't1' },
+      where: { tenantId: 't1', activo: true },
     });
     expect(prisma.tutor.count).toHaveBeenCalledWith({
       where: { tenantId: 't1' },
@@ -82,11 +83,56 @@ describe('ResumenService (alcance)', () => {
       }),
     );
     expect(prisma.alumno.count).toHaveBeenCalledWith({
-      where: { tenantId: 't1', id: { in: ['al-aula'] } },
+      where: { tenantId: 't1', activo: true, id: { in: ['al-aula'] } },
     });
     expect(prisma.cargoPlataforma.count).toHaveBeenCalledWith({
       where: { tenantId: 't1', estado: 'PENDIENTE', alumnoId: { in: ['al-aula'] } },
     });
+  });
+
+  it('DOCENTE con `soloMios` cuenta los grupos donde DA clase, no los que ve por titular', async () => {
+    const prisma = prismaMock();
+    const grupoIdsVigentes = jest.fn().mockResolvedValue(['g-da', 'g-titular']);
+    const grupoIdsQueDa = jest.fn().mockResolvedValue(['g-da']);
+    prisma.alumno.findMany.mockResolvedValue([{ id: 'al-1' }, { id: 'al-2' }]);
+    prisma.alumno.count.mockResolvedValue(2);
+    prisma.tutor.count.mockResolvedValue(0);
+    prisma.cargoPlataforma.count.mockResolvedValue(0);
+    prisma.asistenciaMarcaje.count.mockResolvedValue(0);
+    const svc = new ResumenService(
+      prisma as never,
+      { grupoIdsVigentes, grupoIdsQueDa } as never,
+    );
+
+    const solo = await svc.obtener('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }), { soloMios: true });
+
+    expect(solo.alumnos).toBe(2);
+    expect(grupoIdsQueDa).toHaveBeenCalledWith('t1', 'u-doc');
+    expect(grupoIdsVigentes).not.toHaveBeenCalled();
+    expect(prisma.alumno.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 't1', grupoId: { in: ['g-da'] }, activo: true },
+      }),
+    );
+
+    // Sin el parámetro, lo de siempre: lo que da y lo que ve por su papel.
+    await svc.obtener('t1', actor({ id: 'u-doc', rol: 'DOCENTE' }));
+    expect(grupoIdsVigentes).toHaveBeenCalledTimes(1);
+  });
+
+  it('`soloMios` no cambia nada para quien no es docente', async () => {
+    const prisma = prismaMock();
+    prisma.alumno.count.mockResolvedValue(7);
+    prisma.tutor.count.mockResolvedValue(0);
+    prisma.cargoPlataforma.count.mockResolvedValue(0);
+    prisma.asistenciaMarcaje.count.mockResolvedValue(0);
+    const grupoIdsQueDa = jest.fn();
+    const svc = new ResumenService(prisma as never, { grupoIdsVigentes: jest.fn(), grupoIdsQueDa } as never);
+
+    const out = await svc.obtener('t1', actor({ id: 'u1', rol: 'ADMIN' }), { soloMios: true });
+
+    expect(out.alumnos).toBe(7);
+    expect(grupoIdsQueDa).not.toHaveBeenCalled();
   });
 
   it('TUTOR solo cuenta hijos, tutores de su familia, cargos y marcajes de esos alumnos', async () => {
@@ -111,7 +157,7 @@ describe('ResumenService (alcance)', () => {
       marcajesHoy: 1,
     });
     expect(prisma.alumno.count).toHaveBeenCalledWith({
-      where: { tenantId: 't1', id: { in: ['al-hijo'] } },
+      where: { tenantId: 't1', activo: true, id: { in: ['al-hijo'] } },
     });
     expect(prisma.tutor.count).toHaveBeenCalledWith({
       where: { tenantId: 't1', familiaId: 'fam-1' },

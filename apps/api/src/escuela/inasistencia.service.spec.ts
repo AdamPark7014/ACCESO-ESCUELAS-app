@@ -692,6 +692,35 @@ describe('InasistenciaService.resumen — el teléfono del tutor', () => {
     expect(where.tenantId).toBe(TENANT);
   });
 
+  it('A-21: con `soloMios` el docente cuenta solo los grupos donde DA clase, no los de su titularidad', async () => {
+    const prisma = prismaConDosAusentes();
+    // Ve g1 y g2 (da una, es titular de la otra), pero solo da g1.
+    const grupoIdsVigentes = jest.fn().mockResolvedValue(['g1', 'g2']);
+    const grupoIdsQueDa = jest.fn().mockResolvedValue(['g1']);
+    const { svc } = armar(prisma, { docentes: { grupoIdsVigentes, grupoIdsQueDa } });
+
+    const todo = await svc.resumen(TENANT, { fecha: '2026-09-02' }, MAESTRA);
+    expect(todo.ausencias).toBe(2);
+
+    const mios = await svc.resumen(TENANT, { fecha: '2026-09-02' }, MAESTRA, { soloMios: true });
+    expect(mios.ausencias).toBe(1);
+    expect(mios.detalle.map((d) => d.alumnoId)).toEqual(['a1']);
+    // El teléfono de la otra familia tampoco se pide.
+    const where = prisma.tutor.findMany.mock.calls.at(-1)![0].where;
+    expect(where.id.in).toEqual(['tu1']);
+  });
+
+  it('`soloMios` no recorta a dirección: ve el plantel como siempre', async () => {
+    const prisma = prismaConDosAusentes();
+    const grupoIdsQueDa = jest.fn();
+    const { svc } = armar(prisma, { docentes: { grupoIdsVigentes: jest.fn(), grupoIdsQueDa } });
+
+    const r = await svc.resumen(TENANT, { fecha: '2026-09-02' }, DIRECTORA, { soloMios: true });
+
+    expect(r.ausencias).toBe(2);
+    expect(grupoIdsQueDa).not.toHaveBeenCalled();
+  });
+
   it('al docente sí se le da el teléfono de SUS alumnos: el expediente ya se lo daba', async () => {
     // No es información nueva para él —`expediente.service.ts` le entrega
     // `familia.tutores` con teléfono para los alumnos de sus grupos vigentes,

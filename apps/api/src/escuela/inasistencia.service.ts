@@ -305,7 +305,13 @@ export class InasistenciaService {
    * candado que salta apaga los avisos, y un apagón silencioso se parece
    * demasiado a que todo va bien.
    */
-  async resumen(tenantId: string, opciones: OpcionesDeteccion = {}, quien?: UsuarioActual) {
+  async resumen(
+    tenantId: string,
+    opciones: OpcionesDeteccion = {},
+    quien?: UsuarioActual,
+    // A-21: el panel del docente cuenta solo a los alumnos de los grupos donde da clase hoy.
+    { soloMios = false }: { soloMios?: boolean } = {},
+  ) {
     const informe = await this.detectar(tenantId, opciones);
 
     const enCola = await this.prisma.notificacion.groupBy({
@@ -340,7 +346,11 @@ export class InasistenciaService {
     let avisables = informe.avisables;
     let bloqueados = informe.bloqueados;
     if (quien?.rol === 'DOCENTE') {
-      const grupoIds = new Set(await this.docentes.grupoIdsVigentes(tenantId, quien.id));
+      const grupoIds = new Set(
+        soloMios
+          ? await this.docentes.grupoIdsQueDa(tenantId, quien.id)
+          : await this.docentes.grupoIdsVigentes(tenantId, quien.id),
+      );
       ausentes = ausentes.filter((a) => a.grupoId && grupoIds.has(a.grupoId));
       const ids = new Set(ausentes.map((a) => a.alumnoId));
       avisables = avisables.filter((a) => ids.has(a.alumnoId));

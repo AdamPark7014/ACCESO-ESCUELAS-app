@@ -18,8 +18,17 @@ export class ResumenService {
     private readonly docentes: DocentesService,
   ) {}
 
-  async obtener(tenantId: string, quien: UsuarioActual): Promise<ResumenTenant> {
-    const alcance = await this.alcance(tenantId, quien);
+  /**
+   * `soloMios` (A-21): al DOCENTE le cuenta los alumnos de los grupos donde da
+   * clase hoy, no también los de los grupos que ve por titular o coordinación.
+   * El panel de entrada lo pide para que «de N alumnos» sea de SUS alumnos.
+   */
+  async obtener(
+    tenantId: string,
+    quien: UsuarioActual,
+    opciones: { soloMios?: boolean } = {},
+  ): Promise<ResumenTenant> {
+    const alcance = await this.alcance(tenantId, quien, opciones.soloMios === true);
     // «Hoy» es el día del colegio, no el de Greenwich: a las 7 de la noche
     // el UTC ya cambió de fecha y el panel enseñaba cero marcajes.
     const { inicio, fin } = ventanaDeHoy();
@@ -33,9 +42,12 @@ export class ResumenService {
       return { alumnos: 0, tutores, cargosPendientes: 0, marcajesHoy: 0 };
     }
 
+    // B-20: «Alumnos» cuenta a quienes están inscritos. Los dados de baja no son
+    // alumnos del plantel hoy, y contarlos hacía que el panel dijera 300 donde
+    // el padrón dice 293 activos.
     const alumnoWhere = alcance.alumnoIds
-      ? { tenantId, id: { in: alcance.alumnoIds } }
-      : { tenantId };
+      ? { tenantId, activo: true, id: { in: alcance.alumnoIds } }
+      : { tenantId, activo: true };
     const tutorWhere = alcance.familiaId
       ? { tenantId, familiaId: alcance.familiaId }
       : { tenantId };
@@ -60,9 +72,11 @@ export class ResumenService {
     return { alumnos, tutores, cargosPendientes, marcajesHoy };
   }
 
-  private async alcance(tenantId: string, quien: UsuarioActual) {
+  private async alcance(tenantId: string, quien: UsuarioActual, soloMios: boolean) {
     if (quien.rol === 'DOCENTE') {
-      const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
+      const grupoIds = soloMios
+        ? await this.docentes.grupoIdsQueDa(tenantId, quien.id)
+        : await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) {
         return { alumnoIds: [] as string[], familiaId: null as string | null };
       }

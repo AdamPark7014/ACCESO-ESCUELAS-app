@@ -25,6 +25,7 @@ import { LmsService, type AlcanceAula } from './lms.service';
 import { ClaseService } from './clase.service';
 import type { ArchivoSubido } from './entregas.service';
 import { MAX_BYTES_ARCHIVO } from './dominio/intento';
+import { alcanceSoloMio, pideSoloMios } from './dominio/solo-mios';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { PortalFamiliaService } from './portal-familia.service';
@@ -205,9 +206,19 @@ export class AulaController {
     return this.lms.grupos(tenantId, await this.alcanceDe(tenantId, quien));
   }
 
+  /**
+   * `?mios=1` (A-21): al DOCENTE, solo los cursos que da hoy. Sin el
+   * parámetro sigue viendo también los de los grupos donde es titular o
+   * coordina; el panel de entrada lo pide para no contar lo ajeno como suyo.
+   */
   @Get('cursos')
-  async cursos(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
-    return this.lms.cursos(tenantId, await this.alcanceDe(tenantId, quien));
+  async cursos(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+    @Query('mios') mios?: string,
+  ) {
+    const alcance = await this.alcanceDe(tenantId, quien);
+    return this.lms.cursos(tenantId, alcanceSoloMio(alcance, pideSoloMios(mios)));
   }
 
   @Get('cursos/:cursoId')

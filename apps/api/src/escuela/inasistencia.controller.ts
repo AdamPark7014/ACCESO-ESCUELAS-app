@@ -7,6 +7,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import {
   CandadosInasistenciaDto,
   DetectarInasistenciaDto,
+  ResumenInasistenciaQueryDto,
   SembrarCalendarioDto,
 } from './inasistencia.dto';
 import { InasistenciaService } from './inasistencia.service';
@@ -78,10 +79,11 @@ export class InasistenciaController {
   })
   resumen(
     @Param('tenantId') tenantId: string,
-    @Query() q: DetectarInasistenciaDto,
+    @Query() q: ResumenInasistenciaQueryDto,
     @Usuario() quien: UsuarioActual,
   ) {
-    return this.inasistencia.resumen(tenantId, q, quien);
+    const { mios, ...opciones } = q;
+    return this.inasistencia.resumen(tenantId, opciones, quien, { soloMios: mios === true });
   }
 
   /**
