@@ -26,7 +26,15 @@ data class Justificante(
     val desde: String,
     val hasta: String,
     val dias: Int,
+    /** La etiqueta de la categoría («Enfermedad»…): lo único que sale en avisos y expediente. */
     val motivo: String,
+    /**
+     * `ENFERMEDAD`, `CITA_MEDICA` u `OTRO` (Adam, 05-12-2026, e). Por omisión `OTRO`: un servidor viejo que no
+     * manda el campo no hace pasar por enfermedad un motivo que no se sabe.
+     */
+    val categoria: String = Ausencias.CATEGORIA_OTRO,
+    /** Nota libre y reservada: la leen quien revisa y la familia; nunca sale en avisos ni en la bitácora. */
+    val notaReservada: String? = null,
     /** Quién lo capturó. Solo quien lo registró puede quitarlo. */
     val registradoPorId: String?,
     val tutor: String?,
@@ -63,8 +71,37 @@ object Ausencias {
     /** Hasta cuántos días atrás se puede avisar desde el portal. */
     const val RETROACTIVO_ORIENTATIVO = 1
 
-    /** El motivo que el servidor acepta como texto. */
-    const val MOTIVO_MAXIMO = 300
+    /** Lo que cabe en la nota reservada. */
+    const val NOTA_MAXIMA = 300
+
+    /** Las tres categorías del motivo, con el mismo orden y las mismas palabras que la web. */
+    const val CATEGORIA_ENFERMEDAD = "ENFERMEDAD"
+    const val CATEGORIA_CITA_MEDICA = "CITA_MEDICA"
+    const val CATEGORIA_OTRO = "OTRO"
+    val CATEGORIAS = listOf(CATEGORIA_ENFERMEDAD, CATEGORIA_CITA_MEDICA, CATEGORIA_OTRO)
+
+    /** «Enfermedad», «Cita médica» u «Otro motivo». Una categoría desconocida se lee como «Otro motivo». */
+    fun etiquetaDeCategoria(categoria: String?): String =
+        when (categoria) {
+            CATEGORIA_ENFERMEDAD -> "Enfermedad"
+            CATEGORIA_CITA_MEDICA -> "Cita médica"
+            else -> "Otro motivo"
+        }
+
+    /**
+     * Qué falta para avisar el motivo, dicho para una madre; `null` si está completo. La misma regla que el
+     * servidor: categoría de la lista, y nota solo obligatoria con «Otro motivo».
+     */
+    fun faltaEnElMotivo(categoria: String?, nota: String): String? {
+        val limpia = nota.trim()
+        return when {
+            categoria == null || categoria !in CATEGORIAS -> "Elige por qué faltó: enfermedad, cita médica u otro motivo."
+            limpia.length > NOTA_MAXIMA -> "La nota no puede pasar de $NOTA_MAXIMA caracteres."
+            categoria == CATEGORIA_OTRO && limpia.isEmpty() ->
+                "Con «Otro motivo» cuenta en la nota qué pasó: sin ella nadie sabrá dentro de seis meses por qué faltó."
+            else -> null
+        }
+    }
 
     /** Cuántos días de calendario cubre el rango, contando los dos extremos. */
     fun diasInclusive(desde: String, hasta: String): Int {

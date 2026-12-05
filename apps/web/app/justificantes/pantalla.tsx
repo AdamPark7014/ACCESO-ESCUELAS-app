@@ -36,7 +36,7 @@ import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import SearchIcon from '@mui/icons-material/Search';
-import type { AlumnoListado } from '@escuela/dominio';
+import type { AlumnoListado, CategoriaJustificante } from '@escuela/dominio';
 import {
   asistenciaEscolar,
   justificantesEscolares,
@@ -60,7 +60,6 @@ import { aCsv, descargarCsv, nombreDeArchivo } from '../alumnos/_piezas/csv';
 import {
   CRITERIOS_VACIOS,
   ESTADO_LEGIBLE,
-  MOTIVOS_FRECUENTES,
   MOTIVO_MAX,
   atajosDeRango,
   cuentasDe,
@@ -78,6 +77,7 @@ import {
   type CriteriosJustificantes,
   type DatosAlumno,
 } from './_piezas/justificantes';
+import { SelectorDeMotivo } from './_piezas/selector-motivo';
 
 /* ══════════════════════════════════════════════════════════════════════════
    JUSTIFICANTES
@@ -127,7 +127,8 @@ export function PantallaJustificantes() {
   const [tutorId, setTutorId] = React.useState('');
   const [nuevoDesde, setNuevoDesde] = React.useState(hoy);
   const [nuevoHasta, setNuevoHasta] = React.useState(hoy);
-  const [motivo, setMotivo] = React.useState('');
+  const [categoria, setCategoria] = React.useState<CategoriaJustificante | null>(null);
+  const [nota, setNota] = React.useState('');
   const [intentoGuardar, setIntentoGuardar] = React.useState(false);
   /** Comprobante opcional del alta (nota del médico, receta). */
   const [archivo, setArchivo] = React.useState<File | null>(null);
@@ -239,7 +240,8 @@ export function PantallaJustificantes() {
     alumnoId: alumno?.id ?? null,
     desde: nuevoDesde,
     hasta: nuevoHasta,
-    motivo,
+    categoria,
+    nota,
   });
   const diasNuevos =
     /^\d{4}-\d{2}-\d{2}$/.test(nuevoDesde) && /^\d{4}-\d{2}-\d{2}$/.test(nuevoHasta) && nuevoHasta >= nuevoDesde
@@ -251,7 +253,8 @@ export function PantallaJustificantes() {
   function limpiarFormulario() {
     setAlumno(null);
     setTutorId('');
-    setMotivo('');
+    setCategoria(null);
+    setNota('');
     setNuevoDesde(hoy);
     setNuevoHasta(hoy);
     setArchivo(null);
@@ -267,7 +270,8 @@ export function PantallaJustificantes() {
         alumnoId: alumno.id,
         desde: nuevoDesde,
         hasta: nuevoHasta,
-        motivo: motivo.trim(),
+        categoria: categoria!,
+        ...(nota.trim() ? { notaReservada: nota.trim() } : {}),
         ...(tutorId ? { tutorId } : {}),
       });
       if (archivo) {
@@ -539,29 +543,13 @@ export function PantallaJustificantes() {
                   fullWidth
                 />
               </Stack>
-              <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} aria-label="Motivos frecuentes">
-                {MOTIVOS_FRECUENTES.map((m) => (
-                  <Chip
-                    key={m}
-                    label={m}
-                    size="small"
-                    variant={motivo === m ? 'filled' : 'outlined'}
-                    color={motivo === m ? 'primary' : 'default'}
-                    onClick={() => setMotivo(m)}
-                  />
-                ))}
-              </Stack>
-              <TextField
-                label="Motivo"
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                multiline
-                minRows={2}
-                inputProps={{ maxLength: MOTIVO_MAX }}
-                helperText={`${motivo.length}/${MOTIVO_MAX} · Lo leerá quien revise su expediente dentro de meses.`}
-                error={intentoGuardar && !motivo.trim()}
-                required
-                fullWidth
+              <SelectorDeMotivo
+                idBase="justificante-nuevo"
+                categoria={categoria}
+                nota={nota}
+                onCategoria={setCategoria}
+                onNota={setNota}
+                intentoGuardar={intentoGuardar}
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
                 <Button
@@ -973,6 +961,11 @@ function FilaJustificante({
         <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5, overflowWrap: 'anywhere' }}>
           {j.motivo}
         </Typography>
+        {j.notaReservada ? (
+          <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
+            Nota: {j.notaReservada}
+          </Typography>
+        ) : null}
         <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
           {j.tutor ? `Avisó ${j.tutor} · ` : ''}
           Registrado {new Date(j.creadoEn).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}

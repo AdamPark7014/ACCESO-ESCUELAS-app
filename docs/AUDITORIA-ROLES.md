@@ -239,7 +239,16 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    aprueba: pendiente / aprobado / rechazado; hasta la aprobación no justifica la falta ni cancela el aviso «no llegó».
    Aprobar liga la aprobación a la versión del comprobante que se tuvo a la vista (409 si cambió). El aviso «no llegó»
    que se descarta al aprobar y ya salió en ese instante queda ENVIADO (hueco aceptado, documentado en el despachador).
-   **Pendiente de (e):** el motivo de salud sigue siendo texto libre (el comprobante lo complementa, no lo reemplaza).
+   **Motivo por categoría (05-12-2026):** el motivo ya no es texto libre. Se elige `ENFERMEDAD`, `CITA_MEDICA` u `OTRO`
+   (`Justificante.categoria`; `motivo` guarda solo la etiqueta, que es lo que ven avisos, expediente y CSV) y, aparte,
+   una `notaReservada` opcional de 300 caracteres —obligatoria con `OTRO`— que leen quien revisa y la familia. La nota no
+   entra en avisos ni en la bitácora (`notareservada` está en `PROHIBIDOS` y, en `POST …/justificantes`, también el
+   `motivo` libre de un cliente viejo, vía `cuerpoParaBitacora`). Migración `20261205160000_justificante_categoria`:
+   aditiva; los motivos que ya existían pasan a `OTRO` con su texto como nota reservada. Un cliente viejo que manda
+   `motivo` sigue funcionando (categoría `OTRO`, su texto como nota); si llegan las dos cosas, manda la categoría.
+   Web (ventanilla y familia) con el mismo `SelectorDeMotivo`; Android con el modelo y la regla (`Ausencias.kt`); iOS no
+   aplica (la app nativa de iOS no trae este flujo todavía). **Pendiente:** la nota la ve cualquier rol que abre la lista de
+   justificantes; si se quisiera que la dirección con recorte no la vea, es otro recorte por rol.
 
 **Comunicación (lo que más se nota frente a Canvas/Brightwheel):**
 6. Ningún aviso académico llega (tarea, calificación, boleta, mensaje del maestro) — **en construcción (rebanada 7)**.

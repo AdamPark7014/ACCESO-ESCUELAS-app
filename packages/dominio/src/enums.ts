@@ -346,6 +346,15 @@ export const ESTADOS_JUSTIFICANTE = ['PENDIENTE', 'APROBADO', 'RECHAZADO'] as co
 export type EstadoJustificante = (typeof ESTADOS_JUSTIFICANTE)[number];
 export const EstadoJustificante = enumerar(ESTADOS_JUSTIFICANTE);
 
+/**
+ * Por qué faltó el alumno, en una lista CERRADA (Adam, 05-12-2026, e). El texto libre de un justificante suele ser
+ * un dato de salud de un menor: la categoría es lo que lee todo el que ve el expediente, y lo que cuente la familia
+ * va aparte, en una nota reservada que no entra en la bitácora ni en los avisos.
+ */
+export const CATEGORIAS_JUSTIFICANTE = ['ENFERMEDAD', 'CITA_MEDICA', 'OTRO'] as const;
+export type CategoriaJustificante = (typeof CATEGORIAS_JUSTIFICANTE)[number];
+export const CategoriaJustificante = enumerar(CATEGORIAS_JUSTIFICANTE);
+
 export const ESTADOS_CUENTA_COBRO = ['PENDIENTE', 'ACTIVA', 'RESTRINGIDA', 'DESCONECTADA'] as const;
 export type EstadoCuentaCobro = (typeof ESTADOS_CUENTA_COBRO)[number];
 export const EstadoCuentaCobro = enumerar(ESTADOS_CUENTA_COBRO);

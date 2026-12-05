@@ -1596,7 +1596,14 @@ model Justificante {
   desde     DateTime @db.Date
   /// Inclusive: un justificante de un solo día tiene `desde` = `hasta`.
   hasta     DateTime @db.Date
+  /// Lo que lee todo el que ve el expediente: la etiqueta de `categoria` («Enfermedad», «Cita médica»,
+  /// «Otro motivo»). Nunca el texto libre de la familia, que va aparte en `notaReservada`.
   motivo    String
+  /// Por qué faltó, en lista cerrada (Adam, 05-12-2026, e). Los justificantes anteriores quedaron en OTRO.
+  categoria CategoriaJustificante @default(OTRO)
+  /// Texto libre opcional (obligatorio si la categoría es OTRO). Lo leen quien revisa el justificante y la familia;
+  /// no entra en la bitácora ni en los avisos. Los motivos que ya existían se conservaron aquí.
+  notaReservada String?
   /// Quién lo registró: la ventanilla o el propio tutor desde el portal.
   registradoPorId String?
   tutorId   String?
@@ -1622,6 +1629,14 @@ model Justificante {
 
   @@index([tenantId, alumnoId, desde])
   @@index([tenantId, estado])
+}
+
+/// Por qué faltó el alumno, en lista cerrada (decisión de Adam, 05-12-2026, e): el expediente lee la categoría, no
+/// el texto libre, que suele ser un dato de salud de un menor.
+enum CategoriaJustificante {
+  ENFERMEDAD
+  CITA_MEDICA
+  OTRO
 }
 
 /// El punto de la revisión de un justificante (decisión de Adam, 05-12-2026, e).

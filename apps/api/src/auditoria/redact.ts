@@ -43,6 +43,8 @@ const PROHIBIDOS = [
   'seguropoliza',
   'mediconombre',
   'medicotelefono',
+  // Nota reservada de un justificante (puede ser un dato de salud de un menor): se lee en el sistema, no aquí.
+  'notareservada',
   // Incidencias: lo que pasó con un menor se lee en el sistema, no en la bitácora.
   'descripcion',
   'medidas',
@@ -72,3 +74,19 @@ export function sanear(valor: unknown, profundidad = 0): unknown {
   }
   return valor;
 }
+
+/**
+ * El cuerpo de una petición tal como se guarda en la bitácora, antes de `sanear`.
+ *
+ * Al registrar un justificante, un cliente viejo todavía manda el motivo como texto libre en `motivo` (la web y las
+ * apps anteriores al motivo por categoría): casi siempre es un dato de salud de un menor, así que ahí —y solo ahí—
+ * `motivo` no se guarda. En las demás rutas `motivo` es el porqué de una condonación o un rechazo y sí queda.
+ */
+export function cuerpoParaBitacora(metodo: string | undefined, ruta: string | undefined, cuerpo: unknown): unknown {
+  if (metodo !== 'POST' || !cuerpo || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) return cuerpo;
+  const sinConsulta = (ruta ?? '').split('?')[0];
+  if (!/\/tenants\/[^/]+\/justificantes\/?$/.test(sinConsulta)) return cuerpo;
+  if (!('motivo' in (cuerpo as Record<string, unknown>))) return cuerpo;
+  return { ...(cuerpo as Record<string, unknown>), motivo: '[oculto]' };
+}
+

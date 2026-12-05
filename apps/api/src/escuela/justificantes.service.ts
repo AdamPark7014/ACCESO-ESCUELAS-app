@@ -8,6 +8,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import { etiquetaDeCategoriaDeJustificante, motivoDeJustificante } from '@escuela/dominio';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { AlmacenArchivosService } from './archivos/almacen';
@@ -62,6 +63,7 @@ const MOTIVO_MAX = 300;
 export const ROLES_QUE_REVISAN = ['PREFECTO', 'CONTROL_ESCOLAR', 'SUPER_ADMIN'] as const;
 
 export type EstadoRevision = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+type CategoriaDeJustificante = 'ENFERMEDAD' | 'CITA_MEDICA' | 'OTRO';
 const ESTADOS_REVISION: readonly EstadoRevision[] = ['PENDIENTE', 'APROBADO', 'RECHAZADO'];
 
 export interface NuevoJustificante {
@@ -70,7 +72,15 @@ export interface NuevoJustificante {
   desde: string;
   /** Inclusive. Un justificante de un día trae `hasta` = `desde`. */
   hasta: string;
-  motivo: string;
+  /** Por qué faltó, en lista cerrada (`ENFERMEDAD`, `CITA_MEDICA`, `OTRO`). */
+  categoria?: string;
+  /** Texto libre opcional (obligatorio con `OTRO`); no entra en la bitácora ni en los avisos. */
+  notaReservada?: string;
+  /**
+   * El campo de antes (texto libre). Solo se mira si no llega `categoria`: un cliente que no se ha actualizado
+   * sigue funcionando y su texto pasa a la nota reservada con la categoría `OTRO`.
+   */
+  motivo?: string;
   /** Solo la ventanilla puede atribuirlo a otro tutor. */
   tutorId?: string;
 }
@@ -174,18 +184,14 @@ export class JustificantesService {
       });
     }
 
-    const motivo = (datos.motivo ?? '').trim();
-    if (motivo.length === 0) {
-      throw new BadRequestException({
-        error: 'MOTIVO_REQUERIDO',
-        message: 'Un justificante sin motivo no sirve de nada dentro de seis meses.',
-      });
-    }
-    if (motivo.length > MOTIVO_MAX) {
-      throw new BadRequestException({
-        error: 'MOTIVO_MUY_LARGO',
-        message: `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`,
-      });
+    // El motivo es una categoría de lista cerrada; lo que la familia cuenta va aparte, en una nota reservada.
+    const motivo = motivoDeJustificante({
+      categoria: datos.categoria,
+      nota: datos.notaReservada,
+      motivo: datos.motivo,
+    });
+    if (!motivo.ok) {
+      throw new BadRequestException({ error: motivo.error, message: motivo.mensaje });
     }
 
     const esTutor = usuario.rol === 'TUTOR';
@@ -225,7 +231,10 @@ export class JustificantesService {
         alumnoId: alumno.id,
         desde: this.aFecha(desde),
         hasta: this.aFecha(hasta),
-        motivo,
+        // `motivo` guarda la etiqueta: es lo que leen el expediente y la inasistencia, nunca el texto libre.
+        motivo: etiquetaDeCategoriaDeJustificante(motivo.categoria),
+        categoria: motivo.categoria,
+        notaReservada: motivo.nota,
         registradoPorId: usuario.id,
         tutorId,
         // Nace por revisar (Adam, 05-12-2026, e): vale solo cuando prefectura o control escolar lo aprueba.
@@ -719,6 +728,8 @@ export class JustificantesService {
       desde: Date;
       hasta: Date;
       motivo: string;
+      categoria?: string | null;
+      notaReservada?: string | null;
       registradoPorId: string | null;
       tutorId: string | null;
       creadoEn: Date;
@@ -746,7 +757,11 @@ export class JustificantesService {
         f.desde.toISOString().slice(0, 10),
         f.hasta.toISOString().slice(0, 10),
       ),
+      // La etiqueta de la categoría (los clientes que solo conocen `motivo` siguen leyendo algo con sentido)...
       motivo: f.motivo,
+      categoria: (f.categoria ?? 'OTRO') as CategoriaDeJustificante,
+      // ...y la nota reservada, que solo viaja en las rutas de justificantes: quien revisa y la familia.
+      notaReservada: f.notaReservada ?? null,
       registradoPorId: f.registradoPorId,
       tutorId: f.tutorId,
       tutor: f.tutor?.nombre ?? null,

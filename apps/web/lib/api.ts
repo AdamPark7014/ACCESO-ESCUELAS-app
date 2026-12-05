@@ -4407,7 +4407,12 @@ export type Justificante = {
   desde: string;
   hasta: string;
   dias: number;
+  /** La etiqueta de la categoría («Enfermedad»…): lo único que sale en avisos, expediente y CSV. */
   motivo: string;
+  /** Categoría de lista cerrada del motivo (Adam, 05-12-2026, e). */
+  categoria: 'ENFERMEDAD' | 'CITA_MEDICA' | 'OTRO';
+  /** Nota libre y reservada: solo la ve quien revisa el justificante y la familia; nunca en avisos ni bitácora. */
+  notaReservada: string | null;
   registradoPorId: string | null;
   tutorId: string | null;
   tutor: string | null;
@@ -4427,7 +4432,9 @@ export type RegistrarJustificanteBody = {
   alumnoId: string;
   desde: string;
   hasta: string;
-  motivo: string;
+  categoria: 'ENFERMEDAD' | 'CITA_MEDICA' | 'OTRO';
+  /** Obligatoria con `OTRO`; opcional con las demás. */
+  notaReservada?: string;
   tutorId?: string;
 };
 

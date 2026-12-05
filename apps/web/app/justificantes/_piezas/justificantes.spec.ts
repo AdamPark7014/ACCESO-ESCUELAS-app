@@ -26,6 +26,8 @@ function j(p: Partial<Justificante> = {}): Justificante {
     hasta: p.hasta ?? HOY,
     dias: p.dias ?? 1,
     motivo: p.motivo ?? 'Cita médica',
+    categoria: p.categoria ?? 'CITA_MEDICA',
+    notaReservada: p.notaReservada === undefined ? null : p.notaReservada,
     registradoPorId: null,
     tutorId: null,
     tutor: p.tutor === undefined ? 'Marisol Gómez' : p.tutor,
@@ -57,6 +59,14 @@ test('vigente, próximo o pasado, con los bordes incluidos', () => {
   assert.equal(estadoDe(j({ desde: '2026-11-18', hasta: HOY }), HOY), 'VIGENTE');
   assert.equal(estadoDe(j({ desde: '2026-11-23', hasta: '2026-11-24' }), HOY), 'PROXIMO');
   assert.equal(estadoDe(j({ desde: '2026-11-10', hasta: '2026-11-19' }), HOY), 'PASADO');
+});
+
+test('la búsqueda también mira la nota reservada, que solo ve quien ya puede abrir el justificante', () => {
+  const lista = [j({ id: '1', categoria: 'OTRO', motivo: 'Otro motivo', notaReservada: 'Viaje a Cancún' }), j({ id: '2' })];
+  assert.deepEqual(
+    filtrarJustificantes(lista, { ...CRITERIOS_VACIOS, busqueda: 'cancun' }, HOY, () => undefined).map((x) => x.id),
+    ['1'],
+  );
 });
 
 test('la búsqueda ignora acentos y mira alumno, motivo, tutor y grupo', () => {
@@ -151,11 +161,18 @@ test('«esta semana» va de lunes a viernes, también si hoy es domingo', () => 
 });
 
 test('el formulario dice qué le falta antes de mandarlo', () => {
-  const ok = { alumnoId: 'a1', desde: HOY, hasta: HOY, motivo: 'Gripa' };
+  const ok = { alumnoId: 'a1', desde: HOY, hasta: HOY, categoria: 'ENFERMEDAD' as const, nota: '' };
   assert.equal(faltaEnFormulario(ok), null);
   assert.match(faltaEnFormulario({ ...ok, alumnoId: null })!, /alumno/);
   assert.match(faltaEnFormulario({ ...ok, hasta: '2026-11-19' })!, /anterior/);
-  assert.match(faltaEnFormulario({ ...ok, motivo: '   ' })!, /motivo/);
+  assert.match(faltaEnFormulario({ ...ok, categoria: null })!, /por qué faltó/i);
+  // Una nota sin categoría tampoco vale: el formulario nuevo no manda el «motivo de antes».
+  assert.match(faltaEnFormulario({ ...ok, categoria: null, nota: 'Gripa' })!, /por qué faltó/i);
+  // «Otro motivo» sin nota no dice nada; con enfermedad o cita médica la nota es opcional.
+  assert.match(faltaEnFormulario({ ...ok, categoria: 'OTRO', nota: '   ' })!, /nota/i);
+  assert.equal(faltaEnFormulario({ ...ok, categoria: 'OTRO', nota: 'Viaje familiar' }), null);
+  assert.equal(faltaEnFormulario({ ...ok, categoria: 'CITA_MEDICA', nota: '' }), null);
+  assert.match(faltaEnFormulario({ ...ok, nota: 'a'.repeat(301) })!, /300/);
   assert.match(faltaEnFormulario({ ...ok, hasta: '2027-12-01' })!, /180/);
   assert.match(faltaEnFormulario({ ...ok, desde: '' })!, /fechas/);
 });

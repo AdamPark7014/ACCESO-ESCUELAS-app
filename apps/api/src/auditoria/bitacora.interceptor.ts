@@ -9,6 +9,7 @@ import { catchError, tap, throwError } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { HctError, HctSinCredenciales } from '@hik/client';
 import { BitacoraService } from './bitacora.service';
+import { cuerpoParaBitacora } from './redact';
 import { CLAVE_AUDITAR, CLAVE_NO_AUDITAR } from './decoradores/auditar.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 
@@ -76,7 +77,7 @@ export class BitacoraInterceptor implements NestInterceptor {
           tenantSolicitado: req.params?.tenantId ?? null,
           params: req.params,
           query: req.query,
-          body: req.body,
+          body: cuerpoParaBitacora(req.method, req.originalUrl ?? req.url, req.body),
         },
         // Detrás de Traefik el IP real viene en X-Forwarded-For.
         ip: (req.headers?.['x-forwarded-for']?.split(',')[0] ?? req.ip)?.trim(),

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { CATEGORIAS_JUSTIFICANTE, NOTA_JUSTIFICANTE_MAX } from '@escuela/dominio';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,13 +23,35 @@ export class RegistrarJustificanteDto {
   hasta!: string;
 
   @ApiProperty({
-    example: 'Incapacidad médica, varicela',
-    description: 'Qué pasó. Sin motivo el justificante no sirve dentro de seis meses.',
+    enum: CATEGORIAS_JUSTIFICANTE,
+    example: 'ENFERMEDAD',
+    description:
+      'Por qué faltó, en lista cerrada. Es lo que lee el expediente. Los clientes que aún mandan solo `motivo` ' +
+      'siguen funcionando: su texto pasa a la nota reservada con la categoría OTRO.',
   })
+  @IsOptional()
+  @IsIn([...CATEGORIAS_JUSTIFICANTE], { message: 'El motivo es enfermedad, cita médica u otro motivo.' })
+  categoria?: string;
+
+  @ApiPropertyOptional({
+    example: 'Viaje familiar',
+    description:
+      'Texto libre opcional (obligatorio con OTRO). Lo leen quien revisa el justificante y la familia; no entra en ' +
+      'la bitácora ni en los avisos.',
+  })
+  @IsOptional()
   @IsString()
-  @MinLength(1)
-  @MaxLength(300)
-  motivo!: string;
+  @MaxLength(NOTA_JUSTIFICANTE_MAX)
+  notaReservada?: string;
+
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'El campo de antes (texto libre). Solo se mira si no llega `categoria`.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTA_JUSTIFICANTE_MAX)
+  motivo?: string;
 
   @ApiPropertyOptional({
     description:

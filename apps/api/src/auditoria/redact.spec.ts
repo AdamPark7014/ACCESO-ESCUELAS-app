@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { sanear } from './redact';
+import { cuerpoParaBitacora, sanear } from './redact';
 
 describe('sanear (redacción de credenciales en bitácora)', () => {
+  it('no deja la nota reservada de un justificante en la bitácora, pero sí la categoría', () => {
+    const limpio = sanear({
+      body: { alumnoId: 'a1', categoria: 'ENFERMEDAD', notaReservada: 'varicela, cita con el pediatra' },
+    }) as { body: Record<string, unknown> };
+    assert.equal(limpio.body.notaReservada, '[oculto]');
+    assert.equal(limpio.body.categoria, 'ENFERMEDAD');
+    assert.equal(limpio.body.alumnoId, 'a1');
+  });
+
   it('oculta secretKey, password y accessToken a cualquier profundidad', () => {
     const limpio = sanear({
       accion: 'login',
@@ -69,3 +78,29 @@ describe('sanear — ficha médica', () => {
     assert.ok(!JSON.stringify(limpio).includes('Penicilina'));
   });
 });
+
+describe('cuerpoParaBitacora — el motivo libre de un justificante', () => {
+  const RUTA = '/api/tenants/t1/justificantes';
+
+  it('no guarda el motivo en texto libre que mandan los clientes viejos al registrar un justificante', () => {
+    const cuerpo = { alumnoId: 'a1', desde: '2026-12-05', hasta: '2026-12-05', motivo: 'Varicela' };
+    assert.deepEqual(cuerpoParaBitacora('POST', RUTA, cuerpo), { ...cuerpo, motivo: '[oculto]' });
+    assert.deepEqual(cuerpoParaBitacora('POST', `${RUTA}?x=1`, cuerpo), { ...cuerpo, motivo: '[oculto]' });
+    assert.equal(cuerpo.motivo, 'Varicela', 'no muta el cuerpo de la petición');
+  });
+
+  it('deja el motivo de una condonación, de un rechazo y de cualquier otra ruta', () => {
+    const cuerpo = { motivo: 'Beca de excelencia' };
+    assert.deepEqual(cuerpoParaBitacora('POST', '/api/tenants/t1/cobranza/cargos/c1/condonar', cuerpo), cuerpo);
+    assert.deepEqual(cuerpoParaBitacora('POST', `${RUTA}/j1/rechazar`, cuerpo), cuerpo);
+    assert.deepEqual(cuerpoParaBitacora('PATCH', RUTA, cuerpo), cuerpo);
+  });
+
+  it('un cuerpo sin motivo o que no es un objeto pasa igual', () => {
+    const nuevo = { alumnoId: 'a1', categoria: 'OTRO', notaReservada: 'x' };
+    assert.equal(cuerpoParaBitacora('POST', RUTA, nuevo), nuevo);
+    assert.equal(cuerpoParaBitacora('POST', RUTA, undefined), undefined);
+    assert.equal(cuerpoParaBitacora('POST', RUTA, 'texto'), 'texto');
+  });
+});
+

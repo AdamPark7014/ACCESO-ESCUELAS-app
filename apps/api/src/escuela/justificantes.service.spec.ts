@@ -56,7 +56,122 @@ function prismaMock(over: Record<string, any> = {}) {
 
 const svc = (prisma: any) => new JustificantesService(prisma as never);
 
-const base = { alumnoId: 'a1', motivo: 'Varicela' };
+const base = { alumnoId: 'a1', categoria: 'ENFERMEDAD' };
+
+describe('registrar — el motivo es una categoría cerrada y la nota va aparte (05-12-2026, e)', () => {
+  it('guarda la categoría, la etiqueta en `motivo` y la nota reservada', async () => {
+    const prisma = prismaMock();
+    const r = await svc(prisma).registrar(TENANT, recepcion, {
+      alumnoId: 'a1',
+      categoria: 'ENFERMEDAD',
+      notaReservada: '  varicela, 5 días  ',
+      desde: HOY,
+      hasta: HOY,
+    });
+    const data = prisma.justificante.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ categoria: 'ENFERMEDAD', motivo: 'Enfermedad', notaReservada: 'varicela, 5 días' });
+    // Lo que leen el expediente y la inasistencia es la etiqueta, no el texto libre.
+    expect(data.motivo).not.toMatch(/varicela/i);
+    expect(r).toMatchObject({ categoria: 'ENFERMEDAD', motivo: 'Enfermedad', notaReservada: 'varicela, 5 días' });
+  });
+
+  it('enfermedad y cita médica no piden nota: queda en null', async () => {
+    for (const [categoria, etiqueta] of [
+      ['ENFERMEDAD', 'Enfermedad'],
+      ['CITA_MEDICA', 'Cita médica'],
+    ]) {
+      const prisma = prismaMock();
+      const r = await svc(prisma).registrar(TENANT, mama, { alumnoId: 'a1', categoria, desde: HOY, hasta: HOY });
+      expect(prisma.justificante.create.mock.calls[0][0].data).toMatchObject({
+        categoria,
+        motivo: etiqueta,
+        notaReservada: null,
+      });
+      expect(r.notaReservada).toBeNull();
+    }
+  });
+
+  it('«otro motivo» sin nota se niega: sin ella el justificante no dice nada', async () => {
+    const prisma = prismaMock();
+    const e = await svc(prisma)
+      .registrar(TENANT, recepcion, { alumnoId: 'a1', categoria: 'OTRO', desde: HOY, hasta: HOY })
+      .catch((x) => x);
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse()).toMatchObject({ error: 'NOTA_REQUERIDA' });
+    expect(prisma.justificante.create).not.toHaveBeenCalled();
+  });
+
+  it('una categoría inventada o una nota enorme se niegan antes de escribir', async () => {
+    const prisma = prismaMock();
+    const mala = await svc(prisma)
+      .registrar(TENANT, recepcion, { alumnoId: 'a1', categoria: 'VIAJE', desde: HOY, hasta: HOY })
+      .catch((x) => x);
+    expect(mala.getResponse()).toMatchObject({ error: 'CATEGORIA_INVALIDA' });
+    const larga = await svc(prisma)
+      .registrar(TENANT, recepcion, {
+        alumnoId: 'a1',
+        categoria: 'ENFERMEDAD',
+        notaReservada: 'a'.repeat(301),
+        desde: HOY,
+        hasta: HOY,
+      })
+      .catch((x) => x);
+    expect(larga.getResponse()).toMatchObject({ error: 'NOTA_MUY_LARGA' });
+    expect(prisma.justificante.create).not.toHaveBeenCalled();
+  });
+
+  it('un cliente que aún manda solo `motivo` sigue funcionando: va a la nota con la categoría OTRO', async () => {
+    const prisma = prismaMock();
+    await svc(prisma).registrar(TENANT, mama, { alumnoId: 'a1', motivo: 'Varicela', desde: HOY, hasta: HOY });
+    expect(prisma.justificante.create.mock.calls[0][0].data).toMatchObject({
+      categoria: 'OTRO',
+      motivo: 'Otro motivo',
+      notaReservada: 'Varicela',
+    });
+  });
+
+  it('con categoría y motivo a la vez el texto de antes no se cuela a la nota', async () => {
+    const prisma = prismaMock();
+    await svc(prisma).registrar(TENANT, mama, {
+      alumnoId: 'a1',
+      categoria: 'CITA_MEDICA',
+      motivo: 'Cita con el psiquiatra',
+      desde: HOY,
+      hasta: HOY,
+    });
+    const data = prisma.justificante.create.mock.calls[0][0].data;
+    expect(data.notaReservada).toBeNull();
+    expect(JSON.stringify(data)).not.toMatch(/psiquiatra/);
+  });
+
+  it('lo que sale del servicio lleva categoría, etiqueta y nota; una fila de antes se lee como «otro motivo»', async () => {
+    const prisma = prismaMock({
+      justificante: {
+        ...prismaMock().justificante,
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'j9',
+            alumnoId: 'a1',
+            desde: new Date('2026-09-01T00:00:00Z'),
+            hasta: new Date('2026-09-01T00:00:00Z'),
+            motivo: 'Otro motivo',
+            categoria: 'OTRO',
+            notaReservada: 'Viaje familiar',
+            registradoPorId: null,
+            tutorId: null,
+            creadoEn: new Date('2026-09-01T10:00:00Z'),
+            estado: 'APROBADO',
+            alumno: { persona: { nombre: 'Renata' } },
+            tutor: null,
+          },
+        ]),
+      },
+      usuario: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const [fila] = await svc(prisma).listar(TENANT, recepcion, {});
+    expect(fila).toMatchObject({ categoria: 'OTRO', motivo: 'Otro motivo', notaReservada: 'Viaje familiar' });
+  });
+});
 
 describe('registrar — validación básica', () => {
   it('rechaza el rango al revés', async () => {
@@ -80,14 +195,11 @@ describe('registrar — validación básica', () => {
   });
 
   it('exige motivo: un justificante en blanco no sirve dentro de seis meses', async () => {
-    await expect(
-      svc(prismaMock()).registrar(TENANT, recepcion, {
-        alumnoId: 'a1',
-        motivo: '   ',
-        desde: HOY,
-        hasta: HOY,
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    const e = await svc(prismaMock())
+      .registrar(TENANT, recepcion, { alumnoId: 'a1', motivo: '   ', desde: HOY, hasta: HOY })
+      .catch((x) => x);
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse()).toMatchObject({ error: 'MOTIVO_REQUERIDO' });
   });
 
   it('rechaza un alumno de otro plantel', async () => {

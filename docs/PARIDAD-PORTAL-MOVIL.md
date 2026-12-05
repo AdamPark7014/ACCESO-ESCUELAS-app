@@ -44,7 +44,7 @@ mano, a las siete y media de la mañana. Está razonado en la cabecera de
 | # | Sección | Endpoint | Lo que no se puede equivocar |
 |---|---|---|---|
 | 1 | **Hoy** — ¿llegó? ¿a qué hora? | `familia/hijos`, `asistencia?fecha=`, `jornada` | **Hecho.** Tres estados de puntualidad; el día en zona del colegio. |
-| 1b | **Avisar una ausencia** | `justificantes` (listar/registrar/quitar) | De 1 a 5 días, desde ayer. Los topes los pone el servidor: no los repitas. |
+| 1b | **Avisar una ausencia** | `justificantes` (listar/registrar/quitar) | De 1 a 5 días, desde ayer. Los topes los pone el servidor: no los repitas. **El motivo es una categoría** (`ENFERMEDAD`, `CITA_MEDICA`, `OTRO`) más una nota reservada opcional, obligatoria con `OTRO` (`Ausencias.faltaEnElMotivo`); ya no hay texto libre de salud en el motivo. |
 | 2 | **Avisos** | `familia/notificaciones`, `.../leer` | Etiquetados **por hijo** (`alumnoId`); con tres hijos, una bandeja indistinta no sirve. |
 | 3 | **Pagos** | `colegiaturas/estado-de-cuenta`, `colegiaturas/pagar`, `colegiaturas/pagos/:id` | **Hecho (02-12-2026).** Por hijo, centavos enteros, lo vencido marcado, pasarela en el navegador (solo Stripe/Mercado Pago por https) y al volver se pregunta cómo quedó el pago. Fechas en la zona del colegio. |
 | 4 | **Próximas entregas** | `cursos` | Ventana de 21 días. **No afirma que entregó**: el conteo del servidor es del grupo. |

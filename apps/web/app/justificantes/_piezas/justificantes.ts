@@ -12,23 +12,14 @@
    servidor, y su mensaje se enseña tal cual si contesta otra cosa.
    ══════════════════════════════════════════════════════════════════════════ */
 
+import { motivoDeJustificante, type CategoriaJustificante } from '@escuela/dominio';
 import type { Justificante, RevisionDeJustificante } from '../../../lib/api';
 
 export const MS_DIA = 86_400_000;
 /** `MAX_DIAS_VENTANILLA` del servidor. */
 export const MAX_DIAS_VENTANILLA = 180;
-/** `MOTIVO_MAX` del servidor. */
+/** `MOTIVO_MAX` del servidor: lo que cabe en el motivo de un rechazo. */
 export const MOTIVO_MAX = 300;
-
-/** Los motivos que la ventanilla escribe veinte veces al día. Un toque, no un dictado. */
-export const MOTIVOS_FRECUENTES = [
-  'Enfermedad',
-  'Cita médica',
-  'Incapacidad médica',
-  'Asunto familiar',
-  'Viaje familiar',
-  'Duelo familiar',
-] as const;
 
 export function sumarDias(iso: string, dias: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + dias * MS_DIA).toISOString().slice(0, 10);
@@ -146,7 +137,7 @@ export function filtrarJustificantes(
     const datos = alumnoDe(j.alumnoId);
     if (c.grupoId && datos?.grupoId !== c.grupoId) return false;
     if (palabras.length > 0) {
-      const pajar = plano(`${j.alumno ?? ''} ${j.motivo} ${j.tutor ?? ''} ${datos?.grupo ?? ''}`);
+      const pajar = plano(`${j.alumno ?? ''} ${j.motivo} ${j.notaReservada ?? ''} ${j.tutor ?? ''} ${datos?.grupo ?? ''}`);
       if (!palabras.every((p) => pajar.includes(p))) return false;
     }
     return true;
@@ -213,7 +204,8 @@ export function faltaEnFormulario(f: {
   alumnoId: string | null;
   desde: string;
   hasta: string;
-  motivo: string;
+  categoria: CategoriaJustificante | null;
+  nota: string;
 }): string | null {
   if (!f.alumnoId) return 'Elige al alumno.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.desde) || !/^\d{4}-\d{2}-\d{2}$/.test(f.hasta)) {
@@ -223,7 +215,10 @@ export function faltaEnFormulario(f: {
   if (diasInclusive(f.desde, f.hasta) > MAX_DIAS_VENTANILLA) {
     return `Un justificante cubre como máximo ${MAX_DIAS_VENTANILLA} días.`;
   }
-  if (!f.motivo.trim()) return 'Escribe el motivo: sin él, nadie sabrá dentro de seis meses por qué faltó.';
-  if (f.motivo.trim().length > MOTIVO_MAX) return `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`;
+  // La misma regla que el servidor: categoría de lista cerrada, y nota si es «otro motivo». Sin categoría no hay
+  // «motivo de antes» que valga aquí: el formulario nuevo siempre la manda.
+  if (!f.categoria) return 'Elige por qué faltó: enfermedad, cita médica u otro motivo.';
+  const motivo = motivoDeJustificante({ categoria: f.categoria, nota: f.nota });
+  if (!motivo.ok) return motivo.mensaje;
   return null;
 }

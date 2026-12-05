@@ -17,7 +17,7 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import Link from 'next/link';
-import type { HijoPortalFamilia } from '@escuela/dominio';
+import { motivoDeJustificante, type CategoriaJustificante, type HijoPortalFamilia } from '@escuela/dominio';
 import { justificantesEscolares, portalFamilia, type Justificante } from '../../../lib/api';
 import {
   Cargando,
@@ -30,6 +30,7 @@ import {
 import { useUsuario } from '../../../components/sesion-guard';
 import { fechaEscolarDeHoy } from '../../../lib/reloj';
 import { REVISION_LEGIBLE } from '../../justificantes/_piezas/justificantes';
+import { SelectorDeMotivo } from '../../justificantes/_piezas/selector-motivo';
 
 const MS_DIA = 86_400_000;
 const MAX_DIAS_TUTOR = 5;
@@ -60,13 +61,16 @@ export default function JustificantesFamiliaPage() {
   const [alumnoId, setAlumnoId] = React.useState('');
   const [desde, setDesde] = React.useState(hoy);
   const [hasta, setHasta] = React.useState(hoy);
-  const [motivo, setMotivo] = React.useState('');
+  const [categoria, setCategoria] = React.useState<CategoriaJustificante | null>(null);
+  const [nota, setNota] = React.useState('');
+  const [intentoAvisar, setIntentoAvisar] = React.useState(false);
   /** Comprobante opcional (nota del médico, receta). */
   const [archivo, setArchivo] = React.useState<File | null>(null);
 
   const diasCubiertos = diasInclusive(desde, hasta);
   const rangoValido = diasCubiertos >= 1 && diasCubiertos <= MAX_DIAS_TUTOR;
   const retroactivoOk = desde >= minDesde && hasta >= minDesde;
+  const motivoOk = categoria !== null && motivoDeJustificante({ categoria, nota }).ok;
 
   const cargar = React.useCallback(async () => {
     if (!tenantId || !permisos.puedeJustificarAusencia) return;
@@ -95,14 +99,16 @@ export default function JustificantesFamiliaPage() {
   }, [cargar]);
 
   async function registrar() {
-    if (!tenantId || !alumnoId || !motivo.trim() || !rangoValido || !retroactivoOk) return;
+    setIntentoAvisar(true);
+    if (!tenantId || !alumnoId || !motivoOk || !rangoValido || !retroactivoOk) return;
     setOcupado(true);
     try {
       const creado = await justificantesEscolares.registrar(tenantId, {
         alumnoId,
         desde,
         hasta,
-        motivo: motivo.trim(),
+        categoria: categoria!,
+        ...(nota.trim() ? { notaReservada: nota.trim() } : {}),
       });
       if (archivo) {
         // El comprobante es opcional: si la subida falla, el aviso ya quedó y se dice.
@@ -113,7 +119,9 @@ export default function JustificantesFamiliaPage() {
         }
       }
       aviso.exito('Ausencia avisada. El colegio la revisa y, cuando la aprueba, vale como justificante.');
-      setMotivo('');
+      setCategoria(null);
+      setNota('');
+      setIntentoAvisar(false);
       setArchivo(null);
       setDesde(hoy);
       setHasta(hoy);
@@ -231,17 +239,13 @@ export default function JustificantesFamiliaPage() {
                   Solo puedes justificar desde ayer ({minDesde}) en adelante.
                 </Typography>
               ) : null}
-              <TextField
-                label="Qué pasa"
-                placeholder="Ej. amaneció con fiebre, cita médica…"
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                multiline
-                minRows={2}
-                inputProps={{ maxLength: 300 }}
-                helperText={`${motivo.length}/300`}
-                fullWidth
-                required
+              <SelectorDeMotivo
+                idBase="justificante-familia"
+                categoria={categoria}
+                nota={nota}
+                onCategoria={setCategoria}
+                onNota={setNota}
+                intentoGuardar={intentoAvisar}
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
                 <Button
@@ -275,7 +279,7 @@ export default function JustificantesFamiliaPage() {
               </Stack>
               <Button
                 variant="contained"
-                disabled={ocupado || !alumnoId || !motivo.trim() || !rangoValido || !retroactivoOk}
+                disabled={ocupado || !alumnoId || !rangoValido || !retroactivoOk}
                 onClick={() => void registrar()}
                 sx={{ alignSelf: 'flex-start' }}
               >
@@ -338,6 +342,11 @@ export default function JustificantesFamiliaPage() {
                     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                       {j.motivo}
                     </Typography>
+                    {j.notaReservada ? (
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
+                        Tu nota: {j.notaReservada}
+                      </Typography>
+                    ) : null}
                     <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
                       {j.estado === 'RECHAZADO'
                         ? `El colegio no lo aceptó${j.motivoRechazo ? `: ${j.motivoRechazo}` : '.'} La falta cuenta; si es un error, llama al colegio.`

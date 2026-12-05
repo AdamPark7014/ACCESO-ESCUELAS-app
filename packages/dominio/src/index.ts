@@ -33,3 +33,8 @@ export * from './alcance-direccion';
  * Ciclos escolares y grupos: nombre generado, grados por nivel y validación (alta del colegio, 05-12-2026).
  */
 export * from './estructura';
+
+/**
+ * El motivo de un justificante: categoría cerrada y nota reservada (decisión de Adam, 05-12-2026, e).
+ */
+export * from './justificante-motivo';
