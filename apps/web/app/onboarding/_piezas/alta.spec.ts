@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import type { UsuarioDelPanel } from '../../../lib/api';
+import { construirPasos, medirProgreso, type DatosDelAlta } from './alta';
+
+const vacio: DatosDelAlta = {
+  conexion: null,
+  conexionIlegible: false,
+  sitios: [],
+  niveles: [],
+  resumen: null,
+  salud: null,
+  familias: [],
+  marca: { tenantId: 't', slug: 's', nombre: 'Colegio Demo', marcaColorPrimario: null, marcaLogoUrl: null, marcaNombreCorto: null },
+  ciclos: [],
+  grupos: [],
+  usuarios: [],
+  yoId: 'yo',
+};
+
+const ciclo = { id: 'c1', tenantId: 't', nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-16', vigente: true };
+const grupo = { id: 'g1', tenantId: 't', cicloId: 'c1', nombre: '1° A', nivel: 'PRIMARIA' as const, ciclo };
+const cuenta = (id: string, rol: UsuarioDelPanel['rol'], ultimoAcceso: string | null = null, activo = true): UsuarioDelPanel => ({
+  id, email: `${id}@x.mx`, nombre: id, rol, activo, tenantId: 't', ultimoAcceso, creadoEn: '2026-12-01',
+});
+
+const paso = (d: DatosDelAlta, id: string) => construirPasos(d).find((p) => p.id === id)!;
+
+test('empieza por lo que todo colegio necesita y deja los torniquetes al final, opcionales', () => {
+  const pasos = construirPasos(vacio);
+  assert.deepEqual(
+    pasos.map((p) => p.id),
+    ['marca', 'ciclo', 'grupos', 'personal', 'padron', 'portal', 'recordatorios', 'conexion', 'puertas', 'permisos', 'rostro'],
+  );
+  for (const id of ['conexion', 'puertas', 'permisos', 'rostro']) {
+    const p = pasos.find((x) => x.id === id)!;
+    assert.equal(p.grupo, 'torniquetes', id);
+    assert.equal(p.opcional, true, id);
+    assert.equal(p.cuenta, false, id);
+  }
+  for (const id of ['marca', 'ciclo', 'grupos', 'personal', 'padron', 'portal']) {
+    assert.equal(pasos.find((x) => x.id === id)!.cuenta, true, id);
+  }
+});
+
+test('un colegio sin torniquetes puede llegar al cien por ciento', () => {
+  const d: DatosDelAlta = {
+    ...vacio,
+    marca: { ...vacio.marca!, marcaNombreCorto: 'Demo', marcaColorPrimario: '#1b4d3e' },
+    ciclos: [ciclo],
+    grupos: [grupo],
+    usuarios: [cuenta('yo', 'ADMIN', '2026-12-01'), cuenta('ana', 'DOCENTE', '2026-12-02')],
+    resumen: { alumnos: 10, tutores: 8 } as never,
+    familias: [{ tutores: [{ usuario: { activo: true } }] }] as never,
+  };
+  const p = medirProgreso(construirPasos(d));
+  assert.equal(p.porcentaje, 100);
+  assert.equal(p.siguiente, null);
+  assert.equal(p.opcionalesPendientes, 4);
+});
+
+test('marca: sin nada pendiente, con nombre corto solo a medias, con nombre y color lista', () => {
+  assert.equal(paso(vacio, 'marca').estado, 'pendiente');
+  const solo = { ...vacio, marca: { ...vacio.marca!, marcaNombreCorto: 'Demo' } };
+  assert.equal(paso(solo, 'marca').estado, 'parcial');
+  assert.match(paso(solo, 'marca').detalle, /Falta el logo y el color/);
+  const completo = { ...vacio, marca: { ...vacio.marca!, marcaNombreCorto: 'Demo', marcaLogoUrl: 'https://x.mx/l.png' } };
+  assert.equal(paso(completo, 'marca').estado, 'listo');
+  assert.equal(paso({ ...vacio, marca: null }, 'marca').estado, 'desconocido');
+});
+
+test('ciclo y grupos: sin ciclo vigente no hay dónde crear grupos', () => {
+  assert.equal(paso(vacio, 'ciclo').estado, 'pendiente');
+  assert.equal(paso(vacio, 'grupos').estado, 'bloqueado');
+  const viejo = { ...vacio, ciclos: [{ ...ciclo, vigente: false }] };
+  assert.equal(paso(viejo, 'ciclo').estado, 'parcial');
+  assert.equal(paso(viejo, 'grupos').estado, 'bloqueado');
+  const conCiclo = { ...vacio, ciclos: [ciclo] };
+  assert.equal(paso(conCiclo, 'ciclo').estado, 'listo');
+  assert.equal(paso(conCiclo, 'grupos').estado, 'pendiente');
+  assert.equal(paso({ ...conCiclo, grupos: [grupo] }, 'grupos').estado, 'listo');
+  // un grupo de OTRO ciclo no cuenta para el vigente
+  assert.equal(paso({ ...conCiclo, grupos: [{ ...grupo, cicloId: 'otro' }] }, 'grupos').estado, 'pendiente');
+});
+
+test('personal: no cuenta la propia cuenta, ni las familias, ni las desactivadas', () => {
+  const d = (usuarios: UsuarioDelPanel[] | null) => paso({ ...vacio, usuarios }, 'personal');
+  assert.equal(d([cuenta('yo', 'ADMIN', '2026-12-01')]).estado, 'pendiente');
+  assert.equal(d([cuenta('yo', 'ADMIN'), cuenta('tut', 'TUTOR'), cuenta('baja', 'CAJA', null, false)]).estado, 'pendiente');
+  assert.equal(d([cuenta('yo', 'ADMIN'), cuenta('ana', 'CAJA')]).estado, 'parcial');
+  assert.match(d([cuenta('yo', 'ADMIN'), cuenta('ana', 'CAJA')]).detalle, /0 de 1 del personal ya entraron/);
+  assert.equal(d([cuenta('yo', 'ADMIN'), cuenta('ana', 'CAJA', '2026-12-02')]).estado, 'listo');
+  assert.equal(d(null).estado, 'desconocido');
+});
+
+test('un paso de torniquetes que no se pudo consultar no vuelve dudoso el porcentaje', () => {
+  const sano = { ...vacio, resumen: { alumnos: 0, tutores: 0 } as never };
+  const p = medirProgreso(construirPasos({ ...sano, conexionIlegible: true, sitios: null, niveles: null, salud: null }));
+  assert.equal(p.incompleto, false);
+  assert.equal(medirProgreso(construirPasos({ ...sano, ciclos: null })).incompleto, true);
+});
+
+test('familias anuncia la importación como próximamente en vez de fingir un botón', () => {
+  assert.match(paso(vacio, 'padron').proximamente?.texto ?? '', /Próximamente/);
+});

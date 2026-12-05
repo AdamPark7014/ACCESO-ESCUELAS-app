@@ -58,6 +58,7 @@ export const MODULO_DE_RUTA: Readonly<Record<string, Modulo>> = {
 
   // Administración del plantel y de la plataforma.
   '/academico': 'ajustes',
+  '/estructura': 'ajustes',
   '/onboarding': 'ajustes',
   '/consola': 'ajustes',
   '/usuarios': 'ajustes',

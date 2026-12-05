@@ -2611,6 +2611,103 @@ export interface UsuarioDelPanel {
   creadoEn: string;
 }
 
+/** PATCH /tenants/:id/marca — ADMIN y DIRECTOR. `null` limpia el campo; el servidor valida color y logo. */
+export const gobiernoMarca = {
+  actualizar: (
+    tenantId: string,
+    cambios: {
+      marcaNombreCorto?: string | null;
+      marcaColorPrimario?: string | null;
+      marcaLogoUrl?: string | null;
+    },
+  ) =>
+    pedir<import('@escuela/dominio').MarcaColegio>(`/tenants/${tenantId}/marca`, {
+      method: 'PATCH',
+      body: JSON.stringify(cambios),
+    }),
+};
+
+/* ── Estructura del colegio: ciclos y grupos (B-3) ───────────────────────── */
+
+export interface CicloDeEstructura {
+  id: string;
+  nombre: string;
+  /** `YYYY-MM-DD` (el servidor devuelve un ISO; la pantalla toma los primeros diez caracteres). */
+  inicia: string;
+  termina: string;
+  vigente: boolean;
+  /** Cuándo se cerró: un ciclo cerrado no se edita ni vuelve a abrirse. */
+  cerradoEn: string | null;
+  /** Grupos vivos (sin archivar) que cuenta quien mira. */
+  grupos: number;
+}
+
+export interface GrupoDeEstructura {
+  id: string;
+  cicloId: string;
+  nombre: string;
+  nivel: import('@escuela/dominio').NivelEscolar;
+  /** Null en los grupos anteriores a la estructura del colegio. */
+  grado: number | null;
+  letra: string | null;
+  cupo: number | null;
+  programaId: string | null;
+  programa: string | null;
+  archivadoEn: string | null;
+  alumnos: number;
+  cursos: number;
+}
+
+export interface ResumenDeEstructura {
+  /** `false` para una dirección acotada a su nivel o carrera: ve sus grupos, pero no abre ni cierra ciclos. */
+  puedeGestionarCiclos: boolean;
+  /** `null` = sin recorte. Con recorte, los niveles y carreras donde quien mira puede crear grupos. */
+  alcance: { niveles: import('@escuela/dominio').NivelEscolar[]; programaIds: string[] } | null;
+  ciclos: CicloDeEstructura[];
+  grupos: GrupoDeEstructura[];
+  programas: Array<{ id: string; nombre: string; clave: string | null }>;
+}
+
+export interface DatosDeGrupo {
+  nivel: import('@escuela/dominio').NivelEscolar;
+  grado: number;
+  letra?: string | null;
+  programaId?: string | null;
+  cupo?: number | null;
+}
+
+/** /tenants/:t/estructura — administración, rectoría y control escolar; una dirección con alcance, solo sus grupos. */
+export const estructuraEscolar = {
+  resumen: (tenantId: string) => pedir<ResumenDeEstructura>(`/tenants/${tenantId}/estructura`),
+
+  crearCiclo: (tenantId: string, d: { nombre: string; inicia: string; termina: string }) =>
+    pedir<CicloDeEstructura>(`/tenants/${tenantId}/estructura/ciclos`, { method: 'POST', body: JSON.stringify(d) }),
+  editarCiclo: (tenantId: string, id: string, d: { nombre?: string; inicia?: string; termina?: string }) =>
+    pedir<CicloDeEstructura>(`/tenants/${tenantId}/estructura/ciclos/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(d),
+    }),
+  /** Hace vigente a este ciclo y cierra el que lo era: `cerrados` trae el nombre de los que se cerraron. */
+  activarCiclo: (tenantId: string, id: string) =>
+    pedir<{ ciclo: CicloDeEstructura; cerrados: string[] }>(`/tenants/${tenantId}/estructura/ciclos/${id}/activar`, {
+      method: 'POST',
+    }),
+  cerrarCiclo: (tenantId: string, id: string) =>
+    pedir<CicloDeEstructura>(`/tenants/${tenantId}/estructura/ciclos/${id}/cerrar`, { method: 'POST' }),
+
+  crearGrupo: (tenantId: string, d: DatosDeGrupo & { cicloId: string }) =>
+    pedir<GrupoDeEstructura>(`/tenants/${tenantId}/estructura/grupos`, { method: 'POST', body: JSON.stringify(d) }),
+  editarGrupo: (tenantId: string, id: string, d: Partial<DatosDeGrupo>) =>
+    pedir<GrupoDeEstructura>(`/tenants/${tenantId}/estructura/grupos/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(d),
+    }),
+  archivarGrupo: (tenantId: string, id: string) =>
+    pedir<GrupoDeEstructura>(`/tenants/${tenantId}/estructura/grupos/${id}/archivar`, { method: 'POST' }),
+  restaurarGrupo: (tenantId: string, id: string) =>
+    pedir<GrupoDeEstructura>(`/tenants/${tenantId}/estructura/grupos/${id}/restaurar`, { method: 'POST' }),
+};
+
 export const gobiernoUsuarios = {
   /** GET /tenants/:t/usuarios — @Roles('ADMIN'). Activos primero, luego alfabético. */
   listar: (tenantId: string) => pedir<UsuarioDelPanel[]>(`/tenants/${tenantId}/usuarios`),

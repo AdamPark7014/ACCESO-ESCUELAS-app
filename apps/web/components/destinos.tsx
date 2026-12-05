@@ -42,6 +42,7 @@ import HowToRegIcon from '@mui/icons-material/HowToRegOutlined';
 import RuleIcon from '@mui/icons-material/RuleOutlined';
 import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ApartmentIcon from '@mui/icons-material/ApartmentOutlined';
+import EventRepeatIcon from '@mui/icons-material/EventRepeatOutlined';
 
 import type { Modulo } from '@escuela/diseno';
 
@@ -171,6 +172,14 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   // T1-PUESTA-EN-MARCHA — materias, periodos y quién da cada curso. Va en
   // «escuela» y no en «gobierno» porque es trabajo académico, no de sistema, y
   // con prioridad baja porque se toca al montar el colegio y luego casi nunca.
+  {
+    href: '/estructura', palabras: 'ciclo escolar grupos grados letras cupo archivar año',
+    etiqueta: 'Ciclos y grupos',
+    icono: <EventRepeatIcon />,
+    ve: (p) => p.puedeGestionarProgramas,
+    grupo: 'escuela',
+    prioridad: 16,
+  },
   {
     href: '/academico', palabras: 'materias periodos ciclos docentes catalogo',
     etiqueta: 'Puesta en marcha',

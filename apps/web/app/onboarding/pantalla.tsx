@@ -21,7 +21,10 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
 import type {
+  CicloEscolar,
   FamiliaListada,
+  GrupoConCiclo,
+  MarcaColegio,
   NivelAccesoLocal,
   ResumenTenant,
   SaludEscuela,
@@ -37,7 +40,17 @@ import {
   usePermisos,
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
-import { gobiernoAlta, gobiernoFamilias, panelPortada, type Conexion } from '../../lib/api';
+import {
+  aulaEscolar,
+  boletasEscolares,
+  gobiernoAlta,
+  gobiernoFamilias,
+  gobiernoMarca,
+  gobiernoUsuarios,
+  panelPortada,
+  type Conexion,
+  type UsuarioDelPanel,
+} from '../../lib/api';
 
 import {
   PINTA_PASO,
@@ -46,6 +59,7 @@ import {
   type AccionDelPaso,
   type PasoDelAlta,
 } from './_piezas/alta';
+import { DialogoMarca } from './_piezas/dialogo-marca';
 
 /* ══════════════════════════════════════════════════════════════════════════
    LA PUESTA EN MARCHA DE UN COLEGIO
@@ -56,11 +70,14 @@ import {
    final sin haber hecho nada. Un colegio con las puertas ya sincronizadas y
    doscientos alumnos cargados abría igualmente en el paso uno.
 
-   Aquí no hay «Siguiente». Los siete pasos están a la vista, cada uno medido
+   Aquí no hay «Siguiente». Los pasos están a la vista, cada uno medido
    contra el servidor —cuántas puertas hay, cuántos adultos pueden entrar al
    portal, cuántas autorizaciones faltan— y el porcentaje sale de esa
    medición. Si mañana alguien borra las puertas, el paso vuelve solo a
    pendiente.
+
+   Primero lo que todo colegio necesita (marca, ciclo, grupos, personal,
+   familias); los torniquetes de Hik-Connect van al final y son opcionales.
 
    Lo que esta pantalla NO hace, y se dice en voz alta: pedir credenciales de
    Hikvision. Viven en el servidor y ningún formulario del panel las toca.
@@ -80,13 +97,18 @@ export function PantallaOnboarding() {
   const [resumen, setResumen] = React.useState<ResumenTenant | null>(null);
   const [salud, setSalud] = React.useState<SaludEscuela | null>(null);
   const [familias, setFamilias] = React.useState<FamiliaListada[] | null>(null);
+  const [marca, setMarca] = React.useState<MarcaColegio | null>(null);
+  const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
+  const [grupos, setGrupos] = React.useState<GrupoConCiclo[] | null>(null);
+  const [usuarios, setUsuarios] = React.useState<UsuarioDelPanel[] | null>(null);
+  const [editandoMarca, setEditandoMarca] = React.useState(false);
   const [cargando, setCargando] = React.useState(true);
   const [ocupado, setOcupado] = React.useState<AccionDelPaso | null>(null);
 
   const puede = permisos.puedeHacerOnboarding;
 
   /* ── Medición ──────────────────────────────────────────────────────────
-     Seis consultas, todas con `allSettled`: ninguna puede tumbar el resto.
+     Diez consultas, todas con `allSettled`: ninguna puede tumbar el resto.
      Un paso que no se pudo consultar sale como «no se pudo comprobar», que es
      distinto de «vacío» —y esa distinción es justo la que le importa a quien
      está decidiendo si el colegio ya puede arrancar—. */
@@ -94,13 +116,17 @@ export function PantallaOnboarding() {
   const medir = React.useCallback(async () => {
     if (!tenantId) return;
     setCargando(true);
-    const [c, s, n, r, h, f] = await Promise.allSettled([
+    const [c, s, n, r, h, f, m, ci, g, u] = await Promise.allSettled([
       gobiernoAlta.conexion(),
       gobiernoAlta.sitios(),
       gobiernoAlta.niveles(tenantId),
       panelPortada.resumen(tenantId),
       gobiernoAlta.salud(),
       gobiernoFamilias.listar(tenantId),
+      boletasEscolares.marca(tenantId),
+      boletasEscolares.ciclos(tenantId),
+      aulaEscolar.grupos(tenantId),
+      gobiernoUsuarios.listar(tenantId),
     ]);
     setConexion(c.status === 'fulfilled' ? c.value : null);
     setConexionIlegible(c.status === 'rejected');
@@ -109,6 +135,10 @@ export function PantallaOnboarding() {
     setResumen(r.status === 'fulfilled' ? r.value : null);
     setSalud(h.status === 'fulfilled' ? h.value : null);
     setFamilias(f.status === 'fulfilled' ? f.value : null);
+    setMarca(m.status === 'fulfilled' ? m.value : null);
+    setCiclos(ci.status === 'fulfilled' ? ci.value : null);
+    setGrupos(g.status === 'fulfilled' ? g.value : null);
+    setUsuarios(u.status === 'fulfilled' ? u.value : null);
     setCargando(false);
   }, [tenantId]);
 
@@ -127,8 +157,13 @@ export function PantallaOnboarding() {
         resumen,
         salud,
         familias,
+        marca,
+        ciclos,
+        grupos,
+        usuarios,
+        yoId: yo?.id ?? null,
       }),
-    [conexion, conexionIlegible, sitios, niveles, resumen, salud, familias],
+    [conexion, conexionIlegible, sitios, niveles, resumen, salud, familias, marca, ciclos, grupos, usuarios, yo?.id],
   );
   const progreso = React.useMemo(() => medirProgreso(pasos), [pasos]);
 
@@ -221,7 +256,23 @@ export function PantallaOnboarding() {
     }
   }
 
+  async function guardarMarca(cambios: Parameters<typeof gobiernoMarca.actualizar>[1]) {
+    if (!tenantId) return;
+    setOcupado('marca');
+    try {
+      await gobiernoMarca.actualizar(tenantId, cambios);
+      aviso.exito('Marca guardada. El panel y el portal la toman en cuanto se recargan.');
+      setEditandoMarca(false);
+      await medir();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   const ACCIONES: Record<AccionDelPaso, { texto: string; hacer: () => void }> = {
+    marca: { texto: 'Poner nombre, color y logo', hacer: () => setEditandoMarca(true) },
     probar: { texto: 'Volver a probar', hacer: () => void probarConexion() },
     puertas: { texto: 'Traer las puertas', hacer: () => void traerPuertas() },
     permisos: { texto: 'Traer los permisos', hacer: () => void traerPermisos() },
@@ -245,7 +296,7 @@ export function PantallaOnboarding() {
   return (
     <Pagina
       titulo="Alta del colegio"
-      descripcion="Todo lo que le falta a este colegio para encender los torniquetes, medido contra el sistema y no contra una lista de tareas. Las claves de los torniquetes viven solo en el servidor: esta pantalla no las pide ni las enseña."
+      descripcion="Todo lo que le falta a este colegio para empezar a operar: su marca, el ciclo, los grupos, el personal y las familias, medido contra el sistema y no contra una lista de tareas. Los torniquetes de Hik-Connect son opcionales y van al final; sus claves viven solo en el servidor: esta pantalla no las pide ni las enseña."
       acciones={
         <Button
           variant="outlined"
@@ -278,7 +329,7 @@ export function PantallaOnboarding() {
                     {progreso.listos} de {progreso.total}
                   </Typography>
                   <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    pasos listos y comprobados
+                    pasos listos y comprobados para operar
                   </Typography>
                 </Box>
                 <Typography
@@ -323,26 +374,59 @@ export function PantallaOnboarding() {
                 </Alert>
               ) : (
                 <Alert severity="success" sx={{ mt: 2 }}>
-                  <AlertTitle>El colegio está listo para arrancar</AlertTitle>
-                  Las puertas están registradas, el padrón cargado, las familias tienen acceso y las
-                  autorizaciones del rostro están firmadas. Ya se puede enrolar y abrir.
+                  <AlertTitle>El colegio está listo para operar</AlertTitle>
+                  La marca, el ciclo, los grupos, el personal y las familias están en su lugar.
+                  {progreso.opcionalesPendientes > 0
+                    ? ' Si el colegio usa torniquetes, falta conectarlos: es la última sección, y es opcional.'
+                    : ' Los torniquetes también están conectados.'}
                 </Alert>
               )}
             </CardContent>
           </Card>
 
-          {/* ── Los pasos ───────────────────────────────────────────── */}
-          <Stack spacing={2} component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
-            {pasos.map((paso, i) => (
-              <TarjetaDePaso
-                key={paso.id}
-                numero={i + 1}
-                paso={paso}
-                ocupado={ocupado}
-                accion={paso.accion ? ACCIONES[paso.accion] : undefined}
-              />
-            ))}
-          </Stack>
+          {/* ── Los pasos: primero lo de todo colegio, luego los torniquetes (opcional) ───── */}
+          {(['arranque', 'torniquetes'] as const).map((grupo) => {
+            const delGrupo = pasos.filter((p) => p.grupo === grupo);
+            return (
+              <Box key={grupo} component="section" aria-labelledby={`grupo-${grupo}`}>
+                {grupo === 'torniquetes' && (
+                  <Box sx={{ mb: 1.5 }}>
+                    <Typography variant="h5" component="h2" id="grupo-torniquetes">
+                      Torniquetes y cámaras (opcional)
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      Solo si el colegio usa Hik-Connect. Sin esto el padrón, las clases, la cobranza y el portal
+                      funcionan igual; con esto además se abren las puertas con el rostro.
+                    </Typography>
+                  </Box>
+                )}
+                {grupo === 'arranque' && (
+                  <Typography variant="h5" component="h2" id="grupo-arranque" sx={{ mb: 1.5 }}>
+                    Para empezar a operar
+                  </Typography>
+                )}
+                <Stack spacing={2} component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+                  {delGrupo.map((paso) => (
+                    <TarjetaDePaso
+                      key={paso.id}
+                      numero={pasos.indexOf(paso) + 1}
+                      paso={paso}
+                      ocupado={ocupado}
+                      accion={paso.accion ? ACCIONES[paso.accion] : undefined}
+                    />
+                  ))}
+                </Stack>
+              </Box>
+            );
+          })}
+
+          <DialogoMarca
+            abierto={editandoMarca}
+            marca={marca}
+            guardando={ocupado === 'marca'}
+            onCerrar={() => setEditandoMarca(false)}
+            onGuardar={(c) => void guardarMarca(c)}
+          />
         </>
       )}
     </Pagina>
@@ -403,8 +487,10 @@ function TarjetaDePaso({
                 {paso.titulo}
               </Typography>
               <Chip size="small" color={pinta.color} variant="outlined" label={pinta.texto} />
-              {!paso.cuenta && (
-                <Chip size="small" variant="outlined" label="se puede repetir" />
+              {paso.opcional ? (
+                <Chip size="small" variant="outlined" label="opcional" />
+              ) : (
+                !paso.cuenta && <Chip size="small" variant="outlined" label="se puede repetir" />
               )}
             </Stack>
 
@@ -425,7 +511,7 @@ function TarjetaDePaso({
               </Typography>
             )}
 
-            {(accion || paso.enlace) && (
+            {(accion || paso.enlace || paso.proximamente) && (
               <Stack direction="row" sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}>
                 {accion && (
                   // El `span` es para que el tooltip siga saliendo con el
@@ -457,7 +543,22 @@ function TarjetaDePaso({
                     {paso.enlace.texto}
                   </Button>
                 )}
+                {paso.proximamente && (
+                  <Tooltip title={paso.proximamente.texto}>
+                    <span>
+                      <Button size="small" variant="outlined" disabled>
+                        {paso.proximamente.boton}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                )}
               </Stack>
+            )}
+
+            {paso.proximamente && (
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: 'var(--ae-texto-suave)' }}>
+                {paso.proximamente.texto}
+              </Typography>
             )}
 
             {/* El motivo, también escrito. El tooltip solo sale con ratón:

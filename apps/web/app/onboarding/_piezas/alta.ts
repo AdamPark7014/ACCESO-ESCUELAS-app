@@ -1,11 +1,15 @@
 import type {
+  CicloEscolar,
   FamiliaListada,
+  GrupoConCiclo,
+  MarcaColegio,
   NivelAccesoLocal,
   ResumenTenant,
   SaludEscuela,
   SitioConPuertas,
 } from '@escuela/dominio';
-import type { Conexion } from '../../../lib/api';
+import type { Conexion, UsuarioDelPanel } from '../../../lib/api';
+import { esCuentaDeFamilia } from '../../usuarios/_piezas/filtro';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL ALTA DE UN COLEGIO, MEDIDA CONTRA LA REALIDAD
@@ -29,6 +33,15 @@ import type { Conexion } from '../../../lib/api';
    navegador; si mañana alguien borra las puertas, el paso vuelve a estar
    pendiente solo.
 
+   ── El orden (05-12-2026) ──
+
+   Eran siete pasos y cuatro eran de torniquetes: un colegio que no los usa
+   (o que todavía no los instala) no podía llegar al cien por ciento ni
+   empezar a operar. Ahora el alta empieza por lo que TODO colegio necesita
+   —su marca, el ciclo, los grupos, el personal y las familias— y la
+   conexión con Hik-Connect va al final, como opcional: se mide y se puede
+   hacer, pero no cuenta para el porcentaje ni frena el «listo para operar».
+
    Todo lo de este archivo es puro: recibe respuestas y devuelve pasos.
    ══════════════════════════════════════════════════════════════════════════ */
 
@@ -45,7 +58,10 @@ export type EstadoPaso =
   | 'desconocido';
 
 /** Qué botón lleva este paso, si lleva alguno. Lo cablea la pantalla. */
-export type AccionDelPaso = 'probar' | 'puertas' | 'permisos' | 'recordatorios';
+export type AccionDelPaso = 'probar' | 'puertas' | 'permisos' | 'recordatorios' | 'marca';
+
+/** El alta tiene dos mitades: lo que todo colegio necesita y lo de los torniquetes (opcional). */
+export type GrupoDePasos = 'arranque' | 'torniquetes';
 
 export interface PasoDelAlta {
   id: string;
@@ -72,6 +88,11 @@ export interface PasoDelAlta {
    * tiene un «hecho»: contarlo dejaría el alta en 6 de 7 para siempre.
    */
   cuenta: boolean;
+  grupo: GrupoDePasos;
+  /** Se puede dejar sin hacer y el colegio opera igual (los torniquetes). */
+  opcional?: boolean;
+  /** Algo que todavía no existe y que el paso anuncia, para que nadie lo busque en vano. */
+  proximamente?: { boton: string; texto: string };
 }
 
 export interface DatosDelAlta {
@@ -83,6 +104,14 @@ export interface DatosDelAlta {
   resumen: ResumenTenant | null;
   salud: SaludEscuela | null;
   familias: FamiliaListada[] | null;
+  /** `null`: no se pudo consultar. */
+  marca: MarcaColegio | null;
+  ciclos: CicloEscolar[] | null;
+  grupos: GrupoConCiclo[] | null;
+  /** Las cuentas del plantel (solo las ve la administración): `null` si no se pudo o no se puede consultar. */
+  usuarios: UsuarioDelPanel[] | null;
+  /** Quién mira: su propia cuenta no cuenta como «personal invitado». */
+  yoId: string | null;
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -109,7 +138,123 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
 
   const sinRostro = d.salud?.alumnosSinConsentimientoFacial ?? null;
 
-  /* ── 1. La conexión con los torniquetes ──────────────────────────────── */
+  /* ── A. Datos y marca del colegio ────────────────────────────────────── */
+  const m = d.marca;
+  const faltasDeMarca = m
+    ? [
+        !m.marcaNombreCorto ? 'el nombre corto' : null,
+        !m.marcaLogoUrl ? 'el logo' : null,
+        !m.marcaColorPrimario ? 'el color' : null,
+      ].filter((x): x is string => x !== null)
+    : [];
+  const marcaCompleta = m !== null && Boolean(m.marcaNombreCorto) && Boolean(m.marcaLogoUrl || m.marcaColorPrimario);
+  const marca: PasoDelAlta = {
+    id: 'marca',
+    titulo: 'Datos y marca del colegio',
+    porQue:
+      'El nombre, el logo y el color del colegio salen en el panel, en el portal de las familias y en las boletas impresas. Sin ellos todo se ve como de la plataforma, no del colegio.',
+    estado: m === null ? 'desconocido' : marcaCompleta ? 'listo' : faltasDeMarca.length < 3 ? 'parcial' : 'pendiente',
+    detalle:
+      m === null
+        ? 'No se pudo consultar la marca del colegio.'
+        : marcaCompleta
+          ? `Se ve como «${m.marcaNombreCorto}»${m.marcaLogoUrl ? ', con logo' : ''}${m.marcaColorPrimario ? ' y color propio' : ''}.`
+          : faltasDeMarca.length === 3
+            ? `Todavía se ve con la marca de la plataforma. El colegio se llama «${m.nombre}».`
+            : `Falta ${faltasDeMarca.join(' y ')}.`,
+    siguiente: marcaCompleta ? undefined : 'Ponle su nombre corto, su color y su logo: son tres campos y se cambian cuando quieras.',
+    accion: 'marca',
+    cuenta: true,
+    grupo: 'arranque',
+  };
+
+  /* ── B. El ciclo escolar ─────────────────────────────────────────────── */
+  const vigente = d.ciclos?.find((c) => c.vigente) ?? null;
+  const ciclo: PasoDelAlta = {
+    id: 'ciclo',
+    titulo: 'Abrir el ciclo escolar',
+    porQue:
+      'Todo cuelga del ciclo: los grupos, las calificaciones, las boletas y los cargos de colegiatura. Sin un ciclo vigente no se puede crear ni un grupo.',
+    estado: d.ciclos === null ? 'desconocido' : vigente ? 'listo' : d.ciclos.length > 0 ? 'parcial' : 'pendiente',
+    detalle:
+      d.ciclos === null
+        ? 'No se pudieron consultar los ciclos.'
+        : vigente
+          ? `Ciclo vigente: ${vigente.nombre}.`
+          : d.ciclos.length > 0
+            ? `Hay ${plural(d.ciclos.length, 'ciclo', 'ciclos')}, pero ninguno está vigente.`
+            : 'Todavía no hay ningún ciclo escolar.',
+    siguiente: vigente ? undefined : 'Dale nombre y fechas al ciclo en curso (por ejemplo «2026-2027»).',
+    enlace: { href: '/estructura', texto: vigente ? 'Ver el ciclo' : 'Crear el ciclo' },
+    cuenta: true,
+    grupo: 'arranque',
+  };
+
+  /* ── C. Los grupos ───────────────────────────────────────────────────── */
+  const gruposDelCiclo = vigente ? (d.grupos ?? []).filter((g) => g.cicloId === vigente.id) : [];
+  const grupos: PasoDelAlta = {
+    id: 'grupos',
+    titulo: 'Crear los grupos',
+    porQue:
+      'Un grupo es «1.° A de primaria»: ahí se inscriben los alumnos, se pasa lista y se asignan las materias. Sin grupos no hay dónde poner a nadie.',
+    estado:
+      d.grupos === null || d.ciclos === null
+        ? 'desconocido'
+        : !vigente
+          ? 'bloqueado'
+          : gruposDelCiclo.length > 0
+            ? 'listo'
+            : 'pendiente',
+    detalle:
+      d.grupos === null || d.ciclos === null
+        ? 'No se pudieron consultar los grupos.'
+        : !vigente
+          ? 'Falta el ciclo vigente para poder crear grupos.'
+          : gruposDelCiclo.length > 0
+            ? `${plural(gruposDelCiclo.length, 'grupo', 'grupos')} en ${vigente.nombre}.`
+            : `Todavía no hay grupos en ${vigente.nombre}.`,
+    siguiente: gruposDelCiclo.length > 0 || !vigente ? undefined : 'Crea un grupo por cada salón: nivel, grado y letra.',
+    enlace: vigente ? { href: '/estructura', texto: gruposDelCiclo.length > 0 ? 'Ver los grupos' : 'Crear los grupos' } : undefined,
+    cuenta: true,
+    grupo: 'arranque',
+  };
+
+  /* ── D. El personal ──────────────────────────────────────────────────── */
+  const personal = (d.usuarios ?? []).filter((u) => !esCuentaDeFamilia(u.rol) && u.rol !== 'SUPER_ADMIN' && u.activo && u.id !== d.yoId);
+  const sinEstrenar = personal.filter((u) => !u.ultimoAcceso);
+  const equipo: PasoDelAlta = {
+    id: 'personal',
+    titulo: 'Invitar al personal',
+    porQue:
+      'Docentes, control escolar, caja y caseta entran con su propia cuenta y solo ven lo suyo. Reciben por correo un enlace para elegir su contraseña: nadie teclea la de otro.',
+    estado:
+      d.usuarios === null
+        ? 'desconocido'
+        : personal.length === 0
+          ? 'pendiente'
+          : sinEstrenar.length === 0
+            ? 'listo'
+            : 'parcial',
+    detalle:
+      d.usuarios === null
+        ? 'No se pudieron consultar las cuentas (solo la administración las ve).'
+        : personal.length === 0
+          ? 'Todavía no hay más cuentas que la tuya.'
+          : sinEstrenar.length === 0
+            ? `${plural(personal.length, 'persona del personal', 'personas del personal')}, y todas ya entraron.`
+            : `${personal.length - sinEstrenar.length} de ${personal.length} del personal ya entraron; ${plural(sinEstrenar.length, 'no ha entrado', 'no han entrado')}.`,
+    siguiente:
+      d.usuarios !== null && sinEstrenar.length > 0
+        ? 'Reenvía la invitación a quien no ha entrado, desde Usuarios.'
+        : personal.length === 0 && d.usuarios !== null
+          ? 'Da de alta a cada persona con su correo y su rol: le llega una invitación.'
+          : undefined,
+    enlace: { href: '/usuarios', texto: personal.length === 0 ? 'Dar de alta al personal' : 'Ver el personal' },
+    cuenta: true,
+    grupo: 'arranque',
+  };
+
+  /* ── Torniquetes (opcional): 1. La conexión ──────────────────────────── */
   const paso1: PasoDelAlta = {
     id: 'conexion',
     titulo: 'Conectar con los torniquetes',
@@ -125,7 +270,9 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       ? undefined
       : 'Esto no se arregla desde aquí ni se hace con una contraseña escrita en esta pantalla: las claves viven solo en el servidor. Pídeselo a quien lo administra.',
     accion: 'probar',
-    cuenta: true,
+    cuenta: false,
+    opcional: true,
+    grupo: 'torniquetes',
   };
 
   /* ── 2. El inventario de puertas ─────────────────────────────────────── */
@@ -159,7 +306,9 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       ? undefined
       : 'Las puertas se copian de la nube, y ahora mismo no hay conexión con ella.',
     enlace: puertas > 0 ? { href: '/acceso', texto: 'Ver las puertas' } : undefined,
-    cuenta: true,
+    cuenta: false,
+    opcional: true,
+    grupo: 'torniquetes',
   };
 
   /* ── 3. Los permisos de paso ─────────────────────────────────────────── */
@@ -192,7 +341,9 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     accionImposible: conectado
       ? undefined
       : 'Los permisos de paso se copian de la nube, y ahora mismo no hay conexión con ella.',
-    cuenta: true,
+    cuenta: false,
+    opcional: true,
+    grupo: 'torniquetes',
   };
 
   /* ── 4. El padrón ────────────────────────────────────────────────────── */
@@ -223,7 +374,13 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       familias === 0
         ? { href: '/familias', texto: 'Ir a Familias' }
         : { href: '/alumnos', texto: 'Ir a Alumnos' },
+    // Hoy cada familia se da de alta a mano. Se dice, para que nadie busque un botón que aún no hay.
+    proximamente: {
+      boton: 'Importar familias desde Excel',
+      texto: 'Próximamente: subir la lista del colegio de una vez. Mientras tanto, las familias se dan de alta una por una.',
+    },
     cuenta: true,
+    grupo: 'arranque',
   };
 
   /* ── 5. El acceso de las familias ────────────────────────────────────── */
@@ -255,6 +412,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
         : undefined,
     enlace: { href: '/familias?falta=sin-portal', texto: 'Ver quién no entra' },
     cuenta: true,
+    grupo: 'arranque',
   };
 
   /* ── 6. Las autorizaciones del rostro ────────────────────────────────── */
@@ -289,7 +447,9 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       alumnos > 0
         ? { href: '/alumnos?falta=sin-autorizacion', texto: 'Ver a quién le falta' }
         : undefined,
-    cuenta: true,
+    cuenta: false,
+    opcional: true,
+    grupo: 'torniquetes',
   };
 
   /* ── 7. El aviso a las familias ──────────────────────────────────────── */
@@ -311,9 +471,11 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     accionImposible:
       adultos > 0 ? undefined : 'Todavía no hay ningún adulto registrado a quien avisar.',
     cuenta: false,
+    grupo: 'arranque',
   };
 
-  return [paso1, paso2, paso3, paso4, paso5, paso6, paso7];
+  // Primero lo que todo colegio necesita; los torniquetes de Hik-Connect, al final y opcionales.
+  return [marca, ciclo, grupos, equipo, paso4, paso5, paso7, paso1, paso2, paso3, paso6];
 }
 
 export interface ProgresoDelAlta {
@@ -324,6 +486,8 @@ export interface ProgresoDelAlta {
   siguiente: PasoDelAlta | null;
   /** `true` cuando algo no se pudo consultar: el porcentaje no es de fiar. */
   incompleto: boolean;
+  /** Pasos opcionales (torniquetes) que todavía no están listos: no frenan nada, pero se dicen. */
+  opcionalesPendientes: number;
 }
 
 export function medirProgreso(pasos: readonly PasoDelAlta[]): ProgresoDelAlta {
@@ -334,7 +498,9 @@ export function medirProgreso(pasos: readonly PasoDelAlta[]): ProgresoDelAlta {
     total: cuentan.length,
     porcentaje: cuentan.length === 0 ? 0 : Math.round((listos / cuentan.length) * 100),
     siguiente: cuentan.find((p) => p.estado !== 'listo') ?? null,
-    incompleto: pasos.some((p) => p.estado === 'desconocido'),
+    // Un paso opcional que no se pudo consultar no vuelve dudoso un porcentaje que no lo cuenta.
+    incompleto: cuentan.some((p) => p.estado === 'desconocido'),
+    opcionalesPendientes: pasos.filter((p) => p.opcional && p.estado !== 'listo').length,
   };
 }
 
