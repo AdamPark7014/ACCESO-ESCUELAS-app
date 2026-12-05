@@ -423,7 +423,9 @@ function PanelPlantel() {
    * (`ADMIN`, `DIRECTOR`, `OPERADOR`), pero son controladores distintos y
    * conviene que se lea en el sitio donde se decide, no de memoria.
    */
-  const puedeVerReenrolamiento = permisos.puedeVerSaludLectores;
+  // Además, la API niega la lista a quien no ve el estado del rostro (prefectura y caja entran como operación):
+  // pedirla solo dejaba un 403 en la consola de cada portada (decisión b, 05-12-2026).
+  const puedeVerReenrolamiento = permisos.puedeVerSaludLectores && permisos.puedeVerEstadoBiometrico;
 
   /**
    * El docente, y solo el docente: su portada son SUS grupos. Dirección y
