@@ -193,7 +193,17 @@ function TarjetaAviso({
           </Typography>
 
           {(enlace || sinLeer) && (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'flex-start' }}>
+            <Stack
+              // En el teléfono uno debajo del otro y del mismo ancho (capataz `botones-apilados-desparejos`:
+              // 164 y 146 px); desde 600 px, en fila.
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={0}
+              sx={{
+                gap: 1,
+                alignItems: { xs: 'stretch', sm: 'flex-start' },
+                '& > .MuiButton-root': { justifyContent: { xs: 'flex-start', sm: 'center' } },
+              }}
+            >
               {enlace && (
                 <Button
                   component={Link}
