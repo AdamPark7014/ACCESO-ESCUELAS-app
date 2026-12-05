@@ -97,11 +97,19 @@ describe('hilo público de la tarea (d)', () => {
     expect(include.tareas.include.comentarios).toEqual({ orderBy: { creadoEn: 'asc' } });
   });
 
-  it('la lista de cursos no cuenta los comentarios para la familia', async () => {
+  it('la lista de cursos no cuenta comentarios ni entregas para la familia (y no manda un select vacío, que Prisma rechaza)', async () => {
     const { prisma, ctrl, usuario } = montar({ rol: 'TUTOR', tutorId: 'tut-1' });
     await ctrl.cursos('t1', usuario);
     const inc = prisma.curso.findMany.mock.calls[0][0].include;
-    expect(inc.tareas.include._count.select.comentarios).toBe(false);
+    expect(inc.tareas.include).not.toHaveProperty('_count');
+  });
+
+  it('la lista de cursos sí los cuenta para el personal', async () => {
+    const { prisma, ctrl, usuario } = montar({ rol: 'DOCENTE' });
+    await ctrl.cursos('t1', usuario);
+    // El alcance del maestro también consulta cursos: la lista del aula es la última consulta.
+    const inc = prisma.curso.findMany.mock.calls.at(-1)![0].include;
+    expect(inc.tareas.include._count).toEqual({ select: { entregas: true, comentarios: true } });
   });
 });
 

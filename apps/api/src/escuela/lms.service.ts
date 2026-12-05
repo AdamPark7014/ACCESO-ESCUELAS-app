@@ -171,9 +171,9 @@ export class LmsService {
         tareas: {
           where: this.soloAbiertas(alcance, ahora),
           include: {
-            // Cuántos del grupo entregaron es dato del maestro, no de cada familia. Los comentarios
-            // públicos ya no son de la familia ni del alumno (05-12-2026, d): solo los cuenta el personal.
-            _count: { select: { entregas: !familia, comentarios: !familia } },
+            // Cuántos del grupo entregaron y cuántos comentarios públicos hay es dato del personal: la
+            // familia y el alumno no reciben `_count` (Prisma rechaza un `select` con todo en false).
+            ...(familia ? {} : { _count: { select: { entregas: true, comentarios: true } } }),
             cuestionario: { select: { id: true, minutos: true } },
           },
         },
