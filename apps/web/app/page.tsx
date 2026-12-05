@@ -331,7 +331,7 @@ const ORDEN_ATAJOS: Record<string, string[]> = {
   CAJA: ['/colegiaturas'],
   PREFECTO: ['/inasistencia', '/justificantes', '/caseta', '/asistencia'],
   ORIENTADOR: ['/inasistencia', '/justificantes', '/asistencia'],
-  CONTROL_ESCOLAR: ['/alumnos', '/boletas', '/academico', '/asistencia'],
+  CONTROL_ESCOLAR: ['/alumnos', '/boletas', '/asistencia'],
   DIRECTOR_ACADEMICO: ['/academico', '/boletas', '/inasistencia', '/aula'],
   RECTOR: ['/inasistencia', '/colegiaturas', '/academico', '/cobranza'],
 };
@@ -1444,7 +1444,10 @@ function PanelPlantel() {
       if (permisos.puedePublicarBoletas || permisos.puedeVerBoletasNoPublicadas) {
         l.push({ href: '/boletas', etiqueta: 'Boletas', icono: <GradingIcon /> });
       }
-      if (permisos.puedeGestionarProgramas || permisos.puedeVerCatalogoMaterias) {
+      // B-38 — el atajo sigue a la MISMA capacidad que abre la pantalla (y su entrada del menú). Con
+      // `puedeGestionarProgramas` también se le ofrecía a control escolar, que al pulsarlo leía «Esta pantalla
+      // es de dirección y administración».
+      if (permisos.puedeVerCatalogoMaterias) {
         l.push({ href: '/academico', etiqueta: 'Académico', icono: <AccountTreeIcon /> });
       }
       if (puedeVerColaAvisos && avisosRotos > 0) {
@@ -1485,7 +1488,6 @@ function PanelPlantel() {
       permisos.puedeGestionarAlumnos,
       permisos.puedePublicarBoletas,
       permisos.puedeVerBoletasNoPublicadas,
-      permisos.puedeGestionarProgramas,
       permisos.puedeVerCatalogoMaterias,
       esTutor,
       permisos.puedeOperarCaseta,
