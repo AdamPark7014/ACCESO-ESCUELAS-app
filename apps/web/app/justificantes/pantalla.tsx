@@ -808,7 +808,8 @@ function FilaJustificante({
           disabled={ocupado}
           onClick={onQuitar}
           aria-label={`Quitar el justificante de ${nombre}`}
-          sx={{ minHeight: 40 }}
+          // 44 px: el mínimo al tacto (en tableta medía 40 y el capataz lo tachaba como objetivo-chico-movil).
+          sx={{ minHeight: 44 }}
         >
           Quitar
         </Button>
