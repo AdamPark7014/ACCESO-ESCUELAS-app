@@ -71,6 +71,22 @@ test('vistas, búsqueda sin acentos y por teléfono', () => {
   assert.equal(c['sin-codigo'], 1);
   assert.equal(c.cerradas, 1);
   assert.equal(c.vencenPronto, 0);
+  assert.equal(c['por-vencer'], 0);
+});
+
+test('«Vencen pronto» filtra lo mismo que cuenta la cifra de arriba', () => {
+  const lista = [
+    { ...base, id: 'a' }, // le quedan 120 min: no
+    { ...base, id: 'b', hasta: '2026-11-22T10:40:00-06:00' }, // 40 min: sí
+    { ...base, id: 'c', hasta: '2026-11-22T11:00:00-06:00' }, // 60 min justos: sí
+    { ...base, id: 'd', hasta: '2026-11-22T09:30:00-06:00' }, // ya venció: no
+    { ...base, id: 'e', estado: 'PROGRAMADA' as const, hctTempAuthId: null, hasta: '2026-11-22T10:20:00-06:00' }, // sin código: no
+  ];
+  const c = contarPases(lista, AHORA);
+  assert.equal(c.vencenPronto, 2);
+  assert.equal(c['por-vencer'], 2);
+  assert.deepEqual(filtrarPases(lista, { vista: 'por-vencer', q: '' }, AHORA).map((v) => v.id), ['b', 'c']);
+  assert.deepEqual(filtrarPases(lista, { vista: 'vigentes', q: '' }, AHORA).map((v) => v.id), ['a', 'b', 'c']);
 });
 
 test('duraciones rápidas', () => {

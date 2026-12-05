@@ -92,22 +92,32 @@ export function quedan(minutos: number): string {
 
 /* ── Vistas y búsqueda ──────────────────────────────────────────────────── */
 
-export type VistaPases = 'abiertas' | 'vigentes' | 'sin-codigo' | 'cerradas' | 'todas';
+export type VistaPases = 'abiertas' | 'vigentes' | 'por-vencer' | 'sin-codigo' | 'cerradas' | 'todas';
 
 export const VISTAS_PASES: Array<{ valor: VistaPases; etiqueta: string }> = [
   { valor: 'abiertas', etiqueta: 'Abiertas' },
   { valor: 'vigentes', etiqueta: 'Pueden pasar' },
+  { valor: 'por-vencer', etiqueta: 'Vencen pronto' },
   { valor: 'sin-codigo', etiqueta: 'Sin código' },
   { valor: 'cerradas', etiqueta: 'Cerradas' },
   { valor: 'todas', etiqueta: 'Todas' },
 ];
 
-function enVista(e: EstadoPase, vista: VistaPases): boolean {
+/** Un pase vigente al que le queda una hora o menos: lo mismo que cuenta «Vencen en la próxima hora». */
+function vencePronto(v: PaseMinimo, ahora: Date): boolean {
+  const m = minutosRestantes(v, ahora);
+  return estadoDelPase(v, ahora) === 'VIGENTE' && m !== null && m <= 60;
+}
+
+function enVista(v: PaseMinimo, vista: VistaPases, ahora: Date): boolean {
+  const e = estadoDelPase(v, ahora);
   switch (vista) {
     case 'abiertas':
       return estaAbierto(e);
     case 'vigentes':
       return e === 'VIGENTE';
+    case 'por-vencer':
+      return vencePronto(v, ahora);
     case 'sin-codigo':
       return e === 'SIN_CODIGO';
     case 'cerradas':
@@ -130,7 +140,7 @@ export function filtrarPases<T extends PaseMinimo & Pick<Visita, 'nombre' | 'tel
   const q = normalizar(opciones.q);
   const qDigitos = opciones.q.replace(/\D/g, '');
   return lista.filter((v) => {
-    if (!enVista(estadoDelPase(v, ahora), opciones.vista)) return false;
+    if (!enVista(v, opciones.vista, ahora)) return false;
     if (!q) return true;
     if (normalizar(v.nombre).includes(q)) return true;
     return qDigitos.length >= 3 && (v.telefono ?? '').replace(/\D/g, '').includes(qDigitos);
@@ -141,6 +151,7 @@ export function contarPases(lista: readonly PaseMinimo[], ahora: Date = new Date
   const c: Record<VistaPases, number> & { vencenPronto: number } = {
     abiertas: 0,
     vigentes: 0,
+    'por-vencer': 0,
     'sin-codigo': 0,
     cerradas: 0,
     todas: lista.length,
@@ -153,7 +164,10 @@ export function contarPases(lista: readonly PaseMinimo[], ahora: Date = new Date
     if (e === 'VIGENTE') {
       c.vigentes++;
       const m = minutosRestantes(v, ahora);
-      if (m !== null && m <= 60) c.vencenPronto++;
+      if (m !== null && m <= 60) {
+        c.vencenPronto++;
+        c['por-vencer']++;
+      }
     }
     if (e === 'SIN_CODIGO') c['sin-codigo']++;
   }

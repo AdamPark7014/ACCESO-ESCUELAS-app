@@ -425,6 +425,13 @@ export default function VisitasPage() {
   const conteo = contarPases(lista, ahora);
   const visibles = filtrarPases(lista, { vista, q }, ahora);
 
+  /** Cada cifra de arriba abre su lista: elige la situación, quita la búsqueda y baja a los pases. */
+  const verLista = (laVista: VistaPases) => {
+    setVista(laVista);
+    setQ('');
+    requestAnimationFrame(() => document.getElementById('pases-dados')?.scrollIntoView({ block: 'start' }));
+  };
+
   const columnas: GridColDef<Visita>[] = [
     {
       field: 'nombre',
@@ -570,6 +577,8 @@ export default function VisitasPage() {
                 ayuda="pases con código y en horario"
                 tono="permitido"
                 icono={<CheckCircleIcon />}
+                alPulsar={() => verLista('vigentes')}
+                etiquetaEnlace="Ver los pases que pueden pasar"
               />
               <Kpi
                 etiqueta="Vencen en la próxima hora"
@@ -577,6 +586,8 @@ export default function VisitasPage() {
                 ayuda={conteo.vencenPronto === 0 ? 'nadie con prisa' : 'avísales si siguen dentro'}
                 tono={conteo.vencenPronto > 0 ? 'aviso' : 'neutro'}
                 icono={<ScheduleIcon />}
+                alPulsar={() => verLista('por-vencer')}
+                etiquetaEnlace="Ver los pases que vencen pronto"
               />
               <Kpi
                 etiqueta="Sin código"
@@ -585,12 +596,16 @@ export default function VisitasPage() {
                 tono={conteo['sin-codigo'] > 0 ? 'peligro' : 'neutro'}
                 icono={<WarningIcon />}
                 detalle="Visitas guardadas a las que Hik-Connect no les entregó el código. Pide el código otra vez desde la tabla o cancélalas."
+                alPulsar={() => verLista('sin-codigo')}
+                etiquetaEnlace="Ver los pases sin código"
               />
               <Kpi
                 etiqueta="Pases en la lista"
                 valor={conteo.todas}
                 ayuda={`${conteo.abiertas} ${conteo.abiertas === 1 ? 'abierto' : 'abiertos'} · ${conteo.cerradas} ${conteo.cerradas === 1 ? 'cerrado' : 'cerrados'}`}
                 icono={<BadgeIcon />}
+                alPulsar={() => verLista('todas')}
+                etiquetaEnlace="Ver todos los pases"
               />
             </>
           )}
@@ -866,6 +881,7 @@ export default function VisitasPage() {
 
         {/* ── Historial ── */}
         <Seccion
+          id="pases-dados"
           titulo="Pases dados"
           descripcion="Los últimos 200. «Ya salió» y «Cancelar» hacen que el código deje de abrir en el momento; los vencidos dejan de abrir solos."
           acciones={
