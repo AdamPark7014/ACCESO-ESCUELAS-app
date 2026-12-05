@@ -54,6 +54,8 @@ export interface Permisos {
   puedeVerIncidencias: boolean;
   /** POST incidencias → ADMIN, DIRECTOR (y prefectura), DOCENTE. */
   puedeReportarIncidencias: boolean;
+  /** Cerrar una incidencia de disciplina → ADMIN, DIRECTOR, prefectura. Orientación no. */
+  puedeCerrarIncidenciasDisciplinarias: boolean;
   /** GET horario → todos los del aula (cada quien sus grupos). */
   puedeVerHorario: boolean;
   /** POST/DELETE horario → dirección y control escolar. */

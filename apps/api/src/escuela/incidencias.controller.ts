@@ -11,7 +11,8 @@ import { IncidenciasService } from './incidencias.service';
 /**
  * Conducta e incidencias. Leen dirección, prefectura y orientación (por su
  * ámbito), el maestro (lo suyo) y la familia (lo que se le avisó). Escriben
- * prefectura y dirección; el maestro levanta reportes y les da seguimiento.
+ * prefectura y dirección; el maestro y orientación levantan reportes y les dan
+ * seguimiento (orientación, solo a los suyos y sin cerrar los de disciplina).
  * Todo queda en la bitácora, también las lecturas: es información de un menor.
  */
 @ApiTags('incidencias')
@@ -40,9 +41,10 @@ export class IncidenciasController {
     return this.incidencias.detalle(tenantId, id, quien);
   }
 
-  // Escribir: prefectura (disciplina) y dirección; orientación solo consulta.
+  // Escribir: prefectura (disciplina), dirección y, desde el 05-12-2026 (c), orientación: abre sus
+  // casos y les da seguimiento. Cerrar uno de disciplina sigue siendo de prefectura y dirección.
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
-  @Ambito('disciplina')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeReportarIncidencias)
   @Auditar('incidencias.crear')
   @Post()
   @ApiOperation({ summary: 'Levanta un reporte. Maestro: solo alumnos de sus grupos vigentes.' })
@@ -51,7 +53,7 @@ export class IncidenciasController {
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
-  @Ambito('disciplina')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeReportarIncidencias)
   @Auditar('incidencias.seguimiento')
   @Post(':id/seguimiento')
   seguimiento(
@@ -63,8 +65,9 @@ export class IncidenciasController {
     return this.incidencias.seguimiento(tenantId, id, quien, cuerpo?.texto);
   }
 
+  // Orientación llega aquí para cerrar SUS casos de orientación; el servicio le niega los de disciplina.
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  @Ambito('disciplina')
+  @Ambito('disciplina', 'orientacion')
   @Auditar('incidencias.cerrar')
   @Post(':id/cerrar')
   cerrar(

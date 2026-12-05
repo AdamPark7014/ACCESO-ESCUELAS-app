@@ -123,13 +123,23 @@ describe('qué escrituras alcanza cada papel nuevo', () => {
     );
   });
 
-  it('orientación no escribe nada fuera de sus preferencias', () => {
+  it('orientación abre y sigue sus casos (incidencias) y no escribe nada más fuera de sus preferencias', () => {
     expect(escriturasDe('ORIENTADOR')).toEqual(
       [
+        // Decisión de Adam, 05-12-2026 (c). Cerrar uno de disciplina lo niega el servicio
+        // (`permisosSobreIncidencia`); avisar a la familia no la alcanza.
+        'POST tenants/:tenantId/incidencias',
+        'POST tenants/:tenantId/incidencias/:id/seguimiento',
+        'POST tenants/:tenantId/incidencias/:id/cerrar',
         'PUT tenants/:tenantId/avisos/preferencias/:tipo',
         'DELETE tenants/:tenantId/avisos/preferencias/:tipo',
       ].sort(),
     );
+  });
+
+  it('prefectura sigue siendo quien avisa a la familia de una incidencia; orientación no', () => {
+    expect(escriturasDe('PREFECTO')).toContain('POST tenants/:tenantId/incidencias/:id/avisar');
+    expect(escriturasDe('ORIENTADOR')).not.toContain('POST tenants/:tenantId/incidencias/:id/avisar');
   });
 
   it('nadie nuevo (salvo rectoría) toca reglas de puerta, enrolamiento, usuarios ni configuración', () => {

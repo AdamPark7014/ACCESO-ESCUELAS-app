@@ -10,6 +10,10 @@
  *     la familia, las de sus hijos **solo cuando la escuela le avisó**. Un
  *     reporte que el maestro acaba de levantar y que prefectura aún no revisa
  *     no le llega a una madre a las once de la noche.
+ *     **Qué puede hacer cada quien** (`permisosSobreIncidencia`): decisión de Adam,
+ *     05-12-2026 (c) — orientación abre y sigue sus propios casos y NO cierra los de
+ *     disciplina (conducta, acoso, daño material); sí cierra los suyos de orientación
+ *     (académica, salud, otra). Avisar a la familia sigue siendo de prefectura y dirección.
  *  3. **Cómo se mueve** (`siguienteEstado`): abierta → en seguimiento →
  *     cerrada; cerrar exige decir cómo se resolvió y no se reabre.
  *
@@ -89,9 +93,23 @@ export function normalizarIncidencia(
   };
 }
 
-/** Quién pregunta. `DISCIPLINA` = dirección, administración, prefectura u orientación. */
+/**
+ * Los tipos que son de disciplina: los cierran prefectura y dirección. Los demás (académica, salud,
+ * otra) son casos de orientación y los puede cerrar quien los abrió.
+ */
+export const TIPOS_DISCIPLINARIOS: readonly TipoIncidencia[] = ['CONDUCTA', 'ACOSO', 'DANO_MATERIAL'];
+
+export function esIncidenciaDisciplinaria(tipo: string): boolean {
+  return (TIPOS_DISCIPLINARIOS as readonly string[]).includes(tipo);
+}
+
+/**
+ * Quién pregunta. `DISCIPLINA` = dirección, administración o prefectura; `ORIENTACION` = orientación
+ * (ve todo, pero escribe solo en lo suyo); el maestro, lo suyo; la familia, lo que se le avisó.
+ */
 export type LectorIncidencia =
   | { tipo: 'DISCIPLINA' }
+  | { tipo: 'ORIENTACION'; usuarioId: string }
   | { tipo: 'DOCENTE'; usuarioId: string }
   | { tipo: 'TUTOR'; alumnoIds: readonly string[] };
 
@@ -104,11 +122,53 @@ export interface IncidenciaVisible {
 export function puedeVerIncidencia(lector: LectorIncidencia, i: IncidenciaVisible): boolean {
   switch (lector.tipo) {
     case 'DISCIPLINA':
+    case 'ORIENTACION':
       return true;
     case 'DOCENTE':
       return i.reportadaPorId === lector.usuarioId;
     case 'TUTOR':
       return i.avisadaEn !== null && lector.alumnoIds.includes(i.alumnoId);
+  }
+}
+
+export interface IncidenciaConPermisos extends IncidenciaVisible {
+  estado: string;
+  tipo: string;
+  enteradoEn: Date | null;
+}
+
+export interface PermisosSobreIncidencia {
+  seguimiento: boolean;
+  cerrar: boolean;
+  avisar: boolean;
+  enterado: boolean;
+}
+
+/**
+ * Qué puede hacer `lector` con esta incidencia. Es lo que la pantalla pinta (`i.puede.*`) y lo
+ * que el servicio vuelve a exigir: una sola regla, no dos.
+ *
+ * Orientación (05-12-2026, c): sigue sus propios casos y cierra los suyos que no son de
+ * disciplina; nunca cierra uno de disciplina ni avisa a la familia.
+ */
+export function permisosSobreIncidencia(lector: LectorIncidencia, i: IncidenciaConPermisos): PermisosSobreIncidencia {
+  const abierta = i.estado !== 'CERRADA';
+  switch (lector.tipo) {
+    case 'DISCIPLINA':
+      return { seguimiento: abierta, cerrar: abierta, avisar: i.avisadaEn === null, enterado: false };
+    case 'ORIENTACION': {
+      const propia = i.reportadaPorId === lector.usuarioId;
+      return {
+        seguimiento: abierta && propia,
+        cerrar: abierta && propia && !esIncidenciaDisciplinaria(i.tipo),
+        avisar: false,
+        enterado: false,
+      };
+    }
+    case 'DOCENTE':
+      return { seguimiento: abierta && i.reportadaPorId === lector.usuarioId, cerrar: false, avisar: false, enterado: false };
+    case 'TUTOR':
+      return { seguimiento: false, cerrar: false, avisar: false, enterado: i.enteradoEn === null };
   }
 }
 

@@ -57,6 +57,7 @@ export const CAPACIDADES = [
   'puedeVerFichaMedica',
   'puedeVerIncidencias',
   'puedeReportarIncidencias',
+  'puedeCerrarIncidenciasDisciplinarias',
   'puedeVerHorario',
   'puedeEditarHorario',
   'puedePasarListaClase',
@@ -178,8 +179,19 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerFichaMedica: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
     /** Conducta e incidencias (incidencias.controller.ts). Docente: las suyas; tutor: las avisadas de sus hijos. */
     puedeVerIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR'],
-    /** Levantar un reporte. Prefectura entra como DIRECTOR por su ámbito «disciplina». */
+    /**
+     * Levantar un reporte y darle seguimiento a los propios. Prefectura entra como DIRECTOR por su
+     * ámbito «disciplina»; **orientación** también, por «orientacion» (Adam, 05-12-2026, c: abre y
+     * sigue sus propios casos). Lo que orientación puede hacer con un caso lo decide el servicio por
+     * tipo y autor: ver `puedeCerrarIncidenciasDisciplinarias`.
+     */
     puedeReportarIncidencias: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
+    /**
+     * Cerrar una incidencia de **disciplina** (conducta, acoso, daño material): prefectura y
+     * dirección. Orientación NO (Adam, 05-12-2026, c); sí puede cerrar los casos de orientación
+     * que ella misma abrió (académica, salud, otra). Por eso aquí falta el ámbito «orientacion».
+     */
+    puedeCerrarIncidenciasDisciplinarias: ['ADMIN', 'DIRECTOR'],
     /** Horario semanal (horario.controller.ts): cada quien el de sus grupos. */
     puedeVerHorario: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'],
     /** Armar el horario: dirección y control escolar / dirección académica por su ámbito. */
@@ -423,7 +435,8 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeVerExpediente: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
   puedeVerFichaMedica: ['control-escolar', 'academico', 'disciplina', 'orientacion'],
   puedeVerIncidencias: ['disciplina', 'orientacion'],
-  puedeReportarIncidencias: ['disciplina'],
+  puedeReportarIncidencias: ['disciplina', 'orientacion'],
+  puedeCerrarIncidenciasDisciplinarias: ['disciplina'],
   puedeVerHorario: ['academico', 'control-escolar', 'disciplina', 'orientacion'],
   puedeEditarHorario: ['academico', 'control-escolar'],
   puedePasarListaClase: ['academico'],
@@ -1019,9 +1032,9 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
     diario: ['panel', 'caseta', 'conducta', 'inasistencia', 'asistencia', 'alumnos'],
   },
   {
-    // Orientación: ve la conducta pero no reporta.
+    // Orientación: abre y sigue sus casos, pero no cierra los de disciplina (Adam, 05-12-2026, c).
     id: 'orientacion',
-    cuando: (c) => c.puedeVerIncidencias && !c.puedeReportarIncidencias,
+    cuando: (c) => c.puedeVerIncidencias && !c.puedeCerrarIncidenciasDisciplinarias,
     diario: ['panel', 'conducta', 'alumnos', 'inasistencia', 'justificantes'],
   },
   {

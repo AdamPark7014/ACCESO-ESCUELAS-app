@@ -20,6 +20,8 @@ import {
 import {
   avisoParaFamilia,
   normalizarIncidencia,
+  permisosSobreIncidencia,
+  esIncidenciaDisciplinaria,
   puedeVerIncidencia,
   siguienteEstado,
   type EstadoIncidencia,
@@ -66,7 +68,10 @@ export class IncidenciasService {
   ) {}
 
   private async lectorDe(tenantId: string, quien: UsuarioActual): Promise<LectorIncidencia> {
-    if (DISCIPLINA.has(quien.rol)) return { tipo: 'DISCIPLINA' };
+    // Orientación entra «como» dirección por su ámbito: ve todo pero escribe solo en lo suyo (05-12-2026, c).
+    if (DISCIPLINA.has(quien.rol)) {
+      return quien.rolReal === 'ORIENTADOR' ? { tipo: 'ORIENTACION', usuarioId: quien.id } : { tipo: 'DISCIPLINA' };
+    }
     if (quien.rol === 'DOCENTE') return { tipo: 'DOCENTE', usuarioId: quien.id };
     if (quien.rol === 'TUTOR') {
       const tutorId = this.familia.resolverTutorId(quien);
@@ -103,12 +108,7 @@ export class IncidenciasService {
       seguimientos: familia
         ? []
         : i.seguimientos.map((s) => ({ id: s.id, texto: s.texto, autor: s.autor?.nombre ?? null, creadoEn: s.creadoEn.toISOString() })),
-      puede: {
-        seguimiento: i.estado !== 'CERRADA' && (lector.tipo === 'DISCIPLINA' || (lector.tipo === 'DOCENTE' && i.reportadaPorId === lector.usuarioId)),
-        cerrar: i.estado !== 'CERRADA' && lector.tipo === 'DISCIPLINA',
-        avisar: lector.tipo === 'DISCIPLINA' && i.avisadaEn === null,
-        enterado: familia && i.enteradoEn === null,
-      },
+      puede: permisosSobreIncidencia(lector, i),
     };
   }
 
@@ -185,7 +185,11 @@ export class IncidenciasService {
   async seguimiento(tenantId: string, id: string, quien: UsuarioActual, texto: unknown) {
     const { i, lector } = await this.exigir(tenantId, id, quien);
     if (!this.vista(i, lector).puede.seguimiento && i.estado !== 'CERRADA') {
-      throw new ForbiddenException('El seguimiento lo llevan prefectura, dirección o quien lo reportó.');
+      throw new ForbiddenException(
+        lector.tipo === 'ORIENTACION'
+          ? 'Orientación da seguimiento a los casos que ella abrió; los demás los lleva quien los reportó o prefectura.'
+          : 'El seguimiento lo llevan prefectura, dirección o quien lo reportó.',
+      );
     }
     const t = typeof texto === 'string' ? texto.trim() : '';
     const paso = siguienteEstado(i.estado, 'SEGUIMIENTO', t);
@@ -202,7 +206,16 @@ export class IncidenciasService {
 
   async cerrar(tenantId: string, id: string, quien: UsuarioActual, cierre: unknown, ahora = new Date()) {
     const { i, lector } = await this.exigir(tenantId, id, quien);
-    if (lector.tipo !== 'DISCIPLINA') throw new ForbiddenException('La cierran prefectura o dirección.');
+    if (!this.vista(i, lector).puede.cerrar && i.estado !== 'CERRADA') {
+      if (lector.tipo === 'ORIENTACION') {
+        throw new ForbiddenException(
+          esIncidenciaDisciplinaria(i.tipo)
+            ? 'Los casos de disciplina los cierran prefectura o dirección; orientación puede darles seguimiento.'
+            : 'Orientación solo cierra los casos que ella misma abrió.',
+        );
+      }
+      throw new ForbiddenException('La cierran prefectura o dirección.');
+    }
     const t = typeof cierre === 'string' ? cierre.trim() : '';
     const paso = siguienteEstado(i.estado, 'CERRAR', t);
     if (!paso.ok) throw (i.estado === 'CERRADA' ? new ConflictException(paso.error) : new BadRequestException(paso.error));
