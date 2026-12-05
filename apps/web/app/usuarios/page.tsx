@@ -524,6 +524,7 @@ export default function UsuariosPage() {
 
       <DialogoEditar
         usuario={editando}
+        tenantId={tenantId ?? null}
         guardando={guardando}
         puedeCambiarRol={reglasEditando?.cambiarRol ?? false}
         porQueNo={reglasEditando?.porQueNo ?? null}

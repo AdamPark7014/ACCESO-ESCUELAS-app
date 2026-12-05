@@ -2634,6 +2634,41 @@ export const gobiernoUsuarios = {
     }),
 };
 
+/**
+ * Qué parte del plantel ve cada dirección (decisión de Adam, 05-12-2026, a): su nivel o su carrera. Sin
+ * ninguno asignado, la dirección no ve datos de alumnos. Solo administración y rectoría los asignan.
+ * GET/POST/DELETE /tenants/:t/alcances (`AlcancesController`).
+ */
+export type AlcanceAsignado = {
+  id: string;
+  usuarioId: string;
+  papel: 'COORDINADOR_NIVEL' | 'TITULAR_GRUPO' | 'COORDINADOR_PROGRAMA';
+  nivel: string | null;
+  programa: { id: string; nombre: string; clave: string } | null;
+  grupo: { id: string; nombre: string; nivel: string } | null;
+  desde: string;
+  hasta: string | null;
+};
+
+export const alcancesDeDireccion = {
+  /** Las asignaciones vigentes de todo el plantel; el que mira filtra por usuario. */
+  listar: (tenantId: string) => pedir<AlcanceAsignado[]>(`/tenants/${tenantId}/alcances`),
+
+  asignar: (
+    tenantId: string,
+    body: { usuarioId: string; papel: 'COORDINADOR_NIVEL' | 'COORDINADOR_PROGRAMA'; nivel?: string; programaId?: string },
+  ) =>
+    pedir<AlcanceAsignado>(`/tenants/${tenantId}/alcances`, { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Termina la asignación hoy (no la borra: el historial de quién vio qué se conserva). */
+  terminar: (tenantId: string, id: string) =>
+    pedir<AlcanceAsignado>(`/tenants/${tenantId}/alcances/${id}`, { method: 'DELETE' }),
+
+  /** Las carreras del plantel (universidad), para elegir una. */
+  programas: (tenantId: string) =>
+    pedir<Array<{ id: string; nombre: string; clave: string; activo: boolean }>>(`/tenants/${tenantId}/programas`),
+};
+
 /** Mínimo que exige `CrearUsuarioDto`. Se valida antes de enviar, no después. */
 export const MINIMO_PASSWORD = 10;
 

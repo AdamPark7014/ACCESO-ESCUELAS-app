@@ -18,6 +18,7 @@ import {
 import type { Rol, UsuarioDelPanel } from '../../../lib/api';
 
 import { CampoPassword, validarPassword } from './campo-password';
+import { AlcanceDeDireccion } from './alcance-direccion';
 import { ROL, ROLES_DEL_PANEL } from './roles';
 
 /**
@@ -149,6 +150,7 @@ export function DialogoAlta({
 
 export function DialogoEditar({
   usuario,
+  tenantId,
   guardando,
   puedeCambiarRol,
   porQueNo,
@@ -157,6 +159,8 @@ export function DialogoEditar({
 }: {
   /** `null` con el diálogo cerrado. */
   usuario: UsuarioDelPanel | null;
+  /** El plantel de la cuenta: de ahí salen el nivel o la carrera de una dirección. */
+  tenantId: string | null;
   guardando: boolean;
   puedeCambiarRol: boolean;
   /** Por qué el rol está bloqueado, si lo está. */
@@ -227,6 +231,10 @@ export function DialogoEditar({
                 </MenuItem>
               ))}
             </TextField>
+
+            {usuario.rol === 'DIRECTOR' && tenantId ? (
+              <AlcanceDeDireccion tenantId={tenantId} usuarioId={usuario.id} />
+            ) : null}
 
             {cambioRol && (
               <Alert severity="warning">
