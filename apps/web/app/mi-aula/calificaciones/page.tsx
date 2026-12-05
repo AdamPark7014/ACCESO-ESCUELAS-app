@@ -22,8 +22,11 @@ import { fechaMedia } from '../../../lib/reloj';
 import {
   ASPECTO_DE_ESTADO,
   contarPorEstado,
+  coincideConFiltro,
   enlaceDeTarea,
+  FRASE_DE_FILTRO,
   promedioDeMaterias,
+  type FiltroDeTareas,
 } from '../_piezas/calificaciones';
 
 /**
@@ -48,6 +51,14 @@ export default function MisCalificacionesPage() {
   const tenantId = yo?.tenantId ?? null;
   const [datos, setDatos] = React.useState<CalificacionesDelAlumno | null>(null);
   const [error, setError] = React.useState<unknown>(null);
+  const [filtro, setFiltro] = React.useState<FiltroDeTareas>('TODAS');
+  const lista = React.useRef<HTMLDivElement>(null);
+
+  /** Una cifra de arriba deja a la vista sus tareas y baja a la lista: en el teléfono no se ve desde las cifras. */
+  const verTareas = React.useCallback((f: FiltroDeTareas) => {
+    setFiltro(f);
+    requestAnimationFrame(() => lista.current?.scrollIntoView({ block: 'start' }));
+  }, []);
 
   const cargar = React.useCallback(async () => {
     if (!tenantId) return;
@@ -81,6 +92,14 @@ export default function MisCalificacionesPage() {
   const cursos = datos?.cursos ?? [];
   const promedio = promedioDeMaterias(cursos);
   const cuenta = contarPorEstado(cursos);
+  // Con filtro, cada materia enseña solo sus tareas de ese estado y las que no tienen ninguna se esconden. El
+  // promedio de la materia no cambia: es el de todas sus tareas.
+  const cursosVisibles =
+    filtro === 'TODAS'
+      ? cursos
+      : cursos
+          .map((c) => ({ ...c, tareas: c.tareas.filter((t) => coincideConFiltro(t.estado, filtro)) }))
+          .filter((c) => c.tareas.length > 0);
 
   return (
     <Pagina
@@ -116,19 +135,31 @@ export default function MisCalificacionesPage() {
               etiqueta="Promedio del periodo"
               valor={promedio ?? '—'}
               ayuda={`${cursos.filter((c) => c.total !== null).length} materias con nota`}
+              alPulsar={() => verTareas('TODAS')}
+              etiquetaEnlace="Ver todas las materias"
             />
-            <Kpi etiqueta="Calificadas" valor={cuenta.CALIFICADA} ayuda="con nota publicada" />
+            <Kpi
+              etiqueta="Calificadas"
+              valor={cuenta.CALIFICADA}
+              ayuda="con nota publicada"
+              alPulsar={() => verTareas('CALIFICADA')}
+              etiquetaEnlace="Ver las tareas calificadas"
+            />
             <Kpi
               etiqueta="Por calificar"
               valor={cuenta.POR_CALIFICAR + cuenta.DEVUELTA}
               ayuda={cuenta.DEVUELTA > 0 ? `${cuenta.DEVUELTA} devuelta${cuenta.DEVUELTA === 1 ? '' : 's'} para corregir` : 'ya las entregaste'}
               tono={cuenta.DEVUELTA > 0 ? 'aviso' : undefined}
+              alPulsar={() => verTareas('POR_CALIFICAR')}
+              etiquetaEnlace="Ver las tareas por calificar"
             />
             <Kpi
               etiqueta="Sin entregar"
               valor={cuenta.SIN_ENTREGAR}
               ayuda="vencidas, cuentan 0"
               tono={cuenta.SIN_ENTREGAR > 0 ? 'aviso' : undefined}
+              alPulsar={() => verTareas('SIN_ENTREGAR')}
+              etiquetaEnlace="Ver las tareas sin entregar"
             />
           </FilaKpis>
 
@@ -145,112 +176,130 @@ export default function MisCalificacionesPage() {
             />
           )}
 
-          {cursos.map((c) => (
-            <Seccion
-              key={c.cursoId}
-              id={`materia-${c.cursoId}`}
-              titulo={c.curso}
-              descripcion={
-                c.porCategoria.length > 0
-                  ? c.porCategoria
-                      .map((k) => `${k.nombre} ${k.peso} %${k.promedio !== null ? ` · ${antesDelPunto(k.promedio)}` : ''}`)
-                      .join('  ·  ')
-                  : 'Sin categorías: cuenta el promedio de todas las tareas.'
-              }
-            >
-              <Paper variant="outlined">
-                <Stack direction="row" spacing={2} alignItems="center" sx={{ px: 2, py: 1.5 }}>
-                  <Box sx={{ flex: 1 }}>
-                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                      Promedio en vivo de la materia
-                    </Typography>
-                    <LinearProgress
-                      variant="determinate"
-                      value={c.total === null ? 0 : Math.max(0, Math.min(100, c.total))}
-                      aria-label={`Promedio de ${c.curso}`}
-                      sx={{ height: 8, borderRadius: 'var(--ae-radio-pill)', mt: 0.75 }}
-                    />
-                  </Box>
-                  <Typography variant="h4" component="p" className="ae-cifras" sx={{ minWidth: 64, textAlign: 'right' }}>
-                    {c.total === null ? '—' : antesDelPunto(c.total)}
-                  </Typography>
-                </Stack>
+          <Box ref={lista} sx={{ scrollMarginTop: 72, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {filtro !== 'TODAS' && (
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                <Typography variant="body2" role="status">
+                  Mostrando solo las tareas {FRASE_DE_FILTRO[filtro]}.
+                </Typography>
+                <Button size="small" variant="outlined" onClick={() => setFiltro('TODAS')}>
+                  Ver todas
+                </Button>
+              </Box>
+            )}
+            {filtro !== 'TODAS' && cursosVisibles.length === 0 && (
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                Ahora mismo ninguna tarea está en este estado.
+              </Typography>
+            )}
 
-                {c.tareas.length === 0 ? (
-                  <Typography variant="body2" sx={{ px: 2, pb: 2, color: 'var(--ae-texto-suave)' }}>
-                    Esta materia todavía no tiene tareas en el periodo.
-                  </Typography>
-                ) : (
-                  <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, borderTop: '1px solid var(--ae-borde)' }}>
-                    {c.tareas.map((t, n) => {
-                      const aspecto = ASPECTO_DE_ESTADO[t.estado];
-                      return (
-                        <Box
-                          component="li"
-                          key={t.tareaId}
-                          sx={{ borderTop: n > 0 ? '1px solid var(--ae-borde)' : 'none', px: 2, py: 1.5 }}
-                        >
-                          <Stack
-                            direction={{ xs: 'column', sm: 'row' }}
-                            spacing={{ xs: 1, sm: 2 }}
-                            alignItems={{ sm: 'center' }}
+            {cursosVisibles.map((c) => (
+              <Seccion
+                key={c.cursoId}
+                id={`materia-${c.cursoId}`}
+                titulo={c.curso}
+                descripcion={
+                  c.porCategoria.length > 0
+                    ? c.porCategoria
+                        .map((k) => `${k.nombre} ${k.peso} %${k.promedio !== null ? ` · ${antesDelPunto(k.promedio)}` : ''}`)
+                        .join('  ·  ')
+                    : 'Sin categorías: cuenta el promedio de todas las tareas.'
+                }
+              >
+                <Paper variant="outlined" component="section" aria-label={`Tareas de ${c.curso}`}>
+                  <Stack direction="row" spacing={2} alignItems="center" sx={{ px: 2, py: 1.5 }}>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                        Promedio en vivo de la materia
+                      </Typography>
+                      <LinearProgress
+                        variant="determinate"
+                        value={c.total === null ? 0 : Math.max(0, Math.min(100, c.total))}
+                        aria-label={`Promedio de ${c.curso}`}
+                        sx={{ height: 8, borderRadius: 'var(--ae-radio-pill)', mt: 0.75 }}
+                      />
+                    </Box>
+                    <Typography variant="h4" component="p" className="ae-cifras" sx={{ minWidth: 64, textAlign: 'right' }}>
+                      {c.total === null ? '—' : antesDelPunto(c.total)}
+                    </Typography>
+                  </Stack>
+
+                  {c.tareas.length === 0 ? (
+                    <Typography variant="body2" sx={{ px: 2, pb: 2, color: 'var(--ae-texto-suave)' }}>
+                      Esta materia todavía no tiene tareas en el periodo.
+                    </Typography>
+                  ) : (
+                    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, borderTop: '1px solid var(--ae-borde)' }}>
+                      {c.tareas.map((t, n) => {
+                        const aspecto = ASPECTO_DE_ESTADO[t.estado];
+                        return (
+                          <Box
+                            component="li"
+                            key={t.tareaId}
+                            sx={{ borderTop: n > 0 ? '1px solid var(--ae-borde)' : 'none', px: 2, py: 1.5 }}
                           >
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography
-                                variant="body2"
-                                component={Link}
-                                href={enlaceDeTarea(c.cursoId, t.tareaId)}
-                                sx={{
-                                  fontWeight: 600,
-                                  color: 'var(--ae-enlace)',
-                                  overflowWrap: 'anywhere',
-                                  textDecoration: 'none',
-                                  '&:hover': { textDecoration: 'underline' },
-                                }}
-                              >
-                                {t.titulo}
-                              </Typography>
-                              <Typography variant="body2" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
-                                {[
-                                  t.categoria,
-                                  t.venceEn ? `vence ${fechaMedia(t.venceEn)}` : 'sin fecha',
-                                  t.puntos ? `vale ${t.puntos} puntos` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </Typography>
-                              {t.observacion && (
-                                <Typography variant="body2" sx={{ mt: 0.5, fontStyle: 'italic', overflowWrap: 'anywhere' }}>
-                                  «{t.observacion}»
-                                </Typography>
-                              )}
-                            </Box>
                             <Stack
-                              direction="row"
-                              spacing={1.5}
-                              alignItems="center"
-                              sx={{ flexShrink: 0, justifyContent: { xs: 'space-between', sm: 'flex-end' } }}
+                              direction={{ xs: 'column', sm: 'row' }}
+                              spacing={{ xs: 1, sm: 2 }}
+                              alignItems={{ sm: 'center' }}
                             >
-                              <Chip size="small" color={aspecto.color} variant={aspecto.color === 'default' ? 'outlined' : 'filled'} label={aspecto.etiqueta} />
-                              <Typography
-                                variant="h5"
-                                component="p"
-                                className="ae-cifras"
-                                sx={{ minWidth: 44, textAlign: 'right' }}
-                                aria-label={t.calificacion === null ? 'Sin calificación' : `Calificación ${t.calificacion}`}
+                              <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Typography
+                                  variant="body2"
+                                  component={Link}
+                                  href={enlaceDeTarea(c.cursoId, t.tareaId)}
+                                  sx={{
+                                    fontWeight: 600,
+                                    color: 'var(--ae-enlace)',
+                                    overflowWrap: 'anywhere',
+                                    textDecoration: 'none',
+                                    '&:hover': { textDecoration: 'underline' },
+                                  }}
+                                >
+                                  {t.titulo}
+                                </Typography>
+                                <Typography variant="body2" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
+                                  {[
+                                    t.categoria,
+                                    t.venceEn ? `vence ${fechaMedia(t.venceEn)}` : 'sin fecha',
+                                    t.puntos ? `vale ${t.puntos} puntos` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </Typography>
+                                {t.observacion && (
+                                  <Typography variant="body2" sx={{ mt: 0.5, fontStyle: 'italic', overflowWrap: 'anywhere' }}>
+                                    «{t.observacion}»
+                                  </Typography>
+                                )}
+                              </Box>
+                              <Stack
+                                direction="row"
+                                spacing={1.5}
+                                alignItems="center"
+                                sx={{ flexShrink: 0, justifyContent: { xs: 'space-between', sm: 'flex-end' } }}
                               >
-                                {t.calificacion === null ? '—' : antesDelPunto(t.calificacion)}
-                              </Typography>
+                                <Chip size="small" color={aspecto.color} variant={aspecto.color === 'default' ? 'outlined' : 'filled'} label={aspecto.etiqueta} />
+                                <Typography
+                                  variant="h5"
+                                  component="p"
+                                  className="ae-cifras"
+                                  sx={{ minWidth: 44, textAlign: 'right' }}
+                                  aria-label={t.calificacion === null ? 'Sin calificación' : `Calificación ${t.calificacion}`}
+                                >
+                                  {t.calificacion === null ? '—' : antesDelPunto(t.calificacion)}
+                                </Typography>
+                              </Stack>
                             </Stack>
-                          </Stack>
-                        </Box>
-                      );
-                    })}
-                  </Box>
-                )}
-              </Paper>
-            </Seccion>
-          ))}
+                          </Box>
+                        );
+                      })}
+                    </Box>
+                  )}
+                </Paper>
+              </Seccion>
+            ))}
+          </Box>
         </>
       )}
     </Pagina>

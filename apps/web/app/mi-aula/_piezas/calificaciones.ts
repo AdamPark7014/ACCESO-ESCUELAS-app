@@ -45,6 +45,37 @@ export function contarPorEstado(
   return cuenta;
 }
 
+/**
+ * Las cifras de arriba de «Mis calificaciones» son botones: cada una deja a la vista solo las tareas que cuenta.
+ * `TODAS` es sin filtro.
+ */
+export type FiltroDeTareas = 'TODAS' | 'CALIFICADA' | 'POR_CALIFICAR' | 'SIN_ENTREGAR';
+
+/** Cómo se dice el filtro en una frase («Mostrando solo las tareas …»). */
+export const FRASE_DE_FILTRO: Record<Exclude<FiltroDeTareas, 'TODAS'>, string> = {
+  CALIFICADA: 'calificadas',
+  POR_CALIFICAR: 'entregadas por calificar o devueltas',
+  SIN_ENTREGAR: 'sin entregar',
+};
+
+/**
+ * Qué estados cuenta cada filtro. Es la MISMA suma que la cifra de arriba (`contarPorEstado`): «Por calificar»
+ * incluye las devueltas para corregir, que también esperan al maestro o al alumno. Así el número y la lista que
+ * abre nunca dicen cosas distintas.
+ */
+export function coincideConFiltro(estado: EstadoDeMiTarea, filtro: FiltroDeTareas): boolean {
+  switch (filtro) {
+    case 'TODAS':
+      return true;
+    case 'CALIFICADA':
+      return estado === 'CALIFICADA';
+    case 'POR_CALIFICAR':
+      return estado === 'POR_CALIFICAR' || estado === 'DEVUELTA';
+    case 'SIN_ENTREGAR':
+      return estado === 'SIN_ENTREGAR';
+  }
+}
+
 /** A la tarea exacta, en el aula: la pantalla de la tarea ya sabe leer `curso` y `tarea` de la dirección. */
 export const enlaceDeTarea = (cursoId: string, tareaId: string): string =>
   `/aula?curso=${encodeURIComponent(cursoId)}&tarea=${encodeURIComponent(tareaId)}`;

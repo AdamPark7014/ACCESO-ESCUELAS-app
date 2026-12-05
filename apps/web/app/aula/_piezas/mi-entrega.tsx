@@ -80,7 +80,7 @@ function FilaDeArchivo({
           setBajando(false);
         }
       }}
-      aria-label={`Descargar ${archivo.nombre}`}
+      aria-label={`Descargar ${archivo.nombre} · ${tamanoLegible(archivo.bytes)}`}
       sx={{ justifyContent: 'flex-start', textAlign: 'left', maxWidth: '100%' }}
     >
       <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
@@ -104,7 +104,7 @@ function Intento({
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="subtitle2" component="h4">
+        <Typography variant="subtitle2" component="h3">
           Intento {intento.numero}
         </Typography>
         <Chip
@@ -178,7 +178,7 @@ function RubricaDelAlumno({
             }}
           >
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
-              <Typography variant="subtitle2" component="h4">
+              <Typography variant="subtitle2" component="h3">
                 {c.nombre}
               </Typography>
               <Typography variant="body2" className="ae-cifras" sx={{ color: 'var(--ae-texto-suave)', whiteSpace: 'nowrap' }}>
@@ -186,7 +186,7 @@ function RubricaDelAlumno({
               </Typography>
             </Stack>
             {niveles.length > 0 && (
-              <Stack component="ul" spacing={0.75} sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+              <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
                 {niveles.map((n) => {
                   const mio = eleccion?.nivelId === n.id;
                   return (
@@ -201,7 +201,7 @@ function RubricaDelAlumno({
                         px: 1,
                         py: 0.75,
                         borderRadius: 'var(--ae-radio-sm)',
-                        border: mio ? '2px solid var(--ae-primario)' : '1px solid transparent',
+                        border: mio ? '2px solid var(--ae-primario)' : '2px solid transparent',
                         bgcolor: mio ? 'var(--ae-superficie-hundida)' : 'transparent',
                       }}
                     >

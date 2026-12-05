@@ -1087,17 +1087,27 @@ export default function PantallaAula() {
                         <Stack
                           component="ul"
                           direction="row"
-                          spacing={1}
                           sx={{ listStyle: 'none', m: 0, p: 0, flexWrap: 'wrap', gap: 1 }}
                         >
                           {detalle.tareas.map((t) => (
                             <Box component="li" key={t.id}>
+                              {/* La tarea elegida va marcada con tono y borde grueso, no con el relleno del botón
+                                  primario: ese es de la acción de la pantalla (entregar, guardar) y es uno solo. Sin
+                                  `spacing` en el Stack: con `gap` ya basta y el margen sangraba el 2.º renglón. */}
                               <Button
-                                variant={t.id === tareaId ? 'contained' : 'outlined'}
+                                variant="outlined"
                                 size="small"
                                 onClick={() => setTareaId(t.id)}
                                 aria-current={t.id === tareaId ? 'true' : undefined}
-                                sx={{ textTransform: 'none' }}
+                                sx={{
+                                  textTransform: 'none',
+                                  ...(t.id === tareaId && {
+                                    fontWeight: 700,
+                                    bgcolor: 'var(--ae-superficie-hundida)',
+                                    borderColor: 'var(--ae-primario)',
+                                    boxShadow: 'inset 0 0 0 1px var(--ae-primario)',
+                                  }),
+                                }}
                               >
                                 {t.titulo}
                               </Button>
