@@ -531,9 +531,9 @@ model Tutor {
   preferenciasDeAviso PreferenciaDeAviso[]
   comentarios ComentarioTarea[]
   solicitudesArco SolicitudArco[]
-
   comunicadosRecibidos DestinatarioComunicado[]
   conversaciones Conversacion[]
+
   @@unique([tenantId, email])
 }
 
@@ -578,8 +578,8 @@ model Alumno {
   incidencias       Incidencia[]
   asistenciasClase  AsistenciaClase[]
   comentariosPrivados ComentarioPrivado[]
-
   comunicadosRecibidos DestinatarioComunicado[]
+
   @@index([tenantId])
   @@index([familiaId])
 }
@@ -1146,11 +1146,11 @@ enum TipoNotificacion {
   /// Reporte de conducta o incidencia. El aviso no lleva la descripción: solo
   /// que hay un reporte y que se lea en el portal.
   CONDUCTA
-}
   /// Un comunicado de la escuela. Lleva al registro exacto con `Notificacion.comunicadoId`.
   COMUNICADO
   /// «Tienes un mensaje nuevo»: nunca lleva el contenido. `Notificacion.conversacionId` abre la conversación.
   MENSAJE
+}
 
 /// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que
 /// nadie reintentaba: un aviso de inasistencia que falla es un aviso que no
@@ -1228,19 +1228,20 @@ model Notificacion {
   /// De qué alumno habla el aviso, cuando habla de uno.
   alumnoId    String?
 
-  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   /// El comunicado o la conversación a los que lleva el aviso (el registro exacto, no la bandeja).
   comunicadoId   String?
   conversacionId String?
 
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tutor       Tutor? @relation(fields: [tutorId], references: [id], onDelete: Cascade)
   alumno      Alumno? @relation("AvisoSobreAlumno", fields: [alumnoId], references: [id], onDelete: SetNull)
   alumnoDestino Alumno? @relation("AvisoParaAlumno", fields: [alumnoDestinoId], references: [id], onDelete: Cascade)
-
   comunicado    Comunicado?   @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
   conversacion  Conversacion? @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+
   @@unique([tenantId, claveUnica])
   @@index([tenantId, tutorId, creadoEn])
+  @@index([tenantId, alumnoDestinoId, creadoEn])
   @@index([estado, proximoIntentoEn])
 }
 
@@ -1251,7 +1252,6 @@ model NivelAccesoLocal {
   nombre            String
 
   tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  @@index([tenantId, alumnoDestinoId, creadoEn])
   asignaciones NivelAccesoAsignacion[]
 
   @@unique([tenantId, hctAccessLevelId])

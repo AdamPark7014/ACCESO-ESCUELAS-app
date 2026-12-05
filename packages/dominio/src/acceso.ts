@@ -104,13 +104,13 @@ export const CAPACIDADES = [
   'puedePagarColegiaturas',
   // Visitas
   'puedeGestionarVisitas',
-  // Privacidad y gobierno
   // Comunicación (decisión de Adam, 05-12-2026 19:59 UTC)
   'puedeEnviarComunicados',
   'puedeVerComunicados',
   'puedeMensajearFamilias',
   'puedeMensajearDocentes',
   'puedeRevisarConversacionReportada',
+  // Privacidad y gobierno
   'puedeVerPrivacidad',
   'puedeResolverArco',
   'puedeVerBitacora',
@@ -353,8 +353,6 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** VisitasController. OJO: DIRECTOR no está, y no es una errata. */
     puedeGestionarVisitas: ['ADMIN', 'OPERADOR', 'RECEPCION'],
 
-    // ── Privacidad y gobierno ──────────────────────────────────────────
-    /** La pantalla de ARCO: GET privacidad/arco. */
     // ── Comunicación ───────────────────────────────────────────────────
     /**
      * `POST comunicados`: administración y rectoría a todo el plantel, cada dirección a su nivel o carrera y cada
@@ -374,6 +372,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
      */
     puedeRevisarConversacionReportada: ['DIRECTOR'],
 
+    // ── Privacidad y gobierno ──────────────────────────────────────────
+    /** La pantalla de ARCO: GET privacidad/arco. */
     puedeVerPrivacidad: ['ADMIN', 'DIRECTOR', 'TUTOR'],
     /** Resolver / ejecutar una solicitud ARCO. */
     puedeResolverArco: ['ADMIN', 'DIRECTOR'],
@@ -414,10 +414,10 @@ export const AMBITOS = [
   'visitas',
   'familia',
   'gobierno',
-] as const;
-export type Ambito = (typeof AMBITOS)[number];
   // Comunicados, mensajes directos y su revisión (05-12-2026): ningún papel «como» otro lo cubre, salvo rectoría (`'*'`).
   'comunicacion',
+] as const;
+export type Ambito = (typeof AMBITOS)[number];
 
 /**
  * Los papeles nuevos (prefectura, orientación, control escolar, caja,
@@ -530,13 +530,13 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeAnularCobros: ['dinero'],
   puedePagarColegiaturas: ['familia'],
   puedeGestionarVisitas: ['visitas'],
-  puedeVerPrivacidad: ['gobierno'],
-  puedeResolverArco: ['gobierno'],
   puedeEnviarComunicados: ['comunicacion'],
   puedeVerComunicados: ['familia'],
   puedeMensajearFamilias: ['comunicacion'],
   puedeMensajearDocentes: ['familia'],
   puedeRevisarConversacionReportada: ['comunicacion'],
+  puedeVerPrivacidad: ['gobierno'],
+  puedeResolverArco: ['gobierno'],
   puedeVerBitacora: ['gobierno'],
   puedeGestionarUsuarios: ['gobierno'],
   puedeHacerOnboarding: ['gobierno'],
@@ -563,8 +563,6 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
 export const CAPACIDADES_SIN_COMODIN_SUPER_ADMIN: readonly Capacidad[] = Object.freeze([
   'puedeJustificarAusencia',
   'puedeAnularCobros',
-]);
-
   // El soporte de la plataforma no manda comunicados a las familias ni lee conversaciones del colegio, y no tiene
   // `tutorId` ni `alumnoId` para recibirlos: la API lo niega aunque llame a mano (`SinSoporteGuard`).
   'puedeEnviarComunicados',
@@ -572,6 +570,8 @@ export const CAPACIDADES_SIN_COMODIN_SUPER_ADMIN: readonly Capacidad[] = Object.
   'puedeMensajearFamilias',
   'puedeMensajearDocentes',
   'puedeRevisarConversacionReportada',
+]);
+
 /**
  * Resuelve las capacidades de un rol.
  *
@@ -768,8 +768,6 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (_c, q) => q.esAlumno,
   },
   {
-    clave: 'mi-jornada',
-  {
     // Mensajes directos maestro-familia y comunicados (05-12-2026): lo ve quien manda, quien recibe y quien conversa.
     clave: 'mensajes',
     ruta: '/mensajes',
@@ -779,6 +777,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (c) =>
       c.puedeMensajearFamilias || c.puedeMensajearDocentes || c.puedeEnviarComunicados || c.puedeVerComunicados,
   },
+  {
+    clave: 'mi-jornada',
     ruta: '/docente',
     etiqueta: 'Mi jornada',
     grupo: 'principal',
@@ -951,8 +951,6 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (c) => c.puedeVerColaAvisos,
   },
   {
-    clave: 'privacidad',
-  {
     // Solo con un reporte de por medio; cada apertura queda en la bitácora.
     clave: 'conversaciones-reportadas',
     ruta: '/mensajes/reportadas',
@@ -961,6 +959,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     prioridad: 42,
     visible: (c) => c.puedeRevisarConversacionReportada,
   },
+  {
+    clave: 'privacidad',
     ruta: '/privacidad',
     etiqueta: 'Privacidad',
     grupo: 'gobierno',
