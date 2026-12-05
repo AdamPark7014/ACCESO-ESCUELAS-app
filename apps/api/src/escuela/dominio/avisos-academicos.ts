@@ -67,6 +67,37 @@ export const claveAvisoBoleta = (boletaId: string, tutorId: string) => `boleta:$
 export const claveAvisoMensaje = (comentarioId: string, tutorId: string) =>
   `mensaje-privado:${comentarioId}:${tutorId}`;
 
+/** A qué registro apunta un aviso académico, leído de su llave de idempotencia. */
+export type RefAviso =
+  | { tipo: 'TAREA'; id: string }
+  | { tipo: 'MENSAJE'; id: string }
+  | { tipo: 'CALIFICACION'; id: string }
+  | { tipo: 'BOLETA'; id: string };
+
+/**
+ * La inversa de las cuatro llaves de arriba: de `tarea:<id>:<tutor>` a «es la
+ * tarea <id>». Sirve para que «Mis avisos» abra el registro exacto sin una
+ * columna nueva (A-01): la llave ya lo lleva. Cualquier otra llave —conducta,
+ * inasistencia, digest— no es de este productor y devuelve `null`.
+ */
+export function refDeAviso(claveUnica: string | null | undefined): RefAviso | null {
+  const partes = (claveUnica ?? '').split(':');
+  const [prefijo, id] = partes;
+  if (!id) return null;
+  switch (prefijo) {
+    case 'tarea':
+      return partes.length === 3 ? { tipo: 'TAREA', id } : null;
+    case 'mensaje-privado':
+      return partes.length === 3 ? { tipo: 'MENSAJE', id } : null;
+    case 'calificacion':
+      return partes.length === 4 ? { tipo: 'CALIFICACION', id } : null;
+    case 'boleta':
+      return partes.length === 3 ? { tipo: 'BOLETA', id } : null;
+    default:
+      return null;
+  }
+}
+
 // ── Tarea nueva ──────────────────────────────────────────────────────────────
 
 export function avisoTareaNueva(p: {

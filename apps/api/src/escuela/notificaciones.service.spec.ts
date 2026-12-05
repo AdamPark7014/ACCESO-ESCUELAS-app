@@ -142,6 +142,106 @@ describe('NotificacionesService', () => {
     );
   });
 
+  describe('A-01: cada aviso académico abre su registro exacto', () => {
+    /** Filas ya en la cola, con la llave que les pone el productor. */
+    function conAvisos(claves: Array<[string, string | null, string]>) {
+      const prisma = prismaMock();
+      for (const [id, claveUnica, tipo] of claves) {
+        prisma._filas.push({ id, tenantId: 't1', tutorId: 'tu1', tipo, claveUnica, estado: 'ENVIADO' });
+      }
+      const extra = prisma as unknown as Record<string, unknown>;
+      extra.tarea = { findMany: jest.fn(async () => [{ id: 'ta1', cursoId: 'cu1' }]) };
+      extra.comentarioPrivado = {
+        findMany: jest.fn(async () => [{ id: 'co1', tareaId: 'ta2', tarea: { cursoId: 'cu2' } }]),
+      };
+      extra.entrega = {
+        findMany: jest.fn(async () => [
+          { id: 'en1', alumnoId: 'al1', tareaId: 'ta3', tarea: { cursoId: 'cu3' } },
+        ]),
+      };
+      extra.boleta = { findMany: jest.fn(async () => [{ id: 'bo1', alumnoId: 'al2' }]) };
+      return { prisma, extra };
+    }
+
+    it('cada tipo trae el registro exacto: tarea, mensaje, calificación y boleta', async () => {
+      const { prisma } = conAvisos([
+        ['n1', 'tarea:ta1:tu1', 'TAREA'],
+        ['n2', 'mensaje-privado:co1:tu1', 'TAREA'],
+        ['n3', 'calificacion:en1:1796000000000:tu1', 'CALIFICACION'],
+        ['n4', 'boleta:bo1:tu1', 'BOLETA'],
+      ]);
+      const svc = new NotificacionesService(prisma as never);
+
+      const lista = await svc.listarDeTutor('t1', 'tu1');
+      const destino = (id: string) => lista.find((n) => n.id === id)?.destino;
+
+      expect(destino('n1')).toEqual({ tipo: 'TAREA', cursoId: 'cu1', tareaId: 'ta1', mensaje: false });
+      expect(destino('n2')).toEqual({ tipo: 'TAREA', cursoId: 'cu2', tareaId: 'ta2', mensaje: true });
+      expect(destino('n3')).toEqual({
+        tipo: 'CALIFICACION',
+        alumnoId: 'al1',
+        cursoId: 'cu3',
+        tareaId: 'ta3',
+      });
+      expect(destino('n4')).toEqual({ tipo: 'BOLETA', boletaId: 'bo1', alumnoId: 'al2' });
+    });
+
+    it('las consultas van acotadas al plantel y son una por tipo, no una por aviso', async () => {
+      const { prisma, extra } = conAvisos([
+        ['n1', 'tarea:ta1:tu1', 'TAREA'],
+        ['n5', 'tarea:ta9:tu1', 'TAREA'],
+        ['n4', 'boleta:bo1:tu1', 'BOLETA'],
+      ]);
+      const svc = new NotificacionesService(prisma as never);
+      await svc.listarDeTutor('t1', 'tu1');
+
+      const tarea = extra.tarea as { findMany: jest.Mock };
+      expect(tarea.findMany).toHaveBeenCalledTimes(1);
+      expect(tarea.findMany.mock.calls[0][0].where).toEqual({
+        id: { in: ['ta1', 'ta9'] },
+        curso: { tenantId: 't1' },
+      });
+      expect((extra.boleta as { findMany: jest.Mock }).findMany.mock.calls[0][0].where.tenantId).toBe('t1');
+      // Sin avisos de esos tipos no se consulta nada.
+      expect((extra.entrega as { findMany: jest.Mock }).findMany).not.toHaveBeenCalled();
+      expect((extra.comentarioPrivado as { findMany: jest.Mock }).findMany).not.toHaveBeenCalled();
+    });
+
+    it('un aviso de conducta o de entrada no lleva destino y no cuesta ninguna consulta', async () => {
+      const prisma = prismaMock();
+      prisma._filas.push(
+        { id: 'c1', tenantId: 't1', tutorId: 'tu1', tipo: 'CONDUCTA', claveUnica: 'conducta:i1:tu1', estado: 'ENVIADO' },
+        { id: 'e1', tenantId: 't1', tutorId: 'tu1', tipo: 'ENTRADA', claveUnica: null, estado: 'ENVIADO' },
+      );
+      const svc = new NotificacionesService(prisma as never);
+
+      const lista = await svc.listarDeTutor('t1', 'tu1');
+
+      expect(lista.map((n) => n.destino)).toEqual([null, null]);
+    });
+
+    it('si el registro ya no existe, el aviso sale sin destino en vez de con uno roto', async () => {
+      const { prisma, extra } = conAvisos([['n1', 'tarea:ta1:tu1', 'TAREA']]);
+      (extra.tarea as { findMany: jest.Mock }).findMany.mockResolvedValue([]);
+      const svc = new NotificacionesService(prisma as never);
+
+      const lista = await svc.listarDeTutor('t1', 'tu1');
+
+      expect(lista[0].destino).toBeNull();
+    });
+
+    it('si la consulta falla la lista sale igual: ningún aviso se pierde', async () => {
+      const { prisma, extra } = conAvisos([['n1', 'tarea:ta1:tu1', 'TAREA']]);
+      (extra.tarea as { findMany: jest.Mock }).findMany.mockRejectedValue(new Error('base caída'));
+      const svc = new NotificacionesService(prisma as never);
+
+      const lista = await svc.listarDeTutor('t1', 'tu1');
+
+      expect(lista).toHaveLength(1);
+      expect(lista[0].destino).toBeNull();
+    });
+  });
+
   it('el aviso de acceso es idempotente por tutor, sentido y minuto', async () => {
     const prisma = prismaMock();
     const svc = new NotificacionesService(prisma as never);

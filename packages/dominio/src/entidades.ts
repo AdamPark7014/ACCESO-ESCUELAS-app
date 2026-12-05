@@ -445,6 +445,22 @@ export interface Boleta {
 
 // ─── Avisos ─────────────────────────────────────────────────────────────────
 
+/**
+ * El registro al que lleva un aviso académico (A-01): la tarea, la calificación
+ * o la boleta exactas, no una lista. Solo los avisos de tarea, mensaje del
+ * maestro, calificación y boleta lo traen; el resto va sin destino.
+ */
+export type DestinoAviso =
+  | {
+      tipo: 'TAREA';
+      cursoId: string;
+      tareaId: string;
+      /** El aviso es un mensaje privado del maestro, no una tarea nueva. */
+      mensaje: boolean;
+    }
+  | { tipo: 'CALIFICACION'; alumnoId: string; cursoId: string; tareaId: string }
+  | { tipo: 'BOLETA'; boletaId: string; alumnoId: string };
+
 export interface Notificacion {
   id: string;
   tenantId: string;
@@ -458,6 +474,8 @@ export interface Notificacion {
   enviadaEn: FechaIso | null;
   error: string | null;
   creadoEn: FechaIso;
+  /** A qué registro lleva. Ausente en las filas que no son de este productor. */
+  destino?: DestinoAviso | null;
 }
 
 export interface NivelAccesoLocal {

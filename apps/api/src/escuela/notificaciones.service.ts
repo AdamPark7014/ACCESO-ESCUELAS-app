@@ -8,6 +8,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { mensajeAccesoAlumno, tipoDesdeSentido } from './mensajeria/plantilla-acceso';
 import type { CanalAviso, TipoAviso } from './mensajeria/puerto';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+import type { DestinoAviso } from '@escuela/dominio';
+import { refDeAviso, type RefAviso } from './dominio/avisos-academicos';
 
 type RelacionAviso = {
   puedeConsentir: boolean;
@@ -72,12 +74,105 @@ export class NotificacionesService {
    * decirle «te avisamos» a quien pidió que no le avisáramos. Quedan en la
    * tabla para la dirección, que sí necesita saber qué no salió y por qué.
    */
-  listarDeTutor(tenantId: string, tutorId: string) {
-    return this.prisma.notificacion.findMany({
+  async listarDeTutor(tenantId: string, tutorId: string) {
+    const filas = await this.prisma.notificacion.findMany({
       where: { tenantId, tutorId, estado: { not: 'DESCARTADO' } },
       orderBy: { creadoEn: 'desc' },
       take: 100,
     });
+    const destinos = await this.destinosDe(tenantId, filas);
+    return filas.map((f) => ({ ...f, destino: destinos.get(f.id) ?? null }));
+  }
+
+  /**
+   * A QUÉ registro lleva cada aviso académico (A-01): la tarea, la calificación
+   * o la boleta exactas. La llave de idempotencia ya los nombra
+   * (`tarea:<id>:…`, `calificacion:<entrega>:…`, `boleta:<id>:…`); aquí se
+   * resuelven a los ids que la pantalla necesita, en una consulta por tipo y no
+   * una por aviso. Es solo lectura y de mejor esfuerzo: si algo falla, la lista
+   * sale igual y esos avisos no llevan botón.
+   */
+  private async destinosDe(
+    tenantId: string,
+    filas: Array<{ id: string; claveUnica: string | null }>,
+  ): Promise<Map<string, DestinoAviso>> {
+    const refs = new Map<string, RefAviso>();
+    for (const f of filas) {
+      const ref = refDeAviso(f.claveUnica);
+      if (ref) refs.set(f.id, ref);
+    }
+    const salida = new Map<string, DestinoAviso>();
+    if (refs.size === 0) return salida;
+
+    const ids = (tipo: RefAviso['tipo']) => [
+      ...new Set([...refs.values()].filter((r) => r.tipo === tipo).map((r) => r.id)),
+    ];
+    try {
+      const [tareas, mensajes, entregas, boletas] = await Promise.all([
+        ids('TAREA').length
+          ? this.prisma.tarea.findMany({
+              where: { id: { in: ids('TAREA') }, curso: { tenantId } },
+              select: { id: true, cursoId: true },
+            })
+          : [],
+        ids('MENSAJE').length
+          ? this.prisma.comentarioPrivado.findMany({
+              where: { id: { in: ids('MENSAJE') }, tenantId },
+              select: { id: true, tareaId: true, tarea: { select: { cursoId: true } } },
+            })
+          : [],
+        ids('CALIFICACION').length
+          ? this.prisma.entrega.findMany({
+              where: { id: { in: ids('CALIFICACION') }, tarea: { curso: { tenantId } } },
+              select: { id: true, alumnoId: true, tareaId: true, tarea: { select: { cursoId: true } } },
+            })
+          : [],
+        ids('BOLETA').length
+          ? this.prisma.boleta.findMany({
+              where: { id: { in: ids('BOLETA') }, tenantId },
+              select: { id: true, alumnoId: true },
+            })
+          : [],
+      ]);
+      const tareaPorId = new Map(tareas.map((t) => [t.id, t]));
+      const mensajePorId = new Map(mensajes.map((m) => [m.id, m]));
+      const entregaPorId = new Map(entregas.map((e) => [e.id, e]));
+      const boletaPorId = new Map(boletas.map((b) => [b.id, b]));
+
+      for (const [avisoId, ref] of refs) {
+        if (ref.tipo === 'TAREA') {
+          const t = tareaPorId.get(ref.id);
+          if (t) salida.set(avisoId, { tipo: 'TAREA', cursoId: t.cursoId, tareaId: t.id, mensaje: false });
+        } else if (ref.tipo === 'MENSAJE') {
+          const m = mensajePorId.get(ref.id);
+          if (m) {
+            salida.set(avisoId, {
+              tipo: 'TAREA',
+              cursoId: m.tarea.cursoId,
+              tareaId: m.tareaId,
+              mensaje: true,
+            });
+          }
+        } else if (ref.tipo === 'CALIFICACION') {
+          const e = entregaPorId.get(ref.id);
+          if (e) {
+            salida.set(avisoId, {
+              tipo: 'CALIFICACION',
+              alumnoId: e.alumnoId,
+              cursoId: e.tarea.cursoId,
+              tareaId: e.tareaId,
+            });
+          }
+        } else {
+          const b = boletaPorId.get(ref.id);
+          if (b) salida.set(avisoId, { tipo: 'BOLETA', boletaId: b.id, alumnoId: b.alumnoId });
+        }
+      }
+    } catch (e) {
+      this.logger.warn(`No se pudo resolver el destino de los avisos: ${(e as Error).message}`);
+      salida.clear();
+    }
+    return salida;
   }
 
   async marcarLeida(tenantId: string, tutorId: string, notificacionId: string) {
