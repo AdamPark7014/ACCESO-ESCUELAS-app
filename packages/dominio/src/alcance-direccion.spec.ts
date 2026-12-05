@@ -11,12 +11,16 @@ import {
   DESTINOS_QUE_NO_VE_UNA_DIRECCION_SIN_ASIGNAR,
   direccionConAlcance,
   direccionDeSoloLecturaDelDinero,
+  direccionVeSoloUnaParte,
   dineroDeDireccion,
   grupoEnAlcance,
+  MENSAJE_CUENTA_DE_TODO_EL_PLANTEL,
   MENSAJE_DINERO_SOLO_DE_ADMINISTRACION,
   MENSAJE_DIRECCION_SIN_ALCANCE,
   MENSAJE_FUERA_DE_ALCANCE,
+  MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL,
   navegacionDeDireccion,
+  puedeCambiarPeriodosDelCiclo,
   type AlcanceDireccion,
 } from './alcance-direccion';
 
@@ -275,5 +279,43 @@ describe('el dinero de una dirección recortada es de solo lectura', () => {
   it('el mensaje dice qué sí ve y quién atiende lo demás', () => {
     assert.match(MENSAJE_DINERO_SOLO_DE_ADMINISTRACION, /adeudos de su nivel o carrera/i);
     assert.match(MENSAJE_DINERO_SOLO_DE_ADMINISTRACION, /administración/i);
+  });
+});
+
+describe('lo que alcanza a todo el plantel: periodos del ciclo e invitaciones', () => {
+  it('solo una dirección de verdad con nivel o carrera (o sin asignar) ve una parte del plantel', () => {
+    assert.equal(direccionVeSoloUnaParte('DIRECTOR', 'RECORTADO'), true);
+    assert.equal(direccionVeSoloUnaParte('DIRECTOR', 'SIN_ASIGNAR'), true);
+    assert.equal(direccionVeSoloUnaParte('DIRECTOR', 'TODO'), false);
+    assert.equal(direccionVeSoloUnaParte('DIRECTOR', undefined), false);
+    for (const rol of ['ADMIN', 'RECTOR', 'CAJA', 'DOCENTE', 'SUPER_ADMIN']) {
+      assert.equal(direccionVeSoloUnaParte(rol, 'RECORTADO'), false, rol);
+    }
+  });
+
+  it('el dinero y los periodos comparten la misma definición de «dirección recortada»', () => {
+    for (const tipo of ['TODO', 'RECORTADO', 'SIN_ASIGNAR', undefined, null] as const) {
+      for (const rol of ['DIRECTOR', 'ADMIN', 'RECTOR', undefined]) {
+        assert.equal(direccionDeSoloLecturaDelDinero(rol, tipo), direccionVeSoloUnaParte(rol, tipo));
+      }
+    }
+  });
+
+  it('los periodos los cambia administración y la dirección que ve todo; no la de un nivel o carrera', () => {
+    assert.equal(puedeCambiarPeriodosDelCiclo('ADMIN', undefined), true);
+    assert.equal(puedeCambiarPeriodosDelCiclo('SUPER_ADMIN', undefined), true);
+    assert.equal(puedeCambiarPeriodosDelCiclo('DIRECTOR', 'TODO'), true);
+    assert.equal(puedeCambiarPeriodosDelCiclo('DIRECTOR', 'RECORTADO'), false);
+    assert.equal(puedeCambiarPeriodosDelCiclo('DIRECTOR', 'SIN_ASIGNAR'), false);
+    for (const rol of ['DOCENTE', 'TUTOR', 'ALUMNO', 'CAJA', undefined]) {
+      assert.equal(puedeCambiarPeriodosDelCiclo(rol, 'TODO'), false, String(rol));
+    }
+  });
+
+  it('los textos dicen quién sí lo hace', () => {
+    assert.match(MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL, /administración y rectoría/i);
+    assert.match(MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL, /consulta/i);
+    assert.match(MENSAJE_CUENTA_DE_TODO_EL_PLANTEL, /administración o rectoría/i);
+    assert.match(MENSAJE_CUENTA_DE_TODO_EL_PLANTEL, /familias, los alumnos y los maestros/i);
   });
 });

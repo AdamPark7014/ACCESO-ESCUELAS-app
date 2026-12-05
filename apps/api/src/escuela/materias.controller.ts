@@ -57,14 +57,15 @@ export class MateriasController {
   @Get('materias/:materiaId/promedio')
   @ApiOperation({
     summary:
-      'Promedio de la materia en todo el plantel. Es la pregunta que el texto libre no dejaba hacer.',
+      'Promedio de la materia en todo el plantel (una dirección con nivel o carrera, solo en sus grupos). Es la pregunta que el texto libre no dejaba hacer.',
   })
   promedio(
     @Param('tenantId') tenantId: string,
     @Param('materiaId') materiaId: string,
+    @Usuario() quien: UsuarioActual,
     @Query('periodo') periodo?: string,
   ) {
-    return this.materias.promedioDelPlantel(tenantId, materiaId, periodo);
+    return this.materias.promedioDelPlantel(tenantId, materiaId, periodo, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
+import { MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL, puedeCambiarPeriodosDelCiclo } from '@escuela/dominio';
 
 import {
   asignacionDeDocentes,
@@ -117,6 +118,9 @@ export default function AcademicoPage() {
   const tenantId = yo?.tenantId;
 
   const puedeGestionar = permisos.rol === 'ADMIN' || permisos.rol === 'DIRECTOR';
+  // Un periodo no tiene nivel: cambiarlo mueve las boletas de todos. Una dirección con nivel o carrera lo consulta
+  // y la API le niega cada escritura (decisión a, 05-12-2026): sin botones que luego contesten 403.
+  const puedeCambiarPeriodos = puedeCambiarPeriodosDelCiclo(permisos.rol, yo?.direccionAlcance);
 
   const [catalogo, setCatalogo] = React.useState<CatalogoDeMaterias | null>(null);
   const [cursos, setCursos] = React.useState<CursoDeLaPuestaEnMarcha[] | null>(null);
@@ -393,13 +397,19 @@ export default function AcademicoPage() {
             onCambio={() => cargar()}
           />
 
+          {puedeGestionar && !puedeCambiarPeriodos && (
+            <Alert severity="info" variant="outlined">
+              {MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL}
+            </Alert>
+          )}
+
           <PanelPeriodos
             tenantId={tenantId!}
             cicloId={cicloId}
             ciclos={ciclos}
             periodos={periodos}
             cargando={cargando}
-            puedeGestionar={puedeGestionar}
+            puedeGestionar={puedeCambiarPeriodos}
             onElegirCiclo={(id) => void elegirCiclo(id)}
             onCambio={() => cargar()}
           />

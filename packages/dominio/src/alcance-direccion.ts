@@ -181,7 +181,7 @@ export function direccionDeSoloLecturaDelDinero(
   rol: RolUsuario | string | undefined,
   tipo: TipoAlcanceDireccion | null | undefined,
 ): boolean {
-  return rol === 'DIRECTOR' && (tipo === 'RECORTADO' || tipo === 'SIN_ASIGNAR');
+  return direccionVeSoloUnaParte(rol, tipo);
 }
 
 /**
@@ -230,4 +230,51 @@ export function navegacionDeDireccion(
     inicio: claves.includes(nav.inicio) ? nav.inicio : claves[0],
     destacados: destacadosDe(nav.usuario.rol, claves),
   };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LO QUE ALCANZA A TODO EL PLANTEL: PERIODOS, INVITACIONES Y PROMEDIO DE MATERIA
+   ══════════════════════════════════════════════════════════════════════════
+
+   Decisión (a), 05-12-2026, tercera pasada: tres rutas que una dirección con nivel o carrera aún usaba sobre
+   todo el plantel.
+
+   - **Periodos del ciclo.** El ciclo y sus periodos no tienen nivel: son uno solo para primaria, secundaria,
+     prepa y universidad, y cerrar, reabrir, pesar o migrar un periodo mueve las boletas de todos. No hay un
+     recorte posible de una escritura así; la dirección con nivel o carrera los CONSULTA (la cuenta de boletas
+     que ve es solo la de su recorte) y los cambia administración o rectoría.
+   - **Reenviar invitaciones.** Solo a cuentas de su recorte: las familias cuyos hijos están todos dentro, los
+     alumnos y los maestros que dan clase en sus grupos. El resto del personal es de todo el plantel.
+   - **Promedio de una materia.** Se calcula solo con los cursos de sus grupos.
+*/
+
+/** Texto del 403 cuando una dirección con nivel o carrera intenta cambiar un periodo del ciclo. */
+export const MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL =
+  'Los periodos son del ciclo de todo el plantel: cambiarlos mueve las boletas de todos los niveles. Tu dirección los consulta; los cambian administración y rectoría.';
+
+/** Texto del 403 cuando una dirección con nivel o carrera intenta invitar a una cuenta que no es de su recorte. */
+export const MENSAJE_CUENTA_DE_TODO_EL_PLANTEL =
+  'Esa cuenta no es de tu nivel o carrera: su invitación la manda administración o rectoría. Tu dirección invita a las familias, los alumnos y los maestros de sus grupos.';
+
+/**
+ * ¿Esta cuenta ve solo una parte del plantel? Una dirección de verdad con nivel o carrera, o sin ninguna
+ * asignada. Para cualquier otro papel (administración, rectoría, los que entran «como» dirección) es `false`:
+ * la API manda `TODO` o no manda nada.
+ */
+export function direccionVeSoloUnaParte(
+  rol: RolUsuario | string | undefined,
+  tipo: TipoAlcanceDireccion | null | undefined,
+): boolean {
+  return rol === 'DIRECTOR' && (tipo === 'RECORTADO' || tipo === 'SIN_ASIGNAR');
+}
+
+/**
+ * ¿Puede cambiar los periodos del ciclo? Administración y quien ve todo el plantel; una dirección con nivel o
+ * carrera no, porque un periodo no tiene nivel. Lo usan la API (403) y la pantalla de Académico (sin botones).
+ */
+export function puedeCambiarPeriodosDelCiclo(
+  rol: RolUsuario | string | undefined,
+  tipo: TipoAlcanceDireccion | null | undefined,
+): boolean {
+  return (rol === 'ADMIN' || rol === 'DIRECTOR' || rol === 'SUPER_ADMIN') && !direccionVeSoloUnaParte(rol, tipo);
 }

@@ -197,9 +197,27 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    nivel ni carrera asignados no lee ni cargos (403 «pide tu nivel»). El menú, los atajos, la portada y
    `GET /me/navegacion` ya no le ofrecen lo que se le niega: sin Colegiaturas, sin Cobrar, Condonar ni Emitir
    (`dineroDeDireccion` y `navegacionDeDireccion` en `@escuela/dominio`; `/auth/yo` lleva `direccionAlcance`). Colegiaturas
-   (cargos y reporte por nivel, que mezclan escrituras de caja) queda como siguiente paso si Adam lo pide. **Pendiente de
-   (a):** las escrituras de periodos del ciclo (`periodos.service`), reenviar invitaciones y el promedio por materia, que
-   alcanzan todo el plantel sin sacar nombres de menores.
+   (cargos y reporte por nivel, que mezclan escrituras de caja) queda como siguiente paso si Adam lo pide.
+   **Periodos del ciclo, invitaciones y promedio de materia (05-12-2026, tercera pasada):**
+   - *Periodos.* Un periodo no tiene nivel (el ciclo es uno para primaria, secundaria, prepa y universidad), así que
+     cerrarlo, reabrirlo, pesarlo, migrarlo o darlo de alta mueve las boletas de todos y no se puede recortar. La dirección
+     con nivel o carrera **consulta** los periodos (`GET ciclos/:id/periodos`; su cuenta de `boletas` cuenta solo las de sus
+     alumnos) y cada escritura, incluida la vista previa de la migración (que cuenta boletas y calificaciones de todo el
+     plantel), le da 403 «los periodos son del ciclo de todo el plantel». Sin nivel ni carrera, el 403 de siempre. Los
+     cambian administración, rectoría y quien ve todo el plantel. Académico no le ofrece los botones
+     (`puedeCambiarPeriodosDelCiclo`). *Decisión abierta para Adam:* si una dirección de nivel debe poder cerrar «su»
+     periodo, hace falta un periodo por nivel en el modelo (hoy `PeriodoEvaluacion` solo cuelga del ciclo).
+   - *Reenviar invitaciones.* `POST usuarios/:id/invitacion` de una dirección con nivel o carrera solo llega a las cuentas
+     de su recorte: la familia cuyos hijos están TODOS dentro (el adulto los ve a todos), el alumno de su recorte y el
+     maestro con clases vigentes en sus grupos (`DocenteCurso` o titular del curso). El resto del personal (rectoría,
+     caja, prefectura, orientación, control escolar, otras direcciones) es de todo el plantel y lo invita administración
+     o rectoría; sin nivel ni carrera, 403. El reenvío en lote ya era solo de administración.
+   - *Promedio por materia.* `GET materias/:id/promedio` de una dirección con nivel o carrera se calcula con los cursos de
+     sus grupos (`recortado: true`); sin cursos suyos responde cero, sin decir si otros niveles la dan; sin nivel ni
+     carrera, 403.
+   - *Notado, no tocado:* el catálogo de materias (alta, edición, derivar de cursos y su deshacer) es configuración de
+     todo el plantel y una dirección con nivel o carrera aún lo escribe; enlazar un curso y asignar docentes sí revisan
+     el grupo del curso.
    **Antes de desplegar cualquier versión que incluya (a) hay que correr `npm run alcance:verificar --workspace=apps/api`
    (`apps/api/src/scripts/verificar-alcance-direcciones.ts`) contra la base de esa escuela.** Es de solo lectura: lista
    las cuentas DIRECTOR activas sin nivel ni carrera vigentes y sale con código 1 si hay alguna (0 si todas tienen; 2 si no

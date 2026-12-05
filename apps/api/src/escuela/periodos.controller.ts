@@ -29,8 +29,12 @@ export class PeriodosController {
     summary:
       'Periodos del ciclo con el veredicto de ponderación (si los pesos no suman 1, se dice).',
   })
-  listar(@Param('tenantId') tenantId: string, @Param('cicloId') cicloId: string) {
-    return this.periodos.listar(tenantId, cicloId);
+  listar(
+    @Param('tenantId') tenantId: string,
+    @Param('cicloId') cicloId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.periodos.listar(tenantId, cicloId, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -110,8 +114,12 @@ export class PeriodosController {
   @ApiOperation({
     summary: 'Qué haría la migración de las cadenas de periodo. No escribe nada.',
   })
-  vistaPrevia(@Param('tenantId') tenantId: string, @Param('cicloId') cicloId: string) {
-    return this.periodos.vistaPreviaMigracion(tenantId, cicloId);
+  vistaPrevia(
+    @Param('tenantId') tenantId: string,
+    @Param('cicloId') cicloId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.periodos.vistaPreviaMigracion(tenantId, cicloId, quien);
   }
 
   @Auditar('periodos.migrar')

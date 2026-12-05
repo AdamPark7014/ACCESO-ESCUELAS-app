@@ -8,7 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import type { Nivel } from './dto/padron.dto';
-import { exigirCursoIdEnAlcance } from './alcance-direccion';
+import { alcanceParaListar, dondeGrupo, exigirCursoIdEnAlcance } from './alcance-direccion';
 import { DocentesService } from './docentes.service';
 import { claveDeMateria, derivarCatalogoDeMaterias } from './dominio/lms';
 
@@ -256,15 +256,26 @@ export class MateriasService {
 
   // ── Lectura transversal, que es para lo que existe el catálogo ──────────
 
-  /** «Promedio de matemáticas del plantel», que antes no se podía preguntar. */
-  async promedioDelPlantel(tenantId: string, materiaId: string, periodo?: string) {
+  /**
+   * «Promedio de matemáticas del plantel», que antes no se podía preguntar. Una dirección con nivel o carrera
+   * lo recibe calculado solo con los cursos de sus grupos (`recortado: true`): el promedio del plantel entero
+   * mezclaría las calificaciones de otros niveles (decisión a, 05-12-2026). Sin nivel ni carrera, 403.
+   */
+  async promedioDelPlantel(
+    tenantId: string,
+    materiaId: string,
+    periodo?: string,
+    quien?: UsuarioActual,
+  ) {
     const materia = await this.exigirMateria(tenantId, materiaId);
+    const alcance = quien ? await alcanceParaListar(this.prisma, tenantId, quien) : { tipo: 'TODO' as const };
+    const recortado = alcance.tipo !== 'TODO';
     const cursos = await this.prisma.curso.findMany({
-      where: { tenantId, materiaId },
+      where: { tenantId, materiaId, ...(recortado ? { grupo: dondeGrupo(alcance) } : {}) },
       select: { id: true, nombre: true, grupo: { select: { id: true, nombre: true } } },
     });
     if (cursos.length === 0) {
-      return { materia, cursos: 0, calificaciones: 0, promedio: null, porGrupo: [] };
+      return { materia, cursos: 0, calificaciones: 0, promedio: null, porGrupo: [], recortado };
     }
 
     const califs = await this.prisma.calificacion.findMany({
@@ -287,6 +298,7 @@ export class MateriasService {
     return {
       materia: { id: materia.id, nombre: materia.nombre },
       periodo: periodo ?? null,
+      recortado,
       cursos: cursos.length,
       calificaciones: califs.length,
       promedio: media(califs.map((c) => c.valor)),

@@ -5,6 +5,7 @@ import {
   alumnoEnAlcance,
   direccionConAlcance,
   grupoEnAlcance,
+  MENSAJE_CUENTA_DE_TODO_EL_PLANTEL,
   MENSAJE_DIRECCION_SIN_ALCANCE,
   MENSAJE_FUERA_DE_ALCANCE,
   type AlcanceDireccion,
@@ -219,12 +220,109 @@ export async function exigirFamiliaIdEnAlcance(
   const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
   if (alcance.tipo === 'TODO') return;
   if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+  await exigirFamiliaEnElAlcance(prisma, tenantId, alcance, familiaId, modo);
+}
+
+/** El cuerpo de `exigirFamiliaIdEnAlcance` para quien ya leyó su alcance (y no es `TODO` ni `SIN_ASIGNAR`). */
+async function exigirFamiliaEnElAlcance(
+  prisma: { alumno: { count(args: Prisma.AlumnoCountArgs): Promise<number> } },
+  tenantId: string,
+  alcance: AlcanceDireccion,
+  familiaId: string,
+  modo: 'alMenosUno' | 'todos',
+): Promise<void> {
   const [hijos, dentro] = await Promise.all([
     prisma.alumno.count({ where: { tenantId, familiaId } }),
     prisma.alumno.count({ where: { tenantId, familiaId, AND: [dondeAlumno(alcance)] } }),
   ]);
   if (hijos === 0) return;
   if (modo === 'todos' ? dentro < hijos : dentro === 0) negarFueraDeAlcance(alcance);
+}
+
+/** Lo que hace falta saber de una cuenta de usuario para decidir si cae en el recorte de una dirección. */
+export interface CuentaParaAlcance {
+  id: string;
+  rol: string;
+  tutorId?: string | null;
+  alumnoId?: string | null;
+}
+
+/**
+ * Para actuar sobre una CUENTA (hoy: reenviarle la invitación). Una dirección con nivel o carrera solo toca las
+ * cuentas de su recorte (decisión a, 05-12-2026):
+ *
+ * - **Familia (TUTOR):** todos los hijos de su familia dentro. El adulto ve a TODOS sus hijos, así que si uno
+ *   es de otro nivel la cuenta es de quien ve ese nivel (misma regla que abrirle el portal o cambiarle el correo).
+ * - **Alumno:** su ficha cae en el alcance.
+ * - **Maestro:** da clase en algún grupo del alcance (por `DocenteCurso` vigente o por el titular del curso).
+ * - **Todo lo demás** (rectoría, caja, otras direcciones, prefectura, orientación, control escolar…): son
+ *   cuentas de todo el plantel y las invita administración o rectoría. Una cuenta que ni siquiera apunta a su
+ *   familia o su alumno tampoco se puede demostrar de su recorte: se niega.
+ *
+ * Administración, rectoría y los papeles «como» dirección pasan sin tocar la base.
+ */
+export async function exigirCuentaEnAlcance(
+  prisma: PrismaAlcances & {
+    alumno: {
+      count(args: Prisma.AlumnoCountArgs): Promise<number>;
+      findFirst(args: Prisma.AlumnoFindFirstArgs): PromiseLike<unknown>;
+    };
+    tutor: { findFirst(args: Prisma.TutorFindFirstArgs): PromiseLike<unknown> };
+    docenteCurso: { count(args: Prisma.DocenteCursoCountArgs): Promise<number> };
+    curso: { count(args: Prisma.CursoCountArgs): Promise<number> };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  cuenta: CuentaParaAlcance,
+  ahora: Date = new Date(),
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien, ahora);
+  if (alcance.tipo === 'TODO') return;
+  if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+  const deTodoElPlantel = (): never => {
+    throw new ForbiddenException(MENSAJE_CUENTA_DE_TODO_EL_PLANTEL);
+  };
+
+  if (cuenta.rol === 'TUTOR') {
+    const tutor = cuenta.tutorId
+      ? ((await prisma.tutor.findFirst({
+          where: { id: cuenta.tutorId, tenantId },
+          select: { familiaId: true },
+        })) as { familiaId: string } | null)
+      : null;
+    if (!tutor) return deTodoElPlantel();
+    return exigirFamiliaEnElAlcance(prisma, tenantId, alcance, tutor.familiaId, 'todos');
+  }
+
+  if (cuenta.rol === 'ALUMNO') {
+    const alumno = cuenta.alumnoId
+      ? ((await prisma.alumno.findFirst({
+          where: { id: cuenta.alumnoId, tenantId },
+          select: { nivel: true, grupo: { select: { programaId: true } } },
+        })) as AlumnoParaAlcance | null)
+      : null;
+    if (!alumno) return deTodoElPlantel();
+    return exigirAlumnoEnAlcance(alcance, alumno);
+  }
+
+  if (cuenta.rol === 'DOCENTE') {
+    const grupo = dondeGrupo(alcance);
+    const [asignados, titulares] = await Promise.all([
+      prisma.docenteCurso.count({
+        where: {
+          tenantId,
+          usuarioId: cuenta.id,
+          OR: [{ hasta: null }, { hasta: { gt: ahora } }],
+          curso: { grupo },
+        },
+      }),
+      prisma.curso.count({ where: { tenantId, docenteUsuarioId: cuenta.id, grupo } }),
+    ]);
+    if (asignados + titulares === 0) return deTodoElPlantel();
+    return;
+  }
+
+  return deTodoElPlantel();
 }
 
 /**

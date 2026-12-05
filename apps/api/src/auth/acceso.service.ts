@@ -13,6 +13,7 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
+import { exigirCuentaEnAlcance } from '../escuela/alcance-direccion';
 import { CorreoEnviador } from '../escuela/mensajeria/correo';
 import { SIN_BLOQUEO } from './bloqueo';
 import {
@@ -279,6 +280,8 @@ export class AccesoService {
         rol: true,
         tenantId: true,
         activo: true,
+        tutorId: true,
+        alumnoId: true,
       },
     });
     if (!destino) throw new NotFoundException('Usuario no encontrado en este plantel.');
@@ -287,6 +290,9 @@ export class AccesoService {
     if (quien.rol === 'DIRECTOR' && destino.rol === 'ADMIN') {
       throw new ForbiddenException('Dirección no invita a administración.');
     }
+    // Una dirección con nivel o carrera solo invita a las familias, los alumnos y los maestros de su recorte
+    // (decisión a, 05-12-2026). Va antes de los demás estados: no se sondea una cuenta que no le toca.
+    await exigirCuentaEnAlcance(this.prisma, tenantId, quien, destino);
     // Fijar la contraseña no enciende una cuenta apagada: invitarla sería mandar un enlace que no abre nada.
     if (!destino.activo) {
       throw new BadRequestException(

@@ -345,6 +345,86 @@ describe('AccesoService', () => {
       await expect(svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    describe('una dirección con nivel o carrera (decisión a, 05-12-2026)', () => {
+      const director = { id: 'd', rol: 'DIRECTOR', email: 'd@b.mx', tenantId: 't1' } as never;
+      const NIVEL_PRIMARIA = [{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }];
+
+      /** `armar` más lo que lee el recorte: alcance, familia del tutor, ficha del alumno y clases del maestro. */
+      function armarDireccion(
+        usuario: Record<string, unknown>,
+        base: { alcance?: unknown[]; hijos?: [number, number]; alumnoNivel?: string; clases?: number } = {},
+      ) {
+        const r = armar({ usuario });
+        const [hijos, dentro] = base.hijos ?? [1, 1];
+        Object.assign(r.prisma, {
+          asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(base.alcance ?? NIVEL_PRIMARIA) },
+          tutor: { findFirst: jest.fn().mockResolvedValue({ familiaId: 'f1' }) },
+          alumno: {
+            count: jest.fn().mockResolvedValueOnce(hijos).mockResolvedValueOnce(dentro),
+            findFirst: jest.fn().mockResolvedValue({ nivel: base.alumnoNivel ?? 'PRIMARIA', grupo: null }),
+          },
+          docenteCurso: { count: jest.fn().mockResolvedValue(base.clases ?? 0) },
+          curso: { count: jest.fn().mockResolvedValue(0) },
+        });
+        return r;
+      }
+
+      it('manda la invitación a la familia cuyos hijos están todos en su recorte', async () => {
+        const { svc, correo } = armarDireccion({ ...activa, rol: 'TUTOR', tutorId: 'tu1' });
+        await svc.invitar(director, 't1', 'u1');
+        expect(correo.enviarTransaccional).toHaveBeenCalledTimes(1);
+      });
+
+      it('no se la manda a una familia con un hijo de otro nivel: el adulto los ve a todos', async () => {
+        const { svc, correo } = armarDireccion({ ...activa, rol: 'TUTOR', tutorId: 'tu1' }, { hijos: [2, 1] });
+        await expect(svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+        expect(correo.enviarTransaccional).not.toHaveBeenCalled();
+      });
+
+      it('alumno de su nivel sí; de otro nivel, no', async () => {
+        const dentro = armarDireccion({ ...activa, rol: 'ALUMNO', alumnoId: 'a1' });
+        await dentro.svc.invitar(director, 't1', 'u1');
+        expect(dentro.correo.enviarTransaccional).toHaveBeenCalledTimes(1);
+        const fuera = armarDireccion({ ...activa, rol: 'ALUMNO', alumnoId: 'a1' }, { alumnoNivel: 'SECUNDARIA' });
+        await expect(fuera.svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+        expect(fuera.correo.enviarTransaccional).not.toHaveBeenCalled();
+      });
+
+      it('maestro con clases en sus grupos sí; sin ninguna, no', async () => {
+        const con = armarDireccion({ ...activa, rol: 'DOCENTE' }, { clases: 2 });
+        await con.svc.invitar(director, 't1', 'u1');
+        expect(con.correo.enviarTransaccional).toHaveBeenCalledTimes(1);
+        const sin = armarDireccion({ ...activa, rol: 'DOCENTE' }, { clases: 0 });
+        await expect(sin.svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+      });
+
+      it('el personal de todo el plantel (rectoría, caja…) lo invita administración, no ella', async () => {
+        for (const rol of ['RECTOR', 'CAJA', 'PREFECTO', 'DIRECTOR']) {
+          const r = armarDireccion({ ...activa, rol });
+          await expect(r.svc.invitar(director, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);
+          expect(r.correo.enviarTransaccional).not.toHaveBeenCalled();
+        }
+      });
+
+      it('sin nivel ni carrera no invita a nadie, y se niega antes de sondear el estado de la cuenta', async () => {
+        const r = armarDireccion({ ...activa, rol: 'DOCENTE', activo: false }, { alcance: [] });
+        const e = await r.svc.invitar(director, 't1', 'u1').catch((x: unknown) => x);
+        expect(e).toBeInstanceOf(ForbiddenException);
+        expect((e as ForbiddenException).message).toMatch(/todavía no tiene un nivel o carrera/i);
+      });
+
+      it('rectoría (entra «como» dirección) y administración invitan a cualquiera sin leer alcances', async () => {
+        const rector = { id: 'r', rol: 'DIRECTOR', rolReal: 'RECTOR', email: 'r@b.mx', tenantId: 't1' } as never;
+        const r = armarDireccion({ ...activa, rol: 'CAJA' });
+        await r.svc.invitar(rector, 't1', 'u1');
+        await r.svc.invitar(admin, 't1', 'u1').catch(() => undefined);
+        expect(r.correo.enviarTransaccional).toHaveBeenCalled();
+        expect(
+          (r.prisma as never as { asignacionDeAlcance: { findMany: jest.Mock } }).asignacionDeAlcance.findMany,
+        ).not.toHaveBeenCalled();
+      });
+    });
+
     it('nadie invita a un superadministrador', async () => {
       const { svc } = armar({ usuario: { ...activa, rol: 'SUPER_ADMIN' } });
       await expect(svc.invitar(admin, 't1', 'u1')).rejects.toBeInstanceOf(ForbiddenException);

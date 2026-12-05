@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL } from '@escuela/dominio';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { alcanceDeLaDireccion, dondeAlumno, negarFueraDeAlcance } from './alcance-direccion';
 import {
   esClavePeriodoCanonica,
   pesosEquitativos,
@@ -65,12 +67,20 @@ export class PeriodosService {
 
   // ── Lectura ─────────────────────────────────────────────────────────────
 
-  async listar(tenantId: string, cicloId: string) {
+  /**
+   * Los periodos del ciclo. Los lee todo el que da clase o gobierna, pero una dirección con nivel o carrera
+   * cuenta en `boletas` solo las de sus alumnos (decisión a, 05-12-2026): el calendario es el de todos y el
+   * total de boletas del plantel no. Sin `quien` (llamadas internas) cuenta todas.
+   */
+  async listar(tenantId: string, cicloId: string, quien?: UsuarioActual) {
     await this.exigirCiclo(tenantId, cicloId);
+    const alcance = quien ? await alcanceDeLaDireccion(this.prisma, tenantId, quien) : null;
+    const boletas =
+      alcance && alcance.tipo !== 'TODO' ? { where: { alumno: dondeAlumno(alcance) } } : true;
     const filas = await this.prisma.periodoEvaluacion.findMany({
       where: { tenantId, cicloId },
       orderBy: { orden: 'asc' },
-      include: { _count: { select: { boletas: true } } },
+      include: { _count: { select: { boletas } } },
     });
     const periodos = filas.map((p) => this.aVista(p));
     return { cicloId, periodos, ponderacion: this.ponderacion(periodos) };
@@ -110,7 +120,7 @@ export class PeriodosService {
       peso?: number;
     },
   ) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     const ciclo = await this.exigirCiclo(tenantId, cicloId);
 
     const inicia = new Date(datos.inicia);
@@ -165,7 +175,7 @@ export class PeriodosService {
       peso?: number;
     },
   ) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     const periodo = await this.exigirPeriodo(tenantId, periodoId);
 
     // Renombrar rompería el vínculo con `Calificacion.periodo`, que guarda la
@@ -220,7 +230,7 @@ export class PeriodosService {
    * boletas por su cuenta: son dos decisiones distintas.
    */
   async cerrar(tenantId: string, periodoId: string, quien: UsuarioActual, motivo?: string) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     const periodo = await this.exigirPeriodo(tenantId, periodoId);
     if (periodo.cerradoEn) {
       throw new ConflictException(
@@ -255,6 +265,7 @@ export class PeriodosService {
         'Reabrir un periodo cerrado es decisión de dirección o administración.',
       );
     }
+    await this.exigirPlantelEntero(tenantId, quien);
     const periodo = await this.exigirPeriodo(tenantId, periodoId);
     if (!periodo.cerradoEn) {
       throw new ConflictException(`«${periodo.nombre}» no está cerrado.`);
@@ -290,7 +301,7 @@ export class PeriodosService {
    * calculado sobre dos tercios del ciclo sin que se entere nadie.
    */
   async normalizarPesos(tenantId: string, cicloId: string, quien: UsuarioActual) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     await this.exigirCiclo(tenantId, cicloId);
     const periodos = await this.prisma.periodoEvaluacion.findMany({
       where: { tenantId, cicloId },
@@ -327,7 +338,10 @@ export class PeriodosService {
    * Qué pasaría si se migrara. Se puede pedir cuantas veces haga falta y no
    * escribe nada: es la mitad «comprobable» del encargo.
    */
-  async vistaPreviaMigracion(tenantId: string, cicloId: string) {
+  async vistaPreviaMigracion(tenantId: string, cicloId: string, quien?: UsuarioActual) {
+    // Cuenta las boletas y calificaciones de TODO el plantel: es la vista previa de una escritura que una
+    // dirección con nivel o carrera no hace, así que tampoco la ve.
+    if (quien) await this.exigirPlantelEntero(tenantId, quien);
     const ciclo = await this.exigirCiclo(tenantId, cicloId);
 
     const [deBoletas, deCalificaciones, yaCreados] = await Promise.all([
@@ -392,7 +406,7 @@ export class PeriodosService {
     quien: UsuarioActual,
     opciones: { pesoEquitativo?: boolean } = {},
   ) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     const previa = await this.vistaPreviaMigracion(tenantId, cicloId);
 
     const pesos = opciones.pesoEquitativo
@@ -454,7 +468,7 @@ export class PeriodosService {
 
   /** Desenlaza y borra los periodos que la migración dejó vacíos de contenido. */
   async deshacerMigracion(tenantId: string, cicloId: string, quien: UsuarioActual) {
-    this.exigirGestion(quien);
+    await this.exigirGestion(tenantId, quien);
     await this.exigirCiclo(tenantId, cicloId);
 
     const { count: desenlazadas } = await this.prisma.boleta.updateMany({
@@ -595,12 +609,26 @@ export class PeriodosService {
     });
   }
 
-  private exigirGestion(quien: UsuarioActual) {
+  private async exigirGestion(tenantId: string, quien: UsuarioActual) {
     if (!ROLES_GESTION.has(quien.rol)) {
       throw new ForbiddenException(
         'Los periodos del ciclo los administra dirección o administración.',
       );
     }
+    await this.exigirPlantelEntero(tenantId, quien);
+  }
+
+  /**
+   * Un periodo no tiene nivel: es uno para todo el ciclo y cerrarlo, reabrirlo, pesarlo o migrarlo mueve las
+   * boletas de todos los niveles. Una dirección con nivel o carrera no puede recortar una escritura así, así que
+   * la consulta pero no la cambia (decisión a, 05-12-2026); sin nivel ni carrera asignados, el 403 dice a quién
+   * pedirlos. Administración, rectoría y los papeles «como» dirección pasan sin tocar la base.
+   */
+  private async exigirPlantelEntero(tenantId: string, quien: UsuarioActual) {
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'TODO') return;
+    if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+    throw new ForbiddenException(MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL);
   }
 
   private async exigirCiclo(tenantId: string, cicloId: string) {
