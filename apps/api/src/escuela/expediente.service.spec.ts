@@ -737,3 +737,28 @@ describe('ExpedienteService — dirección con nivel o carrera', () => {
     expect(donde.OR).toEqual([{ hasta: null }, { hasta: { gt: expect.any(Date) } }]);
   });
 });
+
+/* Decisión de Adam, 05-12-2026 (b): prefectura ve el teléfono del tutor, no su correo. */
+describe('ExpedienteService — contactos de los tutores por papel (b)', () => {
+  const PREFECTO = { id: 'u-pre', email: 'p@x.mx', rol: 'DIRECTOR' as const, rolReal: 'PREFECTO' as const, tenantId: 't1' };
+  const CONTROL = { id: 'u-ce', email: 'c@x.mx', rol: 'DIRECTOR' as const, rolReal: 'CONTROL_ESCOLAR' as const, tenantId: 't1' };
+
+  it('prefectura recibe el teléfono pero no el correo', async () => {
+    const { servicio, prisma } = armar();
+    prisma.asignacionDeAlcance.findMany.mockResolvedValue([]);
+    const exp = await servicio.delAlumno('t1', 'al-1', PREFECTO);
+    expect(exp.familia.tutores[0]).toMatchObject({ nombre: 'Rosa Ruiz', telefono: '555', email: null });
+  });
+
+  it('control escolar recibe los dos', async () => {
+    const { servicio } = armar();
+    const exp = await servicio.delAlumno('t1', 'al-1', CONTROL);
+    expect(exp.familia.tutores[0]).toMatchObject({ telefono: '555', email: 'rosa@x.mx' });
+  });
+
+  it('la familia sigue viendo a sus propios adultos completos', async () => {
+    const { servicio } = armar();
+    const exp = await servicio.delAlumno('t1', 'al-1', TUTOR);
+    expect(exp.familia.tutores[0]).toMatchObject({ telefono: '555', email: 'rosa@x.mx' });
+  });
+});

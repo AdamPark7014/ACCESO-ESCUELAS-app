@@ -65,6 +65,7 @@ export function FichaDeAlumno({
   tenantId,
   puedeGestionar,
   puedeGestionarVinculos,
+  verRostro,
   acciones,
   onCerrar,
 }: {
@@ -74,6 +75,11 @@ export function FichaDeAlumno({
   puedeGestionar: boolean;
   /** La relación tutor–alumno sí la toca OPERADOR: es otro `@Roles`. */
   puedeGestionarVinculos: boolean;
+  /**
+   * Si quien mira puede ver el estado del rostro y la autorización facial. Caja y prefectura NO
+   * (Adam, 05-12-2026, b): para ellas la ficha es solo el alumno y sus tutores.
+   */
+  verRostro: boolean;
   acciones: AccionesDeLaFichaDeAlumno;
   onCerrar: () => void;
 }) {
@@ -236,7 +242,7 @@ export function FichaDeAlumno({
                   </Stack>
                 )}
 
-                {fila.sinQuienAutorice && (
+                {verRostro && fila.sinQuienAutorice && (
                   <Alert severity="warning" sx={{ mt: 1 }}>
                     Ninguno de sus tutores tiene facultad para autorizar el uso del rostro. Debe
                     firmarlo quien ejerza la patria potestad o la tutela legal; mientras tanto, este
@@ -245,51 +251,53 @@ export function FichaDeAlumno({
                 )}
               </Box>
 
-              {/* ── El rostro ─────────────────────────────────────────── */}
-              <Box>
-                <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Autorización del rostro
-                </Typography>
+              {/* ── El rostro (caja y prefectura no lo ven) ───────────── */}
+              {verRostro && (
+                <Box>
+                  <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    Autorización del rostro
+                  </Typography>
 
-                {error != null && <EstadoError error={error} compacto />}
+                  {error != null && <EstadoError error={error} compacto />}
 
-                {veredicto === null ? (
-                  <>
-                    <Typography variant="body2" sx={{ mb: 1 }}>
-                      {fila.autorizoRostro
-                        ? 'Según el registro del colegio, un tutor autorizó el uso del rostro.'
-                        : 'Según el registro del colegio, todavía no hay autorización.'}
-                    </Typography>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<FaceIcon />}
-                      disabled={comprobando || !tenantId}
-                      onClick={() => void comprobar()}
-                    >
-                      {comprobando ? 'Comprobando…' : 'Comprobar la autorización completa'}
-                    </Button>
-                    <Typography
-                      variant="caption"
-                      sx={{ display: 'block', mt: 0.75, color: 'var(--ae-texto-suave)' }}
-                    >
-                      El registro del colegio no sabe de avisos de privacidad caducados ni de
-                      firmas por un medio que no valga para datos biométricos. La comprobación sí,
-                      y es la que decide si el rostro se puede tomar.
-                    </Typography>
-                  </>
-                ) : veredicto.permitido ? (
-                  <Alert severity="success">
-                    <AlertTitle>Se puede usar su rostro</AlertTitle>
-                    La autorización está firmada, vigente y por quien tiene facultad para darla.
-                  </Alert>
-                ) : (
-                  <Alert severity="warning">
-                    <AlertTitle>{bloqueo?.titulo}</AlertTitle>
-                    {bloqueo?.queHacer}
-                  </Alert>
-                )}
-              </Box>
+                  {veredicto === null ? (
+                    <>
+                      <Typography variant="body2" sx={{ mb: 1 }}>
+                        {fila.autorizoRostro
+                          ? 'Según el registro del colegio, un tutor autorizó el uso del rostro.'
+                          : 'Según el registro del colegio, todavía no hay autorización.'}
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<FaceIcon />}
+                        disabled={comprobando || !tenantId}
+                        onClick={() => void comprobar()}
+                      >
+                        {comprobando ? 'Comprobando…' : 'Comprobar la autorización completa'}
+                      </Button>
+                      <Typography
+                        variant="caption"
+                        sx={{ display: 'block', mt: 0.75, color: 'var(--ae-texto-suave)' }}
+                      >
+                        El registro del colegio no sabe de avisos de privacidad caducados ni de
+                        firmas por un medio que no valga para datos biométricos. La comprobación sí,
+                        y es la que decide si el rostro se puede tomar.
+                      </Typography>
+                    </>
+                  ) : veredicto.permitido ? (
+                    <Alert severity="success">
+                      <AlertTitle>Se puede usar su rostro</AlertTitle>
+                      La autorización está firmada, vigente y por quien tiene facultad para darla.
+                    </Alert>
+                  ) : (
+                    <Alert severity="warning">
+                      <AlertTitle>{bloqueo?.titulo}</AlertTitle>
+                      {bloqueo?.queHacer}
+                    </Alert>
+                  )}
+                </Box>
+              )}
             </Stack>
           </DialogContent>
 
@@ -322,9 +330,11 @@ export function FichaDeAlumno({
               <span />
             )}
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-              <Button size="small" component={Link} href="/acceso">
-                Ir a Acceso
-              </Button>
+              {verRostro && (
+                <Button size="small" component={Link} href="/acceso">
+                  Ir a Acceso
+                </Button>
+              )}
               {/* T1-EXPEDIENTE — esta ficha es la vista rápida del control de
                   acceso: consentimiento, rostro y tutores. Lo demás del niño
                   —faltas, calificaciones, tareas y colegiatura— vive en su

@@ -136,6 +136,8 @@ function SinCola({ alTerminar }: { alTerminar: () => void }) {
 export function PantallaAlumnos() {
   const yo = useUsuario();
   const permisos = usePermisos();
+  /** Caja y prefectura no ven el estado del rostro del menor (Adam, 05-12-2026, b): ni columna, ni cifra, ni filtro. */
+  const verRostro = permisos.puedeVerEstadoBiometrico;
   const aviso = useAviso();
   const {
     criterios,
@@ -216,7 +218,9 @@ export function PantallaAlumnos() {
               ? false
               : undefined,
         pendiente:
-          criterios.pendiente === 'todos' || criterios.pendiente === 'sin-grupo'
+          criterios.pendiente === 'todos' ||
+          criterios.pendiente === 'sin-grupo' ||
+          (criterios.pendiente === 'sin-autorizacion' && !verRostro)
             ? undefined
             : criterios.pendiente,
       });
@@ -236,6 +240,7 @@ export function PantallaAlumnos() {
     criterios.nivel,
     criterios.situacion,
     criterios.pendiente,
+    verRostro,
   ]);
 
   const cargarResumen = React.useCallback(async () => {
@@ -251,7 +256,7 @@ export function PantallaAlumnos() {
         sinGrupo: r.sinGrupo,
         sinTutor: r.sinTutor,
         sinQuienAutorice: r.sinQuienAutorice,
-        sinAutorizacion: r.sinAutorizacion,
+        sinAutorizacion: r.sinAutorizacion ?? 0,
       });
       setGruposConAlumnos(r.gruposConAlumnos);
       setNivelesPresentes(
@@ -356,7 +361,9 @@ export function PantallaAlumnos() {
                 ? false
                 : undefined,
           pendiente:
-            criterios.pendiente === 'todos' || criterios.pendiente === 'sin-grupo'
+            criterios.pendiente === 'todos' ||
+            criterios.pendiente === 'sin-grupo' ||
+            (criterios.pendiente === 'sin-autorizacion' && !verRostro)
               ? undefined
               : criterios.pendiente,
         });
@@ -634,6 +641,16 @@ export function PantallaAlumnos() {
     },
   ], []);
 
+  /* Sin el estado del rostro (caja, prefectura) la columna «Rostro» no existe: ni «Sin autorizar» ni nada. */
+  const columnasVisibles = React.useMemo(
+    () => (verRostro ? columnas : columnas.filter((c) => c.field !== 'autorizoRostro')),
+    [columnas, verRostro],
+  );
+  const secundariasVisibles = React.useMemo(
+    () => (verRostro ? COLUMNAS_SECUNDARIAS : COLUMNAS_SECUNDARIAS.filter((c) => c !== 'autorizoRostro')),
+    [verRostro],
+  );
+
   /* ── Puertas cerradas ──────────────────────────────────────────────── */
 
   if (!permisos.puedeVerAlumnos) {
@@ -696,7 +713,7 @@ export function PantallaAlumnos() {
         <Box key="esqueleto" role="status" aria-busy aria-label="Cargando el padrón">
           <Stack spacing={3}>
             <FilaKpis>
-              <KpisEsqueleto n={4} />
+              <KpisEsqueleto n={verRostro ? 4 : 3} />
             </FilaKpis>
             <Skeleton variant="rounded" height={160} />
             <Skeleton variant="rounded" height={320} />
@@ -721,7 +738,7 @@ export function PantallaAlumnos() {
         <Box sx={{ order: { xs: 2, md: 1 } }}>
           <FilaKpis>
             {cargandoResumen ? (
-              <KpisEsqueleto n={4} />
+              <KpisEsqueleto n={verRostro ? 4 : 3} />
             ) : (
               <>
                 <Kpi
@@ -759,14 +776,16 @@ export function PantallaAlumnos() {
                   }
                   detalle="Sin un tutor con facultad no hay a quién avisar en una urgencia y nadie puede autorizar el uso del rostro del menor."
                 />
-                <Kpi
-                  etiqueta="Rostro sin autorizar"
-                  valor={numero(recuentoSafe.sinAutorizacion)}
-                  tono={recuentoSafe.sinAutorizacion > 0 ? 'aviso' : 'exito'}
-                  icono={<FaceIcon />}
-                  ayuda={`de ${numero(recuentoSafe.activos)} inscritos · entran con credencial mientras tanto`}
-                  detalle="Es el registro que el colegio guarda del consentimiento. La comprobación completa —avisos caducados, firmas que no valen para biométricos— está en la ficha de cada alumno."
-                />
+                {verRostro && (
+                  <Kpi
+                    etiqueta="Rostro sin autorizar"
+                    valor={numero(recuentoSafe.sinAutorizacion)}
+                    tono={recuentoSafe.sinAutorizacion > 0 ? 'aviso' : 'exito'}
+                    icono={<FaceIcon />}
+                    ayuda={`de ${numero(recuentoSafe.activos)} inscritos · entran con credencial mientras tanto`}
+                    detalle="Es el registro que el colegio guarda del consentimiento. La comprobación completa —avisos caducados, firmas que no valen para biométricos— está en la ficha de cada alumno."
+                  />
+                )}
               </>
             )}
           </FilaKpis>
@@ -861,9 +880,9 @@ export function PantallaAlumnos() {
                       : { pendiente: e.target.value },
                   )
                 }
-                helperText="Las tres listas de trabajo del padrón."
+                helperText={verRostro ? 'Las tres listas de trabajo del padrón.' : 'Las dos listas de trabajo del padrón.'}
               >
-                {OPCIONES_PENDIENTE.map((o) => (
+                {OPCIONES_PENDIENTE.filter((o) => verRostro || o.valor !== 'sin-autorizacion').map((o) => (
                   <MenuItem key={o.valor} value={o.valor}>
                     {o.etiqueta}
                   </MenuItem>
@@ -963,14 +982,14 @@ export function PantallaAlumnos() {
         >
           <Tabla
             filas={filas}
-            columnas={columnas}
+            columnas={columnasVisibles}
             cargando={cargando}
             etiqueta="Padrón de alumnos del plantel"
             porPagina={porPagina}
             onClicFila={abrirFicha}
             vacio={vacioDeLaTabla}
             extra={extraDeLaTabla}
-            secundarias={COLUMNAS_SECUNDARIAS}
+            secundarias={secundariasVisibles}
             ocultasEnTelefono={OCULTAS_EN_TELEFONO}
           />
         </Seccion>
@@ -993,6 +1012,7 @@ export function PantallaAlumnos() {
         tenantId={tenantId}
         puedeGestionar={permisos.puedeGestionarAlumnos}
         puedeGestionarVinculos={permisos.puedeGestionarFamilias}
+        verRostro={verRostro}
         acciones={{
           corregir: (a) => {
             setFicha(null);

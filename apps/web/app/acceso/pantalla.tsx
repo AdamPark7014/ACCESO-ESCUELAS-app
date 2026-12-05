@@ -207,7 +207,7 @@ export function PantallaAcceso() {
     if (resumen.status === 'fulfilled') {
       setRecuentoApi({
         activos: resumen.value.activos,
-        sinAutorizacion: resumen.value.sinAutorizacion,
+        sinAutorizacion: resumen.value.sinAutorizacion ?? 0,
         gruposConAlumnos: resumen.value.gruposConAlumnos,
       });
     } else {
@@ -496,6 +496,19 @@ export function PantallaAcceso() {
           Esta pantalla trabaja siempre sobre un colegio concreto. Entra con un usuario de
           escuela.
         </Alert>
+      </Pagina>
+    );
+  }
+
+  // Esta pantalla ES el estado del rostro de cada menor: prefectura (que entra como operación) y caja
+  // no lo ven (Adam, 05-12-2026, b). No se ofrece en su menú; por la dirección escrita, esto.
+  if (!permisos.puedeVerEstadoBiometrico) {
+    return (
+      <Pagina titulo="Acceso y enrolamiento">
+        <EstadoVacio
+          titulo="Esta pantalla no es de tu perfil"
+          descripcion="El estado del rostro de los alumnos lo ven administración, dirección, control escolar y orientación. Para abrir una puerta o registrar una visita, usa la caseta."
+        />
       </Pagina>
     );
   }

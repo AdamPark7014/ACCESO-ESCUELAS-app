@@ -88,6 +88,12 @@ export interface Permisos {
   puedeGestionarAlumnos: boolean;
   /** FamiliasController GET → ADMIN, DIRECTOR, OPERADOR, RECEPCION. */
   puedeVerFamilias: boolean;
+  /** El correo de los tutores → administración, dirección, recepción, control escolar, orientación y caja (no prefectura). */
+  puedeVerCorreoDeTutores: boolean;
+  /** El teléfono de los tutores → los mismos y prefectura (para llamar). */
+  puedeVerTelefonoDeTutores: boolean;
+  /** Si el menor consintió, si su rostro está enrolado, si toca re-enrolar → ni caja ni prefectura. */
+  puedeVerEstadoBiometrico: boolean;
   /**
    * Crear y corregir familias, tutores y vínculos → ADMIN, DIRECTOR, OPERADOR.
    *

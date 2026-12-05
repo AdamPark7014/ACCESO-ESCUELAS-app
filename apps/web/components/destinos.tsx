@@ -110,7 +110,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     icono: <DoorIcon />,
     // GET /plataforma/sitios: sin DOCENTE (inventario del plantel). La pantalla es el padrón de
     // rostros: sin `puedeVerAlumnos` (recepción) solo enseñaba «No tienes permiso» (04-12-2026).
-    ve: (p) => p.puedeVerAcceso && p.puedeVerAlumnos,
+    // Y sin `puedeVerEstadoBiometrico` (prefectura entra como operación) no tiene nada que enseñarle (05-12-2026, b).
+    ve: (p) => p.puedeVerAcceso && p.puedeVerAlumnos && p.puedeVerEstadoBiometrico,
     grupo: 'principal',
     prioridad: 90,
   },

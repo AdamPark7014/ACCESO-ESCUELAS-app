@@ -761,17 +761,19 @@ function BloqueFamilia({ exp }: { exp: ExpedienteDelAlumno }) {
                     spacing={1}
                     sx={{ mt: 0.5, flexWrap: 'wrap', gap: 1, pl: { xs: 0, sm: 5 } }}
                   >
-                    <Button
-                      size="small"
-                      startIcon={<MailIcon />}
-                      href={`mailto:${t.email}`}
-                      // Un correo largo no cabe en 290 px de teléfono: se parte en vez de salirse.
-                      sx={{ minHeight: 44, justifyContent: 'flex-start', maxWidth: '100%', textAlign: 'left' }}
-                    >
-                      <span>
-                        <Correo correo={t.email} />
-                      </span>
-                    </Button>
+                    {t.email && (
+                      <Button
+                        size="small"
+                        startIcon={<MailIcon />}
+                        href={`mailto:${t.email}`}
+                        // Un correo largo no cabe en 290 px de teléfono: se parte en vez de salirse.
+                        sx={{ minHeight: 44, justifyContent: 'flex-start', maxWidth: '100%', textAlign: 'left' }}
+                      >
+                        <span>
+                          <Correo correo={t.email} />
+                        </span>
+                      </Button>
+                    )}
                     {t.telefono && (
                       <Button
                         size="small"

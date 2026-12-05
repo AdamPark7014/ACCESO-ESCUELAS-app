@@ -17,7 +17,7 @@ import {
 import { ListarFamiliasDto, ListarTutoresDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
-import { familiaParaLista, recortarRespuesta } from './dominio/padron-visible';
+import { familiaParaLista, recortarRespuesta, vistaDeContactos } from './dominio/padron-visible';
 
 /**
  * ABM de familias para staff. El portal del tutor vive en PortalFamiliaController
@@ -53,8 +53,10 @@ export class FamiliasController {
   ) {
     const donde = await this.familias.dondeDeDireccion(tenantId, quien);
     // Los hijos viajan sin CURP ni llave del rostro (auditoría 04-12).
+    // Caja no ve el estado del rostro de los hijos (05-12-2026, b).
+    const { biometria } = vistaDeContactos(quien);
     return recortarRespuesta(await this.familias.listar(tenantId, consulta, donde), (f) =>
-      familiaParaLista(f as never),
+      familiaParaLista(f as never, { biometria }),
     );
   }
 

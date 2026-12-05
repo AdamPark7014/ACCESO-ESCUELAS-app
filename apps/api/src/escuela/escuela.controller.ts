@@ -30,7 +30,16 @@ import { ListarAlumnosDto } from './dto/padron.dto';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { capacidadesDe, type RolUsuario } from '@escuela/dominio';
-import { alumnoParaLista, recortarRespuesta } from './dominio/padron-visible';
+import { alumnoParaLista, recortarRespuesta, vistaDeContactos } from './dominio/padron-visible';
+
+/** 403 para quien no ve el estado del rostro (caja y prefectura) en las rutas que solo hablan de eso. */
+export function exigirEstadoBiometrico(quien: UsuarioActual): void {
+  if (!vistaDeContactos(quien).biometria) {
+    throw new ForbiddenException(
+      'El estado del rostro y de la autorización facial lo ven administración, dirección, control escolar y orientación; tu cuenta no entra ahí.',
+    );
+  }
+}
 
 @ApiTags('escuela')
 @Roles('ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN')
@@ -58,6 +67,8 @@ export class EscuelaController {
     @Query() consulta: ListarAlumnosDto,
     @Usuario() quien: UsuarioActual,
   ) {
+    // Caja y prefectura no ven el estado del rostro (05-12-2026, b): tampoco filtran por él.
+    if (consulta.pendiente === 'sin-autorizacion') exigirEstadoBiometrico(quien);
     if (quien.rol === 'DOCENTE') {
       const grupoIds = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (grupoIds.length === 0) {
@@ -92,8 +103,8 @@ export class EscuelaController {
 
   /** La lista no lleva CURP ni llave del rostro; los contactos de tutores, solo a quien atiende familias. */
   private recortar<T extends Record<string, unknown>>(r: T[] | { lista: T[] }, quien: UsuarioActual) {
-    const verContactos = capacidadesDe((quien.rolReal ?? quien.rol) as RolUsuario).puedeVerFamilias;
-    return recortarRespuesta(r, (a) => alumnoParaLista(a as never, verContactos));
+    const vista = vistaDeContactos(quien);
+    return recortarRespuesta(r, (a) => alumnoParaLista(a as never, vista));
   }
 
   /**
@@ -121,7 +132,12 @@ export class EscuelaController {
       }
       return this.alumnos.resumen(tenantId, { grupoIds });
     }
-    return this.alumnos.resumen(tenantId, await this.alumnos.recorteDeDireccion(tenantId, quien));
+    const r = await this.alumnos.resumen(
+      tenantId,
+      await this.alumnos.recorteDeDireccion(tenantId, quien),
+    );
+    // Caja y prefectura no ven cuántos menores están sin autorización facial (05-12-2026, b).
+    return vistaDeContactos(quien).biometria ? r : { ...r, sinAutorizacion: null };
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -174,6 +190,7 @@ export class EscuelaController {
     @Param('alumnoId') alumnoId: string,
     @Usuario() quien: UsuarioActual,
   ) {
+    exigirEstadoBiometrico(quien);
     await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.consentimiento.veredictoFacial(tenantId, alumnoId);
   }
@@ -229,6 +246,7 @@ export class EscuelaController {
   @Get('hik-connect/retiros-pendientes')
   @ApiOperation({ summary: 'Bajas y rostros revocados que todavía están en Hik-Connect.' })
   async retirosPendientes(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    exigirEstadoBiometrico(quien);
     return this.retiro.pendientes(tenantId, (await this.alumnos.recorteDeDireccion(tenantId, quien))?.donde);
   }
 
@@ -261,6 +279,7 @@ export class EscuelaController {
   @Ambito('acceso')
   @Get('reenrolamiento-pendiente')
   async reenrolamientoPendiente(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    exigirEstadoBiometrico(quien);
     return this.enrolamiento.pendientesDeReenrolamiento(
       tenantId,
       (await this.alumnos.recorteDeDireccion(tenantId, quien))?.donde,

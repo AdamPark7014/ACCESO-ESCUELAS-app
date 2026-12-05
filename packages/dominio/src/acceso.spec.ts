@@ -883,3 +883,51 @@ describe('consola de la plataforma', () => {
     }
   });
 });
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Decisión de Adam, 05-12-2026 (b): caja ve teléfono y correo del tutor;
+   prefectura solo el teléfono; ninguna de las dos ve el estado facial.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('(b) contactos de tutores y estado biométrico, por papel', () => {
+  const triple = (rol: RolUsuario) => {
+    const c = capacidadesDe(rol);
+    return [c.puedeVerCorreoDeTutores, c.puedeVerTelefonoDeTutores, c.puedeVerEstadoBiometrico];
+  };
+
+  it('caja: teléfono y correo del tutor, sin estado facial', () => {
+    assert.deepEqual(triple('CAJA'), [true, true, false]);
+  });
+
+  it('prefectura: solo el teléfono; ni correo ni estado facial', () => {
+    assert.deepEqual(triple('PREFECTO'), [false, true, false]);
+  });
+
+  it('quien atiende familias o el acceso sigue igual: ve contactos y estado facial', () => {
+    for (const rol of ['ADMIN', 'DIRECTOR', 'RECEPCION', 'CONTROL_ESCOLAR', 'ORIENTADOR', 'RECTOR', 'DIRECTOR_ACADEMICO'] as const) {
+      assert.deepEqual(triple(rol), [true, true, true], rol);
+    }
+  });
+
+  it('el maestro y la caseta ven el estado facial (lo usan en clase y en la puerta) pero no los contactos', () => {
+    assert.deepEqual(triple('DOCENTE'), [false, false, true]);
+    assert.deepEqual(triple('OPERADOR'), [false, false, true]);
+  });
+
+  it('la familia y el alumno no ven ni contactos de tutores ni estado de otros', () => {
+    assert.deepEqual(triple('TUTOR'), [false, false, false]);
+    assert.deepEqual(triple('ALUMNO'), [false, false, false]);
+  });
+
+  it('SUPER_ADMIN lo ve todo por comodín', () => {
+    assert.deepEqual(triple('SUPER_ADMIN'), [true, true, true]);
+  });
+
+  it('la pantalla de Acceso (padrón de rostros) no se ofrece a prefectura', () => {
+    const destinos = (rol: RolUsuario) => destinosDe(rol).map((d) => d.clave);
+    assert.equal(destinos('PREFECTO').includes('acceso'), false);
+    assert.equal(destinos('ADMIN').includes('acceso'), true);
+    assert.equal(destinos('OPERADOR').includes('acceso'), false); // sin padrón: ya era así
+  });
+});

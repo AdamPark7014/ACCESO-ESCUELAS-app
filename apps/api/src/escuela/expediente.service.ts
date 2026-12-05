@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsentimientoService } from './consentimiento.service';
 import { alcanceDeLaDireccion, exigirAlumnoEnAlcance } from './alcance-direccion';
+import { vistaDeContactos } from './dominio/padron-visible';
 import { DocentesService } from './docentes.service';
 import { PortalFamiliaService } from './portal-familia.service';
 import {
@@ -68,7 +69,8 @@ export const TAREAS_EN_EL_EXPEDIENTE = 40;
 export interface TutorDelExpediente {
   id: string;
   nombre: string;
-  email: string;
+  /** `null` para quien no ve el correo de los tutores (prefectura; 05-12-2026, b). */
+  email: string | null;
   telefono: string | null;
   parentesco: string;
   /** Solo quien puede firmar por el menor (patria potestad o tutela legal). */
@@ -393,12 +395,17 @@ export class ExpedienteService {
         : this.privacidad(tenantId, alumnoId, quien),
     ]);
 
+    // Decisión de Adam, 05-12-2026 (b): prefectura ve el teléfono del tutor para llamar, no su
+    // correo. Solo se recorta a quien entra al plantel «como dirección»; la familia (sus propios
+    // adultos) y el maestro (sus grupos) siguen igual.
+    const verCorreo = alcance !== 'PLANTEL' || vistaDeContactos(quien).correo;
+    const verTelefono = alcance !== 'PLANTEL' || vistaDeContactos(quien).telefono;
     const tutores: TutorDelExpediente[] = alumno.tutores
       .map((r) => ({
         id: r.tutor.id,
         nombre: r.tutor.nombre,
-        email: r.tutor.email,
-        telefono: r.tutor.telefono,
+        email: verCorreo ? r.tutor.email : null,
+        telefono: verTelefono ? r.tutor.telefono : null,
         parentesco: r.parentesco,
         puedeConsentir: r.puedeConsentir,
       }))

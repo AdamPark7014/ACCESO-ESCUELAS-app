@@ -62,6 +62,9 @@ export const CAPACIDADES = [
   'puedePasarListaClase',
   'puedeGestionarAlumnos',
   'puedeVerFamilias',
+  'puedeVerCorreoDeTutores',
+  'puedeVerTelefonoDeTutores',
+  'puedeVerEstadoBiometrico',
   'puedeGestionarFamilias',
   'puedeDarAccesoAlPortal',
   'puedeBorrarTutor',
@@ -186,6 +189,24 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeGestionarAlumnos: ['ADMIN', 'DIRECTOR'],
     /** FamiliasController (clase). */
     puedeVerFamilias: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
+    /**
+     * El correo de los tutores (decisión de Adam, 05-12-2026, b): administración, dirección,
+     * recepción y los papeles que atienden familias (control escolar, orientación, **caja**).
+     * Prefectura NO: ve el teléfono para llamar, no el correo.
+     */
+    puedeVerCorreoDeTutores: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
+    /**
+     * El teléfono de los tutores: los mismos que el correo más **prefectura**, que necesita
+     * llamar al adulto cuando un alumno falta o hay un reporte (Adam, 05-12-2026, b).
+     */
+    puedeVerTelefonoDeTutores: ['ADMIN', 'DIRECTOR', 'RECEPCION'],
+    /**
+     * El estado del rostro y de la autorización biométrica del menor: si consintió, si está
+     * enrolado, si toca re-enrolar. **Ni caja ni prefectura lo ven** (Adam, 05-12-2026, b):
+     * ninguna de las dos lo necesita para cobrar ni para disciplina. Por eso aquí NO está el
+     * ámbito `acceso` (prefectura entra como operación) ni `caja` ni `disciplina`.
+     */
+    puedeVerEstadoBiometrico: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'OPERADOR', 'RECEPCION'],
     /**
      * Crear y corregir familias, tutores y vínculos.
      *
@@ -408,6 +429,9 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedePasarListaClase: ['academico'],
   puedeGestionarAlumnos: ['control-escolar'],
   puedeVerFamilias: ['control-escolar', 'orientacion', 'caja'],
+  puedeVerCorreoDeTutores: ['control-escolar', 'orientacion', 'caja'],
+  puedeVerTelefonoDeTutores: ['control-escolar', 'orientacion', 'caja', 'disciplina'],
+  puedeVerEstadoBiometrico: ['control-escolar', 'academico', 'orientacion'],
   puedeGestionarFamilias: ['control-escolar'],
   puedeDarAccesoAlPortal: ['control-escolar'],
   puedeBorrarTutor: ['gobierno'],
@@ -673,7 +697,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'principal',
     prioridad: 90,
     // Es el padrón de rostros: sin `puedeVerAlumnos` (recepción) solo enseñaba «No tienes permiso».
-    visible: (c) => c.puedeVerAcceso && c.puedeVerAlumnos,
+    // Y sin `puedeVerEstadoBiometrico` (prefectura entra como operación) no tiene nada que enseñarle (05-12-2026, b).
+    visible: (c) => c.puedeVerAcceso && c.puedeVerAlumnos && c.puedeVerEstadoBiometrico,
   },
   {
     clave: 'asistencia',

@@ -2744,7 +2744,8 @@ export const gobiernoPadron = {
       sinGrupo: number;
       sinTutor: number;
       sinQuienAutorice: number;
-      sinAutorizacion: number;
+      /** `null` para quien no ve el estado del rostro (caja y prefectura; Adam, 05-12-2026, b). */
+      sinAutorizacion: number | null;
       gruposConAlumnos: Array<{
         id: string;
         nombre: string;
@@ -5245,7 +5246,8 @@ export type AlcanceDelExpediente = 'PLANTEL' | 'MIS_GRUPOS' | 'MIS_HIJOS';
 export interface TutorDelExpediente {
   id: string;
   nombre: string;
-  email: string;
+  /** `null` para quien no ve el correo de los tutores (prefectura; Adam, 05-12-2026, b). */
+  email: string | null;
   telefono: string | null;
   parentesco: string;
   /** Solo quien tiene facultad para firmar por el menor. */
