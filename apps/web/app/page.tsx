@@ -84,7 +84,13 @@ import {
  * misma aritmética de centavos.
  */
 import { cobradoDeVerdadCentavos, desdeSobre } from './cobranza/_piezas/dinero';
-import { leerCola, ordenarAusentes, porLlamar, titular } from './inasistencia/_piezas/ausentes';
+import {
+  leerCola,
+  ordenarAusentes,
+  porLlamar,
+  sinPasosEseDia,
+  titular,
+} from './inasistencia/_piezas/ausentes';
 import { useUsuario } from '../components/sesion-guard';
 import {
   Cargando,
@@ -657,8 +663,15 @@ function PanelPlantel() {
    * «no hay nada», y un cero inventado en esta tarjeta le dice al director que
    * hoy no faltó nadie.
    */
+  /**
+   * B-20 — un día sin ni un solo paso no prueba ninguna falta. Es la regla de
+   * Asistencia, y aquí también: «Faltaron hoy 292» contra «no pinta 292
+   * faltas» eran dos definiciones de la misma palabra.
+   */
+  const sinPasos = sinPasosEseDia(inasistencia);
+
   const ausencias = React.useMemo(
-    () => (inasistencia ? titular(inasistencia.detalle) : null),
+    () => (inasistencia && !sinPasosEseDia(inasistencia) ? titular(inasistencia.detalle) : null),
     [inasistencia],
   );
 
@@ -669,7 +682,10 @@ function PanelPlantel() {
    * `avisado: false` y esa familia ya está enterada.
    */
   const llamadas = React.useMemo(
-    () => (inasistencia ? ordenarAusentes(porLlamar(inasistencia.detalle)) : []),
+    () =>
+      inasistencia && !sinPasosEseDia(inasistencia)
+        ? ordenarAusentes(porLlamar(inasistencia.detalle))
+        : [],
     [inasistencia],
   );
 
@@ -868,6 +884,26 @@ function PanelPlantel() {
      * tarjeta. Los que sí entran son aquellos a los que el sistema no va a
      * avisar —expediente sin tutor, o un candado que retuvo el aviso a
      * propósito—, y el motivo se dice, no se esconde. */
+    if (sinPasos && inasistencia) {
+      lista.push({
+        clave: 'sin-pasos',
+        severidad: 'info',
+        icono: <SensorsOffIcon />,
+        titulo: 'Hoy no hay ni un solo paso registrado',
+        cuerpo: (
+          <Box sx={{ maxWidth: '30em' }}>
+            <Typography variant="body2">
+              Con {numero(inasistencia.alumnos.evaluables)} alumnos activos y cero pasos, lo más
+              probable es que los lectores no estén reportando, no que haya faltado todo el
+              colegio. Por eso no se cuenta ninguna falta ni se llama a ninguna familia.
+            </Typography>
+          </Box>
+        ),
+        destino: permisos.puedeVerAsistencia
+          ? { href: '/asistencia', etiqueta: 'Ver la asistencia' }
+          : undefined,
+      });
+    }
     if (ausencias && ausencias.ausencias > 0) {
       const hayQueLlamar = ausencias.porLlamar > 0;
       const primeros = llamadas.slice(0, NOMBRES_EN_LA_ALERTA);
@@ -979,11 +1015,14 @@ function PanelPlantel() {
     datos,
     salud,
     ausencias,
+    sinPasos,
+    inasistencia,
     llamadas,
     avisosPerdidos,
     avisosRotos,
     puedeResolverArco,
     puedeHacerOnboarding,
+    permisos.puedeVerAsistencia,
   ]);
 
   /**
@@ -1002,7 +1041,10 @@ function PanelPlantel() {
     if (datos.arco.estado === 'listo') l.push('no hay plazos legales encima');
     // Solo cuando la lista nominal se pudo leer. Si el resumen de inasistencia
     // falló, «hoy no faltó nadie» sería justo la tranquilidad que no toca dar.
-    if (datos.inasistencia.estado === 'listo') l.push('nadie faltó sin que se avisara');
+    // Sin ni un paso registrado no se comprobó nada: ver `sinPasos`.
+    if (datos.inasistencia.estado === 'listo' && !sinPasos) {
+      l.push('nadie faltó sin que se avisara');
+    }
     if (datos.colaAvisos.estado === 'listo') l.push('la cola de avisos sale sin errores');
     return l;
   }, [
@@ -1011,6 +1053,7 @@ function PanelPlantel() {
     datos.arco.estado,
     datos.inasistencia.estado,
     datos.colaAvisos.estado,
+    sinPasos,
   ]);
 
   /** Solo los fallos de verdad. Un `vedado` no es un error. */
@@ -1113,7 +1156,9 @@ function PanelPlantel() {
       comunes.push({
         etiqueta: 'Faltaron hoy',
         valor: ausencias ? numero(ausencias.ausencias) : '—',
-        ayuda: ausencias
+        ayuda: sinPasos
+          ? 'sin ni un paso registrado: no se puede saber quién faltó'
+          : ausencias
           ? ausencias.ausencias === 0
             ? 'hoy no ha faltado nadie'
             : ausencias.porLlamar > 0
@@ -1338,6 +1383,7 @@ function PanelPlantel() {
     visitasHoy,
     visitasAhora,
     ausencias,
+    sinPasos,
     totalesDinero,
     colegio,
     datos.puertas,

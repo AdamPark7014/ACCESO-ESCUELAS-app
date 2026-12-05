@@ -28,6 +28,7 @@ import {
   explicacionesDelServidor,
   leerCola,
   ordenarAusentes,
+  sinPasosEseDia,
   porLlamar,
   situacionDe,
   titular,
@@ -304,4 +305,25 @@ test('la fila del CSV lleva la situación en castellano y el teléfono', () => {
   assert.equal(f.hayQueLlamar, true);
   assert.equal(f.telefono, '+52 222 111 2233');
   assert.equal(filaCsvAusente(LISTA[2]!).grupo, 'Sin grupo asignado');
+});
+
+/* ── ¿Hay con qué afirmar una falta? (B-20) ───────────────────────────── */
+
+test('sin ni un paso en el plantel no hay con qué afirmar faltas: es la regla de Asistencia', () => {
+  assert.equal(sinPasosEseDia({ alumnos: { evaluables: 293, conMarcaje: 0 } }), true);
+});
+
+test('con algún paso registrado, las faltas sí se cuentan', () => {
+  assert.equal(sinPasosEseDia({ alumnos: { evaluables: 293, conMarcaje: 1 } }), false);
+  assert.equal(sinPasosEseDia({ alumnos: { evaluables: 293, conMarcaje: 280 } }), false);
+});
+
+test('un día sin alumnos que evaluar (fin de semana, no laborable) no es «sin pasos»', () => {
+  assert.equal(sinPasosEseDia({ alumnos: { evaluables: 0, conMarcaje: 0 } }), false);
+});
+
+test('si el resumen no llegó no se afirma nada: ni «sin pasos» ni lo contrario', () => {
+  assert.equal(sinPasosEseDia(null), false);
+  assert.equal(sinPasosEseDia(undefined), false);
+  assert.equal(sinPasosEseDia({}), false);
 });

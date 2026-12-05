@@ -297,6 +297,28 @@ export function titular(detalle: readonly AusenteDelDia[]): TitularDeAusencias {
   return { ausencias: detalle.length, yaAvisados, porAvisar, porLlamar: llamadas };
 }
 
+/* ── ¿Hay con qué afirmar una falta? ───────────────────────────────────── */
+
+/**
+ * Un día sin ni un solo paso no prueba ninguna falta.
+ *
+ * Es la MISMA regla que ya usa Asistencia («Ni un solo paso… esta pantalla no
+ * pinta N faltas: no tiene con qué demostrarlas»): con cero marcajes en todo
+ * el plantel lo más probable es que los lectores no estén reportando, no que
+ * haya faltado el colegio entero. El panel decía «Faltaron hoy 292» mientras
+ * Asistencia se negaba a decirlo (B-20): dos definiciones de «falta» en la
+ * misma mañana. Quien pinte un número de faltas pregunta esto primero.
+ *
+ * Solo cuenta si había a quién evaluar: sin alumnos evaluables (fin de
+ * semana, día no laborable) no hay nada que desmentir.
+ */
+export function sinPasosEseDia(
+  resumen: { alumnos?: { evaluables: number; conMarcaje: number } } | null | undefined,
+): boolean {
+  const a = resumen?.alumnos;
+  return !!a && a.evaluables > 0 && a.conMarcaje === 0;
+}
+
 /* ── A quién se llama ──────────────────────────────────────────────────── */
 
 export interface Llamada {
