@@ -126,7 +126,10 @@ export function PantallaOnboarding() {
       boletasEscolares.marca(tenantId),
       boletasEscolares.ciclos(tenantId),
       aulaEscolar.grupos(tenantId),
-      gobiernoUsuarios.listar(tenantId),
+      // Las cuentas las lee solo administración: a rectoría ni se le pregunta (la API contestaría 403 en cada visita).
+      permisos.puedeGestionarUsuarios
+        ? gobiernoUsuarios.listar(tenantId)
+        : Promise.reject(new Error('Las cuentas las ve solo administración.')),
     ]);
     setConexion(c.status === 'fulfilled' ? c.value : null);
     setConexionIlegible(c.status === 'rejected');
@@ -140,7 +143,7 @@ export function PantallaOnboarding() {
     setGrupos(g.status === 'fulfilled' ? g.value : null);
     setUsuarios(u.status === 'fulfilled' ? u.value : null);
     setCargando(false);
-  }, [tenantId]);
+  }, [tenantId, permisos.puedeGestionarUsuarios]);
 
   React.useEffect(() => {
     if (puede) void medir();
