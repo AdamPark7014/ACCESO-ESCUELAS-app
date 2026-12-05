@@ -26,6 +26,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import type { EntradaBitacora } from '@escuela/dominio';
 
 import {
+  Cargando,
   EstadoError,
   EstadoVacio,
   Iniciales,
@@ -519,6 +520,10 @@ export default function BitacoraPage() {
             />
           }
         />
+      ) : datos === null ? (
+        /* La primera vez, UN bloque del alto de una página y no una tabla de cinco renglones: al llegar los movimientos la tabla
+           crecía veinte renglones y su pie, que ya estaba pintado, se iba de la pantalla (CLS 0.11 a 1920, 0.15 a 1366 con la API lenta). */
+        <Cargando etiqueta="Cargando los movimientos…" alto={520} />
       ) : (
       <Tabla
         filas={datos?.lista ?? []}

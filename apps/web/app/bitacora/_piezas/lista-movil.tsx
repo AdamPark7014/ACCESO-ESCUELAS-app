@@ -70,10 +70,14 @@ export function ListaMovilBitacora({
               {/* Espacio entre renglones: sin él el texto visible se junta («listar4 dic…») y el nombre accesible no lo contiene. */}
               {' '}
               <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mt: 0.5, pl: 2 }}>
-                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', minWidth: 0, overflowWrap: 'anywhere' }}>
-                  <span className="ae-cifras">{cuandoLegible(e.ocurrioEn)}</span>
-                  {' · '}
-                  {e.usuarioEmail ?? 'Sin sesión'}
+                {/* La fecha y el correo en UN renglón: un correo largo (jimena.guerrero.017@alumnos.sim…) se partía a la mitad de la
+                    palabra; ahora acaba en «…» y su texto completo va en `title` y en el nombre accesible del renglón. */}
+                <Typography variant="body2" component="div" sx={{ color: 'var(--ae-texto-suave)', minWidth: 0, display: 'flex' }}>
+                  <span className="ae-cifras" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{cuandoLegible(e.ocurrioEn)}</span>
+                  <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{' · '}</span>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.usuarioEmail ?? undefined}>
+                    {e.usuarioEmail ?? 'Sin sesión'}
+                  </span>
                 </Typography>
                 {!e.exito && (
                   <Chip
