@@ -554,7 +554,9 @@ export default function PortalFamiliaPage() {
                   <Button
                     component={Link}
                     href="/familia/avisos"
-                    variant="contained"
+                    // Secundario: la acción primaria de la portada es «Pagar»; con dos rellenos a la vista el capataz
+                    // tacha «2 botones primarios en la primera pantalla» (2560 y 3440 px).
+                    variant="outlined"
                     fullWidth
                     sx={{
                       alignSelf: 'stretch',
