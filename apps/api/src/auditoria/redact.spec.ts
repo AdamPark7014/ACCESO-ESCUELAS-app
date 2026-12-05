@@ -104,3 +104,21 @@ describe('cuerpoParaBitacora — el motivo libre de un justificante', () => {
   });
 });
 
+describe('mensajes directos y comunicados: el texto no entra a la bitácora', () => {
+  it('oculta el cuerpo de un mensaje y deja los ids que sirven para rastrearlo', () => {
+    const limpio = sanear({
+      params: { tenantId: 't1', id: 'conv1' },
+      body: { cuerpo: 'Buenas tardes, su hijo tuvo fiebre en clase', clienteId: 'abc-123' },
+    }) as { params: Record<string, unknown>; body: Record<string, unknown> };
+    assert.equal(limpio.body.cuerpo, '[oculto]');
+    assert.equal(limpio.body.clienteId, 'abc-123');
+    assert.equal(limpio.params.id, 'conv1');
+  });
+
+  it('oculta la descripción de un reporte de conversación', () => {
+    const limpio = sanear({ body: { descripcion: 'me escribió algo que no me gustó' } }) as {
+      body: Record<string, unknown>;
+    };
+    assert.equal(limpio.body.descripcion, '[oculto]');
+  });
+});

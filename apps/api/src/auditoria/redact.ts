@@ -49,6 +49,9 @@ const PROHIBIDOS = [
   'descripcion',
   'medidas',
   'cierre',
+  // Mensajes directos maestro-familia (05-12-2026): lo que dice un mensaje, un comentario privado o un comunicado se
+  // lee en el sistema, nunca en la bitácora. La bitácora guarda que se mandó, quién y a qué conversación.
+  'cuerpo',
 ];
 
 export function sanear(valor: unknown, profundidad = 0): unknown {

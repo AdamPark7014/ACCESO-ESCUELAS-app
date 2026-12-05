@@ -94,6 +94,14 @@ import { CuestionariosService } from './cuestionarios.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
+// COMUNICADOS — comunicados con «Enterado», mensajes directos maestro-familia y conversaciones reportadas.
+import { ComunicadosController } from './comunicacion/comunicados.controller';
+import { ComunicadosService } from './comunicacion/comunicados.service';
+import { ConversacionesController } from './comunicacion/conversaciones.controller';
+import { ConversacionesService } from './comunicacion/conversaciones.service';
+import { ConversacionesReportadasController } from './comunicacion/conversaciones-reportadas.controller';
+import { RevisionConversacionesService } from './comunicacion/revision-conversaciones.service';
+import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
 
 @Module({
   imports: [HikvisionModule, AsistenciaSinkModule],
@@ -132,6 +140,9 @@ import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
     EntregasController, // ENTREGAS-F2
     LibroController, // LIBRO
     CuestionariosController, // CUESTIONARIOS
+    ComunicadosController, // COMUNICADOS
+    ConversacionesController, // COMUNICADOS
+    ConversacionesReportadasController, // COMUNICADOS
   ],
   providers: [
     AlumnosService,
@@ -183,6 +194,10 @@ import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
     NavegacionService, // B1-NAVEGACION
     ReglasAccesoService, // ORQUESTACION
     AlertasAccesoService, // ORQUESTACION
+    VinculosMensajeriaService, // COMUNICADOS
+    ComunicadosService, // COMUNICADOS
+    ConversacionesService, // COMUNICADOS
+    RevisionConversacionesService, // COMUNICADOS
   ],
 })
 export class EscuelaModule {}

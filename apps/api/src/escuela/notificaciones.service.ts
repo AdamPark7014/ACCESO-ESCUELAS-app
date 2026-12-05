@@ -33,6 +33,10 @@ export type ParamsEncolar = DestinatarioAviso & {
   telefono?: string | null;
   /** De qué alumno habla el aviso, si habla de uno. */
   alumnoId?: string | null;
+  /** El comunicado al que lleva el aviso (tipo COMUNICADO): abre el registro exacto. */
+  comunicadoId?: string | null;
+  /** La conversación a la que lleva el aviso (tipo MENSAJE): abre la conversación exacta. */
+  conversacionId?: string | null;
   /**
    * Llave de idempotencia, única por inquilino. Con ella, dos ejecuciones del
    * mismo trabajo programado —o un reintento del productor— no mandan el aviso
@@ -101,14 +105,28 @@ export class NotificacionesService {
    */
   private async destinosDe(
     tenantId: string,
-    filas: Array<{ id: string; claveUnica: string | null }>,
+    filas: Array<{
+      id: string;
+      claveUnica: string | null;
+      comunicadoId?: string | null;
+      conversacionId?: string | null;
+    }>,
   ): Promise<Map<string, DestinoAviso>> {
     const refs = new Map<string, RefAviso>();
+    const salida = new Map<string, DestinoAviso>();
     for (const f of filas) {
+      // Comunicados y mensajes directos llevan su registro en una columna propia: no hay nada que resolver.
+      if (f.comunicadoId) {
+        salida.set(f.id, { tipo: 'COMUNICADO', comunicadoId: f.comunicadoId });
+        continue;
+      }
+      if (f.conversacionId) {
+        salida.set(f.id, { tipo: 'CONVERSACION', conversacionId: f.conversacionId });
+        continue;
+      }
       const ref = refDeAviso(f.claveUnica);
       if (ref) refs.set(f.id, ref);
     }
-    const salida = new Map<string, DestinoAviso>();
     if (refs.size === 0) return salida;
 
     const ids = (tipo: RefAviso['tipo']) => [
@@ -177,7 +195,8 @@ export class NotificacionesService {
       }
     } catch (e) {
       this.logger.warn(`No se pudo resolver el destino de los avisos: ${(e as Error).message}`);
-      salida.clear();
+      // Se pierden los destinos que necesitaban la base; los de comunicado y conversación no la necesitaban.
+      for (const [avisoId] of refs) salida.delete(avisoId);
     }
     return salida;
   }
@@ -248,6 +267,8 @@ export class NotificacionesService {
       titulo,
       cuerpo,
       alumnoId: params.alumnoId ?? null,
+      comunicadoId: params.comunicadoId ?? null,
+      conversacionId: params.conversacionId ?? null,
       claveUnica: clave,
       estado: 'PENDIENTE' as const,
       intentos: 0,

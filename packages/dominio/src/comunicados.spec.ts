@@ -18,10 +18,13 @@ import {
 import { alcanceDeDireccion, type AlcanceDireccion } from './alcance-direccion';
 import {
   claveDeDia,
+  conteoDeTotales,
   contarAcuses,
   conversacionEnAlcance,
+  ETIQUETA_NIVEL,
   esAdjuntoDeComunicado,
   estadoDeAcuse,
+  etiquetaDeDestino,
   extractoDe,
   mandaComunicados,
   mensajeVisibleParaLado,
@@ -392,5 +395,42 @@ describe('el menú', () => {
   it('«Conversaciones reportadas» solo para la dirección y la rectoría', () => {
     const ve = (rol: RolUsuario) => destinosDe(rol).some((d) => d.clave === 'conversaciones-reportadas');
     assert.deepEqual(ROLES_USUARIO.filter(ve), ['DIRECTOR', 'RECTOR']);
+  });
+});
+
+describe('conteos desde totales y etiquetas de destino', () => {
+  it('los totales de la base dan lo mismo que contar fila por fila', () => {
+    const acuses = [{}, {}, { leidoEn: 'x' }, { leidoEn: 'x', enteradoEn: 'y' }, { enteradoEn: 'y' }];
+    for (const pide of [true, false]) {
+      assert.deepEqual(conteoDeTotales({ total: 5, leidos: 3, enterados: 2 }, pide), contarAcuses(acuses, pide));
+    }
+  });
+
+  it('unos totales torcidos no rompen la invariante (enterados ⊆ leídos ⊆ total, nada negativo)', () => {
+    assert.deepEqual(conteoDeTotales({ total: 3, leidos: 9, enterados: 7 }, true), {
+      total: 3,
+      sinLeer: 0,
+      leidos: 3,
+      enterados: 3,
+      pendientesDeConfirmar: 0,
+    });
+    assert.deepEqual(conteoDeTotales({ total: -1, leidos: -1, enterados: -1 }, true), {
+      total: 0,
+      sinLeer: 0,
+      leidos: 0,
+      enterados: 0,
+      pendientesDeConfirmar: 0,
+    });
+  });
+
+  it('cada destino se lee como una frase corta y un dato que falta no rompe la lista', () => {
+    assert.equal(etiquetaDeDestino({ tipo: 'PLANTEL' }), 'Todo el plantel');
+    assert.equal(etiquetaDeDestino({ tipo: 'NIVEL', nivel: 'PRIMARIA' }), 'Primaria');
+    assert.equal(etiquetaDeDestino({ tipo: 'NIVEL', nivel: 'LUNA' }), 'Un nivel');
+    assert.equal(etiquetaDeDestino({ tipo: 'PROGRAMA', programaNombre: 'Sistemas' }), 'Carrera Sistemas');
+    assert.equal(etiquetaDeDestino({ tipo: 'GRUPO', grupoNombre: '3.º A' }), 'Grupo 3.º A');
+    assert.equal(etiquetaDeDestino({ tipo: 'CURSO', cursoNombre: 'Matemáticas', grupoNombre: '3.º A' }), 'Matemáticas · 3.º A');
+    assert.equal(etiquetaDeDestino({ tipo: 'CURSO' }), 'Un curso');
+    assert.equal(Object.keys(ETIQUETA_NIVEL).length, 5);
   });
 });

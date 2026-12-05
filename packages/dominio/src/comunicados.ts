@@ -46,6 +46,11 @@ export const LIMITES_COMUNICADO = Object.freeze({
   destinos: 20,
 });
 
+export const LIMITES_REPORTE = Object.freeze({
+  /** Lo que escribe quien reporta (o la dirección al cerrar). */
+  descripcion: 1000,
+});
+
 export const LIMITES_MENSAJE = Object.freeze({
   cuerpo: 2000,
   /** Cuántos mensajes trae una página de la conversación. */
@@ -197,6 +202,46 @@ export function puedeMandarComunicadoA(
   }
 }
 
+/** Cómo se llama cada nivel en un selector de destinos. */
+export const ETIQUETA_NIVEL: Readonly<Record<NivelEscolar, string>> = Object.freeze({
+  PREESCOLAR: 'Preescolar',
+  PRIMARIA: 'Primaria',
+  SECUNDARIA: 'Secundaria',
+  PREPARATORIA: 'Preparatoria',
+  UNIVERSIDAD: 'Universidad',
+});
+
+/**
+ * Cómo se lee un destino en la lista de enviados («Todo el plantel», «Primaria», «Grupo 3.º A», «Matemáticas ·
+ * 3.º A»). La API la guarda al mandar, para que un grupo renombrado o borrado después no cambie lo que se mandó.
+ */
+export function etiquetaDeDestino(d: {
+  tipo: TipoDestinoComunicado;
+  nivel?: NivelEscolar | string | null;
+  programaNombre?: string | null;
+  grupoNombre?: string | null;
+  cursoNombre?: string | null;
+}): string {
+  switch (d.tipo) {
+    case 'PLANTEL':
+      return 'Todo el plantel';
+    case 'NIVEL':
+      return ETIQUETA_NIVEL[d.nivel as NivelEscolar] ?? 'Un nivel';
+    case 'PROGRAMA':
+      return d.programaNombre ? `Carrera ${d.programaNombre}` : 'Una carrera';
+    case 'GRUPO':
+      return d.grupoNombre ? `Grupo ${d.grupoNombre}` : 'Un grupo';
+    case 'CURSO':
+      return d.cursoNombre
+        ? d.grupoNombre
+          ? `${d.cursoNombre} · ${d.grupoNombre}`
+          : d.cursoNombre
+        : 'Un curso';
+    default:
+      return 'Un destino';
+  }
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    ACUSES: LEÍDO, ENTERADO Y SIN LEER
    ══════════════════════════════════════════════════════════════════════════ */
@@ -237,21 +282,34 @@ export interface ConteoDeAcuses {
  * `sinLeer + leidos = total`, y `enterados ⊆ leidos`.
  */
 export function contarAcuses(acuses: readonly AcuseDeDestinatario[], pideConfirmacion: boolean): ConteoDeAcuses {
-  let sinLeer = 0;
   let leidos = 0;
   let enterados = 0;
   for (const a of acuses) {
     const estado = estadoDeAcuse(a);
-    if (estado === 'SIN_LEER') sinLeer += 1;
-    else leidos += 1;
+    if (estado !== 'SIN_LEER') leidos += 1;
     if (estado === 'ENTERADO') enterados += 1;
   }
+  return conteoDeTotales({ total: acuses.length, leidos, enterados }, pideConfirmacion);
+}
+
+/**
+ * Los mismos conteos a partir de tres totales, para quien los saca con `count()` de la base en lugar de cargar
+ * una fila por destinatario (un comunicado a todo el plantel son miles). Una sola fórmula para la API, la web y
+ * las apps: `contarAcuses` también pasa por aquí.
+ */
+export function conteoDeTotales(
+  totales: { total: number; leidos: number; enterados: number },
+  pideConfirmacion: boolean,
+): ConteoDeAcuses {
+  const total = Math.max(0, totales.total);
+  const leidos = Math.min(total, Math.max(0, totales.leidos));
+  const enterados = Math.min(leidos, Math.max(0, totales.enterados));
   return {
-    total: acuses.length,
-    sinLeer,
+    total,
+    sinLeer: total - leidos,
     leidos,
     enterados,
-    pendientesDeConfirmar: pideConfirmacion ? acuses.length - enterados : 0,
+    pendientesDeConfirmar: pideConfirmacion ? total - enterados : 0,
   };
 }
 

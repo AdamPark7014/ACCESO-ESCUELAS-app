@@ -459,7 +459,11 @@ export type DestinoAviso =
       mensaje: boolean;
     }
   | { tipo: 'CALIFICACION'; alumnoId: string; cursoId: string; tareaId: string }
-  | { tipo: 'BOLETA'; boletaId: string; alumnoId: string };
+  | { tipo: 'BOLETA'; boletaId: string; alumnoId: string }
+  /** Un comunicado de la escuela (tipo COMUNICADO): abre ese comunicado en Mensajes. */
+  | { tipo: 'COMUNICADO'; comunicadoId: string }
+  /** Un mensaje directo (tipo MENSAJE): abre esa conversación, nunca con el contenido en el aviso. */
+  | { tipo: 'CONVERSACION'; conversacionId: string };
 
 export interface Notificacion {
   id: string;
