@@ -258,9 +258,16 @@ de lo que hace y lo que NO hace está en el cuerpo del commit y en `.ai/RELEVO.m
    el alta, aprobar, rechazar, el comprobante y quitar. También en el expediente (`asistencia.justificantes[].motivo`) y en el
    informe de la detección de inasistencia, que ya no repite la etiqueta («Justificante aprobado»). La web no pinta hueco:
    sin motivo, la tarjeta no trae la línea, los diálogos no llevan comillas vacías y el CSV no trae la columna «Motivo».
-   **Notado, no tocado:** el comprobante (`GET …/comprobante`) lo siguen pudiendo bajar dirección y superadministrador —puede
-   ser una nota médica—; `motivoRechazo` y el nombre del comprobante siguen visibles para quien abre la lista; el
-   papel `ALUMNO` no tiene ruta de justificantes (la rama del serializador es defensiva).
+   **El comprobante, con la misma regla (pedido de la coordinación, 05-12-2026):** `GET …/comprobante` —puede ser una nota
+   médica— solo lo descargan prefectura, control escolar, administración y la familia del alumno (y el propio alumno, que no
+   tiene ruta de justificantes). Dirección y los papeles que entran «como» dirección, superadministrador, recepción
+   (lo sube pero no lo lee), docente y los demás reciben 403: el `@Roles` de la ruta ya no los lista, y el servicio vuelve a
+   decidirlo con `puedeVerMotivoDeJustificante` porque SUPER_ADMIN pasa el guard; el 403 va antes de buscar el justificante
+   (no hay oráculo de existencia). A quien no puede descargarlo, la lista le manda el comprobante como `Con comprobante`, sin
+   nombre, tipo, tamaño ni huella (el nombre de un archivo ya cuenta lo que dice), y la web le pinta una etiqueta, no un botón.
+   Cada descarga queda en la bitácora (`justificante.comprobante.leer`: quién con su rol real, qué justificante, cuándo; el
+   intento negado queda como fallo 403) sin la nota. **Notado, no tocado:** `motivoRechazo` sigue visible para quien abre la
+   lista (es texto de la revisión, no de la categoría).
 
 **Comunicación (lo que más se nota frente a Canvas/Brightwheel):**
 6. Ningún aviso académico llega (tarea, calificación, boleta, mensaje del maestro) — **en construcción (rebanada 7)**.

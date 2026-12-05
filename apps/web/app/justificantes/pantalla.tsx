@@ -72,6 +72,7 @@ import {
   leeElMotivoDelJustificante,
   ordenarJustificantes,
   plano,
+  puedeDescargarElComprobante,
   REVISION_LEGIBLE,
   rangoLegible,
   resumenParaConfirmar,
@@ -587,7 +588,7 @@ export function PantallaJustificantes() {
                   />
                 </Button>
                 <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
-                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la ven quien revisa y la familia.'}
+                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la descargan prefectura, control escolar, administración y la familia.'}
                 </Typography>
               </Stack>
               {intentoGuardar && falta ? (
@@ -840,6 +841,7 @@ export function PantallaJustificantes() {
                     ocupado={ocupado}
                     onQuitar={() => void quitar(j)}
                     puedeAprobar={permisos.puedeAprobarJustificantes}
+                    puedeBajarComprobante={puedeDescargarElComprobante(yo?.rol)}
                     onAprobar={() => void aprobar(j)}
                     onRechazar={() => {
                       setMotivoRechazo('');
@@ -900,6 +902,7 @@ function FilaJustificante({
   ocupado,
   onQuitar,
   puedeAprobar,
+  puedeBajarComprobante,
   onAprobar,
   onRechazar,
   onComprobante,
@@ -912,6 +915,8 @@ function FilaJustificante({
   onQuitar: () => void;
   /** Solo prefectura y control escolar aprueban o rechazan. */
   puedeAprobar: boolean;
+  /** Solo quien también lee el motivo: para los demás el botón rebotaría con un 403 y el panel no lo ofrece. */
+  puedeBajarComprobante: boolean;
   onAprobar: () => void;
   onRechazar: () => void;
   onComprobante: () => void;
@@ -930,7 +935,8 @@ function FilaJustificante({
       alignItems={{ sm: 'flex-start' }}
     >
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.75}>
+        {/* gap de 8 px: el nombre (enlace) y «Comprobante» son dos blancos táctiles juntos; a 6 px el capataz los tachaba. */}
+        <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={1}>
           {/* El expediente no admite RECEPCION: sin permiso, el nombre no es enlace. */}
           {enlazar ? (
             <Typography
@@ -952,15 +958,20 @@ function FilaJustificante({
           )}
           <Chip size="small" label={estado.texto} color={estado.color} variant={estado.color === 'default' ? 'outlined' : 'filled'} />
           {j.comprobante ? (
-            <Button
-              size="small"
-              startIcon={<AttachFileIcon fontSize="small" />}
-              onClick={onComprobante}
-              aria-label={`Ver el comprobante de ${nombre}`}
-              sx={{ minHeight: 44 }}
-            >
-              Comprobante
-            </Button>
+            puedeBajarComprobante ? (
+              <Button
+                size="small"
+                startIcon={<AttachFileIcon fontSize="small" />}
+                onClick={onComprobante}
+                aria-label={`Ver el comprobante de ${nombre}`}
+                sx={{ minHeight: { xs: 44, lg: 36 } }}
+              >
+                Comprobante
+              </Button>
+            ) : (
+              // Sin botón y sin el nombre del archivo: la API solo le dice que lo hay.
+              <Chip size="small" variant="outlined" icon={<AttachFileIcon />} label="Con comprobante" />
+            )
           ) : null}
         </Stack>
         <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
@@ -1012,7 +1023,7 @@ function FilaJustificante({
               disabled={ocupado}
               onClick={onAprobar}
               aria-label={`Aprobar el justificante de ${nombre}`}
-              sx={{ minHeight: 44 }}
+              sx={{ minHeight: { xs: 44, lg: 36 } }}
             >
               Aprobar
             </Button>
@@ -1024,7 +1035,7 @@ function FilaJustificante({
               disabled={ocupado}
               onClick={onRechazar}
               aria-label={`Rechazar el justificante de ${nombre}`}
-              sx={{ minHeight: 44 }}
+              sx={{ minHeight: { xs: 44, lg: 36 } }}
             >
               Rechazar
             </Button>
@@ -1037,8 +1048,9 @@ function FilaJustificante({
           disabled={ocupado}
           onClick={onQuitar}
           aria-label={`Quitar el justificante de ${nombre}`}
-          // 44 px: el mínimo al tacto (en tableta medía 40 y el capataz lo tachaba como objetivo-chico-movil).
-          sx={{ minHeight: 44 }}
+          // 44 px: el mínimo al tacto (en tableta medía 40 y el capataz lo tachaba como objetivo-chico-movil); en escritorio
+          // (≥ 1200 px) el canon del ERP pide 28–36, y con una cola de pendientes la mediana de los controles pasaba de 40.
+          sx={{ minHeight: { xs: 44, lg: 36 } }}
         >
           Quitar
         </Button>

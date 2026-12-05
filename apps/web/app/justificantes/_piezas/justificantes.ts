@@ -60,6 +60,15 @@ export function leeElMotivoDelJustificante(rol: RolUsuario | undefined): boolean
   return rol !== undefined && puedeVerMotivoDeJustificante({ rol });
 }
 
+/**
+ * ¿Esta cuenta puede descargar el comprobante (nota del médico, receta)? La misma regla que el motivo: la API le
+ * responde 403 a todos los demás y manda el comprobante sin su nombre, así que el panel no les pinta un botón que rebota
+ * (pedido de la coordinación, 05-12-2026).
+ */
+export function puedeDescargarElComprobante(rol: RolUsuario | undefined): boolean {
+  return leeElMotivoDelJustificante(rol);
+}
+
 /** «Cubre vie 20 nov · «Enfermedad».» o, sin motivo, «Cubre vie 20 nov.»: sin comillas vacías. */
 export function resumenParaConfirmar(j: Pick<Justificante, 'desde' | 'hasta' | 'dias' | 'motivo'>): string {
   return `Cubre ${rangoLegible(j)}${j.motivo ? ` · «${j.motivo}»` : ''}.`;

@@ -275,7 +275,7 @@ export default function JustificantesFamiliaPage() {
                   />
                 </Button>
                 <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
-                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la ve quien revisa.'}
+                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la descargan prefectura, control escolar y administración.'}
                 </Typography>
               </Stack>
               <Button

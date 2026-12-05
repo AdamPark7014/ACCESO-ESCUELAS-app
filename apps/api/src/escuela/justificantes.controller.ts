@@ -143,8 +143,13 @@ export class JustificantesController {
     return this.justificantes.subirComprobante(tenantId, quien, id, archivo);
   }
 
-  /** Lo leen la familia del alumno, prefectura, control escolar, administración y la dirección de su nivel o carrera. */
-  @Roles('ADMIN', 'DIRECTOR', 'TUTOR', 'PREFECTO', 'CONTROL_ESCOLAR', 'SUPER_ADMIN')
+  /**
+   * Puede ser una nota médica de un menor: solo la descargan prefectura, control escolar, administración y la familia
+   * del alumno (y el propio alumno, que hoy no tiene ruta de justificantes). Ni DIRECTOR (ni los papeles que entran
+   * «como» dirección) ni SUPER_ADMIN están en la lista; el servicio vuelve a decidirlo por el rol real, porque
+   * SUPER_ADMIN pasa el guard de roles. Pedido de la coordinación, 05-12-2026.
+   */
+  @Roles('ADMIN', 'TUTOR', 'PREFECTO', 'CONTROL_ESCOLAR')
   @Ambito('disciplina', 'control-escolar')
   @Auditar('justificante.comprobante.leer')
   @Get(':id/comprobante')

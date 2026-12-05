@@ -13,6 +13,7 @@ import {
   justificaLaFalta,
   ordenarJustificantes,
   leeElMotivoDelJustificante,
+  puedeDescargarElComprobante,
   rangoLegible,
   resumenParaConfirmar,
 } from './justificantes';
@@ -93,6 +94,14 @@ test('solo administración, prefectura y control escolar leen el motivo en el pa
   for (const rol of ven) assert.equal(leeElMotivoDelJustificante(rol), true, rol);
   for (const rol of noVen) assert.equal(leeElMotivoDelJustificante(rol), false, rol);
   assert.equal(leeElMotivoDelJustificante(undefined), false);
+});
+
+test('el comprobante se descarga con la misma regla que el motivo: los demás no ven un botón que daría 403', () => {
+  for (const rol of ['ADMIN', 'PREFECTO', 'CONTROL_ESCOLAR', 'TUTOR'] as const) assert.equal(puedeDescargarElComprobante(rol), true, rol);
+  for (const rol of ['DIRECTOR', 'RECTOR', 'RECEPCION', 'DOCENTE', 'SUPER_ADMIN', 'ORIENTADOR', 'CAJA', 'OPERADOR', 'DIRECTOR_ACADEMICO'] as const) {
+    assert.equal(puedeDescargarElComprobante(rol), false, rol);
+  }
+  assert.equal(puedeDescargarElComprobante(undefined), false);
 });
 
 test('la búsqueda ignora acentos y mira alumno, motivo, tutor y grupo', () => {

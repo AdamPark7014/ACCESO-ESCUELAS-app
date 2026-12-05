@@ -424,7 +424,7 @@ describe('la salida lleva la revisión y el comprobante sin la llave del almacé
       comprobanteBytes: 2048,
     });
     prisma.justificante.findMany.mockResolvedValue([fila]);
-    const [j] = await svc(prisma).listar(TENANT, recepcion, {});
+    const [j] = await svc(prisma).listar(TENANT, prefecto, {});
     expect(j).toMatchObject({
       estado: 'APROBADO',
       revisadoPor: 'Prof. Humberto',
@@ -432,6 +432,23 @@ describe('la salida lleva la revisión y el comprobante sin la llave del almacé
     });
     expect(JSON.stringify(j)).not.toContain('secreta');
     expect(JSON.stringify(j)).not.toContain('Llave');
+  });
+
+  it('quien no puede descargar el comprobante recibe solo «Con comprobante»: ni nombre, ni tipo, ni tamaño, ni huella', async () => {
+    const { prisma, fila } = revision('APROBADO', {
+      revisadoPorId: 'u-pref',
+      revisadoEn: new Date('2026-09-02T09:00:00Z'),
+      comprobanteLlave: 'justificantes/t1/j1/secreta',
+      comprobanteNombre: 'nota-quimioterapia.pdf',
+      comprobanteTipo: 'application/pdf',
+      comprobanteBytes: 2048,
+      comprobanteSha256: 'ab'.repeat(32),
+    });
+    prisma.justificante.findMany.mockResolvedValue([fila]);
+    const [j] = await svc(prisma).listar(TENANT, recepcion, {});
+    expect(j.comprobante).toEqual({ nombre: 'Con comprobante', tipo: '', bytes: 0, version: '' });
+    const crudo = JSON.stringify(j);
+    expect(crudo).not.toMatch(/quimioterapia|secreta|application\/pdf|2048|abab/);
   });
 });
 
@@ -523,8 +540,8 @@ describe('comprobante (e)', () => {
     expect(almacen.leerDescifrado).not.toHaveBeenCalled();
   });
 
-  it('prefectura, control escolar y la familia lo leen', async () => {
-    for (const quien of [prefecto, control, mama]) {
+  it('prefectura, control escolar, administración y la familia lo leen', async () => {
+    for (const quien of [prefecto, control, admin, mama]) {
       const { s, almacen } = armarComprobante('PENDIENTE', { comprobanteLlave: 'justificantes/t1/j1/x', comprobanteSha256: null, comprobanteNombre: 'receta.pdf', comprobanteTipo: 'application/pdf' });
       const a = await s.comprobanteParaDescarga(TENANT, quien, 'j1');
       expect(a).toMatchObject({ nombre: 'receta.pdf', tipo: 'application/pdf' });

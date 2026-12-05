@@ -441,11 +441,22 @@ export class JustificantesService {
   }
 
   /**
-   * Para bajar el comprobante. Lo ven: la familia del alumno, prefectura, control escolar,
-   * administración y la dirección de ese nivel o carrera. Recepción lo sube pero no lo lee: puede ser
-   * un dato de salud.
+   * Para bajar el comprobante (nota del médico, receta: dato de salud de un menor). Solo lo descargan los mismos que
+   * leen la categoría y la nota (`puedeVerMotivoDeJustificante`, que mira el rol REAL de la cuenta): prefectura, control
+   * escolar, administración, la familia del alumno y el propio alumno. La dirección (y los papeles que entran «como»
+   * dirección), el superadministrador, recepción —que lo sube pero no lo lee— y los demás reciben 403 (pedido de la
+   * coordinación, 05-12-2026).
+   *
+   * El 403 va ANTES de buscar el justificante: quien no puede leerlo no averigua por la respuesta si un justificante
+   * existe ni si lleva comprobante. Cada descarga que sí se sirve la deja en la bitácora el controlador
+   * (`justificante.comprobante.leer`: quién, qué justificante, cuándo; la nota no viaja en la petición).
    */
   async comprobanteParaDescarga(tenantId: string, usuario: UsuarioActual, id: string) {
+    if (!puedeVerMotivoDeJustificante(usuario, usuario.alumnoId)) {
+      throw new ForbiddenException(
+        'El comprobante puede ser un dato de salud: lo leen la familia del alumno, prefectura, control escolar y administración.',
+      );
+    }
     if (!this.almacen) throw new UnprocessableEntityException('El almacén de archivos no está disponible.');
     const j = await this.prisma.justificante.findFirst({
       where: { id, tenantId },
@@ -461,8 +472,9 @@ export class JustificantesService {
       },
     });
     if (!j || !j.comprobanteLlave) throw new NotFoundException('Ese justificante no tiene comprobante');
-    if (usuario.rol === 'RECEPCION') {
-      throw new ForbiddenException('El comprobante lo leen la familia, prefectura, control escolar y la dirección.');
+    // El alumno con cuenta solo el suyo (la familia ya se acota con `alumnosDelTutor`, y el personal con su alcance).
+    if (!puedeVerMotivoDeJustificante(usuario, j.alumnoId)) {
+      throw new ForbiddenException('Ese justificante no es tuyo.');
     }
     await this.exigirManejarComprobante(tenantId, usuario, j);
     const datos = await this.almacen.leerDescifrado(j.comprobanteLlave);
@@ -790,14 +802,18 @@ export class JustificantesService {
       revisadoEn: f.revisadoEn?.toISOString() ?? null,
       revisadoPor: f.revisadoPorId ? (nombresDeRevisores.get(f.revisadoPorId) ?? null) : null,
       motivoRechazo: f.motivoRechazo ?? null,
+      // Quien no puede descargar el comprobante (la misma regla que el motivo) no recibe ni su nombre —«nota-quimio.pdf»
+      // ya cuenta lo que dice el archivo— ni su tipo, tamaño o huella: solo que lo hay. La web no le pinta un botón.
       comprobante: f.comprobanteLlave
-        ? {
-            nombre: f.comprobanteNombre ?? 'comprobante',
-            tipo: f.comprobanteTipo ?? '',
-            bytes: f.comprobanteBytes ?? 0,
-            // Solo el arranque de la huella: sirve para que «aprobar» ligue lo que se vio, no para reconocer el archivo.
-            version: (f.comprobanteSha256 ?? '').slice(0, 16),
-          }
+        ? ve
+          ? {
+              nombre: f.comprobanteNombre ?? 'comprobante',
+              tipo: f.comprobanteTipo ?? '',
+              bytes: f.comprobanteBytes ?? 0,
+              // Solo el arranque de la huella: sirve para que «aprobar» ligue lo que se vio, no para reconocer el archivo.
+              version: (f.comprobanteSha256 ?? '').slice(0, 16),
+            }
+          : { nombre: 'Con comprobante', tipo: '', bytes: 0, version: '' }
         : null,
     };
   }
