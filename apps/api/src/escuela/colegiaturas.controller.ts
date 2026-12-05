@@ -8,6 +8,7 @@ import { ColegiaturasService } from './colegiaturas.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
+import { SoloAdministracionGuard } from '../auth/guards/solo-administracion.guard';
 
 const COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
 const PAGAN = ['TUTOR', 'ALUMNO'] as const;
@@ -244,9 +245,12 @@ export class ColegiaturasController {
     return this.colegiaturas.corte(t, u, { dia, cajeroId });
   }
 
-  // Solo administración (Adam, 05-12-2026): ni la caja ni dirección ni rectoría. El mismo juego de roles que la
-  // capacidad `puedeAnularCobros` (la web no enseña el botón a nadie más); el servicio lo vuelve a comprobar.
-  @Roles('SUPER_ADMIN', 'ADMIN')
+  // Solo administración (Adam, 05-12-2026): ni la caja ni dirección ni rectoría, y tampoco el soporte de la
+  // plataforma (coordinación, 05-12-2026): `RolesGuard` deja pasar a SUPER_ADMIN por cualquier `@Roles`, así que
+  // lo cierra `SoloAdministracionGuard`. El mismo juego de roles que la capacidad `puedeAnularCobros` (la web no
+  // enseña el botón a nadie más); el servicio lo vuelve a comprobar.
+  @UseGuards(SoloAdministracionGuard)
+  @Roles('ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeAnularCobros)
   @Post('pagos/:id/anular')
   @ApiOperation({ summary: 'Anula un cobro de caja con motivo: queda registrado y los cargos vuelven a pendiente' })

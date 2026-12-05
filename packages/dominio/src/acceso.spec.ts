@@ -447,7 +447,7 @@ describe('igualdad exacta de roles', () => {
     }
   });
 
-  it('SUPER_ADMIN pasa todos los guards menos el portal de familia', () => {
+  it('SUPER_ADMIN pasa todos los guards menos el portal de familia y anular un cobro', () => {
     const superAdmin = capacidadesDe('SUPER_ADMIN');
     // `puedeJustificarAusencia` exige un `tutorId` y un superadministrador no
     // tiene expediente de familia: ofrecerle ese botón sería enseñar una
@@ -944,9 +944,13 @@ describe('(b) contactos de tutores y estado biométrico, por papel', () => {
 describe('anular un cobro de caja: solo administración (Adam, 05-12-2026)', () => {
   const anula = (rol: RolUsuario) => capacidadesDe(rol).puedeAnularCobros;
 
-  it('administración sí, y el operador de la plataforma por el comodín de siempre', () => {
+  it('administración sí; el soporte de la plataforma (SUPER_ADMIN) no, ni con una sesión de soporte', () => {
     assert.equal(anula('ADMIN'), true);
-    assert.equal(anula('SUPER_ADMIN'), true);
+    // Sin el comodín de siempre: el dinero del colegio lo responde su administración.
+    assert.equal(anula('SUPER_ADMIN'), false);
+    assert.ok(CAPACIDADES_SIN_COMODIN_SUPER_ADMIN.includes('puedeAnularCobros'));
+    // Y no pierde lo demás de dinero: ve cobranza y cobra como siempre (solo se le quita anular).
+    assert.equal(capacidadesDe('SUPER_ADMIN').puedeCobrarColegiaturas, true);
   });
 
   it('la caja, dirección, rectoría y los demás papeles no, ni «como» dirección dentro de su ámbito', () => {

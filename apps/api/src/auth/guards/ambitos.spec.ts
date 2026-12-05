@@ -1,14 +1,17 @@
 import 'reflect-metadata';
 import { ForbiddenException, RequestMethod } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { rolEfectivo, type Ambito } from '@escuela/dominio';
+import { capacidadesDe, rolEfectivo, type Ambito } from '@escuela/dominio';
 import { CLAVE_AMBITO } from '../decoradores/ambito.decorator';
 import { CLAVE_ROLES } from '../decoradores/roles.decorator';
 import type { RolUsuario } from '../roles';
 import type { UsuarioActual } from '../tipos';
+import { ColegiaturasController } from '../../escuela/colegiaturas.controller';
 import { RolesGuard } from './roles.guard';
+import { SoloAdministracionGuard } from './solo-administracion.guard';
 
 /**
  * Los papeles que actúan como otro rol por su ámbito. Dos cosas:
@@ -141,7 +144,21 @@ describe('qué escrituras alcanza cada papel nuevo', () => {
       expect({ rol, alcanza: escriturasDe(rol).includes(ruta) }).toEqual({ rol, alcanza: false });
     }
     const roles = rutas().find((r) => r.ruta === ruta)?.roles;
-    expect(roles).toEqual(['SUPER_ADMIN', 'ADMIN']);
+    expect(roles).toEqual(['ADMIN']);
+  });
+
+  it('anular un cobro tampoco es del soporte de la plataforma: RolesGuard deja pasar a SUPER_ADMIN, y lo cierra SoloAdministracionGuard', () => {
+    const handler = ColegiaturasController.prototype.anular;
+    // 1. `RolesGuard` por sí solo NO lo detiene (SUPER_ADMIN pasa por cualquier `@Roles`)…
+    const soporte = { id: 'u-sop', email: 's@z.mx', rol: 'SUPER_ADMIN', tenantId: 't1' } as UsuarioActual;
+    const { guard, ctx } = contexto(soporte, Reflect.getMetadata(CLAVE_ROLES, handler), ['dinero']);
+    expect(guard.canActivate(ctx)).toBe(true);
+    // 2. …así que la ruta lleva el guard que lo niega, y ese guard dice 403 (sesión de soporte incluida).
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(SoloAdministracionGuard);
+    expect(() => new SoloAdministracionGuard().canActivate(ctx)).toThrow(ForbiddenException);
+    // 3. Es la excepción a propósito de la matriz: la capacidad no se le concede por comodín.
+    expect(capacidadesDe('SUPER_ADMIN').puedeAnularCobros).toBe(false);
+    expect(capacidadesDe('ADMIN').puedeAnularCobros).toBe(true);
   });
 
   it('orientación abre y sigue sus casos (incidencias) y no escribe nada más fuera de sus preferencias', () => {

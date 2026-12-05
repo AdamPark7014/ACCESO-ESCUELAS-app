@@ -43,12 +43,14 @@ export type PuedeAnular = { puede: true } | { puede: false; razon: string };
 
 /**
  * Quién anula un cobro de ventanilla. Decisión de Adam (05-12-2026): **solo administración**. La caja se
- * equivoca y lo avisa; dirección y rectoría ven el historial pero no lo corrigen. `SUPER_ADMIN` es el
- * operador de la plataforma y pasa por el mismo comodín de siempre (`CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`).
- * Es el espejo de `capacidades.puedeAnularCobros` (`packages/dominio`), que la web usa para no enseñar el
- * botón a quien no puede.
+ * equivoca y lo avisa; dirección y rectoría ven el historial pero no lo corrigen. **Tampoco `SUPER_ADMIN`**
+ * (el soporte de la plataforma, también en una sesión abierta desde la consola central): el dinero del
+ * colegio lo responde su propia administración, y si soporte necesita anular algo, que se lo pida ella
+ * (coordinación, 05-12-2026, siguiendo la decisión de Adam). Es el espejo de `capacidades.puedeAnularCobros`
+ * (`packages/dominio`, que además está en `CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`), que la web usa para no
+ * enseñar el botón a quien no puede.
  */
-export const ROLES_QUE_ANULAN: readonly string[] = ['SUPER_ADMIN', 'ADMIN'];
+export const ROLES_QUE_ANULAN: readonly string[] = ['ADMIN'];
 export const RAZON_SOLO_ADMINISTRACION =
   'Solo administración anula un cobro. Pídele a administración que lo anule.';
 

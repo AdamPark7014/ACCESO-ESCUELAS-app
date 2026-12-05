@@ -336,6 +336,8 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /**
      * `POST colegiaturas/pagos/:id/anular`: anular un cobro de ventanilla. **Solo administración** (Adam,
      * 05-12-2026): la caja, dirección y rectoría no lo anulan; ven el historial y piden la anulación.
+     * Tampoco el soporte de la plataforma (`SUPER_ADMIN`, incluida una sesión abierta desde la consola):
+     * está en `CAPACIDADES_SIN_COMODIN_SUPER_ADMIN`, abajo.
      */
     puedeAnularCobros: ['ADMIN'],
     /** `POST colegiaturas/pagar`: la familia, o el alumno universitario lo suyo. */
@@ -519,9 +521,16 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
  * formulario y el servicio le contestaría que no tiene hijos. Ofrecer ese
  * botón sería enseñar una puerta que no abre, que es justo lo que este
  * archivo viene a evitar.
+ *
+ * `puedeAnularCobros` es la otra: el dinero del colegio lo responde su propia administración, y si el soporte
+ * de la plataforma necesita anular un cobro, se lo pide a ella (coordinación, 05-12-2026, siguiendo la decisión
+ * de Adam «solo administración anula»). Aquí no basta con `@Roles('ADMIN')`, porque `RolesGuard` deja pasar a
+ * SUPER_ADMIN por cualquier handler: la ruta lleva además `SoloAdministracionGuard` y el servicio lo vuelve a
+ * negar (`puedeAnularPorRol`).
  */
 export const CAPACIDADES_SIN_COMODIN_SUPER_ADMIN: readonly Capacidad[] = Object.freeze([
   'puedeJustificarAusencia',
+  'puedeAnularCobros',
 ]);
 
 /**
@@ -827,6 +836,14 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'escuela',
     prioridad: 55,
     visible: (c) => c.puedeVerBoletas,
+  },
+  {
+    clave: 'estructura',
+    ruta: '/estructura',
+    etiqueta: 'Ciclos y grupos',
+    grupo: 'escuela',
+    prioridad: 16,
+    visible: (c) => c.puedeGestionarProgramas,
   },
   {
     clave: 'puesta-en-marcha',

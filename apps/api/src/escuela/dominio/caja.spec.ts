@@ -33,8 +33,12 @@ describe('puedeAnularCobro: solo administración (Adam, 05-12-2026)', () => {
     expect(puedeAnularCobro(admin, pago({ medio: 'TRANSFERENCIA' }))).toEqual({ puede: true });
   });
 
-  it('el operador de la plataforma (SUPER_ADMIN) pasa por el comodín de siempre', () => {
-    expect(puedeAnularCobro({ id: 'u-sup', rolReal: 'SUPER_ADMIN' }, pago())).toEqual({ puede: true });
+  it('el soporte de la plataforma (SUPER_ADMIN) tampoco: que lo pida la administración del colegio', () => {
+    expect(puedeAnularCobro({ id: 'u-sup', rolReal: 'SUPER_ADMIN' }, pago())).toEqual({
+      puede: false,
+      razon: RAZON_SOLO_ADMINISTRACION,
+    });
+    expect(puedeAnularPorRol('SUPER_ADMIN')).toBe(false);
   });
 
   it.each(['CAJA', 'DIRECTOR', 'RECTOR', 'DIRECTOR_ACADEMICO', 'CONTROL_ESCOLAR', 'DOCENTE', 'TUTOR', 'ALUMNO'])(

@@ -222,6 +222,21 @@ describe('Caja · anular un cobro', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('el soporte de la plataforma (SUPER_ADMIN, también en una sesión de soporte de la consola) tampoco: 403 antes de tocar la base', async () => {
+    const { prisma, tx, bitacora, svc } = armar();
+    // Una sesión de soporte es el mismo SUPER_ADMIN, anclado al plantel (`tenantId` sale de la firma de la consola).
+    const soporte = { id: 'u-sop', rol: 'SUPER_ADMIN', email: 's@zynora.mx', tenantId: 't1' } as UsuarioActual;
+    const soporteSinPlantel = { ...soporte, tenantId: null } as UsuarioActual;
+    for (const quien of [soporte, soporteSinPlantel]) {
+      await expect(svc.anular('t1', quien, 'pg-1', 'Corrección pedida por la administración', AHORA)).rejects.toThrow(
+        /Solo administración/,
+      );
+    }
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.pagoColegio.updateMany).not.toHaveBeenCalled();
+    expect(bitacora.registrar).not.toHaveBeenCalled();
+  });
+
   it('el motivo corto no le gana al permiso: a quien no puede anular le dicen 403, no 400', async () => {
     const { svc } = armar();
     await expect(svc.anular('t1', caja, 'pg-1', 'x', AHORA)).rejects.toBeInstanceOf(ForbiddenException);
@@ -374,6 +389,11 @@ describe('Caja · historial de pagos', () => {
     });
     const { items: deAdmin } = await svc.pagos('t1', admin, {}, AHORA);
     expect(deAdmin.map((i) => i.puedeAnular)).toEqual([true, true, true, false, false]);
+    // El soporte de la plataforma lo ve, pero tampoco anula: que lo pida la administración del colegio.
+    const soporte = { id: 'u-sop', rol: 'SUPER_ADMIN', email: 's@zynora.mx', tenantId: 't1' } as UsuarioActual;
+    const { items: deSoporte } = await svc.pagos('t1', soporte, {}, AHORA);
+    expect(deSoporte.map((i) => i.puedeAnular)).toEqual([false, false, false, false, false]);
+    expect(deSoporte[0].razonNoAnular).toMatch(/Solo administración/);
   });
 });
 
