@@ -39,7 +39,7 @@
     { "nombre": "operacion", "tipo": "erp", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-puerta.json",
       "rutas": ["/caseta"],
       "quiosco": { "rutas": ["/caseta"], "decididoPor": "coordinacion, por delegacion de Adam", "fecha": "2026-12-04", "confirmacionDeAdam": "pendiente", "motivo": "La caseta se lee de pie y de lejos y se toca con prisa: se mide con la norma «quiosco» (objetivos >= 48 px, letra >= 16 y cuerpo >= 18, contraste >= 7:1, <= 5 tamanos, consistencia solo contra otros quioscos), no con la de un ERP de escritorio. Decidido por la coordinacion por delegacion de Adam el 2026-12-04; pendiente de confirmacion directa de Adam. No es una excepcion: es una vara mas estricta." } },
-    { "nombre": "acceso", "tipo": "erp", "sesion": "no", "esperar": "form", "rutas": ["/login"] },
+    { "nombre": "acceso", "tipo": "erp", "sesion": "no", "esperar": "form", "rutas": ["/"] },
     { "nombre": "acceso-enlaces", "tipo": "erp", "sesion": "no", "esperar": "form",
       "rutas": ["/olvide", "/bienvenida#token=capataz-bienvenida-s12-prueba", "/restablecer#token=capataz-restablecer-s12-prueba"] }
   ]
