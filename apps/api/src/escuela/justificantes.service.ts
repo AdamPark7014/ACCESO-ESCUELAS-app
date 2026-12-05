@@ -576,7 +576,17 @@ export class JustificantesService {
       }
     }
 
-    await this.prisma.justificante.delete({ where: { id } });
+    if (usuario.rol === 'TUTOR') {
+      // Con condición: si prefectura lo aprobó entre la lectura y este borrado, la familia ya no lo quita.
+      const { count } = await this.prisma.justificante.deleteMany({
+        where: { id, tenantId, estado: { not: 'APROBADO' } },
+      });
+      if (count === 0) {
+        throw new ForbiddenException('Ese justificante ya lo aprobó el colegio: solo el colegio puede quitarlo');
+      }
+    } else {
+      await this.prisma.justificante.delete({ where: { id } });
+    }
     // El comprobante cifrado se va con el justificante.
     if (existente.comprobanteLlave && this.almacen) {
       await this.almacen.borrar(existente.comprobanteLlave).catch(() => undefined);

@@ -83,7 +83,9 @@ function entorno(op: OpcionesEntorno = {}) {
         async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
           const f = filas.find(
             (x) =>
-              x.id === where.id && x.estado === where.estado && x.intentos === where.intentos,
+              x.id === where.id &&
+              x.estado === where.estado &&
+              (where.intentos === undefined || x.intentos === where.intentos),
           );
           if (!f) return { count: 0 };
           Object.assign(f, data);
@@ -268,6 +270,21 @@ describe('DespachadorAvisosService — reintento y tope', () => {
     expect(r).toMatchObject({ fallidos: 1 });
     expect(filas[0]).toMatchObject({ estado: 'FALLIDO', intentos: 5, proximoIntentoEn: null });
     expect(filas[0].error).toContain('agotados 5 intentos');
+  });
+
+  it('un aviso que se descartó mientras iba en camino no vuelve a la cola (aprobar un justificante)', async () => {
+    const filas = [fila()];
+    const { svc } = entorno({
+      filas,
+      // Mientras el envío falla de forma transitoria, prefectura aprueba el justificante y descarta el aviso.
+      whatsapp: () => {
+        filas[0].estado = 'DESCARTADO';
+        return { ok: false, error: 'WhatsApp HTTP 503: upstream' };
+      },
+    });
+    const r = await svc.despachar();
+    expect(filas[0].estado).toBe('DESCARTADO');
+    expect(r.reprogramados).toBe(0);
   });
 
   it('un fallo permanente no gasta cinco intentos: FALLIDO al primero', async () => {

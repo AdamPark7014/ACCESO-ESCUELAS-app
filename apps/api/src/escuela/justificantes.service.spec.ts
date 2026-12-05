@@ -48,6 +48,7 @@ function prismaMock(over: Record<string, any> = {}) {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
       delete: jest.fn().mockResolvedValue({}),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     ...over,
   };
@@ -547,7 +548,23 @@ describe('quitar', () => {
     });
     const r = await svc(prisma).quitar(TENANT, mama, 'j1');
     expect(r.quitado).toBe(true);
-    expect(prisma.justificante.delete).toHaveBeenCalledWith({ where: { id: 'j1' } });
+    // El tutor borra con condición (no «aprobado»): ver la prueba de la carrera con la aprobación.
+    expect(prisma.justificante.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'j1', tenantId: TENANT, estado: { not: 'APROBADO' } },
+    });
+  });
+
+  it('si prefectura lo aprueba entre la lectura y el borrado, el tutor ya no lo borra', async () => {
+    const prisma = prismaMock({
+      justificante: {
+        ...prismaMock().justificante,
+        findFirst: jest.fn().mockResolvedValue(existente({ registradoPorId: 'u-mama', estado: 'PENDIENTE' })),
+        // Entre la lectura y el borrado pasó a APROBADO: la condición del borrado ya no encuentra fila.
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+    await expect(svc(prisma).quitar(TENANT, mama, 'j1')).rejects.toThrow(/ya lo aprobó el colegio/);
+    expect(prisma.justificante.delete).not.toHaveBeenCalled();
   });
 
   it('el tutor no toca el de otra familia', async () => {

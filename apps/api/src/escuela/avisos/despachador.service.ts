@@ -164,16 +164,27 @@ export class DespachadorAvisosService {
     for (const fila of filas) {
       try {
         const { desenlace, canal, soloPortal } = await this.entregar(fila, contexto, ahora);
-        await this.prisma.notificacion.update({
-          where: { id: fila.id },
-          data: {
-            canal,
-            estado: desenlace.estado,
-            enviadaEn: desenlace.enviadaEn,
-            proximoIntentoEn: desenlace.proximoIntentoEn,
-            error: desenlace.error,
-          },
-        });
+        const datos = {
+          canal,
+          estado: desenlace.estado,
+          enviadaEn: desenlace.enviadaEn,
+          proximoIntentoEn: desenlace.proximoIntentoEn,
+          error: desenlace.error,
+        };
+        if (desenlace.estado === 'PENDIENTE') {
+          // Reprogramar solo si sigue PENDIENTE: si otro la descartó mientras iba en camino (p. ej. prefectura
+          // aprobó el justificante que la volvía innecesaria) no se resucita ni sale tarde.
+          const { count } = await this.prisma.notificacion.updateMany({
+            where: { id: fila.id, estado: 'PENDIENTE' },
+            data: datos,
+          });
+          if (count === 0) {
+            resumen.descartados += 1;
+            continue;
+          }
+        } else {
+          await this.prisma.notificacion.update({ where: { id: fila.id }, data: datos });
+        }
         if (desenlace.estado === 'ENVIADO') {
           resumen.enviados += 1;
           if (soloPortal) resumen.soloPortal += 1;
