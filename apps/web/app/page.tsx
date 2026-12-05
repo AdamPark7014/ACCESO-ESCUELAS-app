@@ -893,9 +893,11 @@ function PanelPlantel() {
         cuerpo: (
           <Box sx={{ maxWidth: '30em' }}>
             <Typography variant="body2">
-              Con {numero(inasistencia.alumnos.evaluables)} alumnos activos y cero pasos, lo más
-              probable es que los lectores no estén reportando, no que haya faltado todo el
-              colegio. Por eso no se cuenta ninguna falta ni se llama a ninguna familia.
+              {esDocentePuro
+                ? 'Con cero pasos registrados en el colegio'
+                : `Con ${numero(inasistencia.alumnos.evaluables)} alumnos activos y cero pasos`}
+              , lo más probable es que los lectores no estén reportando, no que haya faltado
+              todo el colegio. Por eso no se cuenta ninguna falta ni se llama a ninguna familia.
             </Typography>
           </Box>
         ),
@@ -1023,6 +1025,7 @@ function PanelPlantel() {
     puedeResolverArco,
     puedeHacerOnboarding,
     permisos.puedeVerAsistencia,
+    esDocentePuro,
   ]);
 
   /**
