@@ -76,9 +76,11 @@ export function ListaMovilBitacora({
                   <span className="ae-cifras" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{cuandoLegible(e.ocurrioEn)}</span>
                   <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{' · '}</span>
                   <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.usuarioEmail ?? undefined}>
-                    {e.usuarioEmail ?? 'Sin sesión'}
+                    <span>{e.usuarioEmail ?? 'Sin sesión'}</span>
                   </span>
                 </Typography>
+                {/* Un espacio entre el correo y el resultado: sin él el texto visible dice «…comSin permiso» y no cabe en el nombre accesible. */}
+                {!e.exito && ' '}
                 {!e.exito && (
                   <Chip
                     size="small"
