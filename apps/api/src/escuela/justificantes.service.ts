@@ -9,6 +9,12 @@ import type { UsuarioActual } from '../auth/tipos';
 import { claveDeInasistencia } from './dominio/inasistencia';
 import { patronDeBusqueda } from './dominio/busqueda';
 import { hoyEnZona, zonaEscolar } from './dominio/zona-escolar';
+import {
+  alcanceDeLaDireccion,
+  alcanceParaListar,
+  dondeAlumno,
+  exigirAlumnoEnAlcance,
+} from './alcance-direccion';
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const MS_DIA = 86_400_000;
@@ -93,9 +99,13 @@ export class JustificantesService {
    * Nada de CURP, rostro, familia, contactos ni dinero. Mínimo 2 letras y
    * 15 resultados: es para encontrar a un niño, no para recorrer la lista.
    */
-  async buscarAlumnos(tenantId: string, q: string | undefined) {
+  async buscarAlumnos(tenantId: string, q: string | undefined, quien?: UsuarioActual) {
     const texto = (q ?? '').trim();
     if (texto.length < 2) return [];
+    // Dirección con nivel o carrera: solo encuentra a sus alumnos (sin asignar: a nadie).
+    const alcance = quien
+      ? await alcanceParaListar(this.prisma, tenantId, quien)
+      : ({ tipo: 'TODO' } as const);
     // El nombre en cualquier parte; el grupo solo por el principio («4o», «3° B»):
     // con «mari» no deben salir todos los de PriMARIa.
     const patron = patronDeBusqueda(texto);
@@ -116,7 +126,7 @@ export class JustificantesService {
     `;
     if (filas.length === 0) return [];
     const alumnos = await this.prisma.alumno.findMany({
-      where: { tenantId, id: { in: filas.map((f) => f.id) } },
+      where: { tenantId, id: { in: filas.map((f) => f.id) }, ...dondeAlumno(alcance) },
       select: {
         id: true,
         persona: { select: { nombre: true } },
@@ -180,6 +190,9 @@ export class JustificantesService {
     }
 
     const alumno = await this.exigirAlumno(tenantId, datos.alumnoId);
+    if (!esTutor) {
+      exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, usuario), alumno);
+    }
     const tutorId = await this.resolverTutor(tenantId, usuario, datos, alumno.id);
 
     const creado = await this.prisma.justificante.create({
@@ -238,6 +251,9 @@ export class JustificantesService {
     const where: Record<string, unknown> = { tenantId };
     if (alumnosPermitidos) where.alumnoId = { in: alumnosPermitidos };
     else if (filtros.alumnoId) where.alumnoId = filtros.alumnoId;
+    // Dirección con nivel o carrera: solo los justificantes de sus alumnos.
+    const alcance = await alcanceParaListar(this.prisma, tenantId, usuario);
+    if (alcance.tipo !== 'TODO') where.alumno = dondeAlumno(alcance);
 
     if (filtros.vigentes) {
       const hoy = this.aFecha(hoyEnZona({ zona: zonaEscolar() }));
@@ -274,9 +290,23 @@ export class JustificantesService {
   async quitar(tenantId: string, usuario: UsuarioActual, id: string) {
     const existente = await this.prisma.justificante.findFirst({
       where: { id, tenantId },
-      include: { alumno: { select: { persona: { select: { nombre: true } } } } },
+      include: {
+        alumno: {
+          select: {
+            persona: { select: { nombre: true } },
+            nivel: true,
+            grupo: { select: { programaId: true } },
+          },
+        },
+      },
     });
     if (!existente) throw new NotFoundException('Justificante no encontrado');
+    if (usuario.rol !== 'TUTOR') {
+      exigirAlumnoEnAlcance(
+        await alcanceDeLaDireccion(this.prisma, tenantId, usuario),
+        existente.alumno as { nivel: string; grupo?: { programaId: string | null } | null },
+      );
+    }
 
     if (usuario.rol === 'TUTOR') {
       const mios = await this.alumnosDelTutor(tenantId, usuario);
@@ -322,7 +352,7 @@ export class JustificantesService {
   private async exigirAlumno(tenantId: string, alumnoId: string) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId },
-      select: { id: true, tenantId: true },
+      select: { id: true, tenantId: true, nivel: true, grupo: { select: { programaId: true } } },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
     return alumno;

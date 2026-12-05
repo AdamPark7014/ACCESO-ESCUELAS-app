@@ -40,16 +40,27 @@ export class AsistenciaService {
   async delDia(
     tenantId: string,
     fechaIso: string,
-    opts?: { tutorId?: string; grupoIds?: string[]; grupoId?: string },
+    opts?: {
+      tutorId?: string;
+      grupoIds?: string[];
+      grupoId?: string;
+      /** Recorte de una dirección con nivel o carrera (decisión de Adam, 05-12-2026). */
+      donde?: Prisma.AlumnoWhereInput;
+    },
   ) {
     const { inicio, fin } = ventanaDelDia(fechaIso, zonaEscolar());
-    const alumnoWhere: Prisma.AlumnoWhereInput | undefined = opts?.tutorId
+    const porQuien: Prisma.AlumnoWhereInput | undefined = opts?.tutorId
       ? { tutores: { some: { tutorId: opts.tutorId } } }
       : opts?.grupoId
         ? { grupoId: opts.grupoId }
         : opts?.grupoIds
           ? { grupoId: { in: opts.grupoIds } }
           : undefined;
+    const alumnoWhere: Prisma.AlumnoWhereInput | undefined = opts?.donde
+      ? porQuien
+        ? { AND: [porQuien, opts.donde] }
+        : opts.donde
+      : porQuien;
     return this.prisma.asistenciaMarcaje.findMany({
       where: {
         tenantId,

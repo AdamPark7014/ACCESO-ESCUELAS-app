@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { HctService } from '../hikvision/services/hct.service';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -61,15 +62,25 @@ export class RetiroHctService {
   }
 
   /** La cola visible para administración. */
-  async pendientes(tenantId: string) {
+  async pendientes(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
     const [bajas, rostros] = await Promise.all([
       this.prisma.alumno.findMany({
-        where: { tenantId, activo: false, persona: { activo: true, hctPersonId: { not: '' } } },
+        where: {
+          tenantId,
+          activo: false,
+          persona: { activo: true, hctPersonId: { not: '' } },
+          ...(donde ? { AND: [donde] } : {}),
+        },
         select: { id: true, persona: { select: { nombre: true } } },
         orderBy: { persona: { nombre: 'asc' } },
       }),
       this.prisma.alumno.findMany({
-        where: { tenantId, activo: true, persona: { consintioBiometricos: false, rostroEnroladoEn: { not: null } } },
+        where: {
+          tenantId,
+          activo: true,
+          persona: { consintioBiometricos: false, rostroEnroladoEn: { not: null } },
+          ...(donde ? { AND: [donde] } : {}),
+        },
         select: { id: true, persona: { select: { nombre: true, rostroEnroladoEn: true } } },
         orderBy: { persona: { nombre: 'asc' } },
       }),
@@ -88,8 +99,8 @@ export class RetiroHctService {
   }
 
   /** Reintenta las bajas pendientes. Los rostros no tienen endpoint: solo a mano. */
-  async reintentar(tenantId: string) {
-    const { bajas } = await this.pendientes(tenantId);
+  async reintentar(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
+    const { bajas } = await this.pendientes(tenantId, donde);
     let retirados = 0;
     for (const b of bajas) {
       if ((await this.retirarPorBaja(tenantId, b.alumnoId)) === 'RETIRADO') retirados++;

@@ -668,3 +668,72 @@ describe('ExpedienteService — dinero', () => {
     });
   });
 });
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Decisión de Adam, 05-12-2026 (a): cada DIRECTOR ve solo su nivel o su
+   carrera; rectoría y administración ven todo. Es dato de menores: la
+   dirección de primaria no abre el expediente de un universitario.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+describe('ExpedienteService — dirección con nivel o carrera', () => {
+  const DIRECTOR = { id: 'u-dir', email: 'dir@x.mx', rol: 'DIRECTOR' as const, tenantId: 't1' };
+  const RECTOR = { ...DIRECTOR, id: 'u-rec', rolReal: 'RECTOR' as const };
+  const UNIVERSITARIO = {
+    nivel: 'UNIVERSIDAD',
+    grupo: { id: 'g-u', nombre: 'ISC 3A', programaId: 'prog-isc', ciclo: { id: 'ci-1', nombre: '2026-2027' } },
+  };
+
+  function conAlcance(filas: Array<{ papel: string; nivel: string | null; programaId: string | null }>) {
+    const armado = armar({ alumno: UNIVERSITARIO as never });
+    armado.prisma.asignacionDeAlcance.findMany.mockResolvedValue(filas);
+    return armado;
+  }
+
+  it('la dirección de primaria NO abre el expediente de un universitario', async () => {
+    const { servicio } = conAlcance([{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }]);
+    await expect(servicio.delAlumno('t1', 'al-1', DIRECTOR)).rejects.toThrow(/otro nivel o carrera/i);
+  });
+
+  it('la dirección de primaria sí abre el de un alumno de primaria', async () => {
+    const armado = armar();
+    armado.prisma.asignacionDeAlcance.findMany.mockResolvedValue([
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    const exp = await armado.servicio.delAlumno('t1', 'al-1', DIRECTOR);
+    expect(exp.quienPregunta.alcance).toBe('PLANTEL');
+  });
+
+  it('la dirección de una carrera abre solo esa carrera', async () => {
+    const isc = conAlcance([{ papel: 'COORDINADOR_PROGRAMA', nivel: null, programaId: 'prog-isc' }]);
+    await expect(isc.servicio.delAlumno('t1', 'al-1', DIRECTOR)).resolves.toBeDefined();
+    const otra = conAlcance([{ papel: 'COORDINADOR_PROGRAMA', nivel: null, programaId: 'prog-lic' }]);
+    await expect(otra.servicio.delAlumno('t1', 'al-1', DIRECTOR)).rejects.toThrow(/otro nivel o carrera/i);
+  });
+
+  it('una dirección sin nivel ni carrera falla cerrado y dice qué hacer', async () => {
+    const { servicio } = armar();
+    await expect(servicio.delAlumno('t1', 'al-1', DIRECTOR)).rejects.toThrow(
+      /pide a administración que te la asigne/i,
+    );
+  });
+
+  it('rectoría y administración ven a cualquiera sin consultar asignaciones', async () => {
+    for (const quien of [RECTOR, ADMIN]) {
+      const { prisma, servicio } = armar({ alumno: UNIVERSITARIO as never });
+      await expect(servicio.delAlumno('t1', 'al-1', quien)).resolves.toBeDefined();
+      expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('una asignación vencida no cuenta: el alcance se pide solo de las vigentes', async () => {
+    const { prisma, servicio } = armar();
+    await expect(servicio.delAlumno('t1', 'al-1', DIRECTOR)).rejects.toThrow();
+    const donde = prisma.asignacionDeAlcance.findMany.mock.calls[0]?.[0].where;
+    expect(donde).toMatchObject({
+      usuarioId: 'u-dir',
+      papel: { in: ['COORDINADOR_NIVEL', 'COORDINADOR_PROGRAMA'] },
+      desde: { lte: expect.any(Date) },
+    });
+    expect(donde.OR).toEqual([{ hasta: null }, { hasta: { gt: expect.any(Date) } }]);
+  });
+});

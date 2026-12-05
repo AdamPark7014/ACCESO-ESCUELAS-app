@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { HctService } from '../hikvision/services/hct.service';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
 
@@ -93,7 +94,7 @@ export class EnrolamientoService {
    * faltas que nadie sabe explicar. La credencial alterna sigue funcionando
    * mientras tanto, así que esto es una lista de trabajo, no una alarma.
    */
-  async pendientesDeReenrolamiento(tenantId: string) {
+  async pendientesDeReenrolamiento(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
     const ciclo = await this.prisma.cicloEscolar.findFirst({
       where: { tenantId, vigente: true },
       select: { id: true, nombre: true },
@@ -109,6 +110,7 @@ export class EnrolamientoService {
           consintioBiometricos: true,
           OR: [{ rostroCicloId: null }, { rostroCicloId: { not: ciclo.id } }],
         },
+        ...(donde ? { AND: [donde] } : {}),
       },
       select: {
         id: true,

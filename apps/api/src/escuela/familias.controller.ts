@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestj
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auditar } from '../auditoria/decoradores/auditar.decorator';
 import { Roles } from '../auth/decoradores/roles.decorator';
+import { Usuario } from '../auth/decoradores/usuario.decorator';
+import type { UsuarioActual } from '../auth/tipos';
 import { FamiliasService } from './familias.service';
 import {
   AbrirAccesoPortalDto,
@@ -44,17 +46,24 @@ export class FamiliasController {
     summary:
       'Lista familias con tutores y alumnos. Sin ?pagina ni ?porPagina devuelve la colección entera, como siempre.',
   })
-  async listar(@Param('tenantId') tenantId: string, @Query() consulta: ListarFamiliasDto) {
+  async listar(
+    @Param('tenantId') tenantId: string,
+    @Query() consulta: ListarFamiliasDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    const donde = await this.familias.dondeDeDireccion(tenantId, quien);
     // Los hijos viajan sin CURP ni llave del rostro (auditoría 04-12).
-    return recortarRespuesta(await this.familias.listar(tenantId, consulta), (f) => familiaParaLista(f as never));
+    return recortarRespuesta(await this.familias.listar(tenantId, consulta, donde), (f) =>
+      familiaParaLista(f as never),
+    );
   }
 
   /** Conteos del censo. ANTES de `familias/:id` para que Nest no confunda la ruta. */
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerFamilias)
   @Get('familias/resumen')
   @ApiOperation({ summary: 'Indicadores del censo sin mandar la colección entera' })
-  resumen(@Param('tenantId') tenantId: string) {
-    return this.familias.resumen(tenantId);
+  async resumen(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.familias.resumen(tenantId, await this.familias.dondeDeDireccion(tenantId, quien));
   }
 
   /**
@@ -64,8 +73,16 @@ export class FamiliasController {
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeVerFamilias)
   @Get('tutores')
   @ApiOperation({ summary: 'Lista adultos con familia, portal e hijos vinculados' })
-  listarTutores(@Param('tenantId') tenantId: string, @Query() consulta: ListarTutoresDto) {
-    return this.familias.listarTutores(tenantId, consulta);
+  async listarTutores(
+    @Param('tenantId') tenantId: string,
+    @Query() consulta: ListarTutoresDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.familias.listarTutores(
+      tenantId,
+      consulta,
+      await this.familias.dondeDeDireccion(tenantId, quien),
+    );
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

@@ -86,7 +86,8 @@ export class EscuelaController {
       }
       return this.recortar(await this.alumnos.listar(tenantId, consulta, { grupoIds }), quien);
     }
-    return this.recortar(await this.alumnos.listar(tenantId, consulta), quien);
+    const recorte = await this.alumnos.recorteDeDireccion(tenantId, quien);
+    return this.recortar(await this.alumnos.listar(tenantId, consulta, recorte), quien);
   }
 
   /** La lista no lleva CURP ni llave del rostro; los contactos de tutores, solo a quien atiende familias. */
@@ -120,7 +121,7 @@ export class EscuelaController {
       }
       return this.alumnos.resumen(tenantId, { grupoIds });
     }
-    return this.alumnos.resumen(tenantId);
+    return this.alumnos.resumen(tenantId, await this.alumnos.recorteDeDireccion(tenantId, quien));
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
@@ -139,11 +140,13 @@ export class EscuelaController {
   @Ambito('control-escolar')
   @Patch('alumnos/:alumnoId')
   @ApiOperation({ summary: 'Corrige nombre, grupo, nivel, CURP, credencial o familia del alumno' })
-  actualizarAlumno(
+  async actualizarAlumno(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
     @Body() body: ActualizarAlumnoDto,
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.alumnos.actualizar(tenantId, alumnoId, body);
   }
 
@@ -154,23 +157,34 @@ export class EscuelaController {
   @ApiOperation({
     summary: 'Baja lógica (activo=false). No borra asistencia, calificaciones ni cargos.',
   })
-  darDeBajaAlumno(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
+  async darDeBajaAlumno(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.alumnos.darDeBaja(tenantId, alumnoId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Ambito('control-escolar', 'acceso')
   @Get('alumnos/:alumnoId/consentimiento-facial')
-  veredicto(@Param('tenantId') tenantId: string, @Param('alumnoId') alumnoId: string) {
+  async veredicto(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.consentimiento.veredictoFacial(tenantId, alumnoId);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito('control-escolar')
   @Post('alumnos/:alumnoId/consentimientos')
-  otorgar(
+  async otorgar(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
     @Body()
     body: {
       tutorId: string;
@@ -178,6 +192,7 @@ export class EscuelaController {
       medio: 'FIRMA_ELECTRONICA' | 'FIRMA_AUTOGRAFA' | 'PORTAL_TUTOR';
     },
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     // «Portal del tutor» quiere decir que lo firmó el tutor con su sesión; el
     // personal no puede registrarlo en su nombre (CUENTAS-F1, auditoría).
     if (body?.medio === 'PORTAL_TUTOR') {
@@ -192,9 +207,10 @@ export class EscuelaController {
   // Enrolar manda niveles de acceso a Hikvision: es dar puertas, no control escolar.
   @Ambito('acceso')
   @Post('alumnos/:alumnoId/enrolar-rostro')
-  enrolar(
+  async enrolar(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
     @Body()
     body: {
       personInfo: Record<string, unknown>;
@@ -203,6 +219,7 @@ export class EscuelaController {
       accessLevelList?: unknown[];
     },
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.enrolamiento.enrolarRostro({ tenantId, alumnoId, ...body });
   }
 
@@ -211,16 +228,16 @@ export class EscuelaController {
   @Ambito('control-escolar')
   @Get('hik-connect/retiros-pendientes')
   @ApiOperation({ summary: 'Bajas y rostros revocados que todavía están en Hik-Connect.' })
-  retirosPendientes(@Param('tenantId') tenantId: string) {
-    return this.retiro.pendientes(tenantId);
+  async retirosPendientes(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.retiro.pendientes(tenantId, (await this.alumnos.recorteDeDireccion(tenantId, quien))?.donde);
   }
 
   @Auditar('escuela.hik-connect.reintentar-retiros')
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito('control-escolar')
   @Post('hik-connect/retiros-pendientes/reintentar')
-  reintentarRetiros(@Param('tenantId') tenantId: string) {
-    return this.retiro.reintentar(tenantId);
+  async reintentarRetiros(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.retiro.reintentar(tenantId, (await this.alumnos.recorteDeDireccion(tenantId, quien))?.donde);
   }
 
   @Auditar('escuela.hik-connect.retiro-a-mano')
@@ -228,11 +245,13 @@ export class EscuelaController {
   @Ambito('control-escolar')
   @Post('hik-connect/retiros-pendientes/:alumnoId/hecho')
   @ApiOperation({ summary: 'Administración confirma que lo quitó a mano en Hik-Connect. body { tipo: BAJA | ROSTRO }' })
-  retiroHecho(
+  async retiroHecho(
     @Param('tenantId') tenantId: string,
     @Param('alumnoId') alumnoId: string,
     @Body() body: { tipo: TipoRetiro },
+    @Usuario() quien: UsuarioActual,
   ) {
+    await this.alumnos.exigirEnAlcance(tenantId, quien, alumnoId);
     return this.retiro.marcarResuelto(tenantId, alumnoId, body?.tipo);
   }
 
@@ -241,8 +260,11 @@ export class EscuelaController {
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Ambito('acceso')
   @Get('reenrolamiento-pendiente')
-  reenrolamientoPendiente(@Param('tenantId') tenantId: string) {
-    return this.enrolamiento.pendientesDeReenrolamiento(tenantId);
+  async reenrolamientoPendiente(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.enrolamiento.pendientesDeReenrolamiento(
+      tenantId,
+      (await this.alumnos.recorteDeDireccion(tenantId, quien))?.donde,
+    );
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
@@ -271,7 +293,11 @@ export class EscuelaController {
       if (grupoId && !grupoIds.includes(grupoId)) return [];
       return this.alumnos.rosterAsistencia(tenantId, grupoId ? { grupoId } : { grupoIds });
     }
-    return this.alumnos.rosterAsistencia(tenantId, grupoId ? { grupoId } : undefined);
+    const recorte = await this.alumnos.recorteDeDireccion(tenantId, quien);
+    return this.alumnos.rosterAsistencia(tenantId, {
+      ...(grupoId ? { grupoId } : {}),
+      ...(recorte ?? {}),
+    });
   }
 
   /** TUTOR solo ve marcajes de sus hijos; DOCENTE, de sus grupos; staff, plantel. */
@@ -299,7 +325,11 @@ export class EscuelaController {
       if (grupoId && !grupoIds.includes(grupoId)) return [];
       return this.asistencia.delDia(tenantId, dia, grupoId ? { grupoId } : { grupoIds });
     }
-    return this.asistencia.delDia(tenantId, dia, grupoId ? { grupoId } : undefined);
+    const recorte = await this.alumnos.recorteDeDireccion(tenantId, quien);
+    return this.asistencia.delDia(tenantId, dia, {
+      ...(grupoId ? { grupoId } : {}),
+      ...(recorte ?? {}),
+    });
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

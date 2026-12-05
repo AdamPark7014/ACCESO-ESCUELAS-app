@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { NivelEscolar, Prisma, TipoDiaNoLaborable } from '@prisma/client';
@@ -22,6 +28,7 @@ import { esFinDeSemana } from './dominio/acumulado';
 import { evaluarSaludPuertas } from './dominio/salud-puertas';
 import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import { DocentesService } from './docentes.service';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { calendarioOficial2026_2027, CICLO_SEMBRADO } from './inasistencia.calendario';
 import { JornadaService } from './jornada.service';
 
@@ -79,6 +86,16 @@ export class InasistenciaService {
     private readonly docentes: DocentesService,
   ) {}
 
+  /** `where` de alumnos de una dirección con nivel o carrera; `undefined` si quien pide ve todo. */
+  async dondeDeDireccion(
+    tenantId: string,
+    quien: UsuarioActual | undefined,
+  ): Promise<Prisma.AlumnoWhereInput | undefined> {
+    if (!quien) return undefined;
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    return alcance.tipo === 'TODO' ? undefined : dondeAlumno(alcance);
+  }
+
   // ── Detección (no escribe nada) ───────────────────────────────────────────
 
   /**
@@ -90,6 +107,11 @@ export class InasistenciaService {
   async detectar(
     tenantId: string,
     opciones: OpcionesDeteccion = {},
+    /**
+     * Recorte de una dirección con nivel o carrera (decisión de Adam, 05-12-2026):
+     * va aparte de `opciones` a propósito, para que nunca pueda venir del cliente.
+     */
+    donde?: Prisma.AlumnoWhereInput,
   ): Promise<ResultadoInasistencia> {
     await this.exigirPlantel(tenantId);
     const zona = zonaEscolar();
@@ -104,7 +126,7 @@ export class InasistenciaService {
     );
 
     const [alumnos, presentes, justificantes, feriados, puertas] = await Promise.all([
-      this.alumnosDelPlantel(tenantId),
+      this.alumnosDelPlantel(tenantId, donde),
       this.alumnosConMarcaje(tenantId, fecha, zona),
       this.justificantesVigentes(tenantId, fecha),
       this.diasNoLaborables(tenantId, fecha),
@@ -213,6 +235,13 @@ export class InasistenciaService {
     opciones: OpcionesDeteccion = {},
     quien?: UsuarioActual,
   ): Promise<ResultadoEjecucion> {
+    // Encolar le habla a las familias de TODO el plantel: una dirección con nivel o carrera
+    // no lo dispara (lo hace el trabajo programado, administración o rectoría).
+    if (quien && (await this.dondeDeDireccion(tenantId, quien))) {
+      throw new ForbiddenException(
+        'Encolar los avisos de inasistencia afecta a todo el plantel: lo hace el trabajo programado, administración o rectoría. Tú puedes revisar las ausencias de tu nivel o carrera.',
+      );
+    }
     const informe = await this.detectar(tenantId, opciones);
 
     let encolados = 0;
@@ -312,7 +341,9 @@ export class InasistenciaService {
     // A-21: el panel del docente cuenta solo a los alumnos de los grupos donde da clase hoy.
     { soloMios = false }: { soloMios?: boolean } = {},
   ) {
-    const informe = await this.detectar(tenantId, opciones);
+    // Dirección con nivel o carrera: el informe entero se calcula sobre sus alumnos.
+    const donde = await this.dondeDeDireccion(tenantId, quien);
+    const informe = await this.detectar(tenantId, opciones, donde);
 
     const enCola = await this.prisma.notificacion.groupBy({
       by: ['estado'],
@@ -654,9 +685,9 @@ export class InasistenciaService {
     return ahora < ultimo ? ahora : ultimo;
   }
 
-  private async alumnosDelPlantel(tenantId: string) {
+  private async alumnosDelPlantel(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
     return this.prisma.alumno.findMany({
-      where: { tenantId },
+      where: { tenantId, ...(donde ? { AND: [donde] } : {}) },
       select: {
         id: true,
         nivel: true,

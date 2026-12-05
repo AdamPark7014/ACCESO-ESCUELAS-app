@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AlcancesService } from './alcances.service';
 import { DocentesService } from './docentes.service';
 
@@ -58,6 +58,97 @@ describe('AlcancesService.asignar', () => {
     await expect(
       svc.asignar('t1', { usuarioId: 'u1', papel: 'COORDINADOR_NIVEL' }, 'dir'),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('AlcancesService.asignar: el alcance de una dirección (05-12-2026, a)', () => {
+  const ADMIN = { id: 'adm', rol: 'ADMIN' as const };
+  const DIR_PRIMARIA = { id: 'dir', rol: 'DIRECTOR' as const };
+
+  function armar(usuario: unknown, filasDelActor: unknown[] = []) {
+    const prisma = {
+      usuario: { findFirst: jest.fn().mockResolvedValue(usuario) },
+      programaAcademico: { findFirst: jest.fn().mockResolvedValue({ id: 'prog-isc' }) },
+      grupoEscolar: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'g1', nivel: 'SECUNDARIA', programaId: null }),
+      },
+      asignacionDeAlcance: {
+        findMany: jest.fn().mockResolvedValue(filasDelActor),
+        create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'as1', ...data })),
+      },
+    };
+    return { prisma, svc: new AlcancesService(prisma as never) };
+  }
+
+  it('administración le da a una dirección su nivel', async () => {
+    const { prisma, svc } = armar({ id: 'u-dir', rol: 'DIRECTOR' });
+    await svc.asignar('t1', { usuarioId: 'u-dir', papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA' }, 'adm', ADMIN);
+    expect(prisma.asignacionDeAlcance.create.mock.calls[0][0].data).toMatchObject({
+      usuarioId: 'u-dir',
+      papel: 'COORDINADOR_NIVEL',
+      nivel: 'PRIMARIA',
+    });
+  });
+
+  it('o su carrera', async () => {
+    const { prisma, svc } = armar({ id: 'u-dir', rol: 'DIRECTOR' });
+    await svc.asignar('t1', { usuarioId: 'u-dir', papel: 'COORDINADOR_PROGRAMA', programaId: 'prog-isc' }, 'adm', ADMIN);
+    expect(prisma.asignacionDeAlcance.create.mock.calls[0][0].data).toMatchObject({
+      papel: 'COORDINADOR_PROGRAMA',
+      programaId: 'prog-isc',
+    });
+  });
+
+  it('a una dirección no se le asigna un grupo', async () => {
+    const { svc } = armar({ id: 'u-dir', rol: 'DIRECTOR' });
+    await expect(
+      svc.asignar('t1', { usuarioId: 'u-dir', papel: 'TITULAR_GRUPO', grupoId: 'g1' }, 'adm', ADMIN),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('una dirección con alcance NO se amplía el suyo ni le asigna a otra dirección', async () => {
+    const { svc } = armar({ id: 'u-otra', rol: 'DIRECTOR' }, [
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    await expect(
+      svc.asignar('t1', { usuarioId: 'u-otra', papel: 'COORDINADOR_NIVEL', nivel: 'UNIVERSIDAD' }, 'dir', DIR_PRIMARIA),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('una dirección con alcance solo da a un docente lo que ella misma ve', async () => {
+    const fuera = armar({ id: 'u-doc', rol: 'DOCENTE' }, [
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    await expect(
+      fuera.svc.asignar('t1', { usuarioId: 'u-doc', papel: 'COORDINADOR_NIVEL', nivel: 'UNIVERSIDAD' }, 'dir', DIR_PRIMARIA),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    const dentro = armar({ id: 'u-doc', rol: 'DOCENTE' }, [
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    await dentro.svc.asignar('t1', { usuarioId: 'u-doc', papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA' }, 'dir', DIR_PRIMARIA);
+    expect(dentro.prisma.asignacionDeAlcance.create).toHaveBeenCalled();
+  });
+
+  it('una dirección con alcance no termina la asignación de otra dirección', async () => {
+    const prisma = {
+      asignacionDeAlcance: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'as9',
+          nivel: 'PRIMARIA',
+          programaId: null,
+          hasta: null,
+          usuario: { rol: 'DIRECTOR' },
+          grupo: null,
+        }),
+        findMany: jest.fn().mockResolvedValue([{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }]),
+        update: jest.fn(),
+      },
+    };
+    const svc = new AlcancesService(prisma as never);
+    await expect(svc.terminar('t1', 'as9', DIR_PRIMARIA)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.asignacionDeAlcance.update).not.toHaveBeenCalled();
+    await svc.terminar('t1', 'as9', ADMIN);
+    expect(prisma.asignacionDeAlcance.update).toHaveBeenCalled();
   });
 });
 

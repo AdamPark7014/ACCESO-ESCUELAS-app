@@ -84,7 +84,7 @@ describe('CalificacionesService (tutor)', () => {
   });
 
   it('A-01: publicarBoleta avisa a la familia de cada boleta con materias; la vacía no', async () => {
-    const admin: any = { id: 'u-admin', email: 'a@x.com', rol: 'DIRECTOR', tenantId: 't1' };
+    const admin: any = { id: 'u-admin', email: 'a@x.com', rol: 'ADMIN', tenantId: 't1' };
     const prisma: Record<string, any> = {
       cicloEscolar: { findFirst: jest.fn().mockResolvedValue({ id: 'ciclo1' }) },
       alumno: { findMany: jest.fn().mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]) },
@@ -122,7 +122,7 @@ describe('CalificacionesService (tutor)', () => {
     const admin: any = {
       id: 'u-admin',
       email: 'a@x.com',
-      rol: 'DIRECTOR',
+      rol: 'ADMIN',
       tenantId: 't1',
     };
     const upsert = jest.fn().mockImplementation(async ({ create }) => ({

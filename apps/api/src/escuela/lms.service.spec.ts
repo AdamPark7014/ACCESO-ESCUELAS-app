@@ -184,8 +184,38 @@ describe('AulaController: quién recibe el recorte', () => {
     expect(where).toEqual({ tenantId: 't1', id: { in: ['c-mate-1a'] } });
   });
 
-  it('un DIRECTOR sigue viendo el plantel completo', async () => {
+  it('administración y rectoría siguen viendo el plantel completo', async () => {
+    for (const quien of [
+      actor({ id: 'u-adm', rol: 'ADMIN' }),
+      actor({ id: 'u-rec', rol: 'DIRECTOR', rolReal: 'RECTOR' }),
+    ]) {
+      const prisma = prismaMock();
+      const lms = new LmsService(prisma as never);
+      const ctrl = new AulaController(
+        lms,
+        prisma as never,
+        familiaReal(),
+        new DocentesService(prisma as never), {} as never,
+      );
+
+      await ctrl.grupos('t1', quien);
+
+      expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
+      expect(prisma.alumno.findMany).not.toHaveBeenCalled();
+      expect(prisma.docenteCurso.findMany).not.toHaveBeenCalled();
+      expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('un DIRECTOR ve solo los grupos de su nivel o carrera (05-12-2026, a)', async () => {
     const prisma = prismaMock();
+    prisma.asignacionDeAlcance.findMany.mockResolvedValue([
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+      { papel: 'COORDINADOR_PROGRAMA', nivel: null, programaId: 'prog-isc' },
+    ]);
+    prisma.grupoEscolar.findMany
+      .mockResolvedValueOnce([{ id: 'g-1p' }, { id: 'g-isc' }]) // dondeGrupo
+      .mockResolvedValueOnce([]); // lms.grupos
     const lms = new LmsService(prisma as never);
     const ctrl = new AulaController(
       lms,
@@ -196,9 +226,27 @@ describe('AulaController: quién recibe el recorte', () => {
 
     await ctrl.grupos('t1', actor({ id: 'u-dir', rol: 'DIRECTOR' }));
 
-    expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
-    expect(prisma.alumno.findMany).not.toHaveBeenCalled();
-    expect(prisma.docenteCurso.findMany).not.toHaveBeenCalled();
+    expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      OR: [{ nivel: { in: ['PRIMARIA'] } }, { programaId: { in: ['prog-isc'] } }],
+    });
+    expect(prisma.grupoEscolar.findMany.mock.calls[1][0].where).toEqual({
+      tenantId: 't1',
+      id: { in: ['g-1p', 'g-isc'] },
+    });
+  });
+
+  it('un DIRECTOR sin nivel ni carrera no ve ningún grupo: 403 que dice qué hacer', async () => {
+    const prisma = prismaMock();
+    const ctrl = new AulaController(
+      new LmsService(prisma as never),
+      prisma as never,
+      familiaReal(),
+      new DocentesService(prisma as never), {} as never,
+    );
+    await expect(ctrl.grupos('t1', actor({ id: 'u-dir', rol: 'DIRECTOR' }))).rejects.toThrow(
+      /pide a administración que te la asigne/i,
+    );
   });
 
   it('un DOCENTE con la vigencia vencida no ve ningún curso', async () => {
@@ -836,8 +884,14 @@ describe('AulaController: quién puede calificar', () => {
 
   it('dirección califica sin figurar en DocenteCurso', async () => {
     const prisma = prismaMock();
-    // El curso es de este plantel: dirección solo toca cursos de su colegio.
-    prisma.curso.findFirst.mockResolvedValue({ id: 'c-mate-1a' });
+    // El curso es de este plantel: dirección solo toca cursos de su colegio y de su nivel o carrera.
+    prisma.asignacionDeAlcance.findMany.mockResolvedValue([
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    prisma.curso.findFirst.mockResolvedValue({
+      id: 'c-mate-1a',
+      grupo: { nivel: 'PRIMARIA', programaId: null },
+    });
     prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-mate-1a' });
     prisma.entrega.findFirst.mockResolvedValue({
       id: 'e-1',
@@ -858,6 +912,29 @@ describe('AulaController: quién puede calificar', () => {
     expect(prisma.entrega.update.mock.calls[0][0].data.calificacion).toBe(75);
   });
 
+  it('una dirección de otro nivel no califica en un curso que no es suyo', async () => {
+    const prisma = prismaMock();
+    prisma.asignacionDeAlcance.findMany.mockResolvedValue([
+      { papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null },
+    ]);
+    prisma.curso.findFirst.mockResolvedValue({
+      id: 'c-isc',
+      grupo: { nivel: 'UNIVERSIDAD', programaId: 'prog-isc' },
+    });
+    prisma.tarea.findFirst.mockResolvedValue({ cursoId: 'c-isc' });
+
+    await expect(
+      controlador(prisma).calificarEntrega(
+        't1',
+        't-1',
+        'e-1',
+        actor({ id: 'u-dir', rol: 'DIRECTOR' }),
+        { calificacion: 75 },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.entrega.update).not.toHaveBeenCalled();
+  });
+
   it('un campo ausente no llega al servicio como «bórralo»', async () => {
     const prisma = prismaMock();
     // El curso es de este plantel: dirección solo toca cursos de su colegio.
@@ -875,7 +952,7 @@ describe('AulaController: quién puede calificar', () => {
       't1',
       't-1',
       'e-1',
-      actor({ id: 'u-dir', rol: 'DIRECTOR' }),
+      actor({ id: 'u-adm', rol: 'ADMIN' }),
       { observacion: 'Mejoró mucho.' },
     );
 

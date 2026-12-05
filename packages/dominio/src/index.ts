@@ -23,3 +23,8 @@ export * from './respuestas';
  * masticada por `GET /tenants/:tenantId/me/navegacion`.
  */
 export * from './acceso';
+
+/**
+ * Alcance de una dirección por nivel o carrera (decisión de Adam, 05-12-2026).
+ */
+export * from './alcance-direccion';

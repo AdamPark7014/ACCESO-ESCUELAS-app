@@ -12,7 +12,14 @@ import { AsistenciaManualService } from './asistencia-manual.service';
 const HOY_1035_LOCAL = new Date('2026-09-07T16:35:00.000Z');
 
 const docente = { id: 'u-doc', email: 'docente@x.mx', rol: 'DOCENTE' as const, tenantId: 't1' };
-const directora = { id: 'u-dir', email: 'dir@x.mx', rol: 'DIRECTOR' as const, tenantId: 't1' };
+// Rectoría entra como dirección y ve todo; la dirección con nivel o carrera se prueba en alcance-direccion.spec.ts (05-12-2026, a).
+const directora = {
+  id: 'u-dir',
+  email: 'dir@x.mx',
+  rol: 'DIRECTOR' as const,
+  rolReal: 'RECTOR' as const,
+  tenantId: 't1',
+};
 const recepcion = { id: 'u-rec', email: 'rec@x.mx', rol: 'RECEPCION' as const, tenantId: 't1' };
 
 function prismaMock(over: Record<string, any> = {}) {

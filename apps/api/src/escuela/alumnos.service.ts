@@ -8,6 +8,8 @@ import { Prisma, TipoPersona, type NivelEscolar } from '@prisma/client';
 import type { ActualizarAlumnoDto } from './dto/alumnos.dto';
 import type { ListarAlumnosDto } from './dto/padron.dto';
 import { type Pagina, pidioPaginar, tramo } from './dto/paginacion.dto';
+import type { UsuarioActual } from '../auth/tipos';
+import { alcanceParaListar, dondeAlumno, exigirAlumnoIdEnAlcance } from './alcance-direccion';
 
 const INCLUDE_ALUMNO = {
   persona: true,
@@ -31,6 +33,15 @@ const ORDEN_ALUMNO: Prisma.AlumnoOrderByWithRelationInput[] = [
   { id: 'desc' },
 ];
 
+/**
+ * El recorte del padrón. `grupoIds` es el del DOCENTE (sus grupos); `donde` es el de
+ * una dirección con nivel o carrera (decisión de Adam, 05-12-2026): se suman con AND.
+ */
+export interface AlcancePadron {
+  grupoIds?: string[];
+  donde?: Prisma.AlumnoWhereInput;
+}
+
 /** `?grupoId=sin-grupo` trae a los que todavía no tienen grupo asignado. */
 const SIN_GRUPO = 'sin-grupo';
 
@@ -43,6 +54,21 @@ export class AlumnosService {
   ) {}
 
   /**
+   * El recorte de una dirección con nivel o carrera: `undefined` si quien pide ve
+   * todo (administración, rectoría, los demás papeles), y el `where` de Prisma si no.
+   * Sin asignación, el `where` no deja pasar a nadie (falla cerrado).
+   */
+  async recorteDeDireccion(tenantId: string, quien: UsuarioActual): Promise<AlcancePadron | undefined> {
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    return alcance.tipo === 'TODO' ? undefined : { donde: dondeAlumno(alcance) };
+  }
+
+  /** Lanza 403 si el alumno es de otro nivel o carrera que la dirección que pide. */
+  exigirEnAlcance(tenantId: string, quien: UsuarioActual, alumnoId: string) {
+    return exigirAlumnoIdEnAlcance(this.prisma, tenantId, quien, alumnoId);
+  }
+
+  /**
    * Padrón de alumnos.
    *
    * Sin parámetros devuelve el arreglo completo, igual que siempre. Con
@@ -53,7 +79,7 @@ export class AlumnosService {
   async listar(
     tenantId: string,
     consulta: ListarAlumnosDto = {},
-    alcance?: { grupoIds: string[] },
+    alcance?: AlcancePadron,
   ): Promise<AlumnoDelPadron[] | Pagina<AlumnoDelPadron>> {
     const where = await this.filtro(tenantId, consulta, alcance);
 
@@ -120,7 +146,7 @@ export class AlumnosService {
   private async filtro(
     tenantId: string,
     consulta: ListarAlumnosDto,
-    alcance?: { grupoIds: string[] },
+    alcance?: AlcancePadron,
   ): Promise<Prisma.AlumnoWhereInput> {
     const q = consulta.q?.trim();
     // Alcance de docente: intersecta con sus grupos. Si además pidió un
@@ -149,6 +175,8 @@ export class AlumnosService {
       ...(consulta.nivel ? { nivel: consulta.nivel as NivelEscolar } : {}),
       ...(grupoFiltro !== undefined ? { grupoId: grupoFiltro } : {}),
       ...pendienteWhere,
+      // Dirección con nivel o carrera: se intersecta con lo pedido, no se reemplaza.
+      ...(alcance?.donde ? { AND: [alcance.donde] } : {}),
       // La CURP queda fuera del buscador a propósito: es dato personal del
       // menor y cada tecleo acabaría escrito en la bitácora.
       ...(q ? { id: { in: await this.idsQueCasan(tenantId, q) } } : {}),
@@ -159,10 +187,11 @@ export class AlumnosService {
    * Indicadores del padrón sin mandar las 200+ fichas al navegador.
    * Mismos recortes de DOCENTE que `listar` (alcance por grupos).
    */
-  async resumen(tenantId: string, alcance?: { grupoIds: string[] }) {
+  async resumen(tenantId: string, alcance?: AlcancePadron) {
     const base: Prisma.AlumnoWhereInput = {
       tenantId,
       ...(alcance?.grupoIds ? { grupoId: { in: alcance.grupoIds } } : {}),
+      ...(alcance?.donde ? { AND: [alcance.donde] } : {}),
     };
     const activos: Prisma.AlumnoWhereInput = { ...base, activo: true };
     // Los mayores de edad (universidad) no necesitan tutor: no cuentan como pendiente.
@@ -186,7 +215,8 @@ export class AlumnosService {
         where: {
           ...menores,
           tutores: { some: {} },
-          AND: [{ tutores: { none: { puedeConsentir: true } } }],
+          // Se suma al recorte de la dirección (`base.AND`), no lo reemplaza.
+          AND: [...(alcance?.donde ? [alcance.donde] : []), { tutores: { none: { puedeConsentir: true } } }],
         },
       }),
       this.prisma.alumno.count({
@@ -243,7 +273,7 @@ export class AlumnosService {
    */
   async rosterAsistencia(
     tenantId: string,
-    alcance?: { grupoIds?: string[]; grupoId?: string },
+    alcance?: { grupoIds?: string[]; grupoId?: string; donde?: Prisma.AlumnoWhereInput },
   ) {
     const grupoFiltro =
       alcance?.grupoId !== undefined
@@ -255,6 +285,7 @@ export class AlumnosService {
       where: {
         tenantId,
         ...(grupoFiltro !== undefined ? { grupoId: grupoFiltro } : {}),
+        ...(alcance?.donde ? { AND: [alcance.donde] } : {}),
       },
       select: {
         id: true,

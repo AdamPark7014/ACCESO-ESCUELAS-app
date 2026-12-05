@@ -175,7 +175,7 @@ describe('PrivacidadService', () => {
 
   it('ejecutar CANCELACION borra local y tolera fallo HCT', async () => {
     const prisma = prismaBase();
-    const admin = actor({ id: 'admin', rol: 'DIRECTOR' });
+    const admin = actor({ id: 'admin', rol: 'ADMIN' });
     prisma.solicitudArco.findFirst.mockResolvedValue({
       id: 's-c',
       tenantId: 't1',
@@ -296,7 +296,7 @@ describe('PrivacidadService', () => {
     const svc = new PrivacidadService(prisma as never, { api: {} } as never);
 
     await expect(
-      svc.publicarAviso('t1', actor({ id: 'a', rol: 'DIRECTOR' }), {
+      svc.publicarAviso('t1', actor({ id: 'a', rol: 'ADMIN' }), {
         version: '2',
         cuerpo: AVISO_LARGO,
       }),
@@ -344,7 +344,7 @@ describe('PrivacidadService', () => {
     const cuerpoNuevo = AVISO_LARGO + ' Segunda versión.';
     const svc = new PrivacidadService(prisma as never, { api: {} } as never);
 
-    const out = await svc.publicarAviso('t1', actor({ id: 'a', rol: 'DIRECTOR' }), {
+    const out = await svc.publicarAviso('t1', actor({ id: 'a', rol: 'ADMIN' }), {
       version: '2',
       cuerpo: cuerpoNuevo,
       confirmoReconsentimiento: true,

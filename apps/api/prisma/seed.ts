@@ -586,7 +586,7 @@ async function main() {
     },
   });
 
-  await prisma.usuario.upsert({
+  const directorDemo = await prisma.usuario.upsert({
     where: { email: 'director@acceso-escuelas.mx' },
     update: {
       nombre: 'Director Demo',
@@ -602,6 +602,23 @@ async function main() {
       tenantId: tenant.id,
     },
   });
+  // Una dirección ve solo su nivel o carrera (decisión de Adam, 05-12-2026, a) y sin
+  // asignación no ve nada. La demo base es la dirección general del colegio de demostración:
+  // coordina los cinco niveles. (En un plantel real, administración asigna nivel o carrera
+  // a cada dirección con `POST tenants/:id/alcances`.)
+  for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'] as const) {
+    await prisma.asignacionDeAlcance.upsert({
+      where: { id: `seed-alc-director-${nivel.toLowerCase()}` },
+      update: {},
+      create: {
+        id: `seed-alc-director-${nivel.toLowerCase()}`,
+        tenantId: tenant.id,
+        usuarioId: directorDemo.id,
+        papel: 'COORDINADOR_NIVEL',
+        nivel,
+      },
+    });
+  }
 
   const desdeVisita = new Date();
   desdeVisita.setHours(desdeVisita.getHours() + 1);

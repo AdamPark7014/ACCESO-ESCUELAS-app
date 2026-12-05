@@ -23,20 +23,32 @@ export class AlcancesController {
 
   @Auditar('alcance.asignar')
   @Post()
-  @ApiOperation({ summary: 'Da un papel con alcance (coordinador de nivel o titular de grupo)' })
+  @ApiOperation({ summary:
+      'Da un papel con alcance: coordinador de nivel o de carrera, titular de grupo; a una dirección, el nivel o carrera que ve (solo administración y rectoría)' })
   asignar(
     @Param('tenantId') tenantId: string,
     @Usuario() quien: UsuarioActual,
     @Body()
-    body: { usuarioId?: string; papel?: string; nivel?: string; grupoId?: string; hasta?: string },
+    body: {
+      usuarioId?: string;
+      papel?: string;
+      nivel?: string;
+      grupoId?: string;
+      programaId?: string;
+      hasta?: string;
+    },
   ) {
-    return this.alcances.asignar(tenantId, body ?? {}, quien.id);
+    return this.alcances.asignar(tenantId, body ?? {}, quien.id, quien);
   }
 
   @Auditar('alcance.terminar')
   @Delete(':id')
   @ApiOperation({ summary: 'Termina una asignación hoy (no la borra)' })
-  terminar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
-    return this.alcances.terminar(tenantId, id);
+  terminar(
+    @Param('tenantId') tenantId: string,
+    @Param('id') id: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.alcances.terminar(tenantId, id, quien);
   }
 }

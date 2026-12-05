@@ -14,6 +14,7 @@ import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
+import { exigirGrupoIdEnAlcance } from './alcance-direccion';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
 import {
   MAX_ARCHIVOS_POR_INTENTO,
@@ -305,7 +306,11 @@ export class EntregasService {
     tarea: { curso: { id: string; grupoId: string } },
     alumnoId: string,
   ) {
-    if (ROLES_PLANTEL.has(quien.rol)) return;
+    if (ROLES_PLANTEL.has(quien.rol)) {
+      // Dirección con nivel o carrera: solo las entregas de sus grupos.
+      await exigirGrupoIdEnAlcance(this.prisma, tenantId, quien, tarea.curso.grupoId);
+      return;
+    }
     if (quien.rol === 'DOCENTE') {
       if (await this.docentes.puedeConCurso(tenantId, tarea.curso.id, quien)) return;
       throw new ForbiddenException('Solo ves las entregas de los cursos que das.');

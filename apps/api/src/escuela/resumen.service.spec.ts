@@ -195,7 +195,7 @@ describe('ResumenService (alcance)', () => {
       prisma.asistenciaMarcaje.count.mockResolvedValue(380);
       const svc = new ResumenService(prisma as never, docentesMock() as never);
 
-      await svc.obtener('t1', actor({ id: 'u1', rol: 'DIRECTOR' }));
+      await svc.obtener('t1', actor({ id: 'u1', rol: 'ADMIN' }));
 
       const ventana = prisma.asistenciaMarcaje.count.mock.calls[0][0].where.ocurrioEn;
       expect(ventana.gte.toISOString()).toBe('2026-09-04T06:00:00.000Z');

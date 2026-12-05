@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import { grupoEnAlcance } from '@escuela/dominio';
+import { alcanceDeLaDireccion } from './alcance-direccion';
 import { docenteVigente, validarVigencia } from './dominio/lms';
 import type { PapelDocenteDto } from './docentes.dto';
 
@@ -227,7 +229,15 @@ export class DocentesService {
       // Dirección toca cualquier curso DE SU PLANTEL, no el de otro colegio con el id en la mano
       // (auditoría 04-12-2026: escritura entre colegios).
       const delPlantel = await this.prisma.curso.findFirst({ where: { id: cursoId, tenantId }, select: { id: true } });
-      return !!delPlantel;
+      if (!delPlantel) return false;
+      // Dirección con nivel o carrera (05-12-2026, a): solo toca los cursos de lo suyo.
+      const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+      if (alcance.tipo === 'TODO') return true;
+      const curso = await this.prisma.curso.findFirst({
+        where: { id: cursoId, tenantId },
+        select: { grupo: { select: { nivel: true, programaId: true } } },
+      });
+      return !!curso && grupoEnAlcance(alcance, curso.grupo);
     }
     if (quien.rol !== 'DOCENTE') return false;
     const vigente = await this.prisma.docenteCurso.findFirst({

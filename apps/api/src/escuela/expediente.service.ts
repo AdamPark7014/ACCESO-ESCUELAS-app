@@ -3,6 +3,7 @@ import type { NivelEscolar } from '@escuela/dominio';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { ConsentimientoService } from './consentimiento.service';
+import { alcanceDeLaDireccion, exigirAlumnoEnAlcance } from './alcance-direccion';
 import { DocentesService } from './docentes.service';
 import { PortalFamiliaService } from './portal-familia.service';
 import {
@@ -289,9 +290,19 @@ export class ExpedienteService {
   private async alcanceSobre(
     tenantId: string,
     quien: UsuarioActual,
-    alumno: { id: string; grupoId: string | null; nombre: string },
+    alumno: {
+      id: string;
+      grupoId: string | null;
+      nombre: string;
+      nivel: string;
+      grupo?: { programaId: string | null } | null;
+    },
   ): Promise<AlcanceDelExpediente> {
-    if (ROLES_PLANTEL.has(quien.rol)) return 'PLANTEL';
+    if (ROLES_PLANTEL.has(quien.rol)) {
+      // Dirección (de verdad) solo ve su nivel o carrera; rectoría y administración, todo.
+      exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
+      return 'PLANTEL';
+    }
 
     if (quien.rol === 'TUTOR') {
       const tutorId = this.familia.resolverTutorId(quien);
@@ -332,7 +343,12 @@ export class ExpedienteService {
         persona: { select: { nombre: true, consintioBiometricos: true } },
         familia: { select: { id: true, nombre: true } },
         grupo: {
-          select: { id: true, nombre: true, ciclo: { select: { id: true, nombre: true } } },
+          select: {
+            id: true,
+            nombre: true,
+            programaId: true,
+            ciclo: { select: { id: true, nombre: true } },
+          },
         },
         tutores: {
           select: {
@@ -349,6 +365,8 @@ export class ExpedienteService {
       id: alumno.id,
       grupoId: alumno.grupoId,
       nombre: alumno.persona.nombre,
+      nivel: alumno.nivel,
+      grupo: alumno.grupo,
     });
 
     const zona = zonaEscolar();

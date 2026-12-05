@@ -20,6 +20,7 @@ import {
   type LectorFicha,
 } from './dominio/ficha-medica';
 import { PortalFamiliaService } from './portal-familia.service';
+import { alcanceDeLaDireccion, exigirAlumnoEnAlcance } from './alcance-direccion';
 
 const ROLES_PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
@@ -67,7 +68,7 @@ export class FichaMedicaService {
   private async exigirAlumno(tenantId: string, alumnoId: string) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId },
-      select: { id: true, grupoId: true },
+      select: { id: true, grupoId: true, nivel: true, grupo: { select: { programaId: true } } },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
     return alumno;
@@ -76,9 +77,18 @@ export class FichaMedicaService {
   private async lectorDe(
     tenantId: string,
     quien: UsuarioActual,
-    alumno: { id: string; grupoId: string | null },
+    alumno: {
+      id: string;
+      grupoId: string | null;
+      nivel: string;
+      grupo?: { programaId: string | null } | null;
+    },
   ): Promise<LectorFicha> {
-    if (ROLES_PLANTEL.has(quien.rol)) return 'PLANTEL';
+    if (ROLES_PLANTEL.has(quien.rol)) {
+      // Dirección (de verdad) solo ve la ficha de su nivel o carrera.
+      exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
+      return 'PLANTEL';
+    }
     if (quien.rol === 'TUTOR') {
       const tutorId = this.familia.resolverTutorId(quien);
       await this.familia.exigirAlumnoDelTutor(tenantId, tutorId, alumno.id);

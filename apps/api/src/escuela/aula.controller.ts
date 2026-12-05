@@ -26,6 +26,7 @@ import { ClaseService } from './clase.service';
 import type { ArchivoSubido } from './entregas.service';
 import { MAX_BYTES_ARCHIVO } from './dominio/intento';
 import { alcanceSoloMio, pideSoloMios } from './dominio/solo-mios';
+import { alcanceParaListar, dondeGrupo, exigirGrupoIdEnAlcance } from './alcance-direccion';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { PortalFamiliaService } from './portal-familia.service';
@@ -99,6 +100,16 @@ export class AulaController {
       ]);
       return { grupoIds, cursoIds, cursoIdsCalificables };
     }
+    // Dirección con nivel o carrera (05-12-2026, a): los grupos de lo suyo, sin recorte por
+    // alumno ni por curso; sin asignar, 403. Administración y rectoría: todo (`undefined`).
+    const dir = await alcanceParaListar(this.prisma, tenantId, quien);
+    if (dir.tipo !== 'TODO') {
+      const grupos = await this.prisma.grupoEscolar.findMany({
+        where: { tenantId, ...dondeGrupo(dir) },
+        select: { id: true },
+      });
+      return { grupoIds: grupos.map((g) => g.id) };
+    }
     return undefined;
   }
 
@@ -140,6 +151,8 @@ export class AulaController {
       return tarea.cursoId;
     }
 
+    // Dirección con nivel o carrera: la tarea de otro nivel o carrera no se abre.
+    await exigirGrupoIdEnAlcance(this.prisma, tenantId, quien, tarea.curso.grupoId);
     return tarea.cursoId;
   }
 
@@ -196,6 +209,8 @@ export class AulaController {
       await this.exigirCurso(tenantId, rubrica.cursoId, quien);
       return;
     }
+    // Dirección con nivel o carrera: solo las rúbricas de los cursos de lo suyo.
+    await exigirGrupoIdEnAlcance(this.prisma, tenantId, quien, rubrica.curso!.grupoId);
   }
 
   // Los nombres de los grupos también los necesita quien consulta el horario

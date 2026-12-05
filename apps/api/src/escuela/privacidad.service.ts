@@ -6,7 +6,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { UsuarioActual } from '../auth/tipos';
+import { alcanceParaListar, dondeAlumno, exigirAlumnoIdEnAlcance } from './alcance-direccion';
 import { HctService } from '../hikvision/services/hct.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -172,8 +174,12 @@ export class PrivacidadService {
   }
 
   async listar(tenantId: string, usuario: UsuarioActual) {
-    const where =
-      usuario.rol === 'TUTOR' ? { tenantId, tutorId: this.exigirTutorId(usuario) } : { tenantId };
+    const alcance = await alcanceParaListar(this.prisma, tenantId, usuario);
+    const where: Prisma.SolicitudArcoWhereInput =
+      usuario.rol === 'TUTOR'
+        ? { tenantId, tutorId: this.exigirTutorId(usuario) }
+        : // Dirección con nivel o carrera: solo las solicitudes de sus alumnos.
+          { tenantId, ...(alcance.tipo !== 'TODO' ? { alumno: dondeAlumno(alcance) } : {}) };
 
     const filas = await this.prisma.solicitudArco.findMany({
       where,
@@ -239,7 +245,7 @@ export class PrivacidadService {
 
   async marcarEnTramite(tenantId: string, usuario: UsuarioActual, id: string) {
     this.exigirResuelve(usuario);
-    const s = await this.cargar(tenantId, id);
+    const s = await this.cargar(tenantId, id, usuario);
     if (s.estado !== 'RECIBIDA') {
       throw new BadRequestException('Solo se tramita una solicitud RECIBIDA');
     }
@@ -251,7 +257,7 @@ export class PrivacidadService {
 
   async prorrogar(tenantId: string, usuario: UsuarioActual, id: string) {
     this.exigirResuelve(usuario);
-    const s = await this.cargar(tenantId, id);
+    const s = await this.cargar(tenantId, id, usuario);
     if (s.respondidaEn) {
       throw new BadRequestException('La solicitud ya fue respondida');
     }
@@ -277,7 +283,7 @@ export class PrivacidadService {
     body: { concedida: boolean; motivo?: string },
   ) {
     this.exigirResuelve(usuario);
-    const s = await this.cargar(tenantId, id);
+    const s = await this.cargar(tenantId, id, usuario);
     if (
       s.respondidaEn ||
       s.estado === 'CONCEDIDA' ||
@@ -303,7 +309,7 @@ export class PrivacidadService {
    */
   async ejecutarCancelacion(tenantId: string, usuario: UsuarioActual, id: string) {
     this.exigirResuelve(usuario);
-    const s = await this.cargar(tenantId, id);
+    const s = await this.cargar(tenantId, id, usuario);
     if (s.tipo !== 'CANCELACION') {
       throw new BadRequestException('Solo aplica a solicitudes de CANCELACION');
     }
@@ -444,7 +450,7 @@ export class PrivacidadService {
 
   /** Ejecuta según tipo: cancelación borra; resto solo marca EJECUTADA. */
   async ejecutar(tenantId: string, usuario: UsuarioActual, id: string) {
-    const s = await this.cargar(tenantId, id);
+    const s = await this.cargar(tenantId, id, usuario);
     if (s.tipo === 'CANCELACION') {
       return this.ejecutarCancelacion(tenantId, usuario, id);
     }
@@ -461,9 +467,11 @@ export class PrivacidadService {
     });
   }
 
-  private async cargar(tenantId: string, id: string) {
+  private async cargar(tenantId: string, id: string, usuario: UsuarioActual) {
     const s = await this.prisma.solicitudArco.findFirst({ where: { id, tenantId } });
     if (!s) throw new NotFoundException('Solicitud ARCO no encontrada');
+    // Dirección con nivel o carrera: no resuelve ni ejecuta la solicitud de otro nivel.
+    if (s.alumnoId) await exigirAlumnoIdEnAlcance(this.prisma, tenantId, usuario, s.alumnoId);
     return s;
   }
 

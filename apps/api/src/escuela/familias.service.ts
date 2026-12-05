@@ -8,6 +8,8 @@ import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
+import type { UsuarioActual } from '../auth/tipos';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { patronDeBusqueda } from './dominio/busqueda';
 import type {
   AbrirAccesoPortalDto,
@@ -77,6 +79,18 @@ export class FamiliasService {
   ) {}
 
   /**
+   * El recorte de una dirección con nivel o carrera (decisión de Adam, 05-12-2026):
+   * `undefined` si quien pide ve todo. Una familia entra solo si tiene un hijo dentro.
+   */
+  async dondeDeDireccion(
+    tenantId: string,
+    quien: UsuarioActual,
+  ): Promise<Prisma.AlumnoWhereInput | undefined> {
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    return alcance.tipo === 'TODO' ? undefined : dondeAlumno(alcance);
+  }
+
+  /**
    * Padrón de familias.
    *
    * Sin parámetros devuelve el arreglo completo, exactamente como antes: la
@@ -86,13 +100,19 @@ export class FamiliasService {
   async listar(
     tenantId: string,
     consulta: ListarFamiliasDto = {},
+    /** Recorte de una dirección con nivel o carrera (`dondeDeDireccion`). */
+    donde?: Prisma.AlumnoWhereInput,
   ): Promise<FamiliaConGente[] | Pagina<FamiliaConGente>> {
-    const where = await this.filtroFamilias(tenantId, consulta);
+    const where = await this.filtroFamilias(tenantId, consulta, donde);
+    // Con recorte, los hijos de otro nivel ni siquiera viajan en la ficha de la familia.
+    const include = donde
+      ? ({ ...INCLUDE_FAMILIA, alumnos: { ...INCLUDE_FAMILIA.alumnos, where: donde } } as typeof INCLUDE_FAMILIA)
+      : INCLUDE_FAMILIA;
 
     if (!pidioPaginar(consulta)) {
       return this.prisma.familia.findMany({
         where,
-        include: INCLUDE_FAMILIA,
+        include,
         orderBy: ORDEN_FAMILIA,
       });
     }
@@ -102,7 +122,7 @@ export class FamiliasService {
       this.prisma.familia.count({ where }),
       this.prisma.familia.findMany({
         where,
-        include: INCLUDE_FAMILIA,
+        include,
         orderBy: ORDEN_FAMILIA,
         skip,
         take,
@@ -163,6 +183,7 @@ export class FamiliasService {
   private async filtroFamilias(
     tenantId: string,
     consulta: ListarFamiliasDto,
+    donde?: Prisma.AlumnoWhereInput,
   ): Promise<Prisma.FamiliaWhereInput> {
     const q = consulta.q?.trim();
     const falta = consulta.falta;
@@ -191,6 +212,7 @@ export class FamiliasService {
           }
         : {}),
       ...faltaWhere,
+      ...(donde ? { AND: [{ alumnos: { some: donde } }] } : {}),
       ...(q ? { id: { in: await this.familiasQueCasan(tenantId, q) } } : {}),
     };
   }
@@ -198,7 +220,11 @@ export class FamiliasService {
   /**
    * Indicadores del censo sin mandar las 138 familias + 200 alumnos al browser.
    */
-  async resumen(tenantId: string) {
+  async resumen(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
+    // Con recorte de dirección, solo cuentan las familias con algún hijo dentro y esos hijos.
+    const deFamilia: Prisma.FamiliaWhereInput = donde ? { alumnos: { some: donde } } : {};
+    const deTutor: Prisma.TutorWhereInput = donde ? { familia: deFamilia } : {};
+    const deAlumno: Prisma.AlumnoWhereInput = donde ?? {};
     const [
       familias,
       tutores,
@@ -209,19 +235,22 @@ export class FamiliasService {
       hijos,
       hijosSinTutor,
     ] = await Promise.all([
-      this.prisma.familia.count({ where: { tenantId } }),
-      this.prisma.tutor.count({ where: { tenantId } }),
+      this.prisma.familia.count({ where: { tenantId, ...deFamilia } }),
+      this.prisma.tutor.count({ where: { tenantId, ...deTutor } }),
       this.prisma.tutor.count({
-        where: { tenantId, usuario: { is: { activo: true } } },
+        where: { tenantId, ...deTutor, usuario: { is: { activo: true } } },
       }),
       this.prisma.tutor.count({
-        where: { tenantId, usuario: { is: { activo: false } } },
+        where: { tenantId, ...deTutor, usuario: { is: { activo: false } } },
       }),
-      this.prisma.familia.count({ where: { tenantId, tutores: { none: {} } } }),
-      this.prisma.familia.count({ where: { tenantId, alumnos: { none: {} } } }),
-      this.prisma.alumno.count({ where: { tenantId } }),
+      this.prisma.familia.count({ where: { tenantId, ...deFamilia, tutores: { none: {} } } }),
+      // Con recorte no hay «familias sin hijos»: sin un hijo dentro ya no son de esta dirección.
+      donde
+        ? Promise.resolve(0)
+        : this.prisma.familia.count({ where: { tenantId, alumnos: { none: {} } } }),
+      this.prisma.alumno.count({ where: { tenantId, ...deAlumno } }),
       this.prisma.alumno.count({
-        where: { tenantId, activo: true, tutores: { none: {} } },
+        where: { tenantId, ...deAlumno, activo: true, tutores: { none: {} } },
       }),
     ]);
 
@@ -242,11 +271,18 @@ export class FamiliasService {
    * Adultos del plantel, página a página. Sustituye aplanar el censo entero
    * en la vista «Adultos» de Familias.
    */
-  async listarTutores(tenantId: string, consulta: ListarTutoresDto = {}) {
+  async listarTutores(
+    tenantId: string,
+    consulta: ListarTutoresDto = {},
+    /** Recorte de una dirección con nivel o carrera (`dondeDeDireccion`). */
+    donde?: Prisma.AlumnoWhereInput,
+  ) {
     const q = consulta.q?.trim();
     // `sinPortal` y `q` usan cada uno su propio OR; si se aplanan juntos,
     // el segundo pisa al primero y «sin portal + María» deja de exigir portal.
     const and: Prisma.TutorWhereInput[] = [];
+    // Un adulto entra solo si su familia tiene un hijo dentro del alcance de la dirección.
+    if (donde) and.push({ familia: { alumnos: { some: donde } } });
     if (consulta.sinPortal) {
       and.push({
         OR: [{ usuario: { is: null } }, { usuario: { is: { activo: false } } }],
@@ -266,6 +302,8 @@ export class FamiliasService {
       usuario: { select: USUARIO_PUBLICO },
       familia: { select: { id: true, nombre: true } },
       relaciones: {
+        // Con recorte, los hijos de otro nivel no se nombran en la ficha del adulto.
+        ...(donde ? { where: { alumno: donde } } : {}),
         include: {
           alumno: {
             include: {

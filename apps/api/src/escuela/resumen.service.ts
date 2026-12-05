@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
+import type { Prisma } from '@prisma/client';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { DocentesService } from './docentes.service';
 import { ventanaDeHoy } from './dominio/zona-escolar';
 
@@ -48,9 +50,12 @@ export class ResumenService {
     const alumnoWhere = alcance.alumnoIds
       ? { tenantId, activo: true, id: { in: alcance.alumnoIds } }
       : { tenantId, activo: true };
-    const tutorWhere = alcance.familiaId
+    const tutorWhere: Prisma.TutorWhereInput = alcance.familiaId
       ? { tenantId, familiaId: alcance.familiaId }
-      : { tenantId };
+      : alcance.donde
+        ? // Dirección con nivel o carrera: los adultos de las familias con algún hijo dentro.
+          { tenantId, familia: { alumnos: { some: alcance.donde } } }
+        : { tenantId };
     const cargoWhere = alcance.alumnoIds
       ? { tenantId, estado: 'PENDIENTE' as const, alumnoId: { in: alcance.alumnoIds } }
       : { tenantId, estado: 'PENDIENTE' as const };
@@ -90,6 +95,20 @@ export class ResumenService {
       };
     }
     if (quien.rol !== 'TUTOR') {
+      // Dirección con nivel o carrera (05-12-2026, a): solo cuenta lo suyo.
+      const dir = await alcanceParaListar(this.prisma, tenantId, quien);
+      if (dir.tipo !== 'TODO') {
+        const donde = dondeAlumno(dir);
+        const alumnos = await this.prisma.alumno.findMany({
+          where: { tenantId, activo: true, ...donde },
+          select: { id: true },
+        });
+        return {
+          alumnoIds: alumnos.map((a) => a.id),
+          familiaId: null as string | null,
+          donde,
+        };
+      }
       return { alumnoIds: null as string[] | null, familiaId: null as string | null };
     }
     if (!quien.tutorId) {

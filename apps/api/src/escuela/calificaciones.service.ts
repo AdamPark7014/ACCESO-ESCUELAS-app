@@ -8,6 +8,13 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  alcanceDeLaDireccion,
+  alcanceParaListar,
+  dondeAlumno,
+  exigirAlumnoEnAlcance,
+  negarFueraDeAlcance,
+} from './alcance-direccion';
 import type { UsuarioActual } from '../auth/tipos';
 import {
   armarSnapshot,
@@ -82,8 +89,11 @@ export class CalificacionesService {
 
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: datos.alumnoId, tenantId },
+      include: { grupo: { select: { programaId: true } } },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
+    // Dirección con nivel o carrera: solo califica a los suyos.
+    exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
 
     const guardada = await this.prisma.calificacion.upsert({
       where: {
@@ -214,10 +224,13 @@ export class CalificacionesService {
       throw new ForbiddenException('Sin permiso para ver boletas');
     }
 
+    // Dirección con nivel o carrera: solo las boletas de sus alumnos.
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
     const filas = await this.prisma.boleta.findMany({
       where: {
         tenantId,
         ...(alumnoId ? { alumnoId } : {}),
+        ...(alcance.tipo !== 'TODO' ? { alumno: dondeAlumno(alcance) } : {}),
       },
       include: {
         alumno: { include: { persona: true } },
@@ -280,8 +293,11 @@ export class CalificacionesService {
       });
     }
 
+    // Dirección con nivel o carrera: publica solo las boletas de lo suyo, no las de todo el plantel.
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
     const alumnos = await this.prisma.alumno.findMany({
-      where: { tenantId, grupo: { cicloId } },
+      where: { tenantId, grupo: { cicloId }, ...(alcance.tipo !== 'TODO' ? dondeAlumno(alcance) : {}) },
       select: { id: true },
     });
 
@@ -387,7 +403,7 @@ export class CalificacionesService {
   ) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId },
-      select: { id: true, grupoId: true },
+      select: { id: true, grupoId: true, nivel: true, grupo: { select: { programaId: true } } },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
@@ -410,6 +426,8 @@ export class CalificacionesService {
     if (!ROLES_STAFF.has(quien.rol)) {
       throw new ForbiddenException('Sin permiso para ver calificaciones');
     }
+    // Dirección con nivel o carrera: solo las calificaciones de sus alumnos.
+    exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
   }
 
   private async idsAlumnosDelTutor(usuarioId: string): Promise<string[]> {

@@ -65,8 +65,16 @@ export class InasistenciaController {
   @ApiOperation({
     summary: 'Previsualiza las ausencias de un día sin encolar ningún aviso',
   })
-  detectar(@Param('tenantId') tenantId: string, @Query() q: DetectarInasistenciaDto) {
-    return this.inasistencia.detectar(tenantId, q);
+  async detectar(
+    @Param('tenantId') tenantId: string,
+    @Query() q: DetectarInasistenciaDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.inasistencia.detectar(
+      tenantId,
+      q,
+      await this.inasistencia.dondeDeDireccion(tenantId, quien),
+    );
   }
 
   // RECEPCION: caseta. DOCENTE: solo sus grupos vía DocentesService en el

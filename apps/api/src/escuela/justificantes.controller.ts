@@ -56,8 +56,12 @@ export class JustificantesController {
   @Ambito('disciplina')
   @Get('alumnos')
   @ApiOperation({ summary: 'Busca alumnos inscritos por nombre o grupo (mínimo 2 letras, 15 resultados) para justificar una falta.' })
-  buscarAlumnos(@Param('tenantId') tenantId: string, @Query('q') q?: string) {
-    return this.justificantes.buscarAlumnos(tenantId, q);
+  buscarAlumnos(
+    @Param('tenantId') tenantId: string,
+    @Usuario() quien: UsuarioActual,
+    @Query('q') q?: string,
+  ) {
+    return this.justificantes.buscarAlumnos(tenantId, q, quien);
   }
 
   // DOCENTE no lista el plantel: el resumen de inasistencia del aula basta.

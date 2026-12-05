@@ -391,7 +391,10 @@ export class LmsService {
           ? { cursoId }
           : alcance?.cursoIds
             ? { OR: [{ cursoId: null }, { cursoId: { in: alcance.cursoIds } }] }
-            : {}),
+            : alcance
+              ? // Dirección con nivel o carrera: las sueltas del plantel y las de sus grupos.
+                { OR: [{ cursoId: null }, { curso: { grupoId: { in: alcance.grupoIds } } }] }
+              : {}),
       },
       include: { criterios: true },
       orderBy: { nombre: 'asc' },

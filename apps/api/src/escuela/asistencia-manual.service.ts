@@ -8,6 +8,7 @@ import type { OrigenMarcaje, SentidoPaso } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { DocentesService } from './docentes.service';
+import { exigirAlumnosIdsEnAlcance } from './alcance-direccion';
 import {
   fechaEnZona,
   hoyEnZona,
@@ -319,7 +320,11 @@ export class AsistenciaManualService {
     quien: UsuarioActual,
     alumnos: Array<{ id: string; grupoId: string | null; persona: { nombre: string } }>,
   ) {
-    if (ROLES_PLANTEL_COMPLETO.has(quien.rol)) return;
+    if (ROLES_PLANTEL_COMPLETO.has(quien.rol)) {
+      // Dirección con nivel o carrera: solo pasa lista a los suyos (todo o nada).
+      await exigirAlumnosIdsEnAlcance(this.prisma, tenantId, quien, alumnos.map((a) => a.id));
+      return;
+    }
     if (quien.rol !== 'DOCENTE') {
       throw new ForbiddenException('Pasar lista a mano es de dirección o del maestro del grupo.');
     }

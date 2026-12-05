@@ -1,0 +1,225 @@
+import { ForbiddenException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import {
+  alcanceDeDireccion,
+  alumnoEnAlcance,
+  direccionConAlcance,
+  grupoEnAlcance,
+  MENSAJE_DIRECCION_SIN_ALCANCE,
+  MENSAJE_FUERA_DE_ALCANCE,
+  type AlcanceDireccion,
+} from '@escuela/dominio';
+import type { UsuarioActual } from '../auth/tipos';
+
+/**
+ * Decisión de Adam, 05-12-2026 (a): cada DIRECTOR ve solo su nivel o su
+ * carrera; rectoría y administración ven todo.
+ *
+ * La parte pura (quién se recorta, qué cae dentro) vive en
+ * `@escuela/dominio/alcance-direccion`. Aquí está lo que toca la base: leer las
+ * asignaciones vigentes de la cuenta y traducir el alcance a `where` de Prisma
+ * y a 403. Son funciones y no un servicio con inyección para que los servicios
+ * que ya tienen `PrismaService` lo usen sin cambiar su constructor.
+ *
+ * Se llama SOLO donde antes había un `ROLES_PLANTEL.has(rol) → todo`. Quien no
+ * es una DIRECTOR de verdad (administración, rectoría, los papeles que entran
+ * «como» dirección) recibe `TODO` sin tocar la base.
+ */
+
+/** Lo único que se necesita de Prisma: así las pruebas arman un mock chico. */
+export interface PrismaAlcances {
+  asignacionDeAlcance: {
+    findMany(args: Prisma.AsignacionDeAlcanceFindManyArgs): Promise<
+      Array<{ papel: string; nivel: string | null; programaId: string | null }>
+    >;
+  };
+}
+
+/** El alcance de quien pide. Una sola consulta indexada, y solo si es dirección. */
+export async function alcanceDeLaDireccion(
+  prisma: PrismaAlcances,
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  ahora: Date = new Date(),
+): Promise<AlcanceDireccion> {
+  if (!direccionConAlcance(quien)) return { tipo: 'TODO' };
+  const filas = await prisma.asignacionDeAlcance.findMany({
+    where: {
+      tenantId,
+      usuarioId: quien.id,
+      papel: { in: ['COORDINADOR_NIVEL', 'COORDINADOR_PROGRAMA'] },
+      desde: { lte: ahora },
+      OR: [{ hasta: null }, { hasta: { gt: ahora } }],
+    },
+    select: { papel: true, nivel: true, programaId: true },
+  });
+  return alcanceDeDireccion(quien, filas);
+}
+
+/**
+ * Para listados: como `alcanceDeLaDireccion`, pero una dirección sin nivel ni
+ * carrera recibe el 403 que dice qué hacer, no una lista vacía que parecería
+ * «no hay alumnos».
+ */
+export async function alcanceParaListar(
+  prisma: PrismaAlcances,
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+): Promise<AlcanceDireccion> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+  return alcance;
+}
+
+/** `where` de alumnos dentro del alcance. `{}` si no hay recorte. */
+export function dondeAlumno(alcance: AlcanceDireccion): Prisma.AlumnoWhereInput {
+  if (alcance.tipo === 'TODO') return {};
+  if (alcance.tipo === 'SIN_ASIGNAR') return { id: { in: [] } };
+  const o: Prisma.AlumnoWhereInput[] = [];
+  if (alcance.niveles.length) o.push({ nivel: { in: alcance.niveles } });
+  if (alcance.programaIds.length) o.push({ grupo: { is: { programaId: { in: alcance.programaIds } } } });
+  return { OR: o };
+}
+
+/** `where` de grupos dentro del alcance. `{}` si no hay recorte. */
+export function dondeGrupo(alcance: AlcanceDireccion): Prisma.GrupoEscolarWhereInput {
+  if (alcance.tipo === 'TODO') return {};
+  if (alcance.tipo === 'SIN_ASIGNAR') return { id: { in: [] } };
+  const o: Prisma.GrupoEscolarWhereInput[] = [];
+  if (alcance.niveles.length) o.push({ nivel: { in: alcance.niveles } });
+  if (alcance.programaIds.length) o.push({ programaId: { in: alcance.programaIds } });
+  return { OR: o };
+}
+
+/** La forma mínima de un alumno para decidir: su nivel y la carrera de su grupo. */
+export interface AlumnoParaAlcance {
+  nivel: string;
+  grupo?: { programaId?: string | null } | null;
+}
+
+/** El 403 de un dato fuera de alcance: distingue «sin asignar» de «de otro nivel». */
+export function negarFueraDeAlcance(alcance: AlcanceDireccion): never {
+  throw new ForbiddenException(
+    alcance.tipo === 'SIN_ASIGNAR' ? MENSAJE_DIRECCION_SIN_ALCANCE : MENSAJE_FUERA_DE_ALCANCE,
+  );
+}
+
+/** ¿Cae este alumno dentro del alcance? Sin lanzar. */
+export function alumnoDentro(alcance: AlcanceDireccion, alumno: AlumnoParaAlcance): boolean {
+  return alumnoEnAlcance(alcance, {
+    nivel: alumno.nivel,
+    programaId: alumno.grupo?.programaId ?? null,
+  });
+}
+
+/** Lanza 403 si el alumno queda fuera del alcance. */
+export function exigirAlumnoEnAlcance(alcance: AlcanceDireccion, alumno: AlumnoParaAlcance): void {
+  if (!alumnoDentro(alcance, alumno)) negarFueraDeAlcance(alcance);
+}
+
+/** Lanza 403 si el grupo queda fuera del alcance. */
+export function exigirGrupoEnAlcance(
+  alcance: AlcanceDireccion,
+  grupo: { nivel: string; programaId?: string | null },
+): void {
+  if (!grupoEnAlcance(alcance, grupo)) negarFueraDeAlcance(alcance);
+}
+
+/**
+ * Para rutas con `alumnoId`: lee el nivel y la carrera del alumno y exige que
+ * caigan en el alcance de quien pide. Si el alumno no existe en el plantel no
+ * dice nada: el 404 es de la ruta que la llama.
+ */
+export async function exigirAlumnoIdEnAlcance(
+  prisma: PrismaAlcances & {
+    alumno: {
+      findFirst(args: Prisma.AlumnoFindFirstArgs): Promise<{
+        nivel: string;
+        grupo?: { programaId: string | null } | null;
+      } | null>;
+    };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  alumnoId: string,
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'TODO') return;
+  const alumno = await prisma.alumno.findFirst({
+    where: { id: alumnoId, tenantId },
+    select: { nivel: true, grupo: { select: { programaId: true } } },
+  });
+  if (!alumno) return;
+  exigirAlumnoEnAlcance(alcance, alumno);
+}
+
+/**
+ * Para rutas con `grupoId`: el grupo tiene que caer en el alcance de quien pide.
+ * Si el grupo no existe en el plantel no dice nada: el 404 es de la ruta que la llama.
+ */
+export async function exigirGrupoIdEnAlcance(
+  prisma: PrismaAlcances & {
+    grupoEscolar: {
+      findFirst(args: Prisma.GrupoEscolarFindFirstArgs): Promise<{
+        nivel: string;
+        programaId: string | null;
+      } | null>;
+    };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  grupoId: string,
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'TODO') return;
+  const grupo = await prisma.grupoEscolar.findFirst({
+    where: { id: grupoId, tenantId },
+    select: { nivel: true, programaId: true },
+  });
+  if (!grupo) return;
+  exigirGrupoEnAlcance(alcance, grupo);
+}
+
+/** Para rutas con `cursoId`: el grupo del curso tiene que caer en el alcance. */
+export async function exigirCursoIdEnAlcance(
+  prisma: PrismaAlcances & {
+    curso: {
+      findFirst(args: Prisma.CursoFindFirstArgs): Promise<{
+        grupo: { nivel: string; programaId: string | null };
+      } | null>;
+    };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  cursoId: string,
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'TODO') return;
+  const curso = await prisma.curso.findFirst({
+    where: { id: cursoId, tenantId },
+    select: { grupo: { select: { nivel: true, programaId: true } } },
+  });
+  if (!curso) return;
+  exigirGrupoEnAlcance(alcance, curso.grupo);
+}
+
+/**
+ * Para escrituras en lote (pase de lista a mano): todos los alumnos pedidos
+ * tienen que caer en el alcance; si uno no, no se escribe a ninguno.
+ */
+export async function exigirAlumnosIdsEnAlcance(
+  prisma: PrismaAlcances & {
+    alumno: { count(args: Prisma.AlumnoCountArgs): Promise<number> };
+  },
+  tenantId: string,
+  quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
+  alumnoIds: readonly string[],
+): Promise<void> {
+  const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
+  if (alcance.tipo === 'TODO' || alumnoIds.length === 0) return;
+  const unicos = [...new Set(alumnoIds)];
+  const dentro = await prisma.alumno.count({
+    where: { tenantId, id: { in: unicos }, ...dondeAlumno(alcance) },
+  });
+  if (dentro !== unicos.length) negarFueraDeAlcance(alcance);
+}

@@ -625,7 +625,14 @@ describe('siembra del calendario', () => {
       distintas del expediente y la pantalla las dice distinto.
    ══════════════════════════════════════════════════════════════════════════ */
 
-const DIRECTORA = { id: 'u-dir', email: 'dir@x.mx', rol: 'DIRECTOR' as const, tenantId: TENANT };
+// Rectoría entra como dirección y ve el plantel entero; la dirección de un nivel o carrera se prueba aparte (05-12-2026, a).
+const DIRECTORA = {
+  id: 'u-dir',
+  email: 'dir@x.mx',
+  rol: 'DIRECTOR' as const,
+  rolReal: 'RECTOR' as const,
+  tenantId: TENANT,
+};
 const MAESTRA = { id: 'u-doc', email: 'doc@x.mx', rol: 'DOCENTE' as const, tenantId: TENANT };
 
 const tutorFila = (over: Record<string, any> = {}) => ({

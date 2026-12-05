@@ -10,6 +10,14 @@ import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
 import {
+  alcanceDeLaDireccion,
+  alcanceParaListar,
+  alumnoDentro,
+  dondeAlumno,
+  exigirAlumnoEnAlcance,
+  negarFueraDeAlcance,
+} from './alcance-direccion';
+import {
   avisoParaFamilia,
   normalizarIncidencia,
   puedeVerIncidencia,
@@ -28,8 +36,9 @@ const DETALLE = {
   alumno: {
     select: {
       id: true,
+      nivel: true,
       persona: { select: { nombre: true } },
-      grupo: { select: { id: true, nombre: true } },
+      grupo: { select: { id: true, nombre: true, programaId: true } },
     },
   },
   reportadaPor: { select: { id: true, nombre: true } },
@@ -108,6 +117,12 @@ export class IncidenciasService {
     const i = await this.prisma.incidencia.findFirst({ where: { id, tenantId }, include: DETALLE });
     // Lo que no puede ver no existe para él: un 404 no confirma que haya un reporte.
     if (!i || !puedeVerIncidencia(lector, i)) throw new NotFoundException('Incidencia no encontrada');
+    // Dirección con nivel o carrera: el reporte de otro nivel tampoco existe para ella.
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    if (!alumnoDentro(alcance, i.alumno)) {
+      if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
+      throw new NotFoundException('Incidencia no encontrada');
+    }
     return { i, lector };
   }
 
@@ -119,6 +134,9 @@ export class IncidenciasService {
       where.estado = filtro.estado as EstadoIncidencia;
     }
     if (filtro.alumnoId) where.alumnoId = filtro.alumnoId;
+    // Dirección con nivel o carrera: solo los reportes de sus alumnos (sin asignar: 403 con qué hacer).
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    if (alcance.tipo !== 'TODO') where.alumno = dondeAlumno(alcance);
     if (lector.tipo === 'DOCENTE') where.reportadaPorId = lector.usuarioId;
     if (lector.tipo === 'TUTOR') {
       where.avisadaEn = { not: null };
@@ -147,9 +165,10 @@ export class IncidenciasService {
     if (!n.ok) throw new BadRequestException({ error: 'incidencia_invalida', errores: n.errores, message: n.errores[0] });
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: n.datos.alumnoId, tenantId },
-      select: { id: true, grupoId: true },
+      select: { id: true, grupoId: true, nivel: true, grupo: { select: { programaId: true } } },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
+    exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
     if (lector.tipo === 'DOCENTE') {
       const grupos = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (!alumno.grupoId || !grupos.includes(alumno.grupoId)) {

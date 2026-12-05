@@ -20,6 +20,12 @@ import {
 } from './dominio/horario';
 import { hoyEnZona } from './dominio/zona-escolar';
 import { PortalFamiliaService } from './portal-familia.service';
+import {
+  alcanceDeLaDireccion,
+  alcanceParaListar,
+  dondeGrupo,
+  exigirAlumnoEnAlcance,
+} from './alcance-direccion';
 
 const PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
@@ -56,7 +62,16 @@ export class HorarioService {
 
   /** Los grupos cuyo horario puede ver quien pregunta (`null` = todos). */
   private async gruposVisibles(tenantId: string, quien: UsuarioActual): Promise<string[] | null> {
-    if (PLANTEL.has(quien.rol)) return null;
+    if (PLANTEL.has(quien.rol)) {
+      // Dirección con nivel o carrera: solo los grupos de lo suyo (sin asignar: ninguno).
+      const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+      if (alcance.tipo === 'TODO') return null;
+      const grupos = await this.prisma.grupoEscolar.findMany({
+        where: { tenantId, ...dondeGrupo(alcance) },
+        select: { id: true },
+      });
+      return grupos.map((g) => g.id);
+    }
     if (quien.rol === 'DOCENTE') return this.docentes.grupoIdsVigentes(tenantId, quien.id);
     if (quien.rol === 'TUTOR') {
       const tutorId = this.familia.resolverTutorId(quien);
@@ -241,7 +256,10 @@ export class HorarioService {
 
   /** Faltas por materia de un alumno (últimos 120 días), para el expediente. */
   async resumenAlumno(tenantId: string, alumnoId: string, quien: UsuarioActual) {
-    const alumno = await this.prisma.alumno.findFirst({ where: { id: alumnoId, tenantId }, select: { id: true, grupoId: true } });
+    const alumno = await this.prisma.alumno.findFirst({
+      where: { id: alumnoId, tenantId },
+      select: { id: true, grupoId: true, nivel: true, grupo: { select: { programaId: true } } },
+    });
     if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
     if (quien.rol === 'ALUMNO') {
       if (quien.alumnoId !== alumnoId) throw new ForbiddenException('Solo puedes ver tu propia asistencia.');
@@ -250,6 +268,8 @@ export class HorarioService {
     } else if (!PLANTEL.has(quien.rol)) {
       const grupos = await this.docentes.grupoIdsVigentes(tenantId, quien.id);
       if (!alumno.grupoId || !grupos.includes(alumno.grupoId)) throw new ForbiddenException('Este alumno no está en tus grupos.');
+    } else {
+      exigirAlumnoEnAlcance(await alcanceDeLaDireccion(this.prisma, tenantId, quien), alumno);
     }
     const desde = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
     const filas = await this.prisma.asistenciaClase.findMany({
