@@ -29,19 +29,21 @@ struct PantallaAvisos: View {
                         .background(Marca.superficie)
                         .cornerRadius(12)
                     }
+                    // Con error no se dice «Estás al día» ni «no tienes avisos»: contradiría el aviso
+                    // rojo de arriba. Lo que ya se había traído se sigue viendo debajo.
                     if let avisos = avisos {
-                        Text(resumen(sinLeer: MisAvisos.sinLeer(avisos)))
-                            .font(.headline).foregroundColor(Marca.tinta)
-                        if avisos.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Todavía no tienes avisos").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                                Text("Aquí te avisamos de una tarea nueva, una calificación o un comentario de tu maestro.")
-                                    .font(.subheadline).foregroundColor(Marca.tinta)
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Marca.superficie)
-                            .cornerRadius(12)
+                        if modelo.estado.errorAvisos != nil {
+                            EmptyView()
+                        } else if avisos.isEmpty {
+                            EstadoVacio(
+                                icono: "bell",
+                                color: Modulo.avisos.color,
+                                titulo: "Todavía no tienes avisos",
+                                mensaje: "Aquí te avisamos de una tarea nueva, una calificación o un comentario de tu maestro."
+                            )
+                        } else {
+                            Text(resumen(sinLeer: MisAvisos.sinLeer(avisos)))
+                                .font(.headline).foregroundColor(Marca.tinta)
                         }
                         ForEach(avisos, id: \.id) { a in tarjeta(a) }
                     }
@@ -52,7 +54,11 @@ struct PantallaAvisos: View {
             .navigationTitle("Mis avisos")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    MenuDeCuenta { modelo.salir() }
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargandoAvisos,
+                        alActualizar: { modelo.cargarAvisos() },
+                        alSalir: { modelo.salir() }
+                    )
                 }
             }
             .refreshable { modelo.cargarAvisos() }

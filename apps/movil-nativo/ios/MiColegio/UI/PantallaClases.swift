@@ -33,15 +33,12 @@ struct PantallaClases: View {
                     if let clases = clases {
                         Text("Lo que sigue").font(.headline).foregroundColor(Marca.tinta)
                         if clases.pendientes.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Estás al día").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                                Text("No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí.")
-                                    .font(.subheadline).foregroundColor(Marca.tinta)
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Marca.superficie)
-                            .cornerRadius(12)
+                            EstadoVacio(
+                                icono: "checkmark.circle",
+                                color: Modulo.clases.color,
+                                titulo: "Estás al día",
+                                mensaje: "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí."
+                            )
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(clases.pendientes.enumerated()), id: \.element.id) { i, t in
@@ -105,7 +102,11 @@ struct PantallaClases: View {
             .navigationTitle("Mis clases")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    MenuDeCuenta { modelo.salir() }
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargandoClases,
+                        alActualizar: { modelo.cargarClases() },
+                        alSalir: { modelo.salir() }
+                    )
                 }
             }
             .refreshable { modelo.cargarClases() }

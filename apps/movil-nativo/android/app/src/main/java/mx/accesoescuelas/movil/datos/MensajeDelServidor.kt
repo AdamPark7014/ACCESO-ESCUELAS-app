@@ -13,9 +13,12 @@ import retrofit2.HttpException
  */
 object MensajeDelServidor {
     private const val TOPE = 600
+    const val DEMASIADAS = "Hay muchas consultas a la vez. Espera un minuto y vuelve a intentarlo."
 
     fun de(e: Throwable, respaldo: String): String {
         val http = e as? HttpException ?: return respaldo
+        // El limitador de la API contesta en inglés («Too Many Requests»): se dice en cristiano.
+        if (http.code() == 429) return DEMASIADAS
         val cuerpo = runCatching { http.response()?.errorBody()?.string() }.getOrNull().orEmpty()
         val crudo = runCatching {
             @Suppress("UNCHECKED_CAST")

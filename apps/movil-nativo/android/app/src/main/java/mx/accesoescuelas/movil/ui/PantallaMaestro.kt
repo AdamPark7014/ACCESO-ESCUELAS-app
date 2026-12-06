@@ -106,144 +106,145 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
             }
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            if (jornada == null && estado.cargandoJornada) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-            estado.errorJornada?.let {
-                Spacer(Modifier.height(12.dp))
-                Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
-            }
-            estado.avisoPase?.let {
-                Spacer(Modifier.height(12.dp))
-                Aviso(
-                    it,
-                    if (estado.avisoPaseError) MaterialTheme.colorScheme.error else Acceso.Permitido,
-                    alCerrar = { modelo.cerrarAvisoPase() },
-                )
-            }
-            if (jornada != null) {
-                // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
-                if (jornada.finDeSemana) {
+        ZonaDeslizable(estado.cargandoJornada, { modelo.cargarJornada() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                if (jornada == null && estado.cargandoJornada) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                estado.errorJornada?.let {
                     Spacer(Modifier.height(12.dp))
-                    Aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", Acceso.SinJuzgar)
-                } else if (lector is Lector.SinSenal) {
+                    Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
+                }
+                estado.avisoPase?.let {
                     Spacer(Modifier.height(12.dp))
                     Aviso(
-                        "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
-                            "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
-                        Acceso.Retardo,
+                        it,
+                        if (estado.avisoPaseError) MaterialTheme.colorScheme.error else Acceso.Permitido,
+                        alCerrar = { modelo.cerrarAvisoPase() },
                     )
                 }
-
-                if (jornada.grupos.isEmpty()) {
-                    Spacer(Modifier.height(24.dp))
-                    Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
-                }
-                jornada.grupos.forEach { g ->
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                    if (lector is Lector.Callados && g.grupoId in lector.grupos) {
-                        Text(
-                            "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
-                            color = Acceso.Retardo,
-                            style = MaterialTheme.typography.bodySmall,
+                if (jornada != null) {
+                    // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
+                    if (jornada.finDeSemana) {
+                        Spacer(Modifier.height(12.dp))
+                        Aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", Acceso.SinJuzgar)
+                    } else if (lector is Lector.SinSenal) {
+                        Spacer(Modifier.height(12.dp))
+                        Aviso(
+                            "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
+                                "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
+                            Acceso.Retardo,
                         )
                     }
-                    val sinPaso = g.sinPaso.filter { it !in seleccion }
-                    if (sinPaso.isNotEmpty() && !jornada.finDeSemana) {
-                        TextButton(onClick = { elegidos = elegidos + sinPaso }, enabled = !estado.marcando) {
-                            Text(if (sinPaso.size == 1) "Elegir al que no tiene paso" else "Elegir a los ${sinPaso.size} sin paso")
-                        }
+
+                    if (jornada.grupos.isEmpty()) {
+                        Spacer(Modifier.height(24.dp))
+                        Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        g.alumnos.forEachIndexed { i, a ->
-                            if (i > 0) HorizontalDivider()
-                            RenglonAlumno(
-                                a,
-                                a.alumnoId in seleccion,
-                                !estado.marcando && !jornada.finDeSemana,
-                                alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
-                            ) {
-                                elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
+                    jornada.grupos.forEach { g ->
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                        if (lector is Lector.Callados && g.grupoId in lector.grupos) {
+                            Text(
+                                "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
+                                color = Acceso.Retardo,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        val sinPaso = g.sinPaso.filter { it !in seleccion }
+                        if (sinPaso.isNotEmpty() && !jornada.finDeSemana) {
+                            TextButton(onClick = { elegidos = elegidos + sinPaso }, enabled = !estado.marcando) {
+                                Text(if (sinPaso.size == 1) "Elegir al que no tiene paso" else "Elegir a los ${sinPaso.size} sin paso")
                             }
                         }
-                    }
-                }
-
-                Spacer(Modifier.height(24.dp))
-                Text("Por calificar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                val cola = jornada.porCalificar
-                when {
-                    cola == null -> Text(
-                        "No se pudo saber qué hay por calificar. Actualiza o revísalo en Aula.",
-                        color = Acceso.Retardo,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    cola.isEmpty() -> Text("Estás al corriente.", style = MaterialTheme.typography.bodySmall)
-                    else -> {
-                        Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.", style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(8.dp))
-                        val visibles = if (verTodas) cola else cola.take(PaseDeLista.MAX_POR_CALIFICAR)
+                        Spacer(Modifier.height(4.dp))
                         Card(Modifier.fillMaxWidth()) {
-                            visibles.forEachIndexed { i, t ->
+                            g.alumnos.forEachIndexed { i, a ->
                                 if (i > 0) HorizontalDivider()
-                                // Todo el renglón se toca (≥ 64 dp, con onda): calificar es lo que más se hace aquí.
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 64.dp)
-                                        .clickable(role = Role.Button, onClickLabel = "Calificar ${t.titulo}") { modelo.abrirCalificar(t) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                RenglonAlumno(
+                                    a,
+                                    a.alumnoId in seleccion,
+                                    !estado.marcando && !jornada.finDeSemana,
+                                    alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
                                 ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(t.titulo, fontWeight = FontWeight.SemiBold)
-                                        Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Text(
-                                        "${t.porCalificar}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Acceso.Retardo,
-                                        modifier = Modifier.semantics { contentDescription = "${t.porCalificar} por calificar" },
-                                    )
-                                    Text(
-                                        "  ›",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        // Adorno: el lector de pantalla no lee «›».
-                                        modifier = Modifier.clearAndSetSemantics {},
-                                    )
+                                    elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
                                 }
                             }
                         }
-                        if (cola.size > PaseDeLista.MAX_POR_CALIFICAR && !verTodas) {
-                            TextButton(onClick = { verTodas = true }) {
-                                Text("Ver las ${cola.size - PaseDeLista.MAX_POR_CALIFICAR} restantes")
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+                    Text("Por calificar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    val cola = jornada.porCalificar
+                    when {
+                        cola == null -> Text(
+                            "No se pudo saber qué hay por calificar. Actualiza o revísalo en Aula.",
+                            color = Acceso.Retardo,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        cola.isEmpty() -> Text("Estás al corriente.", style = MaterialTheme.typography.bodySmall)
+                        else -> {
+                            Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            val visibles = if (verTodas) cola else cola.take(PaseDeLista.MAX_POR_CALIFICAR)
+                            Card(Modifier.fillMaxWidth()) {
+                                visibles.forEachIndexed { i, t ->
+                                    if (i > 0) HorizontalDivider()
+                                    // Todo el renglón se toca (≥ 64 dp, con onda): calificar es lo que más se hace aquí.
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 64.dp)
+                                            .clickable(role = Role.Button, onClickLabel = "Calificar ${t.titulo}") { modelo.abrirCalificar(t) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(t.titulo, fontWeight = FontWeight.SemiBold)
+                                            Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(
+                                            "${t.porCalificar}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Acceso.Retardo,
+                                            modifier = Modifier.semantics { contentDescription = "${t.porCalificar} por calificar" },
+                                        )
+                                        Text(
+                                            "  ›",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            // Adorno: el lector de pantalla no lee «›».
+                                            modifier = Modifier.clearAndSetSemantics {},
+                                        )
+                                    }
+                                }
+                            }
+                            if (cola.size > PaseDeLista.MAX_POR_CALIFICAR && !verTodas) {
+                                TextButton(onClick = { verTodas = true }) {
+                                    Text("Ver las ${cola.size - PaseDeLista.MAX_POR_CALIFICAR} restantes")
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
 

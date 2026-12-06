@@ -23,6 +23,8 @@ struct EstadoPortal: Equatable {
     var cuenta: CuentaDeLaFamilia?
     var cargandoCuenta: Bool = false
     var errorCuenta: String?
+    /// El alumno cuya escuela no le cobra a él (403): no se le muestra «Pagos».
+    var pagosNoAplican: Bool = false
     /// Cargos marcados para pagar.
     var elegidos: Set<String> = []
     var pagando: Bool = false
@@ -398,12 +400,21 @@ final class ModeloPortal: ObservableObject {
                     e.elegidos = e.cuenta == nil ? Colegiaturas.seleccionInicial(c) : Colegiaturas.depurar(c, e.elegidos)
                     e.cuenta = c
                     e.cargandoCuenta = false
+                    e.pagosNoAplican = false
                     return e
                 }
             } catch {
-                let mensaje = esAlumno && Colegiaturas.codigo(de: error) == 403
-                    ? "Los pagos de tu colegiatura los ve tu familia."
-                    : Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
+                if esAlumno && Colegiaturas.codigo(de: error) == 403 {
+                    // Su familia paga: la pestaña se quita y, si estaba en ella, vuelve a sus clases.
+                    self.siSigue(token) {
+                        var e = $0
+                        e.cargandoCuenta = false; e.errorCuenta = nil; e.pagosNoAplican = true
+                        if e.pestana == .pagos { e.pestana = .clases }
+                        return e
+                    }
+                    return
+                }
+                let mensaje = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
                 self.siSigue(token) { var e = $0; e.cargandoCuenta = false; e.errorCuenta = mensaje; return e }
             }
         }

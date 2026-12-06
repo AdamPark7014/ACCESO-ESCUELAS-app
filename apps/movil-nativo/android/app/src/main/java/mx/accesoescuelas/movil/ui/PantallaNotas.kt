@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.EstadoDeTarea
 import mx.accesoescuelas.movil.dominio.MateriaConNotas
@@ -64,80 +65,78 @@ fun PantallaNotas(estado: EstadoPortal, modelo: ModeloPortal) {
             )
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            // Decisión del 05-12-2026 19:59 UTC: la boleta propia la ve el alumno de todos los niveles.
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((vista, rotulo) in listOf(VistaDeNotas.TAREAS to "Mis tareas", VistaDeNotas.BOLETA to "Mi boleta")) {
-                    val modificador = Modifier.weight(1f).heightIn(min = 48.dp)
-                    if (estado.vistaDeNotas == vista) Button(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
-                    else OutlinedButton(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
-                }
-            }
-            if (enBoleta) {
-                ContenidoDeBoleta(estado, modelo)
-                return@Column
-            }
-            if (notas == null && estado.cargandoNotas) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-            estado.errorNotas?.let {
+        ZonaDeslizable(if (enBoleta) estado.cargandoBoletas else estado.cargandoNotas, { if (enBoleta) modelo.cargarBoletas() else modelo.cargarNotas() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                // Decisión del 05-12-2026 19:59 UTC: la boleta propia la ve el alumno de todos los niveles.
                 Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.cargarNotas() }) { Text("Reintentar") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((vista, rotulo) in listOf(VistaDeNotas.TAREAS to "Mis tareas", VistaDeNotas.BOLETA to "Mi boleta")) {
+                        val modificador = Modifier.weight(1f).heightIn(min = 48.dp)
+                        if (estado.vistaDeNotas == vista) Button(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
+                        else OutlinedButton(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
                     }
                 }
-            }
-            if (notas != null) {
-                val cuenta = Notas.contar(notas.materias)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    listOfNotNull(
-                        notas.periodo,
-                        Notas.promedioGeneral(notas.materias)?.let { "promedio ${numeroNota(it)}" },
-                    ).joinToString(" · ").ifEmpty { "Tus tareas y tu promedio al día" },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    "Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. " +
-                        "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "${cuenta[EstadoDeTarea.CALIFICADA] ?: 0} calificadas · ${Notas.porCalificar(cuenta)} por calificar · " +
-                        "${cuenta[EstadoDeTarea.SIN_ENTREGAR] ?: 0} sin entregar",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-
-                if (notas.materias.isEmpty()) {
-                    Spacer(Modifier.height(16.dp))
+                if (enBoleta) {
+                    ContenidoDeBoleta(estado, modelo)
+                    return@Column
+                }
+                if (notas == null && estado.cargandoNotas) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                estado.errorNotas?.let {
+                    Spacer(Modifier.height(12.dp))
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Todavía no hay calificaciones", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { modelo.cargarNotas() }) { Text("Reintentar") }
                         }
                     }
                 }
-                notas.materias.forEach { m ->
-                    Spacer(Modifier.height(20.dp))
-                    Materia(m)
+                if (notas != null) {
+                    val cuenta = Notas.contar(notas.materias)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        listOfNotNull(
+                            notas.periodo,
+                            Notas.promedioGeneral(notas.materias)?.let { "promedio ${numeroNota(it)}" },
+                        ).joinToString(" · ").ifEmpty { "Tus tareas y tu promedio al día" },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. " +
+                            "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "${cuenta[EstadoDeTarea.CALIFICADA] ?: 0} calificadas · ${Notas.porCalificar(cuenta)} por calificar · " +
+                            "${cuenta[EstadoDeTarea.SIN_ENTREGAR] ?: 0} sin entregar",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    if (notas.materias.isEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        EstadoVacio(
+                            "Todavía no hay calificaciones",
+                            "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.",
+                            icono = R.drawable.ic_notas,
+                            modulo = Modulo.NOTAS,
+                        )
+                    }
+                    notas.materias.forEach { m ->
+                        Spacer(Modifier.height(20.dp))
+                        Materia(m)
+                    }
                 }
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
 }

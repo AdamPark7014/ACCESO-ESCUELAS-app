@@ -234,10 +234,6 @@ struct PantallaHoy: View {
                         if dia.hijos.isEmpty {
                             Text(Textos.hijosSinHijos).padding(.top, 24)
                         }
-                        if !dia.hijos.isEmpty {
-                            Button("Reportes de la escuela") { modelo.abrirReportes() }
-                                .frame(minHeight: 44)
-                        }
                         ForEach(dia.hijos, id: \.alumnoId) { hijo in
                             TarjetaHijo(
                                 hijo: hijo,
@@ -246,12 +242,17 @@ struct PantallaHoy: View {
                                 abrirFicha: { modelo.abrirFicha(hijo.alumnoId) }
                             )
                         }
+                        // Debajo de los hijos, como renglón de lista y no como enlace suelto arriba.
+                        if !dia.hijos.isEmpty {
+                            FilaQueAbre(
+                                icono: "megaphone.fill",
+                                color: Modulo.avisos.color,
+                                titulo: "Reportes de la escuela",
+                                detalle: "Los de conducta que la escuela te compartió",
+                                alTocar: { modelo.abrirReportes() }
+                            )
+                        }
                     }
-
-                    Text(Textos.hijosSinFoto)
-                        .font(.footnote)
-                        .foregroundColor(Marca.tinta.opacity(0.6))
-                        .padding(.top, 24)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -260,9 +261,14 @@ struct PantallaHoy: View {
             .navigationTitle(Textos.hijosTitulo)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    MenuDeCuenta { modelo.salir() }
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargando,
+                        alActualizar: { modelo.refrescar() },
+                        alSalir: { modelo.salir() }
+                    )
                 }
             }
+            .refreshable { modelo.refrescar() }
             .sheet(isPresented: Binding(
                 get: { modelo.estado.reportesAbiertos },
                 set: { if !$0 { modelo.cerrarReportes() } }

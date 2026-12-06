@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.datos.ArchivoParaSubir
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.GrupoTarea
 import mx.accesoescuelas.movil.dominio.MisClases
@@ -85,107 +86,105 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
             )
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            if (clases == null && estado.cargandoClases) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-            estado.errorClases?.let {
-                Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.cargarClases() }) { Text("Reintentar") }
-                    }
+        ZonaDeslizable(estado.cargandoClases, { modelo.cargarClases() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                if (clases == null && estado.cargandoClases) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
-            }
-            if (clases != null) {
-                Spacer(Modifier.height(16.dp))
-                Text("Lo que sigue", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                if (clases.pendientes.isEmpty()) {
+                estado.errorClases?.let {
+                    Spacer(Modifier.height(12.dp))
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Estás al día", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                } else {
-                    Card(Modifier.fillMaxWidth()) {
-                        clases.pendientes.forEachIndexed { i, t ->
-                            if (i > 0) HorizontalDivider()
-                            RenglonTarea(t, principal = t.tareaId == primera) { modelo.abrirEntrega(t.tareaId) }
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { modelo.cargarClases() }) { Text("Reintentar") }
                         }
                     }
                 }
-
-                if (clases.recientes.isNotEmpty()) {
-                    Spacer(Modifier.height(24.dp))
-                    Text("Calificaciones nuevas", style = MaterialTheme.typography.titleMedium)
+                if (clases != null) {
+                    Spacer(Modifier.height(16.dp))
+                    Text("Lo que sigue", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    clases.recientes.forEach { r ->
-                        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(r.titulo, fontWeight = FontWeight.SemiBold)
-                                    Text(r.curso, style = MaterialTheme.typography.bodySmall)
-                                    r.observacion?.let {
-                                        Text("«$it»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
+                    if (clases.pendientes.isEmpty()) {
+                        EstadoVacio(
+                            "Estás al día",
+                            "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí.",
+                            icono = R.drawable.ic_clases,
+                            modulo = Modulo.CLASES,
+                        )
+                    } else {
+                        Card(Modifier.fillMaxWidth()) {
+                            clases.pendientes.forEachIndexed { i, t ->
+                                if (i > 0) HorizontalDivider()
+                                RenglonTarea(t, principal = t.tareaId == primera) { modelo.abrirEntrega(t.tareaId) }
+                            }
+                        }
+                    }
+
+                    if (clases.recientes.isNotEmpty()) {
+                        Spacer(Modifier.height(24.dp))
+                        Text("Calificaciones nuevas", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        clases.recientes.forEach { r ->
+                            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(r.titulo, fontWeight = FontWeight.SemiBold)
+                                        Text(r.curso, style = MaterialTheme.typography.bodySmall)
+                                        r.observacion?.let {
+                                            Text("«$it»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(numero(r.calificacion), style = MaterialTheme.typography.headlineSmall)
+                                }
+                            }
+                        }
+                    }
+
+                    if (clases.promedios.isNotEmpty()) {
+                        Spacer(Modifier.height(24.dp))
+                        Text("Promedio por materia", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            listOfNotNull(clases.periodo, MisClases.promedioGeneral(clases.promedios)?.let { "general ${numero(it)}" })
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                clases.promedios.forEachIndexed { i, p ->
+                                    if (i > 0) HorizontalDivider()
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            p.curso,
+                                            // Dos renglones: «Cálculo Diferencial» se cortaba en «Cálculo Difer…».
+                                            modifier = Modifier.width(132.dp).padding(vertical = 6.dp),
+                                            maxLines = 2,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(horizontal = 8.dp)
+                                                .semantics { contentDescription = "Promedio de ${p.curso}" },
+                                        )
+                                        Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                Spacer(Modifier.width(12.dp))
-                                Text(numero(r.calificacion), style = MaterialTheme.typography.headlineSmall)
                             }
                         }
                     }
                 }
-
-                if (clases.promedios.isNotEmpty()) {
-                    Spacer(Modifier.height(24.dp))
-                    Text("Promedio por materia", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        listOfNotNull(clases.periodo, MisClases.promedioGeneral(clases.promedios)?.let { "general ${numero(it)}" })
-                            .joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            clases.promedios.forEachIndexed { i, p ->
-                                if (i > 0) HorizontalDivider()
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        p.curso,
-                                        // Dos renglones: «Cálculo Diferencial» se cortaba en «Cálculo Difer…».
-                                        modifier = Modifier.width(132.dp).padding(vertical = 6.dp),
-                                        maxLines = 2,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(horizontal = 8.dp)
-                                            .semantics { contentDescription = "Promedio de ${p.curso}" },
-                                    )
-                                    Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
 

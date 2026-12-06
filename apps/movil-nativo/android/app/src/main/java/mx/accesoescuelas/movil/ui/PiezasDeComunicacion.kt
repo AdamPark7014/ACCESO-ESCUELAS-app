@@ -1,6 +1,8 @@
 package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -175,11 +177,19 @@ fun EstadoVacio(
     modifier: Modifier = Modifier,
     etiquetaDeAccion: String? = null,
     alAccionar: (() -> Unit)? = null,
+    icono: Int? = null,
+    modulo: Modulo = Modulo.HOY,
+    /** Solo si el padre no se desplaza: así «deslizar para actualizar» llega aunque no haya nada. */
+    desplazable: Boolean = false,
 ) {
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
+        modifier.fillMaxWidth().then(if (desplazable) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 32.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (icono != null) {
+            IlustracionDeVacio(icono, modulo)
+            Spacer(Modifier.height(20.dp))
+        }
         Text(titulo, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -191,6 +201,26 @@ fun EstadoVacio(
         if (etiquetaDeAccion != null && alAccionar != null) {
             Spacer(Modifier.height(20.dp))
             Button(onClick = alAccionar, modifier = Modifier.heightIn(min = 48.dp)) { Text(etiquetaDeAccion) }
+        }
+    }
+}
+
+/**
+ * La ilustración de un vacío: el ícono del módulo en grande, sobre un círculo de su
+ * color. Un vacío con solo texto se lee como pantalla rota (capataz de apps §2g).
+ */
+@Composable
+fun IlustracionDeVacio(icono: Int, modulo: Modulo) {
+    val c = modulo.color
+    Box(
+        Modifier
+            .size(112.dp)
+            .background(c.copy(alpha = 0.12f), CircleShape)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(72.dp).background(c.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icono), contentDescription = null, tint = c, modifier = Modifier.size(40.dp))
         }
     }
 }
@@ -261,6 +291,7 @@ fun RowScope.PestanaDeMensajes(seleccionada: Boolean, noLeidos: Int, alTocar: ()
             }
         },
         label = { Text("Mensajes") },
+        colors = coloresDePestana(Modulo.MENSAJES),
         modifier = Modifier.semantics {
             contentDescription = if (noLeidos > 0) "Mensajes, ${Mensajes.noLeidosEnPalabras(noLeidos)}" else "Mensajes"
         },
@@ -279,12 +310,14 @@ fun RowScope.PestanaDeComunicados(seleccionada: Boolean, sinLeer: Int, alTocar: 
                 Icon(painterResource(R.drawable.ic_comunicados), contentDescription = null)
             }
         },
-        label = { Text("Comunicados", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // «Avisos», como la del alumno: «Comunicados» no cabe en cinco pestañas a 360 dp y salía «Comunica…».
+        label = { Text("Avisos", maxLines = 1) },
+        colors = coloresDePestana(Modulo.AVISOS),
         modifier = Modifier.semantics {
             contentDescription = when {
-                sinLeer == 1 -> "Comunicados, 1 sin leer"
-                sinLeer > 1 -> "Comunicados, $sinLeer sin leer"
-                else -> "Comunicados"
+                sinLeer == 1 -> "Avisos de la escuela, 1 sin leer"
+                sinLeer > 1 -> "Avisos de la escuela, $sinLeer sin leer"
+                else -> "Avisos de la escuela"
             }
         },
     )

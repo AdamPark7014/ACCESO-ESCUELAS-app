@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,31 +45,24 @@ fun HojaFichaMedica(
     /** La línea de abajo cambia según quién la lee: la familia la corrige, el maestro avisa. */
     pie: String = "Para corregirla, entra al portal web del colegio, en el expediente de tu hijo.",
 ) {
-    AlertDialog(
-        onDismissRequest = onCerrar,
-        confirmButton = { TextButton(onClick = onCerrar, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cerrar") } },
-        title = { Text("Ficha médica de $nombre") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when {
-                    cargando -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    error != null -> {
-                        Text(error, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = onReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reintentar") }
-                    }
-                    ficha == null -> {}
-                    FichaMedica.estaVacia(ficha) -> Text(
-                        "Todavía no tiene ficha médica. Que no haya nada escrito no quiere decir que no tenga " +
-                            "alergias: quiere decir que nadie las ha anotado. Puedes llenarla en el portal web del colegio, " +
-                            "en el expediente de tu hijo.",
-                    )
-                    else -> Contenido(ficha, pie)
-                }
+    HojaInferior(titulo = "Ficha médica de $nombre", alCerrar = onCerrar) {
+        when {
+            cargando -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
-        },
-    )
+            error != null -> {
+                Text(error, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reintentar") }
+            }
+            ficha == null -> {}
+            FichaMedica.estaVacia(ficha) -> Text(
+                "Todavía no tiene ficha médica. Que no haya nada escrito no quiere decir que no tenga " +
+                    "alergias: quiere decir que nadie las ha anotado. Puedes llenarla en el portal web del colegio, " +
+                    "en el expediente de tu hijo.",
+            )
+            else -> Contenido(ficha, pie)
+        }
+    }
 }
 
 @Composable

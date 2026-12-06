@@ -179,7 +179,13 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     // deja si es de universidad; si no, la pantalla lo explica).
     val rol = estado.sesion?.rol
     val alumno = rol == "ALUMNO"
-    val conPagos = rol == "TUTOR" || alumno
+    // Al alumno se le pregunta en silencio al entrar: la pestaña aparece solo si el servidor le deja pagar
+    // (universidad). En los demás niveles paga la familia y la pestaña no existe para él.
+    LaunchedEffect(estado.sesion?.token, alumno) {
+        if (alumno && estado.cuenta == null && !estado.cargandoCuenta) modelo.cargarCuenta()
+    }
+    val conPagos = rol == "TUTOR" ||
+        (alumno && !estado.pagosNoAplican && (estado.cuenta != null || estado.errorCuenta != null))
     // Mensajes directos: la familia y el maestro. Comunicados: la familia y el alumno (el maestro los redacta en
     // escritorio; la dirección revisa lo reportado ahí también).
     val conMensajes = rol == "TUTOR" || rol == "DOCENTE"
@@ -220,7 +226,11 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     }
     // El alumno no tiene «Hoy» (eso es el día de los hijos): su portada son sus clases.
     val inicio = if (alumno) Pestana.CLASES else Pestana.HOY
-    val pestana = if (alumno && estado.pestana == Pestana.HOY) Pestana.CLASES else estado.pestana
+    val pestana = when {
+        alumno && estado.pestana == Pestana.HOY -> Pestana.CLASES
+        estado.pestana == Pestana.PAGOS && !conPagos -> inicio
+        else -> estado.pestana
+    }
     // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
     BackHandler(enabled = pestana != inicio) { modelo.irA(inicio) }
     // Calificar es una pantalla completa encima del portal (con su propia barra y
@@ -261,6 +271,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 onClick = { modelo.irA(Pestana.CLASES) },
                                 icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
                                 label = { Text("Clases") },
+                                colors = coloresDePestana(Modulo.CLASES),
                             )
                             // A-03: sus calificaciones por materia, sin pasar por el maestro.
                             NavigationBarItem(
@@ -268,6 +279,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 onClick = { modelo.irA(Pestana.NOTAS) },
                                 icon = { Icon(painterResource(R.drawable.ic_notas), contentDescription = null) },
                                 label = { Text("Notas") },
+                                colors = coloresDePestana(Modulo.NOTAS),
                             )
                             // A-01: los avisos de SU cuenta, con cuántos van sin leer.
                             val sinLeer = MisAvisos.sinLeer(estado.avisos.orEmpty())
@@ -280,6 +292,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                     }
                                 },
                                 label = { Text("Avisos") },
+                                colors = coloresDePestana(Modulo.AVISOS),
                                 modifier = Modifier.semantics {
                                     contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos"
                                 },
@@ -290,6 +303,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 onClick = { modelo.irA(Pestana.HOY) },
                                 icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
                                 label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
+                                colors = coloresDePestana(Modulo.HOY),
                             )
                             if (conMensajes) {
                                 PestanaDeMensajes(pestana == Pestana.MENSAJES, msj.noLeidos) { modelo.irA(Pestana.MENSAJES) }
@@ -303,6 +317,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                             onClick = { modelo.irA(Pestana.HORARIO) },
                             icon = { Icon(painterResource(R.drawable.ic_horario), contentDescription = null) },
                             label = { Text("Horario") },
+                            colors = coloresDePestana(Modulo.HORARIO),
                         )
                         if (conPagos) {
                             NavigationBarItem(
@@ -310,6 +325,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 onClick = { modelo.irA(Pestana.PAGOS) },
                                 icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
                                 label = { Text("Pagos") },
+                                colors = coloresDePestana(Modulo.PAGOS),
                             )
                         }
                     }
@@ -580,69 +596,70 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
             )
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            val dia = estado.dia
-            if (dia == null && estado.cargando) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+        ZonaDeslizable(estado.cargando, { modelo.refrescar() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                val dia = estado.dia
+                if (dia == null && estado.cargando) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
-            }
 
-            estado.error?.let {
-                Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.refrescar() }) {
-                            Text(stringRes(R.string.hijos_reintentar))
+                estado.error?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { modelo.refrescar() }) {
+                                Text(stringRes(R.string.hijos_reintentar))
+                            }
                         }
                     }
                 }
-            }
 
-            if (dia != null && dia.hijos.isEmpty()) {
-                Spacer(Modifier.height(24.dp))
-                Text(stringRes(R.string.hijos_sin_hijos))
-            }
-
-            if (dia != null && dia.hijos.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = { modelo.abrirReportes() }, modifier = Modifier.height(48.dp)) {
-                    Text("Reportes de la escuela")
+                if (dia != null && dia.hijos.isEmpty()) {
+                    Spacer(Modifier.height(24.dp))
+                    Text(stringRes(R.string.hijos_sin_hijos))
                 }
-            }
-            if (estado.reportesAbiertos) HojaReportes(estado, modelo)
 
-            dia?.hijos?.forEach { hijo ->
-                Spacer(Modifier.height(12.dp))
-                TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now()) { modelo.abrirFicha(hijo.alumnoId) }
-            }
+                if (estado.reportesAbiertos) HojaReportes(estado, modelo)
 
-            estado.fichaAbierta?.let { abierta ->
-                HojaFichaMedica(
-                    nombre = dia?.hijos?.firstOrNull { it.alumnoId == abierta }?.nombre?.substringBefore(' ') ?: "tu hijo",
-                    ficha = estado.ficha,
-                    cargando = estado.cargandoFicha,
-                    error = estado.errorFicha,
-                    onReintentar = { modelo.abrirFicha(abierta) },
-                    onCerrar = { modelo.cerrarFicha() },
-                )
-            }
+                dia?.hijos?.forEach { hijo ->
+                    Spacer(Modifier.height(12.dp))
+                    TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now()) { modelo.abrirFicha(hijo.alumnoId) }
+                }
 
-            Spacer(Modifier.height(24.dp))
-            Text(
-                stringRes(R.string.hijos_sin_foto),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-            )
-            Spacer(Modifier.height(32.dp))
+                // Debajo de los hijos, como un renglón de lista y no como enlace suelto arriba.
+                if (dia != null && dia.hijos.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    FilaQueAbre(
+                        icono = R.drawable.ic_comunicados,
+                        modulo = Modulo.AVISOS,
+                        titulo = "Reportes de la escuela",
+                        detalle = "Los de conducta que la escuela te compartió",
+                        alTocar = { modelo.abrirReportes() },
+                    )
+                }
+
+                estado.fichaAbierta?.let { abierta ->
+                    HojaFichaMedica(
+                        nombre = dia?.hijos?.firstOrNull { it.alumnoId == abierta }?.nombre?.substringBefore(' ') ?: "tu hijo",
+                        ficha = estado.ficha,
+                        cargando = estado.cargandoFicha,
+                        error = estado.errorFicha,
+                        onReintentar = { modelo.abrirFicha(abierta) },
+                        onCerrar = { modelo.cerrarFicha() },
+                    )
+                }
+
+                Spacer(Modifier.height(32.dp))
+            }
         }
     }
 }

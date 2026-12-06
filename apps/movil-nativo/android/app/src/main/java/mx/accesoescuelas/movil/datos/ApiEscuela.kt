@@ -463,6 +463,25 @@ interface ApiMiAula {
     @GET("tenants/{tenantId}/boletas")
     suspend fun boletas(@Path("tenantId") tenantId: String): List<BoletaPropiaDto>
 
+    // ── Lo mismo, de un hijo, para su familia (06-12-2026) ──
+    // El servidor revisa que sea hijo del tutor de la sesión y que no sea de universidad.
+
+    @GET("tenants/{tenantId}/familia/hijos/{alumnoId}/lo-que-sigue")
+    suspend fun loQueSigueDeHijo(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): LoQueSigueDto
+
+    @GET("tenants/{tenantId}/familia/hijos/{alumnoId}/promedios")
+    suspend fun promediosDeHijo(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): PromediosDto
+
+    @GET("tenants/{tenantId}/familia/hijos/{alumnoId}/calificaciones")
+    suspend fun calificacionesDeHijo(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): CalificacionesDto
+
+    /** Al tutor solo le llegan las publicadas de sus hijos. */
+    @GET("tenants/{tenantId}/boletas")
+    suspend fun boletasDeHijo(
+        @Path("tenantId") tenantId: String,
+        @retrofit2.http.Query("alumnoId") alumnoId: String,
+    ): List<BoletaPropiaDto>
+
     /** Uno ajeno es un 404: el servidor solo deja leer los de la cuenta. */
     @PATCH("tenants/{tenantId}/mi-aula/avisos/{avisoId}/leer")
     suspend fun marcarAvisoLeido(@Path("tenantId") tenantId: String, @Path("avisoId") avisoId: String): AvisoDelAlumnoDto

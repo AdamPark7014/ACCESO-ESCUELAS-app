@@ -35,7 +35,11 @@ struct PantallaNotas: View {
             .navigationTitle(enBoleta ? "Mi boleta" : "Mis calificaciones")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    MenuDeCuenta { modelo.salir() }
+                    MenuDeCuenta(
+                        actualizando: enBoleta ? modelo.estado.cargandoBoletas : modelo.estado.cargandoNotas,
+                        alActualizar: { if enBoleta { modelo.cargarBoletas() } else { modelo.cargarNotas() } },
+                        alSalir: { modelo.salir() }
+                    )
                 }
             }
             .refreshable {
@@ -85,15 +89,12 @@ struct PantallaNotas: View {
             if let notas = notas {
                 encabezado(notas)
                 if notas.materias.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Todavía no hay calificaciones").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                        Text("Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.")
-                            .font(.subheadline).foregroundColor(Marca.tinta)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Marca.superficie)
-                    .cornerRadius(12)
+                    EstadoVacio(
+                        icono: "star",
+                        color: Modulo.notas.color,
+                        titulo: "Todavía no hay calificaciones",
+                        mensaje: "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia."
+                    )
                 }
                 ForEach(notas.materias) { m in materia(m) }
             }

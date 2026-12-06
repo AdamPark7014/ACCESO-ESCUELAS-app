@@ -40,6 +40,5 @@
     <string name="hijos_reintentar">Reintentar</string>
     <string name="hijos_sin_hijos">No hay ningún alumno asociado a tu cuenta. Habla con la dirección del colegio.</string>
     <string name="hijos_sin_grupo">Sin grupo asignado</string>
-    <string name="hijos_sin_foto">Este colegio no guarda fotografías de menores. El círculo con las iniciales es la decisión, no una carencia.</string>
     <string name="hijos_actualizado">Actualizado a las %1$s</string>
 </resources>

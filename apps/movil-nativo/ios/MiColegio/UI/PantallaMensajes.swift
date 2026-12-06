@@ -44,7 +44,11 @@ struct PantallaMensajes: View {
                             Image(systemName: "square.and.pencil")
                         }
                         .accessibilityLabel(TextosDeMensajes.nuevoMensaje)
-                        MenuDeCuenta(alSalir: alSalir)
+                        MenuDeCuenta(
+                            actualizando: mensajes.estado.cargandoLista,
+                            alActualizar: { mensajes.cargarLista() },
+                            alSalir: alSalir
+                        )
                     }
                 }
                 .navigationDestination(for: ReferenciaDeConversacion.self) { ref in
@@ -124,8 +128,8 @@ struct PantallaMensajes: View {
             icono: "bubble.left.and.bubble.right",
             titulo: TextosDeMensajes.vacioTitulo,
             mensaje: mensajes.esMaestro ? TextosDeMensajes.vacioDeMaestro : TextosDeMensajes.vacioDeFamilia,
-            accion: TextosDeMensajes.nuevoMensaje,
-            alAccionar: { nuevo = true }
+            // Sin botón aquí: «Nuevo mensaje» ya está en la barra (dos botones iguales confundían).
+            color: Modulo.mensajes.color
         )
     }
 
@@ -847,7 +851,7 @@ private struct HojaNuevoMensaje: View {
     private func vacioDeContactos(_ c: ContactosDeMensajes) -> some View {
         let vacio = TextosDeMensajes.vacioDeContactos(esMaestro: mensajes.esMaestro)
         return VStack(spacing: 0) {
-            TarjetaDeEstado(icono: "person.2", titulo: vacio.titulo, mensaje: vacio.cuerpo)
+            TarjetaDeEstado(icono: "person.2", titulo: vacio.titulo, mensaje: vacio.cuerpo, color: Modulo.mensajes.color)
             if c.sinCuenta > 0 {
                 Text(TextosDeMensajes.sinCuenta(c.sinCuenta))
                     .font(.footnote)

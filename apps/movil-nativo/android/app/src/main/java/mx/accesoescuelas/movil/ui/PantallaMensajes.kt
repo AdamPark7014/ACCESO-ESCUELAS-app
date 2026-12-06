@@ -145,41 +145,43 @@ fun PantallaListaDeMensajes(estado: EstadoMensajes, modelo: ModeloMensajes, esDo
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { relleno ->
-        Column(Modifier.padding(relleno).fillMaxSize()) {
-            if (estado.listaSinSenal) {
-                AvisoEnLinea("Sin conexión. Estás viendo lo último que se guardó.", accion = "Reintentar", alAccion = { modelo.cargarLista() })
-            }
-            if (lista != null && estado.errorLista != null && !estado.listaSinPermiso) {
-                AvisoEnLinea(estado.errorLista, esError = true, accion = "Reintentar", alAccion = { modelo.cargarLista() })
-            }
-            when {
-                estado.listaSinPermiso ->
-                    PantallaDeFallo(estado.errorLista ?: "Tu cuenta no puede usar los mensajes.")
-
-                lista == null && estado.cargandoLista -> CargandoConTexto("Cargando tus mensajes…")
-
-                lista == null -> PantallaDeFallo(
-                    estado.errorLista ?: "No pudimos traer tus mensajes.",
-                    alReintentar = { modelo.cargarLista() },
-                )
-
-                lista.isEmpty() -> {
-                    val (titulo, texto) = Mensajes.vacioDeConversaciones(esDocente)
-                    EstadoVacio(titulo, texto, etiquetaDeAccion = "Nuevo mensaje", alAccionar = { modelo.abrirSelector() })
+        ZonaDeslizable(estado.cargandoLista, { modelo.cargarLista() }, Modifier.padding(relleno)) {
+            Column(Modifier.fillMaxSize()) {
+                if (estado.listaSinSenal) {
+                    AvisoEnLinea("Sin conexión. Estás viendo lo último que se guardó.", accion = "Reintentar", alAccion = { modelo.cargarLista() })
                 }
+                if (lista != null && estado.errorLista != null && !estado.listaSinPermiso) {
+                    AvisoEnLinea(estado.errorLista, esError = true, accion = "Reintentar", alAccion = { modelo.cargarLista() })
+                }
+                when {
+                    estado.listaSinPermiso ->
+                        PantallaDeFallo(estado.errorLista ?: "Tu cuenta no puede usar los mensajes.")
 
-                else -> {
-                    val ahora = remember(lista) { Instant.now() }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                        items(lista, key = { it.id }) { c -> FilaDeConversacion(c, ahora) { modelo.abrirConversacion(c.id, c.contraparte) } }
-                        if (estado.hayMasLista) {
-                            item(key = "mas") {
-                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                    if (estado.cargandoMasLista) {
-                                        CircularProgressIndicator(Modifier.size(28.dp))
-                                    } else {
-                                        TextButton(onClick = { modelo.cargarMasLista() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                            Text("Cargar más conversaciones")
+                    lista == null && estado.cargandoLista -> CargandoConTexto("Cargando tus mensajes…")
+
+                    lista == null -> PantallaDeFallo(
+                        estado.errorLista ?: "No pudimos traer tus mensajes.",
+                        alReintentar = { modelo.cargarLista() },
+                    )
+
+                    lista.isEmpty() -> {
+                        val (titulo, texto) = Mensajes.vacioDeConversaciones(esDocente)
+                        EstadoVacio(titulo, texto, icono = R.drawable.ic_mensajes, modulo = Modulo.MENSAJES, desplazable = true) // «Nuevo mensaje» ya flota abajo
+                    }
+
+                    else -> {
+                        val ahora = remember(lista) { Instant.now() }
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+                            items(lista, key = { it.id }) { c -> FilaDeConversacion(c, ahora) { modelo.abrirConversacion(c.id, c.contraparte) } }
+                            if (estado.hayMasLista) {
+                                item(key = "mas") {
+                                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                        if (estado.cargandoMasLista) {
+                                            CircularProgressIndicator(Modifier.size(28.dp))
+                                        } else {
+                                            TextButton(onClick = { modelo.cargarMasLista() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                                Text("Cargar más conversaciones")
+                                            }
                                         }
                                     }
                                 }

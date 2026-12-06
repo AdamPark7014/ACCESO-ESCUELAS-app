@@ -91,3 +91,93 @@ struct TemaColegio<Contenido: View>: View {
             .background(Marca.fondo)
     }
 }
+
+/// El color de cada módulo, para su ícono y su vacío. Espejo de `Modulo` en `Tema.kt`.
+/// En iOS la barra de pestañas lleva un solo acento (HIG); el color del módulo
+/// vive en su ilustración de vacío y en sus renglones.
+enum Modulo {
+    case hoy, clases, notas, avisos, mensajes, horario, pagos
+
+    var color: Color {
+        switch self {
+        case .hoy: return Marca.azul
+        case .clases: return Color(red: 0.0 / 255.0, green: 121.0 / 255.0, blue: 107.0 / 255.0)      // 0xFF00796B
+        case .notas: return Color(red: 142.0 / 255.0, green: 36.0 / 255.0, blue: 170.0 / 255.0)      // 0xFF8E24AA
+        case .avisos: return Color(red: 194.0 / 255.0, green: 24.0 / 255.0, blue: 91.0 / 255.0)      // 0xFFC2185B
+        case .mensajes: return Color(red: 2.0 / 255.0, green: 119.0 / 255.0, blue: 189.0 / 255.0)    // 0xFF0277BD
+        case .horario: return Color(red: 57.0 / 255.0, green: 73.0 / 255.0, blue: 171.0 / 255.0)     // 0xFF3949AB
+        case .pagos: return Color(red: 109.0 / 255.0, green: 76.0 / 255.0, blue: 65.0 / 255.0)       // 0xFF6D4C41
+        }
+    }
+}
+
+/// Dos círculos del color del módulo con su ícono al centro. Espejo de `IlustracionDeVacio`.
+struct IlustracionDeVacio: View {
+    let icono: String
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            Circle().fill(color.opacity(0.12)).frame(width: 112, height: 112)
+            Circle().fill(color.opacity(0.18)).frame(width: 72, height: 72)
+            Image(systemName: icono).font(.system(size: 34, weight: .medium)).foregroundColor(color)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Un vacío que explica qué va a aparecer aquí, con su ilustración. Espejo de `EstadoVacio`.
+struct EstadoVacio: View {
+    let icono: String
+    let color: Color
+    let titulo: String
+    var mensaje: String? = nil
+
+    var body: some View {
+        VStack(spacing: 12) {
+            IlustracionDeVacio(icono: icono, color: color)
+            Text(titulo).font(.headline).foregroundColor(Marca.tinta).multilineTextAlignment(.center)
+            if let m = mensaje {
+                Text(m).font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+            }
+        }
+        .padding(.vertical, 32).padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Un renglón que abre otra cosa: ícono del módulo, título, detalle y flecha. Espejo de `FilaQueAbre`.
+struct FilaQueAbre: View {
+    let icono: String
+    let color: Color
+    let titulo: String
+    var detalle: String? = nil
+    let alTocar: () -> Void
+
+    var body: some View {
+        Button(action: alTocar) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(color.opacity(0.14)).frame(width: 40, height: 40)
+                    Image(systemName: icono).foregroundColor(color)
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(titulo).font(.headline).foregroundColor(Marca.tinta)
+                    if let d = detalle {
+                        Text(d).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(Marca.superficie)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+}

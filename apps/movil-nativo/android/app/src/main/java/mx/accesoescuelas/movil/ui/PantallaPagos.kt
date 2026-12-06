@@ -3,6 +3,7 @@ package mx.accesoescuelas.movil.ui
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,11 +60,7 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
         topBar = {
             TopAppBar(
                 title = { Text("Pagos") },
-                actions = {
-                    TextButton(onClick = { modelo.cargarCuenta() }, enabled = !estado.cargandoCuenta) {
-                        Text("Actualizar")
-                    }
-                },
+                actions = { AccionesDeCuenta(estado.cargandoCuenta, { modelo.cargarCuenta() }, { modelo.salir() }) },
             )
         },
         bottomBar = {
@@ -79,54 +76,55 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
             }
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            estado.resultadoPago?.let { r ->
-                Spacer(Modifier.height(12.dp))
-                BandaResultado(r) { modelo.cerrarResultado() }
-            }
-            if (cuenta == null && estado.cargandoCuenta) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+        ZonaDeslizable(estado.cargandoCuenta, { modelo.cargarCuenta() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                estado.resultadoPago?.let { r ->
+                    Spacer(Modifier.height(12.dp))
+                    BandaResultado(r) { modelo.cerrarResultado() }
                 }
-            }
-            // Con la barra de pago a la vista el error va junto al botón; aquí
-            // solo cuando no hay barra (sin cuenta o sin pendientes).
-            estado.errorCuenta?.takeIf { cuenta == null || cuenta.hijos.none { h -> h.pendientes.isNotEmpty() } }?.let {
-                Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.cargarCuenta() }) { Text("Reintentar") }
+                if (cuenta == null && estado.cargandoCuenta) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 }
-            }
-            if (cuenta != null) {
-                Spacer(Modifier.height(12.dp))
-                Resumen(cuenta.totalHoyCentavos, cuenta.vencidoCentavos)
-                if (cuenta.hijos.isEmpty()) {
-                    Spacer(Modifier.height(24.dp))
-                    Text("No hay alumnos con colegiaturas en tu cuenta.")
-                }
-                if (medios.isEmpty() && cuenta.hijos.any { it.pendientes.isNotEmpty() }) {
+                // Con la barra de pago a la vista el error va junto al botón; aquí
+                // solo cuando no hay barra (sin cuenta o sin pendientes).
+                estado.errorCuenta?.takeIf { cuenta == null || cuenta.hijos.none { h -> h.pendientes.isNotEmpty() } }?.let {
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        "El colegio todavía no recibe pagos en línea: paga en caja.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { modelo.cargarCuenta() }) { Text("Reintentar") }
+                        }
+                    }
                 }
-                cuenta.hijos.forEach { h ->
-                    Spacer(Modifier.height(16.dp))
-                    TarjetaDeHijo(h, estado.elegidos, enabled = !estado.pagando) { modelo.alternar(it) }
+                if (cuenta != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Resumen(cuenta.totalHoyCentavos, cuenta.vencidoCentavos)
+                    if (cuenta.hijos.isEmpty()) {
+                        Spacer(Modifier.height(24.dp))
+                        Text("No hay alumnos con colegiaturas en tu cuenta.")
+                    }
+                    if (medios.isEmpty() && cuenta.hijos.any { it.pendientes.isNotEmpty() }) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "El colegio todavía no recibe pagos en línea: paga en caja.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    cuenta.hijos.forEach { h ->
+                        Spacer(Modifier.height(16.dp))
+                        TarjetaDeHijo(h, estado.elegidos, enabled = !estado.pagando) { modelo.alternar(it) }
+                    }
                 }
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
 }
@@ -209,7 +207,10 @@ private fun RenglonCargo(c: CargoPorPagar, elegido: Boolean, enabled: Boolean, a
             .padding(start = 4.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = elegido, onCheckedChange = null, enabled = enabled)
+        // La casilla con su aire de 48 dp: sin él se veía pegada al texto y diminuta.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Checkbox(checked = elegido, onCheckedChange = null, enabled = enabled)
+        }
         Column(Modifier.weight(1f)) {
             Text(c.descripcion, style = MaterialTheme.typography.bodyLarge)
             val detalle = buildList {

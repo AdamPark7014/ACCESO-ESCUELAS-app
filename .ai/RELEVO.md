@@ -1,5 +1,39 @@
 # RELEVO
 
+- **2026-12-06 ~15:45 México / 21:45 UTC (claude-code, mismo hilo): bloque 7. Apps más nativas, Android e iOS en espejo.**
+  - **Pedido de Adam** (06-12, 21:11 UTC): «continúa mejorando hasta llegar al diez». El arreglo cubre la pestaña cortada, los botones repetidos, las hojas inferiores, deslizar para actualizar, los íconos, los vacíos con ilustración y el pie defensivo.
+  - **Cambios en Android y en iOS:**
+    - **Actualizar:** se desliza hacia abajo en cada lista (Android `ZonaDeslizable` con PullToRefreshBox, iOS `.refreshable`). «Actualizar» ya no es un botón de texto en la barra: va en el menú ⋮ / «Más», junto a «Cerrar sesión», que sigue pidiendo confirmación. Ese menú es `AccionesDeCuenta.kt` en Android y `MenuDeCuenta.swift` en iOS. El círculo de arriba solo aparece cuando la persona deslizó, no en las consultas automáticas.
+    - **Hojas inferiores:** ficha médica y reportes salen en hoja inferior (Android, `HojaInferior.kt`; iOS ya las tenía).
+    - **Reportes de la escuela:** ahora es un renglón con ícono debajo de los hijos (`FilaQueAbre`), no un enlace suelto arriba.
+    - **Pie defensivo:** se quitó «Este colegio no guarda fotografías…».
+    - **Color por módulo:** Android pinta cada ícono de la barra con su color (`Modulo` en `Tema.kt`). En iOS la barra lleva un solo acento, como pide Apple, y el color del módulo vive en el vacío y en los renglones.
+    - **Vacíos:** llevan ilustración del color del módulo (`EstadoVacio`/`IlustracionDeVacio`) en Mensajes, Avisos, Horario, Clases, Notas y Mis avisos. Si ya hay botón flotante o de barra, el vacío no lo repite.
+    - **Pestañas:** la de la familia dice «Avisos» (antes «Comunica…» se cortaba) y la pantalla se titula «Avisos de la escuela». El alumno, que los abre desde «Mis avisos», sigue viendo «Comunicados». Los días de Horario van fijos a lo ancho y hoy se marca con negritas y « •». Sin horario no se ven pestañas vacías.
+    - **Pagos:** la casilla de cada cargo va en una caja de 48 dp.
+    - **Pagos del alumno:** si la cuenta responde 403 (su familia paga), la pestaña no aparece y vuelve a Clases. Antes salía un error rojo.
+    - **429:** dice «Hay muchas consultas a la vez. Espera un minuto y vuelve a intentarlo.». Lo provoca el límite de 120 por minuto por IP; una escuela entera tras una sola IP podría tocarlo, así que conviene revisarlo antes de producción (notado, no tocado).
+    - **Mis avisos:** con error ya no dice «Estás al día» y conserva la lista que ya tenía.
+    - **Prueba nueva:** `MiAulaParseoTest` lee una respuesta real de `mi-aula/calificaciones`.
+  - **Revisión en frío** (`revisor-frio`, con el contrato y no con conclusiones): 12 hallazgos, ninguno grave. Quedaron corregidos:
+    - La etiqueta de accesibilidad estaba sobre toda la pantalla en iOS.
+    - La lista de avisos se escondía con un error.
+    - El círculo de deslizar aparecía en cada consulta automática y se veía doble en la primera carga.
+    - Android no regresaba de Pagos tras un 403.
+    - Faltaba «Actualizar» en el menú de 4 pantallas de iOS.
+    - La pestaña Pagos de iOS aparecía y desaparecía.
+    - El día de hoy se marcaba distinto en Android e iOS.
+    - TalkBack leía la flecha «›».
+    - Los vacíos de Clases y Notas eran de solo texto.
+  - **Pendientes menores:**
+    - En Comunicados y Mensajes de Android no se puede deslizar sobre la pantalla de error.
+    - Los colores de módulo de iOS no tienen versión oscura; la app hoy solo tiene tema claro.
+    - El vacío de comunicados no dice lo mismo en Android y en iOS.
+  - **Comprobado:**
+    - Typecheck 0, `npm run test` y `paridad:movil` (18 casos) en verde.
+    - Android `testDebugUnitTest` e `installDebug` en verde, con capturas del emulador de familia y alumno.
+    - iOS se compila con `ios-pruebas.yml` después de este push.
+  - **Siguiente, ya empezado:** que la familia vea en la app las tareas, las calificaciones y la boleta de cada hijo. Ya entra en este commit el endpoint `familia/hijos/:alumnoId/calificaciones` (solo TUTOR, hijo propio y no de universidad; 6 pruebas en `libro.controller.spec.ts`) y la capa de datos de Android (`ApiEscuela`, `RepositorioPortal`). Faltan las pantallas en Android e iOS, auditar al maestro, las capturas de iOS con el servidor simulado y el capataz web.
 - **2026-12-06 ~16:30 México / 22:30 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 6. iOS compila en GitHub y la puerta (torniquete) queda separada de la asistencia a clase en web, API, Android e iOS.**
   - **A) iOS en GitHub (commits ef7d97e…4c09795):**
     - `ios-pruebas.yml` (macos-15, XcodeGen, `xcodebuild test`) corre en **este repo privado**. No se copió código a ningún repo público ni se cambió visibilidad. Ojo: en repo privado cada minuto de macOS cuenta ×10 del cupo de Actions; pasar a público necesita el sí de Adam.

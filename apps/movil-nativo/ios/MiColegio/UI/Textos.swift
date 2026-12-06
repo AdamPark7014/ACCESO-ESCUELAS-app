@@ -26,6 +26,7 @@ enum Textos {
     /// escanear la pantalla que se está mirando.
     static let accesoActivarDosPasosEnLaWeb = "Tu colegio pide la verificación en dos pasos para tu cuenta. Actívala una vez desde una computadora, en la página del colegio, y luego vuelve a entrar aquí."
     static let accesoAppVieja = "Esta versión de la app no entendió la respuesta del colegio. Actualízala desde la tienda."
+    static let demasiadasConsultas = "Hay muchas consultas a la vez. Espera un minuto y vuelve a intentarlo."
     static let accesoDemasiados = "Demasiados intentos. Espera un minuto y vuelve a intentarlo."
     static let accesoCodigoTitulo = "Escribe el código de tu aplicación"
     static let accesoCodigoSubtitulo = "Abre Google Authenticator o Microsoft Authenticator y escribe los 6 números de QuillSlate."
@@ -66,9 +67,6 @@ enum Textos {
     static let hijosSinHijos =
         "No hay ningún alumno asociado a tu cuenta. Habla con la dirección del colegio."
     static let hijosSinGrupo = "Sin grupo asignado"
-    static let hijosSinFoto =
-        "Este colegio no guarda fotografías de menores. El círculo con las iniciales es la "
-        + "decisión, no una carencia."
     static let hijosSinTenant =
         "Tu cuenta no está asociada a ningún colegio. Habla con la dirección."
     static let hijosFalloRefresco = "No pudimos actualizar. Revisa tu conexión."

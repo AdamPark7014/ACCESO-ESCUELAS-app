@@ -54,10 +54,14 @@ struct PantallaPagos: View {
             .navigationTitle("Pagos")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Actualizar") { modelo.cargarCuenta() }
-                        .disabled(modelo.estado.cargandoCuenta)
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargandoCuenta,
+                        alActualizar: { modelo.cargarCuenta() },
+                        alSalir: { modelo.salir() }
+                    )
                 }
             }
+            .refreshable { modelo.cargarCuenta() }
             .safeAreaInset(edge: .bottom) {
                 if hayPendientes, let cuenta = cuenta { barraDePago(cuenta) }
             }

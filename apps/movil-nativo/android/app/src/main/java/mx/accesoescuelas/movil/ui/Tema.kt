@@ -1,5 +1,7 @@
 package mx.accesoescuelas.movil.ui
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarItemColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -120,4 +122,36 @@ private val tipografia = Typography().let { base ->
 fun TemaColegio(contenido: @Composable () -> Unit) {
     val oscuro = isSystemInDarkTheme()
     MaterialTheme(colorScheme = if (oscuro) esquemaOscuro else esquema, typography = tipografia, content = contenido)
+}
+
+/*
+ * El color de cada módulo (capataz de apps, 06-12-2026: «íconos en grisáceo»).
+ * La barra inferior pinta cada pestaña con el suyo, como el escritorio de un
+ * teléfono, y el vacío de cada pantalla lleva el mismo. Ninguno es verde, ámbar
+ * ni rojo: esos son del semáforo de acceso y no se prestan.
+ */
+enum class Modulo(private val claro: Long, private val oscuro: Long) {
+    HOY(0xFF0F4E96, 0xFF8DB8EC),
+    CLASES(0xFF00796B, 0xFF6FD3C4),
+    NOTAS(0xFF8E24AA, 0xFFD69BE6),
+    AVISOS(0xFFC2185B, 0xFFF48FB1),
+    MENSAJES(0xFF0277BD, 0xFF81C8F0),
+    HORARIO(0xFF3949AB, 0xFF9FA8F0),
+    PAGOS(0xFF6D4C41, 0xFFD2B4A8);
+
+    val color: Color
+        @Composable get() = Color(if (isSystemInDarkTheme()) oscuro else claro)
+}
+
+/** Los colores de una pestaña de la barra inferior con el color de su módulo. */
+@Composable
+fun coloresDePestana(modulo: Modulo): NavigationBarItemColors {
+    val c = modulo.color
+    return NavigationBarItemDefaults.colors(
+        selectedIconColor = c,
+        unselectedIconColor = c.copy(alpha = 0.72f),
+        indicatorColor = c.copy(alpha = 0.16f),
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

@@ -67,10 +67,16 @@ private struct Raiz: View {
                     PantallaHorario(modelo: modelo)
                         .tabItem { Label("Horario", systemImage: "calendar") }
                         .tag(Pestana.horario)
-                    PantallaPagos(modelo: modelo)
-                        .tabItem { Label("Pagos", systemImage: "doc.text") }
-                        .tag(Pestana.pagos)
+                    // Pagos solo si su escuela le cobra a él (universidad): si el servidor
+                    // contesta 403, la pestaña no aparece en vez de mostrar un error rojo.
+                    // Igual que Android: se enseña cuando ya se sabe que le aplica (o falló por otra cosa).
+                    if !modelo.estado.pagosNoAplican && (modelo.estado.cuenta != nil || modelo.estado.errorCuenta != nil) {
+                        PantallaPagos(modelo: modelo)
+                            .tabItem { Label("Pagos", systemImage: "doc.text") }
+                            .tag(Pestana.pagos)
+                    }
                 }
+                .onAppear { if modelo.estado.cuenta == nil && !modelo.estado.cargandoCuenta { modelo.cargarCuenta() } }
             } else if modelo.estado.sesion?.rol == "DOCENTE" {
                 // El maestro: pase de lista de sus grupos y lo que le falta calificar, y su semana.
                 TabView(selection: Binding(
@@ -105,7 +111,8 @@ private struct Raiz: View {
                         .badge(mensajes.estado.totalNoLeidos)
                         .tag(Pestana.mensajes)
                     PantallaComunicados(comunicados: comunicados, alSalir: { modelo.salir() })
-                        .tabItem { Label(TextosDeComunicados.titulo, systemImage: "megaphone") }
+                        // «Avisos» cabe completo en la barra; «Comunicados» se cortaba (capataz, 06-12-2026).
+                        .tabItem { Label("Avisos", systemImage: "megaphone") }
                         .badge(comunicados.estado.sinLeer)
                         .tag(Pestana.comunicados)
                     PantallaHorario(modelo: modelo)

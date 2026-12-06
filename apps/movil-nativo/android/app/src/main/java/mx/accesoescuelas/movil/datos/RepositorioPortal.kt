@@ -99,6 +99,10 @@ interface FuenteDelPortal {
     suspend fun marcarAvisoLeido(tenantId: String, avisoId: String)
     /** «Mi boleta»: sus boletas publicadas, de cualquier nivel (decisión del 05-12-2026 19:59 UTC). */
     suspend fun boletasDelAlumno(tenantId: String): List<BoletaPropia>
+    /** Lo mismo de un hijo, para su familia: lo que sigue, calificaciones y boletas publicadas. */
+    suspend fun clasesDeHijo(tenantId: String, alumnoId: String): ClasesDelAlumno
+    suspend fun calificacionesDeHijo(tenantId: String, alumnoId: String): MisCalificaciones
+    suspend fun boletasDeHijo(tenantId: String, alumnoId: String): List<BoletaPropia>
     /** Manda un intento; devuelve el recibo y si llegó tarde. */
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
@@ -273,6 +277,18 @@ class RepositorioPortal(
 
     override suspend fun boletasDelAlumno(tenantId: String): List<BoletaPropia> =
         miAula.boletas(tenantId).map { it.aDominio() }
+
+    override suspend fun clasesDeHijo(tenantId: String, alumnoId: String): ClasesDelAlumno {
+        val sigue = miAula.loQueSigueDeHijo(tenantId, alumnoId)
+        val promedios = runCatching { miAula.promediosDeHijo(tenantId, alumnoId) }.getOrNull()
+        return sigue.aDominio(promedios)
+    }
+
+    override suspend fun calificacionesDeHijo(tenantId: String, alumnoId: String): MisCalificaciones =
+        miAula.calificacionesDeHijo(tenantId, alumnoId).aDominio()
+
+    override suspend fun boletasDeHijo(tenantId: String, alumnoId: String): List<BoletaPropia> =
+        miAula.boletasDeHijo(tenantId, alumnoId).map { it.aDominio() }
 
     override suspend fun marcarAvisoLeido(tenantId: String, avisoId: String) {
         miAula.marcarAvisoLeido(tenantId, avisoId)

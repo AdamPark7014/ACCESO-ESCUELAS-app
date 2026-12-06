@@ -30,11 +30,15 @@ struct PantallaMaestro: View {
             .background(Marca.fondo)
             .navigationTitle("Mi jornada")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Actualizar") { modelo.cargarJornada() }.disabled(modelo.estado.cargandoJornada)
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargandoJornada,
+                        alActualizar: { modelo.cargarJornada() },
+                        alSalir: { modelo.salir() }
+                    )
                 }
-                ToolbarItem(placement: .navigationBarTrailing) { MenuDeCuenta { modelo.salir() } }
             }
+            .refreshable { modelo.cargarJornada() }
             .safeAreaInset(edge: .bottom) {
                 if !seleccion.isEmpty {
                     Button {

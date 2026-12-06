@@ -65,6 +65,8 @@ data class EstadoPortal(
     val cuenta: CuentaDeLaFamilia? = null,
     val cargandoCuenta: Boolean = false,
     val errorCuenta: String? = null,
+    /** El alumno de un nivel donde paga la familia (403): no se le enseña la pestaña de Pagos. */
+    val pagosNoAplican: Boolean = false,
     /** Cargos marcados para pagar. */
     val elegidos: Set<String> = emptySet(),
     val pagando: Boolean = false,
@@ -366,6 +368,7 @@ class ModeloPortal(
                         e.copy(
                             cuenta = c,
                             cargandoCuenta = false,
+                            pagosNoAplican = false,
                             // La primera vez se marca lo vencido; después se respeta
                             // lo que la familia eligió, menos lo que ya no está.
                             elegidos = if (e.cuenta == null) Colegiaturas.seleccionInicial(c)
@@ -374,10 +377,21 @@ class ModeloPortal(
                     }
                 }
                 .onFailure { err ->
-                    val alumno = _estado.value.sesion?.rol == "ALUMNO"
-                    val mensaje = if (alumno && MensajeDelServidor.estado(err) == 403)
-                        "Los pagos de tu colegiatura los ve tu familia."
-                    else MensajeDelServidor.de(err, "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
+                    // Al alumno de un nivel donde paga la familia la pestaña ni se le enseña: antes veía
+                    // «Pagos» con un mensaje en rojo y «Reintentar», como si algo hubiera fallado.
+                    if (_estado.value.sesion?.rol == "ALUMNO" && MensajeDelServidor.estado(err) == 403) {
+                        siSigue(token) {
+                            it.copy(
+                                cargandoCuenta = false,
+                                errorCuenta = null,
+                                pagosNoAplican = true,
+                                // Si estaba en Pagos vuelve a sus clases, y al volver a la app se recarga eso.
+                                pestana = if (it.pestana == Pestana.PAGOS) Pestana.CLASES else it.pestana,
+                            )
+                        }
+                        return@onFailure
+                    }
+                    val mensaje = MensajeDelServidor.de(err, "No pudimos traer tu estado de cuenta. Revisa tu conexión.")
                     siSigue(token) { it.copy(cargandoCuenta = false, errorCuenta = mensaje) }
                 }
         }

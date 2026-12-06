@@ -36,7 +36,9 @@ struct PantallaComunicados: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Marca.fondo)
                 .safeAreaInset(edge: .top, spacing: 0) { avisos }
-                .navigationTitle(TextosDeComunicados.titulo)
+                // La familia llega por la pestaña «Avisos»: el título dice lo mismo. El alumno
+                // los abre desde «Mis avisos», y ahí siguen siendo «Comunicados».
+                .navigationTitle(alCerrar == nil ? "Avisos de la escuela" : TextosDeComunicados.titulo)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         if let cerrar = alCerrar {
@@ -45,7 +47,11 @@ struct PantallaComunicados: View {
                     }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         if let salir = alSalir {
-                            MenuDeCuenta(alSalir: salir)
+                            MenuDeCuenta(
+                                actualizando: estado.cargandoLista,
+                                alActualizar: { comunicados.cargarLista() },
+                                alSalir: salir
+                            )
                         }
                     }
                 }
@@ -83,7 +89,8 @@ struct PantallaComunicados: View {
                     TarjetaDeEstado(
                         icono: "megaphone",
                         titulo: TextosDeComunicados.vacioTitulo,
-                        mensaje: TextosDeComunicados.vacioCuerpo
+                        mensaje: TextosDeComunicados.vacioCuerpo + " Desliza hacia abajo para buscar nuevos.",
+                        color: Modulo.avisos.color
                     )
                 }
             } else {

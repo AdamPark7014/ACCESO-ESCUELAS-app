@@ -140,6 +140,29 @@ export class LibroController {
     @Param('alumnoId') alumnoId: string,
     @Usuario() quien: UsuarioActual,
   ) {
+    await this.exigirHijoQueSeVe(tenantId, alumnoId, quien);
+    return this.libro.promediosDeAlumno(tenantId, alumnoId);
+  }
+
+  /**
+   * Las calificaciones de un hijo tarea por tarea: lo mismo que el alumno ve en
+   * «Mis calificaciones» (`mi-aula/calificaciones`), para que la familia lo vea
+   * en la app igual que en la web. Mismo candado que los promedios.
+   */
+  @Roles('TUTOR')
+  @Get('familia/hijos/:alumnoId/calificaciones')
+  @ApiOperation({ summary: 'Calificaciones de un hijo: por materia, cada tarea del periodo con lo publicado' })
+  async calificacionesDeHijo(
+    @Param('tenantId') tenantId: string,
+    @Param('alumnoId') alumnoId: string,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    await this.exigirHijoQueSeVe(tenantId, alumnoId, quien);
+    return this.libro.calificacionesDeAlumno(tenantId, alumnoId);
+  }
+
+  /** Que sea hijo del tutor de la sesión y que no sea de universidad. */
+  private async exigirHijoQueSeVe(tenantId: string, alumnoId: string, quien: UsuarioActual) {
     const relacion = await this.familia.exigirAlumnoDelTutor(
       tenantId,
       this.familia.resolverTutorId(quien),
@@ -149,6 +172,5 @@ export class LibroController {
     if (relacion.alumno.nivel === 'UNIVERSIDAD') {
       throw new ForbiddenException('En universidad el alumno decide quién ve sus calificaciones.');
     }
-    return this.libro.promediosDeAlumno(tenantId, alumnoId);
   }
 }

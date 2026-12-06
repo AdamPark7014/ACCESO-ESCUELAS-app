@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.DestinoDeAviso
@@ -53,53 +54,55 @@ fun PantallaAvisos(
             )
         },
     ) { relleno ->
-        Column(
-            Modifier
-                .padding(relleno)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            Spacer(Modifier.height(12.dp))
-            entradaComunicados()
-            if (avisos == null && estado.cargandoAvisos) {
-                Spacer(Modifier.height(48.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-            estado.errorAvisos?.let {
+        ZonaDeslizable(estado.cargandoAvisos, { modelo.cargarAvisos() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
                 Spacer(Modifier.height(12.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { modelo.cargarAvisos() }) { Text("Reintentar") }
-                    }
+                entradaComunicados()
+                if (avisos == null && estado.cargandoAvisos) {
+                    Spacer(Modifier.height(48.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
-            }
-            if (avisos != null) {
-                val sinLeer = MisAvisos.sinLeer(avisos)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (sinLeer == 0) "Estás al día" else if (sinLeer == 1) "Tienes 1 sin leer" else "Tienes $sinLeer sin leer",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(12.dp))
-                if (avisos.isEmpty()) {
+                estado.errorAvisos?.let {
+                    Spacer(Modifier.height(12.dp))
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Todavía no tienes avisos", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Aquí te avisamos de una tarea nueva, una calificación o un comentario de tu maestro.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { modelo.cargarAvisos() }) { Text("Reintentar") }
                         }
                     }
                 }
-                avisos.forEach { a ->
-                    TarjetaDeAviso(a, modelo)
-                    Spacer(Modifier.height(8.dp))
+                // Con error no se dice «Estás al día» ni «no tienes avisos»: contradiría el aviso rojo
+                // de arriba. Lo que ya se había traído se sigue viendo debajo.
+                if (avisos != null) {
+                    val sinLeer = MisAvisos.sinLeer(avisos)
+                    if (avisos.isNotEmpty() && estado.errorAvisos == null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (sinLeer == 0) "Estás al día" else if (sinLeer == 1) "Tienes 1 sin leer" else "Tienes $sinLeer sin leer",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    if (avisos.isEmpty() && estado.errorAvisos == null) {
+                        EstadoVacio(
+                            "Todavía no tienes avisos",
+                            "Aquí te avisamos de una tarea nueva, una calificación o un comentario de tu maestro.",
+                            icono = R.drawable.ic_avisos,
+                            modulo = Modulo.AVISOS,
+                        )
+                    }
+                    avisos.forEach { a ->
+                        TarjetaDeAviso(a, modelo)
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
 }

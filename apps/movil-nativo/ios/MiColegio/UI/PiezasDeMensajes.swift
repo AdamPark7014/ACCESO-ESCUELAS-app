@@ -62,13 +62,20 @@ struct TarjetaDeEstado: View {
     var accion: String? = nil
     var alAccionar: (() -> Void)? = nil
     var esError = false
+    /// El color del módulo para la ilustración del vacío.
+    var color: Color? = nil
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: icono)
-                .font(.largeTitle)
-                .foregroundColor(esError ? Acceso.denegado : Marca.azul)
-                .accessibilityHidden(true)
+            if esError {
+                Image(systemName: icono)
+                    .font(.largeTitle)
+                    .foregroundColor(Acceso.denegado)
+                    .accessibilityHidden(true)
+            } else {
+                // El vacío con su ilustración, como en Android (capataz §2g, 06-12-2026).
+                IlustracionDeVacio(icono: icono, color: color ?? Marca.azul)
+            }
             Text(titulo)
                 .font(.headline)
                 .foregroundColor(Marca.tinta)

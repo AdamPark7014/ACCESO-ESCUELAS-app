@@ -12,13 +12,18 @@ struct PantallaHorario: View {
         let docente = modelo.estado.sesion?.rol == "DOCENTE"
         NavigationStack {
             VStack(spacing: 0) {
+                // Sin horario no hay días que elegir (igual que Android).
+                if !bloques.isEmpty {
                 Picker("Día", selection: $dia) {
                     ForEach(dias, id: \.self) { d in
-                        Text(String(Horario.dias[d - 1].prefix(3)) + (d == hoy ? " · hoy" : "")).tag(d)
+                        Text(String(Horario.dias[d - 1].prefix(3)) + (d == hoy ? " •" : ""))
+                            .accessibilityLabel(Horario.dias[d - 1] + (d == hoy ? ", hoy" : ""))
+                            .tag(d)
                     }
                 }
                 .pickerStyle(.segmented)
                 .padding(16)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if modelo.estado.cargandoHorario && modelo.estado.horario == nil {
@@ -27,9 +32,19 @@ struct PantallaHorario: View {
                             Text(error).foregroundColor(Acceso.denegado)
                             Button("Reintentar") { modelo.cargarHorario() }.frame(minHeight: 44)
                         } else if bloques.isEmpty {
-                            Text("Todavía no hay horario. Cuando la dirección lo arme, aparecerá aquí.")
+                            EstadoVacio(
+                                icono: "calendar",
+                                color: Modulo.horario.color,
+                                titulo: "Todavía no hay horario",
+                                mensaje: "Cuando la dirección lo arme, aparecerá aquí."
+                            )
                         } else if Horario.delDia(bloques, dia).isEmpty {
-                            Text("Sin clases este día.")
+                            EstadoVacio(
+                                icono: "sun.max",
+                                color: Modulo.horario.color,
+                                titulo: "Sin clases este día",
+                                mensaje: "Elige otro día arriba."
+                            )
                         } else {
                             ForEach(Horario.delDia(bloques, dia), id: \.id) { b in
                                 VStack(alignment: .leading, spacing: 2) {
@@ -52,6 +67,16 @@ struct PantallaHorario: View {
             }
             .background(Marca.fondo)
             .navigationTitle(docente ? "Mi semana" : "Horario")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    MenuDeCuenta(
+                        actualizando: modelo.estado.cargandoHorario,
+                        alActualizar: { modelo.cargarHorario() },
+                        alSalir: { modelo.salir() }
+                    )
+                }
+            }
+            .refreshable { modelo.cargarHorario() }
             .onAppear {
                 if !dias.contains(dia) { dia = Horario.diaInicial(hoy, bloques) }
                 if modelo.estado.horario == nil && !modelo.estado.cargandoHorario { modelo.cargarHorario() }

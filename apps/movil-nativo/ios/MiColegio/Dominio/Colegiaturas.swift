@@ -111,6 +111,8 @@ enum Colegiaturas {
 
     /// El texto que el servidor ya redactó (`message` de Nest), o el de respaldo.
     static func mensaje(de error: Error, respaldo: String) -> String {
+        // El limitador de la API contesta en inglés («Too Many Requests»): igual que Android.
+        if codigo(de: error) == 429 { return Textos.demasiadasConsultas }
         guard case let .http(_, cuerpo)? = error as? ErrorApi,
               let datos = cuerpo?.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: datos) as? [String: Any]

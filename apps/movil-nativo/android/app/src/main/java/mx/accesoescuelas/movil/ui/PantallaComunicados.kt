@@ -95,62 +95,66 @@ fun PantallaListaDeComunicados(
                     acciones = { AccionesDeCuenta(estado.cargando, { modelo.cargarLista() }, alSalir) },
                 )
             } else {
+                // La familia llega por la pestaña «Avisos»: el título dice lo mismo.
                 TopAppBar(
-                    title = { Text("Comunicados") },
+                    title = { Text("Avisos de la escuela") },
                     actions = { AccionesDeCuenta(estado.cargando, { modelo.cargarLista() }, alSalir) },
                 )
             }
         },
     ) { relleno ->
-        Column(Modifier.padding(relleno).fillMaxSize()) {
-            if (estado.sinSenal) {
-                AvisoEnLinea("Sin conexión. Estás viendo lo último que se guardó.", accion = "Reintentar", alAccion = { modelo.cargarLista() })
-            }
-            if (lista != null && estado.error != null && !estado.sinPermiso) {
-                AvisoEnLinea(estado.error, esError = true, accion = "Reintentar", alAccion = { modelo.cargarLista() })
-            }
-            when {
-                estado.sinPermiso -> PantallaDeFallo(estado.error ?: "Tu cuenta no puede ver los comunicados.")
+        ZonaDeslizable(estado.cargando, { modelo.cargarLista() }, Modifier.padding(relleno)) {
+            Column(Modifier.fillMaxSize()) {
+                if (estado.sinSenal) {
+                    AvisoEnLinea("Sin conexión. Estás viendo lo último que se guardó.", accion = "Reintentar", alAccion = { modelo.cargarLista() })
+                }
+                if (lista != null && estado.error != null && !estado.sinPermiso) {
+                    AvisoEnLinea(estado.error, esError = true, accion = "Reintentar", alAccion = { modelo.cargarLista() })
+                }
+                when {
+                    estado.sinPermiso -> PantallaDeFallo(estado.error ?: "Tu cuenta no puede ver los comunicados.")
 
-                lista == null && estado.cargando -> CargandoConTexto("Cargando los comunicados…")
+                    lista == null && estado.cargando -> CargandoConTexto("Cargando los comunicados…")
 
-                lista == null -> PantallaDeFallo(
-                    estado.error ?: "No pudimos traer los comunicados.",
-                    alReintentar = { modelo.cargarLista() },
-                )
+                    lista == null -> PantallaDeFallo(
+                        estado.error ?: "No pudimos traer los comunicados.",
+                        alReintentar = { modelo.cargarLista() },
+                    )
 
-                lista.isEmpty() -> EstadoVacio(
-                    "Todavía no hay comunicados",
-                    "Cuando la escuela publique uno, lo verás aquí.",
-                    etiquetaDeAccion = "Actualizar",
-                    alAccionar = { modelo.cargarLista() },
-                )
+                    lista.isEmpty() -> EstadoVacio(
+                        "Todavía no hay comunicados",
+                        "Cuando la escuela publique uno, lo verás aquí. Desliza hacia abajo para buscar nuevos.",
+                        icono = R.drawable.ic_comunicados,
+                        modulo = Modulo.AVISOS,
+                        desplazable = true,
+                    )
 
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "resumen") {
-                        Text(
-                            when (estado.sinLeer) {
-                                0 -> "Estás al día"
-                                1 -> "Tienes 1 sin leer"
-                                else -> "Tienes ${estado.sinLeer} sin leer"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                    items(lista, key = { it.id }) { c -> TarjetaDeComunicado(c) { modelo.abrir(c.id) } }
-                    if (estado.hayMas) {
-                        item(key = "mas") {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                if (estado.cargandoMas) {
-                                    CircularProgressIndicator(Modifier.padding(8.dp).size(28.dp))
-                                } else {
-                                    TextButton(onClick = { modelo.cargarMas() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text("Cargar más comunicados")
+                    else -> LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "resumen") {
+                            Text(
+                                when (estado.sinLeer) {
+                                    0 -> "Estás al día"
+                                    1 -> "Tienes 1 sin leer"
+                                    else -> "Tienes ${estado.sinLeer} sin leer"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                        }
+                        items(lista, key = { it.id }) { c -> TarjetaDeComunicado(c) { modelo.abrir(c.id) } }
+                        if (estado.hayMas) {
+                            item(key = "mas") {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    if (estado.cargandoMas) {
+                                        CircularProgressIndicator(Modifier.padding(8.dp).size(28.dp))
+                                    } else {
+                                        TextButton(onClick = { modelo.cargarMas() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                            Text("Cargar más comunicados")
+                                        }
                                     }
                                 }
                             }
