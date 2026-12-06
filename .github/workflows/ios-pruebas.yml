@@ -54,15 +54,22 @@ jobs:
 
       - name: Compilar y correr las pruebas
         working-directory: apps/movil-nativo/ios
+        env:
+          URL_API: ${{ inputs.url_api }}
         run: |
           set -o pipefail
           xcodebuild test \
             -project MiColegio.xcodeproj \
             -scheme MiColegio \
             -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            API_BASE_URL='${{ inputs.url_api }}' \
+            API_BASE_URL="$URL_API" \
             CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify
+            2>&1 | tee xcodebuild.log | xcbeautify || {
+              # xcbeautify en Actions quita la ruta del archivo: aquí va el error crudo con archivo:línea.
+              echo "── Errores con su archivo ──"
+              grep -E "\.swift:[0-9]+:[0-9]+: error:|error: |Test Case .* failed|XCTAssert|Expectation failed" xcodebuild.log | sort -u | head -80
+              exit 1
+            }
 
       # La prueba de paridad lee `scripts/paridad/casos-dia-del-hijo.json` desde
       # el árbol del repositorio, así que el `checkout` de arriba es lo único
