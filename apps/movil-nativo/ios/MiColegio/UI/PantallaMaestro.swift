@@ -26,40 +26,7 @@ struct PantallaMaestro: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if jornada == nil && modelo.estado.cargandoJornada {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
-                    }
-                    if let error = modelo.estado.errorJornada {
-                        aviso(error, color: Acceso.denegado) {
-                            Button("Reintentar") { modelo.cargarJornada() }.frame(minHeight: 44)
-                        }
-                    }
-                    if let texto = modelo.estado.avisoPase {
-                        aviso(texto, color: modelo.estado.avisoPaseError ? Acceso.denegado : Acceso.permitido) {
-                            Button("Cerrar") { modelo.cerrarAvisoPase() }.frame(minHeight: 44)
-                        }
-                    }
-                    if let j = jornada {
-                        // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
-                        if j.finDeSemana {
-                            aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", color: Acceso.sinJuzgar) { EmptyView() }
-                        } else if lector == .sinSenal {
-                            aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de dar faltas.",
-                                  color: Acceso.retardo) { EmptyView() }
-                        }
-                        if j.grupos.isEmpty {
-                            Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
-                        }
-                        ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
-                        porCalificar(j.porCalificar)
-                        Text("Marcar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
-                            .font(.caption).foregroundColor(.secondary)
-                    }
-                }
-                .padding(16)
-            }
+            contenido
             .background(Marca.fondo)
             .navigationTitle("Mi jornada")
             .toolbar {
@@ -97,20 +64,63 @@ struct PantallaMaestro: View {
                 get: { modelo.estado.fichaAbierta != nil },
                 set: { if !$0 { modelo.cerrarFicha() } }
             )) {
-                let abierta = modelo.estado.fichaAbierta
-                let nombre = modelo.estado.jornada?.grupos.flatMap { $0.alumnos }.first { $0.alumnoId == abierta }?.nombre
-                    .split(separator: " ").first.map(String.init) ?? "el alumno"
-                HojaFichaMedica(
-                    nombre: nombre,
-                    ficha: modelo.estado.ficha,
-                    cargando: modelo.estado.cargandoFicha,
-                    error: modelo.estado.errorFicha,
-                    reintentar: { if let a = abierta { modelo.abrirFicha(a) } },
-                    cerrar: { modelo.cerrarFicha() },
-                    pie: "La llena su familia. Si algo no cuadra con lo que ves en clase, avisa a dirección."
-                )
+                hojaFicha
             }
         }
+    }
+
+    /// Por partes: todo el `body` junto rebasaba el tiempo del verificador de tipos de Swift.
+    private var contenido: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if jornada == nil && modelo.estado.cargandoJornada {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
+                }
+                if let error = modelo.estado.errorJornada {
+                    aviso(error, color: Acceso.denegado) {
+                        Button("Reintentar") { modelo.cargarJornada() }.frame(minHeight: 44)
+                    }
+                }
+                if let texto = modelo.estado.avisoPase {
+                    aviso(texto, color: modelo.estado.avisoPaseError ? Acceso.denegado : Acceso.permitido) {
+                        Button("Cerrar") { modelo.cerrarAvisoPase() }.frame(minHeight: 44)
+                    }
+                }
+                if let j = jornada {
+                    // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
+                    if j.finDeSemana {
+                        aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", color: Acceso.sinJuzgar) { EmptyView() }
+                    } else if lector == .sinSenal {
+                        aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de dar faltas.",
+                              color: Acceso.retardo) { EmptyView() }
+                    }
+                    if j.grupos.isEmpty {
+                        Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
+                    }
+                    ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
+                    porCalificar(j.porCalificar)
+                    Text("Marcar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    @ViewBuilder
+    private var hojaFicha: some View {
+        let abierta = modelo.estado.fichaAbierta
+        let nombre = modelo.estado.jornada?.grupos.flatMap { $0.alumnos }.first { $0.alumnoId == abierta }?.nombre
+            .split(separator: " ").first.map(String.init) ?? "el alumno"
+        HojaFichaMedica(
+            nombre: nombre,
+            ficha: modelo.estado.ficha,
+            cargando: modelo.estado.cargandoFicha,
+            error: modelo.estado.errorFicha,
+            reintentar: { if let a = abierta { modelo.abrirFicha(a) } },
+            cerrar: { modelo.cerrarFicha() },
+            pie: "La llena su familia. Si algo no cuadra con lo que ves en clase, avisa a dirección."
+        )
     }
 
     private var hojaMotivo: some View {
