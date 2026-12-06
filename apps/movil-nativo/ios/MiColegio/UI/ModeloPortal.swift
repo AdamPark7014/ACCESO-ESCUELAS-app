@@ -160,6 +160,8 @@ final class ModeloPortal: ObservableObject {
                 case let .pideCodigo(desafio):
                     let en = self.ahora()
                     self.publicar { var e = $0; e.cargando = false; e.desafio = desafio; e.desafioEn = en; return e }
+                case .activarEnLaWeb:
+                    self.publicar { var e = $0; e.cargando = false; e.error = Textos.accesoActivarDosPasosEnLaWeb; return e }
                 }
             } catch {
                 // El servidor devuelve el mismo error para «no existe» y
@@ -839,6 +841,13 @@ final class ModeloPortal: ObservableObject {
         guard estado.sesion != nil else { return }
         almacen.borrar()
         publicar { _ in EstadoPortal(error: Textos.hijosSesionExpirada) }
+    }
+
+    /// 403 `DOS_PASOS_REQUERIDO` con una sesión guardada: se cierra y se dice qué hacer. Idempotente, como la de arriba.
+    func sesionPideDosPasos() {
+        guard estado.sesion != nil else { return }
+        almacen.borrar()
+        publicar { _ in EstadoPortal(error: Textos.accesoActivarDosPasosEnLaWeb) }
     }
 
     // MARK: - Cocina interna

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { AuthService, banderaEncendida } from './auth.service';
+import { AuthService, ROLES_CON_2FA, banderaEncendida } from './auth.service';
 import {
   CODIGOS_DE_RESPALDO,
   huellaDeCodigoRespaldo,
@@ -377,11 +377,32 @@ describe('estado y apagado', () => {
     expect(await sinAlta.svc.estado2fa('u1')).toEqual({ activo: false, respaldoRestantes: 0, obligatorio: false, disponible: true });
   });
 
-  it('«Mi cuenta» no la ofrece a una cuenta de familia o de alumno: las apps móviles todavía no piden el segundo paso', async () => {
-    for (const rol of ['TUTOR', 'ALUMNO', 'DOCENTE']) {
-      const { svc } = await armar({ rol });
-      expect(await svc.estado2fa('u1')).toEqual({ activo: false, respaldoRestantes: 0, obligatorio: false, disponible: false });
+  const OPCIONALES = ['TUTOR', 'ALUMNO', 'DOCENTE', 'PREFECTO', 'RECEPCION', 'ORIENTADOR', 'OPERADOR'];
+
+  it('«Mi cuenta» la ofrece como opcional a los roles que no la llevan obligatoria (decisión de Adam, 06-12-2026)', async () => {
+    // Con DOS_PASOS_PARA_TODOS, que se enciende cuando las apps de 4c37fd2 (que piden el segundo paso) estén publicadas.
+    for (const rol of OPCIONALES) {
+      const { svc } = await armar({ rol }, { DOS_PASOS_OBLIGATORIO: 'true', DOS_PASOS_PARA_TODOS: 'true' });
+      expect(await svc.estado2fa('u1')).toEqual({ activo: false, respaldoRestantes: 0, obligatorio: false, disponible: true });
     }
+  });
+
+  it('sin DOS_PASOS_PARA_TODOS no se le ofrece a quien no la lleva obligatoria (una app vieja lo dejaría fuera)', async () => {
+    for (const rol of OPCIONALES) {
+      const { svc } = await armar({ rol }, { DOS_PASOS_OBLIGATORIO: 'true' });
+      expect(await svc.estado2fa('u1')).toMatchObject({ obligatorio: false, disponible: false });
+      // Quien ya la activó la sigue viendo, para poder apagarla o regenerar sus códigos.
+      const conLaSuya = await armar({ rol, ...conApp });
+      expect(await conLaSuya.svc.estado2fa('u1')).toMatchObject({ activo: true, disponible: true });
+    }
+    // Los obligados la ven aunque la bandera de obligación esté apagada.
+    expect(await (await armar()).svc.estado2fa('u1')).toMatchObject({ disponible: true });
+  });
+
+  it('la lista de obligados es la que eligió Adam, ni un rol más ni uno menos', () => {
+    expect([...ROLES_CON_2FA].sort()).toEqual(
+      ['ADMIN', 'CAJA', 'CONTROL_ESCOLAR', 'DIRECTOR', 'DIRECTOR_ACADEMICO', 'RECTOR', 'SUPER_ADMIN'],
+    );
   });
 
   it('apagar la verificación pide un código vigente y borra también los códigos de respaldo', async () => {

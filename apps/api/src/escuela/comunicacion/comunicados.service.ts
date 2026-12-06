@@ -30,7 +30,8 @@ import {
 } from '@escuela/dominio';
 import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
-import { alcanceDeLaDireccion, dondeGrupo } from '../alcance-direccion';
+import { alcanceDeLaDireccion, alumnoDentro, dondeGrupo } from '../alcance-direccion';
+import type { AlcanceDireccion } from '@escuela/dominio';
 import { AlmacenArchivosService } from '../archivos/almacen';
 import { tipoAceptado } from '../dominio/intento';
 import type { ArchivoSubido } from '../entregas.service';
@@ -613,7 +614,10 @@ export class ComunicadosService {
       }),
     ]);
 
-    const nombres = await this.nombresDeDestinatarios(tenantId, filas);
+    // Una dirección con recorte puede avisar a todo el plantel (decisión de Adam, 06-12-2026), pero el recorte sigue
+    // mandando en lo que LEE: fuera de su nivel o carrera ve los conteos y el estado de cada fila, no quién es quién.
+    const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
+    const nombres = await this.nombresDeDestinatarios(tenantId, filas, alcance);
     return {
       comunicado: {
         id: c.id,
@@ -645,10 +649,15 @@ export class ComunicadosService {
     };
   }
 
-  /** Nombre y una línea de contexto (de quién es mamá o papá, o el grupo) para cada fila de acuses. */
+  /**
+   * Nombre y una línea de contexto (de quién es mamá o papá, o el grupo) para cada fila de acuses. Con una dirección
+   * recortada, un alumno fuera de su nivel o carrera sale como «Alumno de otro nivel», y una familia sin ningún hijo
+   * dentro del recorte como «Familia de otro nivel»; de una familia con hijos dentro solo se nombran esos hijos.
+   */
   private async nombresDeDestinatarios(
     tenantId: string,
     filas: Array<{ id: string; tutorId: string | null; alumnoId: string | null }>,
+    alcance: AlcanceDireccion = { tipo: 'TODO' },
   ) {
     const salida = new Map<string, { nombre: string; detalle: string }>();
     const tutorIds = filas.map((f) => f.tutorId).filter((x): x is string => !!x);
@@ -665,10 +674,10 @@ export class ComunicadosService {
       const hijos = relaciones.length
         ? await this.prisma.alumno.findMany({
             where: { tenantId, activo: true, id: { in: [...new Set(relaciones.map((r) => r.alumnoId))] } },
-            select: { id: true, persona: { select: { nombre: true } } },
+            select: { id: true, nivel: true, grupo: { select: { programaId: true } }, persona: { select: { nombre: true } } },
           })
         : [];
-      const nombreHijo = new Map(hijos.map((h) => [h.id, h.persona.nombre]));
+      const nombreHijo = new Map(hijos.filter((h) => alumnoDentro(alcance, h)).map((h) => [h.id, h.persona.nombre]));
       const nombreTutor = new Map(tutores.map((t) => [t.id, t.nombre]));
       for (const f of filas) {
         if (!f.tutorId) continue;
@@ -679,13 +688,17 @@ export class ComunicadosService {
               .map((r) => nombreHijo.get(r.alumnoId))
               .join(', ')}${suyos.length > 3 ? ` y ${suyos.length - 3} más` : ''}`
           : 'Familia';
+        if (alcance.tipo !== 'TODO' && !suyos.length) {
+          salida.set(f.id, { nombre: 'Familia de otro nivel', detalle: '' });
+          continue;
+        }
         salida.set(f.id, { nombre: nombreTutor.get(f.tutorId) ?? 'Familia', detalle });
       }
     }
     if (alumnoIds.length) {
       const alumnos = await this.prisma.alumno.findMany({
         where: { tenantId, id: { in: alumnoIds } },
-        select: { id: true, grupoId: true, persona: { select: { nombre: true } } },
+        select: { id: true, nivel: true, grupoId: true, grupo: { select: { programaId: true } }, persona: { select: { nombre: true } } },
       });
       const grupoIds = [...new Set(alumnos.map((a) => a.grupoId).filter((g): g is string => !!g))];
       const grupos = grupoIds.length
@@ -699,6 +712,10 @@ export class ComunicadosService {
       for (const f of filas) {
         if (!f.alumnoId) continue;
         const a = porId.get(f.alumnoId);
+        if (a && !alumnoDentro(alcance, a)) {
+          salida.set(f.id, { nombre: 'Alumno de otro nivel', detalle: '' });
+          continue;
+        }
         salida.set(f.id, {
           nombre: a?.persona.nombre ?? 'Alumno',
           detalle: a?.grupoId ? `Alumno · ${nombreGrupo.get(a.grupoId) ?? 'sin grupo'}` : 'Alumno',

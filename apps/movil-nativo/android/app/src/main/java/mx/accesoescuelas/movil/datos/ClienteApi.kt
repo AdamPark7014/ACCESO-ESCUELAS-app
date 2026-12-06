@@ -26,7 +26,24 @@ object AvisosDeSesion {
     fun expiro() {
         _expirada.tryEmit(Unit)
     }
+
+    /** 403 `DOS_PASOS_REQUERIDO`: una sesión guardada de antes de que el colegio exigiera la verificación. */
+    private val _pideDosPasos = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val pideDosPasos: SharedFlow<Unit> = _pideDosPasos
+    fun pidioDosPasos() {
+        _pideDosPasos.tryEmit(Unit)
+    }
 }
+
+/** El código con que `JwtAuthGuard` cierra la API a una cuenta que debe activar la verificación en dos pasos. */
+internal const val CODIGO_DOS_PASOS_REQUERIDO = "DOS_PASOS_REQUERIDO"
+
+/**
+ * ¿Esta respuesta es la API pidiendo la verificación en dos pasos? Solo un 403 con token puesto y ese código en el
+ * cuerpo: sin token es el login (lo cuenta la pantalla) y un 403 de permisos normal no cierra la sesión.
+ */
+internal fun pideDosPasos(codigo: Int, hayToken: Boolean, cuerpo: () -> String): Boolean =
+    codigo == 403 && hayToken && runCatching { cuerpo().contains(CODIGO_DOS_PASOS_REQUERIDO) }.getOrDefault(false)
 
 /**
  * El único sitio donde se construye HTTP.
@@ -74,6 +91,10 @@ object ClienteApi {
         // 401 con token puesto = la sesión ya no vale. Sin token puesto es el
         // login que falló, y eso lo cuenta la pantalla, no un aviso global.
         if (respuesta.code == 401 && !token.isNullOrBlank()) AvisosDeSesion.expiro()
+        // El cuerpo se mira sin consumirlo (`peekBody`): la pantalla que hizo la petición sigue pudiendo leerlo.
+        if (pideDosPasos(respuesta.code, !token.isNullOrBlank()) { respuesta.peekBody(4096).string() }) {
+            AvisosDeSesion.pidioDosPasos()
+        }
         respuesta
     }
 

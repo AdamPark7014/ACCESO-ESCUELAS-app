@@ -12,8 +12,9 @@ import { Seccion } from '../ui';
 
 /**
  * «Verificación en dos pasos» en Mi cuenta: si está activa, cuántos códigos de respaldo quedan y a dónde ir; si no, la
- * puerta a activarla. Solo se ofrece a los roles que la usan (el servidor dice `disponible`): las cuentas de familias y
- * alumnos entran por las apps móviles, que todavía no piden el segundo paso.
+ * puerta a activarla. El servidor dice `disponible` (los de `ROLES_CON_2FA`, quien ya la tiene y, con
+ * `DOS_PASOS_PARA_TODOS`, todos los demás como opcional: decisión de Adam del 06-12-2026) y `obligatorio` (los de
+ * `ROLES_CON_2FA`, con `DOS_PASOS_OBLIGATORIO` encendida).
  */
 export function TarjetaDosPasos() {
   const [estado, setEstado] = React.useState<EstadoDosPasos | null>(null);

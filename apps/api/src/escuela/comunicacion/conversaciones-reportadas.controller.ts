@@ -12,7 +12,8 @@ import { RevisionConversacionesService } from './revision-conversaciones.service
 
 /**
  * Conversaciones reportadas: lo único que la dirección puede abrir de los mensajes directos (decisión de Adam por
- * tarjeta, 05-12-2026 19:59 UTC). Dirección con su nivel o carrera, y rectoría. Cada apertura deja una fila de
+ * tarjeta, 05-12-2026 19:59 UTC). Dirección con su nivel o carrera, rectoría y, desde el 06-12-2026 (decisión de
+ * Adam), administración, que ve todo el plantel. Cada apertura deja una fila de
  * `RevisionConversacion` y dos entradas de bitácora: `conversaciones.revisar` (el interceptor; queda también si falla)
  * y `conversaciones.revision` (el servicio, con el id de la conversación y cuántos mensajes se vieron).
  */
@@ -23,7 +24,7 @@ import { RevisionConversacionesService } from './revision-conversaciones.service
 export class ConversacionesReportadasController {
   constructor(private readonly revision: RevisionConversacionesService) {}
 
-  @Roles('DIRECTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeRevisarConversacionReportada)
   @Get()
   @ApiOperation({ summary: 'Los reportes de conversaciones dentro de mi alcance (no trae ningún mensaje)' })
@@ -31,7 +32,7 @@ export class ConversacionesReportadasController {
     return this.revision.lista(tenantId, quien, { estado: q.estado, pagina: q.pagina });
   }
 
-  @Roles('DIRECTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeRevisarConversacionReportada)
   @Auditar('conversaciones.revisar')
   @Post(':id/revisar')
@@ -40,7 +41,7 @@ export class ConversacionesReportadasController {
     return this.revision.revisar(tenantId, quien, id);
   }
 
-  @Roles('DIRECTOR', 'SUPER_ADMIN')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeRevisarConversacionReportada)
   @Auditar('conversaciones.cerrar')
   @Post(':id/cerrar')

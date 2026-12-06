@@ -83,12 +83,19 @@ operación. Ver [ADR-0010](./ADR-0010-evacuacion-y-fail-safe.md).
 ## Encender la verificación en dos pasos (administración y dirección)
 
 La API ya sabe pedir el código de la aplicación (TOTP) al entrar y la web lo ofrece desde «Mi cuenta» (`/cuenta/dos-pasos`).
-**Obligar** a los roles que la llevan (`SUPER_ADMIN`, `ADMIN`, `DIRECTOR`, `RECTOR`, `DIRECTOR_ACADEMICO`, `CONTROL_ESCOLAR`,
-`CAJA`) depende de la bandera `DOS_PASOS_OBLIGATORIO`, que viene **apagada** (con ella apagada nadie queda fuera: quien la
-activó por gusto sigue pasando por el código y los demás entran como siempre). Nadie enciende la bandera en un entorno real sin
-orden de Adam.
+**Obligar** a los roles que la llevan (la lista vive en `ROLES_CON_2FA`, `apps/api/src/auth/auth.service.ts`: administración,
+rectoría, direcciones, control escolar, caja y soporte) depende de la bandera `DOS_PASOS_OBLIGATORIO`, que viene **apagada** (con ella apagada nadie queda fuera: quien la
+activó por gusto sigue pasando por el código y los demás entran como siempre).
+
+**Adam ya lo decidió (06-12-2026 19:46 UTC): obligatoria para esos roles.** Se enciende en el siguiente despliegue a
+producción, siguiendo estos pasos; no se puso fija en `deploy/docker-compose.acceso-escuelas.yml` para no saltarse los
+pasos 0, 2 y 3. Los demás roles la tienen opcional en «Mi cuenta», con su propia bandera (abajo, «Las apps móviles»).
 
 Antes de encenderla, ya desplegada la versión que trae las pantallas (la migración `codigos_respaldo_dos_pasos` incluida):
+
+0. **Publica primero las apps de Android e iOS que piden el segundo paso** (4c37fd2 en adelante). Una versión vieja de la app,
+   con la bandera encendida, guarda la sesión de una cuenta obligada y luego recibe 403 en todo sin decir por qué; la nueva le
+   dice que la active una vez desde una computadora.
 
 1. **Prueba en un entorno de ensayo**, no en producción: con la bandera en `true`, entra con una cuenta de dirección sin
    verificación. Debe llevarte solo al alta guiada (3 pasos), mostrar los 10 códigos de respaldo y dejarte entrar al terminar.
@@ -115,8 +122,11 @@ bitácora como `usuarios.2fa-restablecido` o `usuarios.2fa-restablecer-negado`.
 (intentos malos; 5 seguidos bloquean la cuenta 15 minutos), `auth.2fa-respaldo-usado` (con cuántos códigos quedan),
 `auth.2fa-respaldo-regenerar`, y los dos de restablecer de arriba.
 
-**Las apps móviles (familias y alumnos)** todavía no piden el segundo paso: por eso «Mi cuenta» no lo ofrece a esas cuentas y
-la bandera no las incluye. No actives la verificación a mano en una cuenta de familia o de alumno.
+**Las apps móviles** piden el segundo paso desde 4c37fd2. «Mi cuenta» se la ofrece como opcional a maestros, familias y
+alumnos solo con `DOS_PASOS_PARA_TODOS=true` (apagada por omisión): enciéndela **después** de publicar esas versiones de
+Android e iOS, porque una versión vieja de la app no sabe pedir el código y esa cuenta no podría entrar desde el teléfono.
+Se enciende igual que la otra (`.env` del servidor y reiniciar la API). A una cuenta obligada que aún no la activa, la app le dice que lo haga
+una vez desde una computadora (la app no hace el alta: habría que escanear el QR con el mismo teléfono).
 
 ---
 

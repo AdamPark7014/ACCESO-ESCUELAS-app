@@ -50,6 +50,8 @@ struct RespuestaAcceso: Decodable {
     let usuario: UsuarioDeLaSesion?
     let requiere2fa: Bool?
     let desafio: String?
+    /// El colegio exige verificación en dos pasos a este rol y la cuenta aún no la activa (`DOS_PASOS_OBLIGATORIO`).
+    var debeActivar2fa: Bool? = nil
 }
 
 /// `POST /auth/2fa/verificar`: el código de la aplicación (`codigo`) o uno de respaldo (`respaldo`), nunca los dos.

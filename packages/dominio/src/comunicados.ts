@@ -140,7 +140,10 @@ export function tiposDeDestinoQuePuede(
     const a = permisos.alcance;
     if (a.tipo === 'TODO') return [...TIPOS_DESTINO_COMUNICADO];
     if (a.tipo === 'SIN_ASIGNAR') return [];
-    const tipos: TipoDestinoComunicado[] = [];
+    // El plantel entero también (decisión de Adam, 06-12-2026: «la dirección puede mandar a todo el plantel»). Un
+    // aviso general —suspensión de clases, un simulacro— es de la escuela; el recorte sigue mandando en lo que la
+    // dirección LEE (alumnos, cobranza, conversaciones), no en a quién avisa.
+    const tipos: TipoDestinoComunicado[] = ['PLANTEL'];
     if (a.niveles.length > 0) tipos.push('NIVEL');
     if (a.programaIds.length > 0) tipos.push('PROGRAMA');
     tipos.push('GRUPO', 'CURSO');
@@ -177,13 +180,14 @@ export function puedeMandarComunicadoA(
     return { permitido: false, motivo: MENSAJE_DESTINO_FUERA_DE_TU_ALCANCE };
   }
 
-  // DIRECTOR de verdad: su nivel o su carrera, nunca el plantel entero.
+  // DIRECTOR de verdad: el plantel entero (decisión de Adam, 06-12-2026) y, de lo demás, su nivel o su carrera.
+  // Sin asignación no manda a nadie: no se sabe de qué dirección es.
   const alcance = permisos.alcance;
   if (alcance.tipo === 'SIN_ASIGNAR') return { permitido: false, motivo: MENSAJE_DIRECCION_SIN_ALCANCE };
   if (alcance.tipo === 'TODO') return { permitido: true };
   switch (destino.tipo) {
     case 'PLANTEL':
-      return { permitido: false, motivo: MENSAJE_DESTINO_FUERA_DE_TU_ALCANCE };
+      return { permitido: true };
     case 'NIVEL':
       return destino.nivel && alcance.niveles.includes(destino.nivel as NivelEscolar)
         ? { permitido: true }
@@ -354,13 +358,14 @@ export interface CuentaQueRevisa {
 }
 
 /**
- * ¿Puede esta cuenta abrir las conversaciones reportadas? La dirección (la de verdad, con su recorte) y la
- * rectoría, que entra «como» dirección. Administración no (decisión abierta de la tarjeta: «la dirección»), ni
- * ningún otro papel.
+ * ¿Puede esta cuenta abrir las conversaciones reportadas? Administración (todo el plantel, decisión de Adam del
+ * 06-12-2026), la dirección (la de verdad, con su recorte) y la rectoría, que entra «como» dirección. Ningún otro
+ * papel.
  */
 export function revisaConversacionesReportadas(cuenta: CuentaQueRevisa): boolean {
   const real = cuenta.rolReal ?? cuenta.rol;
-  return real === 'DIRECTOR' || real === 'RECTOR';
+  // ADMIN desde el 06-12-2026 (decisión de Adam): revisa todo el plantel, con la misma bitácora que la dirección.
+  return real === 'ADMIN' || real === 'DIRECTOR' || real === 'RECTOR';
 }
 
 /**

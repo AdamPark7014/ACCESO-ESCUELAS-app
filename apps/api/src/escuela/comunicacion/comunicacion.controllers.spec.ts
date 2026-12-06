@@ -149,10 +149,10 @@ describe('las puertas de comunicados y mensajes', () => {
     }
   });
 
-  it('conversaciones reportadas: solo dirección y rectoría; administración no', () => {
+  it('conversaciones reportadas: administración (desde el 06-12-2026), dirección y rectoría', () => {
     const rutas = TODAS.filter((r) => r.controlador === 'ConversacionesReportadasController');
     for (const r of rutas) {
-      expect({ ruta: r.ruta, pasan: sinSuper(quienPasa(r)).sort() }).toEqual({ ruta: r.ruta, pasan: ['DIRECTOR', 'RECTOR'] });
+      expect({ ruta: r.ruta, pasan: sinSuper(quienPasa(r)).sort() }).toEqual({ ruta: r.ruta, pasan: ['ADMIN', 'DIRECTOR', 'RECTOR'] });
     }
   });
 

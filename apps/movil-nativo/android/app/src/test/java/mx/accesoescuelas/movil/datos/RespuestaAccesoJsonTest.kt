@@ -28,6 +28,14 @@ class RespuestaAccesoJsonTest {
         assertEquals(ResultadoDeEntrada.PideCodigo("d.e.f"), r)
     }
 
+    @Test
+    fun `una cuenta que debe activar la verificacion no entra ni guarda la sesion`() {
+        val r = leer(
+            """{"accessToken":"t","usuario":{"id":"u1","email":"a@b.mx","nombre":"Ana","rol":"ADMIN","tenantId":"t1"},"debeActivar2fa":true}""",
+        ).aResultado()
+        assertEquals(ResultadoDeEntrada.ActivarEnLaWeb, r)
+    }
+
     @Test(expected = IllegalStateException::class)
     fun `una respuesta sin sesion ni desafio es un error, no una contrasena mala`() {
         leer("""{"ok":true}""").aResultado()

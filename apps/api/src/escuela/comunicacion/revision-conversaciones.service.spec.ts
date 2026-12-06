@@ -86,17 +86,18 @@ describe('sin reporte no hay lectura', () => {
 });
 
 describe('quién revisa', () => {
-  it('solo dirección y rectoría: administración, maestros, familias, alumnos y soporte reciben 403 en todo', async () => {
+  it('solo administración, dirección y rectoría: maestros, familias, alumnos y soporte reciben 403 en todo', async () => {
     const a = armar();
     const { reporteId } = await conversacionReportada(a, CUENTAS.doc1, 'tu1', CUENTAS.ut1);
-    const permitidos = ['DIRECTOR', 'RECTOR'];
+    // ADMIN desde el 06-12-2026 (decisión de Adam).
+    const permitidos = ['ADMIN', 'DIRECTOR', 'RECTOR'];
     for (const rol of ROLES_USUARIO.filter((r) => !permitidos.includes(r))) {
       const quien = usuario(`u-${rol}`, rol);
       await expect(a.revision.lista(T1, quien)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(a.revision.revisar(T1, quien, reporteId)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(a.revision.cerrar(T1, quien, reporteId, {})).rejects.toBeInstanceOf(ForbiddenException);
     }
-    for (const quien of [CUENTAS.adm, CUENTAS.doc1, CUENTAS.ut1, CUENTAS.ua1, CUENTAS.soporte]) {
+    for (const quien of [CUENTAS.doc1, CUENTAS.ut1, CUENTAS.ua1, CUENTAS.soporte]) {
       await expect(a.revision.revisar(T1, quien, reporteId)).rejects.toBeInstanceOf(ForbiddenException);
     }
     expect(a.prisma.fila('revisionConversacion')).toHaveLength(0);
@@ -112,6 +113,17 @@ describe('el recorte de la dirección', () => {
     const carrera = await conversacionReportada(a, conMaestroDeCarrera(a), 'tu4', CUENTAS.ut4); // ISC, universidad
     return { a, primaria, secundaria, carrera };
   }
+
+  it('administración ve todas y deja la misma huella que la dirección (decisión de Adam, 06-12-2026)', async () => {
+    const { a, primaria, secundaria, carrera } = await tres();
+    const lista = await a.revision.lista(T1, CUENTAS.adm);
+    expect(lista.items.map((i) => i.id).sort()).toEqual([primaria.reporteId, secundaria.reporteId, carrera.reporteId].sort());
+    await expect(a.revision.revisar(T1, CUENTAS.adm, primaria.reporteId)).resolves.toBeTruthy();
+    expect(a.prisma.fila('revisionConversacion')).toEqual([
+      expect.objectContaining({ reporteId: primaria.reporteId, revisorRol: 'ADMIN' }),
+    ]);
+    expect(a.bitacora.registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'conversaciones.revision', exito: true }));
+  });
 
   it('rectoría ve todas', async () => {
     const { a, primaria, secundaria, carrera } = await tres();

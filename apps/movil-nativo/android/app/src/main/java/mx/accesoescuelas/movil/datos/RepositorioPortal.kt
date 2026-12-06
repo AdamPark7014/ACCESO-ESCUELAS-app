@@ -64,6 +64,12 @@ sealed interface ResultadoDeEntrada {
 
     /** La cuenta tiene verificación en dos pasos: falta el código de la aplicación (o uno de respaldo). */
     data class PideCodigo(val desafio: String) : ResultadoDeEntrada
+
+    /**
+     * El colegio exige la verificación en dos pasos a esta cuenta y todavía no la activa. Con esa sesión el servidor
+     * contesta 403 a todo salvo al alta, así que no se guarda: el alta se hace una vez desde la web.
+     */
+    data object ActivarEnLaWeb : ResultadoDeEntrada
 }
 
 interface FuenteDelPortal {
@@ -286,6 +292,7 @@ class RepositorioPortal(
         return when (val leido = r.aResultado()) {
             is ResultadoDeEntrada.Entro -> leido.also { almacen.guardar(it.sesion) }
             is ResultadoDeEntrada.PideCodigo -> leido
+            ResultadoDeEntrada.ActivarEnLaWeb -> leido
         }
     }
 
@@ -395,6 +402,7 @@ class RepositorioPortal(
 internal fun RespuestaAcceso.aResultado(): ResultadoDeEntrada {
     val token = accessToken
     val u = usuario
+    if (debeActivar2fa == true) return ResultadoDeEntrada.ActivarEnLaWeb
     if (token != null && u != null) {
         return ResultadoDeEntrada.Entro(
             Sesion(

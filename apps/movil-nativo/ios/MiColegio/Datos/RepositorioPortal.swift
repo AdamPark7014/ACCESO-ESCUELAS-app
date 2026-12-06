@@ -30,6 +30,9 @@ enum ResultadoDeEntrada: Equatable {
     case entro(Sesion)
     /// La cuenta tiene verificación en dos pasos: falta el código de la aplicación (o uno de respaldo).
     case pideCodigo(desafio: String)
+    /// El colegio exige la verificación a esta cuenta y aún no la activa: con esa sesión el servidor contesta 403 a
+    /// todo salvo al alta, así que no se guarda. El alta se hace una vez desde la web.
+    case activarEnLaWeb
 }
 
 protocol FuenteDelPortal {
@@ -402,6 +405,7 @@ enum ErrorDeEntrada: Error {
 extension RespuestaAcceso {
     /// La respuesta del login, leída: sesión, o desafío del segundo paso.
     func aResultado() throws -> ResultadoDeEntrada {
+        if debeActivar2fa == true { return .activarEnLaWeb }
         if let token = accessToken, let u = usuario {
             return .entro(Sesion(
                 token: token,

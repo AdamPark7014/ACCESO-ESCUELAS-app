@@ -49,6 +49,12 @@ final class SegundoPasoTests: XCTestCase {
         XCTAssertEqual(sesion.usuarioId, "u1")
     }
 
+    func testUnaCuentaQueDebeActivarLaVerificacionNoEntra() throws {
+        let json = #"{"accessToken":"t","usuario":{"id":"u1","email":"a@b.mx","nombre":"Ana","rol":"ADMIN","tenantId":"t1","tutorId":null},"debeActivar2fa":true}"#
+        let r = try JSONDecoder().decode(RespuestaAcceso.self, from: Data(json.utf8))
+        XCTAssertEqual(try r.aResultado(), .activarEnLaWeb)
+    }
+
     func testSinSesionNiDesafioEsUnError() throws {
         let r = try JSONDecoder().decode(RespuestaAcceso.self, from: Data(#"{"ok":true}"#.utf8))
         XCTAssertThrowsError(try r.aResultado())

@@ -155,12 +155,12 @@ describe('quién manda comunicados: la tabla por los 14 roles', () => {
     );
   });
 
-  it('solo la dirección y la rectoría revisan conversaciones reportadas; administración no', () => {
+  it('administración, la dirección y la rectoría revisan conversaciones reportadas (ADMIN: decisión de Adam, 06-12-2026)', () => {
     assert.deepEqual(
       ROLES_USUARIO.filter((r) => capacidadesDe(r).puedeRevisarConversacionReportada),
-      ['DIRECTOR', 'RECTOR'],
+      ['ADMIN', 'DIRECTOR', 'RECTOR'],
     );
-    assert.equal(revisaConversacionesReportadas({ rol: 'ADMIN' }), false);
+    assert.equal(revisaConversacionesReportadas({ rol: 'ADMIN' }), true);
     assert.equal(revisaConversacionesReportadas({ rol: 'DIRECTOR' }), true);
     assert.equal(revisaConversacionesReportadas({ rol: 'DIRECTOR', rolReal: 'RECTOR' }), true);
     assert.equal(revisaConversacionesReportadas({ rol: 'DIRECTOR', rolReal: 'DIRECTOR_ACADEMICO' }), false);
@@ -184,28 +184,29 @@ describe('a qué destinos puede mandar cada cargo', () => {
     }
   });
 
-  it('una dirección de primaria: su nivel, sus grupos; nunca el plantel ni otro nivel', () => {
+  it('una dirección de primaria: el plantel entero, su nivel y sus grupos; nunca otro nivel', () => {
     const dir = { rol: 'DIRECTOR' as const };
     const p = sinMaestro(PRIMARIA);
     assert.equal(puedeMandarComunicadoA(dir, p, NIVEL_PRIMARIA).permitido, true);
     assert.equal(puedeMandarComunicadoA(dir, p, GRUPO_PRIM).permitido, true);
-    assert.equal(puedeMandarComunicadoA(dir, p, PLANTEL).permitido, false);
+    // El plantel entero: decisión de Adam, 06-12-2026 («la dirección puede mandar a todo el plantel»).
+    assert.equal(puedeMandarComunicadoA(dir, p, PLANTEL).permitido, true);
     assert.equal(puedeMandarComunicadoA(dir, p, NIVEL_SECUNDARIA).permitido, false);
     assert.equal(puedeMandarComunicadoA(dir, p, GRUPO_SEC).permitido, false);
     assert.equal(puedeMandarComunicadoA(dir, p, CURSO_SEC).permitido, false);
     assert.equal(puedeMandarComunicadoA(dir, p, PROGRAMA_ISC).permitido, false);
-    assert.deepEqual(tiposDeDestinoQuePuede(dir, p), ['NIVEL', 'GRUPO', 'CURSO']);
+    assert.deepEqual(tiposDeDestinoQuePuede(dir, p), ['PLANTEL', 'NIVEL', 'GRUPO', 'CURSO']);
   });
 
-  it('una dirección de carrera: su carrera y sus grupos, no toda la universidad', () => {
+  it('una dirección de carrera: el plantel entero, su carrera y sus grupos; no toda la universidad', () => {
     const dir = { rol: 'DIRECTOR' as const };
     const p = sinMaestro(ISC);
     assert.equal(puedeMandarComunicadoA(dir, p, PROGRAMA_ISC).permitido, true);
     assert.equal(puedeMandarComunicadoA(dir, p, GRUPO_ISC).permitido, true);
     assert.equal(puedeMandarComunicadoA(dir, p, NIVEL_UNIVERSIDAD).permitido, false);
     assert.equal(puedeMandarComunicadoA(dir, p, PROGRAMA_DERECHO).permitido, false);
-    assert.equal(puedeMandarComunicadoA(dir, p, PLANTEL).permitido, false);
-    assert.deepEqual(tiposDeDestinoQuePuede(dir, p), ['PROGRAMA', 'GRUPO', 'CURSO']);
+    assert.equal(puedeMandarComunicadoA(dir, p, PLANTEL).permitido, true);
+    assert.deepEqual(tiposDeDestinoQuePuede(dir, p), ['PLANTEL', 'PROGRAMA', 'GRUPO', 'CURSO']);
   });
 
   it('una dirección sin nivel ni carrera falla cerrado: no manda a nadie', () => {
@@ -339,9 +340,10 @@ describe('quién ve una conversación reportada', () => {
     assert.equal(conversacionEnAlcance(dir, SIN_ASIGNAR, datos), false);
   });
 
-  it('administración y cualquier otro papel no ven ninguna', () => {
+  it('administración ve todas; cualquier otro papel, ninguna', () => {
+    assert.equal(conversacionEnAlcance({ rol: 'ADMIN' }, TODO, datos), true);
     for (const rol of ROLES_USUARIO) {
-      if (rol === 'DIRECTOR' || rol === 'RECTOR') continue;
+      if (rol === 'ADMIN' || rol === 'DIRECTOR' || rol === 'RECTOR') continue;
       assert.equal(conversacionEnAlcance({ rol }, TODO, datos), false, rol);
     }
   });
@@ -392,9 +394,9 @@ describe('el menú', () => {
     }
   });
 
-  it('«Conversaciones reportadas» solo para la dirección y la rectoría', () => {
+  it('«Conversaciones reportadas» para administración, la dirección y la rectoría', () => {
     const ve = (rol: RolUsuario) => destinosDe(rol).some((d) => d.clave === 'conversaciones-reportadas');
-    assert.deepEqual(ROLES_USUARIO.filter(ve), ['DIRECTOR', 'RECTOR']);
+    assert.deepEqual(ROLES_USUARIO.filter(ve), ['ADMIN', 'DIRECTOR', 'RECTOR']);
   });
 });
 

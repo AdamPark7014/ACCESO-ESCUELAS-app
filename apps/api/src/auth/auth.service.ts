@@ -31,8 +31,15 @@ export const SECRETO_INSEGURO = 'cambia-esto-en-produccion';
  */
 const HASH_SENUELO = bcrypt.hashSync('señuelo-que-no-es-contraseña-de-nadie', 10);
 
-/** Roles a los que la plataforma pide verificación en dos pasos (decisión del plan de cuentas). */
-// Quien maneja dinero, expedientes o todo el plantel debe tener segundo paso.
+/**
+ * Roles OBLIGADOS a la verificación en dos pasos (con `DOS_PASOS_OBLIGATORIO` encendida). **Único lugar donde se
+ * decide**: cambiar la lista aquí cambia la obligación en la API, en la web (`obligatorio` de `estado2fa`) y en las
+ * apps (`debeActivar2fa` del login). Los roles que no están aquí la tienen opcional en «Mi cuenta» (con
+ * `DOS_PASOS_PARA_TODOS` encendida, ver `estado2fa`).
+ *
+ * Decisión de Adam, 06-12-2026 19:46 UTC («1 si»): obligatoria para quien maneja dinero, expedientes o todo el
+ * plantel. Adam todavía puede ajustar la lista en una tarjeta.
+ */
 export const ROLES_CON_2FA = new Set([
   'SUPER_ADMIN',
   'ADMIN',
@@ -303,6 +310,11 @@ export class AuthService implements OnModuleInit {
     return banderaEncendida(this.config.get<string>('DOS_PASOS_OBLIGATORIO', ''));
   }
 
+  /** `DOS_PASOS_PARA_TODOS`: ofrecerla como opcional a todos los roles. Apagada hasta publicar las apps de 4c37fd2. */
+  private dosPasosParaTodos(): boolean {
+    return banderaEncendida(this.config.get<string>('DOS_PASOS_PARA_TODOS', ''));
+  }
+
   private async emitirSesion(
     usuario: {
       id: string;
@@ -508,9 +520,11 @@ export class AuthService implements OnModuleInit {
       respaldoRestantes,
       // «Tu colegio lo pide para tu cuenta»: la web lo dice y no ofrece «ahora no».
       obligatorio: this.dosPasosObligatorio() && ROLES_CON_2FA.has(usuario.rol),
-      // «Mi cuenta» solo la ofrece a estos roles: las apps móviles (familias y alumnos) todavía no saben pedir el
-      // segundo paso, y una cuenta de familia que la activara por gusto quedaría fuera de la app.
-      disponible: ROLES_CON_2FA.has(usuario.rol) || usuario.totpActivo,
+      // Opcional para todos los demás roles (decisión de Adam, 06-12-2026). Desde 4c37fd2 las apps Android e iOS piden
+      // el segundo paso al entrar, pero una versión VIEJA de la app no lo sabe pedir: quien la activara quedaría fuera
+      // del teléfono. Por eso «Mi cuenta» solo se la ofrece a los demás roles con `DOS_PASOS_PARA_TODOS` encendida, que
+      // se enciende cuando las apps nuevas estén publicadas (docs/RUNBOOK-PILOTO.md). Quien ya la tiene la sigue viendo.
+      disponible: ROLES_CON_2FA.has(usuario.rol) || usuario.totpActivo || this.dosPasosParaTodos(),
     };
   }
 

@@ -42,11 +42,13 @@ describe('quién manda a qué destino', () => {
     ['ADMIN → nivel', CUENTAS.adm, aNivel('SECUNDARIA'), 'si'],
     ['ADMIN → carrera', CUENTAS.adm, aPrograma('isc'), 'si'],
     ['RECTOR (entra como dirección) → plantel', CUENTAS.rector, aPlantel(), 'si'],
-    // Dirección con nivel (Primaria): solo lo suyo, nunca el plantel.
+    // Dirección con nivel (Primaria): el plantel entero (decisión de Adam, 06-12-2026) y, de lo demás, solo lo suyo.
     ['dirección de Primaria → su nivel', CUENTAS.dirPrim, aNivel('PRIMARIA'), 'si'],
     ['dirección de Primaria → un grupo de su nivel', CUENTAS.dirPrim, aGrupo('g3a'), 'si'],
     ['dirección de Primaria → un curso de su nivel', CUENTAS.dirPrim, aCurso('c2'), 'si'],
-    ['dirección de Primaria → el plantel', CUENTAS.dirPrim, aPlantel(), 'no'],
+    ['dirección de Primaria → el plantel', CUENTAS.dirPrim, aPlantel(), 'si'],
+    ['dirección de ISC → el plantel', CUENTAS.dirIsc, aPlantel(), 'si'],
+    ['dirección sin asignación → el plantel', CUENTAS.dirSin, aPlantel(), 'no'],
     ['dirección de Primaria → otro nivel', CUENTAS.dirPrim, aNivel('SECUNDARIA'), 'no'],
     ['dirección de Primaria → un grupo de otro nivel', CUENTAS.dirPrim, aGrupo('g1s'), 'no'],
     ['dirección de Primaria → una carrera', CUENTAS.dirPrim, aPrograma('isc'), 'no'],
@@ -293,6 +295,32 @@ describe('lo que ve quien manda: enviados y acuses', () => {
     expect(enterados.destinatarios.items[0]!.leidoEn).not.toBeNull();
   });
 
+  it('la dirección recortada avisa a todo el plantel, pero en sus acuses no ve quién es quién fuera de su nivel', async () => {
+    const { comunicados } = armar();
+    const r = await comunicados.crear(T1, CUENTAS.dirPrim, dto({ destinos: aPlantel() }), []);
+    const acuses = await comunicados.acuses(T1, CUENTAS.dirPrim, r.id);
+    const nombres = acuses.destinatarios.items.map((i) => i.nombre);
+    // De Primaria: con nombre y de quién es mamá o papá.
+    expect(nombres).toEqual(expect.arrayContaining(['Marta López', 'Pedro Pérez', 'Ana López']));
+    // Secundaria y universidad: solo la fila y su estado.
+    for (const ajeno of ['Rosa Ruiz', 'Sara Soto', 'Eva Soto']) expect(nombres).not.toContain(ajeno);
+    expect(nombres).toEqual(expect.arrayContaining(['Familia de otro nivel', 'Alumno de otro nivel']));
+    const enmascarados = acuses.destinatarios.items.filter((i) => i.nombre.endsWith('de otro nivel'));
+    expect(enmascarados.every((i) => i.detalle === '')).toBe(true);
+    // Los conteos cuentan a todo el plantel.
+    expect(acuses.conteos.total).toBe(acuses.destinatarios.total);
+    // La dirección de una carrera ve a los de su carrera (por el grupo), y a los demás no.
+    const deIsc = await comunicados.crear(T1, CUENTAS.dirIsc, dto({ destinos: aPlantel() }), []);
+    const deCarrera = (await comunicados.acuses(T1, CUENTAS.dirIsc, deIsc.id)).destinatarios.items.map((i) => i.nombre);
+    expect(deCarrera).toEqual(expect.arrayContaining(['Sara Soto', 'Eva Soto']));
+    for (const ajeno of ['Marta López', 'Rosa Ruiz', 'Ana López']) expect(deCarrera).not.toContain(ajeno);
+    // Administración, sin recorte, ve a todos con nombre.
+    const deAdmin = await comunicados.crear(T1, CUENTAS.adm, dto({ destinos: aPlantel() }), []);
+    const vistos = (await comunicados.acuses(T1, CUENTAS.adm, deAdmin.id)).destinatarios.items.map((i) => i.nombre);
+    expect(vistos).toEqual(expect.arrayContaining(['Rosa Ruiz', 'Sara Soto', 'Eva Soto']));
+    expect(vistos.some((n) => n.endsWith('de otro nivel'))).toBe(false);
+  });
+
   it('leído y enterado son idempotentes: la segunda vez no mueve la hora', async () => {
     const { comunicados, r } = await conUnComunicado();
     const a = await comunicados.marcarLeido(T1, CUENTAS.ut1, r.id, new Date('2026-12-05T10:00:00Z'));
@@ -422,7 +450,7 @@ describe('aislamiento', () => {
 });
 
 describe('el selector de destinos ofrece solo lo que el cargo puede elegir', () => {
-  it('administración y rectoría: todo; dirección: su recorte; maestra: sus grupos y cursos', async () => {
+  it('administración y rectoría: todo; dirección: el plantel y su recorte; maestra: sus grupos y cursos', async () => {
     const { comunicados } = armar();
     const adm = await comunicados.destinosDisponibles(T1, CUENTAS.adm);
     expect(adm.puedePlantel).toBe(true);
@@ -430,7 +458,7 @@ describe('el selector de destinos ofrece solo lo que el cargo puede elegir', () 
     expect(adm.programas).toEqual([{ id: 'isc', nombre: 'Sistemas' }]);
 
     const prim = await comunicados.destinosDisponibles(T1, CUENTAS.dirPrim);
-    expect(prim.puedePlantel).toBe(false);
+    expect(prim.puedePlantel).toBe(true);
     expect(prim.niveles).toEqual([{ nivel: 'PRIMARIA', etiqueta: 'Primaria' }]);
     expect(prim.grupos.map((g) => g.id).sort()).toEqual(['g3a', 'g4b']);
     expect(prim.programas).toEqual([]);

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · Comunicados y acuses del personal en la app (Android e iOS)</title>
+<style>
+  /* Boceto para el visto bueno de Adam (06-12-2026). NO es la pantalla construida.
+     Colores de la identidad QuillSlate de la app (Tema.kt / Tema.swift): tinta, papel, tiza. */
+  :root {
+    --tinta: #0F4E96; --tinta-suave: #DCE8F7; --tinta-oscura: #0A3566;
+    --papel: #F5F4F0; --texto: #1B2530; --tenue: #4F5B66; --borde: #DAD7D0;
+    --verde: #1B7F4B; --verde-suave: #E2F2E9; --ambar: #8A5A00; --ambar-suave: #FCEBC2; --gris: #5A6672;
+    --ios-azul: #0F4E96; --ios-fondo: #F2F2F7; --ios-sep: #C6C6C8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #E7E5DF; font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: var(--texto); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .nota { color: var(--tenue); font-size: 14px; margin: 0 0 8px; max-width: 1200px; line-height: 1.5; }
+  h2 { font-size: 18px; margin: 32px 0 12px; }
+  .fila { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .pieza { display: flex; flex-direction: column; gap: 8px; width: 360px; }
+  .pie { font-size: 13px; color: var(--tenue); line-height: 1.45; }
+  .pie b { color: var(--texto); }
+  .tel { width: 360px; height: 760px; border-radius: 36px; background: var(--papel); border: 10px solid #1d1d1f; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .estado { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; font-weight: 600; }
+  /* ── Android M3 ── */
+  .a .barra { display: flex; align-items: center; gap: 12px; padding: 8px 16px 12px; font-size: 22px; }
+  .a .barra .atras { font-size: 22px; width: 24px; }
+  .a .cuerpo { flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+  .seg { display: flex; border: 1px solid var(--borde); border-radius: 20px; overflow: hidden; height: 40px; font-size: 14px; font-weight: 500; }
+  .seg div { flex: 1; white-space: nowrap; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .seg .on { background: var(--tinta-suave); color: var(--tinta-oscura); }
+  .tarjeta { background: #fff; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .t-tit { font-size: 16px; font-weight: 600; }
+  .t-meta { font-size: 13px; color: var(--tenue); }
+  .barrita { height: 6px; border-radius: 3px; background: #ECEAE4; overflow: hidden; display: flex; }
+  .barrita i { display: block; height: 100%; }
+  .cifras { display: flex; gap: 14px; font-size: 13px; color: var(--tenue); flex-wrap: wrap; }
+  .cifras b { color: var(--texto); }
+  .pastilla { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; }
+  .p-ambar { background: var(--ambar-suave); color: var(--ambar); }
+  .p-verde { background: var(--verde-suave); color: var(--verde); }
+  .p-tinta { background: var(--tinta-suave); color: var(--tinta-oscura); }
+  .fab { position: absolute; right: 16px; bottom: 96px; height: 56px; padding: 0 20px; border-radius: 16px; background: var(--tinta); color: #fff; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
+  .nav { height: 80px; background: #fff; display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--borde); }
+  .nav div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--tenue); }
+  .nav .ic { width: 56px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .nav .on { color: var(--tinta-oscura); font-weight: 600; }
+  .nav .on .ic { background: var(--tinta-suave); }
+  .campo { background: #fff; border: 1px solid #8A8F96; border-radius: 8px; padding: 10px 14px; font-size: 16px; position: relative; }
+  .campo small { position: absolute; top: -9px; left: 10px; background: var(--papel); padding: 0 4px; font-size: 12px; color: var(--tenue); }
+  .campo.alto { min-height: 120px; color: var(--texto); line-height: 1.45; }
+  .rotulo { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #8A8F96; display: flex; align-items: center; font-size: 14px; background: #fff; }
+  .chip.on { background: var(--tinta-suave); border-color: var(--tinta-suave); color: var(--tinta-oscura); font-weight: 600; }
+  .interruptor { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 12px; padding: 12px 16px; font-size: 15px; gap: 12px; }
+  .interruptor span small { display: block; color: var(--tenue); font-size: 13px; margin-top: 2px; }
+  .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--tinta); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 12px; background: #fff; }
+  .adjuntos { display: flex; gap: 8px; }
+  .adj { flex: 1; height: 48px; border-radius: 24px; border: 1px solid #8A8F96; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--tinta); background: #fff; }
+  .boton { height: 52px; border-radius: 26px; background: var(--tinta); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; margin: 4px 16px 18px; }
+  .resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .resumen div { background: #fff; border-radius: 12px; padding: 10px; text-align: center; }
+  .resumen b { display: block; font-size: 22px; }
+  .resumen span { font-size: 12px; color: var(--tenue); }
+  .lista { background: #fff; border-radius: 12px; overflow: hidden; }
+  .renglon { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #EFEDE8; min-height: 56px; }
+  .renglon:last-child { border-bottom: 0; }
+  .av { width: 36px; height: 36px; border-radius: 18px; background: var(--tinta-suave); color: var(--tinta-oscura); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none; }
+  .renglon .q { flex: 1; min-width: 0; }
+  .renglon .q div { font-size: 15px; }
+  .renglon .q small { font-size: 12px; color: var(--tenue); }
+  .hoja { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 28px 28px 0 0; padding: 10px 20px 22px; box-shadow: 0 -6px 18px rgba(0,0,0,.15); display: flex; flex-direction: column; gap: 12px; }
+  .asa { width: 32px; height: 4px; border-radius: 2px; background: #B9B6AF; margin: 0 auto 4px; }
+  .velo { position: absolute; inset: 0; background: rgba(16,27,37,.35); }
+  /* ── iOS ── */
+  .i { background: var(--ios-fondo); font-family: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  .i .nb { padding: 4px 16px 6px; display: flex; justify-content: space-between; align-items: center; color: var(--ios-azul); font-size: 17px; min-height: 44px; }
+  .i .nb b { color: var(--texto); font-weight: 600; }
+  .i .grande { font-size: 32px; font-weight: 700; padding: 0 16px 8px; letter-spacing: .2px; }
+  .i .cuerpo { flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 14px; }
+  .i .segi { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; height: 36px; font-size: 14px; font-weight: 500; }
+  .i .segi div { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 7px; }
+  .i .segi .on { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .i .grupo { background: #fff; border-radius: 12px; overflow: hidden; }
+  .i .celda { padding: 12px 16px; border-bottom: 0.5px solid var(--ios-sep); display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
+  .i .celda:last-child { border-bottom: 0; }
+  .i .celda.h { flex-direction: row; justify-content: space-between; align-items: center; font-size: 17px; }
+  .i .ctit { font-size: 17px; font-weight: 600; }
+  .i .gris { color: #6C6C70; font-size: 15px; }
+  .i .enc { font-size: 13px; color: #6C6C70; text-transform: none; padding: 0 16px; margin-bottom: -8px; }
+  .i .swi { width: 51px; height: 31px; border-radius: 16px; background: #34C759; position: relative; flex: none; }
+  .i .swi::after { content: ""; position: absolute; right: 2px; top: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .i .tabbar { height: 82px; background: rgba(249,249,249,.94); border-top: 0.5px solid var(--ios-sep); display: flex; justify-content: space-around; padding-top: 8px; }
+  .i .tabbar div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: #8E8E93; }
+  .i .tabbar .ic { font-size: 22px; }
+  .i .tabbar .on { color: var(--ios-azul); }
+  .i .botoni { height: 50px; border-radius: 12px; background: var(--ios-azul); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; margin: 4px 16px 24px; }
+  .i .chev { color: #C4C4C7; }
+  .i .accion { background: #fff; border-radius: 14px; margin: 0 8px; overflow: hidden; text-align: center; }
+  .i .accion div { padding: 16px; border-bottom: 0.5px solid var(--ios-sep); font-size: 17px; color: var(--ios-azul); }
+  .i .accion .titulo { font-size: 13px; color: #6C6C70; padding: 14px 16px; line-height: 1.4; }
+  .i .accion div:last-child { border-bottom: 0; }
+  .i .cancelar { background: #fff; border-radius: 14px; margin: 8px 8px 30px; text-align: center; padding: 16px; font-size: 17px; font-weight: 600; color: var(--ios-azul); }
+</style>
+</head>
+<body>
+<h1>Boceto · Comunicados y acuses del personal, en la app</h1>
+<p class="nota">Para el visto bueno de Adam (06-12-2026). Teléfono, Android (Material 3) arriba e iOS abajo, con la identidad QuillSlate de las apps. <b>No está construido</b>: después del «sí» se construye sobre la API que ya existe (mandar con destinos y hasta 5 adjuntos, «mis enviados» con cuántos leyeron y confirmaron, y la lista de acuses de cada uno). Quién puede mandar a quién lo decide la API, igual que en la web: los maestros solo ven sus grupos y cursos; la dirección también «Todo el plantel». Los nombres son de ejemplo.</p>
+<p class="nota">Dónde vive: una pestaña «Avisos» en la barra inferior del personal que manda comunicados (maestro, dirección, control escolar, recepción…). Familias y alumnos siguen viendo solo lo que reciben, como hoy.</p>
+
+<h2>Android · Material 3</h2>
+<div class="fila">
+
+  <div class="pieza">
+    <div class="tel a">
+      <div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+      <div class="barra">Avisos</div>
+      <div class="cuerpo">
+        <div class="seg"><div class="on">Enviados</div><div>Recibidos</div></div>
+        <div class="tarjeta">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="t-tit">Junta de padres el viernes</span><span class="pastilla p-ambar">Pide enterado</span></div>
+          <div class="t-meta">3.º A Primaria · hoy 8:10</div>
+          <div class="barrita"><i style="width:58%;background:var(--verde)"></i><i style="width:18%;background:var(--tinta)"></i></div>
+          <div class="cifras"><span><b>14</b> confirmaron</span><span><b>4</b> solo leyeron</span><span><b>6</b> faltan</span></div>
+        </div>
+        <div class="tarjeta">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="t-tit">Tarea de ciencias: maqueta</span><span class="pastilla p-tinta">Informativo</span></div>
+          <div class="t-meta">Ciencias · 5.º B · ayer 17:42 · 1 adjunto</div>
+          <div class="barrita"><i style="width:81%;background:var(--tinta)"></i></div>
+          <div class="cifras"><span><b>22</b> leyeron</span><span><b>5</b> faltan</span></div>
+        </div>
+        <div class="tarjeta">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="t-tit">Suspensión de clases 12-dic</span><span class="pastilla p-verde">Todos enterados</span></div>
+          <div class="t-meta">Todo el plantel · 2-dic</div>
+          <div class="barrita"><i style="width:100%;background:var(--verde)"></i></div>
+          <div class="cifras"><span><b>412</b> confirmaron</span></div>
+        </div>
+      </div>
+      <div class="fab">✎ Nuevo aviso</div>
+      <div class="nav">
+        <div><span class="ic">◷</span>Jornada</div>
+        <div><span class="ic">✓</span>Calificar</div>
+        <div class="on"><span class="ic">✉</span>Avisos</div>
+        <div><span class="ic">☺</span>Cuenta</div>
+      </div>
+    </div>
+    <div class="pie"><b>1. Mis enviados.</b> Cada aviso dice de un vistazo cuántos confirmaron, cuántos solo lo abrieron y cuántos faltan. Verde = confirmó, tinta = leyó, gris = falta (con número, nunca solo color). Un toque abre los acuses.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel a">
+      <div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+      <div class="barra"><span class="atras">✕</span>Nuevo aviso</div>
+      <div class="cuerpo">
+        <div class="rotulo">¿A quién?</div>
+        <div class="chips"><div class="chip on">✓ 3.º A Primaria</div><div class="chip">5.º B Primaria</div><div class="chip">Ciencias 5.º B</div></div>
+        <div class="t-meta" style="margin-top:-4px">Solo aparecen los grupos y cursos que puedes avisar.</div>
+        <div class="campo"><small>Título</small>Junta de padres el viernes</div>
+        <div class="campo alto"><small>Mensaje</small>Los esperamos el viernes 12 a las 8:00 en el salón. Revisaremos avances del bimestre.</div>
+        <div class="interruptor"><span>Pedir «Enterado»<small>La familia confirma que lo leyó</small></span><span class="sw"></span></div>
+        <div class="adjuntos"><div class="adj">📷 Foto</div><div class="adj">📄 PDF</div></div>
+      </div>
+      <div class="boton">Mandar a 3.º A</div>
+    </div>
+    <div class="pie"><b>2. Redactar.</b> Destinos como fichas grandes (la API manda solo los permitidos), título, mensaje, «Pedir Enterado» y adjuntar con la cámara o un PDF (hasta 5). El botón dice a quién va antes de tocarlo. Se puede dictar con el teclado.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel a">
+      <div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+      <div class="barra"><span class="atras">←</span>Acuses</div>
+      <div class="cuerpo">
+        <div><div class="t-tit">Junta de padres el viernes</div><div class="t-meta">3.º A Primaria · hoy 8:10 · 24 familias</div></div>
+        <div class="resumen"><div><b style="color:var(--verde)">14</b><span>Confirmaron</span></div><div><b style="color:var(--tinta)">4</b><span>Solo leyeron</span></div><div><b style="color:var(--gris)">6</b><span>Faltan</span></div></div>
+        <div class="seg"><div class="on">Faltan 6</div><div>Leyeron 4</div><div>Confirmaron 14</div></div>
+        <div class="lista">
+          <div class="renglon"><div class="av">MG</div><div class="q"><div>Familia García Ruiz</div><small>Mateo García · no lo ha abierto</small></div></div>
+          <div class="renglon"><div class="av">SL</div><div class="q"><div>Familia López Torres</div><small>Sofía López · no lo ha abierto</small></div></div>
+          <div class="renglon"><div class="av">DH</div><div class="q"><div>Familia Hernández</div><small>Diego Hernández · no lo ha abierto</small></div></div>
+          <div class="renglon"><div class="av">VR</div><div class="q"><div>Familia Ramírez Sol</div><small>Valeria Ramírez · no lo ha abierto</small></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="pie"><b>3. Acuses.</b> Abre en «Faltan», que es lo que la persona viene a ver. Cada familia con el nombre del alumno. En «Confirmaron» y «Leyeron» se ve la hora. Para avisar a los que faltan se usa el chat de siempre (no se agrega otro envío).</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel a">
+      <div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+      <div class="barra"><span class="atras">✕</span>Nuevo aviso</div>
+      <div class="cuerpo">
+        <div class="rotulo">¿A quién?</div>
+        <div class="chips"><div class="chip on">✓ Todo el plantel</div><div class="chip">Primaria</div><div class="chip">Secundaria</div><div class="chip">3.º A</div></div>
+        <div class="campo"><small>Título</small>Suspensión de clases 12-dic</div>
+      </div>
+      <div class="velo"></div>
+      <div class="hoja">
+        <div class="asa"></div>
+        <div class="t-tit" style="font-size:20px">¿Mandarlo a todo el plantel?</div>
+        <div class="t-meta" style="font-size:14px;line-height:1.5">Le llega a todas las familias y alumnos del colegio, de todos los niveles. Ya mandado no se puede retirar.</div>
+        <div class="boton" style="margin:4px 0 0">Sí, mandar a todo el plantel</div>
+        <div style="text-align:center;color:var(--tinta);font-weight:600;padding:10px">Revisar otra vez</div>
+      </div>
+    </div>
+    <div class="pie"><b>4. Dirección: todo el plantel.</b> Solo la dirección ve «Todo el plantel» (decisión de Adam del 06-12). Como llega a cientos de familias, pide una confirmación con lo que pasará. Un maestro nunca ve esta ficha.</div>
+  </div>
+
+</div>
+
+<h2>iOS · Human Interface</h2>
+<div class="fila">
+
+  <div class="pieza">
+    <div class="tel i">
+      <div class="estado"><span>9:41</span><span>●●● 82 %</span></div>
+      <div class="nb"><span></span><span>✎</span></div>
+      <div class="grande">Avisos</div>
+      <div class="cuerpo">
+        <div class="segi"><div class="on">Enviados</div><div>Recibidos</div></div>
+        <div class="grupo">
+          <div class="celda"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="ctit">Junta de padres el viernes</span><span class="chev">›</span></div><div class="gris">3.º A Primaria · hoy 8:10</div><div class="barrita"><i style="width:58%;background:var(--verde)"></i><i style="width:18%;background:var(--tinta)"></i></div><div class="cifras"><span><b>14</b> confirmaron</span><span><b>4</b> leyeron</span><span><b>6</b> faltan</span></div></div>
+          <div class="celda"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="ctit">Tarea de ciencias: maqueta</span><span class="chev">›</span></div><div class="gris">Ciencias · 5.º B · ayer · 1 adjunto</div><div class="barrita"><i style="width:81%;background:var(--tinta)"></i></div><div class="cifras"><span><b>22</b> leyeron</span><span><b>5</b> faltan</span></div></div>
+          <div class="celda"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="ctit">Suspensión de clases 12-dic</span><span class="chev">›</span></div><div class="gris">Todo el plantel · 2-dic</div><div class="barrita"><i style="width:100%;background:var(--verde)"></i></div><div class="cifras"><span><b>412</b> confirmaron</span></div></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div><span class="ic">◷</span>Jornada</div>
+        <div><span class="ic">✓</span>Calificar</div>
+        <div class="on"><span class="ic">✉</span>Avisos</div>
+        <div><span class="ic">☺</span>Cuenta</div>
+      </div>
+    </div>
+    <div class="pie"><b>1. Mis enviados.</b> Título grande, control segmentado y lista agrupada al estilo de iOS. El lápiz de arriba a la derecha abre el aviso nuevo.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel i">
+      <div class="estado"><span>9:41</span><span>●●● 82 %</span></div>
+      <div class="nb"><span>Cancelar</span><b>Nuevo aviso</b><span style="font-weight:600">Mandar</span></div>
+      <div class="cuerpo" style="padding-top:8px">
+        <div class="enc">PARA</div>
+        <div class="grupo"><div class="celda h"><span>3.º A Primaria</span><span class="gris">Cambiar ›</span></div></div>
+        <div class="enc">AVISO</div>
+        <div class="grupo"><div class="celda h"><span>Junta de padres el viernes</span></div><div class="celda" style="min-height:120px;font-size:17px;line-height:1.4">Los esperamos el viernes 12 a las 8:00 en el salón. Revisaremos avances del bimestre.</div></div>
+        <div class="grupo"><div class="celda h"><span>Pedir «Enterado»</span><span class="swi"></span></div></div>
+        <div class="grupo"><div class="celda h" style="color:var(--ios-azul)"><span>📷 Tomar foto</span></div><div class="celda h" style="color:var(--ios-azul)"><span>📄 Adjuntar PDF</span></div></div>
+      </div>
+    </div>
+    <div class="pie"><b>2. Redactar.</b> Hoja modal con «Cancelar» y «Mandar» en la barra, como Mail. «Para» abre la lista de destinos permitidos.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel i">
+      <div class="estado"><span>9:41</span><span>●●● 82 %</span></div>
+      <div class="nb"><span>‹ Avisos</span><b>Acuses</b><span></span></div>
+      <div class="cuerpo" style="padding-top:8px">
+        <div><div class="ctit" style="font-size:20px">Junta de padres el viernes</div><div class="gris">3.º A Primaria · 24 familias</div></div>
+        <div class="resumen"><div><b style="color:var(--verde)">14</b><span>Confirmaron</span></div><div><b style="color:var(--tinta)">4</b><span>Solo leyeron</span></div><div><b style="color:var(--gris)">6</b><span>Faltan</span></div></div>
+        <div class="segi"><div class="on">Faltan</div><div>Leyeron</div><div>Confirmaron</div></div>
+        <div class="grupo">
+          <div class="celda h"><span style="display:flex;gap:12px;align-items:center"><span class="av">MG</span><span>Familia García Ruiz<br><small class="gris" style="font-size:13px">Mateo García</small></span></span></div>
+          <div class="celda h"><span style="display:flex;gap:12px;align-items:center"><span class="av">SL</span><span>Familia López Torres<br><small class="gris" style="font-size:13px">Sofía López</small></span></span></div>
+          <div class="celda h"><span style="display:flex;gap:12px;align-items:center"><span class="av">DH</span><span>Familia Hernández<br><small class="gris" style="font-size:13px">Diego Hernández</small></span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pie"><b>3. Acuses.</b> Mismo contenido que Android con controles de iOS.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel i">
+      <div class="estado"><span>9:41</span><span>●●● 82 %</span></div>
+      <div class="nb"><span>Cancelar</span><b>Nuevo aviso</b><span style="font-weight:600">Mandar</span></div>
+      <div class="cuerpo" style="padding-top:8px">
+        <div class="enc">PARA</div>
+        <div class="grupo"><div class="celda h"><span>Todo el plantel</span><span class="gris">Cambiar ›</span></div></div>
+      </div>
+      <div class="velo"></div>
+      <div style="position:absolute;left:0;right:0;bottom:0">
+        <div class="accion">
+          <div class="titulo"><b style="color:var(--texto);font-size:14px">¿Mandarlo a todo el plantel?</b><br>Le llega a todas las familias y alumnos del colegio. Ya mandado no se puede retirar.</div>
+          <div style="font-weight:600">Mandar a todo el plantel</div>
+        </div>
+        <div class="cancelar">Revisar otra vez</div>
+      </div>
+    </div>
+    <div class="pie"><b>4. Dirección: todo el plantel.</b> Hoja de confirmación nativa de iOS antes de un envío al plantel completo.</div>
+  </div>
+
+</div>
+</body>
+</html>

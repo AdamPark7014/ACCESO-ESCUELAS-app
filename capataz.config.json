@@ -25,7 +25,14 @@
     { "nombre": "alumno-prepa", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumnoprepa.json",
       "rutas": ["/mi-aula", "/mi-aula/calificaciones", "/mi-aula/avisos", "/horario", "/aula", "/aula?curso=sim-cur-012-1&tarea=sim-tar-012-1-1", "/calendario", "/boletas"] },
     { "nombre": "alumno-preescolar", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumno-kinder.json",
-      "rutas": ["/mi-aula", "/mi-aula/calificaciones", "/mi-aula/avisos", "/horario", "/aula", "/calendario", "/boletas"] },
+      "rutas": ["/mi-aula", "/mi-aula/calificaciones", "/mi-aula/avisos", "/horario", "/aula", "/calendario"] },
+    { "nombre": "alumno-preescolar-boleta", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumno-kinder.json",
+      "rutas": ["/boletas"],
+      "excepciones": [
+        { "regla": "canon-tamanos", "sel": "canon@", "motivo": "Boleta de preescolar: nombre de la materia a 22 px y resultado a 18 px para quien apenas empieza a leer; suma tamaños a la escala de 5 solo en esta pantalla.", "aprobadaPor": "Adam", "fecha": "2026-12-06" },
+        { "regla": "canon-cuerpo", "sel": "canon@", "motivo": "Boleta de preescolar: la letra grande de la tarjeta puede subir la mediana del cuerpo por encima de 14 px; decisión de Adam para preescolar.", "aprobadaPor": "Adam", "fecha": "2026-12-06" },
+        { "regla": "inconsistente-entre-paginas", "sel": "consistencia#", "motivo": "Boleta de preescolar: su letra es más grande que la del resto del producto a propósito (decisión de Adam).", "aprobadaPor": "Adam", "fecha": "2026-12-06" }
+      ] },
     { "nombre": "alumno-primaria-baja", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumno-primbaja.json",
       "rutas": ["/mi-aula", "/mi-aula/calificaciones", "/mi-aula/avisos", "/horario", "/aula", "/calendario", "/boletas"] },
     { "nombre": "alumno-primaria-alta", "tipo": "saas", "sesion": "C:/Users/adpoz/AppData/Local/capataz/sesiones/quillslate-alumno-primalta.json",

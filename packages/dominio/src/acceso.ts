@@ -369,10 +369,10 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** Mensajes directos, lado de la familia: solo con los maestros de sus hijos. */
     puedeMensajearDocentes: ['TUTOR'],
     /**
-     * Abrir una conversación reportada: la dirección (con su recorte) y la rectoría. Administración no: la tarjeta
-     * dice «la dirección» y ante la duda, no. Cada apertura queda en la bitácora.
+     * Abrir una conversación reportada: administración (todo el plantel; decisión de Adam, 06-12-2026), la dirección
+     * (con su recorte) y la rectoría. Cada apertura queda en la bitácora, igual para los tres.
      */
-    puedeRevisarConversacionReportada: ['DIRECTOR'],
+    puedeRevisarConversacionReportada: ['ADMIN', 'DIRECTOR'],
 
     // ── Privacidad y gobierno ──────────────────────────────────────────
     /** La pantalla de ARCO: GET privacidad/arco. */

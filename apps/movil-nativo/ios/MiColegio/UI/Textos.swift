@@ -22,6 +22,9 @@ enum Textos {
     static let accesoFaltanDatos = "Escribe tu correo y tu contraseña."
     static let accesoFallo = "No pudimos entrar. Revisa tu correo y tu contraseña."
     static let accesoOlvide = "¿Olvidaste tu contraseña?"
+    /// El alta (leer el QR con otra app y confirmar) se hace una vez en la web: en el mismo teléfono habría que
+    /// escanear la pantalla que se está mirando.
+    static let accesoActivarDosPasosEnLaWeb = "Tu colegio pide la verificación en dos pasos para tu cuenta. Actívala una vez desde una computadora, en la página del colegio, y luego vuelve a entrar aquí."
     static let accesoAppVieja = "Esta versión de la app no entendió la respuesta del colegio. Actualízala desde la tienda."
     static let accesoDemasiados = "Demasiados intentos. Espera un minuto y vuelve a intentarlo."
     static let accesoCodigoTitulo = "Escribe el código de tu aplicación"

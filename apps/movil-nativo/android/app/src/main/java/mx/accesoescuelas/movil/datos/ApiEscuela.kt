@@ -49,6 +49,8 @@ data class RespuestaAcceso(
     val usuario: UsuarioDeLaSesion? = null,
     val requiere2fa: Boolean? = null,
     val desafio: String? = null,
+    /** El colegio exige verificación en dos pasos a este rol y la cuenta aún no la activa (`DOS_PASOS_OBLIGATORIO`). */
+    val debeActivar2fa: Boolean? = null,
 )
 
 /** `POST /auth/2fa/verificar`: el código de la aplicación (`codigo`) o uno de respaldo (`respaldo`), nunca los dos. */

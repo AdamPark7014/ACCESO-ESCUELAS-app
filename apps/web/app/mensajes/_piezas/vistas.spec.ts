@@ -71,12 +71,9 @@ test('las etiquetas de las pestañas', () => {
   assert.equal(PESTANAS.comunicados, 'Comunicados');
 });
 
-test('«conversaciones reportadas» solo se le ofrece a dirección y rectoría', () => {
-  for (const rol of ROLES_USUARIO) {
-    const c = capacidadesDe(rol);
-    if (rol === 'ADMIN' || rol === 'SUPER_ADMIN') {
-      assert.equal(c.puedeRevisarConversacionReportada, false, `${rol} no revisa conversaciones`);
-    }
-  }
-  assert.equal(capacidadesDe('DIRECTOR').puedeRevisarConversacionReportada, true);
+// Desde el 06-12-2026 (decisión de Adam) administración también revisa las reportadas, con la misma bitácora.
+test('«conversaciones reportadas» se le ofrece a administración, dirección y rectoría, y a nadie más', () => {
+  const quienes = ROLES_USUARIO.filter((rol) => capacidadesDe(rol).puedeRevisarConversacionReportada);
+  assert.deepEqual([...quienes].sort(), ['ADMIN', 'DIRECTOR', 'RECTOR']);
+  assert.equal(capacidadesDe('ADMIN').puedeRevisarConversacionReportada, true, 'administración revisa');
 });

@@ -1,5 +1,74 @@
 # RELEVO
 
+- **2026-12-06 14:30 México / 20:30 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 5. Las cinco decisiones de Adam: dos pasos por rol, dirección a todo el plantel, administración revisa reportadas, letra grande en la boleta de preescolar y boceto de comunicados en las apps.**
+  - **Decisiones de Adam** (06-12-2026, por la coordinación). Mensaje de las 19:46 UTC: «1 si, 2 si, 3, si, 4, si, 5 si». Tarjeta de las 19:57 UTC sobre qué roles quedan obligados: eligió «Personal con datos o dinero».
+    1. **Dos pasos obligatoria** para ADMIN, RECTOR, DIRECTOR, DIRECTOR_ACADEMICO, CONTROL_ESCOLAR, CAJA y SUPER_ADMIN. Opcional para DOCENTE, PREFECTO, RECEPCION, ORIENTADOR, OPERADOR, TUTOR y ALUMNO.
+    2. **La dirección puede mandar comunicados a todo el plantel.** Los maestros siguen solo con sus grupos y cursos.
+    3. **Comunicados y acuses del personal desde la app:** sí, pero primero un boceto para su visto bueno. **No se construye la pantalla hasta que Adam lo apruebe.**
+    4. **Administración también revisa conversaciones reportadas**, con la misma bitácora que la dirección.
+    5. **Letra más grande en la boleta de preescolar**, con la excepción al canon anotada.
+  - **1. Dos pasos:**
+    - La lista vive en un solo lugar: `ROLES_CON_2FA` (`apps/api/src/auth/auth.service.ts`). De ahí salen `obligatorio` (web) y `debeActivar2fa` (login y apps). El conjunto ya era el que eligió Adam; una prueba fija la lista exacta.
+    - `estado2fa.disponible` es `true` para todos los roles: cualquiera puede activarla desde «Mi cuenta».
+    - **Bandera:** `DOS_PASOS_OBLIGATORIO` sigue apagada en local y en `.env.example`. **No** la dejé fija en el compose de producción: se enciende en el próximo despliegue siguiendo `docs/RUNBOOK-PILOTO.md` (avisar al personal y tener dos administradores ya inscritos, para que nadie se quede fuera). El runbook dice que Adam ya lo decidió.
+    - **Apps (Android e iOS):** sin pantalla nueva, porque el alta necesita escanear el QR con el mismo teléfono. Hay dos casos:
+      - Si el login llega con `debeActivar2fa`, la tarjeta de acceso dice que se active una vez desde una computadora (`ResultadoDeEntrada.ActivarEnLaWeb` / `.activarEnLaWeb`).
+      - Si una sesión ya abierta recibe 403 `DOS_PASOS_REQUERIDO`, se cierra con el mismo aviso (`AvisosDeSesion.pideDosPasos`).
+    - Android: pruebas unitarias y `assembleDebug` en verde. iOS: sin compilar (no hay Mac); tiene una prueba nueva en `SegundoPasoTests.swift`.
+    - **Ojo:** las versiones viejas de las apps no piden el segundo paso. Publicar las apps antes de decir a familias y alumnos que pueden activarla.
+  - **2. Dirección a todo el plantel:**
+    - `tiposDeDestinoQuePuede` y `puedeMandarComunicadoA` (`packages/dominio/src/comunicados.ts`) dan PLANTEL también a la dirección **con recorte** de nivel o carrera.
+    - Criterio: un aviso general es del colegio. El recorte gobierna lo que la dirección **lee**, no a quién avisa.
+    - Una dirección sin asignación (`SIN_ASIGNAR`) sigue sin poder. Docentes, sin cambio.
+  - **4. Administración revisa reportadas:**
+    - `puedeRevisarConversacionReportada: ['ADMIN', 'DIRECTOR']` (`acceso.ts`), `revisaConversacionesReportadas` y `@Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')` en las tres rutas de `conversaciones-reportadas.controller.ts`.
+    - Administración ve todo el plantel y deja la misma huella: fila `RevisionConversacion` con `revisorRol: 'ADMIN'` y bitácora `conversaciones.revisar` + `conversaciones.revision`. Hay una prueba nueva.
+  - **5. Boleta de preescolar:**
+    - `TarjetaVisual` (`apps/web/app/boletas/_piezas/boleta-alumno.tsx`) recibe `grande` cuando `alumno.nivel === 'PREESCOLAR'`: nombre de la materia a 22 px (`--ae-texto-xl`) y resultado a 18 px (`--ae-texto-lg`). La cifra se queda chica. Primaria baja sigue a 14 px.
+    - **Excepción al canon:** la boleta de preescolar pasó a su propio grupo, `alumno-preescolar-boleta`, en `capataz.config.json`, para que la excepción no tape las demás pantallas de preescolar. Exceptúa `canon-tamanos`, `canon-cuerpo` e `inconsistente-entre-paginas`, con `aprobadaPor: "Adam"` y fecha 2026-12-06.
+    - **Capataz: 10/10 automático**, matriz completa de 11 anchos, 3 exceptuados por Adam. Informe: `C:\dev\datos\capataz\quillslate-alumno-preescolar-boleta\2026-12-06_1412\INFORME.md`.
+      - A ojo: `friccion-mas`, el «Más» de la barra; mismo criterio que el 05-12, ninguno frecuente a más de 2 toques.
+      - Revisé la captura de 390: la letra grande se ve sin desbordes.
+    - Cómo se midió: base de simulación 55477 con una cuenta temporal `s16-usr-kinder` para el alumno de kínder `sd-al-000`, API 3495 y web 3496 míos. Al final borré la cuenta, la contraseña y la sesión, apagué los servidores y las dos bases, y devolví `apps/web/tsconfig.json` a como estaba.
+    - Apliqué a esa base la migración `20261205190000_codigos_respaldo_dos_pasos`, que ya estaba en `main` y le faltaba.
+  - **3. Boceto (sin construir):** `docs/bocetos/app-comunicados-personal.html` y su imagen `docs/bocetos/app-comunicados-personal.png`. Muestra Android M3 e iOS en teléfono:
+    - Mis enviados, con cuántos confirmaron, leyeron y faltan.
+    - Redactar, con destinos permitidos, «Pedir Enterado» y foto o PDF.
+    - Acuses, que abren en «Faltan».
+    - Confirmación antes de mandar a todo el plantel (solo dirección).
+    - Todo usa la API que ya existe (`POST /comunicados`, `GET enviados`, `GET enviados/:id`). **Espera el visto bueno de Adam.**
+  - **Comprobado:**
+    - Typecheck 0.
+    - `npm run test`: dominio 306, API 2,083, web 857, sin fallos. Android: `testDebugUnitTest` y `assembleDebug` en verde, con `PideDosPasosTest`. Hubo que poner al día una prueba web vieja (`mensajes/_piezas/vistas.spec.ts`, que decía que ADMIN no revisa reportadas) a la regla nueva de Adam.
+    - `paridad:movil` en orden (1 divergencia registrada, 0 pendientes).
+    - `guardia-liston --base 3617560`: 0 graves, 3 avisos falsos. Son la constante `TODO` y el `tipo: 'TODO'` del alcance, no pendientes.
+  - **Revisión en frío:** `revisor-frio` con el diff y el contrato (las cinco decisiones). Todo lo que encontró quedó corregido:
+    - **Grave, arreglada:** una dirección recortada que avisa a todo el plantel veía en sus acuses el nombre de cada familia y alumno de otros niveles. Ahora `acuses` (`comunicados.service.ts`) usa el alcance de la dirección:
+      - Un alumno fuera del recorte sale como «Alumno de otro nivel» y una familia sin hijos dentro como «Familia de otro nivel», sin detalle.
+      - De una familia con hijos dentro solo se nombran esos hijos.
+      - Conteos y estado de cada fila, completos.
+      - Prueba nueva con la dirección de Primaria y la de una carrera. El falso de Prisma ahora conoce `alumno.grupo`.
+    - **Grave (despliegue), arreglada:** «Mi cuenta» se la iba a ofrecer a familias y alumnos en cuanto se desplegara la API, aunque sus teléfonos traigan la app vieja que no pide el código.
+      - Ahora la opcional para los demás roles va tras una bandera nueva, `DOS_PASOS_PARA_TODOS`, apagada por omisión. Va en `.env.example` y en el runbook: se enciende después de publicar las apps de 4c37fd2.
+      - Los obligados y quien ya la tiene la siguen viendo. Hay una prueba nueva.
+      - Es un candado de despliegue: la decisión de Adam (opcional para los demás) queda igual.
+    - **Menores, arregladas:**
+      - El runbook pide publicar las apps **antes** de encender `DOS_PASOS_OBLIGATORIO` (paso 0) y ya no repite la lista de roles.
+      - Corregidos el texto del 403 y el comentario de `revision-conversaciones.service.ts`, que decían que administración no revisa.
+      - La prueba web de reportadas compara la lista exacta.
+      - En Android, `sesionPideDosPasos` no hace nada si ya no hay sesión, igual que iOS. La detección del 403 quedó en una función pura `pideDosPasos` con 5 pruebas (`PideDosPasosTest.kt`).
+  - **Paridad móvil:**
+    - API: hecho (2FA por rol, PLANTEL, reportadas).
+    - Web: hecho (boleta preescolar; «Mi cuenta» ya leía `disponible`).
+    - Android: hecho (aviso de dos pasos).
+    - iOS: hecho, sin compilar.
+    - El envío de comunicados desde las apps está pendiente del visto bueno del boceto.
+  - **No tocado, sigue abierto** (pide decisión o trabajo aparte):
+    - Doble toque que duplica (necesita migración).
+    - Diferencias de asistencia web/app (salida sola, sábado con evento).
+    - Firebase/APNs.
+    - Compilar iOS.
+    - Despliegue: **nada a producción**.
 - **2026-12-06 13:28 México / 19:28 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 4. Arreglos de la revisión en frío del bloque 3, y la boleta ya no manda CURP ni datos de contacto**
   - **Pedido:** bloque 4 de la coordinación, los «Pendiente» que no piden decisión de Adam. Adam no decidió nada nuevo. No desplegué nada.
   - **Revisión en frío del bloque 3** (`revisor-frio` con el diff y el contrato de paridad):

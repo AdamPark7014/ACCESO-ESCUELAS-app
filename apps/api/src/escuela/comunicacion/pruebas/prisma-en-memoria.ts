@@ -22,7 +22,7 @@ interface Relacion {
 
 /** Solo las relaciones que los servicios consultan. */
 const RELACIONES: Record<string, Record<string, Relacion>> = {
-  alumno: { persona: { a: 'persona', fk: 'personaId' } },
+  alumno: { persona: { a: 'persona', fk: 'personaId' }, grupo: { a: 'grupoEscolar', fk: 'grupoId' } },
   grupoEscolar: { ciclo: { a: 'cicloEscolar', fk: 'cicloId' } },
   destinatarioComunicado: { comunicado: { a: 'comunicado', fk: 'comunicadoId' } },
 };

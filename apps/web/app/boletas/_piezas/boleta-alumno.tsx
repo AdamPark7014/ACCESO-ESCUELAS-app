@@ -43,7 +43,8 @@ import {
  * 05-12-2026 19:59 UTC: todos los niveles, con una versión visual simple para los más chicos).
  *
  *  · `VISUAL` (preescolar y primaria de 1.º a 3.º): íconos grandes, un color por materia, una carita por
- *    resultado y casi nada de texto. La cifra va chica: es la misma de la boleta, no otra. La letra es la del producto (14 px).
+ *    resultado y casi nada de texto. La cifra va chica: es la misma de la boleta, no otra. La letra es la del producto (14 px),
+ *    salvo en preescolar, que la lleva más grande (decisión de Adam, 06-12-2026; ver `TarjetaVisual`).
  *  · `CON_COLOR` (primaria de 4.º a 6.º): la calificación de cada materia con el color de su resultado, y lo que
  *    escribió el maestro.
  *
@@ -155,9 +156,16 @@ export function SinBoletaPublicada() {
   );
 }
 
-/** Una materia de la versión visual: ícono grande de su color, su carita grande y casi nada de texto; la letra es la del producto (14 px, canon del capataz). */
-function TarjetaVisual({ m }: { m: MateriaParaPintar }) {
+/**
+ * Una materia de la versión visual: ícono grande de su color, su carita grande y casi nada de texto. La letra es la
+ * del producto (14 px, canon del capataz), salvo en preescolar (`grande`): ahí el nombre va a 22 px y el resultado a
+ * 18 px, porque quien la lee apenas empieza a leer (decisión de Adam, 06-12-2026 19:46 UTC; excepción anotada en
+ * `capataz.config.json`, grupo `alumno-preescolar`). La cifra se queda chica: es la de la boleta, no la protagonista.
+ */
+function TarjetaVisual({ m, grande = false }: { m: MateriaParaPintar; grande?: boolean }) {
   const Icono = ICONOS[m.aspecto.icono];
+  const letraNombre = grande ? 'var(--ae-texto-xl)' : 'var(--ae-texto-sm)';
+  const letraResultado = grande ? 'var(--ae-texto-lg)' : 'var(--ae-texto-sm)';
   return (
     <Card component="li" aria-label={frasePorMateria(m)} sx={{ minHeight: ALTO_VISUAL }}>
       <CardContent>
@@ -166,14 +174,14 @@ function TarjetaVisual({ m }: { m: MateriaParaPintar }) {
             <IconoModulo modulo={m.aspecto.modulo} tamano={64}>
               <Icono />
             </IconoModulo>
-            <Typography component="h3" sx={{ fontSize: 'var(--ae-texto-sm)', fontWeight: 700, lineHeight: 'var(--ae-interlinea-normal)', minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Typography component="h3" sx={{ fontSize: letraNombre, fontWeight: 700, lineHeight: 'var(--ae-interlinea-normal)', minWidth: 0, overflowWrap: 'anywhere' }}>
               {m.nombre}
             </Typography>
           </Stack>
           {m.resultado && (
             <Stack direction="row" spacing={1.5} alignItems="center">
               <Cara resultado={m.resultado} tamano={48} />
-              <Typography sx={{ color: CARAS[m.resultado].color, fontWeight: 700, fontSize: 'var(--ae-texto-sm)' }}>
+              <Typography sx={{ color: CARAS[m.resultado].color, fontWeight: 700, fontSize: letraResultado }}>
                 {ETIQUETA_DE_RESULTADO[m.resultado]}
               </Typography>
               <Typography className="ae-cifras" sx={{ ml: 'auto !important', color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
@@ -324,7 +332,7 @@ export function BoletaDelAlumnoVisual({
       ) : (
         <Box component="ul" aria-label="Mis materias" sx={rejillaDe(materias.length)}>
           {materias.map((m) =>
-            presentacion === 'VISUAL' ? <TarjetaVisual key={m.id} m={m} /> : <TarjetaConColor key={m.id} m={m} />,
+            presentacion === 'VISUAL' ? <TarjetaVisual key={m.id} m={m} grande={abierta.alumno.nivel === 'PREESCOLAR'} /> : <TarjetaConColor key={m.id} m={m} />,
           )}
         </Box>
       )}

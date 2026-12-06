@@ -36,9 +36,9 @@ interface ReporteFila {
  * lados) o una alerta, y cada vez que la abre queda una fila en `RevisionConversacion` y una entrada en la
  * bitácora con quién, cuándo y cuál conversación (decisión de Adam por tarjeta, 05-12-2026 19:59 UTC).
  *
- * Quién revisa: `DIRECTOR` y `RECTOR` (que entra «como» dirección). Una dirección con nivel o carrera solo abre las
- * conversaciones donde algún alumno de la familia, o algún grupo del maestro, cae en su recorte; sin asignación,
- * ninguna. Administración no revisa (decisión abierta para Adam).
+ * Quién revisa: `DIRECTOR`, `RECTOR` (que entra «como» dirección) y, desde el 06-12-2026 (decisión de Adam),
+ * `ADMIN`, que ve todo el plantel con la misma huella. Una dirección con nivel o carrera solo abre las conversaciones
+ * donde algún alumno de la familia, o algún grupo del maestro, cae en su recorte; sin asignación, ninguna.
  *
  * Un reporte atendido ya no abre la conversación: el acceso dura lo que dura el motivo.
  */
@@ -52,7 +52,7 @@ export class RevisionConversacionesService {
 
   private exigirRevisor(quien: UsuarioActual) {
     if (!revisaConversacionesReportadas(quien)) {
-      throw new ForbiddenException('Solo la dirección y la rectoría revisan conversaciones reportadas.');
+      throw new ForbiddenException('Solo administración, dirección y rectoría revisan conversaciones reportadas.');
     }
   }
 

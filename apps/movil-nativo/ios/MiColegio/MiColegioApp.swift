@@ -162,5 +162,8 @@ private struct Raiz: View {
         .onReceive(NotificationCenter.default.publisher(for: AvisosDeSesion.expirada)) { _ in
             modelo.sesionExpirada()
         }
+        .onReceive(NotificationCenter.default.publisher(for: AvisosDeSesion.pideDosPasos)) { _ in
+            modelo.sesionPideDosPasos()
+        }
     }
 }

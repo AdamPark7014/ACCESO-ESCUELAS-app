@@ -17,6 +17,15 @@ enum AvisosDeSesion {
             NotificationCenter.default.post(name: expirada, object: nil)
         }
     }
+
+    /// 403 `DOS_PASOS_REQUERIDO`: una sesión guardada de antes de que el colegio exigiera la verificación.
+    static let pideDosPasos = Notification.Name("mx.accesoescuelas.movil.pideDosPasos")
+
+    static func pidioDosPasos() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: pideDosPasos, object: nil)
+        }
+    }
 }
 
 enum ErrorApi: Error {
@@ -218,6 +227,10 @@ final class ClienteApi {
         let llevabaToken = peticion.value(forHTTPHeaderField: "Authorization") != nil
         if http.statusCode == 401 && llevabaToken {
             AvisosDeSesion.expiro()
+        }
+        if http.statusCode == 403 && llevabaToken,
+           String(data: datos, encoding: .utf8)?.contains("DOS_PASOS_REQUERIDO") == true {
+            AvisosDeSesion.pidioDosPasos()
         }
         throw ErrorApi.http(http.statusCode, String(data: datos, encoding: .utf8))
     }

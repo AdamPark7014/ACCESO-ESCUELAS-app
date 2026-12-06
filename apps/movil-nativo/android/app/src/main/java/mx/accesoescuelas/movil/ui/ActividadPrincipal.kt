@@ -136,6 +136,9 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     LaunchedEffect(Unit) {
         AvisosDeSesion.expirada.collect { modelo.sesionExpirada() }
     }
+    LaunchedEffect(Unit) {
+        AvisosDeSesion.pideDosPasos.collect { modelo.sesionPideDosPasos() }
+    }
     // Al abrir con sesión guardada, se pide el día sin que nadie pulse nada.
     LaunchedEffect(estado.sesion?.token) {
         if (estado.sesion != null && estado.dia == null) modelo.refrescar()

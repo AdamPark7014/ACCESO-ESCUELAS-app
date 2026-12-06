@@ -179,6 +179,10 @@ class ModeloPortal(
                             desafio = r.desafio,
                             desafioEn = ahora(),
                         )
+                        ResultadoDeEntrada.ActivarEnLaWeb -> _estado.value = _estado.value.copy(
+                            cargando = false,
+                            error = ACTIVAR_DOS_PASOS_EN_LA_WEB,
+                        )
                     }
                 }
                 .onFailure {
@@ -908,6 +912,14 @@ class ModeloPortal(
         _estado.value = EstadoPortal()
     }
 
+    /** 403 `DOS_PASOS_REQUERIDO` con una sesión guardada: se cierra y se dice qué hacer. */
+    fun sesionPideDosPasos() {
+        // Un 403 tardío de una petición de la sesión anterior no borra una sesión nueva ni pisa el aviso del login.
+        if (_estado.value.sesion == null) return
+        almacen.borrar()
+        _estado.value = EstadoPortal(error = ACTIVAR_DOS_PASOS_EN_LA_WEB)
+    }
+
     /** Lo que llama el aviso global cuando el servidor contesta 401. */
     fun sesionExpirada() {
         almacen.borrar()
@@ -923,6 +935,14 @@ class ModeloPortal(
             ModeloPortal(fuente, almacen) as T
     }
 }
+
+/**
+ * El alta de la verificación (leer el QR con otra app y confirmar) se hace una vez en la web: en el mismo teléfono
+ * habría que escanear la pantalla que se está mirando.
+ */
+internal const val ACTIVAR_DOS_PASOS_EN_LA_WEB =
+    "Tu colegio pide la verificación en dos pasos para tu cuenta. Actívala una vez desde una computadora, en la " +
+        "página del colegio, y luego vuelve a entrar aquí."
 
 private const val DESAFIO_VENCIDO = "Pasaron más de 5 minutos. Vuelve a escribir tu contraseña."
 
