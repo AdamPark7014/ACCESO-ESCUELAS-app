@@ -47,7 +47,8 @@ struct PaginaDeConversacionesDto: Decodable {
     let items: [ConversacionDeListaDto]?
 }
 
-struct ContactoDto: Decodable {
+/// Distinto de `ContactoDto` (contactos de emergencia de la ficha, en `ApiEscuela.swift`).
+struct ContactoDeMensajesDto: Decodable {
     let id: String
     let nombre: String
     let detalle: String?
@@ -56,7 +57,7 @@ struct ContactoDto: Decodable {
 
 /// `GET conversaciones/contactos`.
 struct ContactosDto: Decodable {
-    let contactos: [ContactoDto]?
+    let contactos: [ContactoDeMensajesDto]?
     let sinCuenta: Int?
 }
 
