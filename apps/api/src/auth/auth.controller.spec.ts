@@ -48,9 +48,9 @@ describe('rutas públicas de contraseña', () => {
     const auth = { renovarSesion: jest.fn() };
     const ctrl = new AuthController(auth as never, usuarios as never, {} as never, {} as never);
     const dto = { passwordActual: 'vieja-123456', passwordNueva: 'nueva-123456' };
-    await expect(ctrl.cambiarPassword({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1' } as never, dto)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      ctrl.cambiarPassword({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1', enSoporte: true } as never, dto),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(usuarios.cambiarPasswordPropia).not.toHaveBeenCalled();
     expect(auth.renovarSesion).not.toHaveBeenCalled();
     // el mismo SUPER_ADMIN sin plantel (entró por la consola) sí cambia la suya

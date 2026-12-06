@@ -252,8 +252,9 @@ export class ComunicadosService {
           cursoNombre = curso.nombre;
           idGrupo = curso.grupoId;
         }
+        // Un grupo archivado no recibe comunicados (el selector ya no lo ofrece; aquí lo cierra la API).
         const grupo = await this.prisma.grupoEscolar.findFirst({
-          where: { id: idGrupo, tenantId },
+          where: { id: idGrupo, tenantId, archivadoEn: null },
           select: { id: true, nombre: true, nivel: true, programaId: true },
         });
         if (!grupo) throw new UnprocessableEntityException('Ese grupo no existe en este colegio.');
@@ -292,7 +293,7 @@ export class ComunicadosService {
     const grupoIds = new Set(destinos.flatMap((d) => d.grupoIds));
     if (programaIds.length) {
       const deCarreras = await this.prisma.grupoEscolar.findMany({
-        where: { tenantId, programaId: { in: programaIds } },
+        where: { tenantId, programaId: { in: programaIds }, archivadoEn: null },
         select: { id: true },
       });
       for (const g of deCarreras) grupoIds.add(g.id);

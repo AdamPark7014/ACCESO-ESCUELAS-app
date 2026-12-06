@@ -54,9 +54,12 @@ export function CampoCodigo({
       sx={{
         // 44 px en escritorio (el techo del canon escolar) y 52 en el teléfono (el botón grande del tema): sin esto el
         // campo medía 45 y, con la letra grande de los números, subía la mediana de los controles de la pantalla.
-        '& .MuiOutlinedInput-root': { height: { xs: 52, md: 44 } },
+        // El alto va en el <input> mismo. Al tacto el tema le pone `height: 20` con 12 px de relleno (`MuiOutlinedInput`,
+        // `&:not(textarea)`), y aquí el relleno es 0: medía 20 px en el teléfono (capataz `objetivo-chico-movil`). La regla
+        // táctil de abajo lleva un selector más específico que la del tema para que gane.
         '& input': {
-          height: '100%',
+          height: { xs: 52, md: 44 },
+          '@media (pointer: coarse)': { '&:not(textarea)': { height: 52 } },
           boxSizing: 'border-box',
           paddingBlock: 0,
           fontFamily: 'var(--ae-fuente-mono)',

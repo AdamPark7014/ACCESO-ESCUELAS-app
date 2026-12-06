@@ -98,10 +98,19 @@ describe('administración restablece la verificación en dos pasos de otra cuent
     expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ exito: false, codigo: 404 });
   });
 
-  it('una cuenta sin verificación no tiene qué restablecer', async () => {
-    const { prisma, svc } = armar({ ...directora, totpActivo: false, totpSecreto: null });
+  it('una cuenta sin verificación no tiene qué restablecer, y el intento queda en la bitácora', async () => {
+    const { prisma, bitacora, svc } = armar({ ...directora, totpActivo: false, totpSecreto: null });
     await expect(svc.restablecer(admin, 't1', 'dir', MOTIVO)).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.usuario.update).not.toHaveBeenCalled();
+    expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ exito: false, codigo: 409, detalle: { negado: 'sin-2fa' } });
+  });
+
+  it('la cuenta del soporte de la plataforma no se toca desde el colegio, aunque tenga plantel en la base', async () => {
+    const { prisma, bitacora, svc } = armar({ ...directora, id: 'sa-con-plantel', rol: 'SUPER_ADMIN' });
+    await expect(svc.restablecer(admin, 't1', 'sa-con-plantel', MOTIVO)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.usuario.update).not.toHaveBeenCalled();
+    expect(prisma.codigoRespaldoDosPasos.deleteMany).not.toHaveBeenCalled();
+    expect(bitacora.registrar.mock.calls[0][0]).toMatchObject({ codigo: 403, detalle: { negado: 'destino-super-admin' } });
   });
 
   it('un alta a medias (secreto sin activar) sí se limpia: la persona puede empezar de cero', async () => {
@@ -125,14 +134,21 @@ describe('el soporte de la plataforma (SUPER_ADMIN)', () => {
 
   it('sí desde la sesión de soporte que abre la consola para ESE plantel, y queda dicho', async () => {
     const { bitacora, svc } = armar();
-    const sesion = { id: 'sa', rol: 'SUPER_ADMIN', email: 'sa@zynora.mx', tenantId: 't1' } as UsuarioActual;
+    const sesion = { id: 'sa', rol: 'SUPER_ADMIN', email: 'sa@zynora.mx', tenantId: 't1', enSoporte: true } as UsuarioActual;
     await expect(svc.restablecer(sesion, 't1', 'dir', MOTIVO)).resolves.toEqual({ ok: true });
     expect(bitacora.registrar.mock.calls[0][0].detalle).toMatchObject({ via: 'soporte', motivo: MOTIVO });
   });
 
+  it('un SUPER_ADMIN con plantel en la base pero con sesión normal (sin el token de la consola) NO restablece', async () => {
+    const { prisma, svc } = armar();
+    const sinConsola = { id: 'sa', rol: 'SUPER_ADMIN', email: 'sa@zynora.mx', tenantId: 't1' } as UsuarioActual;
+    await expect(svc.restablecer(sinConsola, 't1', 'dir', MOTIVO)).rejects.toThrow(/sesión de soporte/);
+    expect(prisma.usuario.update).not.toHaveBeenCalled();
+  });
+
   it('la sesión de soporte de un plantel no sirve para otro', async () => {
     const { prisma, svc } = armar();
-    const sesion = { id: 'sa', rol: 'SUPER_ADMIN', email: 'sa@zynora.mx', tenantId: 't2' } as UsuarioActual;
+    const sesion = { id: 'sa', rol: 'SUPER_ADMIN', email: 'sa@zynora.mx', tenantId: 't2', enSoporte: true } as UsuarioActual;
     await expect(svc.restablecer(sesion, 't1', 'dir', MOTIVO)).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.usuario.update).not.toHaveBeenCalled();
   });

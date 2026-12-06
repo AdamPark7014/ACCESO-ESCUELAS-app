@@ -239,8 +239,13 @@ describe('alta: confirmar el código de la app', () => {
 
   it('desde una sesión de soporte (SUPER_ADMIN anclado a un plantel) no se toca el 2FA: el token nuevo perdería el ancla', async () => {
     const { svc } = await armar();
-    expect(() => svc.exigirFueraDeSoporte({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1' } as never)).toThrow(ForbiddenException);
+    // La sesión de soporte la marca `validarToken` con `enSoporte` (viene del token `sop` de la consola).
+    expect(() =>
+      svc.exigirFueraDeSoporte({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1', enSoporte: true } as never),
+    ).toThrow(ForbiddenException);
     expect(() => svc.exigirFueraDeSoporte({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: null } as never)).not.toThrow();
+    // Un SUPER_ADMIN con plantel en la base por un dato raro no es una sesión de soporte.
+    expect(() => svc.exigirFueraDeSoporte({ id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1' } as never)).not.toThrow();
     expect(() => svc.exigirFueraDeSoporte({ id: 'u', rol: 'ADMIN', tenantId: 't1' } as never)).not.toThrow();
   });
 });

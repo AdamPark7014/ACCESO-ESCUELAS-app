@@ -37,20 +37,20 @@ class RepositorioComunicadosTest {
             return cuerpo()
         }
 
-        override suspend fun conversaciones(tenantId: String, pagina: Int?) = TODO()
-        override suspend fun resumenDeMensajes(tenantId: String) = TODO()
-        override suspend fun contactos(tenantId: String) = TODO()
-        override suspend fun abrirConversacion(tenantId: String, id: String, antes: String?) = TODO()
-        override suspend fun iniciarConversacion(tenantId: String, cuerpo: PeticionIniciarConversacion) = TODO()
-        override suspend fun enviarMensaje(tenantId: String, id: String, cuerpo: PeticionMensaje) = TODO()
-        override suspend fun marcarConversacionLeida(tenantId: String, id: String) = TODO()
-        override suspend fun ocultarConversacion(tenantId: String, id: String) = TODO()
-        override suspend fun ocultarMensaje(tenantId: String, id: String, mensajeId: String) = TODO()
-        override suspend fun reportarConversacion(tenantId: String, id: String, cuerpo: PeticionReporte) = TODO()
-        override suspend fun bandejaDeComunicados(tenantId: String, pagina: Int?) = TODO()
-        override suspend fun comunicado(tenantId: String, id: String) = TODO()
-        override suspend fun marcarComunicadoLeido(tenantId: String, id: String) = TODO()
-        override suspend fun enterado(tenantId: String, id: String) = TODO()
+        override suspend fun conversaciones(tenantId: String, pagina: Int?) = noSeUsa()
+        override suspend fun resumenDeMensajes(tenantId: String) = noSeUsa()
+        override suspend fun contactos(tenantId: String) = noSeUsa()
+        override suspend fun abrirConversacion(tenantId: String, id: String, antes: String?) = noSeUsa()
+        override suspend fun iniciarConversacion(tenantId: String, cuerpo: PeticionIniciarConversacion) = noSeUsa()
+        override suspend fun enviarMensaje(tenantId: String, id: String, cuerpo: PeticionMensaje) = noSeUsa()
+        override suspend fun marcarConversacionLeida(tenantId: String, id: String) = noSeUsa()
+        override suspend fun ocultarConversacion(tenantId: String, id: String) = noSeUsa()
+        override suspend fun ocultarMensaje(tenantId: String, id: String, mensajeId: String) = noSeUsa()
+        override suspend fun reportarConversacion(tenantId: String, id: String, cuerpo: PeticionReporte) = noSeUsa()
+        override suspend fun bandejaDeComunicados(tenantId: String, pagina: Int?) = noSeUsa()
+        override suspend fun comunicado(tenantId: String, id: String) = noSeUsa()
+        override suspend fun marcarComunicadoLeido(tenantId: String, id: String) = noSeUsa()
+        override suspend fun enterado(tenantId: String, id: String) = noSeUsa()
     }
 
     private val pdf = "%PDF-1.4 contenido".toByteArray()
@@ -138,3 +138,6 @@ class RepositorioComunicadosTest {
         assertTrue(reciente.exists())
     }
 }
+
+/** Las llamadas que esta prueba no toca: si alguna se llamara, la prueba falla con un mensaje claro. */
+private fun noSeUsa(): Nothing = throw UnsupportedOperationException("no se usa en esta prueba")

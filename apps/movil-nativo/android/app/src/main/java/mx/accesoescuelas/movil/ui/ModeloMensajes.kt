@@ -604,8 +604,7 @@ class ModeloMensajes(
         private val fuente: FuenteDeMensajes,
         private val almacen: AlmacenSesion,
     ) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ModeloMensajes(fuente, { almacen.leer() }) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = modelClass.cast(ModeloMensajes(fuente, { almacen.leer() }))
     }
 
     private companion object {

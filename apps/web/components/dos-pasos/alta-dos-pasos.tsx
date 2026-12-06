@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Alert, AlertTitle, Box, Button, Chip, Stack, Typography } from '@mui/material';
+import { Alert, AlertTitle, Box, Button, Chip, Skeleton, Stack, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBackOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForwardOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutline';
@@ -240,9 +240,18 @@ export function AltaDosPasos() {
   if (fase === 'cargando') {
     return (
       <EntradaPublica titulo="Un momento…" ancho={600}>
-        <Typography role="status" variant="body1" sx={{ color: 'var(--ae-texto-suave)' }}>
-          Comprobando tu cuenta…
-        </Typography>
+        {/* La tarjeta va centrada en vertical: si la carga mide poco, el paso 1 la estira y la página brinca
+            (capataz `salto-de-diseno`, CLS 0.116). Los esqueletos reservan un alto parecido al del paso 1. */}
+        <Stack spacing={2.5} sx={{ minHeight: { sm: 480 } }}>
+          <Typography role="status" variant="body1" sx={{ color: 'var(--ae-texto-suave)' }}>
+            Comprobando tu cuenta…
+          </Typography>
+          <Skeleton variant="rounded" height={4} />
+          <Skeleton variant="rounded" height={48} />
+          <Skeleton variant="rounded" height={82} />
+          <Skeleton variant="rounded" height={82} />
+          <Skeleton variant="rounded" height={44} width={220} />
+        </Stack>
       </EntradaPublica>
     );
   }
@@ -267,7 +276,7 @@ export function AltaDosPasos() {
         descripcion="Se pide solo a administración, dirección y personal de oficina."
         ancho={600}
       >
-        <Button component={Link} href="/cuenta" variant="contained" size="large" sx={{ alignSelf: 'flex-start' }}>
+        <Button component={Link} href="/cuenta" variant="contained" sx={{ alignSelf: 'flex-start' }}>
           Volver a Mi cuenta
         </Button>
       </EntradaPublica>
@@ -298,7 +307,6 @@ export function AltaDosPasos() {
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
             <Button
               variant="contained"
-              size="large"
               onClick={() => {
                 setError(null);
                 setCodigo('');
@@ -307,7 +315,7 @@ export function AltaDosPasos() {
             >
               Generar códigos de respaldo nuevos
             </Button>
-            <Button component={Link} href="/cuenta" color="inherit" size="large">
+            <Button component={Link} href="/cuenta" color="inherit">
               Volver a Mi cuenta
             </Button>
           </Stack>
@@ -328,10 +336,10 @@ export function AltaDosPasos() {
             {error != null && <ErrorDelCodigo error={error} />}
             <CampoCodigo valor={codigo} onCambiar={setCodigo} autoFocus ayuda="Abre tu aplicación y escribe el número que se ve ahora." />
             <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1.5}>
-              <Button color="inherit" size="large" startIcon={<ArrowBackIcon />} onClick={() => setFase('activa')}>
+              <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => setFase('activa')}>
                 Atrás
               </Button>
-              <Button type="submit" variant="contained" size="large" disabled={codigo.length !== 6 || enviando}>
+              <Button type="submit" variant="contained" disabled={codigo.length !== 6 || enviando}>
                 {enviando ? 'Generando…' : 'Generar códigos nuevos'}
               </Button>
             </Stack>
@@ -395,7 +403,6 @@ export function AltaDosPasos() {
           {error != null && <ErrorDelCodigo error={error} />}
           <Button
             variant="contained"
-            size="large"
             endIcon={<ArrowForwardIcon />}
             disabled={enviando}
             onClick={() => void empezarPaso2()}
@@ -463,10 +470,10 @@ export function AltaDosPasos() {
           </Box>
 
           <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1.5}>
-            <Button color="inherit" size="large" startIcon={<ArrowBackIcon />} onClick={() => setFase('paso1')}>
+            <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => setFase('paso1')}>
               Atrás
             </Button>
-            <Button variant="contained" size="large" endIcon={<ArrowForwardIcon />} onClick={() => setFase('paso3')}>
+            <Button variant="contained" endIcon={<ArrowForwardIcon />} onClick={() => setFase('paso3')}>
               Ya la agregué, seguir
             </Button>
           </Stack>
@@ -488,10 +495,10 @@ export function AltaDosPasos() {
             {error != null && <ErrorDelCodigo error={error} />}
             <CampoCodigo valor={codigo} onCambiar={setCodigo} autoFocus />
             <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1.5}>
-              <Button color="inherit" size="large" startIcon={<ArrowBackIcon />} onClick={() => setFase('paso2')}>
+              <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => setFase('paso2')}>
                 Atrás
               </Button>
-              <Button type="submit" variant="contained" size="large" disabled={codigo.length !== 6 || enviando}>
+              <Button type="submit" variant="contained" disabled={codigo.length !== 6 || enviando}>
                 {enviando ? 'Activando…' : 'Activar la verificación'}
               </Button>
             </Stack>
@@ -514,7 +521,7 @@ export function AltaDosPasos() {
       >
         <Stack spacing={2.5}>
           <CodigosDeRespaldo codigos={codigos} correo={correo} guardados={guardados} onGuardados={setGuardados} />
-          <Button variant="contained" size="large" disabled={!guardados} onClick={terminarRespaldo} sx={{ alignSelf: 'flex-start' }}>
+          <Button variant="contained" disabled={!guardados} onClick={terminarRespaldo} sx={{ alignSelf: 'flex-start' }}>
             Terminar
           </Button>
         </Stack>
@@ -534,7 +541,7 @@ export function AltaDosPasos() {
           Las demás sesiones que tenías abiertas se cerraron. Esta sigue abierta. Si pierdes el celular, entra con un
           código de respaldo y genera códigos nuevos desde Mi cuenta.
         </Typography>
-        <Button variant="contained" size="large" onClick={() => window.location.assign(destinoFinal)} sx={{ alignSelf: 'flex-start' }}>
+        <Button variant="contained" onClick={() => window.location.assign(destinoFinal)} sx={{ alignSelf: 'flex-start' }}>
           {obligatorio ? 'Entrar al panel' : 'Volver a Mi cuenta'}
         </Button>
       </Stack>

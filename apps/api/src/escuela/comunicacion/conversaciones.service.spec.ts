@@ -192,6 +192,17 @@ describe('el aviso a la familia nunca lleva el contenido', () => {
     expect(prisma.fila('notificacion')).toHaveLength(2);
   });
 
+  it('si la familia oculta la conversación sin leerla, el siguiente mensaje sí le avisa (no se queda sin avisos)', async () => {
+    const { conversaciones, prisma } = armar();
+    const r = await conversaciones.iniciar(T1, CUENTAS.doc1, { contraparteId: 'tu1', cuerpo: 'Primero' });
+    expect(prisma.fila('notificacion')).toHaveLength(1);
+    await conversaciones.ocultar(T1, CUENTAS.ut1, r.conversacionId);
+    expect(prisma.fila('notificacion')[0]!.leidaEn).toBeTruthy();
+    // El primer mensaje sigue sin leer, pero el aviso viejo ya no frena el nuevo.
+    await conversaciones.enviar(T1, CUENTAS.doc1, r.conversacionId, { cuerpo: 'Segundo' });
+    expect(prisma.fila('notificacion')).toHaveLength(2);
+  });
+
   it('cuando la familia contesta no hay aviso (el personal no tiene campana): la maestra ve su contador', async () => {
     const { conversaciones, prisma } = armar();
     const r = await conversaciones.iniciar(T1, CUENTAS.ut1, { contraparteId: 'u-doc1', cuerpo: 'Maestra, una duda' });
@@ -318,6 +329,19 @@ describe('cuando deja de haber vínculo', () => {
     await expect(conversaciones.enviar(T1, CUENTAS.doc1, r.conversacionId, { cuerpo: 'Sigo' })).rejects.toBeInstanceOf(ForbiddenException);
     await expect(conversaciones.enviar(T1, CUENTAS.ut1, r.conversacionId, { cuerpo: 'Sigo' })).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.fila('mensaje')).toHaveLength(1);
+  });
+
+  it('el reintento del primer mensaje devuelve el que ya quedó aunque el vínculo haya terminado entretanto', async () => {
+    const { conversaciones, prisma } = armar();
+    const r = await conversaciones.iniciar(T1, CUENTAS.doc1, { contraparteId: 'tu1', cuerpo: 'Hola', clienteId: 'cli-p' });
+    prisma.tablas.docenteCurso!.find((d) => d.id === 'dc1')!.hasta = new Date(Date.now() - 1000);
+    const reintento = await conversaciones.iniciar(T1, CUENTAS.doc1, { contraparteId: 'tu1', cuerpo: 'Hola', clienteId: 'cli-p' });
+    expect(reintento).toEqual(r);
+    expect(prisma.fila('mensaje')).toHaveLength(1);
+    // Un mensaje nuevo (otro clienteId) sí se niega.
+    await expect(
+      conversaciones.iniciar(T1, CUENTAS.doc1, { contraparteId: 'tu1', cuerpo: 'Otro', clienteId: 'cli-q' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('una cuenta desactivada tampoco escribe', async () => {

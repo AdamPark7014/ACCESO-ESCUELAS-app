@@ -137,6 +137,7 @@ function armarPadron() {
     solicitudArco: { count: jest.fn().mockResolvedValue(0) },
     notificacion: { count: jest.fn().mockResolvedValue(0) },
     comentarioTarea: { count: jest.fn().mockResolvedValue(0) },
+    conversacion: { count: jest.fn().mockResolvedValue(0) },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
@@ -415,6 +416,16 @@ describe('FamiliasService — corregir y desvincular', () => {
     await expect(svc.eliminarTutor('t1', 'fam1', 'tut1')).rejects.toThrow(
       /2 alumno\(s\) vinculado\(s\).*1 consentimiento/s,
     );
+    expect(prisma.tutor.delete).not.toHaveBeenCalled();
+  });
+
+  it('no borra a un adulto con conversaciones con maestros: los mensajes directos no se borran', async () => {
+    const { prisma, svc } = armarPadron();
+    prisma.tutor.findFirst.mockResolvedValue({ id: 'tut1', email: 'a@b.mx', usuario: null });
+    prisma.conversacion.count.mockResolvedValue(1);
+
+    await expect(svc.eliminarTutor('t1', 'fam1', 'tut1')).rejects.toThrow(/1 conversación\(es\) con maestros/);
+    expect(prisma.conversacion.count).toHaveBeenCalledWith({ where: { tenantId: 't1', tutorId: 'tut1' } });
     expect(prisma.tutor.delete).not.toHaveBeenCalled();
   });
 

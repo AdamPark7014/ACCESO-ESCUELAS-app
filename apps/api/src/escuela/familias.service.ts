@@ -526,12 +526,14 @@ export class FamiliasService {
     await this.exigirFamilia(tenantId, familiaId);
     const tutor = await this.exigirTutor(tenantId, familiaId, tutorId);
 
-    const [relaciones, consentimientos, arco, notificaciones, comentarios] = await Promise.all([
+    const [relaciones, consentimientos, arco, notificaciones, comentarios, conversaciones] = await Promise.all([
       this.prisma.relacionTutorAlumno.count({ where: { tutorId } }),
       this.prisma.consentimiento.count({ where: { tutorId } }),
       this.prisma.solicitudArco.count({ where: { tutorId } }),
       this.prisma.notificacion.count({ where: { tutorId } }),
       this.prisma.comentarioTarea.count({ where: { autorTutorId: tutorId } }),
+      // Los mensajes directos no se borran (decisión de Adam, 05-12): la conversación cuelga del tutor en cascada.
+      this.prisma.conversacion.count({ where: { tenantId, tutorId } }),
     ]);
 
     const estorba: string[] = [];
@@ -540,6 +542,7 @@ export class FamiliasService {
     if (arco) estorba.push(`${arco} solicitud(es) de privacidad`);
     if (notificaciones) estorba.push(`${notificaciones} aviso(s) enviado(s)`);
     if (comentarios) estorba.push(`${comentarios} comentario(s) en el aula`);
+    if (conversaciones) estorba.push(`${conversaciones} conversación(es) con maestros`);
     if (tutor.usuario?.ultimoAcceso) estorba.push('ya entró al portal alguna vez');
 
     if (estorba.length > 0) {

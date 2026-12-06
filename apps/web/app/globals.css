@@ -52,7 +52,13 @@ body {
   top: var(--ae-esp-2);
   left: var(--ae-esp-2);
   z-index: var(--ae-capa-saltar);
-  padding: var(--ae-esp-3) var(--ae-esp-4);
+  /* 44 px fijos, el alto de los botones del tema: con relleno vertical medía 52 y, fuera de pantalla, el capataz
+     lo contaba como un control más (en una pantalla de dos botones subía la mediana fuera del canon escolar). */
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 var(--ae-esp-4);
   background: var(--ae-superficie);
   color: var(--ae-primario-texto);
   border: 2px solid var(--ae-primario-texto);

@@ -445,6 +445,18 @@ export class ConversacionesService {
     const texto = this.textoDelMensaje(dto.cuerpo);
     const docenteId = yo.lado === 'DOCENTE' ? yo.id : dto.contraparteId;
     const tutorId = yo.lado === 'DOCENTE' ? dto.contraparteId : yo.id;
+    // Un reintento del primer envío (se guardó y no llegó la respuesta) devuelve lo que ya quedó, aunque el vínculo
+    // haya terminado entretanto: si no, la app lo marcaría «No se envió» cuando sí salió. Como en `enviar`.
+    if (dto.clienteId) {
+      const existente = await this.prisma.conversacion.findFirst({ where: { tenantId, docenteId, tutorId }, select: { id: true } });
+      const previo = existente
+        ? await this.prisma.mensaje.findFirst({
+            where: { tenantId, conversacionId: existente.id, clienteId: dto.clienteId },
+            select: { id: true, lado: true, cuerpo: true, creadoEn: true, leidoEn: true },
+          })
+        : null;
+      if (existente && previo) return { conversacionId: existente.id, mensaje: this.paraCliente(previo, yo.lado) };
+    }
     // Un id que no existe, que es de otro colegio o de una familia ajena recibe la misma respuesta.
     if (!(await this.vinculoVigente(tenantId, docenteId, tutorId))) {
       throw new ForbiddenException(MENSAJE_SIN_CONTRAPARTE[yo.lado]);
@@ -537,8 +549,11 @@ export class ConversacionesService {
         select: { tutorId: true },
       });
       if (!conv) return;
-      const pendientes = await this.prisma.mensaje.count({
-        where: { tenantId, conversacionId, lado: 'DOCENTE', leidoEn: null, id: { not: mensajeId } },
+      // Uno solo mientras la familia tenga en la campana el aviso anterior de esta conversación sin abrir. Se mira el
+      // aviso, no los mensajes sin leer: un mensaje viejo sin leer (conversación oculta) o dos envíos casi a la vez
+      // dejaban a la familia sin ningún aviso más (revisión fría, 06-12). En la carrera puede salir uno de más, no uno de menos.
+      const pendientes = await this.prisma.notificacion.count({
+        where: { tenantId, tutorId: conv.tutorId, tipo: 'MENSAJE', conversacionId, leidaEn: null },
       });
       if (pendientes > 0) return;
       await this.avisos.encolar({
@@ -586,6 +601,13 @@ export class ConversacionesService {
       where: { id: conv.id, tenantId },
       data: yo.lado === 'DOCENTE' ? { docenteOcultaHasta: ahora } : { tutorOcultaHasta: ahora },
     });
+    // Ocultarla apaga también su aviso de la campana: si no, ese aviso viejo frenaría el del siguiente mensaje.
+    if (yo.lado === 'TUTOR') {
+      await this.prisma.notificacion.updateMany({
+        where: { tenantId, conversacionId: conv.id, tutorId: yo.id, leidaEn: null },
+        data: { leidaEn: ahora },
+      });
+    }
     return { ok: true };
   }
 

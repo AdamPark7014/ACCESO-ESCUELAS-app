@@ -38,7 +38,8 @@ export class DosPasosAdminService {
     const real = quien.rolReal ?? quien.rol;
     const ruta = `/api/tenants/${tenantId}/usuarios/${usuarioId}/dos-pasos/restablecer`;
     const negar = async (razon: string, mensaje: string, error: Error): Promise<never> => {
-      await this.registrar(quien, ruta, false, error instanceof NotFoundException ? 404 : 403, {
+      const codigo = error instanceof NotFoundException ? 404 : error instanceof ConflictException ? 409 : 403;
+      await this.registrar(quien, ruta, false, codigo, {
         tenantSolicitado: tenantId,
         destinoId: usuarioId,
         motivo,
@@ -48,8 +49,9 @@ export class DosPasosAdminService {
       throw error;
     };
 
-    // En una sesión de soporte el SUPER_ADMIN trabaja anclado a UN plantel (`tenantId` del token); sin ese ancla no hay flujo de soporte.
-    const enSoporte = real === 'SUPER_ADMIN' && quien.tenantId === tenantId;
+    // En una sesión de soporte el SUPER_ADMIN trabaja anclado a UN plantel por el token de la consola (`enSoporte`, que
+    // pone `validarToken` solo si el token trae `sop`). Un SUPER_ADMIN que tenga plantel en la base no es soporte.
+    const enSoporte = real === 'SUPER_ADMIN' && quien.enSoporte === true && quien.tenantId === tenantId;
     if (!enSoporte && (real !== 'ADMIN' || quien.tenantId !== tenantId)) {
       const mensaje =
         real === 'SUPER_ADMIN'
@@ -70,8 +72,14 @@ export class DosPasosAdminService {
       const mensaje = 'Usuario no encontrado en este plantel.';
       return negar('no-existe', mensaje, new NotFoundException(mensaje));
     }
+    // La cuenta del soporte de la plataforma no se toca desde un plantel (como en el resto de usuarios.service).
+    if (destino.rol === 'SUPER_ADMIN') {
+      const mensaje = 'La verificación en dos pasos del soporte de la plataforma no se restablece desde un colegio.';
+      return negar('destino-super-admin', mensaje, new ForbiddenException(mensaje));
+    }
     if (!destino.totpActivo && !destino.totpSecreto) {
-      throw new ConflictException('Esa cuenta no tiene la verificación en dos pasos activada.');
+      const mensaje = 'Esa cuenta no tiene la verificación en dos pasos activada.';
+      return negar('sin-2fa', mensaje, new ConflictException(mensaje));
     }
 
     await this.prisma.$transaction([

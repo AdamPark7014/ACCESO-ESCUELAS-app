@@ -152,6 +152,11 @@ function DetalleDeRecibido({
   const [confirmando, setConfirmando] = React.useState(false);
   const [errorEnterado, setErrorEnterado] = React.useState<string | null>(null);
   const encabezadoRef = React.useRef<HTMLDivElement | null>(null);
+  // `onAcuse` cambia en cada render del padre: va en una ref para que el comunicado solo se vuelva a pedir si cambia el id.
+  const onAcuseRef = React.useRef(onAcuse);
+  React.useEffect(() => {
+    onAcuseRef.current = onAcuse;
+  }, [onAcuse]);
 
   const cargar = React.useCallback(async () => {
     setError(null);
@@ -165,7 +170,7 @@ function DetalleDeRecibido({
         try {
           const r = await comunicadosApi.marcarLeido(tenantId, id);
           setC((actual) => (actual && actual.id === id ? { ...actual, leidoEn: r.leidoEn } : actual));
-          onAcuse(id, { leidoEn: r.leidoEn, enteradoEn: d.enteradoEn });
+          onAcuseRef.current(id, { leidoEn: r.leidoEn, enteradoEn: d.enteradoEn });
           avisarCambioDeMensajes();
         } catch (e) {
           // Leerlo no depende de que quede el acuse: se avisa sin tapar el texto.
@@ -175,8 +180,6 @@ function DetalleDeRecibido({
     } catch (e) {
       setError(e);
     }
-    // `onAcuse` cambia en cada render del padre; el comunicado solo se vuelve a pedir si cambia el id.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, id]);
 
   React.useEffect(() => {
@@ -184,9 +187,10 @@ function DetalleDeRecibido({
   }, [cargar]);
 
   // Al abrir uno en el teléfono, el foco va al encabezado de la pantalla nueva (no se queda en la tarjeta).
+  const idAbierto = c?.id;
   React.useEffect(() => {
-    if (c && telefono) encabezadoRef.current?.focus();
-  }, [c?.id, telefono]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (idAbierto && telefono) encabezadoRef.current?.focus();
+  }, [idAbierto, telefono]);
 
   async function darEnterado() {
     setConfirmando(true);
