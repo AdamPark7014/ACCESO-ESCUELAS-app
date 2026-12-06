@@ -1,0 +1,84 @@
+# Capturas de la app de iOS con datos de simulación (06-12-2026).
+#
+# El equipo no tiene Mac: sin esto nadie ve la app de iOS antes de mandarla a tiendas, y el capataz pide revisarla a
+# ojo igual que Android. Este flujo levanta el servidor simulado (`scripts/capturas-ios/servidor-simulado.mjs`, que
+# sirve respuestas grabadas de la API local sobre datos ficticios), compila la app apuntando a él y corre
+# `CapturasUITests`, que recorre familia, alumno y maestro. Las capturas salen como artefacto `capturas-ios`.
+#
+# Manual, como `ios-pruebas.yml`, por la misma razón (minutos de macOS y nada que se dispare desde un PR ajeno).
+# No firma nada ni usa secretos.
+
+name: iOS — capturas con servidor simulado
+
+on:
+  workflow_dispatch:
+
+jobs:
+  capturas:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Servidor simulado
+        run: |
+          node scripts/capturas-ios/servidor-simulado.mjs servir --puerto 4010 > servidor.log 2>&1 &
+          for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:4010/api/ && break; sleep 0.5; done
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar el proyecto
+        working-directory: apps/movil-nativo/ios
+        run: xcodegen generate
+
+      - name: Compilar para pruebas
+        working-directory: apps/movil-nativo/ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project MiColegio.xcodeproj \
+            -scheme Capturas \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -derivedDataPath build \
+            API_BASE_URL="http://localhost:4010/api" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | xcbeautify
+
+      # Solo el paquete de este flujo deja hablar con localhost por http: el de tiendas no cambia.
+      - name: Permitir http a localhost en el paquete de capturas
+        working-directory: apps/movil-nativo/ios
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name 'MiColegio.app' -path '*iphonesimulator*' | head -1)
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Info.plist"
+
+      - name: Recorrer y capturar
+        working-directory: apps/movil-nativo/ios
+        env:
+          TEST_RUNNER_CAPTURAS_DIR: ${{ github.workspace }}/capturas-ios
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project MiColegio.xcodeproj \
+            -scheme Capturas \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -derivedDataPath build \
+            -resultBundlePath capturas.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee pruebas.log | xcbeautify
+
+      - name: Lo que el servidor no tenía grabado
+        if: always()
+        run: grep "sin grabar" servidor.log || echo "Todo estaba grabado."
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-ios
+          path: |
+            capturas-ios/
+            servidor.log
+          if-no-files-found: warn
+          retention-days: 7

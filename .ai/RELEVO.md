@@ -1,5 +1,19 @@
 # RELEVO
 
+- **2026-12-06 ~16:45 México / 22:45 UTC (claude-code, mismo hilo): bloque 9. Calendario sin brinco y capturas de iOS desde GitHub con servidor simulado.**
+  - **Web, calendario** (`apps/web/app/calendario/page.tsx`): la primera carga brincaba (capataz: CLS 0.133 a 820 px, el único Grave de Administración). La rejilla se pintaba con casillas de 108 px y crecía al llegar los títulos de los eventos.
+    - Ahora, mientras llegan los eventos la primera vez, va un esqueleto del alto de la rejilla vacía.
+    - En el teléfono se guarda el alto del selector «Mostrar» hasta que llegan las materias.
+    - Medido con Playwright: CLS 0.008 a 360/390/430, 0.000 a 820, 0.010 a 1180, 0.007 a 1366 y 0.003 a 1920.
+  - **Bitácora en teléfono (Menor, sin tocar):** el capataz cuenta como «botón» cada renglón de la lista (64 px, el renglón de dos líneas de Material) y lo compara con los botones de 44 px de otras páginas. Es un renglón de lista, no un control. Se pidió a Adam aprobar la excepción; sin su sí no entra en `excepciones`.
+  - **iOS, capturas:**
+    - `scripts/capturas-ios/servidor-simulado.mjs` sirve respuestas grabadas. En modo `grabar` es un proxy hacia la API local; en modo `servir`, un reproductor.
+    - `respuestas.json` tiene 38 respuestas de familia (patricia.flores0, hijos Diego/Héctor/Rafael), alumno (iker.ruiz.012, prepa) y maestro (docente01). Son datos de simulación ficticios, con el token cambiado por `simulado-<rol>`. No lleva contraseñas, encabezados ni token real.
+    - Se grabó recorriendo esos flujos en el emulador de Android con `API_BASE_URL_DEBUG=http://10.0.2.2:3480/api`. Para regrabar, se repite eso con la API local en 3477.
+    - Nuevo destino `MiColegioUITests` (`ios/UITests/CapturasUITests.swift`) en su propio esquema `Capturas`, así `ios-pruebas.yml` no lo corre.
+    - Nuevo flujo `.github/workflows/ios-capturas.yml`, manual y sin secretos, en este repo privado. Solo al paquete de capturas le agrega `NSAllowsLocalNetworking`; el de tiendas no cambia. Deja el artefacto `capturas-ios`.
+  - **Comprobado:** typecheck, `npm run test` y `paridad:movil` en verde. El reproductor contesta el login por correo y separa las respuestas por rol (un ALUMNO recibe 404 en `familia/hijos`).
+  - **Pendiente:** correr `ios-capturas.yml` y revisar las capturas a ojo; una nueva pasada del capataz web en 11 anchos; la excepción de la bitácora, que decide Adam.
 - **2026-12-06 ~16:10 México / 22:10 UTC (claude-code, mismo hilo): bloque 8. La familia ve en la app las tareas, las calificaciones y la boleta de cada hijo (Android e iOS en espejo).**
   - **Pedido de Adam** (06-12, 21:11 UTC): «continúa mejorando hasta llegar al diez». Incluye esta paridad con la web: la familia ve las tareas, las calificaciones y la boleta de sus hijos. Usa el diseño aprobado, sin pantallas nuevas de estilo.
   - **Cambios:**

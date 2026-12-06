@@ -1,0 +1,146 @@
+import XCTest
+
+/// Capturas de la app de iOS contra el servidor simulado (06-12-2026).
+///
+/// No es una prueba de comportamiento: recorre las pantallas de la familia, del alumno y del maestro y guarda una
+/// captura de cada una, para revisarlas a ojo igual que las del emulador de Android. Las respuestas salen de
+/// `scripts/capturas-ios/respuestas.json` (datos de simulación, ficticios) que sirve el flujo `ios-capturas.yml`.
+///
+/// Cada rol entra, recorre y cierra sesión, así el siguiente empieza en la pantalla de acceso. Las capturas van como
+/// adjuntos (se ven en el `.xcresult`) y, si existe `CAPTURAS_DIR`, también como PNG en esa carpeta.
+final class CapturasUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launch()
+    }
+
+    func test1Familia() {
+        entrar("patricia.flores0@familia.sim.quillslate.com")
+        capturar("familia-1-hoy")
+        tocarBoton("Tareas y calificaciones")
+        capturar("familia-2-hijo-tareas")
+        tocarBoton("Calificaciones")
+        capturar("familia-3-hijo-calificaciones")
+        tocarBoton("Boleta")
+        capturar("familia-4-hijo-boleta")
+        tocarBoton("Volver a Hoy")
+        tocarPestana("Mensajes")
+        capturar("familia-5-mensajes")
+        tocarPestana("Avisos")
+        capturar("familia-6-avisos")
+        tocarPestana("Horario")
+        capturar("familia-7-horario")
+        tocarPestana("Pagos")
+        capturar("familia-8-pagos")
+        salir()
+    }
+
+    func test2Alumno() {
+        entrar("iker.ruiz.012@alumnos.sim.quillslate.com")
+        capturar("alumno-1-clases")
+        tocarPestana("Notas")
+        capturar("alumno-2-notas")
+        tocarPestana("Avisos")
+        capturar("alumno-3-avisos")
+        tocarPestana("Horario")
+        capturar("alumno-4-horario")
+        salir()
+    }
+
+    func test3Maestro() {
+        entrar("docente01@sim.quillslate.com")
+        capturar("maestro-1-jornada")
+        tocarPestana("Mensajes")
+        capturar("maestro-2-mensajes")
+        tocarPestana("Horario")
+        capturar("maestro-3-horario")
+        salir()
+    }
+
+    // MARK: - Pasos
+
+    private func entrar(_ correo: String) {
+        let campo = app.textFields.firstMatch
+        if !campo.waitForExistence(timeout: 15) {
+            // Quedó una sesión abierta de una corrida anterior.
+            salir()
+            XCTAssertTrue(campo.waitForExistence(timeout: 10), "No apareció la pantalla de acceso")
+        }
+        capturarUnaVez("acceso")
+        campo.tap()
+        campo.typeText(correo)
+        let clave = app.secureTextFields.firstMatch
+        clave.tap()
+        // El servidor simulado no mira la contraseña: no hace falta ninguna real.
+        clave.typeText("simulada")
+        app.buttons["Entrar"].firstMatch.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20), "No entró: sigue en acceso")
+        esperarCalma()
+    }
+
+    private func salir() {
+        let mas = app.buttons["Más opciones"].firstMatch
+        guard mas.waitForExistence(timeout: 5) else { return }
+        mas.tap()
+        let cerrar = app.buttons["Cerrar sesión"].firstMatch
+        guard cerrar.waitForExistence(timeout: 5) else { return }
+        cerrar.tap()
+        // La confirmación repite «Cerrar sesión».
+        let confirmar = app.sheets.buttons["Cerrar sesión"].firstMatch
+        if confirmar.waitForExistence(timeout: 3) { confirmar.tap() } else if app.buttons["Cerrar sesión"].firstMatch.exists {
+            app.buttons["Cerrar sesión"].firstMatch.tap()
+        }
+        _ = app.textFields.firstMatch.waitForExistence(timeout: 10)
+    }
+
+    private func tocarPestana(_ nombre: String) {
+        let b = app.tabBars.buttons[nombre].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta la pestaña \(nombre)")
+        b.tap()
+        esperarCalma()
+    }
+
+    private func tocarBoton(_ nombre: String) {
+        let b = app.buttons[nombre].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta el botón \(nombre)")
+        if b.exists { b.tap() }
+        esperarCalma()
+    }
+
+    /// Las cargas son de un servidor local: un par de segundos bastan para que se pinte lo que llega.
+    private func esperarCalma() {
+        _ = app.activityIndicators.firstMatch.waitForNonExistence(timeout: 8)
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private static var yaCapturadas = Set<String>()
+
+    private func capturarUnaVez(_ nombre: String) {
+        guard !Self.yaCapturadas.contains(nombre) else { return }
+        Self.yaCapturadas.insert(nombre)
+        capturar(nombre)
+    }
+
+    private func capturar(_ nombre: String) {
+        let foto = XCUIScreen.main.screenshot()
+        let adjunto = XCTAttachment(screenshot: foto)
+        adjunto.name = nombre
+        adjunto.lifetime = .keepAlways
+        add(adjunto)
+        if let dir = ProcessInfo.processInfo.environment["CAPTURAS_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? foto.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(nombre).png"))
+        }
+    }
+}
+
+private extension XCUIElement {
+    func waitForNonExistence(timeout: TimeInterval) -> Bool {
+        let fin = Date().addingTimeInterval(timeout)
+        while exists && Date() < fin { Thread.sleep(forTimeInterval: 0.2) }
+        return !exists
+    }
+}

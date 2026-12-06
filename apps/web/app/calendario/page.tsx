@@ -8,6 +8,7 @@ import {
   CardContent,
   IconButton,
   MenuItem,
+  Skeleton,
   Stack,
   TextField,
   ToggleButton,
@@ -123,9 +124,11 @@ export default function PantallaCalendario() {
   const [diaElegido, setDiaElegido] = React.useState<string>(() => fechaEscolarDeHoy());
 
   const [eventos, setEventos] = React.useState<EventoCalendarioConCurso[] | null>(null);
+  const yaHuboEventos = React.useRef(false);
   const [sinClases, setSinClases] = React.useState<DiaNoLaborable[]>([]);
   const [error, setError] = React.useState<unknown>(null);
   const [cursos, setCursos] = React.useState<CursoConTareas[]>([]);
+  const [cursosListos, setCursosListos] = React.useState(false);
   const [ambito, setAmbito] = React.useState<Ambito>('todo');
   /** Qué materias da quien mira, según `DocenteCurso`. `null` = todavía no se sabe. */
   const [alcance, setAlcance] = React.useState<AlcanceDocente | null>(null);
@@ -170,7 +173,8 @@ export default function PantallaCalendario() {
     aulaEscolar
       .cursos(tenantId)
       .then(setCursos)
-      .catch(() => setCursos([]));
+      .catch(() => setCursos([]))
+      .finally(() => setCursosListos(true));
   }, [tenantId, puedeCrear]);
 
   React.useEffect(() => {
@@ -293,6 +297,11 @@ export default function PantallaCalendario() {
   }
 
   const cargando = eventos === null;
+  // La primera vez no hay eventos que enseñar: en tablet y escritorio la rejilla se pintaba vacía (casillas de 108 px) y
+  // al llegar los títulos crecía hasta 233 px y empujaba todo (capataz, CLS 0.133 a 820 px). Mientras tanto va un
+  // esqueleto del alto de la rejilla vacía; al cambiar de mes ya hay rejilla y solo se atenúa.
+  if (eventos !== null) yaHuboEventos.current = true;
+  const primeraCarga = cargando && !yaHuboEventos.current;
   const tituloPeriodo = vista === 'mes' ? conMayuscula(mesYAnio(ancla)) : tituloDeSemana(diaElegido);
 
   return (
@@ -366,6 +375,9 @@ export default function PantallaCalendario() {
                   ? '00 eventos · 00 días hábiles sin clases'
                   : `${enVista} ${enVista === 1 ? 'evento' : 'eventos'}${perdidos > 0 ? ` · ${perdidos} ${perdidos === 1 ? 'día hábil' : 'días hábiles'} sin clases` : ''}`}
               </Typography>
+              {/* En el teléfono el renglón va en columna y el `minHeight` de arriba no alcanza: mientras llegan las materias
+                  se guarda el alto del selector (40 px) para que al aparecer no baje la rejilla 72 px (capataz, CLS a 360). */}
+              {puedeCrear && !cursosListos && <Box aria-hidden sx={{ height: 40, display: { xs: 'block', sm: 'none' } }} />}
               {puedeCrear && cursos.length > 0 && (
                 <TextField
                   select
@@ -412,6 +424,7 @@ export default function PantallaCalendario() {
             diaElegido={diaElegido}
             onElegir={setDiaElegido}
             cargando={cargando}
+            primeraCarga={primeraCarga}
           />
         ) : (
           <VistaSemana
@@ -491,6 +504,7 @@ function RejillaMes({
   diaElegido,
   onElegir,
   cargando,
+  primeraCarga,
 }: {
   ancla: Dayjs;
   casillas: Casilla[];
@@ -499,7 +513,17 @@ function RejillaMes({
   diaElegido: string;
   onElegir: (clave: string) => void;
   cargando: boolean;
+  primeraCarga: boolean;
 }) {
+  if (primeraCarga) {
+    const semanas = casillas.length / 7;
+    // Encabezado de 34 px más cada semana con su alto mínimo: 64 en el teléfono (puntos) y 108 + borde en tablet.
+    return (
+      <Card aria-busy aria-label={`Cargando el calendario de ${mesYAnio(ancla)}`}>
+        <Skeleton variant="rectangular" animation="wave" sx={{ height: { xs: 34 + semanas * 65, sm: 34 + semanas * 109 }, bgcolor: 'var(--ae-superficie-hundida)' }} />
+      </Card>
+    );
+  }
   return (
     <Card>
       <Box

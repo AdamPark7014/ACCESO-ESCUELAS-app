@@ -1,0 +1,3367 @@
+{
+ "logins": {
+  "patricia.flores0@familia.sim.quillslate.com": {
+   "rol": "TUTOR",
+   "respuesta": {
+    "accessToken": "simulado-TUTOR",
+    "usuario": {
+     "id": "sim-usr-sim-tut-000",
+     "email": "patricia.flores0@familia.sim.quillslate.com",
+     "nombre": "Patricia Flores Álvarez",
+     "rol": "TUTOR",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": "sim-tut-000",
+     "alumnoId": null
+    },
+    "debeActivar2fa": false
+   }
+  },
+  "iker.ruiz.012@alumnos.sim.quillslate.com": {
+   "rol": "ALUMNO",
+   "respuesta": {
+    "accessToken": "simulado-ALUMNO",
+    "usuario": {
+     "id": "sim-usr-sim-al-012",
+     "email": "iker.ruiz.012@alumnos.sim.quillslate.com",
+     "nombre": "Iker Ruiz López",
+     "rol": "ALUMNO",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoId": "sim-al-012"
+    },
+    "debeActivar2fa": false
+   }
+  },
+  "docente01@sim.quillslate.com": {
+   "rol": "DOCENTE",
+   "respuesta": {
+    "accessToken": "simulado-DOCENTE",
+    "usuario": {
+     "id": "sim-doc-000",
+     "email": "docente01@sim.quillslate.com",
+     "nombre": "Leticia Morales",
+     "rol": "DOCENTE",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoId": null
+    },
+    "debeActivar2fa": false
+   }
+  }
+ },
+ "respuestas": {
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados": {
+   "estado": 200,
+   "cuerpo": {
+    "total": 0,
+    "sinLeer": 0,
+    "pagina": 1,
+    "porPagina": 30,
+    "items": []
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones/resumen": {
+   "estado": 200,
+   "cuerpo": {
+    "noLeidos": 0
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/jornada": {
+   "estado": 200,
+   "cuerpo": {
+    "zona": "America/Mexico_City",
+    "niveles": [
+     {
+      "nivel": "PREESCOLAR",
+      "entradaDesde": "08:15",
+      "entradaHasta": "08:45",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.781Z"
+     },
+     {
+      "nivel": "PRIMARIA",
+      "entradaDesde": "07:30",
+      "entradaHasta": "08:00",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.785Z"
+     },
+     {
+      "nivel": "SECUNDARIA",
+      "entradaDesde": "06:45",
+      "entradaHasta": "07:15",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.786Z"
+     },
+     {
+      "nivel": "PREPARATORIA",
+      "entradaDesde": "06:45",
+      "entradaHasta": "07:15",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.788Z"
+     },
+     {
+      "nivel": "UNIVERSIDAD",
+      "entradaDesde": "07:00",
+      "entradaHasta": "07:30",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.789Z"
+     }
+    ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-000",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "personaId": "sim-per-000",
+     "familiaId": "sim-fam-000",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "nivel": "PREESCOLAR",
+     "curp": "DIEG190104HDFAAX00",
+     "activo": true,
+     "credencialAlterna": true,
+     "creadoEn": "2026-12-03T07:30:48.869Z",
+     "persona": {
+      "id": "sim-per-000",
+      "nombre": "Diego Flores Álvarez",
+      "hctPersonId": "sim-hct-000"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "tutores": [
+      {
+       "parentesco": "tutor legal",
+       "puedeConsentir": true
+      }
+     ]
+    },
+    {
+     "id": "sim-al-001",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "personaId": "sim-per-001",
+     "familiaId": "sim-fam-000",
+     "grupoId": "cmx78jqzz000yayfea3bs5trj",
+     "nivel": "PREESCOLAR",
+     "curp": "HCTO160419MPLBHX01",
+     "activo": true,
+     "credencialAlterna": true,
+     "creadoEn": "2026-12-03T07:30:48.869Z",
+     "persona": {
+      "id": "sim-per-001",
+      "nombre": "Héctor Flores Álvarez",
+      "hctPersonId": "sim-hct-001"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "tutores": [
+      {
+       "parentesco": "tutor legal",
+       "puedeConsentir": true
+      }
+     ]
+    },
+    {
+     "id": "sim-al-002",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "personaId": "sim-per-002",
+     "familiaId": "sim-fam-000",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "nivel": "PREESCOLAR",
+     "curp": "RAFA160215HJCCPX02",
+     "activo": true,
+     "credencialAlterna": true,
+     "creadoEn": "2026-12-03T07:30:48.869Z",
+     "persona": {
+      "id": "sim-per-002",
+      "nombre": "Rafael Flores Álvarez",
+      "hctPersonId": "sim-hct-002"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "tutores": [
+      {
+       "parentesco": "tutor legal",
+       "puedeConsentir": true
+      }
+     ]
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-000/lo-que-sigue": {
+   "estado": 200,
+   "cuerpo": {
+    "vencidas": [
+     {
+      "tareaId": "sim-tar-000-2-0",
+      "titulo": "Exploración del mundo: actividad 1",
+      "curso": "Exploración del mundo",
+      "cursoId": "sim-cur-000-2",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     },
+     {
+      "tareaId": "sim-tar-000-0-1",
+      "titulo": "Lenguaje y comunicación: actividad 2",
+      "curso": "Lenguaje y comunicación",
+      "cursoId": "sim-cur-000-0",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     }
+    ],
+    "hoy": [],
+    "pronto": [],
+    "sinFecha": [],
+    "recientes": []
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-000/promedios": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-000-2",
+      "curso": "Exploración del mundo",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 81.5
+       }
+      ],
+      "total": 81.5
+     },
+     {
+      "cursoId": "sim-cur-000-0",
+      "curso": "Lenguaje y comunicación",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 0
+       }
+      ],
+      "total": 0
+     },
+     {
+      "cursoId": "sim-cur-000-1",
+      "curso": "Pensamiento matemático",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 79
+       }
+      ],
+      "total": 79
+     }
+    ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-000/calificaciones": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-000-2",
+      "curso": "Exploración del mundo",
+      "total": 81.5,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 81.5
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-000-2-2",
+        "titulo": "Exploración del mundo: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 93,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 93
+       },
+       {
+        "tareaId": "sim-tar-000-2-1",
+        "titulo": "Exploración del mundo: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 70,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 70
+       }
+      ]
+     },
+     {
+      "cursoId": "sim-cur-000-0",
+      "curso": "Lenguaje y comunicación",
+      "total": 0,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 0
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-000-0-2",
+        "titulo": "Lenguaje y comunicación: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "POR_CALIFICAR",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": null
+       },
+       {
+        "tareaId": "sim-tar-000-0-1",
+        "titulo": "Lenguaje y comunicación: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "SIN_ENTREGAR",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 0
+       }
+      ]
+     },
+     {
+      "cursoId": "sim-cur-000-1",
+      "curso": "Pensamiento matemático",
+      "total": 79,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 79
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-000-1-2",
+        "titulo": "Pensamiento matemático: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 64,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 64
+       },
+       {
+        "tareaId": "sim-tar-000-1-1",
+        "titulo": "Pensamiento matemático: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 94,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 94
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/boletas?alumnoId=sim-al-000": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-bol-sim-al-000-0",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-000",
+     "cicloId": "cmx78jqza000eayfehfk214pn",
+     "periodo": "2026-T1",
+     "periodoId": null,
+     "publicada": true,
+     "publicadaEn": "2026-10-19T07:30:48.812Z",
+     "snapshot": [
+      {
+       "valor": 73,
+       "cursoId": "sim-cur-000-0",
+       "comentario": "",
+       "cursoNombre": "Lenguaje y comunicación"
+      },
+      {
+       "valor": 76,
+       "cursoId": "sim-cur-000-1",
+       "comentario": "",
+       "cursoNombre": "Pensamiento matemático"
+      },
+      {
+       "valor": 62,
+       "cursoId": "sim-cur-000-2",
+       "comentario": "Requiere apoyo adicional en casa.",
+       "cursoNombre": "Exploración del mundo"
+      }
+     ],
+     "alumno": {
+      "id": "sim-al-000",
+      "nivel": "PREESCOLAR",
+      "grupoId": "cmx78jqzx000wayfescqavl85",
+      "persona": {
+       "nombre": "Diego Flores Álvarez"
+      },
+      "grupo": {
+       "id": "cmx78jqzx000wayfescqavl85",
+       "nombre": "Kínder 1 A",
+       "grado": null
+      }
+     },
+     "ciclo": {
+      "id": "cmx78jqza000eayfehfk214pn",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "nombre": "2026-2027",
+      "inicia": "2026-08-17T00:00:00.000Z",
+      "termina": "2027-07-10T00:00:00.000Z",
+      "vigente": true,
+      "cerradoEn": null
+     },
+     "periodoEval": null,
+     "promedio": 70.3,
+     "materias": 3,
+     "aprobado": true
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones": {
+   "estado": 200,
+   "cuerpo": {
+    "totalNoLeidos": 0,
+    "total": 0,
+    "pagina": 1,
+    "porPagina": 50,
+    "items": []
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/colegiaturas/estado-de-cuenta": {
+   "estado": 200,
+   "cuerpo": {
+    "hijos": [
+     {
+      "alumnoId": "sim-al-000",
+      "nombre": "Diego Flores Álvarez",
+      "grupo": "Kínder 1 A",
+      "pendientes": [],
+      "pagados": [
+       {
+        "id": "sim-cf-al-000-12",
+        "descripcion": "Colegiatura diciembre 2026",
+        "pagadoEn": "2026-12-01T16:30:00.000Z",
+        "pagoId": "sim-pg-al-000-12",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-000-11",
+        "descripcion": "Colegiatura noviembre 2026",
+        "pagadoEn": "2026-11-05T16:30:00.000Z",
+        "pagoId": "sim-pg-al-000-11",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-000-10",
+        "descripcion": "Colegiatura octubre 2026",
+        "pagadoEn": "2026-10-19T16:30:00.000Z",
+        "pagoId": "sim-pg-al-000-10",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-000-09",
+        "descripcion": "Colegiatura septiembre 2026",
+        "pagadoEn": "2026-09-09T16:30:00.000Z",
+        "pagoId": "sim-pg-al-000-09",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-000-insc",
+        "descripcion": "Inscripción 2026-2027",
+        "pagadoEn": "2026-08-06T17:00:00.000Z",
+        "pagoId": "sim-pg-al-000-insc",
+        "montoCentavos": 250000
+       },
+       {
+        "id": "sim-cf-al-000-08",
+        "descripcion": "Colegiatura agosto 2026",
+        "pagadoEn": "2026-08-10T16:30:00.000Z",
+        "pagoId": "sim-pg-al-000-08",
+        "montoCentavos": 320000
+       }
+      ]
+     },
+     {
+      "alumnoId": "sim-al-001",
+      "nombre": "Héctor Flores Álvarez",
+      "grupo": "Kínder 2 A",
+      "pendientes": [
+       {
+        "id": "sim-cf-al-001-12",
+        "descripcion": "Colegiatura diciembre 2026",
+        "tipo": "COLEGIATURA",
+        "venceEn": "2026-12-11T05:59:00.000Z",
+        "moneda": "MXN",
+        "parcialidad": null,
+        "baseCentavos": 320000,
+        "descuentoCentavos": 0,
+        "recargoCentavos": 0,
+        "totalCentavos": 320000,
+        "vencido": false,
+        "mesesRecargo": 0
+       }
+      ],
+      "pagados": [
+       {
+        "id": "sim-cf-al-001-11",
+        "descripcion": "Colegiatura noviembre 2026",
+        "pagadoEn": "2026-11-09T16:30:00.000Z",
+        "pagoId": "sim-pg-al-001-11",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-001-10",
+        "descripcion": "Colegiatura octubre 2026",
+        "pagadoEn": "2026-10-25T16:30:00.000Z",
+        "pagoId": "sim-pg-al-001-10",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-001-09",
+        "descripcion": "Colegiatura septiembre 2026",
+        "pagadoEn": "2026-09-05T16:30:00.000Z",
+        "pagoId": "sim-pg-al-001-09",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-001-insc",
+        "descripcion": "Inscripción 2026-2027",
+        "pagadoEn": "2026-08-08T17:00:00.000Z",
+        "pagoId": "sim-pg-al-001-insc",
+        "montoCentavos": 250000
+       },
+       {
+        "id": "sim-cf-al-001-08",
+        "descripcion": "Colegiatura agosto 2026",
+        "pagadoEn": "2026-08-03T16:30:00.000Z",
+        "pagoId": "sim-pg-al-001-08",
+        "montoCentavos": 320000
+       }
+      ]
+     },
+     {
+      "alumnoId": "sim-al-002",
+      "nombre": "Rafael Flores Álvarez",
+      "grupo": "Kínder 3 A",
+      "pendientes": [
+       {
+        "id": "sim-cf-al-002-11",
+        "descripcion": "Colegiatura noviembre 2026",
+        "tipo": "COLEGIATURA",
+        "venceEn": "2026-11-11T05:59:00.000Z",
+        "moneda": "MXN",
+        "parcialidad": null,
+        "baseCentavos": 320000,
+        "descuentoCentavos": 0,
+        "recargoCentavos": 16000,
+        "totalCentavos": 336000,
+        "vencido": true,
+        "mesesRecargo": 1
+       },
+       {
+        "id": "sim-cf-al-002-12",
+        "descripcion": "Colegiatura diciembre 2026",
+        "tipo": "COLEGIATURA",
+        "venceEn": "2026-12-11T05:59:00.000Z",
+        "moneda": "MXN",
+        "parcialidad": null,
+        "baseCentavos": 320000,
+        "descuentoCentavos": 0,
+        "recargoCentavos": 0,
+        "totalCentavos": 320000,
+        "vencido": false,
+        "mesesRecargo": 0
+       }
+      ],
+      "pagados": [
+       {
+        "id": "sim-cf-al-002-10",
+        "descripcion": "Colegiatura octubre 2026",
+        "pagadoEn": "2026-10-10T16:30:00.000Z",
+        "pagoId": "sim-pg-al-002-10",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-002-09",
+        "descripcion": "Colegiatura septiembre 2026",
+        "pagadoEn": "2026-09-06T16:30:00.000Z",
+        "pagoId": "sim-pg-al-002-09",
+        "montoCentavos": 320000
+       },
+       {
+        "id": "sim-cf-al-002-insc",
+        "descripcion": "Inscripción 2026-2027",
+        "pagadoEn": "2026-08-11T17:00:00.000Z",
+        "pagoId": "sim-pg-al-002-insc",
+        "montoCentavos": 250000
+       },
+       {
+        "id": "sim-cf-al-002-08",
+        "descripcion": "Colegiatura agosto 2026",
+        "pagadoEn": "2026-08-08T16:30:00.000Z",
+        "pagoId": "sim-pg-al-002-08",
+        "montoCentavos": 320000
+       }
+      ]
+     }
+    ],
+    "totalHoyCentavos": 976000,
+    "vencidoCentavos": 336000,
+    "mediosEnLinea": [],
+    "regla": {
+     "recargo": true,
+     "diasGracia": 5
+    }
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados": {
+   "estado": 200,
+   "cuerpo": {
+    "total": 0,
+    "sinLeer": 0,
+    "pagina": 1,
+    "porPagina": 30,
+    "items": []
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/avisos": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "cmxanutct005mf1x7hlsfx1ji",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoDestinoId": "sim-al-012",
+     "canal": "INAPP",
+     "tipo": "TAREA",
+     "titulo": "Tarea nueva en Cálculo Diferencial",
+     "cuerpo": "Tienes una tarea nueva: «Quiz de límites (borrador)». Vence el 13 de diciembre. Ábrela para verla.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-05T17:03:00.145Z",
+     "error": null,
+     "creadoEn": "2026-12-05T17:02:37.854Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "tarea:cmxanutca005kf1x7fus1gyrz:alumno-sim-al-012",
+     "alumnoId": "sim-al-012",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": {
+      "tipo": "TAREA",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": "cmxanutca005kf1x7fus1gyrz",
+      "mensaje": false
+     }
+    },
+    {
+     "id": "cmxanutbl005cf1x7p23ujcmr",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoDestinoId": "sim-al-012",
+     "canal": "INAPP",
+     "tipo": "CALIFICACION",
+     "titulo": "Comentario del maestro en Cálculo Diferencial",
+     "cuerpo": "El maestro dejó un comentario sobre tu tarea «Ensayo: la derivada en la vida diaria». Ábrela para leerlo.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-05T17:03:00.145Z",
+     "error": null,
+     "creadoEn": "2026-12-05T17:02:37.809Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "calificacion:cmxanut36004of1x7aw0o6hkx:1796490157785:alumno-sim-al-012",
+     "alumnoId": "sim-al-012",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": {
+      "tipo": "CALIFICACION",
+      "alumnoId": "sim-al-012",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": "cmxanusc10026f1x75qwotyke"
+     }
+    },
+    {
+     "id": "cmxanut9j0051f1x77ugwql1o",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoDestinoId": "sim-al-012",
+     "canal": "INAPP",
+     "tipo": "CALIFICACION",
+     "titulo": "Calificación nueva en Cálculo Diferencial",
+     "cuerpo": "Ya tienes calificación en «Ensayo: la derivada en la vida diaria». Ábrela para verla.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-05T17:03:00.145Z",
+     "error": null,
+     "creadoEn": "2026-12-05T17:02:37.735Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "calificacion:cmxanut36004of1x7aw0o6hkx:1796490157708:alumno-sim-al-012",
+     "alumnoId": "sim-al-012",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": {
+      "tipo": "CALIFICACION",
+      "alumnoId": "sim-al-012",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": "cmxanusc10026f1x75qwotyke"
+     }
+    },
+    {
+     "id": "cmxanushl0028f1x7c7fxx62j",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "tutorId": null,
+     "alumnoDestinoId": "sim-al-012",
+     "canal": "INAPP",
+     "tipo": "TAREA",
+     "titulo": "Tarea nueva en Cálculo Diferencial",
+     "cuerpo": "Tienes una tarea nueva: «Ensayo: la derivada en la vida diaria». Vence el 11 de diciembre. Ábrela para verla.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-05T17:03:00.018Z",
+     "error": null,
+     "creadoEn": "2026-12-05T17:02:36.729Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "tarea:cmxanusc10026f1x75qwotyke:alumno-sim-al-012",
+     "alumnoId": "sim-al-012",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": {
+      "tipo": "TAREA",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": "cmxanusc10026f1x75qwotyke",
+      "mensaje": false
+     }
+    }
+   ]
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/lo-que-sigue": {
+   "estado": 200,
+   "cuerpo": {
+    "vencidas": [
+     {
+      "tareaId": "sim-tar-012-1-0",
+      "titulo": "Cálculo Diferencial: actividad 1",
+      "curso": "Cálculo Diferencial",
+      "cursoId": "sim-cur-012-1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     },
+     {
+      "tareaId": "sim-tar-012-3-1",
+      "titulo": "Ética y Ciudadanía: actividad 2",
+      "curso": "Ética y Ciudadanía",
+      "cursoId": "sim-cur-012-3",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     }
+    ],
+    "hoy": [],
+    "pronto": [],
+    "sinFecha": [],
+    "recientes": [
+     {
+      "tareaId": "cmxanusc10026f1x75qwotyke",
+      "titulo": "Ensayo: la derivada en la vida diaria",
+      "curso": "Cálculo Diferencial",
+      "cursoId": "sim-cur-012-1",
+      "calificacion": 75,
+      "calificadaEn": "2026-12-05T17:02:37.785Z",
+      "observacion": "Muy buen ensayo, Iker. Para el siguiente, agrega al menos dos fuentes y revisa los acentos."
+     },
+     {
+      "tareaId": "cmx9xcctt01ak1mxw7ktsmxyc",
+      "titulo": "[RECORRIDO-A] Quiz corto de ética",
+      "curso": "Ética y Ciudadanía",
+      "cursoId": "sim-cur-012-3",
+      "calificacion": 70,
+      "calificadaEn": "2026-12-05T04:42:38.288Z",
+      "observacion": null
+     },
+     {
+      "tareaId": "cmx9wp1qt00xp1mxw14l2q2et",
+      "titulo": "[RECORRIDO-A] Reflexión ética con evidencia",
+      "curso": "Ética y Ciudadanía",
+      "cursoId": "sim-cur-012-3",
+      "calificacion": 88,
+      "calificadaEn": "2026-12-05T04:25:59.614Z",
+      "observacion": "Buen trabajo, Iker. Falta citar una fuente; en la siguiente la incluyes. Sí puedes entregar la versión final el viernes."
+     }
+    ]
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/promedios": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-012-1",
+      "curso": "Cálculo Diferencial",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 70
+       }
+      ],
+      "total": 70
+     },
+     {
+      "cursoId": "sim-cur-012-0",
+      "curso": "Literatura",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 89
+       }
+      ],
+      "total": 89
+     },
+     {
+      "cursoId": "sim-cur-012-2",
+      "curso": "Química",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 65
+       }
+      ],
+      "total": 65
+     },
+     {
+      "cursoId": "sim-cur-012-3",
+      "curso": "Ética y Ciudadanía",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 61.3
+       }
+      ],
+      "total": 61.3
+     }
+    ]
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones/resumen": {
+   "estado": 200,
+   "cuerpo": {
+    "noLeidos": 0
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/jornada": {
+   "estado": 200,
+   "cuerpo": {
+    "zona": "America/Mexico_City",
+    "niveles": [
+     {
+      "nivel": "PREESCOLAR",
+      "entradaDesde": "08:15",
+      "entradaHasta": "08:45",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.781Z"
+     },
+     {
+      "nivel": "PRIMARIA",
+      "entradaDesde": "07:30",
+      "entradaHasta": "08:00",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.785Z"
+     },
+     {
+      "nivel": "SECUNDARIA",
+      "entradaDesde": "06:45",
+      "entradaHasta": "07:15",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.786Z"
+     },
+     {
+      "nivel": "PREPARATORIA",
+      "entradaDesde": "06:45",
+      "entradaHasta": "07:15",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.788Z"
+     },
+     {
+      "nivel": "UNIVERSIDAD",
+      "entradaDesde": "07:00",
+      "entradaHasta": "07:30",
+      "antiPassbackMin": 0,
+      "configurada": true,
+      "actualizadoEn": "2026-12-03T07:30:48.789Z"
+     }
+    ]
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/docentes/mis-cursos": {
+   "estado": 200,
+   "cuerpo": {
+    "usuarioId": "sim-doc-000",
+    "vigenteAl": "2026-12-06T22:17:27.667Z",
+    "cursos": [
+     {
+      "id": "sim-cur-004-2",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr010014ayfebheoi87a",
+      "nombre": "Ciencias Naturales",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-cienciasnaturales",
+      "grupo": {
+       "id": "cmx78jr010014ayfebheoi87a",
+       "nombre": "2o Primaria A",
+       "nivel": "PRIMARIA"
+      },
+      "materia": {
+       "id": "sim-materia-cienciasnaturales",
+       "nombre": "Ciencias Naturales"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-004-2",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-004-2",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-002-0",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Lenguaje y comunicación",
+      "docenteUsuarioId": "sim-doc-006",
+      "materiaId": "sim-materia-lenguajeycomunicacion",
+      "grupo": {
+       "id": "cmx78jr000010ayfeygpshsa4",
+       "nombre": "Kínder 3 A",
+       "nivel": "PREESCOLAR"
+      },
+      "materia": {
+       "id": "sim-materia-lenguajeycomunicacion",
+       "nombre": "Lenguaje y comunicación"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-002-0",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-002-0",
+        "usuarioId": "sim-doc-006",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-006",
+         "nombre": "Verónica Aguilar",
+         "email": "docente07@sim.quillslate.com"
+        }
+       },
+       {
+        "id": "sim-dc-aux-sim-cur-002-0",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-002-0",
+        "usuarioId": "sim-doc-000",
+        "papel": "AUXILIAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-000-0",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Lenguaje y comunicación",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-lenguajeycomunicacion",
+      "grupo": {
+       "id": "cmx78jqzx000wayfescqavl85",
+       "nombre": "Kínder 1 A",
+       "nivel": "PREESCOLAR"
+      },
+      "materia": {
+       "id": "sim-materia-lenguajeycomunicacion",
+       "nombre": "Lenguaje y comunicación"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-000-0",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-000-0",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-012-0",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr05001kayfeshoo4238",
+      "nombre": "Literatura",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-literatura",
+      "grupo": {
+       "id": "cmx78jr05001kayfeshoo4238",
+       "nombre": "1er Semestre A",
+       "nivel": "PREPARATORIA"
+      },
+      "materia": {
+       "id": "sim-materia-literatura",
+       "nombre": "Literatura"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-012-0",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-012-0",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-008-1",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "Matemáticas",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-matematicas",
+      "grupo": {
+       "id": "cmx78jr03001cayfewu1m8ns3",
+       "nombre": "6o Primaria A",
+       "nivel": "PRIMARIA"
+      },
+      "materia": {
+       "id": "sim-materia-matematicas",
+       "nombre": "Matemáticas"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-008-1",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-008-1",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-019-2",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Psicología del Desarrollo",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-psicologiadeldesarrollo",
+      "grupo": {
+       "id": "cmx78jr09001yayfel6ap282o",
+       "nombre": "Derecho 3er cuatrimestre",
+       "nivel": "UNIVERSIDAD"
+      },
+      "materia": {
+       "id": "sim-materia-psicologiadeldesarrollo",
+       "nombre": "Psicología del Desarrollo"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-019-2",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-019-2",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     },
+     {
+      "id": "sim-cur-015-3",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "grupoId": "cmx78jr07001qayfe822gl0if",
+      "nombre": "Ética y Ciudadanía",
+      "docenteUsuarioId": "sim-doc-000",
+      "materiaId": "sim-materia-eticayciudadania",
+      "grupo": {
+       "id": "cmx78jr07001qayfe822gl0if",
+       "nombre": "6o Semestre A",
+       "nivel": "PREPARATORIA"
+      },
+      "materia": {
+       "id": "sim-materia-eticayciudadania",
+       "nombre": "Ética y Ciudadanía"
+      },
+      "docentes": [
+       {
+        "id": "sim-dc-tit-sim-cur-015-3",
+        "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+        "cursoId": "sim-cur-015-3",
+        "usuarioId": "sim-doc-000",
+        "papel": "TITULAR",
+        "desde": "2026-08-17T00:00:00.000Z",
+        "hasta": null,
+        "usuario": {
+         "id": "sim-doc-000",
+         "nombre": "Leticia Morales",
+         "email": "docente01@sim.quillslate.com"
+        }
+       }
+      ]
+     }
+    ],
+    "total": 7
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/docentes/mi-bandeja": {
+   "estado": 200,
+   "cuerpo": {
+    "vigenteAl": "2026-12-06T22:17:27.866Z",
+    "tareas": [
+     {
+      "id": "sim-tar-019-2-2",
+      "titulo": "Psicología del Desarrollo: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-019-2",
+      "curso": "Psicología del Desarrollo",
+      "grupo": "Derecho 3er cuatrimestre",
+      "entregas": 12,
+      "porCalificar": 3,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-004-2-2",
+      "titulo": "Ciencias Naturales: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-004-2",
+      "curso": "Ciencias Naturales",
+      "grupo": "2o Primaria A",
+      "entregas": 12,
+      "porCalificar": 2,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-012-0-2",
+      "titulo": "Literatura: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-012-0",
+      "curso": "Literatura",
+      "grupo": "1er Semestre A",
+      "entregas": 13,
+      "porCalificar": 1,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-008-1-2",
+      "titulo": "Matemáticas: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-008-1",
+      "curso": "Matemáticas",
+      "grupo": "6o Primaria A",
+      "entregas": 8,
+      "porCalificar": 4,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-000-0-2",
+      "titulo": "Lenguaje y comunicación: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-000-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 1 A",
+      "entregas": 10,
+      "porCalificar": 3,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-002-0-2",
+      "titulo": "Lenguaje y comunicación: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-002-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 3 A",
+      "entregas": 9,
+      "porCalificar": 2,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-015-3-2",
+      "titulo": "Ética y Ciudadanía: actividad 3",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "cursoId": "sim-cur-015-3",
+      "curso": "Ética y Ciudadanía",
+      "grupo": "6o Semestre A",
+      "entregas": 9,
+      "porCalificar": 2,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-008-1-1",
+      "titulo": "Matemáticas: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-008-1",
+      "curso": "Matemáticas",
+      "grupo": "6o Primaria A",
+      "entregas": 10,
+      "porCalificar": 2,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-000-0-1",
+      "titulo": "Lenguaje y comunicación: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-000-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 1 A",
+      "entregas": 7,
+      "porCalificar": 2,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-002-0-1",
+      "titulo": "Lenguaje y comunicación: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-002-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 3 A",
+      "entregas": 13,
+      "porCalificar": 1,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-004-2-1",
+      "titulo": "Ciencias Naturales: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-004-2",
+      "curso": "Ciencias Naturales",
+      "grupo": "2o Primaria A",
+      "entregas": 11,
+      "porCalificar": 3,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-012-0-1",
+      "titulo": "Literatura: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-012-0",
+      "curso": "Literatura",
+      "grupo": "1er Semestre A",
+      "entregas": 7,
+      "porCalificar": 3,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-015-3-1",
+      "titulo": "Ética y Ciudadanía: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-015-3",
+      "curso": "Ética y Ciudadanía",
+      "grupo": "6o Semestre A",
+      "entregas": 13,
+      "porCalificar": 3,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-019-2-1",
+      "titulo": "Psicología del Desarrollo: actividad 2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "cursoId": "sim-cur-019-2",
+      "curso": "Psicología del Desarrollo",
+      "grupo": "Derecho 3er cuatrimestre",
+      "entregas": 12,
+      "porCalificar": 5,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-008-1-0",
+      "titulo": "Matemáticas: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-008-1",
+      "curso": "Matemáticas",
+      "grupo": "6o Primaria A",
+      "entregas": 8,
+      "porCalificar": 4,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-015-3-0",
+      "titulo": "Ética y Ciudadanía: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-015-3",
+      "curso": "Ética y Ciudadanía",
+      "grupo": "6o Semestre A",
+      "entregas": 11,
+      "porCalificar": 3,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-002-0-0",
+      "titulo": "Lenguaje y comunicación: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-002-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 3 A",
+      "entregas": 12,
+      "porCalificar": 3,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-004-2-0",
+      "titulo": "Ciencias Naturales: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-004-2",
+      "curso": "Ciencias Naturales",
+      "grupo": "2o Primaria A",
+      "entregas": 10,
+      "porCalificar": 1,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-000-0-0",
+      "titulo": "Lenguaje y comunicación: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-000-0",
+      "curso": "Lenguaje y comunicación",
+      "grupo": "Kínder 1 A",
+      "entregas": 10,
+      "porCalificar": 1,
+      "alumnos": 14
+     },
+     {
+      "id": "sim-tar-012-0-0",
+      "titulo": "Literatura: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-012-0",
+      "curso": "Literatura",
+      "grupo": "1er Semestre A",
+      "entregas": 11,
+      "porCalificar": 2,
+      "alumnos": 15
+     },
+     {
+      "id": "sim-tar-019-2-0",
+      "titulo": "Psicología del Desarrollo: actividad 1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "cursoId": "sim-cur-019-2",
+      "curso": "Psicología del Desarrollo",
+      "grupo": "Derecho 3er cuatrimestre",
+      "entregas": 14,
+      "porCalificar": 2,
+      "alumnos": 15
+     }
+    ]
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr010014ayfebheoi87a": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr000010ayfeygpshsa4": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-282",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-282",
+      "nombre": "Axel Chávez Gutiérrez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-262",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-262",
+      "nombre": "Diego Domínguez Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-242",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-242",
+      "nombre": "Camila Estrada Rodríguez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-222",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-222",
+      "nombre": "Alejandro Morales Sánchez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-202",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-202",
+      "nombre": "Citlali Cruz Sánchez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-182",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-182",
+      "nombre": "Camila Domínguez Castillo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-162",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-162",
+      "nombre": "Santiago Herrera Gutiérrez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-142",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-142",
+      "nombre": "Daniela García Morales"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-122",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-122",
+      "nombre": "Guadalupe Morales Hernández"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-102",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-102",
+      "nombre": "Tadeo López Castillo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-082",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-082",
+      "nombre": "Fernanda Jiménez Jiménez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-062",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-062",
+      "nombre": "Ángel Álvarez Ramírez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-042",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-042",
+      "nombre": "Santiago Xicoténcatl Domínguez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-022",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-022",
+      "nombre": "Emiliano Aguilar Ortiz"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-002",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "persona": {
+      "id": "sim-per-002",
+      "nombre": "Rafael Flores Álvarez"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr000010ayfeygpshsa4": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr010014ayfebheoi87a": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-284",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-284",
+      "nombre": "Regina Díaz Guerrero"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-264",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-264",
+      "nombre": "Paulina Pérez López"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-244",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-244",
+      "nombre": "Tadeo Mendoza López"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-224",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-224",
+      "nombre": "Héctor Morales Sánchez"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-204",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-204",
+      "nombre": "Mariana Reyes Romero"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-184",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-184",
+      "nombre": "Andrea Morales Morales"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-164",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-164",
+      "nombre": "Rodrigo Ruiz Cruz"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-144",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-144",
+      "nombre": "Emilia Ortiz Ramos"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-124",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-124",
+      "nombre": "Isabella Morales Hernández"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-104",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-104",
+      "nombre": "María José Domínguez Gutiérrez"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-084",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-084",
+      "nombre": "Maximiliano Ramírez González"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-064",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-064",
+      "nombre": "Axel Medina Estrada"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-044",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-044",
+      "nombre": "Isabella Castillo Ruiz"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-024",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-024",
+      "nombre": "Mateo Chávez Vázquez"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-004",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "persona": {
+      "id": "sim-per-004",
+      "nombre": "Cuauhtémoc Rodríguez Gómez"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr05001kayfeshoo4238": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-292",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-292",
+      "nombre": "Ariadna Medina Estrada"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": true
+    },
+    {
+     "id": "sim-al-272",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-272",
+      "nombre": "Citlali Martínez Hernández"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-252",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-252",
+      "nombre": "Frida González Aguilar"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-232",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-232",
+      "nombre": "Paulina García Herrera"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-212",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-212",
+      "nombre": "Fernanda Pérez Pérez"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-192",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-192",
+      "nombre": "Ariadna Ruiz Chávez"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-172",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-172",
+      "nombre": "Mariana Hernández Rodríguez"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-152",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-152",
+      "nombre": "Sofía Ramos Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-132",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-132",
+      "nombre": "Camila Aguilar Reyes"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-112",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-112",
+      "nombre": "Citlali Cruz Flores"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-092",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-092",
+      "nombre": "Ignacio Martínez Herrera"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-072",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-072",
+      "nombre": "Julián Romero Herrera"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-052",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-052",
+      "nombre": "Itzel Herrera Guerrero"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-032",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-032",
+      "nombre": "Jimena Rojas Ortiz"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-012",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr05001kayfeshoo4238",
+     "persona": {
+      "id": "sim-per-012",
+      "nombre": "Iker Ruiz López"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jqzx000wayfescqavl85": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-280",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-280",
+      "nombre": "Valentina Jiménez Sánchez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-260",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-260",
+      "nombre": "Emmanuel Gómez Jiménez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-240",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-240",
+      "nombre": "Daniela Chávez Martínez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-220",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-220",
+      "nombre": "Emmanuel Romero García"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-200",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-200",
+      "nombre": "Valentina Gutiérrez Ruiz"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-180",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-180",
+      "nombre": "María José Ramírez Herrera"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-160",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-160",
+      "nombre": "Bruno Sánchez Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-140",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-140",
+      "nombre": "Cuauhtémoc Sánchez Torres"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-120",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-120",
+      "nombre": "Mariana Estrada Díaz"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-100",
+     "activo": false,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-100",
+      "nombre": "Ana Sofía García García"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-080",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-080",
+      "nombre": "Victoria Cruz Jiménez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-060",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-060",
+      "nombre": "Mariana Álvarez Ramírez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-040",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-040",
+      "nombre": "Renata Rojas Aguilar"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-020",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-020",
+      "nombre": "Camila Mendoza López"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-000",
+     "activo": true,
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "persona": {
+      "id": "sim-per-000",
+      "nombre": "Diego Flores Álvarez"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jqzx000wayfescqavl85": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr05001kayfeshoo4238": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr03001cayfewu1m8ns3": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr09001yayfel6ap282o": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr03001cayfewu1m8ns3": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-288",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-288",
+      "nombre": "Guadalupe Mendoza González"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-268",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-268",
+      "nombre": "Camila Gómez Vázquez"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-248",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-248",
+      "nombre": "Rodrigo Flores Mendoza"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-228",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-228",
+      "nombre": "Iker Reyes Cruz"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-208",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-208",
+      "nombre": "Damián Álvarez Torres"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-188",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-188",
+      "nombre": "Jimena Domínguez Domínguez"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-168",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-168",
+      "nombre": "Iker López López"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-148",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-148",
+      "nombre": "Paulina Herrera Guerrero"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-128",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-128",
+      "nombre": "Jimena Hernández Morales"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-108",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-108",
+      "nombre": "Ángel García Domínguez"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-088",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-088",
+      "nombre": "Sebastián Torres Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-068",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-068",
+      "nombre": "Frida Ramírez Romero"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-048",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-048",
+      "nombre": "Mateo Díaz Medina"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-028",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-028",
+      "nombre": "Cuauhtémoc Sánchez Vázquez"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-008",
+     "activo": true,
+     "nivel": "PRIMARIA",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "persona": {
+      "id": "sim-per-008",
+      "nombre": "Julián Medina Martínez"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr09001yayfel6ap282o": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-299",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-299",
+      "nombre": "Regina Romero Gómez"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-279",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-279",
+      "nombre": "Emmanuel Aguilar Díaz"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-259",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-259",
+      "nombre": "Jimena Aguilar Sánchez"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-239",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-239",
+      "nombre": "Ángel Chávez Mendoza"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-219",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-219",
+      "nombre": "Mateo Pérez Tenorio"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-199",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-199",
+      "nombre": "Santiago Guerrero Chávez"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-179",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-179",
+      "nombre": "Ana Sofía López Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-159",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-159",
+      "nombre": "Julián Ortiz Chávez"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-139",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-139",
+      "nombre": "Maximiliano Pérez Cruz"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-119",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-119",
+      "nombre": "Daniela Torres Cruz"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-099",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-099",
+      "nombre": "Frida Gutiérrez Díaz"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-079",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-079",
+      "nombre": "Diego Álvarez Morales"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-059",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-059",
+      "nombre": "Rodrigo Hernández Ruiz"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-039",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-039",
+      "nombre": "Rodrigo Morales Ramos"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-019",
+     "activo": true,
+     "nivel": "UNIVERSIDAD",
+     "grupoId": "cmx78jr09001yayfel6ap282o",
+     "persona": {
+      "id": "sim-per-019",
+      "nombre": "Fernanda Vázquez Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia/roster?grupoId=cmx78jr07001qayfe822gl0if": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-al-295",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-295",
+      "nombre": "Valentina Rojas Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-275",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-275",
+      "nombre": "Julián Ortiz Castillo"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-255",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-255",
+      "nombre": "Cuauhtémoc Morales Gutiérrez"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-235",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-235",
+      "nombre": "Victoria Rodríguez Xicoténcatl"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-215",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-215",
+      "nombre": "Regina Domínguez Morales"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-195",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-195",
+      "nombre": "Valentina Cruz Rojas"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-175",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-175",
+      "nombre": "Victoria García Gómez"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-155",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-155",
+      "nombre": "Renata Vázquez Ruiz"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-135",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-135",
+      "nombre": "Rafael Gutiérrez Ramírez"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-115",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-115",
+      "nombre": "Andrea Martínez Gutiérrez"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-095",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-095",
+      "nombre": "Frida Morales Ruiz"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-075",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-075",
+      "nombre": "Sofía Rojas Castillo"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-055",
+     "activo": false,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-055",
+      "nombre": "Andrea Mendoza Hernández"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-035",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-035",
+      "nombre": "Emiliano Cruz Rodríguez"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    },
+    {
+     "id": "sim-al-015",
+     "activo": true,
+     "nivel": "PREPARATORIA",
+     "grupoId": "cmx78jr07001qayfe822gl0if",
+     "persona": {
+      "id": "sim-per-015",
+      "nombre": "Ignacio Díaz Castillo"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "alertaMedica": false
+    }
+   ]
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-06&grupoId=cmx78jr07001qayfe822gl0if": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/calificaciones": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-012-1",
+      "curso": "Cálculo Diferencial",
+      "total": 70,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 70
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-012-1-2",
+        "titulo": "Cálculo Diferencial: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "PENDIENTE",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": null
+       },
+       {
+        "tareaId": "cmxanutca005kf1x7fus1gyrz",
+        "titulo": "Quiz de límites (borrador)",
+        "venceEn": "2026-12-14T05:59:00.000Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "POR_CALIFICAR",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": null
+       },
+       {
+        "tareaId": "cmxanusc10026f1x75qwotyke",
+        "titulo": "Ensayo: la derivada en la vida diaria",
+        "venceEn": "2026-12-12T05:59:00.000Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 75,
+        "observacion": "Muy buen ensayo, Iker. Para el siguiente, agrega al menos dos fuentes y revisa los acentos.",
+        "calificadaEn": "2026-12-05T17:02:37.785Z",
+        "valor": 75
+       },
+       {
+        "tareaId": "sim-tar-012-1-1",
+        "titulo": "Cálculo Diferencial: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 65,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 65
+       }
+      ]
+     },
+     {
+      "cursoId": "sim-cur-012-0",
+      "curso": "Literatura",
+      "total": 89,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 89
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-012-0-2",
+        "titulo": "Literatura: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 89,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 89
+       },
+       {
+        "tareaId": "sim-tar-012-0-1",
+        "titulo": "Literatura: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "POR_CALIFICAR",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": null
+       }
+      ]
+     },
+     {
+      "cursoId": "sim-cur-012-2",
+      "curso": "Química",
+      "total": 65,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 65
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-012-2-2",
+        "titulo": "Química: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 61,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 61
+       },
+       {
+        "tareaId": "sim-tar-012-2-1",
+        "titulo": "Química: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 69,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 69
+       }
+      ]
+     },
+     {
+      "cursoId": "sim-cur-012-3",
+      "curso": "Ética y Ciudadanía",
+      "total": 61.3,
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 61.3
+       }
+      ],
+      "tareas": [
+       {
+        "tareaId": "sim-tar-012-3-2",
+        "titulo": "Ética y Ciudadanía: actividad 3",
+        "venceEn": "2026-12-24T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 87,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 87
+       },
+       {
+        "tareaId": "cmx9xcctt01ak1mxw7ktsmxyc",
+        "titulo": "[RECORRIDO-A] Quiz corto de ética",
+        "venceEn": "2026-12-12T02:00:00.000Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 70,
+        "observacion": null,
+        "calificadaEn": "2026-12-05T04:42:38.288Z",
+        "valor": 70
+       },
+       {
+        "tareaId": "cmx9wp1qt00xp1mxw14l2q2et",
+        "titulo": "[RECORRIDO-A] Reflexión ética con evidencia",
+        "venceEn": "2026-12-11T00:00:00.000Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "CALIFICADA",
+        "calificacion": 88,
+        "observacion": "Buen trabajo, Iker. Falta citar una fuente; en la siguiente la incluyes. Sí puedes entregar la versión final el viernes.",
+        "calificadaEn": "2026-12-05T04:25:59.614Z",
+        "valor": 88
+       },
+       {
+        "tareaId": "sim-tar-012-3-1",
+        "titulo": "Ética y Ciudadanía: actividad 2",
+        "venceEn": "2026-12-05T07:30:48.812Z",
+        "categoria": null,
+        "puntos": null,
+        "estado": "SIN_ENTREGAR",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "valor": 0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones": {
+   "estado": 200,
+   "cuerpo": {
+    "totalNoLeidos": 0,
+    "total": 0,
+    "pagina": 1,
+    "porPagina": 50,
+    "items": []
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario?mio=1": {
+   "estado": 200,
+   "cuerpo": []
+  }
+ }
+}

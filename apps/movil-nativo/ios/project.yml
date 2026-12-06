@@ -75,7 +75,29 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil.tests
 
+  # Solo para `ios-capturas.yml`: recorre las pantallas contra el servidor simulado y guarda capturas. Va en su
+  # propio esquema para que `ios-pruebas.yml` (esquema MiColegio) no lo corra sin servidor.
+  MiColegioUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: MiColegio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil.uitests
+
 schemes:
+  Capturas:
+    build:
+      targets:
+        MiColegio: all
+        MiColegioUITests: [test]
+    test:
+      targets:
+        - MiColegioUITests
+      gatherCoverageData: false
   MiColegio:
     build:
       targets:
