@@ -1,6 +1,8 @@
 package mx.accesoescuelas.movil.datos
 
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
+import mx.accesoescuelas.movil.dominio.BoletaPropia
+import mx.accesoescuelas.movil.dominio.MateriaDeBoletaPropia
 import mx.accesoescuelas.movil.dominio.CalificacionNueva
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.dominio.EstadoDeTarea
@@ -71,4 +73,18 @@ fun AvisoDelAlumnoDto.aDominio() = AvisoDelPortal(
     leidaEn = leidaEn,
     creadoEn = creadoEn,
     destinoTipo = destino?.tipo,
+    destinoId = destino?.comunicadoId ?: destino?.conversacionId,
+)
+
+/** El periodo que se le dice al alumno es el del catálogo, y si no hay, la cadena con la que se capturó. */
+fun BoletaPropiaDto.aDominio() = BoletaPropia(
+    id = id,
+    periodo = periodoEval?.nombre?.takeIf { it.isNotBlank() } ?: periodo,
+    ciclo = ciclo?.nombre.orEmpty(),
+    publicadaEn = publicadaEn,
+    alumno = alumno?.persona?.nombre.orEmpty(),
+    nivel = alumno?.nivel,
+    grupo = alumno?.grupo?.nombre,
+    gradoDelGrupo = alumno?.grupo?.grado,
+    materias = snapshot.map { MateriaDeBoletaPropia(it.cursoId, it.cursoNombre, it.valor, it.comentario?.trim()?.takeIf { c -> c.isNotEmpty() }) },
 )

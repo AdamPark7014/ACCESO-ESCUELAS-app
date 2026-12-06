@@ -1015,10 +1015,11 @@ describe('(e) quién aprueba un justificante', () => {
 });
 
 describe('A-03 y A-17 — el alumno ve lo suyo', () => {
-  it('la boleta propia depende del nivel: prepa y universidad sí, K-12 no', () => {
-    assert.equal(alumnoVeSuBoleta('PREPARATORIA'), true);
-    assert.equal(alumnoVeSuBoleta('UNIVERSIDAD'), true);
-    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', null, undefined, '']) {
+  it('la boleta propia la ve el alumno de cualquier nivel (decisión del 05-12-2026 19:59 UTC); un nivel que no se conoce, no', () => {
+    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD']) {
+      assert.equal(alumnoVeSuBoleta(nivel), true, nivel);
+    }
+    for (const nivel of [null, undefined, '', 'KINDER', 'primaria']) {
       assert.equal(alumnoVeSuBoleta(nivel), false, String(nivel));
     }
   });
@@ -1028,15 +1029,18 @@ describe('A-03 y A-17 — el alumno ve lo suyo', () => {
     assert.equal(capacidadesDe('ALUMNO').puedeVerBoletasNoPublicadas, false);
   });
 
-  it('la web le quita «Boletas» al alumno de K-12 y a quien no se sabe de qué nivel es', () => {
+  it('«Boletas» vuelve al menú del alumno en todos los niveles, y no se ofrece a quien no se sabe de qué nivel es', () => {
     const alumno = permisosDe('ALUMNO');
     assert.equal(alumno.puedeVerBoletas, true, 'la matriz sí se la da');
-    for (const nivel of ['PREPARATORIA', 'UNIVERSIDAD']) {
+    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD']) {
       assert.equal(permisosDeAlumnoPorNivel(alumno, nivel).puedeVerBoletas, true, nivel);
     }
-    for (const nivel of ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', null, undefined]) {
+    for (const nivel of [null, undefined]) {
       assert.equal(permisosDeAlumnoPorNivel(alumno, nivel).puedeVerBoletas, false, String(nivel));
     }
+    // Lo demás de su nivel no cambió: solo el universitario paga lo suyo.
+    assert.equal(permisosDeAlumnoPorNivel(alumno, 'PRIMARIA').puedePagarColegiaturas, false);
+    assert.equal(permisosDeAlumnoPorNivel(alumno, 'UNIVERSIDAD').puedePagarColegiaturas, true);
     // Y a la familia no se le toca nada.
     const tutor = permisosDe('TUTOR');
     assert.deepEqual(permisosDeAlumnoPorNivel(tutor, 'PRIMARIA'), tutor);

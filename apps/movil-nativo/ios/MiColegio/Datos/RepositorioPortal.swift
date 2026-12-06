@@ -45,6 +45,8 @@ protocol FuenteDelPortal {
     /// «Mis avisos»: los de la cuenta del alumno, no los de su familia (A-01).
     func avisosDelAlumno(tenantId: String) async throws -> [AvisoDelPortal]
     func marcarAvisoLeido(tenantId: String, avisoId: String) async throws
+    /// «Mi boleta»: sus boletas publicadas, de cualquier nivel (decisión del 05-12-2026 19:59 UTC).
+    func boletasDelAlumno(tenantId: String) async throws -> [BoletaPropia]
     /// Manda un intento; devuelve el recibo y si llegó tarde.
     func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
     /// Los grupos del maestro con el pase de hoy y lo que falta calificar.
@@ -269,6 +271,10 @@ final class RepositorioPortal: FuenteDelPortal {
 
     func avisosDelAlumno(tenantId: String) async throws -> [AvisoDelPortal] {
         try await miAula.avisos(tenantId: tenantId).map { $0.aDominio() }
+    }
+
+    func boletasDelAlumno(tenantId: String) async throws -> [BoletaPropia] {
+        try await miAula.boletas(tenantId: tenantId).map { $0.aDominio() }
     }
 
     func marcarAvisoLeido(tenantId: String, avisoId: String) async throws {

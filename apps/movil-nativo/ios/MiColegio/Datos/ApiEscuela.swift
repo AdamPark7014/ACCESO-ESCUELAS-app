@@ -401,8 +401,63 @@ struct CalificacionesDto: Decodable {
     let cursos: [MateriaConNotasDto]?
 }
 
+/// `GET /boletas` con la cuenta del alumno: la API manda solo la suya y solo si está publicada, de cualquier nivel
+/// (decisión de Adam, 05-12-2026 19:59 UTC).
+struct FilaDeBoletaDto: Decodable {
+    let cursoId: String
+    let cursoNombre: String
+    let valor: Double
+    let comentario: String?
+}
+
+struct PersonaDeBoletaDto: Decodable { let nombre: String? }
+struct GrupoDeBoletaDto: Decodable { let nombre: String?; let grado: Int? }
+
+struct AlumnoDeBoletaDto: Decodable {
+    let nivel: String?
+    let persona: PersonaDeBoletaDto?
+    let grupo: GrupoDeBoletaDto?
+}
+
+struct CicloDeBoletaDto: Decodable { let nombre: String? }
+/// El periodo del catálogo (`periodoEval`): su nombre manda sobre la cadena libre `periodo`.
+struct PeriodoDeBoletaDto: Decodable { let nombre: String? }
+
+struct BoletaPropiaDto: Decodable {
+    let id: String
+    let periodo: String
+    let publicadaEn: String?
+    let snapshot: [FilaDeBoletaDto]?
+    let alumno: AlumnoDeBoletaDto?
+    let ciclo: CicloDeBoletaDto?
+    let periodoEval: PeriodoDeBoletaDto?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, periodo, publicadaEn, snapshot, alumno, ciclo, periodoEval
+    }
+
+    /// El `snapshot` es JSON libre en la base: uno que no es una lista de renglones (una boleta anterior a
+    /// `armarSnapshot`) llega como boleta sin materias, no como una pantalla de error (igual que la web).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        periodo = try c.decode(String.self, forKey: .periodo)
+        publicadaEn = try c.decodeIfPresent(String.self, forKey: .publicadaEn)
+        snapshot = try? c.decode([FilaDeBoletaDto].self, forKey: .snapshot)
+        alumno = try c.decodeIfPresent(AlumnoDeBoletaDto.self, forKey: .alumno)
+        ciclo = try c.decodeIfPresent(CicloDeBoletaDto.self, forKey: .ciclo)
+        periodoEval = try c.decodeIfPresent(PeriodoDeBoletaDto.self, forKey: .periodoEval)
+    }
+}
+
 /// Un aviso de «Mis avisos» del alumno (`GET /mi-aula/avisos`): la misma fila de Notificacion de la familia.
-struct DestinoDeAvisoDto: Decodable { let tipo: String? }
+struct DestinoDeAvisoDto: Decodable {
+    let tipo: String?
+    /// Del aviso de un comunicado (`tipo` `COMUNICADO`).
+    let comunicadoId: String?
+    /// Del aviso de un mensaje directo (`tipo` `CONVERSACION`).
+    let conversacionId: String?
+}
 
 struct AvisoDelAlumnoDto: Decodable {
     let id: String
@@ -433,6 +488,12 @@ struct ApiMiAula {
     func calificaciones(tenantId: String) async throws -> CalificacionesDto {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/calificaciones")
         return try decodificar(CalificacionesDto.self, datos)
+    }
+
+    /// Sus boletas publicadas. La consulta del servidor lleva su `alumnoId` y `publicada = true`.
+    func boletas(tenantId: String) async throws -> [BoletaPropiaDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/boletas")
+        return try decodificar([BoletaPropiaDto].self, datos)
     }
 
     func avisos(tenantId: String) async throws -> [AvisoDelAlumnoDto] {
@@ -507,11 +568,36 @@ extension CalificacionesDto {
     }
 }
 
+extension BoletaPropiaDto {
+    /// El periodo que se le dice al alumno es el del catálogo, y si no hay, la cadena con la que se capturó.
+    func aDominio() -> BoletaPropia {
+        let delCatalogo = periodoEval?.nombre.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        return BoletaPropia(
+            id: id,
+            periodo: delCatalogo ?? periodo,
+            ciclo: ciclo?.nombre ?? "",
+            publicadaEn: publicadaEn,
+            alumno: alumno?.persona?.nombre ?? "",
+            nivel: alumno?.nivel,
+            grupo: alumno?.grupo?.nombre,
+            gradoDelGrupo: alumno?.grupo?.grado,
+            materias: (snapshot ?? []).map { f in
+                let comentario = f.comentario?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return MateriaDeBoletaPropia(
+                    cursoId: f.cursoId, nombre: f.cursoNombre, valor: f.valor,
+                    comentario: (comentario?.isEmpty ?? true) ? nil : comentario
+                )
+            }
+        )
+    }
+}
+
 extension AvisoDelAlumnoDto {
     func aDominio() -> AvisoDelPortal {
         AvisoDelPortal(
             id: id, tipo: tipo, titulo: titulo, cuerpo: cuerpo, canal: canal ?? "INAPP", alumnoId: nil,
-            leidaEn: leidaEn, creadoEn: creadoEn, destinoTipo: destino?.tipo
+            leidaEn: leidaEn, creadoEn: creadoEn, destinoTipo: destino?.tipo,
+            destinoRegistroId: destino?.comunicadoId ?? destino?.conversacionId
         )
     }
 }

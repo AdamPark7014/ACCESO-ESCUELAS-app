@@ -50,7 +50,7 @@ export class CalificacionesController {
   @Get('boletas')
   @ApiOperation({
     summary:
-      'Lista boletas. Tutor solo ve publicadas de sus hijos; el alumno (preparatoria y universidad), solo las publicadas suyas. No afirma certificación ni formato oficial SEP.',
+      'Lista boletas. Tutor solo ve publicadas de sus hijos; el alumno con cuenta (de cualquier nivel), solo las publicadas suyas. No afirma certificación ni formato oficial SEP.',
   })
   listarBoletas(
     @Param('tenantId') tenantId: string,

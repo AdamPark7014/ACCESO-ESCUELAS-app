@@ -305,7 +305,7 @@ export class AvisosAcademicosService {
       const total = { ...NADA };
       for (const b of boletas) {
         const delAlumno = vinculos.filter((v) => v.alumnoId === b.alumnoId);
-        // Solo a quien de verdad puede abrirla (`alumnoVeSuBoleta`): avisar de algo que su nivel no ve sería mentirle.
+        // Solo a quien de verdad puede abrirla (`alumnoVeSuBoleta`: hoy, todo nivel desde el 05-12-2026): avisar de algo que no ve sería mentirle.
         const propio = await this.paraCadaAlumno(
           tenantId,
           { alumnoIds: [b.alumnoId] },

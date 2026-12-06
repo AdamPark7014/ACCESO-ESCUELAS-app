@@ -34,6 +34,7 @@
  */
 
 import type { RolUsuario } from './enums';
+import { NIVELES_ESCOLARES } from './enums';
 
 /* ══════════════════════════════════════════════════════════════════════════
    CAPACIDADES
@@ -274,8 +275,9 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     /** GET /cursos/:cursoId/docentes. */
     puedeVerDocentesDeCurso: ['ADMIN', 'DIRECTOR', 'DOCENTE'],
     /**
-     * GET boletas / calificaciones. OPERADOR fuera. El ALUMNO ve **solo las suyas y publicadas**, y solo en
-     * preparatoria y universidad (`alumnoVeSuBoleta`): la web le quita la capacidad a quien no cumple.
+     * GET boletas / calificaciones. OPERADOR fuera. El ALUMNO ve **solo las suyas y publicadas**, en todos los
+     * niveles (`alumnoVeSuBoleta`, decisión del 05-12-2026): la versión que le toca por nivel y grado es
+     * `presentacionDeBoleta`.
      */
     puedeVerBoletas: ['ADMIN', 'DIRECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'],
     /** Borradores sin publicar: la familia solo ve publicadas. */
@@ -1267,13 +1269,16 @@ export function alumnoPagaSuColegiatura(nivel: string | null | undefined): boole
 }
 
 /**
- * ¿Una cuenta ALUMNO abre **su propia** boleta publicada? Decisión de la sesión del 05-12-2026 (A-17), a
- * confirmar por Adam: sí en universidad (el alumno es mayor de edad y titular de su expediente, y ya decide
- * quién más ve sus calificaciones) y en preparatoria (ya ve sus notas por tarea y su promedio por materia
- * desde su cuenta, que un menor solo tiene con el consentimiento `CUENTA_ALUMNO` de un tutor). No en
- * preescolar, primaria ni secundaria: ahí la boleta es de la familia. Es la misma forma que
- * `alumnoPagaSuColegiatura`: una función por nivel, en un solo sitio, que la API y la web comparten.
+ * ¿Una cuenta ALUMNO abre **su propia** boleta publicada? Sí, en **todos los niveles** (decisión de Adam,
+ * tarjeta del 05-12-2026 19:59 UTC, que reemplaza la del mismo día que la dejaba solo a preparatoria y
+ * universidad). Lo que cambia por nivel y grado no es **si** la ve sino **cómo**: `presentacionDeBoleta`
+ * (`boleta-alumno.ts`) da una versión visual simple al más chico, una con color a primaria alta y la completa de
+ * secundaria en adelante. Nunca un borrador ni la boleta de otro alumno: eso lo decide la API.
+ *
+ * Sigue siendo una función por nivel, en un solo sitio, que la API y la web comparten (misma forma que
+ * `alumnoPagaSuColegiatura`): un nivel que no se reconoce no la ve, para que la web no ofrezca «Boletas» a quien
+ * todavía no se sabe de qué nivel es.
  */
 export function alumnoVeSuBoleta(nivel: string | null | undefined): boolean {
-  return nivel === 'PREPARATORIA' || nivel === 'UNIVERSIDAD';
+  return typeof nivel === 'string' && (NIVELES_ESCOLARES as readonly string[]).includes(nivel);
 }

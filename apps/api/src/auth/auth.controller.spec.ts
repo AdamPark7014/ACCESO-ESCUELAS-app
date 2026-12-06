@@ -60,3 +60,55 @@ describe('rutas públicas de contraseña', () => {
     expect(auth.renovarSesion).toHaveBeenCalledWith('sa');
   });
 });
+
+describe('verificación en dos pasos: las rutas', () => {
+  const limite = (metodo: keyof AuthController) =>
+    Reflect.getMetadata(THROTTLER_LIMIT + 'default', AuthController.prototype[metodo] as object);
+  const req = { headers: { 'user-agent': 'prueba' }, ip: '10.0.0.9' } as never;
+
+  it('el desafío, el alta, regenerar y apagar tienen freno por minuto', () => {
+    for (const m of ['verificar2fa', 'confirmar2fa', 'regenerarRespaldo', 'desactivar2fa'] as const) {
+      expect(limite(m)).toBe(10);
+    }
+  });
+
+  it('verificar: con `respaldo` se canjea un código de respaldo; con `codigo`, el de la app', async () => {
+    const auth = { verificarRespaldo: jest.fn().mockResolvedValue('r'), verificar2fa: jest.fn().mockResolvedValue('c') };
+    const ctrl = new AuthController(auth as never, {} as never, {} as never, {} as never);
+    await expect(ctrl.verificar2fa({ desafio: 'd', respaldo: 'K7M2P-9XQ4T' }, req)).resolves.toBe('r');
+    expect(auth.verificarRespaldo).toHaveBeenCalledWith('d', 'K7M2P-9XQ4T', { ip: '10.0.0.9', userAgent: 'prueba' });
+    await expect(ctrl.verificar2fa({ desafio: 'd', codigo: '123456' }, req)).resolves.toBe('c');
+    expect(auth.verificar2fa).toHaveBeenCalledWith('d', '123456', { ip: '10.0.0.9', userAgent: 'prueba' });
+    expect(auth.verificarRespaldo).toHaveBeenCalledTimes(1);
+  });
+
+  it('alta, regenerar y apagar no se hacen desde una sesión de soporte', async () => {
+    const auth = {
+      exigirFueraDeSoporte: jest.fn(() => {
+        throw new ForbiddenException('soporte');
+      }),
+      iniciar2fa: jest.fn(),
+      confirmar2fa: jest.fn(),
+      regenerarRespaldo: jest.fn(),
+      desactivar2fa: jest.fn(),
+    };
+    const ctrl = new AuthController(auth as never, {} as never, {} as never, {} as never);
+    const sa = { id: 'sa', rol: 'SUPER_ADMIN', tenantId: 't1' } as never;
+    expect(() => ctrl.iniciar2fa(sa)).toThrow(ForbiddenException);
+    expect(() => ctrl.confirmar2fa(sa, { codigo: '1' })).toThrow(ForbiddenException);
+    expect(() => ctrl.regenerarRespaldo(sa, { codigo: '1' })).toThrow(ForbiddenException);
+    expect(() => ctrl.desactivar2fa(sa, { codigo: '1' })).toThrow(ForbiddenException);
+    expect(auth.iniciar2fa).not.toHaveBeenCalled();
+    expect(auth.confirmar2fa).not.toHaveBeenCalled();
+  });
+
+  it('el desafío es público (se llega sin sesión) y el estado y el alta exigen sesión', () => {
+    const publico = (m: keyof AuthController) =>
+      Reflect.getMetadata('esPublico', AuthController.prototype[m] as object) ??
+      Reflect.getMetadata('isPublic', AuthController.prototype[m] as object);
+    expect(publico('verificar2fa')).toBeTruthy();
+    for (const m of ['estado2fa', 'iniciar2fa', 'confirmar2fa', 'regenerarRespaldo', 'desactivar2fa'] as const) {
+      expect(publico(m)).toBeFalsy();
+    }
+  });
+});

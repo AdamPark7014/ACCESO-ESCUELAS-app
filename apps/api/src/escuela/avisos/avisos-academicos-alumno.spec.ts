@@ -8,7 +8,7 @@ import { AvisosAcademicosService } from './avisos-academicos.service';
  *
  *  · solo si la cuenta existe Y está activa: sin cuenta no hay dónde leerlo;
  *  · la fila lleva `alumnoDestinoId` y NO `tutorId` (la base exige uno solo);
- *  · la boleta solo a quien su nivel deja abrirla (preparatoria y universidad);
+ *  · la boleta a todo alumno con cuenta, de cualquier nivel (decisión del 05-12-2026 19:59 UTC: la abre en todos);
  *  · la llave de idempotencia del alumno no choca con la de su familia y un reintento no duplica;
  *  · un fallo al leer las cuentas no tumba el aviso a la familia.
  */
@@ -192,8 +192,9 @@ describe('A-01 alumno — calificación', () => {
     const a = paraAlumno(notificaciones, 'al-prepa')[0];
     expect(a).toMatchObject({ tipo: 'CALIFICACION', tutorId: null });
     expect(a.titulo).toBe('Calificación nueva en Matemáticas');
-    // Ni la nota ni el comentario viajan en el aviso.
-    expect(JSON.stringify(a)).not.toMatch(/88|Buen trabajo/);
+    // Ni la nota ni el comentario viajan en el aviso. Se mira lo que lee la persona (título y cuerpo): el aviso
+    // entero trae `proximoIntentoEn`, la hora de ahora, y sus milésimas («…54.882Z») a veces contienen «88».
+    expect(JSON.stringify({ titulo: a.titulo, cuerpo: a.cuerpo })).not.toMatch(/88|Buen trabajo/);
     expect(a.claveUnica).toBe(`calificacion:en-1:${D('2026-12-05T17:00:00Z').getTime()}:alumno-al-prepa`);
     // Al tutor de al-prepa le toca el suyo; al-sin no tiene tutor ni cuenta: nada.
     expect(r.encolados).toBe(2);
@@ -231,7 +232,7 @@ describe('A-01 alumno — calificación', () => {
 });
 
 describe('A-01 alumno — boleta', () => {
-  it('solo recibe aviso de boleta quien su nivel deja abrirla: preparatoria sí, primaria no', async () => {
+  it('recibe aviso de boleta todo alumno con cuenta, de cualquier nivel: primaria también (la abre, decisión del 05-12-2026 19:59 UTC)', async () => {
     const { svc, notificaciones } = mundo();
 
     await svc.boletasPublicadas('t1', [
@@ -243,10 +244,19 @@ describe('A-01 alumno — boleta', () => {
     expect(prepa).toHaveLength(1);
     expect(prepa[0]).toMatchObject({ tipo: 'BOLETA', titulo: 'Tu boleta ya está disponible', tutorId: null });
     expect(prepa[0].claveUnica).toBe('boleta:bo-1:alumno-al-prepa');
-    // Primaria con cuenta: la boleta es de la familia, el alumno no recibe un aviso que no podría abrir.
-    expect(paraAlumno(notificaciones, 'al-prim')).toHaveLength(0);
+    // Primaria con cuenta: antes la boleta era solo de la familia; ahora el alumno la abre y por eso se le avisa.
+    const prim = paraAlumno(notificaciones, 'al-prim');
+    expect(prim).toHaveLength(1);
+    expect(prim[0]).toMatchObject({ tipo: 'BOLETA', titulo: 'Tu boleta ya está disponible', tutorId: null });
+    expect(prim[0].claveUnica).toBe('boleta:bo-2:alumno-al-prim');
     // A la madre le llegan las dos (una por hijo).
     expect(notificaciones.filter((n) => n.tutorId === 'tu-madre')).toHaveLength(2);
+  });
+
+  it('un alumno sin cuenta no recibe aviso de boleta, sea cual sea su nivel: no hay dónde leerlo', async () => {
+    const { svc, notificaciones } = mundo();
+    await svc.boletasPublicadas('t1', [{ id: 'bo-3', alumnoId: 'al-sin', periodo: 'Parcial 1' }]);
+    expect(paraAlumno(notificaciones, 'al-sin')).toHaveLength(0);
   });
 
   it('republicar el periodo no vuelve a avisar', async () => {

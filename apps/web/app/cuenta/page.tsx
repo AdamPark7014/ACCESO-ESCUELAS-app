@@ -30,6 +30,7 @@ import LogoutIcon from '@mui/icons-material/LogoutOutlined';
 import VerifiedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import { api, normalizarError, sesion } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
+import { TarjetaDosPasos } from '../../components/dos-pasos/tarjeta-dos-pasos';
 import {
   EstadoError,
   Iniciales,
@@ -327,6 +328,7 @@ export default function MiCuenta() {
           </Seccion>
         </Stack>
 
+        <Stack spacing={3}>
         <Box id="contrasena" sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto) + 16px)' }}>
           <Seccion
             titulo="Cambiar mi contraseña"
@@ -420,6 +422,11 @@ export default function MiCuenta() {
             </Card>
           </Seccion>
         </Box>
+
+        <Box id="dos-pasos" sx={{ scrollMarginTop: 'calc(var(--ae-barra-alto) + 16px)' }}>
+          <TarjetaDosPasos />
+        </Box>
+        </Stack>
       </Box>
     </Pagina>
   );

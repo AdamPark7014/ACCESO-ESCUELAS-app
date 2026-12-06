@@ -33,7 +33,7 @@ describe('TOTP', () => {
 });
 
 describe('login con 2FA', () => {
-  async function armar(over: Record<string, unknown> = {}) {
+  async function armar(over: Record<string, unknown> = {}, env: Record<string, string> = {}) {
     const usuario = {
       id: 'u1',
       email: 'dir@colegio.mx',
@@ -60,7 +60,7 @@ describe('login con 2FA', () => {
       },
     };
     const jwt = new JwtService({ secret: SECRETO_JWT, signOptions: { expiresIn: '8h' } });
-    const config = { get: (k: string, d?: string) => (k === 'JWT_SECRET' ? SECRETO_JWT : d) };
+    const config = { get: (k: string, d?: string) => (k === 'JWT_SECRET' ? SECRETO_JWT : (env[k] ?? d)) };
     const svc = new AuthService(prisma as never, jwt, config as never, { registrar: jest.fn() } as never);
     return { prisma, svc, jwt };
   }
@@ -102,9 +102,18 @@ describe('login con 2FA', () => {
     await expect(svc.validarToken(token)).rejects.toThrow('suspendida');
   });
 
-  it('dirección sin 2FA entra pero se le pide activarla', async () => {
-    const { svc } = await armar({ totpActivo: false });
+  // La obligatoriedad quedó detrás de `DOS_PASOS_OBLIGATORIO`, apagada por omisión (pedido de la coordinación, 05-12-2026):
+  // antes la API mandaba `debeActivar2fa` siempre y la web no la leía.
+  it('dirección sin 2FA entra pero se le pide activarla, solo con la bandera encendida', async () => {
+    const { svc } = await armar({ totpActivo: false }, { DOS_PASOS_OBLIGATORIO: 'true' });
     const r = (await svc.login('dir@colegio.mx', 'buena-contraseña')) as { debeActivar2fa?: boolean };
     expect(r.debeActivar2fa).toBe(true);
+  });
+
+  it('con la bandera apagada (la omisión) dirección sin 2FA entra y no se le pide nada', async () => {
+    const { svc } = await armar({ totpActivo: false });
+    const r = (await svc.login('dir@colegio.mx', 'buena-contraseña')) as { debeActivar2fa?: boolean; accessToken?: string };
+    expect(r.accessToken).toEqual(expect.any(String));
+    expect(r.debeActivar2fa).toBe(false);
   });
 });

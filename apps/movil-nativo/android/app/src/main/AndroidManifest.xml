@@ -30,6 +30,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Los adjuntos de un comunicado se bajan con la sesión a la memoria temporal PRIVADA de la app
+             (cacheDir/adjuntos) y se le prestan al visor del sistema por aquí, de lectura y una sola vez.
+             Nunca una carpeta pública. Ver res/xml/rutas_de_archivos.xml. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.archivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/rutas_de_archivos" />
+        </provider>
     </application>
 
 </manifest>

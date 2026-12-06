@@ -40,6 +40,12 @@ export * from './estructura';
 export * from './justificante-motivo';
 
 /**
+ * La boleta del alumno con cuenta propia: versión por nivel y grado, y la lectura de cada resultado
+ * (decisión de Adam, 05-12-2026 19:59 UTC: «todos los niveles»).
+ */
+export * from './boleta-alumno';
+
+/**
  * Comunicados, mensajes directos y «Enterado»: quién manda a dónde, acuses y reglas de la conversación
  * (decisión de Adam, 05-12-2026 19:59 UTC).
  */

@@ -4,6 +4,7 @@ import mx.accesoescuelas.movil.dominio.Calificar
 import mx.accesoescuelas.movil.dominio.CalificacionGuardada
 import mx.accesoescuelas.movil.dominio.DestinoDeNota
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
+import mx.accesoescuelas.movil.dominio.BoletaPropia
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.dominio.MisCalificaciones
 import mx.accesoescuelas.movil.dominio.EntregasParaCalificar
@@ -76,6 +77,8 @@ interface FuenteDelPortal {
     /** «Mis avisos»: los de la cuenta del alumno, no los de su familia (A-01). */
     suspend fun avisosDelAlumno(tenantId: String): List<AvisoDelPortal>
     suspend fun marcarAvisoLeido(tenantId: String, avisoId: String)
+    /** «Mi boleta»: sus boletas publicadas, de cualquier nivel (decisión del 05-12-2026 19:59 UTC). */
+    suspend fun boletasDelAlumno(tenantId: String): List<BoletaPropia>
     /** Manda un intento; devuelve el recibo y si llegó tarde. */
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
@@ -247,6 +250,9 @@ class RepositorioPortal(
 
     override suspend fun avisosDelAlumno(tenantId: String): List<AvisoDelPortal> =
         miAula.avisos(tenantId).map { it.aDominio() }
+
+    override suspend fun boletasDelAlumno(tenantId: String): List<BoletaPropia> =
+        miAula.boletas(tenantId).map { it.aDominio() }
 
     override suspend fun marcarAvisoLeido(tenantId: String, avisoId: String) {
         miAula.marcarAvisoLeido(tenantId, avisoId)

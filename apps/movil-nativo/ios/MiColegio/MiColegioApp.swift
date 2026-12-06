@@ -12,6 +12,9 @@ import SwiftUI
 struct MiColegioApp: App {
 
     @StateObject private var modelo: ModeloPortal
+    // Mensajes maestro-familia y comunicados con «Enterado»: modelos aparte del portal.
+    @StateObject private var mensajes: ModeloMensajes
+    @StateObject private var comunicados: ModeloComunicados
 
     init() {
         let almacen = AlmacenSesion()
@@ -20,11 +23,13 @@ struct MiColegioApp: App {
         // exige un autoclosure para no construir el objeto en cada evaluación
         // del `body`.
         _modelo = StateObject(wrappedValue: ModeloPortal(fuente: repo, almacen: almacen))
+        _mensajes = StateObject(wrappedValue: ModeloMensajes(fuente: RepositorioMensajes(almacen: almacen), almacen: almacen))
+        _comunicados = StateObject(wrappedValue: ModeloComunicados(fuente: RepositorioComunicados(almacen: almacen), almacen: almacen))
     }
 
     var body: some Scene {
         WindowGroup {
-            Raiz(modelo: modelo)
+            Raiz(modelo: modelo, mensajes: mensajes, comunicados: comunicados)
         }
     }
 }
@@ -32,6 +37,8 @@ struct MiColegioApp: App {
 /// Quién se pinta: el acceso o el día.
 private struct Raiz: View {
     @ObservedObject var modelo: ModeloPortal
+    @ObservedObject var mensajes: ModeloMensajes
+    @ObservedObject var comunicados: ModeloComunicados
     @Environment(\.openURL) private var abrir
     @Environment(\.scenePhase) private var fase
 
@@ -53,7 +60,7 @@ private struct Raiz: View {
                         .tabItem { Label("Notas", systemImage: "star") }
                         .tag(Pestana.notas)
                     // A-01: los avisos de SU cuenta, con cuántos van sin leer.
-                    PantallaAvisos(modelo: modelo)
+                    PantallaAvisos(modelo: modelo, comunicados: comunicados)
                         .tabItem { Label("Avisos", systemImage: "bell") }
                         .badge(MisAvisos.sinLeer(modelo.estado.avisos ?? []))
                         .tag(Pestana.avisos)
@@ -67,7 +74,7 @@ private struct Raiz: View {
             } else if modelo.estado.sesion?.rol == "DOCENTE" {
                 // El maestro: pase de lista de sus grupos y lo que le falta calificar, y su semana.
                 TabView(selection: Binding(
-                    get: { modelo.estado.pestana == .horario ? Pestana.horario : Pestana.hoy },
+                    get: { [Pestana.horario, Pestana.mensajes].contains(modelo.estado.pestana) ? modelo.estado.pestana : Pestana.hoy },
                     set: { modelo.irA($0) }
                 )) {
                     PantallaMaestro(modelo: modelo)
@@ -76,6 +83,11 @@ private struct Raiz: View {
                     PantallaHorario(modelo: modelo)
                         .tabItem { Label("Horario", systemImage: "calendar") }
                         .tag(Pestana.horario)
+                    // Mensajes con las familias de sus alumnos.
+                    PantallaMensajes(mensajes: mensajes, alSalir: { modelo.salir() })
+                        .tabItem { Label(TextosDeMensajes.titulo, systemImage: "bubble.left.and.bubble.right") }
+                        .badge(mensajes.estado.totalNoLeidos)
+                        .tag(Pestana.mensajes)
                 }
             } else if modelo.estado.sesion?.rol == "TUTOR" {
                 // Mismo permiso que la web: paga el tutor y el alumno (el servidor
@@ -87,6 +99,15 @@ private struct Raiz: View {
                     PantallaHoy(modelo: modelo)
                         .tabItem { Label("Hoy", systemImage: "house") }
                         .tag(Pestana.hoy)
+                    // Mensajes con los maestros y comunicados de la escuela (con «Enterado»).
+                    PantallaMensajes(mensajes: mensajes, alSalir: { modelo.salir() })
+                        .tabItem { Label(TextosDeMensajes.titulo, systemImage: "bubble.left.and.bubble.right") }
+                        .badge(mensajes.estado.totalNoLeidos)
+                        .tag(Pestana.mensajes)
+                    PantallaComunicados(comunicados: comunicados, alSalir: { modelo.salir() })
+                        .tabItem { Label(TextosDeComunicados.titulo, systemImage: "megaphone") }
+                        .badge(comunicados.estado.sinLeer)
+                        .tag(Pestana.comunicados)
                     PantallaHorario(modelo: modelo)
                         .tabItem { Label("Horario", systemImage: "calendar") }
                         .tag(Pestana.horario)
@@ -109,7 +130,11 @@ private struct Raiz: View {
         }
         // Al volver de la pasarela con Pagos a la vista, se recarga solo.
         .onChange(of: fase) { nueva in
-            if nueva == .active { modelo.alVolver() }
+            if nueva == .active {
+                modelo.alVolver()
+                mensajes.alVolver()
+                comunicados.alVolver()
+            }
         }
         // Solo tema claro por ahora: las superficies son blancas y en modo
         // oscuro el texto del sistema quedaba blanco sobre blanco (montos
@@ -120,6 +145,12 @@ private struct Raiz: View {
             if modelo.estado.sesion != nil && modelo.estado.dia == nil {
                 modelo.refrescar()
             }
+        }
+        // Mensajes y comunicados: se vacían al cambiar de cuenta (un teléfono compartido no mezcla
+        // familias) y, si la cuenta los recibe, traen su insignia sin que nadie pulse nada.
+        .task(id: modelo.estado.sesion?.token) {
+            mensajes.alCambiarDeSesion()
+            comunicados.alCambiarDeSesion()
         }
         /* Un 401 en cualquier petición cierra la sesión una sola vez. El aviso
            lo emite el interceptor de `ClienteApi`, que no puede tocar la vista.

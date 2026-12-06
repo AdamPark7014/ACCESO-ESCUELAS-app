@@ -2,11 +2,12 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Box, Button, Stack, TextField } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-import { api, sesion, type UsuarioSesion } from '../lib/api';
-import { esRutaPublica } from '../lib/rutas-publicas';
+import { api, RequiereDosPasos, sesion, type UsuarioSesion } from '../lib/api';
+import { desafio } from '../lib/dos-pasos';
+import { RUTA_ALTA_DOS_PASOS, esRutaPublica } from '../lib/rutas-publicas';
 import { EntradaPublica } from './entrada-publica';
 import { EstadoError } from './ui/estado-error';
 import { SoloLector } from './ui/solo-lector';
@@ -43,9 +44,18 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
   const [cargando, setCargando] = React.useState(true);
   const [error, setError] = React.useState<unknown>(null);
   const [enviando, setEnviando] = React.useState(false);
-  // `/bienvenida`, `/olvide` y `/restablecer` las abre quien NO tiene sesión (o la tiene de otra persona): no
-  // se le pregunta quién es ni se le pinta el menú del panel.
-  const publica = esRutaPublica(usePathname());
+  const ruta = usePathname();
+  const router = useRouter();
+  // `/bienvenida`, `/olvide`, `/restablecer` y `/verificar` las abre quien NO tiene sesión (o la tiene de otra
+  // persona): no se le pregunta quién es ni se le pinta el menú del panel.
+  const publica = esRutaPublica(ruta);
+  // El colegio exige la verificación en dos pasos y esta cuenta no la tiene: la API cierra todo lo demás (403), así
+  // que aquí se lleva al alta guiada en vez de dejar pantallas que no abren.
+  const debeActivar = Boolean(usuario?.debeActivar2fa) && ruta !== RUTA_ALTA_DOS_PASOS;
+
+  React.useEffect(() => {
+    if (debeActivar) router.replace(RUTA_ALTA_DOS_PASOS);
+  }, [debeActivar, router]);
 
   React.useEffect(() => {
     if (publica) return;
@@ -106,7 +116,13 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
     try {
       setUsuario(await api.login(String(datos.get('email')), String(datos.get('password'))));
     } catch (err) {
-      setError(err);
+      if (err instanceof RequiereDosPasos) {
+        // Correo y contraseña bien: falta el código de la aplicación. El desafío (5 minutos) no abre sesión por sí solo.
+        desafio.guardar(err.desafio, `${window.location.pathname}${window.location.search}`);
+        router.replace('/verificar');
+      } else {
+        setError(err);
+      }
     } finally {
       setEnviando(false);
     }
@@ -114,7 +130,7 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
 
   if (publica) return <>{children}</>;
 
-  if (cargando) {
+  if (cargando || debeActivar) {
     return (
       <Box
         sx={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', p: 4 }}
@@ -125,7 +141,7 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
             región viva no es su CONTENIDO: la mayoría de los lectores anuncian
             lo que hay dentro de la región, y esta solo tenía un logotipo. Con
             `aria-label` a secas, la espera del arranque era silencio. */}
-        <SoloLector>Comprobando la sesión…</SoloLector>
+        <SoloLector>{debeActivar ? 'Te llevamos a activar la verificación en dos pasos…' : 'Comprobando la sesión…'}</SoloLector>
       </Box>
     );
   }

@@ -1,4 +1,5 @@
 import type { Notificacion } from '@escuela/dominio';
+import { enlaceDeComunicado, enlaceDeConversacion } from '../../../mensajes/_piezas/consulta';
 
 /**
  * A dónde lleva un aviso académico (A-01).
@@ -12,7 +13,9 @@ import type { Notificacion } from '@escuela/dominio';
  *  · `/aula?curso=…&tarea=…` abre la tarea (y, bajo ella, el hilo con el maestro);
  *  · `/alumnos/<id>#como-va` abre el expediente del hijo en sus calificaciones
  *    por materia con lo que dijo el maestro (el aula no enseña la nota a la familia);
- *  · `/boletas?boleta=<id>` abre esa boleta.
+ *  · `/boletas?boleta=<id>` abre esa boleta;
+ *  · `/mensajes?pestana=comunicados&comunicado=<id>` abre ese comunicado (familia y alumno);
+ *  · `/mensajes?c=<conversacionId>` abre esa conversación (solo la familia: el alumno no mensajea).
  */
 export interface EnlaceDeAviso {
   href: string;
@@ -39,6 +42,11 @@ export function enlaceDeAviso(aviso: Pick<Notificacion, 'destino'>): EnlaceDeAvi
         href: `/boletas?boleta=${encodeURIComponent(d.boletaId)}`,
         etiqueta: 'Abrir la boleta',
       };
+    // Comunicados y mensajes directos (05-12-2026): cada aviso abre SU registro dentro de «Mensajes».
+    case 'COMUNICADO':
+      return { href: enlaceDeComunicado(d.comunicadoId), etiqueta: 'Leer el comunicado' };
+    case 'CONVERSACION':
+      return { href: enlaceDeConversacion(d.conversacionId), etiqueta: 'Abrir la conversación' };
     default:
       return null;
   }
@@ -77,6 +85,9 @@ export function enlaceDeAvisoAlumno(aviso: Pick<Notificacion, 'destino'>): Enlac
         href: `/boletas?boleta=${encodeURIComponent(d.boletaId)}`,
         etiqueta: 'Abrir mi boleta',
       };
+    // El alumno con cuenta recibe comunicados (no mensajes directos: esos son del maestro y la familia).
+    case 'COMUNICADO':
+      return { href: enlaceDeComunicado(d.comunicadoId), etiqueta: 'Leer el comunicado' };
     default:
       return null;
   }

@@ -91,8 +91,9 @@ enum Notas {
     }
 }
 
-/// A qué pestaña lleva un aviso: lo de tareas, a «Clases»; lo de calificaciones, a «Notas».
-enum DestinoDeAviso: Equatable { case clases, notas }
+/// A dónde lleva un aviso: lo de tareas, a «Clases»; lo de calificaciones, a «Notas»; la boleta, a «Notas» con la
+/// boleta abierta (la abre todo nivel desde el 05-12-2026).
+enum DestinoDeAviso: Equatable { case clases, notas, boleta }
 
 /// «Mis avisos» del alumno: los de SU cuenta (tarea nueva, calificación, comentario, boleta), no los de la
 /// familia. Es la misma fila que ve el tutor (`AvisoDelPortal`), así que se reutiliza.
@@ -121,6 +122,7 @@ enum MisAvisos {
         switch a.destinoTipo {
         case "TAREA": return .clases
         case "CALIFICACION": return .notas
+        case "BOLETA": return .boleta
         default: return nil
         }
     }

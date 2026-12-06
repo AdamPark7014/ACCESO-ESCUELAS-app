@@ -23,7 +23,6 @@ import {
   puedeCapturarseEn,
   validarCalificacion,
 } from './dominio/boleta';
-import { alumnoVeSuBoleta } from '@escuela/dominio';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import { PeriodosService } from './periodos.service';
@@ -172,7 +171,8 @@ export class CalificacionesService {
     quien: UsuarioActual,
     alumnoId?: string,
   ) {
-    // El alumno con cuenta propia (A-17): solo SU boleta y solo publicada. Cualquier otro `alumnoId` es un 403.
+    // El alumno con cuenta propia (A-17), de cualquier nivel: solo SU boleta y solo publicada. Cualquier otro
+    // `alumnoId` es un 403. La restricción va en la consulta (`alumnoId` y `publicada: true`), no se filtra después.
     if (quien.rol === 'ALUMNO') {
       const propio = await this.alumnoQueVeSuBoleta(tenantId, quien);
       if (alumnoId && alumnoId !== propio) {
@@ -181,8 +181,9 @@ export class CalificacionesService {
       const filas = await this.prisma.boleta.findMany({
         where: { tenantId, publicada: true, alumnoId: propio },
         include: {
-          // El grupo viaja para el membrete de la hoja: la pantalla no puede pedir el padrón (403).
-          alumno: { include: { persona: true, grupo: { select: { id: true, nombre: true } } } },
+          // El grupo viaja para el membrete de la hoja y para saber qué versión de la boleta le toca (con `nivel` y
+          // `grado`, `presentacionDeBoleta`): la pantalla no puede pedir el padrón (403).
+          alumno: { include: { persona: true, grupo: { select: { id: true, nombre: true, grado: true } } } },
           ciclo: true,
           periodoEval: true,
         },
@@ -263,8 +264,10 @@ export class CalificacionesService {
   }
 
   /**
-   * El alumno de una cuenta ALUMNO si su nivel abre su propia boleta (`alumnoVeSuBoleta`: preparatoria y
-   * universidad); si no, 403 con el motivo. Una cuenta sin ficha ligada tampoco entra.
+   * El alumno de una cuenta ALUMNO. Abre su propia boleta **en todos los niveles** (decisión de Adam, tarjeta del
+   * 05-12-2026 19:59 UTC): la versión que se le pinta por nivel y grado (`presentacionDeBoleta`) es cosa de la
+   * pantalla; aquí solo se comprueba que la cuenta esté ligada a una ficha activa de este plantel. Una cuenta sin
+   * ficha ligada no entra.
    */
   private async alumnoQueVeSuBoleta(tenantId: string, quien: UsuarioActual): Promise<string> {
     if (!quien.alumnoId) {
@@ -272,15 +275,9 @@ export class CalificacionesService {
     }
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: quien.alumnoId, tenantId, activo: true },
-      select: { id: true, nivel: true },
+      select: { id: true },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
-    if (!alumnoVeSuBoleta(alumno.nivel)) {
-      throw new ForbiddenException({
-        error: 'BOLETA_DE_LA_FAMILIA',
-        message: 'La boleta de tu nivel la consulta tu familia.',
-      });
-    }
     return alumno.id;
   }
 

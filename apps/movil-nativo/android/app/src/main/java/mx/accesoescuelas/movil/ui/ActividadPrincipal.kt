@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,13 +76,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.AvisosDeSesion
+import mx.accesoescuelas.movil.datos.ClienteApi
 import mx.accesoescuelas.movil.datos.HijoConSuDia
+import mx.accesoescuelas.movil.datos.RepositorioComunicados
+import mx.accesoescuelas.movil.datos.RepositorioMensajes
 import mx.accesoescuelas.movil.datos.RepositorioPortal
+import mx.accesoescuelas.movil.dominio.DestinoDeComunicacion
 import mx.accesoescuelas.movil.dominio.DiaDelHijo
 import mx.accesoescuelas.movil.dominio.MisAvisos
 import mx.accesoescuelas.movil.dominio.EstadoDelDia
 import mx.accesoescuelas.movil.dominio.Puntualidad
 import mx.accesoescuelas.movil.dominio.RelojEscolar
+import kotlinx.coroutines.delay
 import java.time.Instant
 import kotlin.math.absoluteValue
 
@@ -91,20 +97,31 @@ class ActividadPrincipal : ComponentActivity() {
         enableEdgeToEdge()
         val almacen = AlmacenSesion(applicationContext)
         val repo = RepositorioPortal(almacen)
+        // Comunicados y mensajes directos: una sola API con la sesión de la cuenta; los adjuntos se bajan al
+        // cacheDir PRIVADO de la app (nunca a una carpeta pública).
+        val comunicacion = ClienteApi.comunicacion { almacen.token() }
         setContent {
             TemaColegio {
                 val modelo: ModeloPortal = viewModel(
                     factory = ModeloPortal.Fabrica(repo, almacen),
                 )
-                Portal(modelo)
+                val mensajes: ModeloMensajes = viewModel(
+                    factory = ModeloMensajes.Fabrica(RepositorioMensajes(comunicacion), almacen),
+                )
+                val comunicados: ModeloComunicados = viewModel(
+                    factory = ModeloComunicados.Fabrica(RepositorioComunicados(comunicacion, cacheDir), almacen),
+                )
+                Portal(modelo, mensajes, comunicados)
             }
         }
     }
 }
 
 @Composable
-private fun Portal(modelo: ModeloPortal) {
+private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: ModeloComunicados) {
     val estado by modelo.estado.collectAsState()
+    val msj by mensajes.estado.collectAsState()
+    val com by comunicados.estado.collectAsState()
 
     // Un 401 en cualquier petición cierra la sesión una sola vez.
     LaunchedEffect(Unit) {
@@ -113,6 +130,11 @@ private fun Portal(modelo: ModeloPortal) {
     // Al abrir con sesión guardada, se pide el día sin que nadie pulse nada.
     LaunchedEffect(estado.sesion?.token) {
         if (estado.sesion != null && estado.dia == null) modelo.refrescar()
+    }
+    // Los mensajes y comunicados son de quien entró: si cambia la cuenta o se sale, lo anterior se borra.
+    LaunchedEffect(estado.sesion?.token) {
+        mensajes.alCambiarSesion(estado.sesion?.token)
+        comunicados.alCambiarSesion(estado.sesion?.token)
     }
 
     if (estado.sesion == null) {
@@ -146,6 +168,44 @@ private fun Portal(modelo: ModeloPortal) {
     val rol = estado.sesion?.rol
     val alumno = rol == "ALUMNO"
     val conPagos = rol == "TUTOR" || alumno
+    // Mensajes directos: la familia y el maestro. Comunicados: la familia y el alumno (el maestro los redacta en
+    // escritorio; la dirección revisa lo reportado ahí también).
+    val conMensajes = rol == "TUTOR" || rol == "DOCENTE"
+    val conComunicados = rol == "TUTOR" || alumno
+    // La insignia de las pestañas: al abrir, al volver a la app y cada minuto mientras se ve. Sin la app a la vista
+    // no se pide nada.
+    LaunchedEffect(estado.sesion?.token, rol) {
+        if (!conMensajes && !conComunicados) return@LaunchedEffect
+        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (conMensajes) mensajes.cargarResumen()
+                if (conComunicados && comunicados.estado.value.pagina <= 1) comunicados.cargarLista()
+                delay(60_000)
+            }
+        }
+    }
+    // Un aviso que lleva a un comunicado o a una conversación abre ESE registro (lo deja `BuzonDeDestino`).
+    LaunchedEffect(estado.sesion?.token, rol) {
+        BuzonDeDestino.pendiente.collect { hay ->
+            if (hay == null) return@collect
+            val destino = BuzonDeDestino.recoger() ?: return@collect
+            when (destino) {
+                is DestinoDeComunicacion.Comunicado -> if (conComunicados) {
+                    if (!alumno) modelo.irA(Pestana.COMUNICADOS)
+                    comunicados.abrir(destino.id)
+                }
+
+                is DestinoDeComunicacion.Conversacion -> if (conMensajes) {
+                    modelo.irA(Pestana.MENSAJES)
+                    mensajes.abrirConversacion(destino.id)
+                }
+
+                DestinoDeComunicacion.ListaDeComunicados -> if (conComunicados) {
+                    if (alumno) comunicados.mostrarLista() else modelo.irA(Pestana.COMUNICADOS)
+                }
+            }
+        }
+    }
     // El alumno no tiene «Hoy» (eso es el día de los hijos): su portada son sus clases.
     val inicio = if (alumno) Pestana.CLASES else Pestana.HOY
     val pestana = if (alumno && estado.pestana == Pestana.HOY) Pestana.CLASES else estado.pestana
@@ -157,6 +217,24 @@ private fun Portal(modelo: ModeloPortal) {
     val guardador = rememberSaveableStateHolder()
     if (rol == "DOCENTE" && estado.calificando != null) {
         PantallaCalificar(estado, modelo)
+        return
+    }
+    // Un comunicado, una conversación y «Nuevo mensaje» también son pantallas completas con su propio «Atrás»; al
+    // salir, la pestaña de abajo queda como estaba. El alumno abre la lista de comunicados desde «Avisos».
+    if (conComunicados && com.abiertoId != null) {
+        PantallaDeComunicado(com, comunicados)
+        return
+    }
+    if (conMensajes && msj.hilo != null) {
+        PantallaDeConversacion(msj, mensajes)
+        return
+    }
+    if (conMensajes && msj.selectorAbierto) {
+        PantallaDeContactos(msj, mensajes, esDocente = rol == "DOCENTE")
+        return
+    }
+    if (alumno && com.listaVisible) {
+        PantallaListaDeComunicados(com, comunicados, alAtras = { comunicados.ocultarLista() }, alSalir = { modelo.salir() })
         return
     }
     guardador.SaveableStateProvider("portal") {
@@ -201,6 +279,12 @@ private fun Portal(modelo: ModeloPortal) {
                                 icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
                                 label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
                             )
+                            if (conMensajes) {
+                                PestanaDeMensajes(pestana == Pestana.MENSAJES, msj.noLeidos) { modelo.irA(Pestana.MENSAJES) }
+                            }
+                            if (rol == "TUTOR") {
+                                PestanaDeComunicados(pestana == Pestana.COMUNICADOS, com.sinLeer) { modelo.irA(Pestana.COMUNICADOS) }
+                            }
                         }
                         NavigationBarItem(
                             selected = pestana == Pestana.HORARIO,
@@ -222,10 +306,15 @@ private fun Portal(modelo: ModeloPortal) {
         ) { relleno ->
             Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
                 when {
+                    conMensajes && pestana == Pestana.MENSAJES ->
+                        PantallaListaDeMensajes(msj, mensajes, esDocente = rol == "DOCENTE", alSalir = { modelo.salir() })
+                    rol == "TUTOR" && pestana == Pestana.COMUNICADOS ->
+                        PantallaListaDeComunicados(com, comunicados, alAtras = null, alSalir = { modelo.salir() })
                     conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
                     pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
                     alumno && pestana == Pestana.NOTAS -> PantallaNotas(estado, modelo)
-                    alumno && pestana == Pestana.AVISOS -> PantallaAvisos(estado, modelo)
+                    alumno && pestana == Pestana.AVISOS ->
+                        PantallaAvisos(estado, modelo, entradaComunicados = { EntradaDeComunicados(com, comunicados) })
                     alumno -> PantallaClases(estado, modelo)
                     // El maestro: pase de lista de sus grupos y lo que le falta calificar.
                     rol == "DOCENTE" -> PantallaMaestro(estado, modelo)

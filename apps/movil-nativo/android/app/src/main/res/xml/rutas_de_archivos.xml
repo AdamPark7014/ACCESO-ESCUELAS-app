@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Los adjuntos de un comunicado se bajan a la memoria temporal PRIVADA de la app (`cacheDir/adjuntos`) y se le
+  comparten al visor del sistema con un permiso de lectura de un solo uso. Nunca se guardan en una carpeta pública
+  (Descargas, galería): un archivo de la escuela para una familia no debe quedar a la vista de otras aplicaciones.
+  Esta es la única ruta que el `FileProvider` puede compartir.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="adjuntos" path="adjuntos/" />
+</paths>

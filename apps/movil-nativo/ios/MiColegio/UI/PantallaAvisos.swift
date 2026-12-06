@@ -6,6 +6,8 @@ import SwiftUI
 /// familia, y solo se ven en el portal: a un alumno sin cuenta no le llega ninguno.
 struct PantallaAvisos: View {
     @ObservedObject var modelo: ModeloPortal
+    /// Los comunicados de la escuela: el alumno los abre desde aquí (ver `PantallaComunicados.swift`).
+    @ObservedObject var comunicados: ModeloComunicados
 
     private var avisos: [AvisoDelPortal]? { modelo.estado.avisos }
 
@@ -13,6 +15,7 @@ struct PantallaAvisos: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    EntradaDeComunicadosDelAlumno(comunicados: comunicados)
                     if avisos == nil && modelo.estado.cargandoAvisos {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                     }
@@ -61,6 +64,14 @@ struct PantallaAvisos: View {
         return sinLeer == 1 ? "Tienes 1 sin leer" : "Tienes \(sinLeer) sin leer"
     }
 
+    private func etiquetaDelDestino(_ d: DestinoDeAviso) -> String {
+        switch d {
+        case .boleta: return "Ver mi boleta"
+        case .notas: return "Ver mi calificación"
+        case .clases: return "Ver la tarea"
+        }
+    }
+
     private func tarjeta(_ a: AvisoDelPortal) -> some View {
         let sinLeer = a.leidaEn == nil
         let destino = MisAvisos.destino(a)
@@ -70,14 +81,22 @@ struct PantallaAvisos: View {
             Text("\(a.tipo.capitalized) · \(Colegiaturas.fechaCorta(a.creadoEn))")
                 .font(.caption).foregroundColor(.secondary)
             Text(a.cuerpo).font(.subheadline).foregroundColor(Marca.tinta)
+            // Un aviso de COMUNICADO abre ese comunicado exacto (no pinta nada en los demás).
+            AbrirComunicadoDelAviso(aviso: a, comunicados: comunicados, alAbrir: {
+                if sinLeer { modelo.marcarAvisoLeido(a.id) }
+            })
             if destino != nil || sinLeer {
                 HStack(spacing: 8) {
                     if let destino = destino {
                         Button {
                             if sinLeer { modelo.marcarAvisoLeido(a.id) }
-                            modelo.irA(destino == .notas ? .notas : .clases)
+                            switch destino {
+                            case .boleta: modelo.verMiBoleta()
+                            case .notas: modelo.irA(.notas)
+                            case .clases: modelo.irA(.clases)
+                            }
                         } label: {
-                            Text(destino == .notas ? "Ver mi calificación" : "Ver la tarea").frame(minHeight: 44).padding(.horizontal, 8)
+                            Text(etiquetaDelDestino(destino)).frame(minHeight: 44).padding(.horizontal, 8)
                         }
                         .buttonStyle(.bordered).tint(Marca.azul)
                     }

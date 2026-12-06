@@ -302,9 +302,9 @@ export function permisosDe(rol: Rol | undefined): Permisos {
  * pueda probar sin montar React.
  *
  * Solo el alumno universitario paga lo suyo (en K-12 paga la familia): al de prepa ni siquiera se le enseña
- * «Colegiaturas» en el menú (la API le daba 403, 04-12-2026). Y la boleta propia es de prepa y universidad
- * (A-17, 05-12-2026): al de secundaria para abajo no se le enseña «Boletas», porque la API le contestaría 403
- * `BOLETA_DE_LA_FAMILIA`. Sin saber su nivel, no la ve.
+ * «Colegiaturas» en el menú (la API le daba 403, 04-12-2026). La boleta propia la ve el alumno **de todos los
+ * niveles** (Adam, tarjeta del 05-12-2026 19:59 UTC): «Boletas» vuelve a su menú; lo que cambia por nivel y
+ * grado es la versión que se le pinta (`presentacionDeBoleta`). Sin saber su nivel no se le ofrece.
  */
 export function permisosDeAlumnoPorNivel(p: Permisos, nivel: string | null | undefined): Permisos {
   if (p.rol !== 'ALUMNO') return p;

@@ -196,6 +196,7 @@ model Usuario {
   reportesAtendidos         ReporteConversacion[] @relation("ReporteDeConversacionAtendidoPor")
   revisionesDeConversacion  RevisionConversacion[]
   tokensAcceso        TokenAcceso[]
+  codigosRespaldo     CodigoRespaldoDosPasos[]
 
   @@index([tenantId])
 }
@@ -1534,6 +1535,22 @@ model TokenAcceso {
 
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
+  @@index([usuarioId])
+}
+
+/// Código de respaldo de la verificación en dos pasos (decisión de la coordinación, 05-12-2026): lo que sirve cuando
+/// el teléfono no está. Se guarda solo la huella (HMAC), nunca el código, y cada uno vale una sola vez.
+model CodigoRespaldoDosPasos {
+  id         String    @id @default(cuid())
+  usuarioId  String
+  /// HMAC-SHA-256 del código normalizado, con una llave derivada de JWT_SECRET.
+  huella     String
+  usadoEn    DateTime?
+  creadoEn   DateTime  @default(now())
+
+  usuario    Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, huella])
   @@index([usuarioId])
 }
 

@@ -23,6 +23,8 @@ struct AvisoDelPortal: Equatable {
     let creadoEn: String
     /// De los avisos del alumno: a qué lleva (`TAREA`, `CALIFICACION`…); `nil` = a ninguna parte.
     var destinoTipo: String? = nil
+    /// Del aviso de un comunicado (`COMUNICADO`) o de un mensaje (`CONVERSACION`): el id del registro exacto al que lleva.
+    var destinoRegistroId: String? = nil
 }
 
 /// Un aviso con el hijo del que habla, si es de alguno.

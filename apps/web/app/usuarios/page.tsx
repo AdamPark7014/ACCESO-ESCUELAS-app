@@ -21,6 +21,7 @@ import GroupsIcon from '@mui/icons-material/Groups';
 import PersonAddAlt1Icon from '@mui/icons-material/PersonAddAlt1';
 import EditIcon from '@mui/icons-material/Edit';
 import KeyIcon from '@mui/icons-material/Key';
+import PhonelinkEraseIcon from '@mui/icons-material/PhonelinkEraseOutlined';
 import BadgeIcon from '@mui/icons-material/Badge';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import PersonOffIcon from '@mui/icons-material/PersonOff';
@@ -43,9 +44,12 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import { gobiernoUsuarios, puedeUsuario, type Rol, type UsuarioDelPanel } from '../../lib/api';
+import { dosPasos } from '../../lib/dos-pasos';
 
 import { ROL } from './_piezas/roles';
 import { DialogoAlta, DialogoEditar, DialogoPassword } from './_piezas/dialogos';
+import { DialogoDosPasos } from './_piezas/dialogo-dos-pasos';
+import { puedeRestablecerDosPasos } from './_piezas/dos-pasos';
 import { EntradaDeCuenta } from './_piezas/estado-invitacion';
 import { mensajeDeInvitacion, mensajeDeLote, type Mensaje } from './_piezas/invitaciones';
 import { BarraUsuarios } from './_piezas/barra';
@@ -120,6 +124,7 @@ export default function UsuariosPage() {
   const [alta, setAlta] = React.useState(false);
   const [editando, setEditando] = React.useState<UsuarioDelPanel | null>(null);
   const [cambiandoPassword, setCambiandoPassword] = React.useState<UsuarioDelPanel | null>(null);
+  const [restableciendoDosPasos, setRestableciendoDosPasos] = React.useState<UsuarioDelPanel | null>(null);
   const [invitando, setInvitando] = React.useState<string | null>(null);
 
   const cargar = React.useCallback(async () => {
@@ -341,6 +346,21 @@ export default function UsuariosPage() {
     }
   }
 
+  async function restablecerDosPasos(u: UsuarioDelPanel, motivo: string) {
+    if (!tenantId) return;
+    setGuardando(true);
+    try {
+      await dosPasos.restablecerDeOtra(tenantId, u.id, motivo);
+      aviso.exito(`Verificación en dos pasos restablecida. ${u.nombre} entra solo con su contraseña y la activa otra vez.`);
+      setRestableciendoDosPasos(null);
+      await cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   /* ── Columnas ──────────────────────────────────────────────────────────── */
 
   /* El interruptor de acceso y los botones de gestión, una sola vez: los usa
@@ -371,6 +391,12 @@ export default function UsuariosPage() {
 
   function accionesDe(u: UsuarioDelPanel) {
     const reglas = puedeUsuario(u, quien, todos);
+    const dosPasosRegla = puedeRestablecerDosPasos(u, {
+      id: yo?.id ?? '',
+      rol: (yo?.rol ?? 'OPERADOR') as Rol,
+      rolReal: yo?.rolReal ?? null,
+      tenantId: yo?.tenantId ?? null,
+    });
     const sinEstrenar = !u.ultimoAcceso;
     const propia = u.id === yo?.id;
     const motivoSinInvitar = !u.activo
@@ -416,6 +442,20 @@ export default function UsuariosPage() {
             </IconButton>
           </span>
         </Tooltip>
+        {dosPasosRegla.visible && (
+          <Tooltip title={dosPasosRegla.puede ? 'Restablecer la verificación en dos pasos (perdió su celular)' : (dosPasosRegla.porQueNo ?? '')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!dosPasosRegla.puede}
+                onClick={() => setRestableciendoDosPasos(u)}
+                aria-label={`Restablecer la verificación en dos pasos de ${u.nombre}`}
+              >
+                <PhonelinkEraseIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
       </Stack>
     );
   }
@@ -471,7 +511,8 @@ export default function UsuariosPage() {
     {
       field: 'acciones',
       headerName: 'Gestionar',
-      width: 160,
+      // Hasta cuatro botones: invitar, editar, contraseña y verificación en dos pasos (este último solo para administración).
+      width: 200,
       sortable: false,
       align: 'right',
       headerAlign: 'right',
@@ -709,6 +750,13 @@ export default function UsuariosPage() {
         guardando={guardando}
         onCerrar={() => setCambiandoPassword(null)}
         onRestablecer={(p) => cambiandoPassword && void restablecer(cambiandoPassword, p)}
+      />
+
+      <DialogoDosPasos
+        usuario={restableciendoDosPasos}
+        guardando={guardando}
+        onCerrar={() => setRestableciendoDosPasos(null)}
+        onRestablecer={(m) => restableciendoDosPasos && void restablecerDosPasos(restableciendoDosPasos, m)}
       />
     </Pagina>
   );

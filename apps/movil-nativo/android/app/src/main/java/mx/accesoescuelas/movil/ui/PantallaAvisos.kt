@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.DestinoDeAviso
+import mx.accesoescuelas.movil.dominio.DestinoDeComunicacion
 import mx.accesoescuelas.movil.dominio.MisAvisos
 
 /**
@@ -37,7 +38,12 @@ import mx.accesoescuelas.movil.dominio.MisAvisos
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
+fun PantallaAvisos(
+    estado: EstadoPortal,
+    modelo: ModeloPortal,
+    /** La entrada a los comunicados de la escuela (la pone el portal: aquí no se conocen sus modelos). */
+    entradaComunicados: @Composable () -> Unit = {},
+) {
     val avisos = estado.avisos
     Scaffold(
         topBar = {
@@ -54,6 +60,8 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
+            Spacer(Modifier.height(12.dp))
+            entradaComunicados()
             if (avisos == null && estado.cargandoAvisos) {
                 Spacer(Modifier.height(48.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -100,6 +108,8 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
 private fun TarjetaDeAviso(a: AvisoDelPortal, modelo: ModeloPortal) {
     val sinLeer = a.leidaEn == null
     val destino = MisAvisos.destino(a)
+    // Un comunicado o una conversación: el botón abre ESE registro, no la bandeja.
+    val registro = DestinoDeComunicacion.deAviso(a)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(a.titulo, fontWeight = if (sinLeer) FontWeight.Bold else FontWeight.Normal)
@@ -110,15 +120,32 @@ private fun TarjetaDeAviso(a: AvisoDelPortal, modelo: ModeloPortal) {
             )
             Spacer(Modifier.height(4.dp))
             Text(a.cuerpo, style = MaterialTheme.typography.bodyMedium)
-            if (destino != null || sinLeer) {
+            if (destino != null || registro != null || sinLeer) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (destino != null) {
-                        val etiqueta = if (destino == DestinoDeAviso.NOTAS) "Ver mi calificación" else "Ver la tarea"
+                    if (registro != null) {
                         OutlinedButton(
                             onClick = {
                                 if (sinLeer) modelo.marcarAvisoLeido(a.id)
-                                modelo.irA(if (destino == DestinoDeAviso.NOTAS) Pestana.NOTAS else Pestana.CLASES)
+                                BuzonDeDestino.poner(registro)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(DestinoDeComunicacion.etiquetaDelBoton(registro)) }
+                    }
+                    if (destino != null) {
+                        val etiqueta = when (destino) {
+                            DestinoDeAviso.NOTAS -> "Ver mi calificación"
+                            DestinoDeAviso.BOLETA -> "Ver mi boleta"
+                            DestinoDeAviso.CLASES -> "Ver la tarea"
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (sinLeer) modelo.marcarAvisoLeido(a.id)
+                                when (destino) {
+                                    DestinoDeAviso.BOLETA -> modelo.verMiBoleta()
+                                    DestinoDeAviso.NOTAS -> modelo.irA(Pestana.NOTAS)
+                                    DestinoDeAviso.CLASES -> modelo.irA(Pestana.CLASES)
+                                }
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(etiqueta) }

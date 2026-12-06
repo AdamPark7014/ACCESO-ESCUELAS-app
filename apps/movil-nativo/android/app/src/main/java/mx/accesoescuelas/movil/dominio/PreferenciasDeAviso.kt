@@ -69,6 +69,8 @@ object Preferencias {
         "CONSENTIMIENTO" -> "Permisos y privacidad"
         "DIGEST_SEMANAL" -> "Resumen semanal"
         "CONDUCTA" -> "Reportes de conducta"
+        "COMUNICADO" -> "Comunicados de la escuela"
+        "MENSAJE" -> "Mensajes de los maestros"
         else -> tipo
     }
 

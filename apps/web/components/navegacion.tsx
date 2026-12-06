@@ -42,6 +42,7 @@ import { api, miAula, sesion } from '../lib/api';
 import { hrefActivo } from '../lib/ruta-activa';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
+import { useMensajesSinLeer } from '../app/mensajes/_piezas/sin-leer';
 import { Marca } from './marca';
 import { IconoModulo, Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
@@ -659,9 +660,11 @@ export function Chasis({
   const avisos = useAvisosSinLeer(conAvisos, usuario?.tenantId, esAlumno);
   // ADR-0011 — contador de alertas de puerta abiertas en «Reglas de acceso».
   const alertasAbiertas = useAlertasAbiertas(permisos.puedeVerReglas, usuario?.tenantId);
+  // Mensajes sin leer (maestro/familia) + comunicados sin leer (familia/alumno): lo suma `useMensajesSinLeer`.
+  const mensajesSinLeer = useMensajesSinLeer(permisos, usuario?.tenantId);
   const insigniasEfectivas = React.useMemo(
-    () => ({ '/reglas': alertasAbiertas, ...insignias }),
-    [alertasAbiertas, insignias],
+    () => ({ '/reglas': alertasAbiertas, '/mensajes': mensajesSinLeer, ...insignias }),
+    [alertasAbiertas, mensajesSinLeer, insignias],
   );
   const paleta = useAtajoPaleta();
   const { cambiar: cambiarDensidad } = useDensidad();
@@ -813,7 +816,8 @@ export function Chasis({
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.5, minWidth: 0 }}>
         <MenuDeCuenta />
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ae-menu-texto-fuerte)' }} noWrap>
+          {/* `title`: un nombre largo se corta con «…» y así se lee completo (capataz: texto-truncado-sin-tooltip). */}
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ae-menu-texto-fuerte)' }} noWrap title={usuario?.nombre?.trim() || usuario?.email}>
             {usuario?.nombre?.trim() || usuario?.email}
           </Typography>
           <Typography variant="caption" sx={{ color: 'var(--ae-menu-texto-tenue)' }} noWrap>
@@ -988,7 +992,14 @@ export function Chasis({
                 label="Más"
                 // Es el color de la marca y no el de ningún módulo: abre todos.
                 icon={
-                  <Badge color="error" variant="dot" invisible={!conAvisos || avisos === 0}>
+                  <Badge
+                    color="error"
+                    variant="dot"
+                    // «Más» avisa por lo que esconde: los avisos de la familia y, si «Mensajes» no cupo en la barra, sus sin leer.
+                    invisible={
+                      (!conAvisos || avisos === 0) && (mensajesSinLeer === 0 || enBarra.some((d) => d.href === '/mensajes'))
+                    }
+                  >
                     <Box
                       component="span"
                       aria-hidden

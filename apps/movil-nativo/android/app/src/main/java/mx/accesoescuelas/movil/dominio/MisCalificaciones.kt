@@ -100,12 +100,16 @@ object MisAvisos {
     fun marcado(a: AvisoDelPortal, id: String, ahora: String): AvisoDelPortal =
         if (a.id == id && a.leidaEn == null) a.copy(leidaEn = ahora) else a
 
-    /** A qué pestaña lleva un aviso: lo de tareas, a «Clases»; lo de calificaciones, a «Notas». */
+    /**
+     * A dónde lleva un aviso: lo de tareas, a «Clases»; lo de calificaciones, a «Notas»; la boleta, a «Notas»
+     * con la boleta abierta (la abre todo nivel desde el 05-12-2026).
+     */
     fun destino(a: AvisoDelPortal): DestinoDeAviso? = when (a.destinoTipo) {
         "TAREA" -> DestinoDeAviso.CLASES
         "CALIFICACION" -> DestinoDeAviso.NOTAS
+        "BOLETA" -> DestinoDeAviso.BOLETA
         else -> null
     }
 }
 
-enum class DestinoDeAviso { CLASES, NOTAS }
+enum class DestinoDeAviso { CLASES, NOTAS, BOLETA }

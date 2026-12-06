@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import {
   Alert,
   AlertTitle,
@@ -80,6 +79,8 @@ import {
   periodosDe,
   promedioDe,
 } from './_piezas/escala';
+import { BoletaDelAlumnoVisual } from './_piezas/boleta-alumno';
+import { presentacionDelAlumno, type BoletaDelAlumno } from './_piezas/boleta-alumno-logica';
 import { EstilosDeImpresion, HojaDeBoleta, nivelLegible } from './_piezas/impresion';
 
 /**
@@ -229,6 +230,10 @@ export default function PantallaBoletas() {
   // A-01 — «Boleta de Ana disponible» llega con `?boleta=<id>` y abre esa boleta, no la lista.
   // Una sola vez, en cuanto llegan las boletas; `location` y no `useSearchParams` para no pedir <Suspense>.
   const abrioDeLaUrl = React.useRef(false);
+  // La boleta que pide la liga del aviso, para la versión visual del alumno chico (que no abre «modo hoja»).
+  const [boletaDeLaUrl] = React.useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('boleta'),
+  );
   React.useEffect(() => {
     if (abrioDeLaUrl.current || boletas === null) return;
     abrioDeLaUrl.current = true;
@@ -797,24 +802,6 @@ export default function PantallaBoletas() {
     );
   }
 
-  if (!permisos.puedeVerBoletas && esAlumno) {
-    // Secundaria para abajo: la boleta es de la familia (`alumnoVeSuBoleta`). Sus notas por tarea sí las ve.
-    return (
-      <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
-        <EstadoVacio
-          icono={<LockIcon />}
-          titulo="La boleta la recibe tu familia"
-          descripcion="En tu nivel el colegio entrega la boleta a tu madre, tu padre o tu tutor. Tus calificaciones por tarea y tu promedio los ves en «Mis calificaciones»."
-          accion={
-            <Button component={Link} href="/mi-aula/calificaciones" variant="contained">
-              Ver mis calificaciones
-            </Button>
-          }
-        />
-      </Pagina>
-    );
-  }
-
   if (!permisos.puedeVerBoletas) {
     return (
       <Pagina titulo="Boletas" descripcion={AVISO_SEP}>
@@ -823,6 +810,25 @@ export default function PantallaBoletas() {
           titulo="Tu cuenta no ve boletas ni calificaciones"
           descripcion="Las calificaciones y boletas son del aula y de la dirección académica. Si necesitas un dato escolar, pídeselo a quien lleve la captura del plantel."
         />
+      </Pagina>
+    );
+  }
+
+  // ── El alumno de preescolar y primaria: su boleta en versión visual ──────
+  // Decisión de Adam (05-12-2026 19:59 UTC): todos los niveles ven su boleta publicada. Qué versión toca lo
+  // decide el dominio con su nivel y el grado de su grupo (`presentacionDeBoleta`): visual simple (preescolar y
+  // 1.º a 3.º), con color (4.º a 6.º) o la hoja completa de siempre (secundaria en adelante, más abajo). Mientras
+  // la lista llega o si no hay ninguna publicada todavía no se sabe el grado, y ahí manda el nivel de su sesión.
+  const presentacionDelAlumnoActual = esAlumno ? presentacionDelAlumno(boletas as BoletaDelAlumno[] | null) : null;
+  const nivelChico = yo?.nivelAlumno === 'PREESCOLAR' || yo?.nivelAlumno === 'PRIMARIA';
+  const boletaVisual = esAlumno && (presentacionDelAlumnoActual ? presentacionDelAlumnoActual !== 'COMPLETA' : nivelChico);
+  if (boletaVisual) {
+    return (
+      <Pagina titulo="Mi boleta" descripcion="La boleta que tu colegio publicó.">
+        {errorBoletas != null && <EstadoError error={errorBoletas} onReintentar={() => void cargarBoletas()} />}
+        {errorBoletas == null && (
+          <BoletaDelAlumnoVisual boletas={boletas as BoletaDelAlumno[] | null} pedida={boletaDeLaUrl} />
+        )}
       </Pagina>
     );
   }
@@ -1335,7 +1341,9 @@ export default function PantallaBoletas() {
             etiqueta="Boletas"
             onClicFila={(f) => setAbierta(f.boleta)}
             vacio={{
-              titulo: listaPropia
+              titulo: esAlumno
+                ? 'Todavía no hay boleta publicada'
+                : listaPropia
                 ? 'Todavía no hay boletas publicadas'
                 : (boletas ?? []).length === 0
                   ? 'Sin boletas en el plantel'

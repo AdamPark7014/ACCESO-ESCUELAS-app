@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -12,6 +13,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { SIN_BLOQUEO, estaBloqueado, registrarFallo } from './bloqueo';
 import { cifrar, descifrar, nuevoSecreto, uriOtpauth, verificarCodigo } from './totp';
+import {
+  huellaDeCodigoRespaldo,
+  normalizarCodigoRespaldo,
+  nuevosCodigosRespaldo,
+} from './codigos-respaldo';
 import { direccionConAlcance, type TipoAlcanceDireccion } from '@escuela/dominio';
 import { alcanceDeLaDireccion } from '../escuela/alcance-direccion';
 import type { JwtPayload, UsuarioActual } from './tipos';
@@ -36,6 +42,16 @@ export const ROLES_CON_2FA = new Set([
   'CONTROL_ESCOLAR',
   'CAJA',
 ]);
+
+/**
+ * La bandera `DOS_PASOS_OBLIGATORIO`. APAGADA por omisión: sin ella nadie está obligado a activar nada y
+ * `debeActivar2fa` no se manda; quien activó su verificación por gusto sigue pasando por el desafío.
+ */
+export function banderaEncendida(valor: unknown): boolean {
+  return ['1', 'true', 'si', 'sí', 'on', 'yes'].includes(String(valor ?? '').trim().toLowerCase());
+}
+
+const MENSAJE_BLOQUEO = 'La cuenta está bloqueada unos minutos por intentos fallidos.';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -168,12 +184,8 @@ export class AuthService implements OnModuleInit {
     return this.emitirSesion(usuario, ahora, contexto);
   }
 
-  /** Segundo paso del login con 2FA. Los códigos malos cuentan para el bloqueo. */
-  async verificar2fa(
-    desafio: string,
-    codigo: string,
-    contexto?: { ip?: string; userAgent?: string },
-  ) {
+  /** El desafío del login con 2FA y la cuenta a la que pertenece, o 401 si venció, no es suyo o la cuenta está cerrada. */
+  private async abrirDesafio(desafio: string) {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(desafio);
@@ -194,10 +206,17 @@ export class AuthService implements OnModuleInit {
     ) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
-    const secreto = descifrar(
-      usuario.totpSecreto,
-      this.config.get<string>('JWT_SECRET', SECRETO_INSEGURO),
-    );
+    return { usuario, ahora };
+  }
+
+  /** Segundo paso del login con 2FA. Los códigos malos cuentan para el bloqueo. */
+  async verificar2fa(
+    desafio: string,
+    codigo: string,
+    contexto?: { ip?: string; userAgent?: string },
+  ) {
+    const { usuario, ahora } = await this.abrirDesafio(desafio);
+    const secreto = descifrar(usuario.totpSecreto!, this.secretoJwt());
     if (!verificarCodigo(secreto, codigo)) {
       await registrarFallo(this.prisma as never, usuario.id, ahora);
       await this.bitacora.registrar({
@@ -214,6 +233,74 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Código incorrecto');
     }
     return this.emitirSesion(usuario, ahora, contexto);
+  }
+
+  /**
+   * Segundo paso con un código de respaldo (el teléfono no está). Cada código sirve una vez: se «gasta» con un
+   * `updateMany` condicionado a `usadoEn: null`, así que dos peticiones a la vez con el mismo código no entran las dos.
+   * Un código malo o ya usado cuenta para el mismo bloqueo que un código de la app.
+   */
+  async verificarRespaldo(
+    desafio: string,
+    respaldo: string,
+    contexto?: { ip?: string; userAgent?: string },
+  ) {
+    const { usuario, ahora } = await this.abrirDesafio(desafio);
+    const normalizado = normalizarCodigoRespaldo(respaldo);
+    let gastado = false;
+    if (normalizado) {
+      const r = await this.prisma.codigoRespaldoDosPasos.updateMany({
+        where: {
+          usuarioId: usuario.id,
+          huella: huellaDeCodigoRespaldo(normalizado, this.secretoJwt()),
+          usadoEn: null,
+        },
+        data: { usadoEn: ahora },
+      });
+      gastado = r.count === 1;
+    }
+    if (!gastado) {
+      await registrarFallo(this.prisma as never, usuario.id, ahora);
+      await this.bitacora.registrar({
+        tenantId: usuario.tenantId,
+        accion: 'auth.2fa-respaldo-fallido',
+        metodo: 'POST',
+        ruta: '/api/auth/2fa/verificar',
+        exito: false,
+        codigo: 401,
+        duracionMs: 0,
+        detalle: { email: usuario.email },
+        ...contexto,
+      });
+      throw new UnauthorizedException('Código de respaldo incorrecto o ya usado');
+    }
+    const restantes = await this.prisma.codigoRespaldoDosPasos.count({
+      where: { usuarioId: usuario.id, usadoEn: null },
+    });
+    await this.bitacora.registrar({
+      tenantId: usuario.tenantId,
+      accion: 'auth.2fa-respaldo-usado',
+      metodo: 'POST',
+      ruta: '/api/auth/2fa/verificar',
+      exito: true,
+      codigo: 200,
+      duracionMs: 0,
+      detalle: { email: usuario.email, restantes },
+      ...contexto,
+    });
+    return { ...(await this.emitirSesion(usuario, ahora, contexto)), respaldoRestantes: restantes };
+  }
+
+  /**
+   * ¿Esta cuenta debe activar la verificación en dos pasos antes de seguir? Solo con la bandera
+   * `DOS_PASOS_OBLIGATORIO` encendida (apagada por omisión), para los roles de `ROLES_CON_2FA` que aún no la tienen.
+   */
+  exigeDosPasos(rol: string, totpActivo: boolean): boolean {
+    return this.dosPasosObligatorio() && ROLES_CON_2FA.has(rol) && !totpActivo;
+  }
+
+  private dosPasosObligatorio(): boolean {
+    return banderaEncendida(this.config.get<string>('DOS_PASOS_OBLIGATORIO', ''));
   }
 
   private async emitirSesion(
@@ -274,8 +361,9 @@ export class AuthService implements OnModuleInit {
         tutorId: usuario.tutorId,
         alumnoId: usuario.alumnoId,
       },
-      // Dirección debería tener 2FA; la web lo pide si falta (ROLES_CON_2FA).
-      debeActivar2fa: ROLES_CON_2FA.has(usuario.rol) && !usuario.totpActivo,
+      // Solo con DOS_PASOS_OBLIGATORIO encendida y para los roles de ROLES_CON_2FA sin verificación: la web lleva a
+      // la persona al alta guiada y `JwtAuthGuard` cierra el resto de la API hasta que la termine.
+      debeActivar2fa: this.exigeDosPasos(usuario.rol, Boolean(usuario.totpActivo)),
     };
   }
 
@@ -325,6 +413,10 @@ export class AuthService implements OnModuleInit {
     // Sesión de soporte (consola central): el SUPER_ADMIN trabaja anclado a ESE plantel.
     const tenantId =
       payload.sop && usuario.rol === 'SUPER_ADMIN' ? payload.sop.t : usuario.tenantId;
+    // La sesión de soporte de la consola ya pidió su propio 2FA y la firma de la consola: ahí no se vuelve a exigir.
+    const pendiente2fa = !payload.sop && this.exigeDosPasos(usuario.rol, usuario.totpActivo);
+    // La sesión de soporte la marca el token de la consola (`sop`), no el hecho de que la cuenta tenga plantel en la base.
+    const enSoporte = Boolean(payload.sop) && usuario.rol === 'SUPER_ADMIN';
     return {
       id: usuario.id,
       email: usuario.email,
@@ -333,6 +425,8 @@ export class AuthService implements OnModuleInit {
       tenantId,
       tutorId: usuario.tutorId,
       alumnoId: usuario.alumnoId,
+      ...(enSoporte ? { enSoporte: true as const } : {}),
+      ...(pendiente2fa ? { debeActivar2fa: true as const } : {}),
     };
   }
 
@@ -340,6 +434,84 @@ export class AuthService implements OnModuleInit {
 
   private secretoJwt() {
     return this.config.get<string>('JWT_SECRET', SECRETO_INSEGURO);
+  }
+
+  /**
+   * Cambiar el 2FA cierra las demás sesiones y estrena token (como cambiar la contraseña); la sesión de soporte de la
+   * consola es el SUPER_ADMIN anclado a un plantel y ese token nuevo saldría sin el ancla ni su duración corta.
+   */
+  exigirFueraDeSoporte(usuario: UsuarioActual) {
+    if (usuario.enSoporte) {
+      throw new ForbiddenException(
+        'Desde una sesión de soporte no se cambia la verificación en dos pasos: hazlo entrando a la consola.',
+      );
+    }
+  }
+
+  /**
+   * Un código de la app, comprobado con el freno de intentos de la cuenta (el mismo del login): con la cuenta
+   * bloqueada ni el código bueno pasa, y cada código malo suma. `mensajeSiFalla` es lo que se le dice a la persona.
+   */
+  private async exigirCodigoDeLaApp(
+    usuario: { id: string; totpSecreto: string | null; intentosFallidos: number; bloqueadoHasta: Date | null },
+    codigo: string,
+    mensajeSiFalla: string,
+  ) {
+    const ahora = new Date();
+    if (estaBloqueado(usuario, ahora)) throw new ForbiddenException(MENSAJE_BLOQUEO);
+    const bueno =
+      Boolean(usuario.totpSecreto) &&
+      verificarCodigo(descifrar(usuario.totpSecreto as string, this.secretoJwt()), codigo);
+    if (!bueno) {
+      await registrarFallo(this.prisma as never, usuario.id, ahora);
+      throw new BadRequestException(mensajeSiFalla);
+    }
+  }
+
+  /**
+   * 10 códigos de respaldo nuevos: en claro (se entregan una sola vez) y las dos escrituras que dejan SOLO sus huellas en la
+   * base, listas para ir en una misma transacción (con el alta, para que nunca quede activa sin códigos).
+   */
+  private prepararCodigosRespaldo(usuarioId: string) {
+    const codigos = nuevosCodigosRespaldo();
+    const operaciones = [
+      this.prisma.codigoRespaldoDosPasos.deleteMany({ where: { usuarioId } }),
+      this.prisma.codigoRespaldoDosPasos.createMany({
+        data: codigos.map((c) => ({
+          usuarioId,
+          huella: huellaDeCodigoRespaldo(normalizarCodigoRespaldo(c) as string, this.secretoJwt()),
+        })),
+      }),
+    ];
+    return { codigos, operaciones };
+  }
+
+  /** Reemplaza todos los códigos de respaldo de la cuenta por 10 nuevos y los devuelve en claro, una sola vez. */
+  private async sustituirCodigosRespaldo(usuarioId: string): Promise<string[]> {
+    const { codigos, operaciones } = this.prepararCodigosRespaldo(usuarioId);
+    await this.prisma.$transaction(operaciones);
+    return codigos;
+  }
+
+  /** Cómo está la verificación de esta cuenta: lo que enseña «Mi cuenta» y el alta guiada. */
+  async estado2fa(usuarioId: string) {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: usuarioId },
+      select: { rol: true, totpActivo: true },
+    });
+    if (!usuario) throw new UnauthorizedException();
+    const respaldoRestantes = usuario.totpActivo
+      ? await this.prisma.codigoRespaldoDosPasos.count({ where: { usuarioId, usadoEn: null } })
+      : 0;
+    return {
+      activo: usuario.totpActivo,
+      respaldoRestantes,
+      // «Tu colegio lo pide para tu cuenta»: la web lo dice y no ofrece «ahora no».
+      obligatorio: this.dosPasosObligatorio() && ROLES_CON_2FA.has(usuario.rol),
+      // «Mi cuenta» solo la ofrece a estos roles: las apps móviles (familias y alumnos) todavía no saben pedir el
+      // segundo paso, y una cuenta de familia que la activara por gusto quedaría fuera de la app.
+      disponible: ROLES_CON_2FA.has(usuario.rol) || usuario.totpActivo,
+    };
   }
 
   /** Genera un secreto nuevo (todavía inactivo) y devuelve la URI para el QR. */
@@ -358,7 +530,10 @@ export class AuthService implements OnModuleInit {
     return { secreto, otpauth: uriOtpauth(secreto, usuario.email) };
   }
 
-  /** Activa 2FA si el código de la app coincide; cierra las demás sesiones. */
+  /**
+   * Activa 2FA si el código de la app coincide; cierra las demás sesiones y estrena token para ESTA (sin eso el alta
+   * dejaba a quien la hacía fuera en la siguiente petición). Genera los 10 códigos de respaldo y los entrega una sola vez.
+   */
   async confirmar2fa(usuarioId: string, codigo: string) {
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: usuarioId },
@@ -366,16 +541,42 @@ export class AuthService implements OnModuleInit {
     if (!usuario?.totpSecreto || usuario.totpActivo) {
       throw new BadRequestException('Primero inicia la verificación en dos pasos.');
     }
-    if (!verificarCodigo(descifrar(usuario.totpSecreto, this.secretoJwt()), codigo)) {
-      throw new BadRequestException(
-        'El código no coincide. Revisa la hora del teléfono y vuelve a intentar.',
-      );
+    await this.exigirCodigoDeLaApp(
+      usuario,
+      codigo,
+      'El código no coincide. Revisa la hora del teléfono y vuelve a intentar.',
+    );
+    // Activar y guardar las huellas de los códigos van en UNA transacción: si algo falla no queda la verificación activa
+    // sin códigos de respaldo y con la sesión cerrada. `totpActivo: false` en el `where` hace que de dos peticiones
+    // simultáneas con el mismo código (doble toque) solo la primera active y la segunda no pise los códigos de la primera.
+    const { codigos: codigosRespaldo, operaciones } = this.prepararCodigosRespaldo(usuarioId);
+    try {
+      await this.prisma.$transaction([
+        this.prisma.usuario.update({
+          where: { id: usuarioId, totpActivo: false },
+          data: { totpActivo: true, sesionesValidasDesde: new Date() },
+        }),
+        ...operaciones,
+      ]);
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2025') {
+        throw new BadRequestException('La verificación en dos pasos ya está activa.');
+      }
+      throw e;
     }
-    await this.prisma.usuario.update({
+    return { activo: true, codigosRespaldo, accessToken: await this.renovarSesion(usuarioId) };
+  }
+
+  /** Códigos de respaldo nuevos (los anteriores dejan de servir). Pide el código vigente de la app. */
+  async regenerarRespaldo(usuarioId: string, codigo: string) {
+    const usuario = await this.prisma.usuario.findUnique({
       where: { id: usuarioId },
-      data: { totpActivo: true, sesionesValidasDesde: new Date() },
     });
-    return { activo: true };
+    if (!usuario?.totpActivo || !usuario.totpSecreto) {
+      throw new BadRequestException('La verificación en dos pasos no está activa.');
+    }
+    await this.exigirCodigoDeLaApp(usuario, codigo, 'Código incorrecto.');
+    return { codigosRespaldo: await this.sustituirCodigosRespaldo(usuarioId) };
   }
 
   /** Apagar 2FA exige un código vigente: con la sesión robada sola no se apaga. */
@@ -386,13 +587,14 @@ export class AuthService implements OnModuleInit {
     if (!usuario?.totpActivo || !usuario.totpSecreto) {
       throw new BadRequestException('La verificación en dos pasos no está activa.');
     }
-    if (!verificarCodigo(descifrar(usuario.totpSecreto, this.secretoJwt()), codigo)) {
-      throw new BadRequestException('Código incorrecto.');
-    }
-    await this.prisma.usuario.update({
-      where: { id: usuarioId },
-      data: { totpActivo: false, totpSecreto: null },
-    });
+    await this.exigirCodigoDeLaApp(usuario, codigo, 'Código incorrecto.');
+    await this.prisma.$transaction([
+      this.prisma.usuario.update({
+        where: { id: usuarioId },
+        data: { totpActivo: false, totpSecreto: null },
+      }),
+      this.prisma.codigoRespaldoDosPasos.deleteMany({ where: { usuarioId } }),
+    ]);
     return { activo: false };
   }
 

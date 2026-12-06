@@ -24,6 +24,14 @@ const PROHIBIDOS = [
   'qrbase64',
   // `code` es el QR en base64 que devuelve HCT: es una credencial de acceso.
   'code',
+  // Verificación en dos pasos: el código de respaldo, el desafío del login, el secreto y lo que sirve para armar el QR.
+  // (El código de seis números de la app es `codigo`, que se oculta solo en `/auth/2fa/*`: `codigo` también nombra
+  // cosas que sí deben leerse en otras bitácoras.)
+  'respaldo',
+  'codigosrespaldo',
+  'desafio',
+  'secreto',
+  'otpauth',
   // Biométricos: el body de enrolar-rostro trae Base64 facial. Sin esto, la
   // bitácora guarda ≥500 chars de plantilla pese a ADR-0004 / AGENTS.md.
   'photodata',
@@ -88,6 +96,10 @@ export function sanear(valor: unknown, profundidad = 0): unknown {
 export function cuerpoParaBitacora(metodo: string | undefined, ruta: string | undefined, cuerpo: unknown): unknown {
   if (metodo !== 'POST' || !cuerpo || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) return cuerpo;
   const sinConsulta = (ruta ?? '').split('?')[0];
+  // El código de la app (seis números) es una credencial vigente unos segundos: nunca a la bitácora.
+  if (/\/auth\/2fa(?:\/|$)/.test(sinConsulta) && 'codigo' in (cuerpo as Record<string, unknown>)) {
+    return { ...(cuerpo as Record<string, unknown>), codigo: '[oculto]' };
+  }
   if (!/\/tenants\/[^/]+\/justificantes\/?$/.test(sinConsulta)) return cuerpo;
   if (!('motivo' in (cuerpo as Record<string, unknown>))) return cuerpo;
   return { ...(cuerpo as Record<string, unknown>), motivo: '[oculto]' };

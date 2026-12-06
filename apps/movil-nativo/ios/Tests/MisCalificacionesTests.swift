@@ -76,7 +76,8 @@ final class MisCalificacionesTests: XCTestCase {
     func testUnAvisoLlevaALaPestanaQueExplica() {
         XCTAssertEqual(MisAvisos.destino(aviso("a", destino: "TAREA")), .clases)
         XCTAssertEqual(MisAvisos.destino(aviso("b", destino: "CALIFICACION")), .notas)
-        XCTAssertNil(MisAvisos.destino(aviso("c", destino: "BOLETA")))
+        // La boleta la abre todo nivel desde el 05-12-2026 19:59 UTC: el aviso lleva a «Mi boleta».
+        XCTAssertEqual(MisAvisos.destino(aviso("c", destino: "BOLETA")), .boleta)
         XCTAssertNil(MisAvisos.destino(aviso("d")))
     }
 

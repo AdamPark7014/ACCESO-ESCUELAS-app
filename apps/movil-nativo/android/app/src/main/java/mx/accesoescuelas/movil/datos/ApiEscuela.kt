@@ -349,6 +349,48 @@ data class CalificacionesDto(
     val cursos: List<MateriaConNotasDto> = emptyList(),
 )
 
+/* ── Mi boleta (`GET /boletas` con la cuenta del alumno) ──
+   La API solo manda la suya y solo si está publicada, de cualquier nivel (decisión de Adam, 05-12-2026 19:59 UTC). */
+
+@JsonClass(generateAdapter = true)
+data class FilaDeBoletaDto(
+    val cursoId: String,
+    val cursoNombre: String,
+    val valor: Double,
+    val comentario: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PersonaDeBoletaDto(val nombre: String)
+
+@JsonClass(generateAdapter = true)
+data class GrupoDeBoletaDto(val nombre: String? = null, val grado: Int? = null)
+
+@JsonClass(generateAdapter = true)
+data class AlumnoDeBoletaDto(
+    val nivel: String? = null,
+    val persona: PersonaDeBoletaDto? = null,
+    val grupo: GrupoDeBoletaDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class CicloDeBoletaDto(val nombre: String? = null)
+
+/** El periodo del catálogo (`periodoEval`): su nombre manda sobre la cadena libre `periodo`. */
+@JsonClass(generateAdapter = true)
+data class PeriodoDeBoletaDto(val nombre: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class BoletaPropiaDto(
+    val id: String,
+    val periodo: String,
+    val publicadaEn: String? = null,
+    val snapshot: List<FilaDeBoletaDto> = emptyList(),
+    val alumno: AlumnoDeBoletaDto? = null,
+    val ciclo: CicloDeBoletaDto? = null,
+    val periodoEval: PeriodoDeBoletaDto? = null,
+)
+
 /** Un aviso de «Mis avisos» del alumno (`GET /mi-aula/avisos`): la misma fila de Notificacion de la familia. */
 @JsonClass(generateAdapter = true)
 data class AvisoDelAlumnoDto(
@@ -363,7 +405,12 @@ data class AvisoDelAlumnoDto(
 )
 
 @JsonClass(generateAdapter = true)
-data class DestinoDeAvisoDto(val tipo: String? = null)
+data class DestinoDeAvisoDto(
+    val tipo: String? = null,
+    /** De los avisos `COMUNICADO` y `CONVERSACION`: el registro exacto al que lleva el aviso. */
+    val comunicadoId: String? = null,
+    val conversacionId: String? = null,
+)
 
 interface ApiMiAula {
     /** El servidor revisa el tipo real, el antivirus, los intentos y el cierre. */
@@ -387,6 +434,10 @@ interface ApiMiAula {
 
     @GET("tenants/{tenantId}/mi-aula/avisos")
     suspend fun avisos(@Path("tenantId") tenantId: String): List<AvisoDelAlumnoDto>
+
+    /** Sus boletas publicadas. La consulta del servidor lleva su `alumnoId` y `publicada = true`. */
+    @GET("tenants/{tenantId}/boletas")
+    suspend fun boletas(@Path("tenantId") tenantId: String): List<BoletaPropiaDto>
 
     /** Uno ajeno es un 404: el servidor solo deja leer los de la cuenta. */
     @PATCH("tenants/{tenantId}/mi-aula/avisos/{avisoId}/leer")

@@ -80,6 +80,46 @@ operación. Ver [ADR-0010](./ADR-0010-evacuacion-y-fail-safe.md).
 
 ---
 
+## Encender la verificación en dos pasos (administración y dirección)
+
+La API ya sabe pedir el código de la aplicación (TOTP) al entrar y la web lo ofrece desde «Mi cuenta» (`/cuenta/dos-pasos`).
+**Obligar** a los roles que la llevan (`SUPER_ADMIN`, `ADMIN`, `DIRECTOR`, `RECTOR`, `DIRECTOR_ACADEMICO`, `CONTROL_ESCOLAR`,
+`CAJA`) depende de la bandera `DOS_PASOS_OBLIGATORIO`, que viene **apagada** (con ella apagada nadie queda fuera: quien la
+activó por gusto sigue pasando por el código y los demás entran como siempre). Nadie enciende la bandera en un entorno real sin
+orden de Adam.
+
+Antes de encenderla, ya desplegada la versión que trae las pantallas (la migración `codigos_respaldo_dos_pasos` incluida):
+
+1. **Prueba en un entorno de ensayo**, no en producción: con la bandera en `true`, entra con una cuenta de dirección sin
+   verificación. Debe llevarte solo al alta guiada (3 pasos), mostrar los 10 códigos de respaldo y dejarte entrar al terminar.
+2. **Avisa a administración y dirección** (unos 3 minutos por persona): necesitan un celular con *Google Authenticator* o
+   *Microsoft Authenticator*. Que lo hagan **antes** de que se encienda, desde «Mi cuenta», para que el día del cambio nadie
+   se enfrente al alta por sorpresa.
+3. **Deja al menos dos personas de administración con la verificación activa** en cada plantel: una cuenta no restablece la
+   suya, así que si la única administración pierde el celular y los códigos solo queda la sesión de soporte de la plataforma.
+4. **Enciende la bandera:** `DOS_PASOS_OBLIGATORIO=true` en el `.env` del servidor (lo lee la API por `env_file` en
+   `deploy/docker-compose.acceso-escuelas.yml`) y **reinicia la API**. La web no cambia ni se reconstruye.
+5. **Comprueba:** una cuenta de administración sin verificación entra, ve el alta y no puede abrir otra pantalla hasta
+   terminarla (la API contesta 403 `DOS_PASOS_REQUERIDO` a todo lo demás); con verificación entra pidiendo el código.
+6. **Para apagarla** (si algo sale mal): `DOS_PASOS_OBLIGATORIO=false` y reiniciar la API. No borra nada: quien ya la tenía
+   sigue con ella.
+
+**Si alguien pierde el celular** y no guardó sus códigos de respaldo: otra persona de administración del plantel abre
+*Usuarios*, pulsa «Restablecer la verificación en dos pasos» en esa cuenta y escribe el motivo (obligatorio, queda en la
+bitácora con su nombre). Antes comprueba que es esa persona, en persona o por una llamada que ella marque. La persona entra
+solo con su contraseña y vuelve a activarla. **Nadie restablece la suya**; la superadministración de la plataforma solo lo
+hace desde la sesión de soporte que abre la consola para ese plantel. Cada intento (permitido o negado) aparece en la
+bitácora como `usuarios.2fa-restablecido` o `usuarios.2fa-restablecer-negado`.
+
+**Qué queda registrado** (bitácora del plantel, sin códigos ni claves): `auth.2fa-fallido` y `auth.2fa-respaldo-fallido`
+(intentos malos; 5 seguidos bloquean la cuenta 15 minutos), `auth.2fa-respaldo-usado` (con cuántos códigos quedan),
+`auth.2fa-respaldo-regenerar`, y los dos de restablecer de arriba.
+
+**Las apps móviles (familias y alumnos)** todavía no piden el segundo paso: por eso «Mi cuenta» no lo ofrece a esas cuentas y
+la bandera no las incluye. No actives la verificación a mano en una cuenta de familia o de alumno.
+
+---
+
 ## Comandos útiles
 
 ```bash

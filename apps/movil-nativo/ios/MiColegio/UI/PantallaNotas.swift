@@ -7,54 +7,96 @@ import SwiftUI
 /// Es el promedio en vivo, no la calificación de la boleta (la captura el
 /// maestro por periodo y puede ser otra cifra): se dice en pantalla. La nota y el
 /// comentario en borrador no salen del servidor.
+///
+/// «Mi boleta» (`PantallaBoleta.swift`) es el otro lado de la misma pestaña: la boleta publicada del alumno, de
+/// cualquier nivel (decisión de Adam, 05-12-2026 19:59 UTC).
 struct PantallaNotas: View {
     @ObservedObject var modelo: ModeloPortal
 
     private var notas: MisCalificaciones? { modelo.estado.notas }
 
+    private var enBoleta: Bool { modelo.estado.vistaDeNotas == .boleta }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if notas == nil && modelo.estado.cargandoNotas {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
-                    }
-                    if let error = modelo.estado.errorNotas {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(error).foregroundColor(Acceso.denegado)
-                            Button("Reintentar") { modelo.cargarNotas() }.frame(minHeight: 44)
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Marca.superficie)
-                        .cornerRadius(12)
-                    }
-                    if let notas = notas {
-                        encabezado(notas)
-                        if notas.materias.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Todavía no hay calificaciones").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                                Text("Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.")
-                                    .font(.subheadline).foregroundColor(Marca.tinta)
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Marca.superficie)
-                            .cornerRadius(12)
-                        }
-                        ForEach(notas.materias) { m in materia(m) }
+                    // Decisión del 05-12-2026 19:59 UTC: la boleta propia la ve el alumno de todos los niveles.
+                    selectorDeVista
+                    if enBoleta {
+                        ContenidoDeBoleta(modelo: modelo)
+                    } else {
+                        tareas
                     }
                 }
                 .padding(16)
             }
             .background(Marca.fondo)
-            .navigationTitle("Mis calificaciones")
+            .navigationTitle(enBoleta ? "Mi boleta" : "Mis calificaciones")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     MenuDeCuenta { modelo.salir() }
                 }
             }
-            .refreshable { modelo.cargarNotas() }
+            .refreshable {
+                if enBoleta { modelo.cargarBoletas() } else { modelo.cargarNotas() }
+            }
+        }
+    }
+
+    /// «Mis tareas» (promedio en vivo) o «Mi boleta» (la publicada). Dos botones de 48 pt, no un control segmentado.
+    private var selectorDeVista: some View {
+        HStack(spacing: 8) {
+            opcion("Mis tareas", .tareas)
+            opcion("Mi boleta", .boleta)
+        }
+    }
+
+    @ViewBuilder
+    private func opcion(_ rotulo: String, _ vista: VistaDeNotas) -> some View {
+        let elegida = modelo.estado.vistaDeNotas == vista
+        let texto = Text(rotulo).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 48)
+        if elegida {
+            Button { modelo.verEnNotas(vista) } label: { texto }
+                .buttonStyle(.borderedProminent).tint(Marca.azul)
+                .accessibilityAddTraits(.isSelected)
+        } else {
+            Button { modelo.verEnNotas(vista) } label: { texto }
+                .buttonStyle(.bordered).tint(Marca.azul)
+        }
+    }
+
+    /// Lo de siempre: las tareas del periodo y el promedio al día de cada materia.
+    private var tareas: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if notas == nil && modelo.estado.cargandoNotas {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
+            }
+            if let error = modelo.estado.errorNotas {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(error).foregroundColor(Acceso.denegado)
+                    Button("Reintentar") { modelo.cargarNotas() }.frame(minHeight: 44)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Marca.superficie)
+                .cornerRadius(12)
+            }
+            if let notas = notas {
+                encabezado(notas)
+                if notas.materias.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Todavía no hay calificaciones").fontWeight(.semibold).foregroundColor(Marca.tinta)
+                        Text("Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.")
+                            .font(.subheadline).foregroundColor(Marca.tinta)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Marca.superficie)
+                    .cornerRadius(12)
+                }
+                ForEach(notas.materias) { m in materia(m) }
+            }
         }
     }
 

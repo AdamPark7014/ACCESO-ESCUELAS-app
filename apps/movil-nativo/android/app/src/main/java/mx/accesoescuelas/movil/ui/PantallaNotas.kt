@@ -1,5 +1,6 @@
 package mx.accesoescuelas.movil.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,11 +52,15 @@ import mx.accesoescuelas.movil.dominio.TareaConNota
 @Composable
 fun PantallaNotas(estado: EstadoPortal, modelo: ModeloPortal) {
     val notas = estado.notas
+    val enBoleta = estado.vistaDeNotas == VistaDeNotas.BOLETA
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mis calificaciones") },
-                actions = { AccionesDeCuenta(estado.cargandoNotas, { modelo.cargarNotas() }, { modelo.salir() }) },
+                title = { Text(if (enBoleta) "Mi boleta" else "Mis calificaciones") },
+                actions = {
+                    if (enBoleta) AccionesDeCuenta(estado.cargandoBoletas, { modelo.cargarBoletas() }, { modelo.salir() })
+                    else AccionesDeCuenta(estado.cargandoNotas, { modelo.cargarNotas() }, { modelo.salir() })
+                },
             )
         },
     ) { relleno ->
@@ -64,6 +71,19 @@ fun PantallaNotas(estado: EstadoPortal, modelo: ModeloPortal) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
+            // Decisión del 05-12-2026 19:59 UTC: la boleta propia la ve el alumno de todos los niveles.
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((vista, rotulo) in listOf(VistaDeNotas.TAREAS to "Mis tareas", VistaDeNotas.BOLETA to "Mi boleta")) {
+                    val modificador = Modifier.weight(1f).heightIn(min = 48.dp)
+                    if (estado.vistaDeNotas == vista) Button(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
+                    else OutlinedButton(onClick = { modelo.verEnNotas(vista) }, modifier = modificador) { Text(rotulo) }
+                }
+            }
+            if (enBoleta) {
+                ContenidoDeBoleta(estado, modelo)
+                return@Column
+            }
             if (notas == null && estado.cargandoNotas) {
                 Spacer(Modifier.height(48.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

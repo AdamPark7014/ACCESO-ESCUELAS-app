@@ -104,6 +104,35 @@ describe('cuerpoParaBitacora — el motivo libre de un justificante', () => {
   });
 });
 
+describe('verificación en dos pasos en la bitácora', () => {
+  it('ni el código de la app ni el de respaldo ni el desafío ni el secreto se guardan', () => {
+    const cuerpo = cuerpoParaBitacora('POST', '/api/auth/2fa/confirmar', { codigo: '123456' }) as Record<string, unknown>;
+    assert.equal(cuerpo.codigo, '[oculto]');
+    for (const ruta of ['/api/auth/2fa/respaldo/regenerar', '/api/auth/2fa/desactivar', '/api/auth/2fa/verificar?x=1']) {
+      assert.equal((cuerpoParaBitacora('POST', ruta, { codigo: '123456' }) as Record<string, unknown>).codigo, '[oculto]', ruta);
+    }
+    const limpio = sanear({
+      respaldo: 'K7M2P-9XQ4T',
+      desafio: 'eyJhbGciOi.desafio',
+      secreto: 'JBSWY3DPEHPK3PXP',
+      otpauth: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP',
+      codigosRespaldo: ['K7M2P-9XQ4T'],
+    }) as Record<string, unknown>;
+    for (const k of ['respaldo', 'desafio', 'secreto', 'otpauth', 'codigosRespaldo']) assert.equal(limpio[k], '[oculto]', k);
+  });
+
+  it('pero `codigo` en otras rutas se sigue leyendo (el código de un curso no es una credencial)', () => {
+    const cuerpo = cuerpoParaBitacora('POST', '/api/tenants/t1/cursos', { codigo: 'MAT-101' }) as Record<string, unknown>;
+    assert.equal(cuerpo.codigo, 'MAT-101');
+    assert.equal((sanear({ codigo: 'MAT-101' }) as Record<string, unknown>).codigo, 'MAT-101');
+  });
+
+  it('el motivo de restablecer un 2FA sí queda (es el porqué)', () => {
+    const limpio = sanear({ destinoId: 'dir', motivo: 'Perdió su teléfono' }) as Record<string, unknown>;
+    assert.equal(limpio.motivo, 'Perdió su teléfono');
+  });
+});
+
 describe('mensajes directos y comunicados: el texto no entra a la bitácora', () => {
   it('oculta el cuerpo de un mensaje y deja los ids que sirven para rastrearlo', () => {
     const limpio = sanear({

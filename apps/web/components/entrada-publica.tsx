@@ -16,11 +16,14 @@ export function EntradaPublica({
   titulo,
   descripcion,
   pie,
+  ancho = 420,
   children,
 }: {
   titulo: string;
   descripcion?: React.ReactNode;
   pie?: React.ReactNode;
+  /** Ancho máximo de la tarjeta en px. Los pasos guiados de la verificación en dos pasos piden más aire (letra grande). */
+  ancho?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -43,7 +46,7 @@ export function EntradaPublica({
           'radial-gradient(120% 80% at 50% -10%, var(--ae-primario-fondo), var(--ae-fondo) 60%)',
       }}
     >
-      <Card sx={{ maxWidth: 420, width: '100%' }}>
+      <Card sx={{ maxWidth: ancho, width: '100%' }}>
         <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
           <Stack spacing={3}>
             <Stack spacing={1.5} alignItems="flex-start">

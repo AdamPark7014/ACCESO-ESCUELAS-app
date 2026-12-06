@@ -31,6 +31,13 @@ struct EstadoPortal: Equatable {
     var notas: MisCalificaciones?
     var cargandoNotas: Bool = false
     var errorNotas: String?
+    /// Mi boleta: las publicadas del alumno, de cualquier nivel. `nil` = todavía no se piden.
+    var boletas: [BoletaPropia]?
+    var cargandoBoletas: Bool = false
+    var errorBoletas: String?
+    var vistaDeNotas: VistaDeNotas = .tareas
+    /// La boleta que eligió cuando hay más de una; `nil` = la más nueva.
+    var boletaElegida: String?
     /// Mis avisos del alumno (A-01). `nil` = todavía no se piden.
     var avisos: [AvisoDelPortal]?
     var cargandoAvisos: Bool = false
@@ -78,7 +85,10 @@ struct EstadoPortal: Equatable {
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
-enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos }
+enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos, mensajes, comunicados }
+
+/// Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada.
+enum VistaDeNotas: Equatable { case tareas, boleta }
 
 /// El estado del portal.
 ///
@@ -197,7 +207,8 @@ final class ModeloPortal: ObservableObject {
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
         if p == .pagos { cargarCuenta() }
         if p == .clases { cargarClases() }
-        if p == .notas { cargarNotas() }
+        // «Notas» abre en lo que el alumno dejó: sus tareas o su boleta.
+        if p == .notas { if estado.vistaDeNotas == .boleta { cargarBoletas() } else { cargarNotas() } }
         if p == .avisos { cargarAvisos() }
         if p == .horario { cargarHorario() }
     }
@@ -363,7 +374,7 @@ final class ModeloPortal: ObservableObject {
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
             else if estado.sesion?.rol == "ALUMNO" && !estado.entregando {
                 switch estado.pestana {
-                case .notas: cargarNotas()
+                case .notas: if estado.vistaDeNotas == .boleta { cargarBoletas() } else { cargarNotas() }
                 case .avisos: cargarAvisos()
                 default: cargarClases()
                 }
@@ -420,6 +431,43 @@ final class ModeloPortal: ObservableObject {
             } catch {
                 let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus calificaciones. Revisa tu conexión.")
                 self.siSigue(token) { var e = $0; e.cargandoNotas = false; e.errorNotas = m; return e }
+            }
+        }
+    }
+
+    /// Cambia lo que se ve en «Notas»; la boleta se pide al abrirla.
+    func verEnNotas(_ vista: VistaDeNotas) {
+        publicar { var e = $0; e.vistaDeNotas = vista; return e }
+        if vista == .boleta { cargarBoletas() }
+    }
+
+    /// Del aviso «Tu boleta ya está disponible»: «Notas» con la boleta abierta.
+    func verMiBoleta() {
+        publicar { var e = $0; e.pestana = .notas; e.vistaDeNotas = .boleta; return e }
+        cargarBoletas()
+    }
+
+    func elegirBoleta(_ id: String) {
+        publicar { var e = $0; e.boletaElegida = id; return e }
+    }
+
+    /// «Mi boleta»: lo que ya estaba en pantalla no se borra mientras llega lo nuevo. La API manda solo la suya y
+    /// solo la publicada, de cualquier nivel; qué versión se pinta lo decide `BoletaPropia.presentacion`.
+    func cargarBoletas() {
+        guard let tenant = estado.sesion?.tenantId else {
+            publicar { var e = $0; e.errorBoletas = Textos.hijosSinTenant; return e }
+            return
+        }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoBoletas = true; e.errorBoletas = nil; return e }
+        Task {
+            do {
+                let b = try await self.fuente.boletasDelAlumno(tenantId: tenant)
+                let ordenadas = BoletaDelAlumno.delMasNuevoAlMasViejo(b)
+                self.siSigue(token) { var e = $0; e.boletas = ordenadas; e.cargandoBoletas = false; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tu boleta. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoBoletas = false; e.errorBoletas = m; return e }
             }
         }
     }

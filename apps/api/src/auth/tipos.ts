@@ -42,4 +42,15 @@ export interface UsuarioActual {
    * `UsuarioActual` en el servidor y no copia este campo.
    */
   firmadoPorConsola?: true;
+  /**
+   * Sesión de soporte de la consola central (SUPER_ADMIN anclado a un plantel): solo la pone `validarToken` cuando el
+   * token trae `sop`. Un SUPER_ADMIN que por un dato raro tenga plantel en la base NO es una sesión de soporte.
+   */
+  enSoporte?: true;
+  /**
+   * Solo si `DOS_PASOS_OBLIGATORIO` está encendida y la cuenta es de un rol de `ROLES_CON_2FA` sin verificación en dos
+   * pasos. Lo pone `validarToken` leyendo la base; `JwtAuthGuard` cierra con 403 todo menos el alta, y `GET auth/yo`
+   * lo devuelve para que la web lleve a la persona a activarla.
+   */
+  debeActivar2fa?: true;
 }

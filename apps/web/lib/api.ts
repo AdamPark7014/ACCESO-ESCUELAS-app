@@ -1,5 +1,5 @@
 /** Cliente del backend propio. El navegador NUNCA habla con Hikvision. */
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+export const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
 const LLAVE_TOKEN = 'token';
 
 export const sesion = {
@@ -12,6 +12,17 @@ export const sesion = {
 export class NoAutenticado extends Error {
   constructor() {
     super('Tu sesión expiró. Vuelve a entrar.');
+  }
+}
+
+/**
+ * El correo y la contraseña estaban bien pero la cuenta tiene la verificación en dos pasos: el servidor no abrió
+ * sesión, entregó un desafío de 5 minutos. `SesionGuard` lo guarda y lleva a `/verificar`.
+ */
+export class RequiereDosPasos extends Error {
+  constructor(public desafio: string) {
+    super('Falta el segundo paso: escribe el código de tu aplicación.');
+    this.name = 'RequiereDosPasos';
   }
 }
 
@@ -41,7 +52,7 @@ export function esProhibido(e: unknown): boolean {
   return e instanceof ErrorApi && e.status === 403;
 }
 
-async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
+export async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   const token = sesion.token();
   const res = await fetch(`${BASE}${ruta}`, {
     ...init,
@@ -103,6 +114,13 @@ export interface UsuarioSesion {
    * los adeudos de su recorte (decisión a, 05-12-2026).
    */
   direccionAlcance?: 'TODO' | 'RECORTADO' | 'SIN_ASIGNAR';
+  /**
+   * Solo cuando `DOS_PASOS_OBLIGATORIO` está encendida en el servidor y esta cuenta es de un rol que la exige sin tener
+   * la verificación en dos pasos: `SesionGuard` la lleva al alta guiada y la API cierra todo lo demás hasta terminarla.
+   */
+  debeActivar2fa?: true;
+  /** Solo cuando la cuenta entra «como» otro rol (rectoría o dirección académica como administración). */
+  rolReal?: Rol;
 }
 
 export interface Conexion {
@@ -243,15 +261,20 @@ export const api = {
     // Un 401 aquí no es una sesión vencida: es correo o contraseña mal escritos
     // (o la cuenta bloqueada por intentos). Antes salía «Tu sesión expiró» y la
     // persona no sabía que solo había tecleado mal (03-12-2026, primer ingreso).
-    const r = await pedir<{ accessToken: string; usuario: UsuarioSesion }>('/auth/login', {
+    const r = await pedir<
+      | { accessToken: string; usuario: UsuarioSesion; debeActivar2fa?: boolean }
+      | { requiere2fa: true; desafio: string }
+    >('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }).catch((e: unknown) => {
       if (e instanceof NoAutenticado) throw new ErrorApi(400, CREDENCIALES_MAL, { message: CREDENCIALES_MAL });
       throw e;
     });
+    // Con 2FA la contraseña sola no abre sesión: no hay token que guardar (antes se guardaba «undefined»).
+    if ('requiere2fa' in r) throw new RequiereDosPasos(r.desafio);
     sesion.guardar(r.accessToken);
-    return r.usuario;
+    return r.debeActivar2fa ? { ...r.usuario, debeActivar2fa: true as const } : r.usuario;
   },
   /** Enlace de la consola central: un solo uso, 5 minutos. */
   async canjearSoporte(token: string) {
@@ -2609,6 +2632,53 @@ export interface UsuarioDelPanel {
   tenantId: string | null;
   ultimoAcceso: string | null;
   creadoEn: string;
+  /** Cuándo salió la última invitación (null: nunca se le mandó una). */
+  invitadoEn?: string | null;
+  /** La invitación más reciente todavía sirve (no se usó ni venció). */
+  invitacionVigente?: boolean;
+  /** Tiene la verificación en dos pasos: solo entonces administración puede restablecerla. */
+  totpActivo?: boolean;
+}
+
+/**
+ * Las tres pantallas sin sesión (`/olvide`, `/bienvenida`, `/restablecer`). Ninguna manda token de
+ * sesión: `pedir` solo lo agrega si existe, y aquí quien llega no tiene.
+ */
+export type EstadoDeEnlace =
+  | { valido: false }
+  | { valido: true; tipo: 'INVITACION' | 'RECUPERACION'; nombre: string; correo: string };
+
+export const accesoPublico = {
+  /** POST /auth/recuperar — contesta lo mismo exista o no el correo (5 por minuto por IP). */
+  olvide: (email: string) =>
+    pedir<{ ok: true }>('/auth/recuperar', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  /** POST /auth/enlace/comprobar — ¿el enlace todavía sirve? Todo lo que no sirve contesta igual. */
+  comprobarEnlace: (token: string) =>
+    pedir<EstadoDeEnlace>('/auth/enlace/comprobar', { method: 'POST', body: JSON.stringify({ token }) }),
+
+  /** POST /auth/fijar-password — canjea el enlace (una sola vez) y fija la contraseña. */
+  fijarPassword: (token: string, password: string) =>
+    pedir<{ ok: true; cuentaActiva: boolean }>('/auth/fijar-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+};
+
+/** Lo que dice el servidor de una invitación: salió, quedó registrada (modo bitácora) o falló. */
+export interface ResultadoInvitacion {
+  enviado: boolean;
+  registrada: boolean;
+  motivo: string | null;
+}
+
+export interface ResultadoLoteInvitaciones {
+  elegibles: number;
+  enviadas: number;
+  registradas: number;
+  omitidasRecientes: number;
+  fallidas: number;
+  restantes: number;
 }
 
 /** PATCH /tenants/:id/marca — ADMIN y DIRECTOR. `null` limpia el campo; el servidor valida color y logo. */
@@ -2712,51 +2782,6 @@ export const gobiernoUsuarios = {
   /** GET /tenants/:t/usuarios — @Roles('ADMIN'). Activos primero, luego alfabético. */
   listar: (tenantId: string) => pedir<UsuarioDelPanel[]>(`/tenants/${tenantId}/usuarios`),
 
-  /** Cuándo salió la última invitación (null: nunca se le mandó una). */
-  invitadoEn?: string | null;
-  /** La invitación más reciente todavía sirve (no se usó ni venció). */
-  invitacionVigente?: boolean;
-}
-
-/**
- * Las tres pantallas sin sesión (`/olvide`, `/bienvenida`, `/restablecer`). Ninguna manda token de
- * sesión: `pedir` solo lo agrega si existe, y aquí quien llega no tiene.
- */
-export type EstadoDeEnlace =
-  | { valido: false }
-  | { valido: true; tipo: 'INVITACION' | 'RECUPERACION'; nombre: string; correo: string };
-
-export const accesoPublico = {
-  /** POST /auth/recuperar — contesta lo mismo exista o no el correo (5 por minuto por IP). */
-  olvide: (email: string) =>
-    pedir<{ ok: true }>('/auth/recuperar', { method: 'POST', body: JSON.stringify({ email }) }),
-
-  /** POST /auth/enlace/comprobar — ¿el enlace todavía sirve? Todo lo que no sirve contesta igual. */
-  comprobarEnlace: (token: string) =>
-    pedir<EstadoDeEnlace>('/auth/enlace/comprobar', { method: 'POST', body: JSON.stringify({ token }) }),
-
-  /** POST /auth/fijar-password — canjea el enlace (una sola vez) y fija la contraseña. */
-  fijarPassword: (token: string, password: string) =>
-    pedir<{ ok: true; cuentaActiva: boolean }>('/auth/fijar-password', {
-      method: 'POST',
-      body: JSON.stringify({ token, password }),
-    }),
-};
-
-/** Lo que dice el servidor de una invitación: salió, quedó registrada (modo bitácora) o falló. */
-export interface ResultadoInvitacion {
-  enviado: boolean;
-  registrada: boolean;
-  motivo: string | null;
-}
-
-export interface ResultadoLoteInvitaciones {
-  elegibles: number;
-  enviadas: number;
-  registradas: number;
-  omitidasRecientes: number;
-  fallidas: number;
-  restantes: number;
   /**
    * POST — sin `password` sale una invitación por correo y la persona elige la suya; con ella (10
    * caracteres mínimo, `CrearUsuarioDto`) se entrega en persona. Una cuenta TUTOR no se crea aquí.
@@ -2765,6 +2790,23 @@ export interface ResultadoLoteInvitaciones {
     pedir<UsuarioDelPanel & { invitacion: ResultadoInvitacion | null }>(`/tenants/${tenantId}/usuarios`, {
       method: 'POST',
       body: JSON.stringify(datos),
+    }),
+
+  /** POST .../:id/invitacion — manda o reenvía el enlace para elegir contraseña (429 si hace menos de un minuto). */
+  invitar: (tenantId: string, id: string) =>
+    pedir<ResultadoInvitacion>(`/tenants/${tenantId}/usuarios/${id}/invitacion`, { method: 'POST' }),
+
+  /**
+   * POST .../invitaciones — reenvía a todas las cuentas activas que nunca han entrado, del ámbito
+   * pedido. El servidor exige `confirmar: true`; la pantalla lo pone solo tras el diálogo.
+   */
+  invitarVarios: (
+    tenantId: string,
+    body: { ambito: 'personal' | 'familias'; usuarioIds?: string[] },
+  ) =>
+    pedir<ResultadoLoteInvitaciones>(`/tenants/${tenantId}/usuarios/invitaciones`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, confirmar: true }),
     }),
 
   /** PATCH — nombre, rol o estado. Ver las tres barandillas de `puedeUsuario`. */
@@ -2788,23 +2830,6 @@ export interface ResultadoLoteInvitaciones {
       body: JSON.stringify({ passwordNueva }),
     }),
 };
-
-  /** POST .../:id/invitacion — manda o reenvía el enlace para elegir contraseña (429 si hace menos de un minuto). */
-  invitar: (tenantId: string, id: string) =>
-    pedir<ResultadoInvitacion>(`/tenants/${tenantId}/usuarios/${id}/invitacion`, { method: 'POST' }),
-
-  /**
-   * POST .../invitaciones — reenvía a todas las cuentas activas que nunca han entrado, del ámbito
-   * pedido. El servidor exige `confirmar: true`; la pantalla lo pone solo tras el diálogo.
-   */
-  invitarVarios: (
-    tenantId: string,
-    body: { ambito: 'personal' | 'familias'; usuarioIds?: string[] },
-  ) =>
-    pedir<ResultadoLoteInvitaciones>(`/tenants/${tenantId}/usuarios/invitaciones`, {
-      method: 'POST',
-      body: JSON.stringify({ ...body, confirmar: true }),
-    }),
 
 /**
  * Qué parte del plantel ve cada dirección (decisión de Adam, 05-12-2026, a): su nivel o su carrera. Sin
@@ -6914,6 +6939,8 @@ export interface ItemQueSigue {
   tareaId: string;
   titulo: string;
   curso: string;
+  /** Con él se abre la tarea exacta: `/aula?curso=…&tarea=…`. */
+  cursoId?: string;
   venceEn: string | null;
   grupo: 'VENCIDA' | 'HOY' | 'PRONTO' | 'SIN_FECHA';
   seAcepta: boolean;
@@ -6930,8 +6957,6 @@ export interface ItemQueSigue {
 }
 
 export interface LoQueSigueAlumno {
-  /** Con él se abre la tarea exacta: `/aula?curso=…&tarea=…`. */
-  cursoId?: string;
   vencidas: ItemQueSigue[];
   hoy: ItemQueSigue[];
   pronto: ItemQueSigue[];
@@ -6940,6 +6965,7 @@ export interface LoQueSigueAlumno {
     tareaId: string;
     titulo: string;
     curso: string;
+    cursoId?: string;
     calificacion: number;
     calificadaEn: string;
     observacion: string | null;
@@ -6956,24 +6982,7 @@ export interface PromediosAlumno {
     porCategoria: Array<{ nombre: string; peso: number; promedio: number | null }>;
   }>;
 }
-    cursoId?: string;
 
-export interface PreguntaParaContestar {
-  id: string;
-  tipo: 'OPCION_MULTIPLE' | 'VERDADERO_FALSO' | 'RESPUESTA_CORTA' | 'NUMERICA';
-  enunciado: string;
-  puntos: number;
-  opciones?: Array<{ id: string; texto: string }>;
-  variasCorrectas?: boolean;
-}
-
-export type RespuestaCuestionario = string | string[] | boolean;
-
-export const miAula = {
-  loQueSigue: (t: string) => pedir<LoQueSigueAlumno>(`/tenants/${t}/mi-aula/lo-que-sigue`),
-  promedios: (t: string) => pedir<PromediosAlumno>(`/tenants/${t}/mi-aula/promedios`),
-  entregar: (t: string, tareaId: string, archivos: File[], texto?: string) => {
-    const f = new FormData();
 /**
  * «Mis calificaciones» (A-03): por materia, cada tarea del periodo con lo que el alumno SÍ puede ver y el
  * promedio en vivo. `GET /mi-aula/calificaciones`.
@@ -7019,6 +7028,32 @@ export interface CalificacionesDelAlumno {
 /** Un aviso de «Mis avisos» del alumno: el mismo del portal de la familia, pero para su cuenta (A-01). */
 export type AvisoDelAlumno = import('@escuela/dominio').Notificacion;
 
+export interface PreguntaParaContestar {
+  id: string;
+  tipo: 'OPCION_MULTIPLE' | 'VERDADERO_FALSO' | 'RESPUESTA_CORTA' | 'NUMERICA';
+  enunciado: string;
+  puntos: number;
+  opciones?: Array<{ id: string; texto: string }>;
+  variasCorrectas?: boolean;
+}
+
+export type RespuestaCuestionario = string | string[] | boolean;
+
+export const miAula = {
+  loQueSigue: (t: string) => pedir<LoQueSigueAlumno>(`/tenants/${t}/mi-aula/lo-que-sigue`),
+  promedios: (t: string) => pedir<PromediosAlumno>(`/tenants/${t}/mi-aula/promedios`),
+  /** GET /mi-aula/calificaciones — cada tarea del periodo con lo publicado y el promedio en vivo. */
+  calificaciones: (t: string) =>
+    pedir<CalificacionesDelAlumno>(`/tenants/${t}/mi-aula/calificaciones`),
+  /** GET /mi-aula/avisos — los de mi cuenta (no los de mi familia). */
+  avisos: (t: string) => pedir<AvisoDelAlumno[]>(`/tenants/${t}/mi-aula/avisos`),
+  /** PATCH /mi-aula/avisos/:id/leer — uno ajeno es un 404. */
+  marcarAvisoLeido: (t: string, avisoId: string) =>
+    pedir<AvisoDelAlumno>(`/tenants/${t}/mi-aula/avisos/${encodeURIComponent(avisoId)}/leer`, {
+      method: 'PATCH',
+    }),
+  entregar: (t: string, tareaId: string, archivos: File[], texto?: string) => {
+    const f = new FormData();
     for (const a of archivos) f.append('archivos', a);
     if (texto) f.append('texto', texto);
     return pedirFormulario<{
@@ -7033,16 +7068,6 @@ export type AvisoDelAlumno = import('@escuela/dominio').Notificacion;
     pedir<{ intentoId: string; limiteEn: string | null; preguntas: PreguntaParaContestar[] }>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/intentos`,
       { method: 'POST' },
-  /** GET /mi-aula/calificaciones — cada tarea del periodo con lo publicado y el promedio en vivo. */
-  calificaciones: (t: string) =>
-    pedir<CalificacionesDelAlumno>(`/tenants/${t}/mi-aula/calificaciones`),
-  /** GET /mi-aula/avisos — los de mi cuenta (no los de mi familia). */
-  avisos: (t: string) => pedir<AvisoDelAlumno[]>(`/tenants/${t}/mi-aula/avisos`),
-  /** PATCH /mi-aula/avisos/:id/leer — uno ajeno es un 404. */
-  marcarAvisoLeido: (t: string, avisoId: string) =>
-    pedir<AvisoDelAlumno>(`/tenants/${t}/mi-aula/avisos/${encodeURIComponent(avisoId)}/leer`, {
-      method: 'PATCH',
-    }),
     ),
   enviarCuestionario: (
     t: string,
@@ -7111,6 +7136,12 @@ export interface IntentosDelAlumno {
 }
 
 export const intentosDeTarea = {
+  /**
+   * GET /tareas/:id/intentos — los míos (el alumno de la sesión: el servidor ignora cualquier `alumnoId`),
+   * con archivos, recibo, si fue tarde y, solo si ya se publicó, la nota, el comentario y la rúbrica.
+   */
+  mios: (t: string, tareaId: string) =>
+    pedir<IntentosDelAlumno>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos`),
   /** GET /tareas/:id/intentos?alumnoId= — todos los intentos de un alumno, con archivos y rúbrica. */
   lista: (t: string, tareaId: string, alumnoId: string) =>
     pedir<IntentosDelAlumno>(
@@ -7127,12 +7158,6 @@ export const intentosDeTarea = {
       body: JSON.stringify(datos),
     }),
   /** PUT /intentos/:id/rubrica — lo enviado se suma a lo ya evaluado. */
-  /**
-   * GET /tareas/:id/intentos — los míos (el alumno de la sesión: el servidor ignora cualquier `alumnoId`),
-   * con archivos, recibo, si fue tarde y, solo si ya se publicó, la nota, el comentario y la rúbrica.
-   */
-  mios: (t: string, tareaId: string) =>
-    pedir<IntentosDelAlumno>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos`),
   rubrica: (
     t: string,
     intentoId: string,

@@ -84,7 +84,7 @@ class MisCalificacionesTest {
     fun `un aviso lleva a la pestana que explica`() {
         assertEquals(DestinoDeAviso.CLASES, MisAvisos.destino(aviso("a", destino = "TAREA")))
         assertEquals(DestinoDeAviso.NOTAS, MisAvisos.destino(aviso("b", destino = "CALIFICACION")))
-        assertNull(MisAvisos.destino(aviso("c", destino = "BOLETA")))
+        assertEquals(DestinoDeAviso.BOLETA, MisAvisos.destino(aviso("c", destino = "BOLETA")))
         assertNull(MisAvisos.destino(aviso("d")))
     }
 

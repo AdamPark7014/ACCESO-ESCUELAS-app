@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { esRutaPublica, leerTokenDelEnlace } from './rutas-publicas';
+import { esRutaPublica, esRutaSinMenu, leerTokenDelEnlace } from './rutas-publicas';
 
 describe('rutas públicas', () => {
-  it('solo las tres pantallas de contraseña se abren sin sesión', () => {
-    for (const r of ['/bienvenida', '/olvide', '/restablecer', '/restablecer/', '/olvide/']) {
+  it('solo las tres pantallas de contraseña y el código de la verificación en dos pasos se abren sin sesión', () => {
+    for (const r of ['/bienvenida', '/olvide', '/restablecer', '/restablecer/', '/olvide/', '/verificar', '/verificar/']) {
       assert.equal(esRutaPublica(r), true, r);
     }
-    for (const r of ['/', '/usuarios', '/bienvenida/otra', '/soporte', '/familia', '', null, undefined]) {
+    for (const r of ['/', '/usuarios', '/bienvenida/otra', '/soporte', '/familia', '/cuenta/dos-pasos', '/verificar/otra', '', null, undefined]) {
       assert.equal(esRutaPublica(r), false, String(r));
+    }
+  });
+
+  it('el alta de la verificación en dos pasos pide sesión pero se hace sin el menú del panel', () => {
+    assert.equal(esRutaPublica('/cuenta/dos-pasos'), false);
+    for (const r of ['/cuenta/dos-pasos', '/cuenta/dos-pasos/', '/verificar', '/olvide']) {
+      assert.equal(esRutaSinMenu(r), true, r);
+    }
+    for (const r of ['/', '/cuenta', '/usuarios', '/cuenta/dos-pasos/otra', '', null, undefined]) {
+      assert.equal(esRutaSinMenu(r), false, String(r));
     }
   });
 

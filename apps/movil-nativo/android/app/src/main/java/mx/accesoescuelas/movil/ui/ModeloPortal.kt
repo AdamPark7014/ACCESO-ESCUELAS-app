@@ -29,11 +29,16 @@ import mx.accesoescuelas.movil.dominio.PorGuardar
 import mx.accesoescuelas.movil.dominio.TareaPorCalificar
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
+import mx.accesoescuelas.movil.dominio.BoletaDelAlumno
+import mx.accesoescuelas.movil.dominio.BoletaPropia
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
 
-enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS }
+enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS, MENSAJES, COMUNICADOS }
+
+/** Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada. */
+enum class VistaDeNotas { TAREAS, BOLETA }
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -65,6 +70,13 @@ data class EstadoPortal(
     val notas: MisCalificaciones? = null,
     val cargandoNotas: Boolean = false,
     val errorNotas: String? = null,
+    /** Mi boleta: las publicadas del alumno, de cualquier nivel. `null` = todavía no se piden. */
+    val boletas: List<BoletaPropia>? = null,
+    val cargandoBoletas: Boolean = false,
+    val errorBoletas: String? = null,
+    val vistaDeNotas: VistaDeNotas = VistaDeNotas.TAREAS,
+    /** La boleta que eligió cuando hay más de una; `null` = la más nueva. */
+    val boletaElegida: String? = null,
     /** Mis avisos del alumno (A-01). `null` = todavía no se piden. */
     val avisos: List<AvisoDelPortal>? = null,
     val cargandoAvisos: Boolean = false,
@@ -207,7 +219,8 @@ class ModeloPortal(
     fun irA(p: Pestana) {
         _estado.value = _estado.value.copy(pestana = p)
         if (p == Pestana.CLASES) cargarClases()
-        if (p == Pestana.NOTAS) cargarNotas()
+        // «Notas» abre en lo que el alumno dejó: sus tareas o su boleta.
+        if (p == Pestana.NOTAS) { if (_estado.value.vistaDeNotas == VistaDeNotas.BOLETA) cargarBoletas() else cargarNotas() }
         if (p == Pestana.AVISOS) cargarAvisos()
         if (p == Pestana.HORARIO) cargarHorario()
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
@@ -330,7 +343,7 @@ class ModeloPortal(
             // El alumno vuelve a la app: «vence hoy» de ayer ya no vale.
             else if (antes.sesion?.rol == "ALUMNO" && !antes.entregando) {
                 when (antes.pestana) {
-                    Pestana.NOTAS -> cargarNotas()
+                    Pestana.NOTAS -> if (antes.vistaDeNotas == VistaDeNotas.BOLETA) cargarBoletas() else cargarNotas()
                     Pestana.AVISOS -> cargarAvisos()
                     else -> cargarClases()
                 }
@@ -393,6 +406,49 @@ class ModeloPortal(
                         it.copy(
                             cargandoNotas = false,
                             errorNotas = MensajeDelServidor.de(err, "No pudimos traer tus calificaciones. Revisa tu conexión."),
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Cambia lo que se ve en «Notas»; la boleta se pide al abrirla. */
+    fun verEnNotas(vista: VistaDeNotas) {
+        _estado.value = _estado.value.copy(vistaDeNotas = vista)
+        if (vista == VistaDeNotas.BOLETA) cargarBoletas()
+    }
+
+    /** Del aviso «Tu boleta ya está disponible»: «Notas» con la boleta abierta. */
+    fun verMiBoleta() {
+        _estado.value = _estado.value.copy(pestana = Pestana.NOTAS, vistaDeNotas = VistaDeNotas.BOLETA)
+        cargarBoletas()
+    }
+
+    fun elegirBoleta(id: String) {
+        _estado.value = _estado.value.copy(boletaElegida = id)
+    }
+
+    /**
+     * «Mi boleta»: lo que ya estaba en pantalla no se borra mientras llega lo nuevo. La API manda solo la suya y
+     * solo la publicada, de cualquier nivel; qué versión se pinta lo decide `BoletaPropia.presentacion`.
+     */
+    fun cargarBoletas() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId
+        if (tenant == null) {
+            _estado.value = antes.copy(errorBoletas = "Tu cuenta no está asociada a ningún colegio. Habla con la dirección.")
+            return
+        }
+        val token = antes.sesion.token
+        _estado.value = antes.copy(cargandoBoletas = true, errorBoletas = null)
+        viewModelScope.launch {
+            runCatching { fuente.boletasDelAlumno(tenant) }
+                .onSuccess { b -> siSigue(token) { it.copy(boletas = BoletaDelAlumno.delMasNuevoAlMasViejo(b), cargandoBoletas = false) } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            cargandoBoletas = false,
+                            errorBoletas = MensajeDelServidor.de(err, "No pudimos traer tu boleta. Revisa tu conexión."),
                         )
                     }
                 }

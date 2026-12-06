@@ -91,7 +91,7 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   // A-03 — cada tarea calificada y el promedio vivo por materia, sin pasar por el maestro.
   { href: '/mi-aula/calificaciones', palabras: 'alumno notas promedio calificaciones tareas materias mis', etiqueta: 'Mis calificaciones', icono: <StarIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 96 },
   // 05-12-2026 — mensajes directos maestro-familia y comunicados (el predicado va en una línea: lo lee acceso.spec.ts).
-  { href: '/mensajes', palabras: 'mensajes comunicados chat maestro familia enterado avisos', etiqueta: 'Mensajes', icono: <ChatIcon />, ve: (p) => p.puedeMensajearFamilias || p.puedeMensajearDocentes || p.puedeEnviarComunicados || p.puedeVerComunicados, grupo: 'principal', prioridad: 94 },
+  { href: '/mensajes', palabras: 'mensajes comunicados chat maestro familia enterado avisos', etiqueta: 'Mensajes', icono: <ChatIcon />, ve: (p) => p.puedeMensajearFamilias || p.puedeMensajearDocentes || p.puedeEnviarComunicados || p.puedeVerComunicados, grupo: 'principal', prioridad: 94, insignia: true },
   // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
   // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
   // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».

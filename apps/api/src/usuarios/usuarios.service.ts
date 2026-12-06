@@ -26,6 +26,8 @@ const CAMPOS = {
   tenantId: true,
   ultimoAcceso: true,
   creadoEn: true,
+  /** Si tiene la verificación en dos pasos: Usuarios ofrece «Restablecer» solo a quien la tiene. */
+  totpActivo: true,
 } as const;
 
 @Injectable()

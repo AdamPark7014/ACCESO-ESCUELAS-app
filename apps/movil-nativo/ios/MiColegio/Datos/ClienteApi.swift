@@ -156,6 +156,17 @@ final class ClienteApi {
         return URLSession(configuration: cfg)
     }()
 
+    /// Descarga binaria autenticada (adjuntos de comunicados): el mismo token y la
+    /// misma identidad de aparato que el resto. Va por la sesión de las subidas,
+    /// porque la normal corta TODA transferencia a los 30 s y un PDF de 25 MB con
+    /// mala señal pasa de eso.
+    func descargar(_ ruta: String) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: [:], metodo: "GET")
+        peticion.setValue("*/*", forHTTPHeaderField: "Accept")
+        peticion.timeoutInterval = 180
+        return try await ejecutar(peticion, sesion: ClienteApi.sesionDeSubida)
+    }
+
     // MARK: - Cocina interna
 
     private func construir(

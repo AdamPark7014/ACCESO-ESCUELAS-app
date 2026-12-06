@@ -85,17 +85,31 @@ export class AuthController {
   }
 
   // CUENTAS-F1 — verificación en dos pasos.
+  // Con `respaldo` el segundo paso es un código de respaldo (de un solo uso); con `codigo`, el de la app.
   @NoAuditar()
   @Publico()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('2fa/verificar')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Segundo paso del login: canjea el desafío con el código de la app' })
-  verificar2fa(@Body() body: { desafio?: string; codigo?: string }, @Req() req: Request) {
-    return this.auth.verificar2fa(body?.desafio ?? '', body?.codigo ?? '', {
+  @ApiOperation({ summary: 'Segundo paso del login: canjea el desafío con el código de la app o con un código de respaldo' })
+  verificar2fa(
+    @Body() body: { desafio?: string; codigo?: string; respaldo?: string },
+    @Req() req: Request,
+  ) {
+    const contexto = {
       ip: ((req.headers['x-forwarded-for'] as string)?.split(',')[0] ?? req.ip)?.trim(),
       userAgent: req.headers['user-agent'],
-    });
+    };
+    if (body?.respaldo !== undefined) {
+      return this.auth.verificarRespaldo(String(body?.desafio ?? ''), String(body.respaldo), contexto);
+    }
+    return this.auth.verificar2fa(String(body?.desafio ?? ''), String(body?.codigo ?? ''), contexto);
+  }
+
+  @Get('2fa/estado')
+  @ApiOperation({ summary: 'Cómo está mi verificación en dos pasos (activa, códigos de respaldo que quedan, si mi rol la exige)' })
+  estado2fa(@Usuario() usuario: UsuarioActual) {
+    return this.auth.estado2fa(usuario.id);
   }
 
   @Auditar('auth.2fa-iniciar')
@@ -103,22 +117,37 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Genera el secreto y la URI del QR (todavía inactivo)' })
   iniciar2fa(@Usuario() usuario: UsuarioActual) {
+    this.auth.exigirFueraDeSoporte(usuario);
     return this.auth.iniciar2fa(usuario.id);
   }
 
   @Auditar('auth.2fa-confirmar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('2fa/confirmar')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Activa la verificación en dos pasos con un código de la app' })
+  @ApiOperation({ summary: 'Activa la verificación en dos pasos con un código de la app; entrega los 10 códigos de respaldo y un token nuevo' })
   confirmar2fa(@Usuario() usuario: UsuarioActual, @Body() body: { codigo?: string }) {
+    this.auth.exigirFueraDeSoporte(usuario);
     return this.auth.confirmar2fa(usuario.id, body?.codigo ?? '');
   }
 
+  @Auditar('auth.2fa-respaldo-regenerar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('2fa/respaldo/regenerar')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Genera 10 códigos de respaldo nuevos (los anteriores dejan de servir); exige un código vigente de la app' })
+  regenerarRespaldo(@Usuario() usuario: UsuarioActual, @Body() body: { codigo?: string }) {
+    this.auth.exigirFueraDeSoporte(usuario);
+    return this.auth.regenerarRespaldo(usuario.id, body?.codigo ?? '');
+  }
+
   @Auditar('auth.2fa-desactivar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('2fa/desactivar')
   @HttpCode(200)
   @ApiOperation({ summary: 'Apaga la verificación en dos pasos (exige un código vigente)' })
   desactivar2fa(@Usuario() usuario: UsuarioActual, @Body() body: { codigo?: string }) {
+    this.auth.exigirFueraDeSoporte(usuario);
     return this.auth.desactivar2fa(usuario.id, body?.codigo ?? '');
   }
 

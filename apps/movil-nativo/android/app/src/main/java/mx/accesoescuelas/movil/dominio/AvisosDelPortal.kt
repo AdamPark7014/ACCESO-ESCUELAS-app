@@ -46,6 +46,8 @@ data class AvisoDelPortal(
     val creadoEn: String,
     /** De los avisos del alumno: a qué lleva (`TAREA`, `CALIFICACION`…); `null` = a ninguna parte. */
     val destinoTipo: String? = null,
+    /** Del destino `COMUNICADO` o `CONVERSACION`: el id del registro exacto al que lleva. `null` en los demás. */
+    val destinoId: String? = null,
 )
 
 data class AvisoConHijo(
