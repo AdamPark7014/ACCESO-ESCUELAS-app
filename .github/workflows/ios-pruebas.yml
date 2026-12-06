@@ -78,4 +78,6 @@ jobs:
       - name: Verificador de paridad entre los tres espejos
         run: |
           npm ci --ignore-scripts
+          # El lock se arma en Windows y no trae el binario de esbuild del Mac (lo usa tsx).
+          npm install --no-save --ignore-scripts "@esbuild/darwin-arm64@$(node -p "require(require.resolve('esbuild/package.json',{paths:[require.resolve('tsx/package.json')]})).version")"
           npx tsx scripts/paridad-movil.mjs
