@@ -317,7 +317,7 @@ export default function PortalFamiliaPage() {
   // Sin expediente de familia la pantalla no enseña nada, así que tampoco pide
   // la jornada: es el mismo criterio con el que se guardan las otras seis
   // peticiones de arriba.
-  const { porNivel, cargando: jornadaCargando } = useJornada(
+  const { jornada, porNivel, cargando: jornadaCargando } = useJornada(
     tieneExpediente ? (tenantId ?? null) : null,
   );
   /* «Hoy» se pinta cuando ya sabe todo lo que cambia su alto: los hijos, los
@@ -438,6 +438,8 @@ export default function PortalFamiliaPage() {
                     estado={estadoDelDia(
                       porAlumno.get(hijo.id) ?? [],
                       porNivel.get(hijo.nivel) ?? null,
+                      undefined,
+                      jornada?.zona,
                     )}
                     acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
                     acumuladoPendiente={!restoListo}

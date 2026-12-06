@@ -245,7 +245,7 @@ async function correrEspejoWeb() {
 
   const resultados = new Map();
   for (const caso of CASOS) {
-    const { marcajes, cierreHhMm, ahora } = caso.entrada;
+    const { marcajes, cierreHhMm, ahora, zona } = caso.entrada;
     // La web recibe la jornada del NIVEL del alumno; de ella solo mira
     // `entradaHasta`. `entradaDesde` va igual porque alimenta el texto de la
     // ventana, que aquí no se compara.
@@ -266,13 +266,11 @@ async function correrEspejoWeb() {
       ocurrioEn: m.ocurrioEn,
       sentido: m.sentido,
       clasificacion: m.clasificacion,
-      // `origen` viaja aunque `MarcajeAsistencia` no lo declare: si algún día
-      // el tipo lo expone, este verificador ya se lo está dando.
       origen: m.origen,
     }));
     let bruto;
     try {
-      bruto = estadoDelDia(paraWeb, jornada, new Date(ahora));
+      bruto = estadoDelDia(paraWeb, jornada, new Date(ahora), zona);
     } catch (e) {
       bruto = { tipo: `EXCEPCION: ${e.message}` };
     }

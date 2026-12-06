@@ -1,5 +1,37 @@
 # RELEVO
 
+- **2026-12-06 13:22 México / 19:22 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 3. La web ya contesta «¿llegó mi hijo hoy?» igual que las apps: origen del marcaje, pasos descartados y zona del plantel. `tsx` declarado en la web**
+  - **Pedido:** bloque 3 de la coordinación, los puntos vivos de «Siguiente paso». Adam no decidió nada nuevo. No desplegué nada.
+  - **Origen y zona en la web** (eran 4 de las 5 deudas de `scripts/paridad/deuda-registrada.json`):
+    - `packages/dominio/src/entidades.ts`: `AsistenciaMarcaje.origen?: OrigenMarcaje`. La API ya lo mandaba (`include`). Si falta, cuenta como `TORNIQUETE`, igual que el `@default` de Prisma y que el móvil.
+    - `apps/web/app/familia/_piezas/dia-escolar.ts` (`estadoDelDia`):
+      - Una entrada `NINGUNA` ya no cuenta como llegada.
+      - Una llegada `MANUAL` o `IMPORTADO` sí cuenta, pero sin hora y sin juzgar la puntualidad. Los estados `dentro` y `salio` traen `entradaAMano`; en `dentro`, `entrada` ahora puede ser `null`.
+      - Nuevo 4.º parámetro `zona`.
+    - `apps/web/lib/reloj.ts`: `hora`, `minutosDelDia` y `esFinDeSemana` aceptan la zona del plantel como último parámetro (la caché la incluye en la clave). Por omisión sigue `ZONA_ESCOLAR`. El PENDIENTE del encabezado queda resuelto.
+    - `apps/web/app/familia/page.tsx` pasa `jornada?.zona` (de `GET /jornada`).
+    - `tarjeta-hijo.tsx`: con llegada a mano dice «Ya llegó» y «El colegio registró su llegada a mano, sin la hora del torniquete.», sin etiqueta de puntualidad. En «salió» ya no dice «no quedó registro de su entrada» cuando la entrada fue a mano. Es solo texto con las piezas existentes.
+    - Verificador: `scripts/paridad-movil.mjs` y `scripts/paridad/dominios.mjs` pasan `e.zona`. Borré las 4 deudas saldadas. Queda «una-salida-sola», que espera una decisión de producto.
+    - `dia-escolar.spec.ts`: 7 pruebas nuevas.
+      - La prueba vieja «paso descartado no es puntual» ahora exige más: `sin-paso`, no `dentro`.
+  - **`tsx`** en `apps/web/devDependencies` (`^4.23.15`). Con `npm install --package-lock-only`, el lock cambió solo 2 líneas.
+  - **Cerrado sin código:**
+    - **`/me/navegacion` en la web:** la web ya no tiene una matriz propia. `permisosDe` en `apps/web/components/ui/permisos.ts` arma los permisos con `banderasDe` y `capacidadesDe` de `@escuela/dominio/acceso`, la misma fuente que sirve el endpoint. Pedirlos por red solo sumaría una petición. Lo que sigue abierto es que Android e iOS lean `GET /me/navegacion` en vez de su barra por rol; es trabajo de tres plataformas y queda para otro bloque.
+    - **TUTOR al expediente:** ya existe en `tarjeta-hijo.tsx`.
+  - **No hecho, decisión o insumo de Adam:**
+    - **B2-PUSH:** el esquema existe; faltan el endpoint de alta, el adaptador y la política de canal. Enviar requiere un proyecto de Firebase (`google-services.json` y cuenta de servicio) y una llave APNs de Apple, que son de Adam.
+  - **Comprobado:**
+    - `npm run typecheck`: 0.
+    - `npm run test`: dominio 306, API 2,076, web 853, sin fallos.
+    - `npm run paridad:movil`: «PARIDAD EN ORDEN».
+    - `guardia-liston --base 4c37fd2`: limpio.
+    - **No lo vi en el navegador:** mi base desechable no tiene una cuenta TUTOR con hijos. Lo cubren las pruebas y el verificador.
+  - **Paridad móvil:**
+    - API: no aplica (ya mandaba `origen`).
+    - Web: hecho.
+    - Android e iOS: no aplica, ellas ya decidían así; esta era la web alcanzándolas.
+  - **Sigue:** bloque 4, los «Pendiente» que no piden decisión de Adam.
+
 - **2026-12-06 13:15 México / 19:15 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloques 1 y 2. Los comunicados ya cumplen el spec. El login de las apps entiende la verificación en dos pasos y trae «¿Olvidaste tu contraseña?»**
   - **Pedido de la coordinación,** que Adam aprobó con «continúa con todo que aún le faltaba mucho»:
     - Bloque 1: lo que faltara de `.ai/COMUNICADOS-SPEC.md`.

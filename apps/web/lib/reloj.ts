@@ -37,10 +37,11 @@
  * Las funciones que aceptan `string | Date` aplican la regla que toca según lo
  * que reciben. No es azúcar: es la diferencia entre las dos definiciones.
  *
- * PENDIENTE (heredado de las dos copias): la zona está fijada porque la API no
- * la publica en ninguna ruta — vive en la variable `ZONA_ESCOLAR` del servidor.
- * Cuando se exponga (en `/tenants/:id/marca` sería el sitio), esto se sustituye
- * por el valor del colegio y un plantel de Tijuana deja de ver la hora de CDMX.
+ * La zona del plantel: `GET /tenants/:id/jornada` la publica en
+ * `JornadaDelPlantel.zona`. `hora`, `minutosDelDia` y `esFinDeSemana` aceptan
+ * esa zona como último parámetro, y el portal del papá ya la pasa, así que un
+ * plantel de Tijuana ve su propio día. `ZONA_ESCOLAR` queda como valor por
+ * omisión para las pantallas que todavía no piden la jornada.
  */
 
 export const ZONA_ESCOLAR = 'America/Mexico_City';
@@ -77,11 +78,18 @@ const cache = new Map<string, Intl.DateTimeFormat>();
  * construía uno nuevo en cada llamada; la de asistencia ya cacheaba. Gana la
  * que cacheaba.
  */
-function formato(clave: string, opciones: Intl.DateTimeFormatOptions, locale = 'es-MX') {
-  let f = cache.get(clave);
+function formato(
+  clave: string,
+  opciones: Intl.DateTimeFormatOptions,
+  locale = 'es-MX',
+  zona: string = ZONA_ESCOLAR,
+) {
+  // La zona va en la clave: un mismo formato con dos zonas son dos objetos.
+  const llave = zona === ZONA_ESCOLAR ? clave : `${clave}@${zona}`;
+  let f = cache.get(llave);
   if (!f) {
-    f = new Intl.DateTimeFormat(locale, { timeZone: ZONA_ESCOLAR, ...opciones });
-    cache.set(clave, f);
+    f = new Intl.DateTimeFormat(locale, { timeZone: zona, ...opciones });
+    cache.set(llave, f);
   }
   return f;
 }
@@ -151,12 +159,15 @@ export function fechaLarga(
  * un viernes a las 19:00 en México ya es sábado en UTC, y este dato decide si
  * la pantalla dice «el plantel no abre» o «hoy nadie ha pasado».
  */
-export function esFinDeSemana(cuando: string | Date = new Date()): boolean {
+export function esFinDeSemana(
+  cuando: string | Date = new Date(),
+  zona: string = ZONA_ESCOLAR,
+): boolean {
   if (typeof cuando === 'string') {
     const dia = medioDiaDe(cuando).getUTCDay();
     return dia === 0 || dia === 6;
   }
-  const dia = formato('dia-corto', { weekday: 'short' }, 'en-US').format(cuando);
+  const dia = formato('dia-corto', { weekday: 'short' }, 'en-US', zona).format(cuando);
   return dia === 'Sat' || dia === 'Sun';
 }
 
@@ -174,15 +185,20 @@ export function correrDias(fechaIso: string, dias: number): string {
 /* ── Qué hora es ──────────────────────────────────────────────────────────── */
 
 /** «7:45 a.m.» — la hora del colegio, con am/pm porque es como se habla aquí. */
-export function hora(iso: string): string {
-  return formato('hora', { hour: 'numeric', minute: '2-digit', hour12: true }).format(
+export function hora(iso: string, zona: string = ZONA_ESCOLAR): string {
+  return formato('hora', { hour: 'numeric', minute: '2-digit', hour12: true }, 'es-MX', zona).format(
     new Date(iso),
   );
 }
 
 /** Minutos desde la medianoche del colegio. Para comparar contra la jornada. */
-export function minutosDelDia(iso: string): number {
-  const [h, m] = formato('hhmm', { hour: '2-digit', minute: '2-digit', hour12: false }, 'en-GB')
+export function minutosDelDia(iso: string, zona: string = ZONA_ESCOLAR): number {
+  const [h, m] = formato(
+    'hhmm',
+    { hour: '2-digit', minute: '2-digit', hour12: false },
+    'en-GB',
+    zona,
+  )
     .format(new Date(iso))
     .split(':');
   return Number(h) * 60 + Number(m);

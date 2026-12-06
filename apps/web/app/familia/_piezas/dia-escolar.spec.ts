@@ -87,9 +87,11 @@ test('un marcaje que nadie ha clasificado tampoco cuenta como puntual', () => {
 
 test('un paso que el motor vio y descartó no es una llegada puntual', () => {
   // `NINGUNA` es el lector diciendo que el intento no contó, o el
-  // anti-passback comiéndose un segundo paso. No es prueba de que llegara bien.
+  // anti-passback comiéndose un segundo paso. No es prueba de que llegara bien,
+  // ni siquiera de que llegara: desde 2026-12-06 no cuenta como llegada (igual
+  // que `entradaDelDia` en el móvil y que la tabla de paridad).
   const estado = estadoDelDia([paso('2026-09-30T14:20:00Z', 'ENTRADA', 'NINGUNA')], null);
-  assert.equal(estado.tipo === 'dentro' && estado.retardo, 'sin-juzgar');
+  assert.equal(estado.tipo, 'sin-paso');
 });
 
 test('llegar tarde se dice tarde', () => {
@@ -297,4 +299,80 @@ test('un hijo que hoy no pasó por la puerta no aparece en el mapa: la falta es 
   // Y por eso la tarjeta de ese hijo se construye con la lista vacía, que es
   // lo que produce el estado «sin-paso» y no un error.
   assert.equal(estadoDelDia(mapa.get('hijo') ?? [], null).tipo, 'sin-paso');
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Origen, pasos descartados y zona del plantel (2026-12-06)
+
+   Las tres cosas que la web contestaba distinto que el móvil
+   (`DiaDelHijo.kt`) y que estaban anotadas como deuda de paridad.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function manual(ocurrioEn: string, clasificacion: ClasificacionPaso | null = null): MarcajeAsistencia {
+  return { ...paso(ocurrioEn, 'ENTRADA', clasificacion), origen: 'MANUAL' } as MarcajeAsistencia;
+}
+
+test('una llegada tecleada por un maestro cuenta como llegada, sin hora y sin juzgar', () => {
+  const estado = estadoDelDia([manual('2026-09-30T14:20:00Z', 'ENTRADA')], null);
+  assert.equal(estado.tipo, 'dentro');
+  if (estado.tipo !== 'dentro') return;
+  assert.equal(estado.entrada, null);
+  assert.equal(estado.entradaAMano, true);
+  assert.equal(estado.retardo, 'sin-juzgar');
+});
+
+test('una llegada a mano y luego la salida no dice «no quedó registro de su entrada»', () => {
+  const estado = estadoDelDia(
+    [manual('2026-09-30T14:20:00Z', 'RETARDO'), paso('2026-09-30T20:00:00Z', 'SALIDA')],
+    null,
+  );
+  assert.equal(estado.tipo, 'salio');
+  if (estado.tipo !== 'salio') return;
+  assert.equal(estado.entrada, null);
+  assert.equal(estado.entradaAMano, true);
+  assert.equal(estado.retardo, 'sin-juzgar');
+});
+
+test('sin `origen` el marcaje es del torniquete, como en las respuestas viejas', () => {
+  const estado = estadoDelDia([paso('2026-09-30T14:20:00Z', 'ENTRADA', 'ENTRADA')], null);
+  assert.equal(estado.tipo === 'dentro' && estado.entradaAMano, false);
+  assert.equal(estado.tipo === 'dentro' && estado.entrada, '8:20 a.m.');
+});
+
+test('un paso que el motor descartó (NINGUNA) no es una llegada', () => {
+  const estado = estadoDelDia(
+    [paso('2026-09-30T14:20:00Z', 'ENTRADA', 'NINGUNA')],
+    jornadaPreescolar(),
+    MIERCOLES_0830_CDMX,
+  );
+  assert.equal(estado.tipo, 'sin-paso');
+  assert.equal(estado.tipo === 'sin-paso' && estado.horario?.esperado, false);
+});
+
+test('tras un paso descartado, la llegada buena es la que cuenta', () => {
+  const estado = estadoDelDia(
+    [paso('2026-09-30T14:20:00Z', 'ENTRADA', 'NINGUNA'), paso('2026-09-30T14:25:00Z', 'ENTRADA', 'ENTRADA')],
+    null,
+  );
+  assert.equal(estado.tipo === 'dentro' && estado.entrada, '8:25 a.m.');
+});
+
+test('el día y la hora son los del plantel: en Tijuana el viernes a las 11 p.m. no es sábado', () => {
+  // 2026-09-12T06:30Z: sábado 0:30 en CDMX, viernes 23:30 en Tijuana (UTC−7).
+  const ahora = new Date('2026-09-12T06:30:00Z');
+  const enCdmx = estadoDelDia([], jornadaPreescolar(), ahora);
+  const enTijuana = estadoDelDia([], jornadaPreescolar(), ahora, 'America/Tijuana');
+  assert.equal(enCdmx.tipo === 'sin-paso' && enCdmx.finDeSemana, true);
+  assert.equal(enTijuana.tipo === 'sin-paso' && enTijuana.finDeSemana, false);
+  assert.equal(enTijuana.tipo === 'sin-paso' && enTijuana.horario?.esperado, true);
+});
+
+test('la hora de entrada se escribe en la zona del plantel', () => {
+  const estado = estadoDelDia(
+    [paso('2026-09-30T14:20:00Z', 'ENTRADA', 'ENTRADA')],
+    null,
+    MIERCOLES_0830_CDMX,
+    'America/Tijuana',
+  );
+  assert.equal(estado.tipo === 'dentro' && estado.entrada, '7:20 a.m.');
 });

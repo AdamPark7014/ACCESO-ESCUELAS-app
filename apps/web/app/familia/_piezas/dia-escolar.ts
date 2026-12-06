@@ -31,7 +31,14 @@
  */
 
 import type { JornadaEscolar, MarcajeAsistencia } from '@escuela/dominio';
-import { esFinDeSemana, hhmmLegible, hora, minutosDeHhMm, minutosDelDia } from '../../../lib/reloj';
+import {
+  ZONA_ESCOLAR,
+  esFinDeSemana,
+  hhmmLegible,
+  hora,
+  minutosDeHhMm,
+  minutosDelDia,
+} from '../../../lib/reloj';
 import { ventanaLegible } from '../../../lib/jornada';
 
 export type EstadoDelDia =
@@ -52,10 +59,20 @@ export type EstadoDelDia =
        */
       horario: HorarioDelNivel | null;
     }
-  /** Entró y no consta que haya salido. */
-  | { tipo: 'dentro'; entrada: string; retardo: Puntualidad }
+  /**
+   * Entró y no consta que haya salido. `entrada` es `null` cuando la llegada la
+   * registró el colegio a mano (`entradaAMano`): consta que llegó, pero la hora
+   * es la del tecleo, no la del paso, y no se enseña.
+   */
+  | { tipo: 'dentro'; entrada: string | null; entradaAMano: boolean; retardo: Puntualidad }
   /** Entró y salió (o al menos consta la salida). */
-  | { tipo: 'salio'; entrada: string | null; salida: string; retardo: Puntualidad }
+  | {
+      tipo: 'salio';
+      entrada: string | null;
+      entradaAMano: boolean;
+      salida: string;
+      retardo: Puntualidad;
+    }
   /** Hubo paso pero la puerta no dijo si era entrada o salida. */
   | { tipo: 'paso-sin-sentido'; cuando: string };
 
@@ -108,10 +125,19 @@ function puntualidadDe(entrada: MarcajeAsistencia | undefined): Puntualidad {
   // que solo consta la salida, y ahí la tarjeta escribe otra frase— pero es una
   // trampa esperando a que alguien pinte `retardo` por descarte.
   if (!entrada) return 'sin-juzgar';
+  // Un marcaje tecleado por un maestro o importado no trae la hora del paso,
+  // así que su clasificación no dice nada de la puntualidad (igual que el móvil,
+  // `DiaDelHijo.puntualidadDe`: el origen manda sobre la clasificación).
+  if (!esDeTorniquete(entrada)) return 'sin-juzgar';
   if (entrada.clasificacion === 'RETARDO') return 'retardo';
   if (entrada.clasificacion === 'ENTRADA') return 'puntual';
   // `null` (nunca juzgado) y `NINGUNA` (juzgado y no cuenta) no son puntual.
   return 'sin-juzgar';
+}
+
+/** Ausente = TORNIQUETE: es el `@default` de la columna y lo que lee el móvil. */
+function esDeTorniquete(m: MarcajeAsistencia): boolean {
+  return (m.origen ?? 'TORNIQUETE') === 'TORNIQUETE';
 }
 
 /**
@@ -123,32 +149,38 @@ function puntualidadDe(entrada: MarcajeAsistencia | undefined): Puntualidad {
  * con las de otro nivel es lo que le decía a una madre de preescolar que su
  * hijo faltaba a las 8:05, cuando su entrada cierra a las 8:45. Puede ser
  * `null`: entonces ese caso se responde con «no sé», no con una hora inventada.
+ *
+ * `zona` es la del plantel (`JornadaDelPlantel.zona`): decide qué día y qué
+ * hora es en el colegio. Un plantel de Tijuana no vive en la hora de CDMX.
  */
 export function estadoDelDia(
   marcajes: MarcajeAsistencia[],
   jornada: JornadaEscolar | null,
   ahora: Date = new Date(),
+  zona: string = ZONA_ESCOLAR,
 ): EstadoDelDia {
   const orden = [...marcajes].sort((a, b) => a.ocurrioEn.localeCompare(b.ocurrioEn));
 
   // La primera entrada es la buena: si el niño vuelve a pasar el rostro a las
   // 10, la hora de llegada sigue siendo la de las 7:45.
-  const entrada = orden.find((m) => m.sentido === 'ENTRADA');
+  // `NINGUNA` es el motor diciendo que ese paso no cuenta (intento fallido o
+  // segundo paso comido por el anti-passback): no es una llegada.
+  const entrada = orden.find((m) => m.sentido === 'ENTRADA' && m.clasificacion !== 'NINGUNA');
   // La última salida, en cambio: si salió al recreo y volvió, lo que cuenta
   // para «ya se fue» es la más reciente.
   const salida = [...orden].reverse().find((m) => m.sentido === 'SALIDA');
 
   if (!entrada && !salida) {
     const sinSentido = orden.find((m) => m.sentido === 'DESCONOCIDO');
-    if (sinSentido) return { tipo: 'paso-sin-sentido', cuando: hora(sinSentido.ocurrioEn) };
+    if (sinSentido) return { tipo: 'paso-sin-sentido', cuando: hora(sinSentido.ocurrioEn, zona) };
 
     // El límite sale de la jornada de su nivel. `minutosDeHhMm` devuelve null
     // si el campo viniera con basura, y ese null tumba el horario entero a
     // propósito: no hay valor de reserva que no sea una mentira para tres de
     // los cuatro niveles.
     const limiteMin = jornada ? minutosDeHhMm(jornada.entradaHasta) : null;
-    const minutosAhora = minutosDelDia(ahora.toISOString());
-    const finDeSemana = esFinDeSemana(ahora);
+    const minutosAhora = minutosDelDia(ahora.toISOString(), zona);
+    const finDeSemana = esFinDeSemana(ahora, zona);
     return {
       tipo: 'sin-paso',
       finDeSemana,
@@ -173,17 +205,20 @@ export function estadoDelDia(
   }
 
   const retardo = puntualidadDe(entrada);
+  const entradaAMano = entrada !== undefined && !esDeTorniquete(entrada);
+  const horaEntrada = entrada && !entradaAMano ? hora(entrada.ocurrioEn, zona) : null;
 
   if (salida) {
     return {
       tipo: 'salio',
-      entrada: entrada ? hora(entrada.ocurrioEn) : null,
-      salida: hora(salida.ocurrioEn),
+      entrada: horaEntrada,
+      entradaAMano,
+      salida: hora(salida.ocurrioEn, zona),
       retardo,
     };
   }
 
-  return { tipo: 'dentro', entrada: hora(entrada!.ocurrioEn), retardo };
+  return { tipo: 'dentro', entrada: horaEntrada, entradaAMano, retardo };
 }
 
 /** Agrupa los marcajes del día por alumno. Una sola pasada. */

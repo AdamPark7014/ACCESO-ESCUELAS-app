@@ -134,9 +134,18 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
-            Entró a las {estado.entrada}
+            {estado.entrada ? `Entró a las ${estado.entrada}` : 'Ya llegó'}
           </Typography>
-          <EtiquetaDePuntualidad puntualidad={estado.retardo} />
+          {estado.entradaAMano ? (
+            /* La llegada la tecleó el colegio: consta que llegó, pero la hora
+               es la del tecleo y no la del paso, así que ni se nombra ni se
+               juzga su puntualidad. */
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              El colegio registró su llegada a mano, sin la hora del torniquete.
+            </Typography>
+          ) : (
+            <EtiquetaDePuntualidad puntualidad={estado.retardo} />
+          )}
           {/* Hoy no hay salidas hasta las dos de la tarde. Decir «sigue en la
               escuela» sería inventarse una prueba que no tenemos: lo único que
               consta es que entró y que nadie ha registrado su salida. */}
@@ -164,7 +173,9 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
                 dos puntos seguidos. */}
             {estado.entrada
               ? `Entró a las ${estado.entrada} ${FRASE_PUNTUALIDAD[estado.retardo]}.`
-              : 'No quedó registro de su entrada de hoy, solo de la salida.'}
+              : estado.entradaAMano
+                ? 'El colegio registró su llegada a mano, sin la hora del torniquete.'
+                : 'No quedó registro de su entrada de hoy, solo de la salida.'}
           </Typography>
         </Stack>
       );

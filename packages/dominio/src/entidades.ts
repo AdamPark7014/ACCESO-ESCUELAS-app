@@ -23,6 +23,7 @@ import type {
   EstadoVisita,
   MedioConsentimiento,
   NivelEscolar,
+  OrigenMarcaje,
   PoliticaCobro,
   PropositoConsentimiento,
   ProveedorPago,
@@ -259,7 +260,14 @@ export interface AsistenciaMarcaje {
    * pinte puntualidad tiene que distinguirlos, o inventará un plantel sin un
    * solo retardo. Se rellena con el endpoint de reclasificación.
    */
-  clasificacion: ClasificacionPaso | null;
+  clasificacion: ClasificacionPaso | null;  /**
+   * Quién dejó el marcaje: el torniquete, un maestro a mano o una importación.
+   * Solo `TORNIQUETE` trae una hora observada; en los otros dos la hora es la
+   * del tecleo, así que no se enseña como «entró a las…» ni se juzga su
+   * puntualidad. Opcional porque las respuestas viejas no lo traen: ausente
+   * se lee como `TORNIQUETE`, igual que el `@default` de Prisma y que el móvil.
+   */
+  origen?: OrigenMarcaje;
 }
 
 /**

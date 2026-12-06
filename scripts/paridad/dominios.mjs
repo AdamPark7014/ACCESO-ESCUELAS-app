@@ -232,11 +232,9 @@ const DIA_DEL_HIJO = {
           ocurrioEn: m.ocurrioEn,
           sentido: m.sentido,
           clasificacion: m.clasificacion,
-          // `origen` viaja aunque `MarcajeAsistencia` no lo declare: si algún
-          // día el tipo lo expone, este verificador ya se lo está dando.
           origen: m.origen,
         }));
-        return mod.estadoDelDia(marcajes, jornada, new Date(e.ahora));
+        return mod.estadoDelDia(marcajes, jornada, new Date(e.ahora), e.zona);
       },
       proyectar: proyectarDiaEscolar,
       /** Una respuesta como la lee una persona: «LLEGO · PUNTUAL · con hora». */
