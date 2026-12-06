@@ -82,7 +82,7 @@ function sumarDiasIso(iso: string, dias: number): string {
 
 /** Una entrada del mapa de calificaciones: el hijo y lo suyo del tramo. */
 type NotaDeHijo = [string, { materias: MateriaDelHijo[]; promedio: number | null }];
-import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
+import { ZONA_ESCOLAR, fechaEscolarDeHoy, fechaLarga, zonaUsable } from '../../lib/reloj';
 import { useJornada } from '../../lib/jornada';
 import { cuandoVence, haceCuanto, pesos } from '../../lib/formato';
 import { nombreDePila } from '../../lib/nombre';
@@ -181,16 +181,26 @@ export default function PortalFamiliaPage() {
     { materias: MateriaDelHijo[]; promedio: number | null }
   > | null>(null);
 
-  const cargarHoy = React.useCallback(async () => {
+  /* De qué día son los marcajes que hay en pantalla. La primera petición sale
+     antes de saber la zona del plantel (va en paralelo con `GET /jornada`) y
+     pide el día de `ZONA_ESCOLAR`; si la zona del plantel resulta estar ya en
+     otro día, se vuelven a pedir (efecto de abajo). Mientras tanto se evalúan
+     con la zona del día que se pidió: juzgar los marcajes del miércoles con el
+     reloj del martes por la noche daba «no llegó» a quien sí entró. */
+  const [fechaDeMarcajes, setFechaDeMarcajes] = React.useState<string | null>(null);
+
+  const cargarHoy = React.useCallback(async (zona: string = ZONA_ESCOLAR) => {
     if (!tenantId || !tieneExpediente) return;
     setError(null);
+    // El día se calcula en la zona del colegio, no en la del teléfono:
+    // un papá de viaje pediría el día equivocado. Ver `lib/reloj`.
+    const fecha = fechaEscolarDeHoy(new Date(), zona);
     try {
       const [h, a] = await Promise.all([
         portalFamilia.hijos(tenantId),
-        // El día se calcula en la zona del colegio, no en la del teléfono:
-        // un papá de viaje pediría el día equivocado. Ver `lib/reloj`.
-        portalFamilia.asistenciaDelDia(tenantId, fechaEscolarDeHoy()),
+        portalFamilia.asistenciaDelDia(tenantId, fecha),
       ]);
+      setFechaDeMarcajes(fecha);
       /* Orden estable, y no el que venga.
          El servidor los devuelve por `creadoEn desc` —fecha de alta—, que para
          un papá es orden arbitrario: no significa nada y **cambia** si
@@ -324,7 +334,18 @@ export default function PortalFamiliaPage() {
      marcajes (juntos en la fase 1) y la jornada, que decide si la tarjeta del
      que aún no llega nombra la hora de cierre o no. Con un error de la fase 1
      también se pinta, para enseñarlo. */
-  const hoyListo = error != null || (hijos !== null && !jornadaCargando);
+  /* La zona del plantel, solo si es el mismo día que los marcajes pedidos. */
+  const zonaDelPlantel = zonaUsable(jornada?.zona);
+  const fechaDelPlantel = fechaEscolarDeHoy(new Date(), zonaDelPlantel);
+  const zonaDeHoy = fechaDeMarcajes === fechaDelPlantel ? zonaDelPlantel : ZONA_ESCOLAR;
+  React.useEffect(() => {
+    if (fechaDeMarcajes !== null && fechaDeMarcajes !== fechaDelPlantel) {
+      void cargarHoy(zonaDelPlantel);
+    }
+  }, [fechaDeMarcajes, fechaDelPlantel, zonaDelPlantel, cargarHoy]);
+  const hoyListo =
+    error != null ||
+    (hijos !== null && !jornadaCargando && fechaDeMarcajes === fechaDelPlantel);
   const nHijos = hijos?.length ?? 1;
   const sinLeer = React.useMemo(() => (avisos ?? []).filter((n) => !n.leidaEn), [avisos]);
   const porCobrar = React.useMemo(
@@ -402,7 +423,7 @@ export default function PortalFamiliaPage() {
 
         {/* ══ 1. HOY ═══════════════════════════════════════════════════════ */}
         <Seccion titulo="Hoy">
-          {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy()} />}
+          {error != null && <EstadoError error={error} onReintentar={() => void cargarHoy(zonaDelPlantel)} />}
 
           {!hoyListo && (
             <Stack spacing={2}>
@@ -439,7 +460,7 @@ export default function PortalFamiliaPage() {
                       porAlumno.get(hijo.id) ?? [],
                       porNivel.get(hijo.nivel) ?? null,
                       undefined,
-                      jornada?.zona,
+                      zonaDeHoy,
                     )}
                     acumulado={acumuladoPorAlumno.get(hijo.id) ?? null}
                     acumuladoPendiente={!restoListo}

@@ -28,6 +28,21 @@ import { DocentesService } from './docentes.service';
 import { PeriodosService } from './periodos.service';
 
 const ROLES_STAFF = new Set(['ADMIN', 'DIRECTOR', 'DOCENTE', 'SUPER_ADMIN']);
+
+/**
+ * Lo único del alumno que viaja con una boleta: lo que pintan la hoja, la lista y las apps (nombre, nivel y grupo
+ * para el membrete y para `presentacionDeBoleta`). Antes viajaban el alumno y la persona enteros —CURP, `familiaId`,
+ * correo, teléfono, fechas de consentimiento biométrico— a cualquier rol que abriera la lista, maestros incluidos.
+ */
+const ALUMNO_DE_BOLETA = {
+  select: {
+    id: true,
+    nivel: true,
+    grupoId: true,
+    persona: { select: { nombre: true } },
+    grupo: { select: { id: true, nombre: true, grado: true } },
+  },
+} as const;
 const ROLES_PUBLICAR = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 const ROLES_UPSERT_LIBRE = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
@@ -183,7 +198,7 @@ export class CalificacionesService {
         include: {
           // El grupo viaja para el membrete de la hoja y para saber qué versión de la boleta le toca (con `nivel` y
           // `grado`, `presentacionDeBoleta`): la pantalla no puede pedir el padrón (403).
-          alumno: { include: { persona: true, grupo: { select: { id: true, nombre: true, grado: true } } } },
+          alumno: ALUMNO_DE_BOLETA,
           ciclo: true,
           periodoEval: true,
         },
@@ -204,7 +219,7 @@ export class CalificacionesService {
           alumnoId: alumnoId ?? { in: alumnoIds },
         },
         include: {
-          alumno: { include: { persona: true } },
+          alumno: ALUMNO_DE_BOLETA,
           ciclo: true,
           periodoEval: true, // S3-ACADEMICO
         },
@@ -232,7 +247,7 @@ export class CalificacionesService {
       const filas = await this.prisma.boleta.findMany({
         where: { tenantId, alumnoId: { in: ids } },
         include: {
-          alumno: { include: { persona: true } },
+          alumno: ALUMNO_DE_BOLETA,
           ciclo: true,
           periodoEval: true,
         },
@@ -254,7 +269,7 @@ export class CalificacionesService {
         ...(alcance.tipo !== 'TODO' ? { alumno: dondeAlumno(alcance) } : {}),
       },
       include: {
-        alumno: { include: { persona: true } },
+        alumno: ALUMNO_DE_BOLETA,
         ciclo: true,
         periodoEval: true, // S3-ACADEMICO
       },
@@ -383,7 +398,7 @@ export class CalificacionesService {
           snapshot,
         },
         include: {
-          alumno: { include: { persona: true } },
+          alumno: ALUMNO_DE_BOLETA,
         },
       });
       // S3-ACADEMICO — el promedio se deriva, no se guarda: no hay columna

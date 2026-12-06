@@ -1,5 +1,36 @@
 # RELEVO
 
+- **2026-12-06 13:28 México / 19:28 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 4. Arreglos de la revisión en frío del bloque 3, y la boleta ya no manda CURP ni datos de contacto**
+  - **Pedido:** bloque 4 de la coordinación, los «Pendiente» que no piden decisión de Adam. Adam no decidió nada nuevo. No desplegué nada.
+  - **Revisión en frío del bloque 3** (`revisor-frio` con el diff y el contrato de paridad):
+    - **Alta, arreglada:** el portal pedía los marcajes del día de CDMX (`fechaEscolarDeHoy()`) y desde a4756a4 los juzgaba con el reloj del plantel. En Tijuana, un martes a las 23:30, pedía el miércoles (vacío) y decía «no llegó» de un niño que entró a las 7:40. Fue una regresión mía.
+      - `fechaEscolarDeHoy(ahora, zona)` ahora acepta zona.
+      - `familia/page.tsx` guarda de qué día son los marcajes (`fechaDeMarcajes`). Solo juzga con la zona del plantel si ese día coincide; si no, vuelve a pedirlos con el día del plantel, y «Hoy» espera esa respuesta.
+      - El servidor ya interpreta la fecha con `zonaEscolar()`, que es la misma zona que publica `GET /jornada`.
+    - **Media, arreglada:** la hora de una SALIDA, o de un paso sin sentido, tecleados a mano o importados ya no se enseña. La tarjeta dice «Ya salió» o «Pasó por la puerta».
+    - **Baja, arreglada:** una zona que el `Intl` del navegador no conoce tumbaba la tarjeta con `RangeError`. `zonaUsable()` en `lib/reloj.ts` cae a `ZONA_ESCOLAR`.
+    - **No tocado, decisión de producto** (no hay caso en la tabla de paridad):
+      - (a) Un sábado con evento y una ENTRADA real: Kotlin dice FIN_DE_SEMANA porque mira el día antes que las llegadas; la web dice que llegó.
+      - (b) SALIDA sola tras una ENTRADA `NINGUNA`: es la misma familia que la deuda «una-salida-sola».
+      - Si Adam elige, se agrega el caso a `casos-dia-del-hijo.json` y se iguala el espejo que pierda.
+  - **Boleta sin datos de más** (pendiente «Notado» (b) de la entrada de la boleta):
+    - `GET /boletas` mandaba el alumno y la persona enteros a cualquier rol que abriera la lista, maestros incluidos: CURP, `familiaId`, correo, teléfono y fechas de consentimiento biométrico.
+    - Ahora `ALUMNO_DE_BOLETA` (`calificaciones.service.ts`) es un `select` con solo `id`, `nivel`, `grupoId`, `persona.nombre` y `grupo` (id, nombre y grado). Se usa en los cuatro caminos (alumno, tutor, docente, personal) y en la respuesta de publicar.
+    - El tipo `BoletaConSnapshot.alumno` (`packages/dominio/src/respuestas.ts`) quedó igual de corto, así que el typecheck cazaría a quien lea un campo que ya no viaja: no hay ninguno.
+    - Android e iOS ya leían solo `nivel`, `persona.nombre` y `grupo`, con campos opcionales.
+    - El falso de Prisma de `boleta-alumno.spec.ts` ahora lee también `select`, y hay una prueba que fija qué se pide.
+  - **Revisado y ya hecho** (sin cambio): «Mis avisos» pinta TAREA, CALIFICACION y BOLETA en la web (`bandeja.tsx`), en Android (`AvisosDelPortal.kt`) y en iOS (`Avisos.swift`).
+  - **Comprobado:**
+    - Typecheck 0.
+    - `npm run test`: dominio 306, API 2,077, web 857, sin fallos. Nuevas: 2 en `dia-escolar.spec.ts`, `lib/reloj-zona.spec.ts` y 1 en `boleta-alumno.spec.ts`.
+    - Paridad en orden.
+    - `guardia-liston --base a4756a4`: limpio.
+    - Sin navegador: sigue sin haber una cuenta TUTOR con hijos en mi base desechable.
+  - **Paridad móvil:**
+    - API: hecho (boleta).
+    - Web: hecho.
+    - Android e iOS: no aplica. Ya leían solo esos campos de la boleta, y la regla de la hora a mano ya era la suya.
+
 - **2026-12-06 13:22 México / 19:22 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 3. La web ya contesta «¿llegó mi hijo hoy?» igual que las apps: origen del marcaje, pasos descartados y zona del plantel. `tsx` declarado en la web**
   - **Pedido:** bloque 3 de la coordinación, los puntos vivos de «Siguiente paso». Adam no decidió nada nuevo. No desplegué nada.
   - **Origen y zona en la web** (eran 4 de las 5 deudas de `scripts/paridad/deuda-registrada.json`):

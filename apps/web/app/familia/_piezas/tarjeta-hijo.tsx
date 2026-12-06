@@ -164,7 +164,7 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
             className="ae-cifras"
             sx={{ color: 'var(--ae-acceso-permitido)', lineHeight: 'var(--ae-interlinea-apretada)' }}
           >
-            Salió a las {estado.salida}
+            {estado.salida ? `Salió a las ${estado.salida}` : 'Ya salió'}
           </Typography>
           <EtiquetaAcceso estado="permitido" texto="Ya salió del plantel" />
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -184,7 +184,7 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
       return (
         <Stack spacing={1}>
           <Typography variant="h4" component="p" sx={{ lineHeight: 'var(--ae-interlinea-apretada)' }}>
-            Pasó a las {estado.cuando}
+            {estado.cuando ? `Pasó a las ${estado.cuando}` : 'Pasó por la puerta'}
           </Typography>
           <Neutro icono={<HelpOutlineIcon fontSize="inherit" />} texto="Sin dirección registrada" />
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>

@@ -355,7 +355,15 @@ export interface EventoCalendarioConCurso extends EventoCalendario {
  * Un TUTOR solo recibe las que están `publicada: true`. No afirma formato SEP.
  */
 export interface BoletaConSnapshot extends Boleta {
-  alumno: Alumno & { persona: Persona };
+  /**
+   * Solo lo que se pinta: nombre, nivel y grupo. La API ya no manda CURP,
+   * `familiaId`, correo ni teléfono con la boleta (`ALUMNO_DE_BOLETA` en
+   * `calificaciones.service.ts`).
+   */
+  alumno: Pick<Alumno, 'id' | 'nivel' | 'grupoId'> & {
+    persona: Pick<Persona, 'nombre'>;
+    grupo: { id: string; nombre: string; grado: number | null } | null;
+  };
   ciclo: CicloEscolar;
 }
 

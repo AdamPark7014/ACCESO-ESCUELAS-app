@@ -112,7 +112,7 @@ function armar() {
         const a = alumnos.find((x) => x.id === b.alumnoId && x.tenantId === b.tenantId)!;
         // Solo lo que la consulta pide con `include`/`select`: si el servicio deja de traer el grupo o su `grado`, la
         // prueba de abajo lo ve (un fake que devuelve todo siempre dejaría pasar ese error).
-        const incluye = (args.include?.alumno?.include ?? {}) as Record<string, any>;
+        const incluye = (args.include?.alumno?.include ?? args.include?.alumno?.select ?? {}) as Record<string, any>;
         const grupoPedido = incluye.grupo?.select as Record<string, boolean> | undefined;
         const grupo = GRUPO_DE[a.nivel] as Record<string, unknown>;
         return {
@@ -216,6 +216,17 @@ describe('CalificacionesService.listarBoletas — el alumno de cada nivel ve sol
       );
       expect(findMany).not.toHaveBeenCalled();
     }
+  });
+
+  it('del alumno solo pide nombre, nivel y grupo: ni CURP, ni familia, ni correo, ni teléfono', async () => {
+    const { svc, findMany } = armar();
+    await svc.listarBoletas('t1', alumno({ alumnoId: 'al-PRIMARIA' }));
+
+    const pedido = findMany.mock.calls[0][0].include.alumno;
+    // Un `select`, no un `include`: con `include` viaja la fila entera aunque se nombre algo dentro.
+    expect(pedido.include).toBeUndefined();
+    expect(Object.keys(pedido.select).sort()).toEqual(['grupo', 'grupoId', 'id', 'nivel', 'persona']);
+    expect(pedido.select.persona).toEqual({ select: { nombre: true } });
   });
 
   it('pedir la suya por id funciona, también en primaria', async () => {

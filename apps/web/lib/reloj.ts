@@ -107,10 +107,29 @@ function medioDiaDe(fechaIso: string): Date {
  * `en-CA` da ISO corto sin recomponer partes a mano, y el `timeZone` de
  * `formato()` es lo que impide el fallo de las seis de la tarde.
  */
-export function fechaEscolarDeHoy(ahora: Date = new Date()): string {
-  return formato('iso', { year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(
-    ahora,
-  );
+export function fechaEscolarDeHoy(ahora: Date = new Date(), zona: string = ZONA_ESCOLAR): string {
+  return formato(
+    'iso',
+    { year: 'numeric', month: '2-digit', day: '2-digit' },
+    'en-CA',
+    zona,
+  ).format(ahora);
+}
+
+/**
+ * La zona que llega del servidor, si este navegador la conoce; si no,
+ * `ZONA_ESCOLAR`. El servidor valida la zona contra SU `Intl`, no contra el del
+ * navegador, y un `Intl.DateTimeFormat` con una zona desconocida lanza
+ * `RangeError` en pleno render: tumbaría la pantalla por una hora.
+ */
+export function zonaUsable(zona: string | null | undefined): string {
+  if (!zona) return ZONA_ESCOLAR;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zona });
+    return zona;
+  } catch {
+    return ZONA_ESCOLAR;
+  }
 }
 
 /**

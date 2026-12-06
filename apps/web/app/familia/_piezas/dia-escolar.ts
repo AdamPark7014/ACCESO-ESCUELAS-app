@@ -65,16 +65,19 @@ export type EstadoDelDia =
    * es la del tecleo, no la del paso, y no se enseña.
    */
   | { tipo: 'dentro'; entrada: string | null; entradaAMano: boolean; retardo: Puntualidad }
-  /** Entró y salió (o al menos consta la salida). */
+  /**
+   * Entró y salió (o al menos consta la salida). `salida` es `null` si la
+   * salida la registró el colegio a mano: la hora sería la del tecleo.
+   */
   | {
       tipo: 'salio';
       entrada: string | null;
       entradaAMano: boolean;
-      salida: string;
+      salida: string | null;
       retardo: Puntualidad;
     }
-  /** Hubo paso pero la puerta no dijo si era entrada o salida. */
-  | { tipo: 'paso-sin-sentido'; cuando: string };
+  /** Hubo paso pero la puerta no dijo si era entrada o salida. `cuando` es `null` si no fue del torniquete. */
+  | { tipo: 'paso-sin-sentido'; cuando: string | null };
 
 /**
  * Si llegó tarde, si llegó a tiempo, o si nadie lo ha juzgado.
@@ -172,7 +175,10 @@ export function estadoDelDia(
 
   if (!entrada && !salida) {
     const sinSentido = orden.find((m) => m.sentido === 'DESCONOCIDO');
-    if (sinSentido) return { tipo: 'paso-sin-sentido', cuando: hora(sinSentido.ocurrioEn, zona) };
+    if (sinSentido) return {
+        tipo: 'paso-sin-sentido',
+        cuando: esDeTorniquete(sinSentido) ? hora(sinSentido.ocurrioEn, zona) : null,
+      };
 
     // El límite sale de la jornada de su nivel. `minutosDeHhMm` devuelve null
     // si el campo viniera con basura, y ese null tumba el horario entero a
@@ -213,7 +219,7 @@ export function estadoDelDia(
       tipo: 'salio',
       entrada: horaEntrada,
       entradaAMano,
-      salida: hora(salida.ocurrioEn, zona),
+      salida: esDeTorniquete(salida) ? hora(salida.ocurrioEn, zona) : null,
       retardo,
     };
   }

@@ -376,3 +376,17 @@ test('la hora de entrada se escribe en la zona del plantel', () => {
   );
   assert.equal(estado.tipo === 'dentro' && estado.entrada, '7:20 a.m.');
 });
+
+test('una salida tecleada a mano no enseña la hora del tecleo', () => {
+  const salidaAMano = { ...paso('2026-10-01T00:05:00Z', 'SALIDA'), origen: 'MANUAL' } as MarcajeAsistencia;
+  const estado = estadoDelDia([paso('2026-09-30T14:20:00Z', 'ENTRADA', 'ENTRADA'), salidaAMano], null);
+  assert.equal(estado.tipo, 'salio');
+  assert.equal(estado.tipo === 'salio' && estado.salida, null);
+  assert.equal(estado.tipo === 'salio' && estado.entrada, '8:20 a.m.');
+});
+
+test('un paso sin sentido que no vino del torniquete no enseña hora', () => {
+  const raro = { ...paso('2026-09-30T14:20:00Z', 'DESCONOCIDO'), origen: 'IMPORTADO' } as MarcajeAsistencia;
+  const estado = estadoDelDia([raro], null);
+  assert.equal(estado.tipo === 'paso-sin-sentido' && estado.cuando, null);
+});
