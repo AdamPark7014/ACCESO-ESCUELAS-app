@@ -565,7 +565,12 @@ extension LoQueSigueDto {
     /// Mismo orden que la web: lo atrasado que se acepta, hoy, pronto, sin fecha y, al final, lo cerrado.
     func aDominio(promedios: PromediosDto?) -> ClasesDelAlumno {
         let v = vencidas ?? []
-        let orden = v.filter { $0.seAcepta == true } + (hoy ?? []) + (pronto ?? []) + (sinFecha ?? []) + v.filter { $0.seAcepta != true }
+        // Por partes: en una sola suma el verificador de tipos de Swift se rinde por tiempo.
+        var orden: [ItemSigueDto] = v.filter { $0.seAcepta == true }
+        orden.append(contentsOf: hoy ?? [])
+        orden.append(contentsOf: pronto ?? [])
+        orden.append(contentsOf: sinFecha ?? [])
+        orden.append(contentsOf: v.filter { $0.seAcepta != true })
         return ClasesDelAlumno(
             pendientes: orden.map { $0.aDominio() },
             recientes: (recientes ?? []).map {
