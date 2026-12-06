@@ -116,7 +116,9 @@ function grabar() {
         return;
       }
       const rol = rolDelToken.get(tokenDe(req));
-      if (!rol || !r.ok) return;
+      // Los 403/404 también: la app decide con ellos (al alumno cuya familia paga, la API le da 403 en Pagos y la
+      // pestaña no aparece). Solo se descartan los fallos del servidor.
+      if (!rol || r.status >= 500) return;
       datos.respuestas[`${rol}|${req.method} ${ruta}`] = { estado: r.status, cuerpo: json };
       console.log(`${rol} ${req.method} ${ruta} ${r.status}`);
       guardar();

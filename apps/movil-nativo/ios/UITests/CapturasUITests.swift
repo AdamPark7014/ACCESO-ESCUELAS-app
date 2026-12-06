@@ -84,7 +84,7 @@ final class CapturasUITests: XCTestCase {
     private func salir() {
         let mas = app.buttons["Más opciones"].firstMatch
         guard mas.waitForExistence(timeout: 5) else { return }
-        mas.tap()
+        tocar(mas)
         let cerrar = app.buttons["Cerrar sesión"].firstMatch
         guard cerrar.waitForExistence(timeout: 5) else { return }
         cerrar.tap()
@@ -99,15 +99,20 @@ final class CapturasUITests: XCTestCase {
     private func tocarPestana(_ nombre: String) {
         let b = app.tabBars.buttons[nombre].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta la pestaña \(nombre)")
-        b.tap()
+        tocar(b)
         esperarCalma()
     }
 
     private func tocarBoton(_ nombre: String) {
         let b = app.buttons[nombre].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta el botón \(nombre)")
-        if b.exists { b.tap() }
+        if b.exists { tocar(b) }
         esperarCalma()
+    }
+
+    /// Un botón de barra o de menú a veces no acepta «desplazar hasta verlo»: se toca en su centro.
+    private func tocar(_ e: XCUIElement) {
+        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     }
 
     /// Las cargas son de un servidor local: un par de segundos bastan para que se pinte lo que llega.

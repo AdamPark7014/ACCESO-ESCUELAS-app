@@ -155,12 +155,13 @@ fun PantallaListaDeMensajes(estado: EstadoMensajes, modelo: ModeloMensajes, esDo
                 }
                 when {
                     estado.listaSinPermiso ->
-                        PantallaDeFallo(estado.errorLista ?: "Tu cuenta no puede usar los mensajes.")
+                        PantallaDeFallo(estado.errorLista ?: "Tu cuenta no puede usar los mensajes.", Modifier.deslizableParaReintentar())
 
                     lista == null && estado.cargandoLista -> CargandoConTexto("Cargando tus mensajes…")
 
                     lista == null -> PantallaDeFallo(
                         estado.errorLista ?: "No pudimos traer tus mensajes.",
+                        Modifier.deslizableParaReintentar(),
                         alReintentar = { modelo.cargarLista() },
                     )
 

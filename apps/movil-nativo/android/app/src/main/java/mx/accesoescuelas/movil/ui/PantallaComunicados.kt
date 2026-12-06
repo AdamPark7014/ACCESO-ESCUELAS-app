@@ -112,12 +112,13 @@ fun PantallaListaDeComunicados(
                     AvisoEnLinea(estado.error, esError = true, accion = "Reintentar", alAccion = { modelo.cargarLista() })
                 }
                 when {
-                    estado.sinPermiso -> PantallaDeFallo(estado.error ?: "Tu cuenta no puede ver los comunicados.")
+                    estado.sinPermiso -> PantallaDeFallo(estado.error ?: "Tu cuenta no puede ver los comunicados.", Modifier.deslizableParaReintentar())
 
                     lista == null && estado.cargando -> CargandoConTexto("Cargando los comunicados…")
 
                     lista == null -> PantallaDeFallo(
                         estado.error ?: "No pudimos traer los comunicados.",
+                        Modifier.deslizableParaReintentar(),
                         alReintentar = { modelo.cargarLista() },
                     )
 

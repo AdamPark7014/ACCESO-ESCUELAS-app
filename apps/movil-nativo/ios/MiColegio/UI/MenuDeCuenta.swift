@@ -26,7 +26,10 @@ struct MenuDeCuenta: View {
                 Label("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right")
             }
         } label: {
+            // 44 × 44 pt de área táctil (Apple HIG): el ícono solo medía 34.
             Image(systemName: "ellipsis.circle")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .accessibilityLabel("Más opciones")
         }
         .confirmationDialog("¿Cerrar sesión?", isPresented: $confirmar, titleVisibility: .visible) {

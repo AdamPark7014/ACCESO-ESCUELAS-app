@@ -40,7 +40,14 @@ struct PantallaDelHijo: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button { modelo.cerrarHijo() } label: {
-                        Label("Hoy", systemImage: "chevron.left").labelStyle(.titleAndIcon)
+                        // Como el «‹ Atrás» del sistema: flecha y el nombre de a dónde vuelve. En la barra, un `Label` solo
+                        // enseñaba la flecha.
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.body.weight(.semibold))
+                            Text("Hoy")
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Volver a Hoy")
                 }
@@ -77,7 +84,7 @@ struct PantallaDelHijo: View {
     /// Una de las tres vistas; la elegida va rellena y el lector de pantalla la anuncia como seleccionada.
     @ViewBuilder
     private func opcion(_ rotulo: String, _ vista: VistaDelHijo) -> some View {
-        let texto = Text(rotulo).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8)
+        let texto = Text(rotulo).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 48)
         if estado.vistaDelHijo == vista {
             Button { modelo.verDelHijo(vista) } label: { texto }

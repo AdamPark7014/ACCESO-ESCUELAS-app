@@ -3362,6 +3362,14 @@
   "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario?mio=1": {
    "estado": 200,
    "cuerpo": []
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/colegiaturas/estado-de-cuenta": {
+   "estado": 403,
+   "cuerpo": {
+    "message": "No puedes ver este estado de cuenta.",
+    "error": "Forbidden",
+    "statusCode": 403
+   }
   }
  }
 }

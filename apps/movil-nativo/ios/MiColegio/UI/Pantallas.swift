@@ -42,12 +42,12 @@ struct PantallaAcceso: View {
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
-                .textFieldStyle(.roundedBorder)
+                .modifier(CampoDeAcceso())
                 .padding(.top, 24)
 
             SecureField(Textos.accesoContrasena, text: $contrasena)
                 .textContentType(.password)
-                .textFieldStyle(.roundedBorder)
+                .modifier(CampoDeAcceso())
                 .padding(.top, 12)
 
             TextoDeErrorDeEntrada(error: modelo.estado.error)
@@ -94,7 +94,7 @@ private struct SegundoPasoDeEntrada: View {
                 // Letra grande y separada: hay que poder ver lo que se escribió.
                 .font(.title2.monospacedDigit().weight(.semibold))
                 .multilineTextAlignment(.center)
-                .textFieldStyle(.roundedBorder)
+                .modifier(CampoDeAcceso())
                 .onChange(of: codigo) { nuevo in
                     let limpio = conRespaldo ? SegundoPaso.formaDeRespaldo(nuevo) : SegundoPaso.soloSeisNumeros(nuevo)
                     if limpio != nuevo { codigo = limpio }
@@ -153,7 +153,7 @@ private struct RecuperarContrasena: View {
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
-                    .textFieldStyle(.roundedBorder)
+                    .modifier(CampoDeAcceso())
                     .padding(.top, 24)
 
                 TextoDeErrorDeEntrada(error: modelo.estado.error)
@@ -440,5 +440,18 @@ private struct Iniciales: View {
     private var tono: Color {
         let suma = nombre.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
         return PaletaIniciales.tonos[abs(suma) % PaletaIniciales.tonos.count]
+    }
+}
+
+/// Campo de la pantalla de acceso: 50 pt de alto y borde visible. El `.roundedBorder` del sistema medía 34 pt
+/// (bajo el mínimo de 44) y su borde casi no se veía sobre el fondo crema. Espejo del campo de 56 dp de Android.
+struct CampoDeAcceso: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .background(Marca.superficie)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Marca.tinta.opacity(0.35), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }

@@ -1,5 +1,6 @@
 package mx.accesoescuelas.movil.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -138,6 +139,14 @@ fun CargandoConTexto(texto: String, modifier: Modifier = Modifier) {
  * Lo que dijo el servidor (o la falta de señal) con la acción que lo arregla. Si no hay nada que reintentar —no
  * tienes permiso, ya no existe— solo se explica.
  */
+
+/**
+ * Para el fallo dentro de `ZonaDeslizable`: sin desplazamiento propio, el gesto de deslizar hacia abajo no llega al
+ * indicador y la única salida era el botón «Reintentar». Con esto también se reintenta deslizando, como en la lista.
+ */
+@Composable
+fun Modifier.deslizableParaReintentar(): Modifier = fillMaxSize().verticalScroll(rememberScrollState())
+
 @Composable
 fun PantallaDeFallo(
     mensaje: String,

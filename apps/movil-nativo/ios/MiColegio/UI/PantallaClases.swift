@@ -120,7 +120,8 @@ struct ContenidoDeClases: View {
                 VStack(spacing: 0) {
                     ForEach(clases.promedios) { p in
                         HStack(spacing: 8) {
-                            Text(p.curso).lineLimit(1).frame(width: 120, alignment: .leading).foregroundColor(Marca.tinta)
+                            // Dos renglones y 132 pt, como Android: a un renglón «Exploración del mundo» quedaba en «Exploración d…».
+                            Text(p.curso).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(width: 132, alignment: .leading).foregroundColor(Marca.tinta)
                             ProgressView(value: min(max((p.total ?? 0) / 100, 0), 1))
                             Text(p.total.map { MisClases.numero($0) } ?? "—")
                                 .fontWeight(.semibold).monospacedDigit().foregroundColor(Marca.tinta)
