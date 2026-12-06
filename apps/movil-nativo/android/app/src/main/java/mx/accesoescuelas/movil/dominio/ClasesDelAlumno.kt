@@ -77,9 +77,9 @@ object MisClases {
         }
         if (t.enPapel) partes += "se entrega en clase"
         if (t.seAcepta && t.restantes != null && t.intentosUsados > 0) {
-            partes += if (t.restantes == 0) "último intento" else "te quedan ${t.restantes + 1} intentos"
+            partes += if (t.restantes == 0) "último intento" else "quedan ${t.restantes + 1} intentos"
         }
-        if (t.devuelta) partes += if (t.seAcepta) "te la devolvieron para corregir" else "devuelta; ya no se acepta"
+        if (t.devuelta) partes += if (t.seAcepta) "devuelta para corregir" else "devuelta; ya no se acepta"
         return partes.joinToString(" · ")
     }
 

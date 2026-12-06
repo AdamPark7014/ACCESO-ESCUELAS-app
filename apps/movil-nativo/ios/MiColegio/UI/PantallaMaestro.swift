@@ -188,7 +188,7 @@ struct PantallaMaestro: View {
         VStack(spacing: 0) {
             ForEach(Array(g.alumnos.enumerated()), id: \.element.id) { i, a in
                 if i > 0 { Divider() }
-                renglon(a, activo: !finDeSemana && !modelo.estado.marcando)
+                renglon(a, activo: !finDeSemana && !modelo.estado.marcando, finDeSemana: finDeSemana)
             }
         }
         .background(Marca.superficie).cornerRadius(12)
@@ -247,10 +247,12 @@ struct PantallaMaestro: View {
     }
 
     @ViewBuilder
-    private func renglon(_ a: AlumnoEnLista, activo: Bool) -> some View {
+    private func renglon(_ a: AlumnoEnLista, activo: Bool, finDeSemana: Bool) -> some View {
         let color: Color = {
             switch a.estado {
-            case .falta, .descartado: return Acceso.denegado
+            // En fin de semana no se espera a nadie: «Sin registro» va en gris, no en rojo de alarma.
+            case .falta: return finDeSemana ? Acceso.sinJuzgar : Acceso.denegado
+            case .descartado: return Acceso.denegado
             case .retardo: return Acceso.retardo
             case .presente: return Acceso.permitido
             default: return Acceso.sinJuzgar

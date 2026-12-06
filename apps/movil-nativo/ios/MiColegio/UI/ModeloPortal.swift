@@ -48,6 +48,12 @@ struct EstadoPortal: Equatable {
     var vistaDeNotas: VistaDeNotas = .tareas
     /// La boleta que eligió cuando hay más de una; `nil` = la más nueva.
     var boletaElegida: String?
+    /// La familia: el hijo cuyas tareas, calificaciones y boleta se ven. Mientras está abierto, `clases`, `notas`
+    /// y `boletas` son de ESE hijo (el tutor no tiene las suyas, así que no se pisa nada).
+    var hijoAbierto: HijoAbierto?
+    /// Sube cada vez que se abre o se cierra un hijo: una respuesta de una apertura anterior no se pinta.
+    var aperturaHijo: Int = 0
+    var vistaDelHijo: VistaDelHijo = .tareas
     /// Mis avisos del alumno (A-01). `nil` = todavía no se piden.
     var avisos: [AvisoDelPortal]?
     var cargandoAvisos: Bool = false
@@ -99,6 +105,15 @@ enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos, mensa
 
 /// Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada.
 enum VistaDeNotas: Equatable { case tareas, boleta }
+
+/// Lo que la familia ve de un hijo en la app (06-12-2026). Espejo de `VistaDelHijo` en Kotlin.
+enum VistaDelHijo: Equatable { case tareas, calificaciones, boleta }
+
+/// El hijo cuya parte escolar está abierta.
+struct HijoAbierto: Equatable {
+    let alumnoId: String
+    let nombre: String
+}
 
 /// El estado del portal.
 ///
@@ -383,6 +398,62 @@ final class ModeloPortal: ObservableObject {
         }
     }
 
+    /// Como `siSigue`, y además que siga la misma apertura: lo de Diego no cae en la pantalla de Héctor, ni lo de
+    /// antes de cerrar en la de volver a abrir a Diego. `apertura` es `aperturaHijo` al lanzar la petición.
+    private func siSigueDe(_ token: String?, _ apertura: Int, _ cambio: @escaping (EstadoPortal) -> EstadoPortal) {
+        publicar { e in
+            guard let token = token, e.sesion?.token == token, e.aperturaHijo == apertura else { return e }
+            return cambio(e)
+        }
+    }
+
+    /// La familia abre la parte escolar de un hijo: empieza por sus tareas.
+    func abrirHijo(alumnoId: String, nombre: String) {
+        publicar {
+            var e = $0
+            e.hijoAbierto = HijoAbierto(alumnoId: alumnoId, nombre: nombre)
+            e.aperturaHijo += 1
+            e.vistaDelHijo = .tareas
+            e.clases = nil; e.errorClases = nil
+            e.notas = nil; e.errorNotas = nil
+            e.boletas = nil; e.errorBoletas = nil; e.boletaElegida = nil
+            return e
+        }
+        cargarClases()
+    }
+
+    /// Cambia entre tareas, calificaciones y boleta; cada una se pide al verla por primera vez.
+    func verDelHijo(_ vista: VistaDelHijo) {
+        let e = estado
+        publicar { var n = $0; n.vistaDelHijo = vista; return n }
+        switch vista {
+        case .tareas: if e.clases == nil && !e.cargandoClases { cargarClases() }
+        case .calificaciones: if e.notas == nil && !e.cargandoNotas { cargarNotas() }
+        case .boleta: if e.boletas == nil && !e.cargandoBoletas { cargarBoletas() }
+        }
+    }
+
+    /// Recarga lo que se está viendo del hijo (deslizar o el menú).
+    func recargarHijo() {
+        switch estado.vistaDelHijo {
+        case .tareas: cargarClases()
+        case .calificaciones: cargarNotas()
+        case .boleta: cargarBoletas()
+        }
+    }
+
+    func cerrarHijo() {
+        publicar {
+            var e = $0
+            e.hijoAbierto = nil
+            e.aperturaHijo += 1
+            e.clases = nil; e.cargandoClases = false; e.errorClases = nil
+            e.notas = nil; e.cargandoNotas = false; e.errorNotas = nil
+            e.boletas = nil; e.cargandoBoletas = false; e.errorBoletas = nil; e.boletaElegida = nil
+            return e
+        }
+    }
+
     /// Pide el estado de cuenta. Al volver de la pasarela también se llama.
     func cargarCuenta() {
         guard let tenant = estado.sesion?.tenantId else {
@@ -518,14 +589,23 @@ final class ModeloPortal: ObservableObject {
             return
         }
         let token = estado.sesion?.token
+        let hijo = estado.hijoAbierto?.alumnoId
+        let apertura = estado.aperturaHijo
         publicar { var e = $0; e.cargandoClases = true; e.errorClases = nil; return e }
         Task {
             do {
-                let c = try await self.fuente.clasesDelAlumno(tenantId: tenant)
-                self.siSigue(token) { var e = $0; e.clases = c; e.cargandoClases = false; return e }
+                let c: ClasesDelAlumno
+                if let hijo = hijo {
+                    c = try await self.fuente.clasesDeHijo(tenantId: tenant, alumnoId: hijo)
+                } else {
+                    c = try await self.fuente.clasesDelAlumno(tenantId: tenant)
+                }
+                self.siSigueDe(token, apertura) { var e = $0; e.clases = c; e.cargandoClases = false; return e }
             } catch {
-                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus tareas. Revisa tu conexión.")
-                self.siSigue(token) { var e = $0; e.cargandoClases = false; e.errorClases = m; return e }
+                let m = Colegiaturas.mensaje(de: error, respaldo: hijo != nil
+                    ? "No pudimos traer sus tareas. Revisa tu conexión."
+                    : "No pudimos traer tus tareas. Revisa tu conexión.")
+                self.siSigueDe(token, apertura) { var e = $0; e.cargandoClases = false; e.errorClases = m; return e }
             }
         }
     }
@@ -536,14 +616,23 @@ final class ModeloPortal: ObservableObject {
             return
         }
         let token = estado.sesion?.token
+        let hijo = estado.hijoAbierto?.alumnoId
+        let apertura = estado.aperturaHijo
         publicar { var e = $0; e.cargandoNotas = true; e.errorNotas = nil; return e }
         Task {
             do {
-                let n = try await self.fuente.calificacionesDelAlumno(tenantId: tenant)
-                self.siSigue(token) { var e = $0; e.notas = n; e.cargandoNotas = false; return e }
+                let n: MisCalificaciones
+                if let hijo = hijo {
+                    n = try await self.fuente.calificacionesDeHijo(tenantId: tenant, alumnoId: hijo)
+                } else {
+                    n = try await self.fuente.calificacionesDelAlumno(tenantId: tenant)
+                }
+                self.siSigueDe(token, apertura) { var e = $0; e.notas = n; e.cargandoNotas = false; return e }
             } catch {
-                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tus calificaciones. Revisa tu conexión.")
-                self.siSigue(token) { var e = $0; e.cargandoNotas = false; e.errorNotas = m; return e }
+                let m = Colegiaturas.mensaje(de: error, respaldo: hijo != nil
+                    ? "No pudimos traer sus calificaciones. Revisa tu conexión."
+                    : "No pudimos traer tus calificaciones. Revisa tu conexión.")
+                self.siSigueDe(token, apertura) { var e = $0; e.cargandoNotas = false; e.errorNotas = m; return e }
             }
         }
     }
@@ -572,15 +661,24 @@ final class ModeloPortal: ObservableObject {
             return
         }
         let token = estado.sesion?.token
+        let hijo = estado.hijoAbierto?.alumnoId
+        let apertura = estado.aperturaHijo
         publicar { var e = $0; e.cargandoBoletas = true; e.errorBoletas = nil; return e }
         Task {
             do {
-                let b = try await self.fuente.boletasDelAlumno(tenantId: tenant)
+                let b: [BoletaPropia]
+                if let hijo = hijo {
+                    b = try await self.fuente.boletasDeHijo(tenantId: tenant, alumnoId: hijo)
+                } else {
+                    b = try await self.fuente.boletasDelAlumno(tenantId: tenant)
+                }
                 let ordenadas = BoletaDelAlumno.delMasNuevoAlMasViejo(b)
-                self.siSigue(token) { var e = $0; e.boletas = ordenadas; e.cargandoBoletas = false; return e }
+                self.siSigueDe(token, apertura) { var e = $0; e.boletas = ordenadas; e.cargandoBoletas = false; return e }
             } catch {
-                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer tu boleta. Revisa tu conexión.")
-                self.siSigue(token) { var e = $0; e.cargandoBoletas = false; e.errorBoletas = m; return e }
+                let m = Colegiaturas.mensaje(de: error, respaldo: hijo != nil
+                    ? "No pudimos traer su boleta. Revisa tu conexión."
+                    : "No pudimos traer tu boleta. Revisa tu conexión.")
+                self.siSigueDe(token, apertura) { var e = $0; e.cargandoBoletas = false; e.errorBoletas = m; return e }
             }
         }
     }

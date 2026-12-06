@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.BoletaDelAlumno
 import mx.accesoescuelas.movil.dominio.BoletaPropia
 import mx.accesoescuelas.movil.dominio.MateriaDeBoletaPropia
@@ -104,16 +105,12 @@ fun ContenidoDeBoleta(estado: EstadoPortal, modelo: ModeloPortal) {
         if (boletas != null) {
             val abierta = BoletaDelAlumno.queSeAbre(boletas, estado.boletaElegida)
             if (abierta == null) {
-                Spacer(Modifier.height(16.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Todavía no hay boleta publicada", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Tu colegio la publica al cerrar cada periodo. Cuando esté lista, la vas a ver aquí y te va a llegar un aviso.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
+                EstadoVacio(
+                    "Todavía no hay boleta publicada",
+                    "El colegio la publica al cerrar cada periodo. Cuando esté lista, la vas a ver aquí y te va a llegar un aviso.",
+                    icono = R.drawable.ic_notas,
+                    modulo = Modulo.NOTAS,
+                )
             } else {
                 Spacer(Modifier.height(12.dp))
                 if (boletas.size > 1) {
@@ -179,7 +176,7 @@ private fun BoletaAbierta(b: BoletaPropia) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("Esta boleta todavía no trae materias", fontWeight = FontWeight.SemiBold)
-                Text("Tu colegio la publicó sin calificaciones. Pregúntale a tu maestro o a tu maestra.", style = MaterialTheme.typography.bodyMedium)
+                Text("El colegio la publicó sin calificaciones. Pregunta al maestro o a la maestra.", style = MaterialTheme.typography.bodyMedium)
             }
         }
         return

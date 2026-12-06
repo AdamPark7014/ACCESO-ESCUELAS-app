@@ -15,4 +15,11 @@ class MiAulaParseoTest {
         assertTrue(dto.cursos.isNotEmpty())
         dto.aDominio()
     }
+
+    @Test
+    fun `las calificaciones de un hijo (familia) se leen igual que las del alumno`() {
+        val dto = moshi.adapter(CalificacionesDto::class.java).fromJson(recurso("familia-calificaciones-hijo.json"))!!
+        assertTrue(dto.cursos.isNotEmpty())
+        dto.aDominio()
+    }
 }

@@ -75,12 +75,12 @@ struct ContenidoDeBoleta: View {
                     if boletas.count > 1 { periodos(boletas, abierta: abierta.id) }
                     BoletaAbierta(boleta: abierta)
                 } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Todavía no hay boleta publicada").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                        Text("Tu colegio la publica al cerrar cada periodo. Cuando esté lista, la vas a ver aquí y te va a llegar un aviso.")
-                            .font(.subheadline).foregroundColor(Marca.tinta)
-                    }
-                    .tarjetaDeBoleta()
+                    EstadoVacio(
+                        icono: "doc.text",
+                        color: Modulo.notas.color,
+                        titulo: "Todavía no hay boleta publicada",
+                        mensaje: "El colegio la publica al cerrar cada periodo. Cuando esté lista, la vas a ver aquí y te va a llegar un aviso."
+                    )
                 }
             }
         }
@@ -143,7 +143,7 @@ private struct BoletaAbierta: View {
             if materias.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Esta boleta todavía no trae materias").fontWeight(.semibold).foregroundColor(Marca.tinta)
-                    Text("Tu colegio la publicó sin calificaciones. Pregúntale a tu maestro o a tu maestra.")
+                    Text("El colegio la publicó sin calificaciones. Pregunta al maestro o a la maestra.")
                         .font(.subheadline).foregroundColor(Marca.tinta)
                 }
                 .tarjetaDeBoleta()

@@ -525,6 +525,30 @@ struct ApiMiAula {
         return try decodificar([BoletaPropiaDto].self, datos)
     }
 
+    // ── Lo mismo, de un hijo, para su familia (06-12-2026) ──
+    // El servidor revisa que sea hijo del tutor de la sesión y que no sea de universidad.
+
+    func loQueSigueDeHijo(tenantId: String, alumnoId: String) async throws -> LoQueSigueDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/hijos/\(segmento(alumnoId))/lo-que-sigue")
+        return try decodificar(LoQueSigueDto.self, datos)
+    }
+
+    func promediosDeHijo(tenantId: String, alumnoId: String) async throws -> PromediosDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/hijos/\(segmento(alumnoId))/promedios")
+        return try decodificar(PromediosDto.self, datos)
+    }
+
+    func calificacionesDeHijo(tenantId: String, alumnoId: String) async throws -> CalificacionesDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/hijos/\(segmento(alumnoId))/calificaciones")
+        return try decodificar(CalificacionesDto.self, datos)
+    }
+
+    /// Al tutor solo le llegan las publicadas de sus hijos.
+    func boletasDeHijo(tenantId: String, alumnoId: String) async throws -> [BoletaPropiaDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/boletas", consulta: ["alumnoId": alumnoId])
+        return try decodificar([BoletaPropiaDto].self, datos)
+    }
+
     func avisos(tenantId: String) async throws -> [AvisoDelAlumnoDto] {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/mi-aula/avisos")
         return try decodificar([AvisoDelAlumnoDto].self, datos)

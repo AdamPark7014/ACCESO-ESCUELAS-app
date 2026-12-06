@@ -1,5 +1,30 @@
 # RELEVO
 
+- **2026-12-06 ~16:10 México / 22:10 UTC (claude-code, mismo hilo): bloque 8. La familia ve en la app las tareas, las calificaciones y la boleta de cada hijo (Android e iOS en espejo).**
+  - **Pedido de Adam** (06-12, 21:11 UTC): «continúa mejorando hasta llegar al diez». Incluye esta paridad con la web: la familia ve las tareas, las calificaciones y la boleta de sus hijos. Usa el diseño aprobado, sin pantallas nuevas de estilo.
+  - **Cambios:**
+    - **Tarjeta de cada hijo en «Hoy»:** nuevo botón «Tareas y calificaciones» junto a «Ficha médica». No aparece si el hijo es de universidad; ahí el servidor responde 403. Si no caben, se acomodan: Android `FlowRow`, iOS `ViewThatFits`.
+    - **`PantallaDelHijo`:** pantalla nueva en Android e iOS con tres opciones de 48 dp/pt: Tareas, Calificaciones y Boleta. Usa las mismas piezas que ve el alumno (`ContenidoDeClases`, `ContenidoDeNotas`, `ContenidoDeBoleta`), extraídas de sus pantallas, en tercera persona y sin botón de entregar. Tiene «Volver a Hoy», atrás del sistema, deslizar para actualizar y el menú ⋮.
+    - **Modelo:** `abrirHijo`, `verDelHijo`, `recargarHijo` y `cerrarHijo`. `aperturaHijo` sube en cada apertura o cierre, así una respuesta tardía de otro hijo o de una apertura anterior no se pinta.
+    - **Datos:** `clasesDeHijo` (`familia/hijos/:id/lo-que-sigue`), `calificacionesDeHijo` (endpoint del bloque 7) y `boletasDeHijo` (`boletas?alumnoId=`).
+    - **Textos neutros**, porque los leen el alumno y su familia: «quedan N intentos», «devuelta para corregir» y «El colegio la publicó sin calificaciones. Pregunta al maestro o a la maestra.». La boleta vacía es ahora un `EstadoVacio` con ilustración.
+    - **Maestro:** en fin de semana, «Sin registro» va en gris y no en rojo (Android e iOS).
+  - **Revisión en frío:** 9 hallazgos.
+    - Corregidos: respuesta vieja al reabrir el mismo hijo, textos en segunda persona, botones que no cabían a 360 y selector de iOS de 32 pt (ahora botones de 48).
+    - **Notado, no tocado:**
+      - `GET boletas?alumnoId=` no da 403 para un hijo de universidad. Lo usa también la web; la app ya no ofrece el botón en ese caso.
+      - En iOS, la pantalla queda un instante en blanco al cerrarse.
+      - Faltan pruebas de `abrirHijo`/`cerrarHijo` y de parseo de iOS.
+  - **Comprobado:**
+    - Typecheck, `npm run test` y `paridad:movil` en verde.
+    - Android `installDebug testDebugUnitTest` en verde. Nueva prueba de parseo con `familia-calificaciones-hijo.json`, de datos de simulación ficticios.
+    - Capturas del emulador: familia en Tareas, Calificaciones, Boleta y Volver, y «Hoy» normal y a 360 dp.
+    - iOS se compila con `ios-pruebas.yml` después del push.
+  - **Pendiente:**
+    - Capturas de iOS con el servidor simulado.
+    - Capataz web en 11 anchos.
+    - Deslizar sobre la pantalla de error en Comunicados y Mensajes de Android.
+    - No construir la asistencia por clase para familia y alumno, ni tocar la plantilla de WhatsApp: siguen como preguntas abiertas con Adam.
 - **2026-12-06 ~15:45 México / 21:45 UTC (claude-code, mismo hilo): bloque 7. Apps más nativas, Android e iOS en espejo.**
   - **Pedido de Adam** (06-12, 21:11 UTC): «continúa mejorando hasta llegar al diez». El arreglo cubre la pestaña cortada, los botones repetidos, las hojas inferiores, deslizar para actualizar, los íconos, los vacíos con ilustración y el pie defensivo.
   - **Cambios en Android y en iOS:**

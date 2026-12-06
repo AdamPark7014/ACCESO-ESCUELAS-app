@@ -239,6 +239,7 @@ struct PantallaHoy: View {
                                 hijo: hijo,
                                 zona: dia.zona,
                                 ahora: modelo.estado.traidoEn ?? Date(),
+                                abrirEscolar: { modelo.abrirHijo(alumnoId: hijo.alumnoId, nombre: hijo.nombre) },
                                 abrirFicha: { modelo.abrirFicha(hijo.alumnoId) }
                             )
                         }
@@ -269,6 +270,13 @@ struct PantallaHoy: View {
                 }
             }
             .refreshable { modelo.refrescar() }
+            // Tareas, calificaciones y boleta de un hijo: pantalla completa con su «Atrás» a Hoy.
+            .fullScreenCover(isPresented: Binding(
+                get: { modelo.estado.hijoAbierto != nil },
+                set: { if !$0 { modelo.cerrarHijo() } }
+            )) {
+                PantallaDelHijo(modelo: modelo)
+            }
             .sheet(isPresented: Binding(
                 get: { modelo.estado.reportesAbiertos },
                 set: { if !$0 { modelo.cerrarReportes() } }
@@ -299,6 +307,7 @@ private struct TarjetaHijo: View {
     let hijo: HijoConSuDia
     let zona: TimeZone
     let ahora: Date
+    var abrirEscolar: (() -> Void)? = nil
     let abrirFicha: () -> Void
 
     var body: some View {
@@ -321,8 +330,11 @@ private struct TarjetaHijo: View {
                     .font(Tipografia.respuesta)
                     .foregroundColor(renglon.color)
                     .padding(.top, 8)
-                Button("Ficha médica", action: abrirFicha)
-                    .frame(minHeight: 44)
+                // En un iPhone angosto (o con letra grande) los dos botones no caben juntos: van uno bajo el otro.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { botones }
+                    VStack(alignment: .leading, spacing: 0) { botones }
+                }
             }
             Spacer(minLength: 0)
         }
@@ -330,6 +342,18 @@ private struct TarjetaHijo: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var botones: some View {
+        // En universidad el alumno decide quién ve sus datos: el servidor no se los da a la familia.
+        if hijo.nivel != "UNIVERSIDAD", let abrir = abrirEscolar {
+            Button("Tareas y calificaciones", action: abrir)
+                .fixedSize()
+                .frame(minHeight: 44)
+        }
+        Button("Ficha médica", action: abrirFicha)
+            .fixedSize()
+            .frame(minHeight: 44)
     }
 }
 

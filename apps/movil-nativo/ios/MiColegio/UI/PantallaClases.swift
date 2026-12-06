@@ -31,69 +31,7 @@ struct PantallaClases: View {
                         .cornerRadius(12)
                     }
                     if let clases = clases {
-                        Text("Lo que sigue").font(.headline).foregroundColor(Marca.tinta)
-                        if clases.pendientes.isEmpty {
-                            EstadoVacio(
-                                icono: "checkmark.circle",
-                                color: Modulo.clases.color,
-                                titulo: "Estás al día",
-                                mensaje: "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí."
-                            )
-                        } else {
-                            VStack(spacing: 0) {
-                                ForEach(Array(clases.pendientes.enumerated()), id: \.element.id) { i, t in
-                                    if i > 0 { Divider() }
-                                    renglon(t)
-                                }
-                            }
-                            .background(Marca.superficie)
-                            .cornerRadius(12)
-                        }
-
-                        if !clases.recientes.isEmpty {
-                            Text("Calificaciones nuevas").font(.headline).foregroundColor(Marca.tinta).padding(.top, 8)
-                            ForEach(clases.recientes) { r in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
-                                        Text(r.curso).font(.caption).foregroundColor(.secondary)
-                                        if let o = r.observacion {
-                                            Text("«\(o)»").italic().font(.subheadline).foregroundColor(Marca.tinta)
-                                        }
-                                    }
-                                    Spacer(minLength: 12)
-                                    Text(MisClases.numero(r.calificacion))
-                                        .font(.title2.weight(.semibold)).monospacedDigit().foregroundColor(Marca.tinta)
-                                }
-                                .padding(16)
-                                .background(Marca.superficie)
-                                .cornerRadius(12)
-                            }
-                        }
-
-                        if !clases.promedios.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Promedio por materia").font(.headline).foregroundColor(Marca.tinta)
-                                Text([clases.periodo, MisClases.promedioGeneral(clases.promedios).map { "general \(MisClases.numero($0))" }]
-                                        .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            .padding(.top, 8)
-                            VStack(spacing: 0) {
-                                ForEach(clases.promedios) { p in
-                                    HStack(spacing: 8) {
-                                        Text(p.curso).lineLimit(1).frame(width: 120, alignment: .leading).foregroundColor(Marca.tinta)
-                                        ProgressView(value: min(max((p.total ?? 0) / 100, 0), 1))
-                                        Text(p.total.map { MisClases.numero($0) } ?? "—")
-                                            .fontWeight(.semibold).monospacedDigit().foregroundColor(Marca.tinta)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .padding(.horizontal, 16)
-                                }
-                            }
-                            .background(Marca.superficie)
-                            .cornerRadius(12)
-                        }
+                        ContenidoDeClases(clases: clases, primera: primera, nombre: nil) { abierta = $0 }
                     }
                 }
                 .padding(16)
@@ -117,9 +55,89 @@ struct PantallaClases: View {
                 .interactiveDismissDisabled(modelo.estado.entregando)
         }
     }
+}
+
+/// Lo que sigue, calificaciones nuevas y promedio por materia. Lo usan el alumno («Mis clases», con su botón de
+/// entregar) y su familia (`nombre` = el del hijo, sin botones: la familia mira, no entrega). Espejo de
+/// `ContenidoDeClases` en Kotlin.
+struct ContenidoDeClases: View {
+    let clases: ClasesDelAlumno
+    let primera: String?
+    let nombre: String?
+    var alAbrir: ((TareaQueSigue) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Lo que sigue").font(.headline).foregroundColor(Marca.tinta)
+            if clases.pendientes.isEmpty {
+                EstadoVacio(
+                    icono: "checkmark.circle",
+                    color: Modulo.clases.color,
+                    titulo: nombre == nil ? "Estás al día" : "Al día",
+                    mensaje: nombre.map { "\($0) no tiene tareas pendientes. Cuando sus maestros dejen algo nuevo aparecerá aquí." }
+                        ?? "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí."
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(clases.pendientes.enumerated()), id: \.element.id) { i, t in
+                        if i > 0 { Divider() }
+                        renglon(t)
+                    }
+                }
+                .background(Marca.superficie)
+                .cornerRadius(12)
+            }
+
+            if !clases.recientes.isEmpty {
+                Text("Calificaciones nuevas").font(.headline).foregroundColor(Marca.tinta).padding(.top, 8)
+                ForEach(clases.recientes) { r in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
+                            Text(r.curso).font(.caption).foregroundColor(.secondary)
+                            if let o = r.observacion {
+                                Text("«\(o)»").italic().font(.subheadline).foregroundColor(Marca.tinta)
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        Text(MisClases.numero(r.calificacion))
+                            .font(.title2.weight(.semibold)).monospacedDigit().foregroundColor(Marca.tinta)
+                    }
+                    .padding(16)
+                    .background(Marca.superficie)
+                    .cornerRadius(12)
+                }
+            }
+
+            if !clases.promedios.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Promedio por materia").font(.headline).foregroundColor(Marca.tinta)
+                    Text([clases.periodo, MisClases.promedioGeneral(clases.promedios).map { "general \(MisClases.numero($0))" }]
+                            .compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                .padding(.top, 8)
+                VStack(spacing: 0) {
+                    ForEach(clases.promedios) { p in
+                        HStack(spacing: 8) {
+                            Text(p.curso).lineLimit(1).frame(width: 120, alignment: .leading).foregroundColor(Marca.tinta)
+                            ProgressView(value: min(max((p.total ?? 0) / 100, 0), 1))
+                            Text(p.total.map { MisClases.numero($0) } ?? "—")
+                                .fontWeight(.semibold).monospacedDigit().foregroundColor(Marca.tinta)
+                        }
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 16)
+                    }
+                }
+                .background(Marca.superficie)
+                .cornerRadius(12)
+            }
+        }
+    }
 
     private func renglon(_ t: TareaQueSigue) -> some View {
-        let accion = MisClases.accion(t)
+        // Sin `alAbrir` (la familia) no hay botón ni instrucciones de entrega.
+        let accion = alAbrir == nil ? nil : MisClases.accion(t)
         let urgente = t.grupo == .vencida || t.grupo == .hoy
         return VStack(alignment: .leading, spacing: 4) {
             Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
@@ -135,11 +153,11 @@ struct PantallaClases: View {
                     .accessibilityLabel("\(accion): el cuestionario se contesta en la página del colegio.")
             } else if let accion = accion {
                 if t.tareaId == primera {
-                    Button { abierta = t } label: { Text(accion).frame(minHeight: 44).padding(.horizontal, 8) }
+                    Button { alAbrir?(t) } label: { Text(accion).frame(minHeight: 44).padding(.horizontal, 8) }
                         .buttonStyle(.borderedProminent).tint(Marca.azul).padding(.top, 4)
                         .accessibilityLabel("\(accion): \(t.titulo)")
                 } else {
-                    Button { abierta = t } label: { Text(accion).frame(minHeight: 44).padding(.horizontal, 8) }
+                    Button { alAbrir?(t) } label: { Text(accion).frame(minHeight: 44).padding(.horizontal, 8) }
                         .buttonStyle(.bordered).padding(.top, 4)
                         .accessibilityLabel("\(accion): \(t.titulo)")
                 }

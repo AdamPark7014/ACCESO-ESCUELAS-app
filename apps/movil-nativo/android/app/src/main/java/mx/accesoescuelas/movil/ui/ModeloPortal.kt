@@ -43,6 +43,12 @@ enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS, MENSAJES, COMUN
 /** Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada. */
 enum class VistaDeNotas { TAREAS, BOLETA }
 
+/** Lo que la familia ve de un hijo en la app: sus tareas, sus calificaciones o su boleta (06-12-2026). */
+enum class VistaDelHijo { TAREAS, CALIFICACIONES, BOLETA }
+
+/** El hijo cuya parte escolar está abierta. */
+data class HijoAbierto(val alumnoId: String, val nombre: String)
+
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
     val sesion: Sesion? = null,
@@ -90,6 +96,14 @@ data class EstadoPortal(
     val vistaDeNotas: VistaDeNotas = VistaDeNotas.TAREAS,
     /** La boleta que eligió cuando hay más de una; `null` = la más nueva. */
     val boletaElegida: String? = null,
+    /**
+     * La familia: el hijo cuyas tareas, calificaciones y boleta se están viendo. Mientras está abierto, `clases`,
+     * `notas` y `boletas` son de ESE hijo (el tutor no tiene las suyas, así que no se pisa nada).
+     */
+    val hijoAbierto: HijoAbierto? = null,
+    /** Sube cada vez que se abre o se cierra un hijo: una respuesta de una apertura anterior no se pinta. */
+    val aperturaHijo: Int = 0,
+    val vistaDelHijo: VistaDelHijo = VistaDelHijo.TAREAS,
     /** Mis avisos del alumno (A-01). `null` = todavía no se piden. */
     val avisos: List<AvisoDelPortal>? = null,
     val cargandoAvisos: Boolean = false,
@@ -349,6 +363,58 @@ class ModeloPortal(
     }
 
     /**
+     * Como `siSigue`, y además que siga la misma apertura: lo de Diego no cae en la pantalla de Héctor, ni lo de
+     * antes de cerrar en la de volver a abrir a Diego. `apertura` es `aperturaHijo` al lanzar la petición.
+     */
+    private inline fun siSigueDe(token: String?, apertura: Int, cambio: (EstadoPortal) -> EstadoPortal) {
+        if (_estado.value.aperturaHijo != apertura) return
+        siSigue(token, cambio)
+    }
+
+    /** La familia abre la parte escolar de un hijo: empieza por sus tareas. */
+    fun abrirHijo(alumnoId: String, nombre: String) {
+        _estado.value = _estado.value.copy(
+            hijoAbierto = HijoAbierto(alumnoId, nombre),
+            aperturaHijo = _estado.value.aperturaHijo + 1,
+            vistaDelHijo = VistaDelHijo.TAREAS,
+            clases = null, errorClases = null,
+            notas = null, errorNotas = null,
+            boletas = null, errorBoletas = null, boletaElegida = null,
+        )
+        cargarClases()
+    }
+
+    /** Cambia entre tareas, calificaciones y boleta; cada una se pide al verla por primera vez. */
+    fun verDelHijo(vista: VistaDelHijo) {
+        val e = _estado.value
+        _estado.value = e.copy(vistaDelHijo = vista)
+        when (vista) {
+            VistaDelHijo.TAREAS -> if (e.clases == null && !e.cargandoClases) cargarClases()
+            VistaDelHijo.CALIFICACIONES -> if (e.notas == null && !e.cargandoNotas) cargarNotas()
+            VistaDelHijo.BOLETA -> if (e.boletas == null && !e.cargandoBoletas) cargarBoletas()
+        }
+    }
+
+    /** Recarga lo que se está viendo del hijo (deslizar o el menú). */
+    fun recargarHijo() {
+        when (_estado.value.vistaDelHijo) {
+            VistaDelHijo.TAREAS -> cargarClases()
+            VistaDelHijo.CALIFICACIONES -> cargarNotas()
+            VistaDelHijo.BOLETA -> cargarBoletas()
+        }
+    }
+
+    fun cerrarHijo() {
+        _estado.value = _estado.value.copy(
+            hijoAbierto = null,
+            aperturaHijo = _estado.value.aperturaHijo + 1,
+            clases = null, cargandoClases = false, errorClases = null,
+            notas = null, cargandoNotas = false, errorNotas = null,
+            boletas = null, cargandoBoletas = false, errorBoletas = null, boletaElegida = null,
+        )
+    }
+
+    /**
      * Pide el estado de cuenta. Al volver de la pasarela también se llama: lo
      * que se pagó desaparece de pendientes y de lo elegido.
      */
@@ -499,15 +565,20 @@ class ModeloPortal(
             return
         }
         val token = antes.sesion.token
+        val hijo = antes.hijoAbierto?.alumnoId
+        val apertura = antes.aperturaHijo
         _estado.value = antes.copy(cargandoClases = true, errorClases = null)
         viewModelScope.launch {
-            runCatching { fuente.clasesDelAlumno(tenant) }
-                .onSuccess { c -> siSigue(token) { it.copy(clases = c, cargandoClases = false) } }
+            runCatching { if (hijo != null) fuente.clasesDeHijo(tenant, hijo) else fuente.clasesDelAlumno(tenant) }
+                .onSuccess { c -> siSigueDe(token, apertura) { it.copy(clases = c, cargandoClases = false) } }
                 .onFailure { err ->
-                    siSigue(token) {
+                    siSigueDe(token, apertura) {
                         it.copy(
                             cargandoClases = false,
-                            errorClases = MensajeDelServidor.de(err, "No pudimos traer tus tareas. Revisa tu conexión."),
+                            errorClases = MensajeDelServidor.de(
+                                err,
+                                if (hijo != null) "No pudimos traer sus tareas. Revisa tu conexión." else "No pudimos traer tus tareas. Revisa tu conexión.",
+                            ),
                         )
                     }
                 }
@@ -522,15 +593,20 @@ class ModeloPortal(
             return
         }
         val token = antes.sesion.token
+        val hijo = antes.hijoAbierto?.alumnoId
+        val apertura = antes.aperturaHijo
         _estado.value = antes.copy(cargandoNotas = true, errorNotas = null)
         viewModelScope.launch {
-            runCatching { fuente.calificacionesDelAlumno(tenant) }
-                .onSuccess { n -> siSigue(token) { it.copy(notas = n, cargandoNotas = false) } }
+            runCatching { if (hijo != null) fuente.calificacionesDeHijo(tenant, hijo) else fuente.calificacionesDelAlumno(tenant) }
+                .onSuccess { n -> siSigueDe(token, apertura) { it.copy(notas = n, cargandoNotas = false) } }
                 .onFailure { err ->
-                    siSigue(token) {
+                    siSigueDe(token, apertura) {
                         it.copy(
                             cargandoNotas = false,
-                            errorNotas = MensajeDelServidor.de(err, "No pudimos traer tus calificaciones. Revisa tu conexión."),
+                            errorNotas = MensajeDelServidor.de(
+                                err,
+                                if (hijo != null) "No pudimos traer sus calificaciones. Revisa tu conexión." else "No pudimos traer tus calificaciones. Revisa tu conexión.",
+                            ),
                         )
                     }
                 }
@@ -565,15 +641,20 @@ class ModeloPortal(
             return
         }
         val token = antes.sesion.token
+        val hijo = antes.hijoAbierto?.alumnoId
+        val apertura = antes.aperturaHijo
         _estado.value = antes.copy(cargandoBoletas = true, errorBoletas = null)
         viewModelScope.launch {
-            runCatching { fuente.boletasDelAlumno(tenant) }
-                .onSuccess { b -> siSigue(token) { it.copy(boletas = BoletaDelAlumno.delMasNuevoAlMasViejo(b), cargandoBoletas = false) } }
+            runCatching { if (hijo != null) fuente.boletasDeHijo(tenant, hijo) else fuente.boletasDelAlumno(tenant) }
+                .onSuccess { b -> siSigueDe(token, apertura) { it.copy(boletas = BoletaDelAlumno.delMasNuevoAlMasViejo(b), cargandoBoletas = false) } }
                 .onFailure { err ->
-                    siSigue(token) {
+                    siSigueDe(token, apertura) {
                         it.copy(
                             cargandoBoletas = false,
-                            errorBoletas = MensajeDelServidor.de(err, "No pudimos traer tu boleta. Revisa tu conexión."),
+                            errorBoletas = MensajeDelServidor.de(
+                                err,
+                                if (hijo != null) "No pudimos traer su boleta. Revisa tu conexión." else "No pudimos traer tu boleta. Revisa tu conexión.",
+                            ),
                         )
                     }
                 }

@@ -176,6 +176,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                                     a,
                                     a.alumnoId in seleccion,
                                     !estado.marcando && !jornada.finDeSemana,
+                                    finDeSemana = jornada.finDeSemana,
                                     alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
                                 ) {
                                     elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
@@ -330,11 +331,14 @@ private fun RenglonAlumno(
     a: AlumnoEnLista,
     elegido: Boolean,
     activo: Boolean,
+    finDeSemana: Boolean,
     alAbrirFicha: () -> Unit,
     alternar: () -> Unit,
 ) {
     val color = when (a.estado) {
-        EstadoEnLista.FALTA, EstadoEnLista.DESCARTADO -> Acceso.Denegado
+        // En fin de semana no se espera a nadie: «Sin registro» va en gris, no en rojo de alarma.
+        EstadoEnLista.FALTA -> if (finDeSemana) Acceso.SinJuzgar else Acceso.Denegado
+        EstadoEnLista.DESCARTADO -> Acceso.Denegado
         EstadoEnLista.RETARDO -> Acceso.Retardo
         EstadoEnLista.PRESENTE -> Acceso.Permitido
         else -> Acceso.SinJuzgar

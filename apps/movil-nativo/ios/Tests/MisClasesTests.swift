@@ -31,7 +31,7 @@ final class MisClasesTests: XCTestCase {
 
     func testLosIntentosQueQuedanCuentanElQueVaAMandar() {
         XCTAssertEqual(MisClases.detalle(tarea(usados: 1, restantes: 1)) { _ in "9 dic 2026" },
-                       "Matemáticas · vence el 9 dic 2026 · te quedan 2 intentos")
+                       "Matemáticas · vence el 9 dic 2026 · quedan 2 intentos")
         XCTAssertEqual(MisClases.detalle(tarea(usados: 1, restantes: 0)) { _ in "9 dic 2026" },
                        "Matemáticas · vence el 9 dic 2026 · último intento")
     }

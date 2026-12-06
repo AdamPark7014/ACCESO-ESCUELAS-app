@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -249,6 +251,11 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     }
     if (conMensajes && msj.hilo != null) {
         PantallaDeConversacion(msj, mensajes)
+        return
+    }
+    // Tareas, calificaciones y boleta de un hijo: pantalla completa con su «Atrás» a Hoy.
+    if (rol == "TUTOR" && estado.hijoAbierto != null) {
+        PantallaDelHijo(estado, modelo)
         return
     }
     if (conMensajes && msj.selectorAbierto) {
@@ -632,7 +639,12 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
 
                 dia?.hijos?.forEach { hijo ->
                     Spacer(Modifier.height(12.dp))
-                    TarjetaHijo(hijo, dia.zona.id, estado.traidoEn ?: Instant.now()) { modelo.abrirFicha(hijo.alumnoId) }
+                    TarjetaHijo(
+                        hijo,
+                        dia.zona.id,
+                        estado.traidoEn ?: Instant.now(),
+                        onEscolar = { modelo.abrirHijo(hijo.alumnoId, hijo.nombre) },
+                    ) { modelo.abrirFicha(hijo.alumnoId) }
                 }
 
                 // Debajo de los hijos, como un renglón de lista y no como enlace suelto arriba.
@@ -664,8 +676,15 @@ private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant, onFicha: () -> Unit) {
+private fun TarjetaHijo(
+    hijo: HijoConSuDia,
+    zonaId: String,
+    ahora: Instant,
+    onEscolar: () -> Unit,
+    onFicha: () -> Unit,
+) {
     val zona = RelojEscolar.zonaOSuplente(zonaId)
     val estado = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
 
@@ -688,12 +707,25 @@ private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant, onFi
             }
             Spacer(Modifier.height(12.dp))
             Renglon(estado)
-            TextButton(
-                onClick = onFicha,
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp),
-            ) {
-                Text("Ficha médica")
+            // A 360 px los dos botones no caben en un renglón: el segundo baja, no se corta.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                // En universidad el alumno decide quién ve sus datos: el servidor no se los da a la familia.
+                if (hijo.nivel != "UNIVERSIDAD") {
+                    TextButton(
+                        onClick = onEscolar,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text("Tareas y calificaciones")
+                    }
+                }
+                TextButton(
+                    onClick = onFicha,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                ) {
+                    Text("Ficha médica")
+                }
             }
         }
     }

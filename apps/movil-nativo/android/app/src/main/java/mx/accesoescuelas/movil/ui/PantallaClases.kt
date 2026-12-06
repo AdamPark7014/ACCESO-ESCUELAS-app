@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.R
+import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.GrupoTarea
 import mx.accesoescuelas.movil.dominio.MisClases
@@ -106,83 +107,7 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
                         }
                     }
                 }
-                if (clases != null) {
-                    Spacer(Modifier.height(16.dp))
-                    Text("Lo que sigue", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    if (clases.pendientes.isEmpty()) {
-                        EstadoVacio(
-                            "Estás al día",
-                            "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí.",
-                            icono = R.drawable.ic_clases,
-                            modulo = Modulo.CLASES,
-                        )
-                    } else {
-                        Card(Modifier.fillMaxWidth()) {
-                            clases.pendientes.forEachIndexed { i, t ->
-                                if (i > 0) HorizontalDivider()
-                                RenglonTarea(t, principal = t.tareaId == primera) { modelo.abrirEntrega(t.tareaId) }
-                            }
-                        }
-                    }
-
-                    if (clases.recientes.isNotEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        Text("Calificaciones nuevas", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        clases.recientes.forEach { r ->
-                            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(r.titulo, fontWeight = FontWeight.SemiBold)
-                                        Text(r.curso, style = MaterialTheme.typography.bodySmall)
-                                        r.observacion?.let {
-                                            Text("«$it»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(numero(r.calificacion), style = MaterialTheme.typography.headlineSmall)
-                                }
-                            }
-                        }
-                    }
-
-                    if (clases.promedios.isNotEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        Text("Promedio por materia", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            listOfNotNull(clases.periodo, MisClases.promedioGeneral(clases.promedios)?.let { "general ${numero(it)}" })
-                                .joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                clases.promedios.forEachIndexed { i, p ->
-                                    if (i > 0) HorizontalDivider()
-                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            p.curso,
-                                            // Dos renglones: «Cálculo Diferencial» se cortaba en «Cálculo Difer…».
-                                            modifier = Modifier.width(132.dp).padding(vertical = 6.dp),
-                                            maxLines = 2,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        )
-                                        LinearProgressIndicator(
-                                            progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(horizontal = 8.dp)
-                                                .semantics { contentDescription = "Promedio de ${p.curso}" },
-                                        )
-                                        Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                if (clases != null) ContenidoDeClases(clases, primera, nombre = null) { modelo.abrirEntrega(it) }
                 Spacer(Modifier.height(32.dp))
             }
         }
@@ -198,13 +123,104 @@ fun PantallaClases(estado: EstadoPortal, modelo: ModeloPortal) {
     }
 }
 
+/**
+ * Lo que sigue, calificaciones nuevas y promedio por materia. Lo usan el alumno
+ * («Mis clases», con su botón de entregar) y su familia (`nombre` = el del hijo,
+ * sin botones: la familia mira, no entrega).
+ */
+@Composable
+internal fun ContenidoDeClases(
+    clases: ClasesDelAlumno,
+    primera: String?,
+    nombre: String?,
+    alAbrir: ((String) -> Unit)?,
+) {
+    Spacer(Modifier.height(16.dp))
+    Text("Lo que sigue", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    if (clases.pendientes.isEmpty()) {
+        EstadoVacio(
+            if (nombre == null) "Estás al día" else "Al día",
+            if (nombre == null) "No tienes tareas pendientes. Cuando tus maestros dejen algo nuevo aparecerá aquí."
+            else "$nombre no tiene tareas pendientes. Cuando sus maestros dejen algo nuevo aparecerá aquí.",
+            icono = R.drawable.ic_clases,
+            modulo = Modulo.CLASES,
+        )
+    } else {
+        Card(Modifier.fillMaxWidth()) {
+            clases.pendientes.forEachIndexed { i, t ->
+                if (i > 0) HorizontalDivider()
+                RenglonTarea(t, principal = t.tareaId == primera, abrir = alAbrir?.let { a -> { a(t.tareaId) } })
+            }
+        }
+    }
+
+    if (clases.recientes.isNotEmpty()) {
+        Spacer(Modifier.height(24.dp))
+        Text("Calificaciones nuevas", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        clases.recientes.forEach { r ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.titulo, fontWeight = FontWeight.SemiBold)
+                        Text(r.curso, style = MaterialTheme.typography.bodySmall)
+                        r.observacion?.let {
+                            Text("«$it»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(numero(r.calificacion), style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+        }
+    }
+
+    if (clases.promedios.isNotEmpty()) {
+        Spacer(Modifier.height(24.dp))
+        Text("Promedio por materia", style = MaterialTheme.typography.titleMedium)
+        Text(
+            listOfNotNull(clases.periodo, MisClases.promedioGeneral(clases.promedios)?.let { "general ${numero(it)}" })
+                .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                clases.promedios.forEachIndexed { i, p ->
+                    if (i > 0) HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            p.curso,
+                            // Dos renglones: «Cálculo Diferencial» se cortaba en «Cálculo Difer…».
+                            modifier = Modifier.width(132.dp).padding(vertical = 6.dp),
+                            maxLines = 2,
+                            style = MaterialTheme.typography.bodyMedium,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        LinearProgressIndicator(
+                            progress = { ((p.total ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp)
+                                .semantics { contentDescription = "Promedio de ${p.curso}" },
+                        )
+                        Text(p.total?.let { numero(it) } ?: "—", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Como la web: sin decimales de más («8.75» no se redondea a «8.8»). */
 private fun numero(n: Double): String =
     java.math.BigDecimal(n).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 @Composable
-private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: () -> Unit) {
-    val accion = MisClases.accion(t)
+private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: (() -> Unit)?) {
+    // Sin `abrir` (la familia) no hay botón ni instrucciones de entrega.
+    val accion = if (abrir == null) null else MisClases.accion(t)
     val urgente = t.grupo == GrupoTarea.VENCIDA || t.grupo == GrupoTarea.HOY
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(t.titulo, fontWeight = FontWeight.SemiBold)
@@ -224,10 +240,10 @@ private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: () -> Unit
         } else if (accion != null) {
             Spacer(Modifier.height(8.dp))
             // Un solo botón principal: el de lo más urgente.
-            if (principal) {
+            if (principal && abrir != null) {
                 Button(onClick = abrir, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
             } else {
-                OutlinedButton(onClick = abrir, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
+                OutlinedButton(onClick = { abrir?.invoke() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
             }
         }
     }

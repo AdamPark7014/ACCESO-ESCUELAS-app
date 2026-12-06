@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.R
+import mx.accesoescuelas.movil.dominio.MisCalificaciones
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.EstadoDeTarea
 import mx.accesoescuelas.movil.dominio.MateriaConNotas
@@ -98,46 +99,56 @@ fun PantallaNotas(estado: EstadoPortal, modelo: ModeloPortal) {
                         }
                     }
                 }
-                if (notas != null) {
-                    val cuenta = Notas.contar(notas.materias)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        listOfNotNull(
-                            notas.periodo,
-                            Notas.promedioGeneral(notas.materias)?.let { "promedio ${numeroNota(it)}" },
-                        ).joinToString(" · ").ifEmpty { "Tus tareas y tu promedio al día" },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        "Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. " +
-                            "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "${cuenta[EstadoDeTarea.CALIFICADA] ?: 0} calificadas · ${Notas.porCalificar(cuenta)} por calificar · " +
-                            "${cuenta[EstadoDeTarea.SIN_ENTREGAR] ?: 0} sin entregar",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-
-                    if (notas.materias.isEmpty()) {
-                        Spacer(Modifier.height(16.dp))
-                        EstadoVacio(
-                            "Todavía no hay calificaciones",
-                            "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia.",
-                            icono = R.drawable.ic_notas,
-                            modulo = Modulo.NOTAS,
-                        )
-                    }
-                    notas.materias.forEach { m ->
-                        Spacer(Modifier.height(20.dp))
-                        Materia(m)
-                    }
-                }
+                if (notas != null) ContenidoDeNotas(notas, nombre = null)
                 Spacer(Modifier.height(32.dp))
             }
         }
+    }
+}
+
+/** Cada tarea de cada materia con lo publicado. Alumno (`nombre` nulo) o su familia (`nombre` = el del hijo). */
+@Composable
+internal fun ContenidoDeNotas(notas: MisCalificaciones, nombre: String?) {
+    val cuenta = Notas.contar(notas.materias)
+    Spacer(Modifier.height(12.dp))
+    Text(
+        listOfNotNull(
+            notas.periodo,
+            Notas.promedioGeneral(notas.materias)?.let { "promedio ${numeroNota(it)}" },
+        ).joinToString(" · ").ifEmpty { if (nombre == null) "Tus tareas y tu promedio al día" else "Sus tareas y su promedio al día" },
+        style = MaterialTheme.typography.titleMedium,
+    )
+    Text(
+        if (nombre == null) {
+            "Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. " +
+                "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta."
+        } else {
+            "Es su promedio en vivo: se actualiza con cada nota que su maestro publica. " +
+                "La calificación de la boleta la captura el maestro al cerrar el periodo y puede ser distinta."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "${cuenta[EstadoDeTarea.CALIFICADA] ?: 0} calificadas · ${Notas.porCalificar(cuenta)} por calificar · " +
+            "${cuenta[EstadoDeTarea.SIN_ENTREGAR] ?: 0} sin entregar",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+
+    if (notas.materias.isEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        EstadoVacio(
+            "Todavía no hay calificaciones",
+            if (nombre == null) "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia."
+            else "Cuando sus maestros publiquen tareas y calificaciones, las verás aquí por materia.",
+            icono = R.drawable.ic_notas,
+            modulo = Modulo.NOTAS,
+        )
+    }
+    notas.materias.forEach { m ->
+        Spacer(Modifier.height(20.dp))
+        Materia(m)
     }
 }
 

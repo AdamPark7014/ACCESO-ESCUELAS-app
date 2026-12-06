@@ -40,7 +40,7 @@ class MisClasesTest {
     @Test
     fun `los intentos que quedan cuentan el que va a mandar`() {
         val d = MisClases.detalle(tarea(usados = 1, restantes = 1)) { "9 dic 2026" }
-        assertEquals("Matemáticas · vence el 9 dic 2026 · te quedan 2 intentos", d)
+        assertEquals("Matemáticas · vence el 9 dic 2026 · quedan 2 intentos", d)
         val ultimo = MisClases.detalle(tarea(usados = 1, restantes = 0)) { "9 dic 2026" }
         assertEquals("Matemáticas · vence el 9 dic 2026 · último intento", ultimo)
     }

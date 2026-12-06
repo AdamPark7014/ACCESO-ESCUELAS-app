@@ -78,9 +78,9 @@ enum MisClases {
         }
         if t.enPapel { partes.append("se entrega en clase") }
         if t.seAcepta, let r = t.restantes, t.intentosUsados > 0 {
-            partes.append(r == 0 ? "último intento" : "te quedan \(r + 1) intentos")
+            partes.append(r == 0 ? "último intento" : "quedan \(r + 1) intentos")
         }
-        if t.devuelta { partes.append(t.seAcepta ? "te la devolvieron para corregir" : "devuelta; ya no se acepta") }
+        if t.devuelta { partes.append(t.seAcepta ? "devuelta para corregir" : "devuelta; ya no se acepta") }
         return partes.joined(separator: " · ")
     }
 

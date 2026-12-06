@@ -87,17 +87,33 @@ struct PantallaNotas: View {
                 .cornerRadius(12)
             }
             if let notas = notas {
-                encabezado(notas)
-                if notas.materias.isEmpty {
-                    EstadoVacio(
-                        icono: "star",
-                        color: Modulo.notas.color,
-                        titulo: "Todavía no hay calificaciones",
-                        mensaje: "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia."
-                    )
-                }
-                ForEach(notas.materias) { m in materia(m) }
+                ContenidoDeNotas(notas: notas, nombre: nil)
             }
+        }
+    }
+
+}
+
+/// Cada tarea de cada materia con lo publicado. Lo usan el alumno (`nombre` nulo) y su familia (`nombre` = el del
+/// hijo, en tercera persona). Espejo de `ContenidoDeNotas` en Kotlin.
+struct ContenidoDeNotas: View {
+    let notas: MisCalificaciones
+    let nombre: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            encabezado(notas)
+            if notas.materias.isEmpty {
+                EstadoVacio(
+                    icono: "star",
+                    color: Modulo.notas.color,
+                    titulo: "Todavía no hay calificaciones",
+                    mensaje: nombre == nil
+                        ? "Cuando tus maestros publiquen tareas y calificaciones, las verás aquí por materia."
+                        : "Cuando sus maestros publiquen tareas y calificaciones, las verás aquí por materia."
+                )
+            }
+            ForEach(notas.materias) { m in materia(m) }
         }
     }
 
@@ -106,10 +122,13 @@ struct PantallaNotas: View {
         let titulo = [notas.periodo, Notas.promedioGeneral(notas.materias).map { "promedio \(MisClases.numero($0))" }]
             .compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 6) {
-            Text(titulo.isEmpty ? "Tus tareas y tu promedio al día" : titulo)
+            Text(titulo.isEmpty ? (nombre == nil ? "Tus tareas y tu promedio al día" : "Sus tareas y su promedio al día") : titulo)
                 .font(.headline).foregroundColor(Marca.tinta)
-            Text("Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. "
-                 + "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta.")
+            Text(nombre == nil
+                 ? "Es tu promedio en vivo: se actualiza con cada nota que tu maestro publica. "
+                   + "La calificación de la boleta la captura tu maestro al cerrar el periodo y puede ser distinta."
+                 : "Es su promedio en vivo: se actualiza con cada nota que su maestro publica. "
+                   + "La calificación de la boleta la captura el maestro al cerrar el periodo y puede ser distinta.")
                 .font(.caption).foregroundColor(.secondary)
             Text("\(cuenta[.calificada] ?? 0) calificadas · \(Notas.porCalificar(cuenta)) por calificar · \(cuenta[.sinEntregar] ?? 0) sin entregar")
                 .font(.subheadline).foregroundColor(Marca.tinta)
