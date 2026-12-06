@@ -109,7 +109,38 @@ export const PLANTILLAS_WHATSAPP: Record<TipoAviso, PlantillaWhatsApp | null> = 
   ),
 };
 
-export function plantillaPara(tipo: TipoAviso): PlantillaWhatsApp | null {
+/**
+ * Versiones nuevas que esperan la aprobación de Meta.
+ *
+ * Una plantilla aprobada no se edita: se da de alta otra con nombre nuevo y, mientras Meta la revisa, se sigue
+ * mandando la anterior. Para pasar a la nueva no hace falta tocar código: se agrega su nombre a la variable de
+ * entorno `WHATSAPP_PLANTILLAS_APROBADAS` (separados por comas) cuando Meta la marque «Activa».
+ *
+ * Decisión de Adam (06-12-2026): la de inasistencia deja de decir «si ya reportaste la falta». La puerta solo sabe
+ * que no hay registro de entrada; la falta la decide el maestro al pasar lista.
+ */
+export const PLANTILLAS_EN_REVISION: Partial<Record<TipoAviso, PlantillaWhatsApp>> = {
+  INASISTENCIA: plantilla(
+    'acceso_escuelas_inasistencia_v2',
+    'Aviso de {{1}}: hoy no tenemos registro de entrada de {{2}} al plantel. {{3}} Si ya avisaste a la escuela, puedes ignorar este mensaje.',
+  ),
+};
+
+/** Lee `WHATSAPP_PLANTILLAS_APROBADAS` («a,b , c» → ['a','b','c']). */
+export function nombresAprobados(valor: string | undefined | null): string[] {
+  return (valor ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+/**
+ * La plantilla con la que sale un aviso: la versión nueva si ya está en `aprobadas`, si no la de siempre.
+ * Sin `aprobadas` se comporta como antes.
+ */
+export function plantillaPara(tipo: TipoAviso, aprobadas: readonly string[] = []): PlantillaWhatsApp | null {
+  const nueva = PLANTILLAS_EN_REVISION[tipo];
+  if (nueva && aprobadas.includes(nueva.nombre)) return nueva;
   return PLANTILLAS_WHATSAPP[tipo] ?? null;
 }
 

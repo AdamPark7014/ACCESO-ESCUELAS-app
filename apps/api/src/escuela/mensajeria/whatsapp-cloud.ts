@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { plantillaPara, tiposConPlantilla, variablesDe } from './plantillas-whatsapp';
+import { nombresAprobados, plantillaPara, tiposConPlantilla, variablesDe } from './plantillas-whatsapp';
 import type { DestinoAviso, Enviador, MensajeAviso, ResultadoEnvio } from './puerto';
 import { sanearCuerpoNotificacion } from './sanear-cuerpo';
 
@@ -45,7 +45,10 @@ export class WhatsAppCloudEnviador implements Enviador {
       return { ok: true, skipped: true };
     }
 
-    const plantilla = plantillaPara(msg.tipo);
+    const plantilla = plantillaPara(
+      msg.tipo,
+      nombresAprobados(this.config.get<string>('WHATSAPP_PLANTILLAS_APROBADAS')),
+    );
     if (!plantilla) {
       return {
         ok: false,

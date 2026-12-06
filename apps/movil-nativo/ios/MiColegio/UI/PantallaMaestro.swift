@@ -280,15 +280,16 @@ struct PantallaMaestro: View {
         .padding(.horizontal, 16)
         .contentShape(Rectangle())
 
-        if a.marcable {
+        if a.marcable && activo {
             Button {
                 if elegidos.contains(a.alumnoId) { elegidos.remove(a.alumnoId) } else { elegidos.insert(a.alumnoId) }
             } label: { fila }
             .buttonStyle(.plain)
-            .disabled(!activo)
             .accessibilityAddTraits(seleccion.contains(a.alumnoId) ? .isSelected : [])
         } else {
-            // Sin botón: un botón deshabilitado atenúa el estado y VoiceOver lo anuncia «atenuado».
+            // Sin botón: un botón deshabilitado atenúa el estado y VoiceOver lo anuncia «atenuado». En fin de semana
+            // (solo consulta) el botón deshabilitado dejaba los nombres en gris bajo 4.5:1 y apagaba «Salud», que debe
+            // abrir la ficha cualquier día. Android tampoco los atenúa.
             fila.accessibilityElement(children: .combine)
         }
     }

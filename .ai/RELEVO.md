@@ -1,5 +1,31 @@
 # RELEVO
 
+- **2026-12-06 ~17:45 México / 23:45 UTC (claude-code, mismo hilo): bloque 11. Decisiones de Adam: excepción de la bitácora, boceto de asistencia a clase y plantilla nueva de WhatsApp.**
+  - **Decisiones de Adam (chat del proyecto, 22:49 UTC):**
+    - Renglones de 64 px de `/bitacora`: aprobó por tarjeta «Aprobar como excepción». Se registró en `capataz.config.json` **solo para `/bitacora`**, con el campo nuevo `rutas`.
+    - Pantalla de asistencia a clase para familia y alumno, y plantilla de inasistencia neutra: «ssi esta bien ok todo». La pantalla va **primero como boceto**; no se construye sin su visto bueno. La plantilla se prepara, pero **no se manda a Meta**.
+    - El coordinador recordó: esto no autoriza desplegar ni la migración de duplicados.
+  - **Capataz, fuera del repo:**
+    - `C:\dev\scripts\capataz\lib\informe.mjs`: una excepción puede llevar `rutas`, y entonces vale solo si todas las vistas del hallazgo son de esas rutas.
+    - Documentado en `CAPATAZ-DISENO.md`.
+  - **Boceto:** `docs/bocetos/asistencia-a-clase.html` + `.png`. Incluye:
+    - Familia: Hoy, Asistencia del hijo y web.
+    - Alumno: Notas › Asistencia.
+    - Android, iOS y web.
+    - Sale de `AsistenciaClase` (el pase de lista del maestro). La puerta aparece como dato aparte.
+    - Pendiente del sí de Adam.
+  - **WhatsApp v2 (código listo, apagado):**
+    - `plantillas-whatsapp.ts` tiene `PLANTILLAS_EN_REVISION.INASISTENCIA = acceso_escuelas_inasistencia_v2`.
+    - `plantillaPara()` la usa solo si su nombre está en `WHATSAPP_PLANTILLAS_APROBADAS`. Mientras no, se sigue mandando la v1, sin cambios.
+    - 3 pruebas nuevas.
+    - Qué registrar en Meta y cómo activarla: `docs/OPS-PILOTO-MENSAJERIA.md`, sección «Inasistencia v2».
+  - **iOS maestro:** en fin de semana el renglón de un alumno no marcable ya no es un botón deshabilitado atenuado. Es un renglón normal con contraste completo (`PantallaMaestro.swift`).
+  - **Verificado:** typecheck, test (125 suites, 2092 pruebas) y paridad:movil, todo en verde. Falta `ios-pruebas.yml` tras el push.
+  - **Pendiente:**
+    - Terminar la pasada completa del capataz web y corregir lo que tache.
+    - Visto bueno del boceto de asistencia.
+    - Alta de la plantilla v2 en Meta (la hace Adam).
+    - Nada desplegado.
 - **2026-12-06 ~17:15 México / 23:15 UTC (claude-code, mismo hilo): bloque 10. Lo que enseñaron las capturas de iOS, Android con reintento al deslizar y un tachón de boletas web.**
   - **iOS, capturas:** `ios-capturas.yml` corrió dos veces.
     - La primera (47709617198) sacó 12 capturas. La segunda (47710229825) sacó las 16 que tocan, de familia, alumno y maestro, sin rutas faltantes.

@@ -50,6 +50,23 @@ Meta rechaza parámetros con saltos de línea, tabuladores o cuatro espacios seg
 | `acceso_escuelas_reunion` | REUNION | Aviso de {{1}}: hay una reunión relacionada con {{2}}. {{3}} Consulta el detalle en el portal familia. |
 | `acceso_escuelas_digest_semanal` | DIGEST_SEMANAL | Aviso de {{1}}: resumen semanal de {{2}}. {{3}} Consulta el detalle en el portal familia. |
 
+### Inasistencia v2: pendiente de alta en Meta (decisión de Adam, 06-12-2026)
+
+La puerta (torniquete) solo sabe que **no hubo registro de entrada**; la falta la decide el maestro al pasar lista. Por eso la plantilla de inasistencia deja de decir «si ya reportaste la falta». Una plantilla aprobada no se edita, así que va una nueva:
+
+| Campo en Meta | Valor |
+|---|---|
+| Nombre | `acceso_escuelas_inasistencia_v2` |
+| Categoría | **Utilidad** (UTILITY) |
+| Idioma | Español (México), `es_MX` |
+| Encabezado, pie y botones | Ninguno |
+| Cuerpo | `Aviso de {{1}}: hoy no tenemos registro de entrada de {{2}} al plantel. {{3}} Si ya avisaste a la escuela, puedes ignorar este mensaje.` |
+| Ejemplo de {{1}} | `Colegio Ejemplo` |
+| Ejemplo de {{2}} | `Diego` |
+| Ejemplo de {{3}} | `Al corte de las 08:15 no tenemos registro de entrada de Diego (Kínder 1 A).` |
+
+Cuando Meta la marque **Activa**, en el `.env` de producción: `WHATSAPP_PLANTILLAS_APROBADAS=acceso_escuelas_inasistencia_v2` y reiniciar la API. Sin eso se sigue mandando `acceso_escuelas_inasistencia`, que ya está aprobada; nada se rompe mientras tanto. Código: `PLANTILLAS_EN_REVISION` en `apps/api/src/escuela/mensajeria/plantillas-whatsapp.ts`.
+
 ### Tipos sin plantilla (no van por WhatsApp)
 
 `TAREA`, `CALIFICACION`, `BOLETA` → `null` en el catálogo. La API rechaza guardar preferencia con WhatsApp para esos tipos; la cola marca `FALLIDO` permanente si se intentara.

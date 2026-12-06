@@ -1,5 +1,12 @@
 import { ConfigService } from '@nestjs/config';
-import { PLANTILLAS_WHATSAPP, variableSegura, variablesDe } from './plantillas-whatsapp';
+import {
+  PLANTILLAS_EN_REVISION,
+  PLANTILLAS_WHATSAPP,
+  nombresAprobados,
+  plantillaPara,
+  variableSegura,
+  variablesDe,
+} from './plantillas-whatsapp';
 import { esPermanenteHttp, WhatsAppCloudEnviador } from './whatsapp-cloud';
 
 function configDe(vars: Record<string, string>): ConfigService {
@@ -177,5 +184,28 @@ describe('plantillas-whatsapp', () => {
       // Meta rechaza plantillas que empiezan o acaban con una variable.
       expect(p.textoParaAprobacion.startsWith('{{')).toBe(false);
     }
+  });
+
+  describe('inasistencia v2 (decisión de Adam, 06-12-2026)', () => {
+    it('mientras Meta no la aprueba sale la de siempre', () => {
+      expect(plantillaPara('INASISTENCIA')?.nombre).toBe('acceso_escuelas_inasistencia');
+      expect(plantillaPara('INASISTENCIA', ['otra'])?.nombre).toBe('acceso_escuelas_inasistencia');
+    });
+
+    it('con su nombre en WHATSAPP_PLANTILLAS_APROBADAS sale la nueva', () => {
+      const aprobadas = nombresAprobados(' acceso_escuelas_inasistencia_v2 , otra');
+      expect(plantillaPara('INASISTENCIA', aprobadas)?.nombre).toBe('acceso_escuelas_inasistencia_v2');
+      // Las demás no cambian.
+      expect(plantillaPara('ENTRADA', aprobadas)?.nombre).toBe('acceso_escuelas_entrada');
+    });
+
+    it('ya no habla de «reportar la falta»: la puerta solo sabe que no hubo entrada', () => {
+      const v2 = PLANTILLAS_EN_REVISION.INASISTENCIA!;
+      expect(v2.textoParaAprobacion).not.toMatch(/falta/i);
+      expect(v2.textoParaAprobacion).toContain('no tenemos registro de entrada de {{2}}');
+      expect(v2.variables).toEqual(['plantel', 'alumno', 'detalle']);
+      expect(v2.textoParaAprobacion.startsWith('{{')).toBe(false);
+      expect(v2.textoParaAprobacion.endsWith('}}')).toBe(false);
+    });
   });
 });

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · Asistencia a clase para la familia y el alumno</title>
+<style>
+  /* Boceto para el visto bueno de Adam (06-12-2026). NO es la pantalla construida.
+     Colores de la identidad QuillSlate de la app (Tema.kt / Tema.swift): tinta, papel, tiza. */
+  :root {
+    --tinta: #0F4E96; --tinta-suave: #DCE8F7; --tinta-oscura: #0A3566;
+    --papel: #F5F4F0; --texto: #1B2530; --tenue: #4F5B66; --borde: #DAD7D0;
+    --verde: #1B7F4B; --verde-suave: #E2F2E9; --ambar: #8A5A00; --ambar-suave: #FCEBC2; --gris: #5A6672;
+    --ios-azul: #0F4E96; --ios-fondo: #F2F2F7; --ios-sep: #C6C6C8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #E7E5DF; font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: var(--texto); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .nota { color: var(--tenue); font-size: 14px; margin: 0 0 8px; max-width: 1200px; line-height: 1.5; }
+  h2 { font-size: 18px; margin: 32px 0 12px; }
+  .fila { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .pieza { display: flex; flex-direction: column; gap: 8px; width: 360px; }
+  .pie { font-size: 13px; color: var(--tenue); line-height: 1.45; }
+  .pie b { color: var(--texto); }
+  .tel { width: 360px; height: 760px; border-radius: 36px; background: var(--papel); border: 10px solid #1d1d1f; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .estado { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; font-weight: 600; }
+  /* ── Android M3 ── */
+  .a .barra { display: flex; align-items: center; gap: 12px; padding: 8px 16px 12px; font-size: 22px; }
+  .a .barra .atras { font-size: 22px; width: 24px; }
+  .a .cuerpo { flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+  .seg { display: flex; border: 1px solid var(--borde); border-radius: 20px; overflow: hidden; height: 40px; font-size: 14px; font-weight: 500; }
+  .seg div { flex: 1; white-space: nowrap; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .seg .on { background: var(--tinta-suave); color: var(--tinta-oscura); }
+  .tarjeta { background: #fff; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .t-tit { font-size: 16px; font-weight: 600; }
+  .t-meta { font-size: 13px; color: var(--tenue); }
+  .barrita { height: 6px; border-radius: 3px; background: #ECEAE4; overflow: hidden; display: flex; }
+  .barrita i { display: block; height: 100%; }
+  .cifras { display: flex; gap: 14px; font-size: 13px; color: var(--tenue); flex-wrap: wrap; }
+  .cifras b { color: var(--texto); }
+  .pastilla { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; }
+  .p-ambar { background: var(--ambar-suave); color: var(--ambar); }
+  .p-verde { background: var(--verde-suave); color: var(--verde); }
+  .p-tinta { background: var(--tinta-suave); color: var(--tinta-oscura); }
+  .fab { position: absolute; right: 16px; bottom: 96px; height: 56px; padding: 0 20px; border-radius: 16px; background: var(--tinta); color: #fff; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
+  .nav { height: 80px; background: #fff; display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--borde); }
+  .nav div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--tenue); }
+  .nav .ic { width: 56px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .nav .on { color: var(--tinta-oscura); font-weight: 600; }
+  .nav .on .ic { background: var(--tinta-suave); }
+  .campo { background: #fff; border: 1px solid #8A8F96; border-radius: 8px; padding: 10px 14px; font-size: 16px; position: relative; }
+  .campo small { position: absolute; top: -9px; left: 10px; background: var(--papel); padding: 0 4px; font-size: 12px; color: var(--tenue); }
+  .campo.alto { min-height: 120px; color: var(--texto); line-height: 1.45; }
+  .rotulo { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #8A8F96; display: flex; align-items: center; font-size: 14px; background: #fff; }
+  .chip.on { background: var(--tinta-suave); border-color: var(--tinta-suave); color: var(--tinta-oscura); font-weight: 600; }
+  .interruptor { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 12px; padding: 12px 16px; font-size: 15px; gap: 12px; }
+  .interruptor span small { display: block; color: var(--tenue); font-size: 13px; margin-top: 2px; }
+  .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--tinta); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 12px; background: #fff; }
+  .adjuntos { display: flex; gap: 8px; }
+  .adj { flex: 1; height: 48px; border-radius: 24px; border: 1px solid #8A8F96; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--tinta); background: #fff; }
+  .boton { height: 52px; border-radius: 26px; background: var(--tinta); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; margin: 4px 16px 18px; }
+  .resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .resumen div { background: #fff; border-radius: 12px; padding: 10px; text-align: center; }
+  .resumen b { display: block; font-size: 22px; }
+  .resumen span { font-size: 12px; color: var(--tenue); }
+  .lista { background: #fff; border-radius: 12px; overflow: hidden; }
+  .renglon { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #EFEDE8; min-height: 56px; }
+  .renglon:last-child { border-bottom: 0; }
+  .av { width: 36px; height: 36px; border-radius: 18px; background: var(--tinta-suave); color: var(--tinta-oscura); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none; }
+  .renglon .q { flex: 1; min-width: 0; }
+  .renglon .q div { font-size: 15px; }
+  .renglon .q small { font-size: 12px; color: var(--tenue); }
+  .hoja { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 28px 28px 0 0; padding: 10px 20px 22px; box-shadow: 0 -6px 18px rgba(0,0,0,.15); display: flex; flex-direction: column; gap: 12px; }
+  .asa { width: 32px; height: 4px; border-radius: 2px; background: #B9B6AF; margin: 0 auto 4px; }
+  .velo { position: absolute; inset: 0; background: rgba(16,27,37,.35); }
+  /* ── iOS ── */
+  .i { background: var(--ios-fondo); font-family: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  .i .nb { padding: 4px 16px 6px; display: flex; justify-content: space-between; align-items: center; color: var(--ios-azul); font-size: 17px; min-height: 44px; }
+  .i .nb b { color: var(--texto); font-weight: 600; }
+  .i .grande { font-size: 32px; font-weight: 700; padding: 0 16px 8px; letter-spacing: .2px; }
+  .i .cuerpo { flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 14px; }
+  .i .segi { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; height: 36px; font-size: 14px; font-weight: 500; }
+  .i .segi div { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 7px; }
+  .i .segi .on { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .i .grupo { background: #fff; border-radius: 12px; overflow: hidden; }
+  .i .celda { padding: 12px 16px; border-bottom: 0.5px solid var(--ios-sep); display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
+  .i .celda:last-child { border-bottom: 0; }
+  .i .celda.h { flex-direction: row; justify-content: space-between; align-items: center; font-size: 17px; }
+  .i .ctit { font-size: 17px; font-weight: 600; }
+  .i .gris { color: #6C6C70; font-size: 15px; }
+  .i .enc { font-size: 13px; color: #6C6C70; text-transform: none; padding: 0 16px; margin-bottom: -8px; }
+  .i .swi { width: 51px; height: 31px; border-radius: 16px; background: #34C759; position: relative; flex: none; }
+  .i .swi::after { content: ""; position: absolute; right: 2px; top: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .i .tabbar { height: 82px; background: rgba(249,249,249,.94); border-top: 0.5px solid var(--ios-sep); display: flex; justify-content: space-around; padding-top: 8px; }
+  .i .tabbar div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: #8E8E93; }
+  .i .tabbar .ic { font-size: 22px; }
+  .i .tabbar .on { color: var(--ios-azul); }
+  .i .botoni { height: 50px; border-radius: 12px; background: var(--ios-azul); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; margin: 4px 16px 24px; }
+  .i .chev { color: #C4C4C7; }
+  .i .accion { background: #fff; border-radius: 14px; margin: 0 8px; overflow: hidden; text-align: center; }
+  .i .accion div { padding: 16px; border-bottom: 0.5px solid var(--ios-sep); font-size: 17px; color: var(--ios-azul); }
+  .i .accion .titulo { font-size: 13px; color: #6C6C70; padding: 14px 16px; line-height: 1.4; }
+  .i .accion div:last-child { border-bottom: 0; }
+  .i .cancelar { background: #fff; border-radius: 14px; margin: 8px 8px 30px; text-align: center; padding: 16px; font-size: 17px; font-weight: 600; color: var(--ios-azul); }
+
+  /* ── Asistencia a clase ── */
+  .e-P { background: var(--verde-suave); color: var(--verde); }
+  .e-R { background: var(--ambar-suave); color: var(--ambar); }
+  .e-F { background: #FBE3E1; color: #A3261C; }
+  .e-J { background: var(--tinta-suave); color: var(--tinta-oscura); }
+  .e-N { background: #ECEAE4; color: var(--gris); }
+  .cuatro { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .cuatro div { background: #fff; border-radius: 12px; padding: 8px 4px; text-align: center; }
+  .cuatro b { display: block; font-size: 20px; }
+  .cuatro span { font-size: 11px; color: var(--tenue); }
+  .dia { background: #fff; border-radius: 12px; overflow: hidden; }
+  .dia .cab { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 6px; font-size: 14px; font-weight: 600; gap: 8px; }
+  .dia .cab small { font-weight: 400; color: var(--tenue); font-size: 12px; }
+  .clase { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid #EFEDE8; min-height: 44px; font-size: 14px; }
+  .clase small { display: block; font-size: 12px; color: var(--tenue); }
+  .aviso { background: #FBE3E1; color: #7A1D15; border-radius: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.4; }
+  .aviso b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .enlace { color: var(--tinta); font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+  .puerta { font-size: 12px; color: var(--tenue); display: flex; gap: 6px; align-items: center; }
+  /* ── Web ── */
+  .web { width: 1180px; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #c9c6bf; font-family: Roboto, "Segoe UI", system-ui, sans-serif; }
+  .web .top { height: 56px; background: #0f5c9c; color: #fff; display: flex; align-items: center; padding: 0 20px; gap: 16px; font-weight: 600; }
+  .web .marco { display: flex; }
+  .web .lat { width: 220px; background: #F7F8FA; border-right: 1px solid #E3E6EA; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .web .lat div { padding: 10px 12px; border-radius: 8px; color: #333; }
+  .web .lat .on { background: #E3EEF8; color: #0b4778; font-weight: 600; }
+  .web .cont { flex: 1; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .web h3 { margin: 0; font-size: 24px; }
+  .web .sub { color: #525b64; font-size: 14px; margin-top: 2px; }
+  .web .filtros { display: flex; gap: 12px; align-items: center; }
+  .web .sel { height: 40px; border: 1px solid #b8bec6; border-radius: 8px; padding: 0 12px; display: flex; align-items: center; font-size: 14px; gap: 24px; }
+  .web .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .web .kpi { border: 1px solid #E3E6EA; border-radius: 10px; padding: 12px 14px; }
+  .web .kpi b { font-size: 26px; display: block; }
+  .web .kpi span { font-size: 13px; color: #525b64; }
+  .web table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .web th, .web td { border-bottom: 1px solid #E3E6EA; padding: 8px 6px; text-align: center; white-space: nowrap; }
+  .web th:first-child, .web td:first-child { text-align: left; }
+  .web th { font-weight: 600; color: #525b64; font-size: 12px; }
+  .web .m { display: inline-flex; width: 30px; height: 26px; border-radius: 6px; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+  .web .ley { display: flex; gap: 14px; font-size: 13px; color: #525b64; flex-wrap: wrap; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Boceto · Asistencia a clase, para la familia y el alumno</h1>
+<p class="nota">Para el visto bueno de Adam (06-12-2026). <b>No está construido.</b> Lo que ve la familia y el alumno es el pase de lista de cada maestro (Presente, Retardo, Falta, Justificada), que ya se guarda hoy en la API (<code>AsistenciaClase</code>, uno por alumno, materia y día). Las faltas salen de ahí, no de la puerta: el registro de la puerta queda como dato aparte, en gris. Los nombres y datos son de ejemplo.</p>
+<p class="nota">Después del «sí» se construye: una lectura nueva en la API (solo los hijos de esa familia o el propio alumno), la página web de la familia, y la misma pantalla en Android e iOS.</p>
+<h2>Android · Material 3</h2><div class="fila">
+<div class="pieza"><div class="tel a"><div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+<div class="barra"><span>Hoy</span></div>
+<div class="cuerpo"><div class="tarjeta"><div style="display:flex;gap:12px;align-items:center"><div class="av">DF</div><div><div class="t-tit">Diego Flores</div><div class="t-meta">2.º B · Secundaria</div></div></div>
+<div class="puerta">🚪 Hoy entró a las 07:41</div>
+<div class="cifras"><span>Diciembre: <b>1 falta</b> · <b>2 retardos</b></span></div>
+<div style="display:flex;gap:20px;flex-wrap:wrap"><span class="enlace">Tareas y calificaciones</span><span class="enlace">Asistencia</span></div></div></div><div class="nav"><div class="on"><span class="ic">⌂</span>Hoy</div><div><span class="ic">✉</span>Mensajes</div><div><span class="ic">🔔</span>Avisos</div><div><span class="ic">▦</span>Horario</div><div><span class="ic">$</span>Pagos</div></div></div><div class="pie"><b>1. Familia · Hoy.</b> La tarjeta del hijo suma la línea del mes (faltas y retardos que pasó el maestro) y un tercer botón «Asistencia», junto a «Tareas y calificaciones». Lo de la puerta queda aparte, como hoy: «entró a las 07:41» no es asistencia a clase.</div></div>
+<div class="pieza"><div class="tel a"><div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+<div class="barra"><span class="atras">←</span><span>Asistencia de Diego</span></div>
+<div class="cuerpo"><div class="seg"><div>Semana</div><div class="on">Mes</div><div>Ciclo</div></div><div class="cuatro"><div><b>52</b><span>Presente</span></div><div><b>2</b><span>Retardo</span></div><div><b>1</b><span>Falta</span></div><div><b>1</b><span>Justificada</span></div></div><div class="aviso"><b>1 falta sin justificar</b>Química, jueves 4-dic. Si faltó por algo justificado, manda el justificante.</div>
+<div class="enlace">Mandar justificante ›</div>
+<div class="dia"><div class="cab"><span>Jueves 4-dic</span><small class="puerta">🚪 Entró 07:41</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Química<small>Mtro. Salas · 09:30</small></span><span class="pastilla e-F">Falta</span></div>
+<div class="clase"><span>Historia<small>Mtra. León · 11:10</small></span><span class="pastilla e-R">Retardo</span></div></div>
+<div class="dia"><div class="cab"><span>Miércoles 3-dic</span><small class="puerta">🚪 Sin registro en la puerta</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Inglés<small>Mtra. Cano · 09:30</small></span><span class="pastilla e-J">Justificada</span></div></div></div></div><div class="pie"><b>2. Familia · Asistencia del hijo.</b> Por día y por materia, tal como la pasó cada maestro: Presente, Retardo, Falta o Justificada. La puerta va en gris arriba de cada día, solo como dato. Una falta sin justificar abre el justificante que la familia ya tiene en la web.</div></div>
+<div class="pieza"><div class="tel a"><div class="estado"><span>9:41</span><span>▾ ▮▮ 82 %</span></div>
+<div class="barra"><span>Notas</span></div>
+<div class="cuerpo"><div class="seg"><div>Calificaciones</div><div class="on">Asistencia</div></div><div class="cuatro"><div><b>52</b><span>Presente</span></div><div><b>2</b><span>Retardo</span></div><div><b>1</b><span>Falta</span></div><div><b>1</b><span>Justificada</span></div></div><div class="aviso"><b>1 falta sin justificar</b>Química, jueves 4-dic. Si fue por algo justificado, pide a tu familia que mande el justificante.</div>
+
+<div class="dia"><div class="cab"><span>Jueves 4-dic</span><small class="puerta">🚪 Entró 07:41</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Química<small>Mtro. Salas · 09:30</small></span><span class="pastilla e-F">Falta</span></div>
+<div class="clase"><span>Historia<small>Mtra. León · 11:10</small></span><span class="pastilla e-R">Retardo</span></div></div>
+<div class="dia"><div class="cab"><span>Miércoles 3-dic</span><small class="puerta">🚪 Sin registro en la puerta</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Inglés<small>Mtra. Cano · 09:30</small></span><span class="pastilla e-J">Justificada</span></div></div></div><div class="nav"><div><span class="ic">✎</span>Clases</div><div class="on"><span class="ic">★</span>Notas</div><div><span class="ic">🔔</span>Avisos</div><div><span class="ic">▦</span>Horario</div></div></div><div class="pie"><b>3. Alumno · Notas › Asistencia.</b> El alumno lo ve dentro de «Notas», en segunda persona y sin botón de justificante (lo manda su familia). Primaria y kínder, donde se pasa lista una vez al día, ven un renglón por día en vez de uno por materia.</div></div>
+</div>
+<h2>iOS · Human Interface</h2><div class="fila">
+<div class="pieza"><div class="tel i"><div class="estado"><span>9:41</span><span>▮▮ 82 %</span></div>
+<div class="nb"><span>‹ Hoy</span><b>Asistencia de Diego</b><span>•••</span></div>
+<div class="cuerpo"><div class="segi"><div>Semana</div><div class="on">Mes</div><div>Ciclo</div></div><div class="cuatro"><div><b>52</b><span>Presente</span></div><div><b>2</b><span>Retardo</span></div><div><b>1</b><span>Falta</span></div><div><b>1</b><span>Justificada</span></div></div><div class="aviso"><b>1 falta sin justificar</b>Química, jueves 4-dic. Si faltó por algo justificado, manda el justificante.</div>
+<div class="enlace">Mandar justificante ›</div>
+<div class="dia"><div class="cab"><span>Jueves 4-dic</span><small class="puerta">🚪 Entró 07:41</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Química<small>Mtro. Salas · 09:30</small></span><span class="pastilla e-F">Falta</span></div>
+<div class="clase"><span>Historia<small>Mtra. León · 11:10</small></span><span class="pastilla e-R">Retardo</span></div></div>
+<div class="dia"><div class="cab"><span>Miércoles 3-dic</span><small class="puerta">🚪 Sin registro en la puerta</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Inglés<small>Mtra. Cano · 09:30</small></span><span class="pastilla e-J">Justificada</span></div></div></div><div class="tabbar"><div class="on"><span class="ic">⌂</span>Hoy</div><div><span class="ic">✉</span>Mensajes</div><div><span class="ic">🔔</span>Avisos</div><div><span class="ic">▦</span>Horario</div><div><span class="ic">$</span>Pagos</div></div></div><div class="pie"><b>4. iOS · Familia.</b> Misma pantalla con el segmentado y la navegación de iOS. Los estados llevan palabra y color, nunca solo color.</div></div>
+<div class="pieza"><div class="tel i"><div class="estado"><span>9:41</span><span>▮▮ 82 %</span></div>
+<div class="nb"><span>‹ Notas</span><b>Asistencia</b><span>•••</span></div>
+<div class="cuerpo"><div class="segi"><div>Semana</div><div class="on">Mes</div><div>Ciclo</div></div><div class="cuatro"><div><b>52</b><span>Presente</span></div><div><b>2</b><span>Retardo</span></div><div><b>1</b><span>Falta</span></div><div><b>1</b><span>Justificada</span></div></div><div class="aviso"><b>1 falta sin justificar</b>Química, jueves 4-dic. Si fue por algo justificado, pide a tu familia que mande el justificante.</div>
+
+<div class="dia"><div class="cab"><span>Jueves 4-dic</span><small class="puerta">🚪 Entró 07:41</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Química<small>Mtro. Salas · 09:30</small></span><span class="pastilla e-F">Falta</span></div>
+<div class="clase"><span>Historia<small>Mtra. León · 11:10</small></span><span class="pastilla e-R">Retardo</span></div></div>
+<div class="dia"><div class="cab"><span>Miércoles 3-dic</span><small class="puerta">🚪 Sin registro en la puerta</small></div>
+<div class="clase"><span>Matemáticas<small>Mtra. Ruiz · 07:50</small></span><span class="pastilla e-P">Presente</span></div>
+<div class="clase"><span>Inglés<small>Mtra. Cano · 09:30</small></span><span class="pastilla e-J">Justificada</span></div></div></div><div class="tabbar"><div><span class="ic">✎</span>Clases</div><div class="on"><span class="ic">★</span>Notas</div><div><span class="ic">🔔</span>Avisos</div><div><span class="ic">▦</span>Horario</div></div></div><div class="pie"><b>5. iOS · Alumno.</b> Igual que en Android, dentro de «Notas».</div></div>
+</div>
+<h2>Web · familia (1180 px; en teléfono la web usa las tarjetas por día de la app)</h2><div class="fila"><div class="web"><div class="top">Mi colegio · Colegio Ejemplo</div><div class="marco">
+<div class="lat"><div>Inicio</div><div class="on">Asistencia</div><div>Tareas y calificaciones</div><div>Justificantes</div><div>Avisos</div><div>Pagos</div></div>
+<div class="cont"><div><h3>Asistencia de Diego Flores</h3><div class="sub">2.º B · Secundaria · como la pasa cada maestro en su clase. Las faltas salen de aquí, no de la puerta.</div></div>
+<div class="filtros"><div class="sel">Diego Flores ▾</div><div class="sel">Diciembre 2026 ▾</div></div>
+<div class="kpis"><div class="kpi"><b>52</b><span>Presente</span></div><div class="kpi"><b>2</b><span>Retardo</span></div><div class="kpi"><b style="color:#A3261C">1</b><span>Falta sin justificar · <a style="color:#0f5c9c">Mandar justificante</a></span></div><div class="kpi"><b>1</b><span>Justificada</span></div></div>
+<table><thead><tr><th>Día</th><th>Puerta (dato)</th><th>Matemáticas</th><th>Inglés</th><th>Química</th><th>Historia</th><th>Ed. Física</th><th>Español</th></tr></thead><tbody><tr><td>Lun 1-dic</td><td style="color:#525b64">07:38</td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td></tr><tr><td>Mar 2-dic</td><td style="color:#525b64">07:52</td><td><span class="m e-R">R</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td style="color:#9aa">—</td></tr><tr><td>Mié 3-dic</td><td style="color:#525b64">Sin registro</td><td><span class="m e-P">P</span></td><td><span class="m e-J">J</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td style="color:#9aa">—</td><td><span class="m e-P">P</span></td></tr><tr><td>Jue 4-dic</td><td style="color:#525b64">07:41</td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-F">F</span></td><td><span class="m e-R">R</span></td><td><span class="m e-P">P</span></td><td style="color:#9aa">—</td></tr><tr><td>Vie 5-dic</td><td style="color:#525b64">07:35</td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td><td><span class="m e-P">P</span></td></tr></tbody></table>
+<div class="ley"><span><span class="m e-P">P</span> Presente</span><span><span class="m e-R">R</span> Retardo</span><span><span class="m e-F">F</span> Falta</span><span><span class="m e-J">J</span> Justificada</span><span>— sin clase ese día</span><span>Al pasar el ratón sobre una celda: maestro y hora en que la pasó.</span></div>
+</div></div></div></div>
+</body></html>
