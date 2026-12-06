@@ -1,5 +1,33 @@
 # RELEVO
 
+- **2026-12-06 ~16:30 México / 22:30 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 6. iOS compila en GitHub y la puerta (torniquete) queda separada de la asistencia a clase en web, API, Android e iOS.**
+  - **A) iOS en GitHub (commits ef7d97e…4c09795):**
+    - `ios-pruebas.yml` (macos-15, XcodeGen, `xcodebuild test`) corre en **este repo privado**. No se copió código a ningún repo público ni se cambió visibilidad. Ojo: en repo privado cada minuto de macOS cuenta ×10 del cupo de Actions; pasar a público necesita el sí de Adam.
+    - Primera compilación real: 5 arreglos de Swift (DTO duplicado `ContactoDto`→`ContactoDeMensajesDto`, `AlmacenEnLlavero`, `grupoId` en `HijoConSuDia`, dos expresiones que el compilador no alcanzaba a tipar).
+    - El flujo deja los errores con archivo y línea (grep del log crudo, xcbeautify los quitaba), la URL entra por variable de entorno y el paso de paridad instala el binario de esbuild del Mac.
+    - Corrida 47699458741: **compila y pasan las 152 pruebas de iOS**.
+  - **Decisión de Adam** (06-12-2026, 20:32 UTC, por la coordinación): «los scanners de entrada a la escuela dicen quien entro a la escuela pero aparte se toma asistencia de quien estuvo en clase».
+    - Regla: el torniquete solo dice **Entró 7:42 / Salió 14:10 / Sin registro de entrada hoy**. La asistencia a clase (`AsistenciaClase`: Presente/Falta/Retardo/Justificada) la pasa el maestro en Horario «Pasar lista». Nada deduce «estuvo» o «no llegó» del torniquete, ni al revés. Un sábado con evento muestra la entrada sin inventar asistencia.
+  - **Lo que cambió (solo textos y el estado del día; sin pantallas nuevas):**
+    - Paridad: `scripts/paridad/casos-dia-del-hijo.json` v2, vocabulario `ENTRO, SOLO_SALIDA, ESPERANDO, SIN_ENTRADA, FIN_DE_SEMANA` (antes LLEGO/NO_LLEGO). Una salida sola ahora es `SOLO_SALIDA` (con su hora) y hay caso nuevo del sábado con evento. 18 casos, 0 deudas.
+    - Android (`DiaDelHijo.kt`, `ActividadPrincipal.kt`) e iOS (`DiaDelHijo.swift`, `Textos.swift`, `Pantallas.swift`): estados `Entro(… salida)`, `SoloSalida`, `SinEntrada`; frases «Entró a las…», «Salió a las…», «Sin registro de entrada hoy. La entrada ya cerró.»
+    - «Mi jornada» del maestro en las apps (`PaseDeLista`, `PantallaMaestro`): «Entró / Entró tarde / Entrada a mano», «Registrar entrada de N alumnos», sin «presente» ni «dar faltas».
+    - Web: tarjeta del hijo y acumulado de la familia, `/asistencia` (ahora «Entradas al plantel», menú «Entradas»), panel docente, expediente del alumno. API: aviso de inasistencia («Sin registro de entrada de X hoy») y resumen semanal («N días sin registro de entrada»).
+  - **Pendiente (necesita boceto y visto bueno de Adam):** mostrar a familias y alumnos la asistencia a clase del maestro (Presente/Falta/Retardo/Justificada por día) en la tarjeta web y en las apps, y sacar las «faltas» del pase de lista y no del torniquete. Hoy las cifras de torniquete se dicen honestas: «días sin registro de entrada».
+  - **Revisión en frío** (`revisor-frio`, con el diff y la frase de Adam como contrato). Todo lo que encontró quedó corregido:
+    - **Grave:** Android decía «3 faltas» en el acumulado del periodo (`AcumuladoDelPeriodo.kt`) mientras la web ya decía «días sin registro de entrada». Ahora dicen lo mismo, incluidos el renglón de detalle y la comparación con el salón.
+    - **Media:** «Entró todos los días» era falso con días justificados (`faltas` no los cuenta). Web y Android dicen «Todos sus días con entrada o justificados». El resumen semanal no sabe de justificados y dice «ningún día sin entrada por aclarar».
+    - **Media:** la web contaba una salida descartada por el motor (`NINGUNA`) como «ya salió» y las apps no. Ahora la web también la descarta (`dia-escolar.ts`). Caso nuevo en la tabla: 18 casos.
+    - **Media:** quedaban textos de «falta», «no llegó» o «vino» sobre datos del torniquete. Corregidos en filtros y vacíos de `/asistencia`, el KPI del inicio («Sin registro de entrada hoy»), `/inasistencia`, calendario, justificantes, acceso y puertas, y el motivo de `jornada.service.ts`.
+    - **Menores:** «Solo la salida» ya no sale en verde en la web (gris, como en las apps). Corregido el plural de «1 entrada registrada a mano». Las frases de las apps cierran con punto aunque la hora venga cruda. Actualizada la cabecera del verificador.
+    - **Sin tocar:** la plantilla de WhatsApp aprobada en Meta (`acceso_escuelas_inasistencia`) ya dice «no registró entrada al plantel hoy». Su cierre, «Si ya reportaste la falta…», es texto fijo de Meta: cambiarlo pide aprobar una plantilla nueva.
+  - **Comprobado:**
+    - Typecheck 0. `npm run test`: dominio 306, API 2,083, web 857, sin fallos.
+    - `paridad:movil` en orden: 18 casos, 0 deudas.
+    - Android: `testDebugUnitTest` y `assembleDebug` en verde.
+    - iOS: corre en `ios-pruebas.yml` después del push.
+  - **Auditoría B (en curso):** Android familia 6/10 antes de arreglar (pestaña «Comunica…» cortada, botones repetidos en vacíos, diálogos centrados donde van hojas, «Actualizar» de texto en cada barra, pie defensivo de fotos, vacíos sin ilustración, días de Horario cortados, casilla chica en Pagos, menú ⋮ pobre, íconos grises, la familia no ve tareas/notas/boleta en la app). Falta capataz web, alumno/docente en Android y capturas de iOS.
+
 - **2026-12-06 14:30 México / 20:30 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloque 5. Las cinco decisiones de Adam: dos pasos por rol, dirección a todo el plantel, administración revisa reportadas, letra grande en la boleta de preescolar y boceto de comunicados en las apps.**
   - **Decisiones de Adam** (06-12-2026, por la coordinación). Mensaje de las 19:46 UTC: «1 si, 2 si, 3, si, 4, si, 5 si». Tarjeta de las 19:57 UTC sobre qué roles quedan obligados: eligió «Personal con datos o dinero».
     1. **Dos pasos obligatoria** para ADMIN, RECTOR, DIRECTOR, DIRECTOR_ACADEMICO, CONTROL_ESCOLAR, CAJA y SUPER_ADMIN. Opcional para DOCENTE, PREFECTO, RECEPCION, ORIENTADOR, OPERADOR, TUTOR y ALUMNO.

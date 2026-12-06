@@ -514,7 +514,7 @@ describe('el texto del aviso', () => {
       fecha: '2026-09-02',
       horaCorte: '09:30',
     });
-    expect(titulo).toBe('Renata Salgado no ha llegado al colegio');
+    expect(titulo).toBe('Sin registro de entrada de Renata Salgado hoy');
     expect(cuerpo).toContain('09:30');
     expect(cuerpo).toContain('3o Primaria B');
     expect(cuerpo).toContain('ignora este aviso');

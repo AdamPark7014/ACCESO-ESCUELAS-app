@@ -181,14 +181,19 @@ function proyectarDiaEscolar(bruto) {
       if (bruto.finDeSemana)
         return { estado: 'FIN_DE_SEMANA', puntualidad: 'NO_APLICA', muestraHora: false };
       return {
-        estado: bruto.horario?.esperado ? 'NO_LLEGO' : 'ESPERANDO',
+        estado: bruto.horario?.esperado ? 'SIN_ENTRADA' : 'ESPERANDO',
         puntualidad: 'NO_APLICA',
         muestraHora: false,
       };
-    case 'dentro':
     case 'salio':
+      // Decisión de Adam (06-12-2026): el torniquete solo dice qué pasó por la puerta.
+      // Una salida sin entrada (ni a mano) es «solo consta la salida», no «estuvo».
+      if (!bruto.entrada && !bruto.entradaAMano)
+        return { estado: 'SOLO_SALIDA', puntualidad: 'NO_APLICA', muestraHora: false };
+    // falls through
+    case 'dentro':
       return {
-        estado: 'LLEGO',
+        estado: 'ENTRO',
         puntualidad: PUNTUALIDAD_WEB[bruto.retardo] ?? 'SIN_JUZGAR',
         muestraHora: typeof bruto.entrada === 'string' && bruto.entrada.length > 0,
       };
@@ -237,12 +242,12 @@ const DIA_DEL_HIJO = {
         return mod.estadoDelDia(marcajes, jornada, new Date(e.ahora), e.zona);
       },
       proyectar: proyectarDiaEscolar,
-      /** Una respuesta como la lee una persona: «LLEGO · PUNTUAL · con hora». */
+      /** Una respuesta como la lee una persona: «ENTRO · PUNTUAL · con hora». */
       enCristiano(r) {
         if (!r) return '(nada)';
         const partes = [r.estado];
         if (r.puntualidad && r.puntualidad !== 'NO_APLICA') partes.push(r.puntualidad);
-        if (r.estado === 'LLEGO') partes.push(r.muestraHora ? 'con hora' : 'sin hora');
+        if (r.estado === 'ENTRO') partes.push(r.muestraHora ? 'con hora' : 'sin hora');
         return partes.join(' · ');
       },
     },
@@ -260,7 +265,7 @@ const DIA_DEL_HIJO = {
     if (!tabla.vocabulario.puntualidad.includes(esp?.puntualidad))
       malos.push(`puntualidad «${esp?.puntualidad}» fuera del vocabulario`);
     if (typeof esp?.muestraHora !== 'boolean') malos.push('`muestraHora` tiene que ser true o false');
-    if (esp?.estado !== 'LLEGO' && esp?.muestraHora === true)
+    if (esp?.estado !== 'ENTRO' && esp?.muestraHora === true)
       malos.push('dice que se muestra una hora de llegada sin haber llegada');
     return malos;
   },

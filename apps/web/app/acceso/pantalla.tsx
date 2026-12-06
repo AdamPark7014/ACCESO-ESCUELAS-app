@@ -636,7 +636,7 @@ export function PantallaAcceso() {
                 }
                 tono={lectoresMudos === 0 ? 'exito' : 'peligro'}
                 icono={<SensorsOffIcon />}
-                detalle="Un lector muerto y un día sin faltas se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
+                detalle="Un lector muerto y un día en que nadie pasa se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
               />
             </>
           )}

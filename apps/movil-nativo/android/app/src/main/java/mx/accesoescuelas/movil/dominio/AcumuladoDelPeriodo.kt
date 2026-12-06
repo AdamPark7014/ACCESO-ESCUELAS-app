@@ -86,7 +86,12 @@ object Acumulado {
     }
 
     private fun titular(a: AcumuladoDelHijo): String =
-        if (a.faltas == 0) "Sin faltas" else "${a.faltas} ${if (a.faltas == 1) "falta" else "faltas"}"
+        when {
+            a.faltas > 0 -> "${a.faltas} ${if (a.faltas == 1) "día sin registro de entrada" else "días sin registro de entrada"}"
+            // Lo justificado no está en `faltas`: «entró todos los días» sería falso.
+            a.faltasJustificadas > 0 -> "Todos sus días con entrada o justificados"
+            else -> "Entró todos los días"
+        }
 
     /**
      * El renglón de contexto. Se compone de piezas que pueden faltar, y el orden
@@ -101,12 +106,12 @@ object Acumulado {
         val partes = mutableListOf(a.periodoNombre)
         if (a.faltasJustificadas > 0) {
             val s = if (a.faltasJustificadas == 1) "" else "s"
-            partes += "${a.faltasJustificadas} justificada$s aparte"
+            partes += "${a.faltasJustificadas} día$s justificado$s aparte"
         }
         // Los retardos van aparte de las faltas, nunca sumados.
         if (a.retardos > 0) {
             val s = if (a.retardos == 1) "" else "s"
-            partes += "${a.retardos} retardo$s"
+            partes += "${a.retardos} entrada$s después del cierre"
         }
         return partes.joinToString(" · ")
     }
@@ -126,9 +131,9 @@ object Acumulado {
         // manda sobre el verbo. Con cero se dice de otra forma, porque «lo
         // normal es 0 faltas» se lee como una cifra y no como lo que significa.
         val loNormal = when (tipico) {
-            0 -> "En su salón lo normal es no faltar."
-            1 -> "En su salón lo normal es 1 falta."
-            else -> "En su salón lo normal son $tipico faltas."
+            0 -> "En su salón lo normal es entrar todos los días."
+            1 -> "En su salón lo normal es 1 día sin registro."
+            else -> "En su salón lo normal son $tipico días sin registro."
         }
 
         return when {

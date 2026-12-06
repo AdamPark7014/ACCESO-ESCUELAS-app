@@ -78,15 +78,15 @@ export function lecturaDeAsistencia(
   const matices: string[] = [];
   if (a.faltasJustificadas > 0) {
     matices.push(
-      `${a.faltasJustificadas} ${plural(a.faltasJustificadas, 'ausencia justificada', 'ausencias justificadas')}, aparte`,
+      `${a.faltasJustificadas} ${plural(a.faltasJustificadas, 'día justificado', 'días justificados')}, aparte`,
     );
   }
   if (a.retardos > 0) {
-    // Va aparte a propósito: llegar tarde no es faltar.
-    matices.push(`llegó tarde ${a.retardos} ${plural(a.retardos, 'día', 'días')}`);
+    // Va aparte a propósito: entrar después del cierre no es «sin registro».
+    matices.push(`entró después del cierre ${a.retardos} ${plural(a.retardos, 'día', 'días')}`);
   }
   if (a.presentes > 0) {
-    matices.push(`vino ${a.presentes} ${plural(a.presentes, 'día', 'días')}`);
+    matices.push(`entró ${a.presentes} ${plural(a.presentes, 'día', 'días')}`);
   }
 
   /* El tono se decide contra su propio salón cuando hay con qué comparar: dos
@@ -114,14 +114,14 @@ export function lecturaDeAsistencia(
         ? null
         : `lo normal en su salón ${
             a.faltasTipicasDelGrupo === 1
-              ? 'es 1 falta'
-              : `son ${a.faltasTipicasDelGrupo} faltas`
+              ? 'es 1 día sin registro'
+              : `son ${a.faltasTipicasDelGrupo} días sin registro`
           }`,
     matices,
     notaDeMarcajeManual:
       a.diasSoloConMarcajeManual === 0
         ? null
-        : `${a.diasSoloConMarcajeManual} de esos días los registró una persona a mano, no el torniquete. Cuentan como que vino; no cuentan para medir a qué hora llegó.`,
+        : `${a.diasSoloConMarcajeManual} de esos días los registró una persona a mano, no el torniquete. Cuentan como entrada; no cuentan para medir a qué hora entró.`,
   };
 }
 

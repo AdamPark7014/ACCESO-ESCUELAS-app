@@ -171,7 +171,8 @@ export function estadoDelDia(
   const entrada = orden.find((m) => m.sentido === 'ENTRADA' && m.clasificacion !== 'NINGUNA');
   // La última salida, en cambio: si salió al recreo y volvió, lo que cuenta
   // para «ya se fue» es la más reciente.
-  const salida = [...orden].reverse().find((m) => m.sentido === 'SALIDA');
+  // Una salida que el motor descartó (`NINGUNA`) tampoco cuenta, igual que en las apps.
+  const salida = [...orden].reverse().find((m) => m.sentido === 'SALIDA' && m.clasificacion !== 'NINGUNA');
 
   if (!entrada && !salida) {
     const sinSentido = orden.find((m) => m.sentido === 'DESCONOCIDO');

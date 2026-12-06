@@ -70,8 +70,8 @@ class PaseDeListaTest {
             ),
         )
         assertEquals(listOf("2", "1", "3"), c.map { it.tareaId })
-        assertEquals("1 alumno marcado como presente.", PaseDeLista.textoResultado(1, 0))
-        assertEquals("2 alumnos marcados como presentes. 1 ya tenía paso y no se duplicó.", PaseDeLista.textoResultado(2, 1))
+        assertEquals("Entrada registrada a 1 alumno.", PaseDeLista.textoResultado(1, 0))
+        assertEquals("Entrada registrada a 2 alumnos. 1 ya tenía paso y no se duplicó.", PaseDeLista.textoResultado(2, 1))
     }
 
     @Test

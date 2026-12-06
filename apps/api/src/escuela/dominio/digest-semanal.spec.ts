@@ -58,7 +58,7 @@ describe('armarDigestSemanal', () => {
     expect(r).not.toBeNull();
     expect(r!.titulo).toMatch(/Resumen semanal/i);
     expect(r!.alumnoPrincipal).toBe('Ana');
-    expect(r!.cuerpo).toContain('Ana: 3 faltas (en su salón, 1)');
+    expect(r!.cuerpo).toContain('Ana: 3 días sin registro de entrada (en su salón, 1)');
     expect(r!.cuerpo).toContain('promedio 82');
     expect(r!.cuerpo).toContain('2 entregas pendientes');
     expect(r!.cuerpo).not.toMatch(/\n/);
@@ -71,7 +71,7 @@ describe('armarDigestSemanal', () => {
     const r = armarDigestSemanal([
       { nombre: 'Ana', faltas: 0, faltasTipicasDelGrupo: 0, promedio: 90, entregasPendientes: 0 },
     ]);
-    expect(r!.cuerpo).toContain('Ana: sin faltas;');
+    expect(r!.cuerpo).toContain('Ana: ningún día sin entrada por aclarar;');
     expect(r!.cuerpo).not.toContain('salón');
   });
 
@@ -79,7 +79,7 @@ describe('armarDigestSemanal', () => {
     const r = armarDigestSemanal([
       { nombre: 'Ana', faltas: 4, faltasTipicasDelGrupo: 1, promedio: 90, entregasPendientes: 0 },
     ]);
-    expect(r!.cuerpo).toContain('4 faltas (en su salón, 1)');
+    expect(r!.cuerpo).toContain('4 días sin registro de entrada (en su salón, 1)');
   });
 
   it('cero faltas y al día se dicen, no se callan', () => {
@@ -92,7 +92,7 @@ describe('armarDigestSemanal', () => {
         entregasPendientes: 0,
       },
     ]);
-    expect(r!.cuerpo).toContain('sin faltas');
+    expect(r!.cuerpo).toContain('ningún día sin entrada por aclarar');
     expect(r!.cuerpo).toContain('todavía sin calificaciones');
     expect(r!.cuerpo).toContain('al día en entregas');
   });

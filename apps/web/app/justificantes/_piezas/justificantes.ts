@@ -110,10 +110,10 @@ export const REVISION_LEGIBLE: Record<
   PENDIENTE: {
     texto: 'Por revisar',
     color: 'warning',
-    ayuda: 'Todavía no vale: la falta sigue contando y el aviso «no llegó» puede salir hasta que prefectura o control escolar lo apruebe.',
+    ayuda: 'Todavía no vale: el día sigue contando sin registro de entrada y el aviso puede salir hasta que prefectura o control escolar lo apruebe.',
   },
-  APROBADO: { texto: 'Aprobado', color: 'success', ayuda: 'Vale: justifica la falta de esos días.' },
-  RECHAZADO: { texto: 'Rechazado', color: 'error', ayuda: 'No vale: la falta sigue contando.' },
+  APROBADO: { texto: 'Aprobado', color: 'success', ayuda: 'Vale: justifica esos días sin registro de entrada.' },
+  RECHAZADO: { texto: 'Rechazado', color: 'error', ayuda: 'No vale: el día sigue contando sin registro de entrada.' },
 };
 
 /** Solo un justificante aprobado justifica la falta. */

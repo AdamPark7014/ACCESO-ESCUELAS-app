@@ -77,15 +77,24 @@ enum Textos {
     static func hijosActualizado(_ hora: String) -> String { "Actualizado a las \(hora)" }
 
     // El renglón que contesta la pregunta
-    static let diaFinDeSemana = "Hoy no hay clases."
-    static let diaEsperandoSinHora = "Todavía no ha cruzado."
+    // Solo el torniquete: entró, salió o no hay registro (decisión de Adam,
+    // 06-12-2026). La asistencia a clase la pasa el maestro: nada de «llegó»,
+    // «no llegó» ni «vino». Mismas frases que `Renglon` de Android.
+    static let diaFinDeSemana = "Fin de semana: no se esperan entradas."
+    static let diaEsperandoSinHora = "Sin registro de entrada todavía."
+    // Sin punto final: la hora legible ya termina en «a.m.» (igual que Android).
     static func diaEsperando(_ cierre: String) -> String {
-        "Todavía no ha cruzado. La entrada cierra a las \(cierre)."
+        cerrada("Sin registro de entrada todavía. La entrada cierra a las \(cierre)")
     }
-    static let diaNoLlego = "No ha cruzado y la entrada ya cerró."
-    static func diaLlegoPuntual(_ hora: String) -> String { "Llegó a las \(hora)." }
-    static func diaLlegoConRetardo(_ hora: String) -> String { "Llegó a las \(hora), con retardo." }
-    static func diaCruzo(_ hora: String) -> String { "Cruzó a las \(hora)." }
-    /// Sin hora: la puso una persona. Ver `EstadoDelDia.llego`.
-    static let diaConfirmadoSinHora = "El colegio confirmó que vino."
+    static let diaSinEntrada = "Sin registro de entrada hoy. La entrada ya cerró."
+    static func diaEntro(_ hora: String) -> String { "Entró a las \(hora)" }
+    static func diaEntroTarde(_ hora: String) -> String { "Entró a las \(hora), después del cierre de la entrada" }
+    /// Sin hora: la puso una persona. Ver `EstadoDelDia.entro`.
+    static let diaEntradaAMano = "El colegio registró su entrada a mano"
+    static func diaSalio(_ hora: String) -> String { "Salió a las \(hora)" }
+    static func diaSoloSalida(_ hora: String?) -> String {
+        hora.map { cerrada("Salió a las \($0)") + " Sin registro de entrada." } ?? "Salió. Sin registro de entrada."
+    }
+    /// Cierra la frase sin duplicar el punto de «a.m.».
+    static func cerrada(_ frase: String) -> String { frase.hasSuffix(".") ? frase : frase + "." }
 }

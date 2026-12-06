@@ -130,12 +130,12 @@ import {
  * haberla calculado.
  */
 const PINTA: Record<EstadoAsistencia, { estado: EstadoAcceso; texto: string }> = {
-  FALTA: { estado: 'denegado', texto: 'Falta' },
-  RETARDO: { estado: 'retardo', texto: 'Retardo' },
+  FALTA: { estado: 'denegado', texto: 'Sin registro' },
+  RETARDO: { estado: 'retardo', texto: 'Entró tarde' },
   DESCARTADO: { estado: 'silencioso', texto: 'Paso descartado' },
   SIN_CLASIFICAR: { estado: 'silencioso', texto: 'Sin clasificar' },
   SIN_ENTRADA: { estado: 'silencioso', texto: 'Sin hora de entrada' },
-  PRESENTE: { estado: 'permitido', texto: 'Presente' },
+  PRESENTE: { estado: 'permitido', texto: 'Entró' },
 };
 
 /** Tandas de `proyectar`. 20 × 500 = diez mil pasos por pulsación. */
@@ -478,7 +478,7 @@ export function PantallaAsistencia() {
     { field: 'esperados', headerName: 'Activos', width: 90, type: 'number' },
     {
       field: 'faltas',
-      headerName: 'Faltas',
+      headerName: 'Sin registro',
       width: 100,
       type: 'number',
       renderCell: (p) => (
@@ -495,7 +495,7 @@ export function PantallaAsistencia() {
     },
     {
       field: 'retardos',
-      headerName: 'Retardos',
+      headerName: 'Entraron tarde',
       width: 110,
       type: 'number',
       renderCell: (p) => <span className="ae-cifras">{p.row.retardos}</span>,
@@ -515,7 +515,7 @@ export function PantallaAsistencia() {
       : []),
     {
       field: 'porcentaje',
-      headerName: 'Asistencia',
+      headerName: 'Con entrada',
       width: 120,
       type: 'number',
       align: 'left',
@@ -536,11 +536,11 @@ export function PantallaAsistencia() {
 
   return (
     <Pagina
-      titulo="Asistencia"
+      titulo="Entradas al plantel"
       descripcion={
         <>
-          Pase de lista de {fechaLarga(filtros.fecha)}. Una fila por alumno: quien no cruzó el
-          torniquete aparece como falta.{' '}
+          Entradas por el torniquete del {fechaLarga(filtros.fecha)}. Una fila por alumno: quien no
+          cruzó aparece «Sin registro». La asistencia a clase la pasa cada maestro en su horario.{' '}
           {permisos.esTutor
             ? 'Solo se listan tus hijos vinculados.'
             : 'Los alumnos dados de baja quedan fuera del cálculo.'}
@@ -569,7 +569,7 @@ export function PantallaAsistencia() {
             </Button>
           </Tooltip>
           {puedeProyectar && (
-            <Tooltip describeChild title="Convierte los pasos del torniquete en asistencia. Va en tandas de 500 y se repite hasta agotarlas.">
+            <Tooltip describeChild title="Clasifica los pasos del torniquete (entrada a tiempo o después del cierre). Va en tandas de 500 y se repite hasta agotarlas.">
               <span>
                 <Button
                   variant="contained"
@@ -595,7 +595,7 @@ export function PantallaAsistencia() {
       )}
 
       {/* ── Filtros ─────────────────────────────────────────────────────── */}
-      <Card component="search" aria-label="Filtros del pase de lista">
+      <Card component="search" aria-label="Filtros de las entradas">
         <CardContent>
           <Box
             sx={{
@@ -781,11 +781,11 @@ export function PantallaAsistencia() {
 
       {mudos.length > 0 && (
         <Alert severity="warning">
-          <AlertTitle>Puede ser un lector caído, no una ausencia</AlertTitle>
+          <AlertTitle>Puede ser un lector caído</AlertTitle>
           {mudos.map((g) => g.grupo).join(', ')}{' '}
           {mudos.length === 1 ? 'no registró' : 'no registraron'} ni un solo paso mientras el resto
-          del plantel sí. Antes de contarlo como{' '}
-          {numero(mudos.reduce((n, g) => n + g.esperados, 0))} faltas, revisa que su torniquete esté
+          del plantel sí. Antes de contar{' '}
+          {numero(mudos.reduce((n, g) => n + g.esperados, 0))} alumnos sin registro de entrada, revisa que su torniquete esté
           reportando.
         </Alert>
       )}
@@ -803,12 +803,12 @@ export function PantallaAsistencia() {
           }
           descripcion={
             finDeSemana
-              ? 'Es fin de semana. No hay pase de lista que hacer y no se cuenta a nadie como falta.'
+              ? 'Es fin de semana: no se esperan entradas.'
               : dias > 0
                 ? 'Elige un día que ya haya pasado, o el de hoy.'
                 : permisos.esTutor
-                  ? 'Ninguno de tus hijos registró un paso ese día. Puede ser que faltaran, o que el torniquete no reportara: desde aquí no se distingue, así que no se afirma ninguna de las dos.'
-                  : `Con ${numero(activos)} alumnos activos y cero marcajes, lo más probable es que el torniquete no reportara, no que faltara el colegio entero. Por eso esta pantalla no pinta ${numero(activos)} faltas: no tiene con qué demostrarlas.`
+                  ? 'Ninguno de tus hijos registró un paso ese día. Puede ser que no entraran, o que el torniquete no reportara: desde aquí no se distingue. La asistencia a clase la pasa cada maestro.'
+                  : `Con ${numero(activos)} alumnos activos y cero marcajes, lo más probable es que el torniquete no reportara, no que el colegio entero se quedara fuera. Por eso esta pantalla no pinta ${numero(activos)} alumnos sin entrada: no tiene con qué demostrarlo.`
           }
           accion={
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0, sm: 1 }} sx={{ flexWrap: 'wrap', gap: 1 }}>
@@ -842,7 +842,7 @@ export function PantallaAsistencia() {
               ) : (
                 <>
                   <Kpi
-                    etiqueta="Presentes"
+                    etiqueta="Entraron"
                     valor={numero(totales.presentes)}
                     ayuda={`de ${numero(totales.esperados)} alumnos activos${alcance}`}
                     tono="permitido"
@@ -855,7 +855,7 @@ export function PantallaAsistencia() {
                     }
                   />
                   <Kpi
-                    etiqueta="Faltas"
+                    etiqueta="Sin registro"
                     valor={numero(totales.faltas)}
                     ayuda={
                       totales.bajas > 0
@@ -864,10 +864,10 @@ export function PantallaAsistencia() {
                     }
                     tono="denegado"
                     icono={<PersonOffIcon />}
-                    detalle="La API devuelve quién sí pasó; la falta es la ausencia de dato. Los alumnos dados de baja no se cuentan. Un lector caído se ve igual que una ausencia: si un grupo entero sale en cero, sospecha del torniquete."
+                    detalle="La API devuelve quién sí pasó; «sin registro» es la ausencia de dato. Los alumnos dados de baja no se cuentan. Un lector caído se ve igual que una ausencia: si un grupo entero sale en cero, sospecha del torniquete."
                   />
                   <Kpi
-                    etiqueta="Retardos"
+                    etiqueta="Entraron tarde"
                     valor={numero(totales.retardos)}
                     ayuda={
                       totales.sinClasificar > 0
@@ -892,13 +892,13 @@ export function PantallaAsistencia() {
                     }
                   />
                   <Kpi
-                    etiqueta="Asistencia"
+                    etiqueta="Con entrada"
                     valor={porcentaje(totales.porcentaje)}
                     ayuda={`${numero(totales.presentes)} de ${numero(totales.esperados)} activos${alcance}`}
                     tono={tonoAsistencia}
                     icono={<PercentIcon />}
                     detalle={
-                      'Un retardo cuenta como asistencia: llegó tarde, pero llegó.' +
+                      'Entrar después del cierre cuenta como entrada.' +
                       (totales.descartados > 0
                         ? ` Un paso descartado no cuenta: son ${totales.descartados} de estos ${numero(totales.esperados)}, y de ellos no consta que entraran.`
                         : '')
@@ -956,7 +956,7 @@ export function PantallaAsistencia() {
               columnas={columnasAlumno}
               cargando={cargando}
               porPagina={25}
-              etiqueta={`Pase de lista del ${filtros.fecha}`}
+              etiqueta={`Entradas del ${filtros.fecha}`}
               extra={EN_ESPANOL}
               vacio={{
                 titulo: 'Ningún alumno coincide',

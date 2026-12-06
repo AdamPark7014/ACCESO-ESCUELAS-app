@@ -808,7 +808,7 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
   {
     clave: 'asistencia',
     ruta: '/asistencia',
-    etiqueta: 'Asistencia',
+    etiqueta: 'Entradas',
     grupo: 'principal',
     prioridad: 85,
     visible: (c) => c.puedeVerAsistencia,

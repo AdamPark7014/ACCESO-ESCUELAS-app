@@ -14,7 +14,7 @@
  * ══ El camino elegido: una tabla neutra de casos, no un comparador de texto ══
  *
  * `scripts/paridad/casos-dia-del-hijo.json` fija los casos en un vocabulario
- * que no es el de ninguna plataforma —LLEGO / ESPERANDO / NO_LLEGO /
+ * que no es el de ninguna plataforma —ENTRO / SOLO_SALIDA / ESPERANDO / SIN_ENTRADA /
  * FIN_DE_SEMANA, y la puntualidad de tres estados— y cada espejo se compara
  * contra ella por lo que RESPONDE, no por lo que declara.
  *
@@ -81,12 +81,12 @@ function volcar() {
   process.stdout.write(lineas.join('\n') + '\n');
 }
 
-/** «LLEGO · SIN_JUZGAR · con hora» — una respuesta como la lee una persona. */
+/** «ENTRO · SIN_JUZGAR · con hora» — una respuesta como la lee una persona. */
 function enCristiano(r) {
   if (!r) return '(nada)';
   const partes = [r.estado];
   if (r.puntualidad && r.puntualidad !== 'NO_APLICA') partes.push(r.puntualidad);
-  if (r.estado === 'LLEGO') partes.push(r.muestraHora ? 'con hora' : 'sin hora');
+  if (r.estado === 'ENTRO') partes.push(r.muestraHora ? 'con hora' : 'sin hora');
   return partes.join(' · ');
 }
 
@@ -159,7 +159,7 @@ function validarTabla() {
       problemas.push(`${donde}: puntualidad «${c?.esperado?.puntualidad}» fuera del vocabulario`);
     if (typeof c?.esperado?.muestraHora !== 'boolean')
       problemas.push(`${donde}: \`muestraHora\` tiene que ser true o false`);
-    if (c?.esperado?.estado !== 'LLEGO' && c?.esperado?.muestraHora === true)
+    if (c?.esperado?.estado !== 'ENTRO' && c?.esperado?.muestraHora === true)
       problemas.push(`${donde}: dice que se muestra una hora de llegada sin haber llegada`);
   }
   const idsTabla = new Set((tabla.casos ?? []).map((c) => c.id));
@@ -203,14 +203,19 @@ function proyectarWeb(bruto) {
       if (bruto.finDeSemana)
         return { estado: 'FIN_DE_SEMANA', puntualidad: 'NO_APLICA', muestraHora: false };
       return {
-        estado: bruto.horario?.esperado ? 'NO_LLEGO' : 'ESPERANDO',
+        estado: bruto.horario?.esperado ? 'SIN_ENTRADA' : 'ESPERANDO',
         puntualidad: 'NO_APLICA',
         muestraHora: false,
       };
-    case 'dentro':
     case 'salio':
+      // Decisión de Adam (06-12-2026): el torniquete solo dice qué pasó por la puerta.
+      // Una salida sin entrada (ni a mano) es «solo consta la salida», no «estuvo».
+      if (!bruto.entrada && !bruto.entradaAMano)
+        return { estado: 'SOLO_SALIDA', puntualidad: 'NO_APLICA', muestraHora: false };
+    // falls through
+    case 'dentro':
       return {
-        estado: 'LLEGO',
+        estado: 'ENTRO',
         puntualidad: PUNTUALIDAD_WEB[bruto.retardo] ?? 'SIN_JUZGAR',
         muestraHora: typeof bruto.entrada === 'string' && bruto.entrada.length > 0,
       };
@@ -422,7 +427,7 @@ const conDefecto = CASOS.filter((c) => c.defectoReal).length;
 
 di('');
 di('╔══════════════════════════════════════════════════════════════════════════════════════════╗');
-di('║  PARIDAD MÓVIL — «¿llegó mi hijo hoy?», la misma respuesta en los tres espejos            ║');
+di('║  PARIDAD MÓVIL — «¿entró mi hijo hoy?», la misma respuesta en los tres espejos            ║');
 di('╚══════════════════════════════════════════════════════════════════════════════════════════╝');
 di('');
 di(`Tabla: ${rel(RUTA_TABLA)}`);

@@ -41,13 +41,13 @@ class DiaDelHijoTest {
     @Test
     fun `un paso sellado como entrada sale puntual`() {
         val e = DiaDelHijo.estado(listOf(paso("ENTRADA")), "08:00", cdmx, miercolesTemprano)
-        assertEquals(Puntualidad.PUNTUAL, (e as EstadoDelDia.Llego).puntualidad)
+        assertEquals(Puntualidad.PUNTUAL, (e as EstadoDelDia.Entro).puntualidad)
     }
 
     @Test
     fun `un paso sellado como retardo sale retardo`() {
         val e = DiaDelHijo.estado(listOf(paso("RETARDO")), "08:00", cdmx, miercolesTemprano)
-        assertEquals(Puntualidad.RETARDO, (e as EstadoDelDia.Llego).puntualidad)
+        assertEquals(Puntualidad.RETARDO, (e as EstadoDelDia.Entro).puntualidad)
     }
 
     @Test
@@ -55,7 +55,7 @@ class DiaDelHijoTest {
         // Este es el defecto de las 1.868 entradas de preescolar: tratar la
         // puntualidad como booleano hacía que «no sabemos» acabara en un lado.
         val e = DiaDelHijo.estado(listOf(paso(null)), "08:00", cdmx, miercolesTemprano)
-        assertEquals(Puntualidad.SIN_JUZGAR, (e as EstadoDelDia.Llego).puntualidad)
+        assertEquals(Puntualidad.SIN_JUZGAR, (e as EstadoDelDia.Entro).puntualidad)
     }
 
     // ── El marcaje a mano ─────────────────────────────────────────────────
@@ -66,7 +66,7 @@ class DiaDelHijoTest {
         // final de la jornada. Imprimirla sería afirmar lo que nadie observó.
         val e = DiaDelHijo.estado(
             listOf(paso(null, origen = "MANUAL")), "08:00", cdmx, miercolesTemprano,
-        ) as EstadoDelDia.Llego
+        ) as EstadoDelDia.Entro
         assertNull(e.hora)
         assertTrue(!e.horaObservada)
         assertEquals(Puntualidad.SIN_JUZGAR, e.puntualidad)
@@ -76,7 +76,7 @@ class DiaDelHijoTest {
     fun `un marcaje a mano nunca sale como puntual, ni aunque llegue clasificado`() {
         val e = DiaDelHijo.estado(
             listOf(paso("ENTRADA", origen = "MANUAL")), "08:00", cdmx, miercolesTemprano,
-        ) as EstadoDelDia.Llego
+        ) as EstadoDelDia.Entro
         assertEquals(Puntualidad.SIN_JUZGAR, e.puntualidad)
     }
 
@@ -85,7 +85,7 @@ class DiaDelHijoTest {
         // Es el valor por omisión de la columna y lo que son las 22.802 filas
         // anteriores a la migración: leerlo como manual las descartaría todas.
         val e = DiaDelHijo.estado(listOf(paso("ENTRADA")), "08:00", cdmx, miercolesTemprano)
-        assertTrue((e as EstadoDelDia.Llego).horaObservada)
+        assertTrue((e as EstadoDelDia.Entro).horaObservada)
     }
 
     // ── Cuando no ha cruzado ──────────────────────────────────────────────
@@ -99,7 +99,7 @@ class DiaDelHijoTest {
     @Test
     fun `pasada la hora de entrada y sin cruzar, se dice que no llego`() {
         val e = DiaDelHijo.estado(emptyList(), "08:00", cdmx, miercolesTarde)
-        assertEquals(EstadoDelDia.NoLlego, e)
+        assertEquals(EstadoDelDia.SinEntrada, e)
     }
 
     @Test
@@ -182,14 +182,31 @@ class DiaDelHijoTest {
     }
 
     @Test
-    fun `una salida sola no cuenta como que llego`() {
-        // Ojo: no significa que no viniera —de donde no se entra no se sale—,
-        // significa que el lector de entrada se comió el paso. Se trata como
-        // «sin entrada», no como una llegada con hora inventada.
+    fun `una salida sola dice que salio y que no hay registro de entrada`() {
+        // Decisión de Adam (06-12-2026): el torniquete dice lo que pasó por la
+        // puerta. Ni «estuvo» ni «no vino»: consta la salida, con su hora.
         val e = DiaDelHijo.estado(
             listOf(paso("ENTRADA", sentido = "SALIDA")), "08:00", cdmx, miercolesTemprano,
         )
-        assertTrue(e is EstadoDelDia.Esperando)
+        assertEquals(EstadoDelDia.SoloSalida("7:43 a.m."), e)
+    }
+
+    @Test
+    fun `entrada y salida del dia salen las dos`() {
+        val e = DiaDelHijo.estado(
+            listOf(paso("ENTRADA"), paso("SALIDA", sentido = "SALIDA", ocurrioEn = "2026-09-09T20:10:00Z")),
+            "08:00", cdmx, Instant.parse("2026-09-09T21:00:00Z"),
+        ) as EstadoDelDia.Entro
+        assertEquals("7:43 a.m.", e.hora)
+        assertEquals("2:10 p.m.", e.salida)
+    }
+
+    @Test
+    fun `un sabado con evento ensena la entrada del torniquete`() {
+        val e = DiaDelHijo.estado(
+            listOf(paso("ENTRADA", ocurrioEn = "2026-09-12T15:10:00Z")), "08:00", cdmx, sabado,
+        )
+        assertTrue(e is EstadoDelDia.Entro)
     }
 
     @Test

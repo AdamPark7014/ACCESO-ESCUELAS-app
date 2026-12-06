@@ -124,8 +124,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     prioridad: 90,
   },
   {
-    href: '/asistencia', palabras: 'entradas salidas retardos pasos',
-    etiqueta: 'Asistencia',
+    href: '/asistencia', palabras: 'entradas salidas retardos pasos asistencia torniquete',
+    etiqueta: 'Entradas',
     icono: <FactCheckIcon />,
     ve: (p) => p.puedeVerAsistencia,
     grupo: 'principal',

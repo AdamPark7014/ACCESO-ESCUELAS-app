@@ -90,12 +90,12 @@ const ORDEN: Record<EstadoDelDia, number> = {
 
 export const ETIQUETA_ESTADO: Record<EstadoDelDia, string> = {
   FALTA: 'Sin registro',
-  RETARDO: 'Retardo',
+  RETARDO: 'Entró tarde',
   DESCARTADO: 'Paso descartado',
   SIN_CLASIFICAR: 'Sin clasificar',
   SIN_ENTRADA: 'Solo salida',
-  MARCADO_A_MANO: 'Marcado a mano',
-  PRESENTE: 'Presente',
+  MARCADO_A_MANO: 'Entrada a mano',
+  PRESENTE: 'Entró',
 };
 
 export interface FilaDelPase {

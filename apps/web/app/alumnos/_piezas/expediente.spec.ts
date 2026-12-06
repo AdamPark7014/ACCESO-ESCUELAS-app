@@ -82,26 +82,26 @@ test('sin nada con qué comparar, la pantalla se calla: null nunca es cero', () 
 
 test('la comparación con el salón se escribe en singular cuando toca', () => {
   const uno = lecturaDeAsistencia(asistencia({ faltasTipicasDelGrupo: 1 }));
-  assert.equal(uno.comparacion, 'lo normal en su salón es 1 falta');
+  assert.equal(uno.comparacion, 'lo normal en su salón es 1 día sin registro');
 
   const varios = lecturaDeAsistencia(asistencia({ faltasTipicasDelGrupo: 3 }));
-  assert.equal(varios.comparacion, 'lo normal en su salón son 3 faltas');
+  assert.equal(varios.comparacion, 'lo normal en su salón son 3 días sin registro');
 
   const cero = lecturaDeAsistencia(asistencia({ faltasTipicasDelGrupo: 0 }));
-  assert.equal(cero.comparacion, 'lo normal en su salón son 0 faltas');
+  assert.equal(cero.comparacion, 'lo normal en su salón son 0 días sin registro');
 });
 
 test('un retardo NO engorda las faltas: sale como matiz aparte', () => {
   const l = lecturaDeAsistencia(asistencia({ faltas: 1, retardos: 4 }));
   assert.equal(l.faltas, 1);
-  assert.ok(l.matices.some((m) => m.includes('llegó tarde 4 días')));
+  assert.ok(l.matices.some((m) => m.includes('entró después del cierre 4 días')));
   assert.ok(!l.matices.some((m) => m.includes('falta')));
 });
 
 test('lo justificado se dice aparte y con la palabra «aparte»', () => {
   const l = lecturaDeAsistencia(asistencia({ faltas: 2, faltasJustificadas: 1 }));
   assert.equal(l.faltas, 2);
-  assert.ok(l.matices[0]?.startsWith('1 ausencia justificada'));
+  assert.ok(l.matices[0]?.startsWith('1 día justificado'));
   assert.ok(l.matices[0]?.includes('aparte'));
 });
 

@@ -286,7 +286,7 @@ function ExpedienteCargado({
       {/* ── Los cuatro números ───────────────────────────────────────── */}
       <FilaKpis>
         <Kpi
-          etiqueta="Faltas del periodo"
+          etiqueta="Días sin registro de entrada"
           valor={numero(asistencia.faltas)}
           tono={TONO_KPI[asistencia.tono]}
           icono={<EventBusyIcon />}
@@ -295,9 +295,9 @@ function ExpedienteCargado({
               ? `${asistencia.denominador} · ${asistencia.comparacion}`
               : asistencia.denominador
           }
-          detalle="Un retardo no es una falta y las ausencias justificadas van aparte. El periodo es el mismo con el que se calcula el promedio."
+          detalle="Días de clase sin registro de entrada al plantel (torniquete o caseta). Entrar después del cierre no cuenta aquí y los días justificados van aparte. La asistencia a clase la pasa cada maestro: está en «Asistencia por materia». El periodo es el mismo del promedio."
           href="#esta-viniendo"
-          etiquetaEnlace="Ver cómo viene"
+          etiquetaEnlace="Ver sus entradas"
         />
         <Kpi
           etiqueta={`Promedio de ${periodo.nombre}`}
@@ -305,7 +305,7 @@ function ExpedienteCargado({
           tono={TONO_KPI[promedio.tono]}
           icono={<GradeIcon />}
           ayuda={promedio.ayuda}
-          detalle="Sale de las calificaciones capturadas en este tramo, no de un número tecleado. Es el mismo tramo que las faltas."
+          detalle="Sale de las calificaciones capturadas en este tramo, no de un número tecleado. Es el mismo tramo que las entradas."
           href="#como-va"
           etiquetaEnlace="Ver las calificaciones por materia"
         />
@@ -359,7 +359,7 @@ function BloqueAsistencia({
   return (
     <Seccion
       id="esta-viniendo"
-      titulo="Está viniendo"
+      titulo="Entradas al plantel"
       descripcion={`${periodo.nombre} · del ${fechaMedia(periodo.desde)} al ${fechaMedia(periodo.hasta)}`}
       acciones={
         /* La mamá llama: «hoy no va». Desde el expediente, el justificante se
@@ -383,8 +383,10 @@ function BloqueAsistencia({
             <Typography variant="body1">
               <strong>
                 {asistencia.faltas === 0
-                  ? 'No ha faltado ningún día'
-                  : `${numero(asistencia.faltas)} ${asistencia.faltas === 1 ? 'falta' : 'faltas'}`}
+                  ? asistencia.faltasJustificadas > 0
+                    ? 'Todos sus días con entrada o justificados'
+                    : 'Entró todos los días'
+                  : `${numero(asistencia.faltas)} ${asistencia.faltas === 1 ? 'día sin registro de entrada' : 'días sin registro de entrada'}`}
               </strong>{' '}
               <Typography component="span" variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 {lectura.denominador}

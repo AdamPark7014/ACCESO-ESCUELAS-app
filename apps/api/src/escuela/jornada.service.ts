@@ -401,7 +401,7 @@ export class JornadaService {
         total: deOtroOrigen.reduce((t, f) => t + f._count._all, 0),
         porOrigen,
         motivo:
-          'La puntualidad solo se mide con pasos observados por el torniquete. Un marcaje manual prueba que el alumno vino, no la hora a la que llegó.',
+          'La puntualidad solo se mide con pasos observados por el torniquete. Un marcaje manual registra la entrada, no la hora a la que pasó.',
       },
     };
   }

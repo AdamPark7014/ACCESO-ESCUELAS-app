@@ -47,8 +47,8 @@ const COLOR_PUNTUALIDAD: Record<Puntualidad, string> = {
 };
 
 const FRASE_PUNTUALIDAD: Record<Puntualidad, string> = {
-  retardo: 'con retardo',
-  puntual: 'a tiempo',
+  retardo: 'después del cierre de la entrada',
+  puntual: 'antes del cierre de la entrada',
   'sin-juzgar': 'a una hora que todavía no se ha revisado',
 };
 
@@ -62,10 +62,10 @@ function EtiquetaDePuntualidad({ puntualidad }: { puntualidad: Puntualidad }) {
        se juzgó, y a la primera vez que la dirección mueva el horario el portal
        empezaría a contradecirse solo. Quien decide es el servidor; la pantalla
        repite el veredicto, no lo reconstruye. */
-    return <EtiquetaAcceso estado="retardo" texto="Llegó después de su hora de entrada" />;
+    return <EtiquetaAcceso estado="retardo" texto="Entró después del cierre de la entrada" />;
   }
   if (puntualidad === 'puntual') {
-    return <EtiquetaAcceso estado="permitido" texto="Llegó a tiempo" />;
+    return <EtiquetaAcceso estado="permitido" texto="Entró antes del cierre" />;
   }
   return (
     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -134,14 +134,14 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
               lineHeight: 'var(--ae-interlinea-apretada)',
             }}
           >
-            {estado.entrada ? `Entró a las ${estado.entrada}` : 'Ya llegó'}
+            {estado.entrada ? `Entró a las ${estado.entrada}` : 'Ya entró'}
           </Typography>
           {estado.entradaAMano ? (
             /* La llegada la tecleó el colegio: consta que llegó, pero la hora
                es la del tecleo y no la del paso, así que ni se nombra ni se
                juzga su puntualidad. */
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-              El colegio registró su llegada a mano, sin la hora del torniquete.
+              El colegio registró su entrada a mano, sin la hora del torniquete.
             </Typography>
           ) : (
             <EtiquetaDePuntualidad puntualidad={estado.retardo} />
@@ -162,11 +162,19 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
             variant="h4"
             component="p"
             className="ae-cifras"
-            sx={{ color: 'var(--ae-acceso-permitido)', lineHeight: 'var(--ae-interlinea-apretada)' }}
+            sx={{
+              // Solo la salida, sin entrada: gris como en las apps, no verde (no se sabe más).
+              color: estado.entrada || estado.entradaAMano ? 'var(--ae-acceso-permitido)' : undefined,
+              lineHeight: 'var(--ae-interlinea-apretada)',
+            }}
           >
             {estado.salida ? `Salió a las ${estado.salida}` : 'Ya salió'}
           </Typography>
-          <EtiquetaAcceso estado="permitido" texto="Ya salió del plantel" />
+          {estado.entrada || estado.entradaAMano ? (
+            <EtiquetaAcceso estado="permitido" texto="Ya salió del plantel" />
+          ) : (
+            <Neutro icono={<HelpOutlineIcon fontSize="inherit" />} texto="Sin registro de entrada" />
+          )}
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
             {/* Ojo con el orden de la frase: `hora()` devuelve «1:21 p.m.», que
                 ya termina en punto. Si la hora va al final, el texto sale con
@@ -174,7 +182,7 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
             {estado.entrada
               ? `Entró a las ${estado.entrada} ${FRASE_PUNTUALIDAD[estado.retardo]}.`
               : estado.entradaAMano
-                ? 'El colegio registró su llegada a mano, sin la hora del torniquete.'
+                ? 'El colegio registró su entrada a mano, sin la hora del torniquete.'
                 : 'No quedó registro de su entrada de hoy, solo de la salida.'}
           </Typography>
         </Stack>
@@ -209,8 +217,8 @@ function Estado({ estado, nivel }: { estado: EstadoDelDia; nivel: NivelEscolar }
             }}
           >
             {estado.horario?.esperado && !estado.finDeSemana
-              ? 'Sin registro de entrada'
-              : 'Todavía no llega'}
+              ? 'Sin registro de entrada hoy'
+              : 'Todavía sin registro de entrada'}
           </Typography>
           <Neutro icono={<ScheduleOutlinedIcon fontSize="inherit" />} texto="Hoy no ha cruzado" />
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -332,7 +340,7 @@ function VerloTodo({ alumnoId, nombre }: { alumnoId: string; nombre: string }) {
         variant="caption"
         sx={{ display: 'block', mt: 0.5, color: 'var(--ae-texto-tenue)' }}
       >
-        Sus calificaciones por materia, lo que tiene que entregar y sus faltas del periodo.
+        Sus calificaciones por materia, lo que tiene que entregar y sus días sin registro de entrada.
       </Typography>
     </Box>
   );

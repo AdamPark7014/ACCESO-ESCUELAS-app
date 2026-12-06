@@ -36,8 +36,11 @@ import type { AcumuladoDelHijo } from '../../../lib/api';
 
 /** «3 faltas» / «1 falta» / «Sin faltas». La cifra manda, no el adjetivo. */
 function frasePrincipal(a: AcumuladoDelHijo): string {
-  if (a.faltas === 0) return 'Sin faltas';
-  return `${a.faltas} ${a.faltas === 1 ? 'falta' : 'faltas'}`;
+  if (a.faltas === 0) {
+    // Lo justificado no está en `faltas`: «entró todos los días» sería falso.
+    return a.faltasJustificadas > 0 ? 'Todos sus días con entrada o justificados' : 'Entró todos los días';
+  }
+  return `${a.faltas} ${a.faltas === 1 ? 'día sin registro de entrada' : 'días sin registro de entrada'}`;
 }
 
 /**
@@ -55,11 +58,11 @@ function detalle(a: AcumuladoDelHijo): string {
   const partes = [a.periodo.nombre];
   if (a.faltasJustificadas > 0) {
     partes.push(
-      `${a.faltasJustificadas} justificada${a.faltasJustificadas === 1 ? '' : 's'} aparte`,
+      `${a.faltasJustificadas} ${a.faltasJustificadas === 1 ? 'día justificado' : 'días justificados'} aparte`,
     );
   }
   if (a.retardos > 0) {
-    partes.push(`${a.retardos} retardo${a.retardos === 1 ? '' : 's'}`);
+    partes.push(`${a.retardos} ${a.retardos === 1 ? 'entrada' : 'entradas'} después del cierre`);
   }
   return partes.join(' · ');
 }
@@ -81,10 +84,10 @@ function comparacion(a: AcumuladoDelHijo): { texto: string; tono: 'bien' | 'avis
      faltas» se lee como una cifra y no como lo que significa. */
   const loNormal =
     tipico === 0
-      ? 'En su salón lo normal es no faltar.'
+      ? 'En su salón lo normal es entrar todos los días.'
       : tipico === 1
-        ? 'En su salón lo normal es 1 falta.'
-        : `En su salón lo normal son ${tipico} faltas.`;
+        ? 'En su salón lo normal es 1 día sin registro.'
+        : `En su salón lo normal son ${tipico} días sin registro.`;
 
   if (a.faltas > tipico) return { texto: loNormal, tono: 'aviso' };
   if (a.faltas < tipico) return { texto: loNormal, tono: 'bien' };

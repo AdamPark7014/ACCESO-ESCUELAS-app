@@ -44,9 +44,9 @@ export type FiltroEstado =
 
 export const ESTADOS: Array<{ valor: FiltroEstado; etiqueta: string }> = [
   { valor: 'todos', etiqueta: 'Todos' },
-  { valor: 'faltas', etiqueta: 'Solo faltas' },
-  { valor: 'retardos', etiqueta: 'Solo retardos' },
-  { valor: 'presentes', etiqueta: 'Solo presentes' },
+  { valor: 'faltas', etiqueta: 'Solo sin registro' },
+  { valor: 'retardos', etiqueta: 'Solo entraron tarde' },
+  { valor: 'presentes', etiqueta: 'Solo con entrada' },
   { valor: 'sin-clasificar', etiqueta: 'Sin clasificar' },
   { valor: 'sin-salida', etiqueta: 'Sin salida registrada' },
 ];

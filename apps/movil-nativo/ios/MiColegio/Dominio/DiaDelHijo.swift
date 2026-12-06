@@ -55,8 +55,14 @@ enum Puntualidad: Equatable {
 /// Swift: un conjunto cerrado que el `switch` obliga a agotar.
 enum EstadoDelDia: Equatable {
 
-    /// Hoy no hay clases: ni sábado ni domingo cuentan como «no llegó».
+    /// Fin de semana y ningún paso: no se espera a nadie. Si hay un paso (un
+    /// sábado con evento), gana el paso: se enseña la entrada o la salida.
     case finDeSemana
+
+    /// Consta la salida y no la entrada. Decisión de Adam (06-12-2026): el
+    /// torniquete dice lo que pasó por la puerta; no es «estuvo» ni «no vino».
+    /// `hora` solo si la vio una máquina.
+    case soloSalida(hora: String?)
 
     /// Todavía no ha cruzado y la entrada sigue abierta. No es noticia.
     /// `cierraALas` es la hora límite de SU nivel, ya legible.
@@ -64,7 +70,7 @@ enum EstadoDelDia: Equatable {
 
     /// No ha cruzado y la entrada ya cerró. Esto sí es noticia, y es el único
     /// caso en el que la pantalla sugiere hacer algo.
-    case noLlego
+    case sinEntrada
 
     /// Cruzó. `hora` solo se rellena cuando de verdad la observó una máquina.
     ///
@@ -74,7 +80,8 @@ enum EstadoDelDia: Equatable {
     /// lo tecleó a las 10:35» es afirmar lo que nadie vio. Es la misma regla que
     /// el «no tocar» del proyecto: un marcaje MANUAL cuenta como asistencia,
     /// nunca como puntualidad.
-    case llego(hora: String?, puntualidad: Puntualidad, horaObservada: Bool)
+    /// `salida`: hora de su salida del día si ya consta y la vio el torniquete.
+    case entro(hora: String?, puntualidad: Puntualidad, horaObservada: Bool, salida: String?)
 }
 
 /// Un paso por la puerta, tal como llega del servidor.
@@ -104,16 +111,26 @@ enum DiaDelHijo {
         zona: TimeZone,
         ahora: Date
     ) -> EstadoDelDia {
-        if RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora) { return .finDeSemana }
-
+        // El paso manda sobre el calendario: un sábado con evento se enseña la
+        // entrada (decisión de Adam, 06-12-2026). Sin pasos, el fin de semana
+        // no espera a nadie.
+        let salida = salidaDelDia(marcajes)
+        var horaDeSalida: String?
+        if let s = salida, origenDe(s) == "TORNIQUETE" {
+            horaDeSalida = RelojEscolar.hora(s.ocurrioEn, zona: zona)
+        }
         if let entrada = entradaDelDia(marcajes) {
             let deMaquina = origenDe(entrada) == "TORNIQUETE"
-            return .llego(
+            return .entro(
                 hora: deMaquina ? RelojEscolar.hora(entrada.ocurrioEn, zona: zona) : nil,
                 puntualidad: puntualidadDe(entrada),
-                horaObservada: deMaquina
+                horaObservada: deMaquina,
+                salida: horaDeSalida
             )
         }
+        if salida != nil { return .soloSalida(hora: horaDeSalida) }
+
+        if RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora) { return .finDeSemana }
 
         let cierre = cierreHhMm.flatMap { RelojEscolar.minutosDeHhMm($0) }
         let legible = cierreHhMm.map { RelojEscolar.hhmmLegible($0) }
@@ -121,7 +138,7 @@ enum DiaDelHijo {
         guard let cierre = cierre else { return .esperando(cierraALas: legible) }
 
         if RelojEscolar.minutosDelDia(zona: zona, ahora: ahora) > cierre {
-            return .noLlego
+            return .sinEntrada
         }
         return .esperando(cierraALas: legible)
     }
@@ -136,6 +153,13 @@ enum DiaDelHijo {
         marcajes
             .filter { $0.sentido == "ENTRADA" && $0.clasificacion != "NINGUNA" }
             .min { $0.ocurrioEn < $1.ocurrioEn }
+    }
+
+    /// Su salida del día: la última, saltando las descartadas (`NINGUNA`).
+    static func salidaDelDia(_ marcajes: [MarcajeDelDia]) -> MarcajeDelDia? {
+        marcajes
+            .filter { $0.sentido == "SALIDA" && $0.clasificacion != "NINGUNA" }
+            .max { $0.ocurrioEn < $1.ocurrioEn }
     }
 
     /// Los marcajes de cada alumno, agrupados.

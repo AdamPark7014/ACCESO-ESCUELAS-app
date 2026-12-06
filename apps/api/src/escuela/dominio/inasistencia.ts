@@ -619,7 +619,7 @@ export function redactarAviso(params: {
 }): { titulo: string; cuerpo: string } {
   const grupo = params.grupoNombre ? ` (${params.grupoNombre})` : '';
   return {
-    titulo: `${params.nombre} no ha llegado al colegio`,
+    titulo: `Sin registro de entrada de ${params.nombre} hoy`,
     cuerpo:
       `Al corte de las ${params.horaCorte} del ${params.fecha} no tenemos registro de entrada ` +
       `de ${params.nombre}${grupo}. Si ya está en el plantel o va en camino, ignora este aviso. ` +

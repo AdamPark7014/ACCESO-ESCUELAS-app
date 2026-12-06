@@ -111,12 +111,12 @@ object PaseDeLista {
 
     fun etiqueta(e: EstadoEnLista): String = when (e) {
         EstadoEnLista.FALTA -> "Sin registro"
-        EstadoEnLista.RETARDO -> "Retardo"
+        EstadoEnLista.RETARDO -> "Entró tarde"
         EstadoEnLista.DESCARTADO -> "Paso descartado"
         EstadoEnLista.SIN_CLASIFICAR -> "Sin clasificar"
         EstadoEnLista.SIN_ENTRADA -> "Solo salida"
-        EstadoEnLista.MARCADO_A_MANO -> "Marcado a mano"
-        EstadoEnLista.PRESENTE -> "Presente"
+        EstadoEnLista.MARCADO_A_MANO -> "Entrada a mano"
+        EstadoEnLista.PRESENTE -> "Entró"
     }
 
     fun lector(grupos: List<GrupoDelMaestro>): Lector {
@@ -136,7 +136,7 @@ object PaseDeLista {
     fun motivoValido(m: String) = m.trim().length >= 3
 
     fun textoResultado(creados: Int, yaTenian: Int): String {
-        val a = if (creados == 1) "1 alumno marcado como presente." else "$creados alumnos marcados como presentes."
+        val a = if (creados == 1) "Entrada registrada a 1 alumno." else "Entrada registrada a $creados alumnos."
         if (yaTenian == 0) return a
         val b = if (yaTenian == 1) "1 ya tenía paso y no se duplicó." else "$yaTenian ya tenían paso y no se duplicaron."
         return "$a $b"

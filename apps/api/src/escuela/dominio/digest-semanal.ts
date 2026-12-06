@@ -44,7 +44,11 @@ export function claveDigest(tutorId: string, hoy: string): string {
 
 function fraseFaltas(h: HijoParaDigest): string {
   const base =
-    h.faltas === 0 ? 'sin faltas' : `${h.faltas} falta${h.faltas === 1 ? '' : 's'}`;
+    h.faltas === 0
+      ? // `faltas` no cuenta lo justificado: aquí no se sabe si hubo, así que no
+        // se afirma «entró todos los días».
+        'ningún día sin entrada por aclarar'
+      : `${h.faltas} ${h.faltas === 1 ? 'día' : 'días'} sin registro de entrada`;
   const tipico = h.faltasTipicasDelGrupo;
   if (tipico === null) return base;
   // La comparación solo se escribe cuando dice algo. «Sin faltas (salón 0)»

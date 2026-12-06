@@ -114,7 +114,7 @@ final class ParidadDiaDelHijoTests: XCTestCase {
                 continue
             }
 
-            if case let .llego(hora, puntualidad, horaObservada) = obtenido {
+            if case let .entro(hora, puntualidad, horaObservada, _) = obtenido {
                 if let esperada = caso.esperado.puntualidad {
                     let obtenida = Self.nombreDe(puntualidad)
                     if obtenida != esperada {
@@ -144,9 +144,10 @@ final class ParidadDiaDelHijoTests: XCTestCase {
     /// El nombre que usa la tabla para cada estado.
     private static func nombreDe(_ e: EstadoDelDia) -> String {
         switch e {
-        case .llego: return "LLEGO"
+        case .entro: return "ENTRO"
+        case .soloSalida: return "SOLO_SALIDA"
         case .esperando: return "ESPERANDO"
-        case .noLlego: return "NO_LLEGO"
+        case .sinEntrada: return "SIN_ENTRADA"
         case .finDeSemana: return "FIN_DE_SEMANA"
         }
     }

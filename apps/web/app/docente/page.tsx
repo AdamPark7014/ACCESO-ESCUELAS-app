@@ -258,10 +258,10 @@ export default function DocentePage() {
   async function marcarPresentes() {
     if (!tenantId || elegidos.size === 0) return;
     const r = await confirmar({
-      titulo: `Marcar ${elegidos.size === 1 ? 'a un alumno' : `a ${elegidos.size} alumnos`} como presentes`,
+      titulo: `Registrar la entrada ${elegidos.size === 1 ? 'de un alumno' : `de ${elegidos.size} alumnos`} a mano`,
       descripcion:
-        'Queda registrado que vinieron, con tu nombre y el motivo. La hora que se guarda es una convención, no una observación: no cuenta como puntualidad.',
-      textoConfirmar: 'Marcar',
+        'Queda registrado que entraron al plantel, con tu nombre y el motivo. La hora que se guarda es una convención, no una observación. No es el pase de lista de tu clase: ese va en Horario.',
+      textoConfirmar: 'Registrar',
       exigeMotivo: true,
       etiquetaMotivo: 'Por qué se marca a mano',
       minimoMotivo: 3,
@@ -279,8 +279,8 @@ export default function DocentePage() {
       const yaEstaban = res.yaTenianPaso.length;
       aviso.exito(
         yaEstaban === 0
-          ? `${res.creados} marcados como presentes.`
-          : `${res.creados} marcados. ${yaEstaban} ya tenían paso registrado y no se duplicaron.`,
+          ? `${res.creados} ${res.creados === 1 ? 'entrada registrada' : 'entradas registradas'} a mano.`
+          : `${res.creados} ${res.creados === 1 ? 'entrada registrada' : 'entradas registradas'} a mano. ${yaEstaban} ya tenían paso registrado y no se duplicaron.`,
       );
       setElegidos(new Set());
       await cargar();
@@ -341,7 +341,7 @@ export default function DocentePage() {
         <Stack spacing={3}>
           <FilaKpis>
             <Kpi
-              etiqueta="Vinieron hoy"
+              etiqueta="Entraron hoy"
               icono={<GroupsOutlinedIcon />}
               valor={`${totalPresentes} de ${totalEsperados}`}
               ayuda={
@@ -352,7 +352,7 @@ export default function DocentePage() {
               tono={lector.tipo !== 'TODO_NORMAL' ? 'aviso' : 'neutro'}
               cargando={!paseListo}
               href="#pase"
-              etiquetaEnlace="Ver quién vino"
+              etiquetaEnlace="Ver quién entró"
             />
             <Kpi
               etiqueta="Por calificar"
@@ -606,16 +606,16 @@ function PaseDeHoy({
         <Stack spacing={2}>
           <Box>
             <Typography variant="h3" component="h2">
-              Quién vino hoy
+              Quién entró hoy
             </Typography>
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-              Sale del torniquete. Lo que marques a mano queda como asistencia, no como hora de
-              llegada.
+              Entradas al plantel por el torniquete. La asistencia a tu clase se pasa aparte, en
+              Horario, con «Pasar lista».
             </Typography>
           </Box>
 
           {!listo ? (
-            <EsqueletoDeLista etiqueta="Cargando quién vino hoy…" />
+            <EsqueletoDeLista etiqueta="Cargando quién entró hoy…" />
           ) : (
             <>
               {dia?.noLaborable && (
@@ -636,9 +636,9 @@ function PaseDeHoy({
                   </AlertTitle>
                   {/* El `p` de un Alert queda fuera del tope de renglón de `globals.css`: en pantalla ancha daba 88 letras. */}
                   <Typography variant="body2" sx={{ maxWidth: '36em' }}>
-                    Antes de dar por faltado a nadie, comprueba el lector de esa puerta. Si el
-                    torniquete no está leyendo, la lista de abajo dice «falta» de alumnos que están
-                    sentados en el aula.
+                    Antes de pensar que alguien no vino, comprueba el lector de esa puerta. Si el
+                    torniquete no está leyendo, la lista de abajo dice «sin registro» de alumnos que
+                    están sentados en el aula.
                   </Typography>
                 </Alert>
               )}
@@ -679,7 +679,7 @@ function PaseDeHoy({
                           checked={elegidos.has(f.alumnoId)}
                           disabled={!f.marcable || marcando}
                           onChange={() => alternar(f.alumnoId)}
-                          inputProps={{ 'aria-label': `Marcar presente a ${f.alumno}` }}
+                          inputProps={{ 'aria-label': `Elegir a ${f.alumno} para registrar su entrada` }}
                         />
                         {/* El nombre y debajo su grupo, en la misma columna: en 360 px, nombre, grupo, hora y estado en un
                             solo renglón se pisaban (capataz: «elementos encimados»). */}
@@ -727,7 +727,7 @@ function PaseDeHoy({
                 <Stack spacing={1}>
                   {noLaborable && (
                     <Alert severity="info">
-                      Hoy no es día de clases. Marcar asistencia en un día no laborable casi nunca es lo
+                      Hoy no es día de clases. Registrar entradas en un día no laborable casi nunca es lo
                       que se quiere.
                     </Alert>
                   )}
@@ -740,8 +740,8 @@ function PaseDeHoy({
                       fullWidth={false}
                     >
                       {elegidos.size === 0
-                        ? 'Marcar presentes'
-                        : `Marcar ${elegidos.size} como presentes`}
+                        ? 'Registrar entrada'
+                        : `Registrar entrada de ${elegidos.size}`}
                     </Button>
                     {/* Del mismo tamaño que «Marcar presentes»: dos botones en un renglón con altos distintos (36 y 32). */}
                     <Button

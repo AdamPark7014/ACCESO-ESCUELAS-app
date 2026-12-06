@@ -624,7 +624,7 @@ export function PantallaJustificantes() {
           ayuda={cuentas.porRevisar === 1 ? 'justificante espera aprobación' : 'justificantes esperan aprobación'}
           tono={cuentas.porRevisar > 0 ? 'aviso' : 'neutro'}
           icono={<HourglassEmptyIcon fontSize="small" />}
-          detalle="Un justificante vale cuando prefectura o control escolar lo aprueba. Hasta entonces no justifica la falta ni apaga el aviso de inasistencia."
+          detalle="Un justificante vale cuando prefectura o control escolar lo aprueba. Hasta entonces no justifica el día ni apaga el aviso de inasistencia."
           alPulsar={() => verLista('POR_REVISAR')}
           etiquetaEnlace="Ver los que esperan revisión"
         />
@@ -860,7 +860,7 @@ export function PantallaJustificantes() {
         <DialogTitle>¿Rechazar el justificante de {rechazando?.alumno ?? 'este alumno'}?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 2 }}>
-            No vale: la falta sigue contando. La familia lo ve con el motivo que escribas aquí.
+            No vale: el día sigue contando sin registro de entrada. La familia lo ve con el motivo que escribas aquí.
           </Typography>
           <TextField
             label="Motivo del rechazo"

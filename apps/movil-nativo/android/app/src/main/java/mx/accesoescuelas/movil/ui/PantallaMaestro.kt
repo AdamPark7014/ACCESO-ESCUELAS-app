@@ -98,8 +98,8 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     ) {
                         Text(
                             if (estado.marcando) "Marcando…"
-                            else if (seleccion.size == 1) "Marcar presente a 1 alumno"
-                            else "Marcar presentes a ${seleccion.size} alumnos",
+                            else if (seleccion.size == 1) "Registrar entrada de 1 alumno"
+                            else "Registrar entrada de ${seleccion.size} alumnos",
                         )
                     }
                 }
@@ -138,7 +138,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     Spacer(Modifier.height(12.dp))
                     Aviso(
                         "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
-                            "funcionando. Pregunta en dirección antes de dar faltas.",
+                            "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
                         Acceso.Retardo,
                     )
                 }
@@ -150,14 +150,14 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 jornada.grupos.forEach { g ->
                     Spacer(Modifier.height(20.dp))
                     Text(
-                        "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con paso",
+                        "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     if (lector is Lector.Callados && g.grupoId in lector.grupos) {
                         Text(
-                            "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de dar faltas.",
+                            "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
                             color = Acceso.Retardo,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -239,7 +239,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Marcar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
+                    "Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -265,10 +265,10 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     if (pidiendoMotivo && seleccion.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { pidiendoMotivo = false },
-            title = { Text(if (seleccion.size == 1) "Marcar a un alumno como presente" else "Marcar a ${seleccion.size} alumnos como presentes") },
+            title = { Text(if (seleccion.size == 1) "Registrar la entrada de un alumno" else "Registrar la entrada de ${seleccion.size} alumnos") },
             text = {
                 Column {
-                    Text("Queda registrado que vinieron, con tu nombre y el motivo.")
+                    Text("Queda registrada su entrada, con tu nombre y el motivo.")
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = motivo,

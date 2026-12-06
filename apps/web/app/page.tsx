@@ -1159,13 +1159,13 @@ function PanelPlantel() {
      */
     if (puedeVerInasistencia) {
       comunes.push({
-        etiqueta: 'Faltaron hoy',
+        etiqueta: 'Sin registro de entrada hoy',
         valor: ausencias ? numero(ausencias.ausencias) : '—',
         ayuda: sinPasos
-          ? 'sin ni un paso registrado: no se puede saber quién faltó'
+          ? 'sin ni un paso registrado: no se puede saber quién entró'
           : ausencias
           ? ausencias.ausencias === 0
-            ? 'hoy no ha faltado nadie'
+            ? 'hoy todos tienen registro de entrada'
             : ausencias.porLlamar > 0
               ? `${numero(ausencias.porLlamar)} sin avisar a la familia`
               : 'todas las familias ya están avisadas'

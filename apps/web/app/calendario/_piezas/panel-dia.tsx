@@ -607,7 +607,7 @@ function AltaSinClases({
           onChange={(e) => setMotivo(e.target.value)}
         />
         <Alert severity="warning" variant="outlined">
-          Ese día no se manda el aviso de «su hijo no llegó». Revisa la fecha antes de guardar.
+          Ese día no se manda el aviso de «sin registro de entrada». Revisa la fecha antes de guardar.
         </Alert>
         <Stack direction="row" spacing={1} justifyContent="flex-end">
           <Button onClick={onCancelar} disabled={guardando}>

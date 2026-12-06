@@ -114,12 +114,12 @@ enum PaseDeLista {
     static func etiqueta(_ e: EstadoEnLista) -> String {
         switch e {
         case .falta: return "Sin registro"
-        case .retardo: return "Retardo"
+        case .retardo: return "Entró tarde"
         case .descartado: return "Paso descartado"
         case .sinClasificar: return "Sin clasificar"
         case .sinEntrada: return "Solo salida"
-        case .marcadoAMano: return "Marcado a mano"
-        case .presente: return "Presente"
+        case .marcadoAMano: return "Entrada a mano"
+        case .presente: return "Entró"
         }
     }
 
@@ -147,7 +147,7 @@ enum PaseDeLista {
     static func motivoValido(_ m: String) -> Bool { m.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }
 
     static func textoResultado(creados: Int, yaTenian: Int) -> String {
-        let a = creados == 1 ? "1 alumno marcado como presente." : "\(creados) alumnos marcados como presentes."
+        let a = creados == 1 ? "Entrada registrada a 1 alumno." : "Entrada registrada a \(creados) alumnos."
         if yaTenian == 0 { return a }
         let b = yaTenian == 1 ? "1 ya tenía paso y no se duplicó." : "\(yaTenian) ya tenían paso y no se duplicaron."
         return "\(a) \(b)"

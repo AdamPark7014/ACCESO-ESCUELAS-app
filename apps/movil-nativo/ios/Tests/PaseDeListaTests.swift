@@ -53,7 +53,7 @@ final class PaseDeListaTests: XCTestCase {
             TareaPorCalificar(tareaId: "4", titulo: "D", curso: "M", grupo: nil, porCalificar: 0, venceEn: "2026-11-01T00:00:00Z"),
         ])
         XCTAssertEqual(c.map { $0.tareaId }, ["2", "1", "3"])
-        XCTAssertEqual(PaseDeLista.textoResultado(creados: 1, yaTenian: 0), "1 alumno marcado como presente.")
+        XCTAssertEqual(PaseDeLista.textoResultado(creados: 1, yaTenian: 0), "Entrada registrada a 1 alumno.")
     }
 
     func testElMotivoPideAlMenosTresLetras() {

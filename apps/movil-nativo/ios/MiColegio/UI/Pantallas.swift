@@ -347,27 +347,32 @@ enum Renglon {
             let t = cierraALas.map { Textos.diaEsperando($0) } ?? Textos.diaEsperandoSinHora
             return Resultado(texto: t, color: Acceso.sinJuzgar)
 
-        case .noLlego:
-            return Resultado(texto: Textos.diaNoLlego, color: Acceso.denegado)
+        case .sinEntrada:
+            return Resultado(texto: Textos.diaSinEntrada, color: Acceso.denegado)
 
-        case let .llego(hora, puntualidad, horaObservada):
+        case let .soloSalida(hora):
+            return Resultado(texto: Textos.diaSoloSalida(hora), color: Acceso.sinJuzgar)
+
+        case let .entro(hora, puntualidad, horaObservada, salida):
             // El semáforo NO se pinta con la marca del colegio. Ver `Tema.swift`.
+            let base: String
+            let color: Color
             switch puntualidad {
             case .puntual:
-                return Resultado(texto: Textos.diaLlegoPuntual(hora ?? ""), color: Acceso.permitido)
+                base = Textos.diaEntro(hora ?? "")
+                color = Acceso.permitido
             case .retardo:
-                return Resultado(
-                    texto: Textos.diaLlegoConRetardo(hora ?? ""),
-                    color: Acceso.retardo,
-                )
+                base = Textos.diaEntroTarde(hora ?? "")
+                color = Acceso.retardo
             case .sinJuzgar:
-                // Sin hora cuando la puso una persona: decir «llegó a las 10:35»
+                // Sin hora cuando la puso una persona: decir «entró a las 10:35»
                 // sobre un marcaje a mano es afirmar lo que nadie observó.
-                let t = (horaObservada && hora != nil)
-                    ? Textos.diaCruzo(hora ?? "")
-                    : Textos.diaConfirmadoSinHora
-                return Resultado(texto: t, color: Acceso.sinJuzgar)
+                base = (horaObservada && hora != nil) ? Textos.diaEntro(hora ?? "") : Textos.diaEntradaAMano
+                color = Acceso.sinJuzgar
             }
+            let frase = Textos.cerrada(base)
+            let texto = salida.map { Textos.cerrada(frase + " " + Textos.diaSalio($0)) } ?? frase
+            return Resultado(texto: texto, color: color)
         }
     }
 }

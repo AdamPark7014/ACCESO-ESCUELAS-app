@@ -268,7 +268,7 @@ export default function InasistenciaPage() {
        Se pregunta antes, con la cifra delante, como en cualquier envío masivo. */
     const r = await confirmar({
       titulo: `¿Encolar ${numero(resumen.avisadas)} ${resumen.avisadas === 1 ? 'aviso' : 'avisos'} de inasistencia?`,
-      descripcion: `Cada familia de la lista «Por avisar» del ${resumen.fecha} recibirá un aviso de que su hijo no llegó. Los ya avisados no se repiten.`,
+      descripcion: `Cada familia de la lista «Por avisar» del ${resumen.fecha} recibirá un aviso de que su hijo no tiene registro de entrada. Los ya avisados no se repiten.`,
       textoConfirmar: 'Encolar avisos',
       advertencia:
         'Revisa antes la lista: un aviso que ya salió no se puede retirar del teléfono de la familia.',
@@ -303,7 +303,7 @@ export default function InasistenciaPage() {
   return (
     <Pagina
       titulo="Inasistencia"
-      descripcion="Quién no llegó, a quién se avisó y por qué se retuvo el resto. Previsualiza antes de encolar."
+      descripcion="Quién no tiene registro de entrada, a quién se avisó y por qué se retuvo el resto. Previsualiza antes de encolar."
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
           {/* 8 px entre las flechas y el campo: a 4 px el dedo toca la equivocada (capataz). El campo sin `size="small"`:
@@ -351,7 +351,7 @@ export default function InasistenciaPage() {
       <Alert severity="info">
         {puedeEncolar
           ? 'Revisa la lista y pulsa «Encolar avisos» para avisar a las familias. Si tu colegio tiene el envío automático encendido, los avisos también salen solos; desde aquí no se puede saber. Lo que ya salió aparece justo debajo, en la cola del día.'
-          : 'Aquí ves quién no llegó y a quién ya se le avisó. Los avisos a las familias los manda dirección. A quien aparezca sin aviso hay que llamarlo: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
+          : 'Aquí ves quién no tiene registro de entrada y a quién ya se le avisó. Los avisos a las familias los manda dirección. A quien aparezca sin aviso hay que llamarlo: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
       </Alert>
 
       {/* Debajo del aviso fijo y no encima: al llegar el resumen el esqueleto se quita y el aviso no sube (CLS 0.1 a 390). */}

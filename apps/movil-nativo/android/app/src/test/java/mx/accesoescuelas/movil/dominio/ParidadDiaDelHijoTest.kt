@@ -85,7 +85,7 @@ class ParidadDiaDelHijoTest {
                 continue
             }
 
-            if (obtenido is EstadoDelDia.Llego) {
+            if (obtenido is EstadoDelDia.Entro) {
                 val puntualidadEsperada = esperado.getString("puntualidad")
                 if (obtenido.puntualidad.name != puntualidadEsperada) {
                     separados += "$id: la tabla dice $puntualidadEsperada y Kotlin dice " +
@@ -112,9 +112,10 @@ class ParidadDiaDelHijoTest {
 
     /** El nombre que usa la tabla para cada estado. */
     private fun nombreDe(e: EstadoDelDia): String = when (e) {
-        is EstadoDelDia.Llego -> "LLEGO"
+        is EstadoDelDia.Entro -> "ENTRO"
+        is EstadoDelDia.SoloSalida -> "SOLO_SALIDA"
         is EstadoDelDia.Esperando -> "ESPERANDO"
-        is EstadoDelDia.NoLlego -> "NO_LLEGO"
+        is EstadoDelDia.SinEntrada -> "SIN_ENTRADA"
         is EstadoDelDia.FinDeSemana -> "FIN_DE_SEMANA"
     }
 }

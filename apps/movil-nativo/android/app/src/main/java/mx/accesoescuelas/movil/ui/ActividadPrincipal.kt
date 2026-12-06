@@ -682,31 +682,53 @@ private fun TarjetaHijo(hijo: HijoConSuDia, zonaId: String, ahora: Instant, onFi
     }
 }
 
+/**
+ * Cierra la frase sin duplicar el punto: `hhmmLegible` ya termina en «a.m.», pero si no
+ * pudo leer el dato devuelve el valor crudo y la frase quedaría pegada a la siguiente.
+ */
+private fun cerrada(frase: String) = if (frase.endsWith(".")) frase else "$frase."
+
 /** La frase que contesta la pregunta, y su color. */
 @Composable
 private fun Renglon(estado: EstadoDelDia) {
     val (texto, color) = when (estado) {
+        // Solo el torniquete: entró, salió o no hay registro (decisión de Adam,
+        // 06-12-2026). La asistencia a clase la pasa el maestro y no sale de aquí:
+        // nada de «llegó», «no llegó» ni «vino».
         is EstadoDelDia.FinDeSemana ->
-            "Hoy no hay clases." to Acceso.SinJuzgar
+            "Fin de semana: no se esperan entradas." to Acceso.SinJuzgar
 
         is EstadoDelDia.Esperando ->
             // Sin punto final tras la hora: `hhmmLegible` ya devuelve «8:45
             // a.m.» con el suyo, y concatenar otro daba «8:45 a.m..».
-            (estado.cierraALas?.let { "Todavía no ha cruzado. La entrada cierra a las $it" }
-                ?: "Todavía no ha cruzado.") to Acceso.SinJuzgar
+            (estado.cierraALas?.let { cerrada("Sin registro de entrada todavía. La entrada cierra a las $it") }
+                ?: "Sin registro de entrada todavía.") to Acceso.SinJuzgar
 
-        is EstadoDelDia.NoLlego ->
-            "No ha cruzado y la entrada ya cerró." to Acceso.Denegado
+        is EstadoDelDia.SinEntrada ->
+            "Sin registro de entrada hoy. La entrada ya cerró." to Acceso.Denegado
 
-        is EstadoDelDia.Llego -> when (estado.puntualidad) {
+        is EstadoDelDia.SoloSalida ->
+            (estado.hora?.let { "${cerrada("Salió a las $it")} Sin registro de entrada." }
+                ?: "Salió. Sin registro de entrada.") to Acceso.SinJuzgar
+
+        is EstadoDelDia.Entro -> {
             // El semáforo NO se pinta por la marca del colegio. Ver `Tema.kt`.
-            Puntualidad.PUNTUAL -> "Llegó a las ${estado.hora}." to Acceso.Permitido
-            Puntualidad.RETARDO -> "Llegó a las ${estado.hora}, con retardo." to Acceso.Retardo
-            // Sin hora cuando la puso una persona: decir «llegó a las 10:35»
-            // sobre un marcaje a mano es afirmar lo que nadie observó.
-            Puntualidad.SIN_JUZGAR ->
-                (if (estado.horaObservada) "Cruzó a las ${estado.hora}."
-                else "El colegio confirmó que vino.") to Acceso.SinJuzgar
+            val base = when (estado.puntualidad) {
+                Puntualidad.PUNTUAL -> "Entró a las ${estado.hora}"
+                Puntualidad.RETARDO -> "Entró a las ${estado.hora}, después del cierre de la entrada"
+                // Sin hora cuando la puso una persona: decir «entró a las 10:35»
+                // sobre un marcaje a mano es afirmar lo que nadie observó.
+                Puntualidad.SIN_JUZGAR ->
+                    if (estado.horaObservada) "Entró a las ${estado.hora}" else "El colegio registró su entrada a mano"
+            }
+            val color = when (estado.puntualidad) {
+                Puntualidad.PUNTUAL -> Acceso.Permitido
+                Puntualidad.RETARDO -> Acceso.Retardo
+                Puntualidad.SIN_JUZGAR -> Acceso.SinJuzgar
+            }
+            // `hora` ya trae «a.m.» con punto; se cierra la frase sin duplicarlo.
+            val frase = cerrada(base)
+            (estado.salida?.let { cerrada("$frase Salió a las $it") } ?: frase) to color
         }
     }
 

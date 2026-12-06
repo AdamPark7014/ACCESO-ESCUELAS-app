@@ -56,8 +56,18 @@ enum class Puntualidad {
 /** Qué se le enseña hoy al papá sobre un hijo. */
 sealed interface EstadoDelDia {
 
-    /** Hoy no hay clases: ni sábado ni domingo cuentan como «no llegó». */
+    /**
+     * Fin de semana y ningún paso: no se espera a nadie. Si hay un paso (un
+     * sábado con evento), gana el paso: se enseña la entrada o la salida.
+     */
     data object FinDeSemana : EstadoDelDia
+
+    /**
+     * Consta la salida y no la entrada (el lector de entrada se comió el paso).
+     * Decisión de Adam (06-12-2026): el torniquete dice lo que pasó por la
+     * puerta; esto NO es «estuvo» ni «no vino». `hora` solo si la vio una máquina.
+     */
+    data class SoloSalida(val hora: String?) : EstadoDelDia
 
     /**
      * Todavía no ha cruzado y la entrada sigue abierta. No es noticia.
@@ -69,10 +79,10 @@ sealed interface EstadoDelDia {
      * No ha cruzado y la entrada ya cerró. Esto sí es noticia, y es el único
      * caso en el que la pantalla sugiere hacer algo.
      */
-    data object NoLlego : EstadoDelDia
+    data object SinEntrada : EstadoDelDia
 
     /** Cruzó. `hora` solo se rellena cuando de verdad la observó una máquina. */
-    data class Llego(
+    data class Entro(
         val hora: String?,
         val puntualidad: Puntualidad,
         /**
@@ -84,6 +94,8 @@ sealed interface EstadoDelDia {
          * asistencia, nunca como puntualidad.
          */
         val horaObservada: Boolean,
+        /** Hora de su salida del día si ya consta y la vio el torniquete; `null` si no. */
+        val salida: String? = null,
     ) : EstadoDelDia
 }
 
@@ -115,17 +127,26 @@ object DiaDelHijo {
         zona: ZoneId,
         ahora: Instant,
     ): EstadoDelDia {
-        if (RelojEscolar.esFinDeSemana(zona, ahora)) return EstadoDelDia.FinDeSemana
-
+        // El paso manda sobre el calendario: un sábado con evento se enseña la
+        // entrada (decisión de Adam, 06-12-2026). Sin pasos, el fin de semana
+        // no espera a nadie.
         val entrada = entradaDelDia(marcajes)
+        val salida = salidaDelDia(marcajes)
+        val horaDeSalida = salida
+            ?.takeIf { origenDe(it) == "TORNIQUETE" }
+            ?.let { RelojEscolar.hora(it.ocurrioEn, zona) }
         if (entrada != null) {
             val deMaquina = origenDe(entrada) == "TORNIQUETE"
-            return EstadoDelDia.Llego(
+            return EstadoDelDia.Entro(
                 hora = if (deMaquina) RelojEscolar.hora(entrada.ocurrioEn, zona) else null,
                 puntualidad = puntualidadDe(entrada),
                 horaObservada = deMaquina,
+                salida = horaDeSalida,
             )
         }
+        if (salida != null) return EstadoDelDia.SoloSalida(horaDeSalida)
+
+        if (RelojEscolar.esFinDeSemana(zona, ahora)) return EstadoDelDia.FinDeSemana
 
         val cierre = cierreHhMm?.let { RelojEscolar.minutosDeHhMm(it) }
         val legible = cierreHhMm?.let { RelojEscolar.hhmmLegible(it) }
@@ -133,7 +154,7 @@ object DiaDelHijo {
         if (cierre == null) return EstadoDelDia.Esperando(legible)
 
         return if (RelojEscolar.minutosDelDia(zona, ahora) > cierre) {
-            EstadoDelDia.NoLlego
+            EstadoDelDia.SinEntrada
         } else {
             EstadoDelDia.Esperando(legible)
         }
@@ -151,6 +172,12 @@ object DiaDelHijo {
         marcajes
             .filter { it.sentido == "ENTRADA" && it.clasificacion != "NINGUNA" }
             .minByOrNull { it.ocurrioEn }
+
+    /** Su salida del día: la última, saltando las descartadas (`NINGUNA`). */
+    fun salidaDelDia(marcajes: List<MarcajeDelDia>): MarcajeDelDia? =
+        marcajes
+            .filter { it.sentido == "SALIDA" && it.clasificacion != "NINGUNA" }
+            .maxByOrNull { it.ocurrioEn }
 
     private fun origenDe(m: MarcajeDelDia): String = m.origen ?: "TORNIQUETE"
 

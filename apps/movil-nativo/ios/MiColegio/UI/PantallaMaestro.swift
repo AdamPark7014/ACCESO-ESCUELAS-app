@@ -41,7 +41,7 @@ struct PantallaMaestro: View {
                         pidiendoMotivo = true
                     } label: {
                         Text(modelo.estado.marcando ? "Marcando…"
-                             : seleccion.count == 1 ? "Marcar presente a 1 alumno" : "Marcar presentes a \(seleccion.count) alumnos")
+                             : seleccion.count == 1 ? "Registrar entrada de 1 alumno" : "Registrar entrada de \(seleccion.count) alumnos")
                             .frame(maxWidth: .infinity).frame(minHeight: 48)
                     }
                     .buttonStyle(.borderedProminent).tint(Marca.azul)
@@ -91,7 +91,7 @@ struct PantallaMaestro: View {
                     if j.finDeSemana {
                         aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", color: Acceso.sinJuzgar) { EmptyView() }
                     } else if lector == .sinSenal {
-                        aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de dar faltas.",
+                        aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de suponer que no vinieron.",
                               color: Acceso.retardo) { EmptyView() }
                     }
                     if j.grupos.isEmpty {
@@ -99,7 +99,7 @@ struct PantallaMaestro: View {
                     }
                     ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
                     porCalificar(j.porCalificar)
-                    Text("Marcar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
+                    Text("Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
                         .font(.caption).foregroundColor(.secondary)
                 }
             }
@@ -126,13 +126,13 @@ struct PantallaMaestro: View {
     private var hojaMotivo: some View {
         NavigationStack {
             Form {
-                Section(footer: Text("Queda registrado que vinieron, con tu nombre y el motivo (al menos 3 letras).")) {
+                Section(footer: Text("Queda registrada su entrada, con tu nombre y el motivo (al menos 3 letras).")) {
                     TextField("Por qué se marca a mano", text: $motivo, axis: .vertical)
                         .lineLimit(2...4)
                         .onChange(of: motivo) { m in if m.count > 200 { motivo = String(m.prefix(200)) } }
                 }
             }
-            .navigationTitle(seleccion.count == 1 ? "Marcar a 1 alumno" : "Marcar a \(seleccion.count) alumnos")
+            .navigationTitle(seleccion.count == 1 ? "Registrar 1 entrada" : "Registrar \(seleccion.count) entradas")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { pidiendoMotivo = false } }
@@ -163,12 +163,12 @@ struct PantallaMaestro: View {
     @ViewBuilder
     private func grupo(_ g: GrupoDelMaestro, finDeSemana: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(g.nombre) · \(g.presentes) de \(g.alumnos.count) con paso")
+            Text("\(g.nombre) · \(g.presentes) de \(g.alumnos.count) con entrada")
                 .font(.headline).foregroundColor(Marca.tinta)
                 .accessibilityAddTraits(.isHeader)
             Text(g.materias.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
             if estaCallado(g) {
-                Text("Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de dar faltas.")
+                Text("Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.")
                     .font(.caption).foregroundColor(Acceso.retardo)
             }
             let sinPaso = g.sinPaso.filter { !seleccion.contains($0) }

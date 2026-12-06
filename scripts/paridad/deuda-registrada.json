@@ -13,21 +13,8 @@
     "un fallo nuevo — para eso está el `porQue`, y si no se puede escribir uno",
     "honesto es que la línea no debería existir.",
     "",
-    "La que queda es una decisión de producto pendiente. Las otras cuatro (origen",
-    "MANUAL, paso NINGUNA y zona del plantel) se saldaron el 2026-12-06."
+    "Ninguna pendiente: la última («una salida sola») la saldó la decisión de Adam del 2026-12-06",
+    "(el torniquete solo dice entró / salió / sin registro). Las cuatro de origen, NINGUNA y zona, el mismo día."
   ],
-  "deudas": [
-    {
-      "espejo": "web",
-      "caso": "una-salida-sola-no-cuenta-como-que-llego",
-      "dice": {
-        "estado": "LLEGO",
-        "puntualidad": "SIN_JUZGAR",
-        "muestraHora": false
-      },
-      "porQue": "Con solo una SALIDA la web devuelve `{tipo:'salio', entrada:null}`, que en el vocabulario de la familia es «estuvo». Kotlin lo trata como que no consta la entrada. Las dos posturas son defendibles y nadie ha decidido cuál vale: mientras tanto queda anotado que no dicen lo mismo. Al menos coinciden en no inventar una hora.",
-      "duenio": "sin decidir — hace falta que producto elija una de las dos",
-      "registradaEn": "2026-09-08"
-    }
-  ]
+  "deudas": []
 }

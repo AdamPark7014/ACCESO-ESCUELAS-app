@@ -15,7 +15,12 @@
     "«salió», el móvil no— así que la tabla no habla el idioma de ninguna.",
     "Habla el de la familia, que es la intersección y es lo que se pinta:",
     "",
-    "  estado       LLEGO | ESPERANDO | NO_LLEGO | FIN_DE_SEMANA",
+    "  estado       ENTRO | SOLO_SALIDA | ESPERANDO | SIN_ENTRADA | FIN_DE_SEMANA",
+    "",
+    "Decisión de Adam (06-12-2026): «los scanners de entrada a la escuela dicen",
+    "quién entró a la escuela, pero aparte se toma asistencia de quién estuvo en",
+    "clase». Esta tabla es SOLO del torniquete: entró, salió o no hay registro.",
+    "Nada de «llegó», «no llegó» ni «estuvo»: eso es el pase de lista del maestro.",
     "  puntualidad  PUNTUAL | RETARDO | SIN_JUZGAR | NO_APLICA",
     "  muestraHora  true si a la familia se le enseña una hora de reloj de esa",
     "               llegada; false si consta la llegada pero sin hora.",
@@ -30,10 +35,10 @@
     "tocan sin entender qué pasó, y la razón está escrita en `porQueImporta`."
   ],
 
-  "version": 1,
+  "version": 2,
 
   "vocabulario": {
-    "estado": ["LLEGO", "ESPERANDO", "NO_LLEGO", "FIN_DE_SEMANA"],
+    "estado": ["ENTRO", "SOLO_SALIDA", "ESPERANDO", "SIN_ENTRADA", "FIN_DE_SEMANA"],
     "puntualidad": ["PUNTUAL", "RETARDO", "SIN_JUZGAR", "NO_APLICA"]
   },
 
@@ -49,7 +54,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T13:50:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+      "esperado": { "estado": "ENTRO", "puntualidad": "PUNTUAL", "muestraHora": true }
     },
 
     {
@@ -63,7 +68,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T13:50:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "RETARDO", "muestraHora": true }
+      "esperado": { "estado": "ENTRO", "puntualidad": "RETARDO", "muestraHora": true }
     },
 
     {
@@ -78,7 +83,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T13:50:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": true }
+      "esperado": { "estado": "ENTRO", "puntualidad": "SIN_JUZGAR", "muestraHora": true }
     },
 
     {
@@ -93,7 +98,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T16:40:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
+      "esperado": { "estado": "ENTRO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
     },
 
     {
@@ -108,7 +113,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T13:50:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
+      "esperado": { "estado": "ENTRO", "puntualidad": "SIN_JUZGAR", "muestraHora": false }
     },
 
     {
@@ -122,7 +127,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T13:50:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+      "esperado": { "estado": "ENTRO", "puntualidad": "PUNTUAL", "muestraHora": true }
     },
 
     {
@@ -146,7 +151,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T15:30:00Z"
       },
-      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+      "esperado": { "estado": "SIN_ENTRADA", "puntualidad": "NO_APLICA", "muestraHora": false }
     },
 
     {
@@ -187,6 +192,20 @@
     },
 
     {
+      "id": "un-sabado-con-evento-muestra-la-entrada",
+      "porQueImporta": "Decisión de Adam (06-12-2026). Un sábado con evento, si el niño cruzó el torniquete se enseña su entrada; no se inventa asistencia a clase ni se dice «hoy no hay clases» encima de un paso real.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-12T15:10:00Z", "sentido": "ENTRADA", "clasificacion": "ENTRADA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-12T16:00:00Z"
+      },
+      "esperado": { "estado": "ENTRO", "puntualidad": "PUNTUAL", "muestraHora": true }
+    },
+
+    {
       "id": "viernes-por-la-tarde-todavia-no-es-fin-de-semana",
       "defectoReal": true,
       "porQueImporta": "Viernes 18:30 en México ya es sábado en UTC. Calcular el día con el reloj del aparato —o en UTC— hacía desaparecer la jornada entera de la pantalla a partir de las seis de la tarde.",
@@ -196,7 +215,7 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-12T00:30:00Z"
       },
-      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+      "esperado": { "estado": "SIN_ENTRADA", "puntualidad": "NO_APLICA", "muestraHora": false }
     },
 
     {
@@ -208,7 +227,7 @@
         "zona": "America/Tijuana",
         "ahora": "2026-09-12T06:30:00Z"
       },
-      "esperado": { "estado": "NO_LLEGO", "puntualidad": "NO_APLICA", "muestraHora": false }
+      "esperado": { "estado": "SIN_ENTRADA", "puntualidad": "NO_APLICA", "muestraHora": false }
     },
 
     {
@@ -237,15 +256,28 @@
         "zona": "America/Mexico_City",
         "ahora": "2026-09-09T14:30:00Z"
       },
-      "esperado": { "estado": "LLEGO", "puntualidad": "PUNTUAL", "muestraHora": true }
+      "esperado": { "estado": "ENTRO", "puntualidad": "PUNTUAL", "muestraHora": true }
     },
 
     {
       "id": "una-salida-sola-no-cuenta-como-que-llego",
-      "porQueImporta": "No significa que no viniera —de donde no se entra no se sale—: significa que el lector de entrada se comió el paso. Se trata como «sin entrada», no como una llegada con hora inventada.",
+      "porQueImporta": "Decisión de Adam (06-12-2026): el torniquete dice lo que pasó por la puerta. Consta la salida y no la entrada: se dice eso («Salió · sin registro de entrada»), sin inventar una llegada ni decir que no vino. Saldó la última deuda de paridad.",
       "entrada": {
         "marcajes": [
           { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "SALIDA", "clasificacion": "ENTRADA", "origen": "TORNIQUETE" }
+        ],
+        "cierreHhMm": "08:00",
+        "zona": "America/Mexico_City",
+        "ahora": "2026-09-09T13:50:00Z"
+      },
+      "esperado": { "estado": "SOLO_SALIDA", "puntualidad": "NO_APLICA", "muestraHora": false }
+    },
+    {
+      "id": "una-salida-descartada-por-el-motor-no-cuenta",
+      "porQueImporta": "El motor marca NINGUNA todo paso fallido. La web contaba una salida fallida como «ya salió» y las apps no: un intento fallido en la puerta no es una salida.",
+      "entrada": {
+        "marcajes": [
+          { "alumnoId": "a1", "ocurrioEn": "2026-09-09T13:43:00Z", "sentido": "SALIDA", "clasificacion": "NINGUNA", "origen": "TORNIQUETE" }
         ],
         "cierreHhMm": "08:00",
         "zona": "America/Mexico_City",
