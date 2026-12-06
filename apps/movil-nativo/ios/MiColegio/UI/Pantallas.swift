@@ -319,7 +319,9 @@ private struct TarjetaHijo: View {
         )
         let renglon = Renglon.de(estado)
 
-        HStack(alignment: .center, spacing: 14) {
+        // Las iniciales arriba, junto al nombre, como Android: centradas quedaban flotando a media tarjeta cuando
+        // los botones van uno bajo el otro.
+        HStack(alignment: .top, spacing: 14) {
             Iniciales(nombre: hijo.nombre)
             VStack(alignment: .leading, spacing: 2) {
                 Text(hijo.nombre).font(.headline)

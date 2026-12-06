@@ -970,6 +970,18 @@ export default function PantallaBoletas() {
                     value={grupos.some((g) => g.id === grupoId) ? grupoId : ''}
                     onChange={(e) => setGrupoId(e.target.value)}
                     disabled={grupos.length === 0}
+                    // En el teléfono «Ing. en Sistemas 3er cuatrimestre · Universidad» no cabe y el selector lo corta con «…»:
+                    // el texto entero va en `title` (capataz: texto-truncado-sin-tooltip).
+                    slotProps={{
+                      select: {
+                        SelectDisplayProps: {
+                          title: (() => {
+                            const g = grupos.find((x) => x.id === grupoId);
+                            return g ? `${g.nombre} · ${nivelLegible(g.nivel)}` : undefined;
+                          })(),
+                        } as React.HTMLAttributes<HTMLDivElement>,
+                      },
+                    }}
                     helperText={
                       grupos.length === 0 ? 'Todavía no hay grupos con alumnos inscritos.' : ' '
                     }

@@ -1,5 +1,27 @@
 # RELEVO
 
+- **2026-12-06 ~17:15 México / 23:15 UTC (claude-code, mismo hilo): bloque 10. Lo que enseñaron las capturas de iOS, Android con reintento al deslizar y un tachón de boletas web.**
+  - **iOS, capturas:** `ios-capturas.yml` corrió dos veces.
+    - La primera (47709617198) sacó 12 capturas. La segunda (47710229825) sacó las 16 que tocan, de familia, alumno y maestro, sin rutas faltantes.
+    - Se bajan con `gh run download <id> -n capturas-ios`.
+  - **Corregido en iOS por lo que se vio** (23d2e3f y este commit):
+    - El menú «Más opciones» medía 34 pt; ahora tiene 44 × 44.
+    - Los campos de acceso, recuperación y 2 pasos usaban `.roundedBorder` de 34 pt con borde casi invisible. Ahora usan `CampoDeAcceso`: 50 pt y borde visible.
+    - El botón de volver de la pantalla del hijo ahora dice «‹ Hoy»; antes solo se veía la flecha.
+    - «Calificaciones» ya no se corta en las tres opciones.
+    - Los nombres de materia en «Promedio por materia» ocupan hasta 2 renglones en 132 pt, como Android.
+    - En la tarjeta del hijo, las iniciales van arriba, junto al nombre.
+  - **Servidor simulado:** ahora guarda también los 403/404. El alumno cuya familia paga recibe 403 en Pagos y la pestaña no aparece, igual que en la API real. Se agregó esa respuesta.
+  - **Prueba de interfaz:** toca los botones de barra por su centro si no se pueden desplazar hasta verse.
+  - **Android:** sobre el error de Avisos y Mensajes ya se puede deslizar para reintentar (`Modifier.deslizableParaReintentar()` en `PiezasDeComunicacion.kt`). Compila y pasan sus pruebas. No se probó en el emulador, porque haría falta provocar el error de la lista.
+  - **Web, boletas:** el selector «Grupo» cortaba «Ing. en Sistemas 3er cuatrimestre · Universidad» sin forma de leerlo; era el Menor de direccion-isc. Ahora el texto entero va en `title`, confirmado en el DOM a 360.
+  - **Comprobado:**
+    - `ios-pruebas.yml` 47710226997 en verde.
+    - `ios-capturas.yml` 47710229825 en verde.
+    - Typecheck y `paridad:movil` en verde.
+  - **Pendiente:**
+    - Correr el capataz web otra vez cuando termine la pasada actual: van Administración 9.4 (el calendario ya está corregido), Rectoría 9.9 (por un reinicio de la API durante la medición), Dirección 10, Dirección ISC 9.9 (boletas, ya corregido) y Quiosco 10.
+    - La excepción de los renglones de la bitácora, que decide Adam.
 - **2026-12-06 ~16:45 México / 22:45 UTC (claude-code, mismo hilo): bloque 9. Calendario sin brinco y capturas de iOS desde GitHub con servidor simulado.**
   - **Web, calendario** (`apps/web/app/calendario/page.tsx`): la primera carga brincaba (capataz: CLS 0.133 a 820 px, el único Grave de Administración). La rejilla se pintaba con casillas de 108 px y crecía al llegar los títulos de los eventos.
     - Ahora, mientras llegan los eventos la primera vez, va un esqueleto del alto de la rejilla vacía.
