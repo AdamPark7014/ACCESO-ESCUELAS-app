@@ -1,5 +1,69 @@
 # RELEVO
 
+- **2026-12-06 13:15 México / 19:15 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome»): bloques 1 y 2. Los comunicados ya cumplen el spec. El login de las apps entiende la verificación en dos pasos y trae «¿Olvidaste tu contraseña?»**
+  - **Pedido de la coordinación,** que Adam aprobó con «continúa con todo que aún le faltaba mucho»:
+    - Bloque 1: lo que faltara de `.ai/COMUNICADOS-SPEC.md`.
+    - Bloque 2: login móvil con el enlace «¿Olvidaste tu contraseña?» y `requiere2fa` en Android e iOS.
+    - Adam no decidió nada nuevo. No desplegué nada.
+  - **Bloque 1, comunicados.** Un subagente de solo lectura comparó cada punto del spec con el código:
+    - API, web, Android e iOS cumplen todo, cada punto con su `ruta:línea`.
+    - Las apps no redactan comunicados, no ven acuses y no revisan reportadas. Es a propósito: el código dice «el maestro los redacta en escritorio» y el spec no lo pide. Va como decisión de Adam (punto 6 de la entrada anterior).
+    - Único cambio: el comentario de `conversaciones-reportadas.controller.ts` ahora dice que cada revisión deja **dos** entradas de bitácora:
+      - `conversaciones.revisar`, del interceptor; queda también si falla.
+      - `conversaciones.revision`, del servicio, con la conversación y cuántos mensajes se vieron.
+  - **Bloque 2, login de las apps.**
+    - Antes: con verificación en dos pasos activa, el login devuelve `{requiere2fa, desafio}` en lugar de la sesión. `RespuestaAcceso` exigía `accessToken`, así que la app decía «No pudimos entrar» sin explicar por qué y la cuenta no podía entrar. Además, no había ninguna salida para quien olvidó la contraseña.
+    - **Android:**
+      - `datos/ApiEscuela.kt`: DTO tolerante, `segundoPaso` (`POST auth/2fa/verificar`) y `recuperar` (`POST auth/recuperar`).
+      - `datos/RepositorioPortal.kt`: `ResultadoDeEntrada` (entró / pide código) y `RespuestaAcceso.aResultado()`. La sesión se guarda solo cuando el servidor la da.
+      - `dominio/SegundoPaso.kt`, reglas puras:
+        - 6 números.
+        - Respaldo `ABCDE-23456` con el alfabeto del servidor, sin O/0 ni I/1/L.
+        - El desafío vence a los 5 minutos.
+        - `fallo()` dice qué texto mostrar, con el criterio de la web, y cuándo volver a la contraseña: desafío vencido o inválido, 403 por bloqueo, o «Credenciales inválidas» con la cuenta bloqueada o cerrada.
+      - `ui/ModeloPortal.kt`: `verificarCodigo`, `cancelarSegundoPaso` (cancela la comprobación en camino y no entra por detrás), `abrirRecuperacion`, `recuperar` y `limpiarError`. Ahora también distingue «sin señal», «demasiados intentos» y «app vieja».
+      - `ui/ActividadPrincipal.kt`: la misma tarjeta de entrada cambia de modo.
+        - Contraseña: con el enlace «¿Olvidaste tu contraseña?».
+        - Código: teclado numérico que se abre solo, cambio a código de respaldo y «Volver a la contraseña».
+        - Recuperar: pide el correo y luego contesta lo mismo exista o no la cuenta.
+      - Textos en `strings.xml`.
+    - **iOS:** lo mismo (`Dominio/SegundoPaso.swift`, `Datos/ApiEscuela.swift`, `Datos/RepositorioPortal.swift`, `UI/ModeloPortal.swift`, `UI/Pantallas.swift`, `UI/Textos.swift`). Escrito, **sin compilar**: aquí no hay Mac.
+    - **Cambio visual:** el enlace bajo «Entrar» y los dos modos nuevos usan las piezas y tamaños que ya tenía la pantalla (botón de 52, enlaces de 48). Si Adam quiere otro armado, se ajusta.
+  - **Pruebas:**
+    - Nuevas: `SegundoPasoTest.kt` (reglas, alfabeto y textos de fallo), `RespuestaAccesoJsonTest.kt` (login con y sin dos pasos, respuesta rara) y `Tests/SegundoPasoTests.swift`.
+    - `gradlew :app:testDebugUnitTest :app:assembleDebug`: BUILD SUCCESSFUL.
+    - `npm run typecheck` y `npm run test` en verde: dominio 306, API 2,076, web 846.
+  - **Probado en el emulador** (`quillslate_phone`, APK debug contra mi API privada 3493). Activé la verificación a la cuenta `docente@s15.test` de mi base desechable `escuelas_s15`.
+    - Contraseña: pasa a la pantalla del código.
+    - Código malo: «Ese número no coincide…».
+    - Código bueno: entra a «Mi jornada».
+    - Código de respaldo: entra.
+    - «¿Olvidaste tu contraseña?»: manda el enlace y da la confirmación.
+    - **Ahí apareció un defecto que ninguna prueba veía.** Al escribir el respaldo letra por letra, el guion se agregaba solo y el cursor se quedaba antes del último carácter, así que la segunda mitad salía revuelta y el servidor la rechazaba. Corregido con `TextFieldValue`: el cursor va al final solo cuando hubo que darle forma. Vuelto a probar: el código queda igual al real y entra.
+  - **Revisión en frío** (`revisor-frio`, con el diff y el contrato de la API). Sin hallazgos altos. Arreglé:
+    - (1) La pantalla del código se quedaba atascada con la cuenta bloqueada.
+    - (2) «Volver a la contraseña» con una petición en curso dejaba entrar.
+    - (4) El error de un modo seguía visible en el otro.
+    - (5) Una respuesta rara decía «revisa tu contraseña».
+    - (6) No se podía corregir en medio del código.
+    - (7) Las apps aceptaban caracteres que el servidor rechaza.
+  - **Notado, no tocado:**
+    - (a) Las apps no dicen cuántos códigos de respaldo quedan; la web sí (`respaldoRestantes`).
+    - (b) La contraseña a medio escribir vive en `rememberSaveable`; ya era así antes.
+    - (c) Faltan pruebas del modelo con una fuente falsa: `AlmacenSesion` depende de Android y no hay fuente falsa del portal.
+    - (d) El 401 de `abrirDesafio` para cuenta bloqueada dice «Credenciales inválidas»; un texto propio del servidor sería más claro.
+  - **Efectos en mi pila privada** (no compartida): `docente@s15.test` en `escuelas_s15` (Postgres 55493) quedó con la verificación activa y un código de respaldo gastado.
+  - **Paridad móvil:**
+    - API: no aplica (ya existía).
+    - Web: no aplica (ya tenía las dos cosas).
+    - Android: hecho y probado en emulador.
+    - iOS: escrito, pendiente de compilar en macOS.
+  - **Sigue:** bloque 3, los puntos vivos de «Siguiente paso»:
+    - `origen` en `MarcajeAsistencia` y zona del plantel en `lib/reloj.ts`.
+    - `GET /me/navegacion`.
+    - B2-PUSH.
+    - `tsx` en la web.
+    - La puerta del TUTOR al expediente ya existe en `tarjeta-hijo.tsx`, así que ese punto está cerrado.
 - **2026-12-06 12:50 México / 18:50 UTC (claude-code, hilo «Continuar proyecto Sistema-Escolar desde Chrome») — Rescate de lo que dejaron a medias las sesiones cortadas del 05-12: verificación en dos pasos web, comunicados y mensajes (web + Android) y boleta del alumno; arreglos de la revisión en frío y del capataz**
   - **Pedido (nota de la coordinación, aprobada por Adam al conectar la laptop):** `relevo.ps1 estado` → `salvar` → typecheck y pruebas → arreglar quirúrgicamente y terminar 2FA web, comunicados/mensajes y boleta, **sin cambios visuales nuevos** → RELEVO → `cerrar` → push a `main`. **Sin desplegar.** Adam no decidió nada nuevo en este bloque (sus palabras en el hilo: «revisa en dónde se quedó y continúa desde ahí, donde se cortaron los hilos de la otra sesión»).
   - **Dónde se cortó:** tres sesiones del 05-12 dejaron 177 archivos sin commitear (boleta del alumno de todos los niveles, 2FA web con alta/QR/códigos de respaldo/restablecer por el admin, y la web + Android de comunicados y mensajes directos sobre la API de `b71cfbb`). La boleta estaba terminada y verificada (su entrada va debajo, escrita por esa sesión). El 2FA tenía la revisión en frío a medio aplicar y el capataz con graves. Comunicados tenía la revisión en frío pendiente.

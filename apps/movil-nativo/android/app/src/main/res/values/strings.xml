@@ -16,6 +16,23 @@
     <string name="acceso_contrasena">Contraseña</string>
     <string name="acceso_entrar">Entrar</string>
     <string name="acceso_entrando">Entrando…</string>
+    <string name="acceso_olvide">¿Olvidaste tu contraseña?</string>
+    <string name="acceso_codigo_titulo">Escribe el código de tu aplicación</string>
+    <string name="acceso_codigo_subtitulo">Abre Google Authenticator o Microsoft Authenticator y escribe los 6 números de QuillSlate.</string>
+    <string name="acceso_codigo_campo">Los 6 números</string>
+    <string name="acceso_respaldo_titulo">Escribe un código de respaldo</string>
+    <string name="acceso_respaldo_subtitulo">Son los que guardaste al activar la verificación. Cada uno sirve una sola vez.</string>
+    <string name="acceso_respaldo_campo">Código de respaldo</string>
+    <string name="acceso_usar_respaldo">Usar un código de respaldo</string>
+    <string name="acceso_usar_aplicacion">Usar el código de mi aplicación</string>
+    <string name="acceso_volver_contrasena">Volver a la contraseña</string>
+    <string name="acceso_comprobando">Comprobando…</string>
+    <string name="acceso_recuperar_titulo">Crea una contraseña nueva</string>
+    <string name="acceso_recuperar_subtitulo">Te mandamos un enlace a tu correo. Ábrelo en este teléfono o en la computadora.</string>
+    <string name="acceso_recuperar_enviar">Mandarme el enlace</string>
+    <string name="acceso_recuperar_enviando">Mandando…</string>
+    <string name="acceso_recuperar_listo">Si ese correo tiene cuenta en el colegio, ya te llegó el enlace. Revisa también la carpeta de correo no deseado.</string>
+    <string name="acceso_volver_entrar">Volver a entrar</string>
 
     <!-- Hijos -->
     <string name="hijos_titulo">Hoy</string>

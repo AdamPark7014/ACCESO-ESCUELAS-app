@@ -58,8 +58,22 @@ data class DiaDeLaFamilia(
  * sin una sola prueba de estado; aquí se paga la ceremonia de una interfaz a
  * cambio de poder probar la decisión.
  */
+/** Lo que contesta el servidor al correo y la contraseña. */
+sealed interface ResultadoDeEntrada {
+    data class Entro(val sesion: Sesion) : ResultadoDeEntrada
+
+    /** La cuenta tiene verificación en dos pasos: falta el código de la aplicación (o uno de respaldo). */
+    data class PideCodigo(val desafio: String) : ResultadoDeEntrada
+}
+
 interface FuenteDelPortal {
-    suspend fun entrar(correo: String, contrasena: String): Sesion
+    suspend fun entrar(correo: String, contrasena: String): ResultadoDeEntrada
+
+    /** Canjea el desafío con el código de la aplicación o, si `esRespaldo`, con un código de respaldo. */
+    suspend fun segundoPaso(desafio: String, codigo: String, esRespaldo: Boolean): Sesion
+
+    /** Pide el enlace para crear una contraseña nueva (`POST /auth/recuperar`). */
+    suspend fun recuperar(correo: String)
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
     suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo
     suspend fun horario(tenantId: String, mio: Boolean): List<BloqueHorario>
@@ -267,19 +281,26 @@ class RepositorioPortal(
     override suspend fun estadoDePago(tenantId: String, pagoId: String): String =
         colegiaturas.estadoDePago(tenantId, pagoId).estado
 
-    override suspend fun entrar(correo: String, contrasena: String): Sesion {
+    override suspend fun entrar(correo: String, contrasena: String): ResultadoDeEntrada {
         val r = acceso.entrar(PeticionAcceso(correo.trim().lowercase(), contrasena))
-        val sesion = Sesion(
-            token = r.accessToken,
-            usuarioId = r.usuario.id,
-            correo = r.usuario.email,
-            nombre = r.usuario.nombre,
-            rol = r.usuario.rol,
-            tenantId = r.usuario.tenantId,
-            tutorId = r.usuario.tutorId,
+        return when (val leido = r.aResultado()) {
+            is ResultadoDeEntrada.Entro -> leido.also { almacen.guardar(it.sesion) }
+            is ResultadoDeEntrada.PideCodigo -> leido
+        }
+    }
+
+    override suspend fun segundoPaso(desafio: String, codigo: String, esRespaldo: Boolean): Sesion {
+        val r = acceso.segundoPaso(
+            if (esRespaldo) PeticionSegundoPaso(desafio, respaldo = codigo) else PeticionSegundoPaso(desafio, codigo = codigo),
         )
+        val sesion = (r.aResultado() as? ResultadoDeEntrada.Entro)?.sesion
+            ?: throw IllegalStateException("El servidor no devolvió la sesión después del código.")
         almacen.guardar(sesion)
         return sesion
+    }
+
+    override suspend fun recuperar(correo: String) {
+        acceso.recuperar(PeticionRecuperar(correo.trim().lowercase()))
     }
 
     /**
@@ -365,4 +386,29 @@ class RepositorioPortal(
             },
         )
     }
+}
+
+/**
+ * La respuesta del login, leída: sesión, o desafío del segundo paso. Una respuesta sin ninguna de las dos es un
+ * servidor que no se entiende con esta versión de la app, y se dice como error, no como «contraseña mala».
+ */
+internal fun RespuestaAcceso.aResultado(): ResultadoDeEntrada {
+    val token = accessToken
+    val u = usuario
+    if (token != null && u != null) {
+        return ResultadoDeEntrada.Entro(
+            Sesion(
+                token = token,
+                usuarioId = u.id,
+                correo = u.email,
+                nombre = u.nombre,
+                rol = u.rol,
+                tenantId = u.tenantId,
+                tutorId = u.tutorId,
+            ),
+        )
+    }
+    val d = desafio
+    if (requiere2fa == true && !d.isNullOrBlank()) return ResultadoDeEntrada.PideCodigo(d)
+    throw IllegalStateException("Respuesta de entrada sin sesión ni desafío.")
 }

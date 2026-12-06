@@ -42,9 +42,26 @@ struct UsuarioDeLaSesion: Decodable {
     let tutorId: String?
 }
 
+/// `POST /auth/login` y `POST /auth/2fa/verificar`. Con la verificación en dos pasos activa el login no trae sesión
+/// sino `{ requiere2fa: true, desafio }`: por eso todo es opcional. Antes `accessToken` era obligatorio y esa respuesta
+/// fallaba al decodificar con «No pudimos entrar», sin decir por qué.
 struct RespuestaAcceso: Decodable {
-    let accessToken: String
-    let usuario: UsuarioDeLaSesion
+    let accessToken: String?
+    let usuario: UsuarioDeLaSesion?
+    let requiere2fa: Bool?
+    let desafio: String?
+}
+
+/// `POST /auth/2fa/verificar`: el código de la aplicación (`codigo`) o uno de respaldo (`respaldo`), nunca los dos.
+struct PeticionSegundoPaso: Encodable {
+    let desafio: String
+    var codigo: String? = nil
+    var respaldo: String? = nil
+}
+
+/// `POST /auth/recuperar`: contesta lo mismo exista o no el correo.
+struct PeticionRecuperar: Encodable {
+    let email: String
 }
 
 struct PersonaDto: Decodable {
@@ -113,6 +130,16 @@ struct ApiAcceso {
     func entrar(_ cuerpo: PeticionAcceso) async throws -> RespuestaAcceso {
         let datos = try await cliente.publicar("auth/login", cuerpo: cuerpo)
         return try decodificar(RespuestaAcceso.self, datos)
+    }
+
+    func segundoPaso(_ cuerpo: PeticionSegundoPaso) async throws -> RespuestaAcceso {
+        let datos = try await cliente.publicar("auth/2fa/verificar", cuerpo: cuerpo)
+        return try decodificar(RespuestaAcceso.self, datos)
+    }
+
+    /// Manda el enlace para crear una contraseña nueva; la respuesta no dice si el correo existe.
+    func recuperar(_ cuerpo: PeticionRecuperar) async throws {
+        _ = try await cliente.publicar("auth/recuperar", cuerpo: cuerpo)
     }
 }
 

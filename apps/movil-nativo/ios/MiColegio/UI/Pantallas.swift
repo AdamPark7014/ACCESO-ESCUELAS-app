@@ -14,15 +14,140 @@ struct PantallaAcceso: View {
     var body: some View {
         ZStack {
             Marca.fondo.ignoresSafeArea()
-            VStack(spacing: 0) {
-                Text(Textos.accesoTitulo)
-                    .font(.title2.weight(.semibold))
-                Text(Textos.accesoSubtitulo)
-                    .font(.subheadline)
-                    .foregroundColor(Marca.tinta.opacity(0.7))
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
+            Group {
+                if modelo.estado.desafio != nil {
+                    SegundoPasoDeEntrada(modelo: modelo)
+                } else if modelo.estado.recuperando {
+                    RecuperarContrasena(modelo: modelo, correo: $correo)
+                } else {
+                    entrada
+                }
+            }
+            .padding(24)
+        }
+    }
 
+    private var entrada: some View {
+        VStack(spacing: 0) {
+            Text(Textos.accesoTitulo)
+                .font(.title2.weight(.semibold))
+            Text(Textos.accesoSubtitulo)
+                .font(.subheadline)
+                .foregroundColor(Marca.tinta.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+
+            TextField(Textos.accesoCorreo, text: $correo)
+                .textContentType(.emailAddress)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .textFieldStyle(.roundedBorder)
+                .padding(.top, 24)
+
+            SecureField(Textos.accesoContrasena, text: $contrasena)
+                .textContentType(.password)
+                .textFieldStyle(.roundedBorder)
+                .padding(.top, 12)
+
+            TextoDeErrorDeEntrada(error: modelo.estado.error)
+
+            BotonDeEntrada(
+                texto: modelo.estado.cargando ? Textos.accesoEntrando : Textos.accesoEntrar,
+                habilitado: !modelo.estado.cargando
+            ) {
+                modelo.entrar(correo: correo, contrasena: contrasena)
+            }
+            .padding(.top, 20)
+
+            // Antes no había salida: quien olvidaba la contraseña tenía que buscar el portal en la computadora.
+            Button(Textos.accesoOlvide) { modelo.abrirRecuperacion(true) }
+                .frame(minHeight: 44)
+                .padding(.top, 8)
+        }
+    }
+}
+
+/// Segundo paso: el código de la aplicación o uno de respaldo. Mismo armado que la entrada, sin pantalla nueva.
+private struct SegundoPasoDeEntrada: View {
+    @ObservedObject var modelo: ModeloPortal
+    @State private var codigo = ""
+    @State private var conRespaldo = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(conRespaldo ? Textos.accesoRespaldoTitulo : Textos.accesoCodigoTitulo)
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text(conRespaldo ? Textos.accesoRespaldoSubtitulo : Textos.accesoCodigoSubtitulo)
+                .font(.subheadline)
+                .foregroundColor(Marca.tinta.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+
+            TextField(conRespaldo ? Textos.accesoRespaldoCampo : Textos.accesoCodigoCampo, text: $codigo)
+                // iOS ofrece el código que sepa el gestor de contraseñas.
+                .textContentType(.oneTimeCode)
+                .keyboardType(conRespaldo ? .asciiCapable : .numberPad)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled(true)
+                // Letra grande y separada: hay que poder ver lo que se escribió.
+                .font(.title2.monospacedDigit().weight(.semibold))
+                .multilineTextAlignment(.center)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: codigo) { nuevo in
+                    let limpio = conRespaldo ? SegundoPaso.formaDeRespaldo(nuevo) : SegundoPaso.soloSeisNumeros(nuevo)
+                    if limpio != nuevo { codigo = limpio }
+                }
+                .padding(.top, 24)
+
+            TextoDeErrorDeEntrada(error: modelo.estado.error)
+
+            BotonDeEntrada(
+                texto: modelo.estado.cargando ? Textos.accesoComprobando : Textos.accesoEntrar,
+                habilitado: !modelo.estado.cargando
+                    && (conRespaldo ? SegundoPaso.respaldoCompleto(codigo) : SegundoPaso.codigoCompleto(codigo))
+            ) {
+                modelo.verificarCodigo(codigo, esRespaldo: conRespaldo)
+            }
+            .padding(.top, 20)
+
+            Button(conRespaldo ? Textos.accesoUsarAplicacion : Textos.accesoUsarRespaldo) {
+                conRespaldo.toggle()
+                codigo = ""
+                modelo.limpiarError()
+            }
+            .frame(minHeight: 44)
+            .padding(.top, 8)
+            Button(Textos.accesoVolverContrasena) { modelo.cancelarSegundoPaso() }
+                .frame(minHeight: 44)
+        }
+    }
+}
+
+/// «¿Olvidaste tu contraseña?»: el mismo `POST /auth/recuperar` que la web.
+private struct RecuperarContrasena: View {
+    @ObservedObject var modelo: ModeloPortal
+    @Binding var correo: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(Textos.accesoRecuperarTitulo)
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text(Textos.accesoRecuperarSubtitulo)
+                .font(.subheadline)
+                .foregroundColor(Marca.tinta.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+
+            if modelo.estado.enlaceEnviado {
+                Text(Textos.accesoRecuperarListo)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 24)
+                BotonDeEntrada(texto: Textos.accesoVolverEntrar, habilitado: true) { modelo.abrirRecuperacion(false) }
+                    .padding(.top, 20)
+            } else {
                 TextField(Textos.accesoCorreo, text: $correo)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
@@ -31,34 +156,54 @@ struct PantallaAcceso: View {
                     .textFieldStyle(.roundedBorder)
                     .padding(.top, 24)
 
-                SecureField(Textos.accesoContrasena, text: $contrasena)
-                    .textContentType(.password)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(.top, 12)
+                TextoDeErrorDeEntrada(error: modelo.estado.error)
 
-                if let error = modelo.estado.error {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundColor(Acceso.denegado)
-                        .padding(.top, 12)
+                BotonDeEntrada(
+                    texto: modelo.estado.cargando ? Textos.accesoRecuperarEnviando : Textos.accesoRecuperarEnviar,
+                    habilitado: !modelo.estado.cargando
+                ) {
+                    modelo.recuperar(correo: correo)
                 }
-
-                Button {
-                    modelo.entrar(correo: correo, contrasena: contrasena)
-                } label: {
-                    Text(modelo.estado.cargando ? Textos.accesoEntrando : Textos.accesoEntrar)
-                        .frame(maxWidth: .infinity)
-                        // 52 puntos: por encima del mínimo táctil de Apple (44).
-                        // Esta pantalla se usa de pie, con una mano.
-                        .frame(height: 52)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Marca.azul)
-                .disabled(modelo.estado.cargando)
                 .padding(.top, 20)
+
+                Button(Textos.accesoVolverEntrar) { modelo.abrirRecuperacion(false) }
+                    .frame(minHeight: 44)
+                    .padding(.top, 8)
             }
-            .padding(24)
         }
+    }
+}
+
+private struct TextoDeErrorDeEntrada: View {
+    let error: String?
+
+    var body: some View {
+        if let error = error {
+            Text(error)
+                .font(.footnote)
+                .foregroundColor(Acceso.denegado)
+                .multilineTextAlignment(.center)
+                .padding(.top, 12)
+        }
+    }
+}
+
+private struct BotonDeEntrada: View {
+    let texto: String
+    let habilitado: Bool
+    let alTocar: () -> Void
+
+    var body: some View {
+        Button(action: alTocar) {
+            Text(texto)
+                .frame(maxWidth: .infinity)
+                // 52 puntos: por encima del mínimo táctil de Apple (44).
+                // Esta pantalla se usa de pie, con una mano.
+                .frame(height: 52)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Marca.azul)
+        .disabled(!habilitado)
     }
 }
 

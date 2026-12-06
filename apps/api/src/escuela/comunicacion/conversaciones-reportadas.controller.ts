@@ -13,7 +13,8 @@ import { RevisionConversacionesService } from './revision-conversaciones.service
 /**
  * Conversaciones reportadas: lo único que la dirección puede abrir de los mensajes directos (decisión de Adam por
  * tarjeta, 05-12-2026 19:59 UTC). Dirección con su nivel o carrera, y rectoría. Cada apertura deja una fila de
- * `RevisionConversacion` y una entrada de bitácora (`conversaciones.revision`) con quién, cuándo y cuál.
+ * `RevisionConversacion` y dos entradas de bitácora: `conversaciones.revisar` (el interceptor; queda también si falla)
+ * y `conversaciones.revision` (el servicio, con el id de la conversación y cuántos mensajes se vieron).
  */
 @ApiTags('conversaciones')
 @ApiBearerAuth('jwt')

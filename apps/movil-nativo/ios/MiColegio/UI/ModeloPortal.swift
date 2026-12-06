@@ -5,6 +5,14 @@ import Combine
 struct EstadoPortal: Equatable {
     var sesion: Sesion?
     var cargando: Bool = false
+    /// Desafío del segundo paso: con él la entrada pide el código de la aplicación en vez de la contraseña.
+    var desafio: String?
+    /// Cuándo llegó el desafío: a los 5 minutos el servidor ya no lo acepta.
+    var desafioEn: Date?
+    /// «¿Olvidaste tu contraseña?»: la entrada pide el correo para mandar el enlace.
+    var recuperando: Bool = false
+    /// Ya se pidió el enlace (exista o no la cuenta, el servidor contesta igual).
+    var enlaceEnviado: Bool = false
     var dia: DiaDeLaFamilia?
     /// Ya redactado para una persona, no el mensaje de la excepción.
     var error: String?
@@ -145,14 +153,106 @@ final class ModeloPortal: ObservableObject {
         // escapante, y ahí Swift no acepta el `self` implícito.
         Task {
             do {
-                let sesion = try await self.fuente.entrar(correo: correo, contrasena: contrasena)
-                self.publicar { var e = $0; e.sesion = sesion; e.cargando = false; return e }
-                self.refrescar()
+                switch try await self.fuente.entrar(correo: correo, contrasena: contrasena) {
+                case let .entro(sesion):
+                    self.publicar { var e = $0; e.sesion = sesion; e.cargando = false; return e }
+                    self.refrescar()
+                case let .pideCodigo(desafio):
+                    let en = self.ahora()
+                    self.publicar { var e = $0; e.cargando = false; e.desafio = desafio; e.desafioEn = en; return e }
+                }
             } catch {
                 // El servidor devuelve el mismo error para «no existe» y
                 // «contraseña mala», a propósito, para no delatar qué correos
-                // están dados de alta. La pantalla no lo mejora.
-                self.publicar { var e = $0; e.cargando = false; e.error = Textos.accesoFallo; return e }
+                // están dados de alta. La pantalla no lo mejora; sí distingue
+                // «no hay señal» y «demasiados intentos».
+                let texto = SegundoPaso.textoDeFallo(error, respaldo: Textos.accesoFallo, esLogin: true)
+                self.publicar { var e = $0; e.cargando = false; e.error = texto; return e }
+            }
+        }
+    }
+
+    /// Segundo paso: los 6 números de la aplicación o, con `esRespaldo`, un código de respaldo. Si el desafío ya
+    /// venció no se gasta un intento: se vuelve a pedir la contraseña.
+    func verificarCodigo(_ codigo: String, esRespaldo: Bool) {
+        guard let desafio = estado.desafio, !estado.cargando else { return }
+        let enviar = esRespaldo ? SegundoPaso.formaDeRespaldo(codigo) : SegundoPaso.soloSeisNumeros(codigo)
+        let completo = esRespaldo ? SegundoPaso.respaldoCompleto(enviar) : SegundoPaso.codigoCompleto(enviar)
+        guard completo else {
+            publicar { var e = $0; e.error = esRespaldo ? Textos.accesoRespaldoIncompleto : Textos.accesoCodigoIncompleto; return e }
+            return
+        }
+        if let en = estado.desafioEn, SegundoPaso.desafioVencido(pedidoEn: en, ahora: ahora()) {
+            publicar { var e = $0; e.desafio = nil; e.desafioEn = nil; e.error = Textos.accesoDesafioVencido; return e }
+            return
+        }
+        publicar { var e = $0; e.cargando = true; e.error = nil; return e }
+        tareaSegundoPaso = Task {
+            do {
+                let sesion = try await self.fuente.segundoPaso(desafio: desafio, codigo: enviar, esRespaldo: esRespaldo)
+                // Si mientras tanto tocó «Volver a la contraseña», no se entra por detrás.
+                guard !Task.isCancelled else { return }
+                self.publicar {
+                    guard $0.desafio == desafio else { return $0 }
+                    var e = $0; e.sesion = sesion; e.cargando = false; e.desafio = nil; e.desafioEn = nil; return e
+                }
+                self.refrescar()
+            } catch {
+                guard !Task.isCancelled else { return }
+                var sinSenal = false
+                if case .transporte? = error as? ErrorApi { sinSenal = true }
+                let f = SegundoPaso.fallo(
+                    codigoHttp: Colegiaturas.codigo(de: error),
+                    mensajeDelServidor: Colegiaturas.mensaje(de: error, respaldo: ""),
+                    conRespaldo: esRespaldo,
+                    sinSenal: sinSenal
+                )
+                self.publicar {
+                    guard $0.desafio == desafio else { return $0 }
+                    var e = $0
+                    e.cargando = false
+                    if f.volverALaContrasena { e.desafio = nil; e.desafioEn = nil }
+                    e.error = f.texto
+                    return e
+                }
+            }
+        }
+    }
+
+    private var tareaSegundoPaso: Task<Void, Never>?
+
+    /// «Volver a la contraseña» desde el segundo paso; si había una comprobación en camino, se cancela.
+    func cancelarSegundoPaso() {
+        tareaSegundoPaso?.cancel()
+        tareaSegundoPaso = nil
+        publicar { var e = $0; e.desafio = nil; e.desafioEn = nil; e.error = nil; e.cargando = false; return e }
+    }
+
+    /// Al cambiar entre el código de la aplicación y el de respaldo, el error del otro modo ya no aplica.
+    func limpiarError() {
+        publicar { var e = $0; e.error = nil; return e }
+    }
+
+    func abrirRecuperacion(_ abrir: Bool) {
+        publicar { var e = $0; e.recuperando = abrir; e.enlaceEnviado = false; e.error = nil; return e }
+    }
+
+    /// Pide el enlace para crear una contraseña nueva; el enlace abre la página del colegio.
+    func recuperar(correo: String) {
+        let limpio = correo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard limpio.contains("@") else {
+            publicar { var e = $0; e.error = Textos.accesoRecuperarFalta; return e }
+            return
+        }
+        guard !estado.cargando else { return }
+        publicar { var e = $0; e.cargando = true; e.error = nil; return e }
+        Task {
+            do {
+                try await self.fuente.recuperar(correo: limpio)
+                self.publicar { var e = $0; e.cargando = false; e.enlaceEnviado = true; return e }
+            } catch {
+                let texto = SegundoPaso.textoDeFallo(error, respaldo: Textos.accesoRecuperarFallo)
+                self.publicar { var e = $0; e.cargando = false; e.error = texto; return e }
             }
         }
     }

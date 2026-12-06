@@ -59,6 +59,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.sp
+import mx.accesoescuelas.movil.dominio.SegundoPaso
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -361,61 +370,197 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(28.dp))
-            Text(
-                stringRes(R.string.acceso_titulo),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringRes(R.string.acceso_subtitulo),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(24.dp))
+            when {
+                estado.desafio != null -> SegundoPasoDeEntrada(estado, modelo)
+                estado.recuperando -> RecuperarContrasena(estado, modelo, correo) { correo = it }
+                else -> {
+                    Text(
+                        stringRes(R.string.acceso_titulo),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringRes(R.string.acceso_subtitulo),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(24.dp))
 
-            OutlinedTextField(
-                value = correo,
-                onValueChange = { correo = it },
-                label = { Text(stringRes(R.string.acceso_correo)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = contrasena,
-                onValueChange = { contrasena = it },
-                label = { Text(stringRes(R.string.acceso_contrasena)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                // «Listo» en el teclado entra directo: un toque menos.
-                keyboardActions = KeyboardActions(onDone = { if (!estado.cargando) modelo.entrar(correo, contrasena) }),
-                modifier = Modifier.fillMaxWidth(),
-            )
+                    OutlinedTextField(
+                        value = correo,
+                        onValueChange = { correo = it },
+                        label = { Text(stringRes(R.string.acceso_correo)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = contrasena,
+                        onValueChange = { contrasena = it },
+                        label = { Text(stringRes(R.string.acceso_contrasena)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        // «Listo» en el teclado entra directo: un toque menos.
+                        keyboardActions = KeyboardActions(onDone = { if (!estado.cargando) modelo.entrar(correo, contrasena) }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
-            estado.error?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(it, color = MaterialTheme.colorScheme.error)
-            }
+                    ErrorDeEntrada(estado.error)
 
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = { modelo.entrar(correo, contrasena) },
-                enabled = !estado.cargando,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 48 dp es el mínimo táctil. Esta pantalla se usa de pie.
-                    .height(52.dp),
-            ) {
-                Text(
-                    stringRes(
-                        if (estado.cargando) R.string.acceso_entrando else R.string.acceso_entrar,
-                    ),
-                )
+                    Spacer(Modifier.height(20.dp))
+                    BotonDeEntrada(
+                        texto = stringRes(if (estado.cargando) R.string.acceso_entrando else R.string.acceso_entrar),
+                        habilitado = !estado.cargando,
+                    ) { modelo.entrar(correo, contrasena) }
+                    Spacer(Modifier.height(8.dp))
+                    // Antes no había salida: quien olvidaba la contraseña tenía que buscar el portal en la computadora.
+                    EnlaceDeEntrada(stringRes(R.string.acceso_olvide)) { modelo.abrirRecuperacion(true) }
+                }
             }
         }
+    }
+}
+
+/** Segundo paso: el código de la aplicación o uno de respaldo. Mismo armado que la entrada, sin pantalla nueva. */
+@Composable
+private fun SegundoPasoDeEntrada(estado: EstadoPortal, modelo: ModeloPortal) {
+    // `TextFieldValue` y no `String`: al darle forma al respaldo se agrega el guion, y con `String` el cursor se
+    // quedaba antes del último carácter y la segunda mitad del código salía revuelta (visto en el emulador, 06-12;
+    // el servidor lo rechazaba). El cursor va siempre al final.
+    var campo by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    val codigo = campo.text
+    var conRespaldo by rememberSaveable { mutableStateOf(false) }
+    // El teclado sale solo: llegar aquí ya es la intención de escribir el código (un toque menos).
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(conRespaldo) { foco.requestFocus() }
+    Text(
+        stringRes(if (conRespaldo) R.string.acceso_respaldo_titulo else R.string.acceso_codigo_titulo),
+        style = MaterialTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        stringRes(if (conRespaldo) R.string.acceso_respaldo_subtitulo else R.string.acceso_codigo_subtitulo),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(24.dp))
+    OutlinedTextField(
+        value = campo,
+        onValueChange = {
+            val limpio = if (conRespaldo) SegundoPaso.formaDeRespaldo(it.text) else SegundoPaso.soloSeisNumeros(it.text)
+            // Si no hubo que darle forma se respeta el cursor (corregir un carácter en medio); si sí, va al final.
+            campo = if (limpio == it.text) it else TextFieldValue(limpio, TextRange(limpio.length))
+        },
+        label = { Text(stringRes(if (conRespaldo) R.string.acceso_respaldo_campo else R.string.acceso_codigo_campo)) },
+        singleLine = true,
+        // Letra grande y separada: hay que poder ver lo que se escribió.
+        textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center, letterSpacing = 4.sp),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (conRespaldo) KeyboardType.Ascii else KeyboardType.NumberPassword,
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { modelo.verificarCodigo(codigo, conRespaldo) }),
+        modifier = Modifier.fillMaxWidth().focusRequester(foco),
+    )
+    ErrorDeEntrada(estado.error)
+    Spacer(Modifier.height(20.dp))
+    BotonDeEntrada(
+        texto = stringRes(if (estado.cargando) R.string.acceso_comprobando else R.string.acceso_entrar),
+        habilitado = !estado.cargando &&
+            (if (conRespaldo) SegundoPaso.respaldoCompleto(codigo) else SegundoPaso.codigoCompleto(codigo)),
+    ) { modelo.verificarCodigo(codigo, conRespaldo) }
+    Spacer(Modifier.height(8.dp))
+    EnlaceDeEntrada(stringRes(if (conRespaldo) R.string.acceso_usar_aplicacion else R.string.acceso_usar_respaldo)) {
+        conRespaldo = !conRespaldo
+        campo = TextFieldValue("")
+        modelo.limpiarError()
+    }
+    EnlaceDeEntrada(stringRes(R.string.acceso_volver_contrasena)) { modelo.cancelarSegundoPaso() }
+}
+
+/** «¿Olvidaste tu contraseña?»: el mismo `POST /auth/recuperar` que la web; el enlace abre la página del colegio. */
+@Composable
+private fun RecuperarContrasena(estado: EstadoPortal, modelo: ModeloPortal, correo: String, alCambiarCorreo: (String) -> Unit) {
+    Text(
+        stringRes(R.string.acceso_recuperar_titulo),
+        style = MaterialTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        stringRes(R.string.acceso_recuperar_subtitulo),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(24.dp))
+    if (estado.enlaceEnviado) {
+        Text(
+            stringRes(R.string.acceso_recuperar_listo),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Spacer(Modifier.height(20.dp))
+        BotonDeEntrada(stringRes(R.string.acceso_volver_entrar), habilitado = true) { modelo.abrirRecuperacion(false) }
+        return
+    }
+    OutlinedTextField(
+        value = correo,
+        onValueChange = alCambiarCorreo,
+        label = { Text(stringRes(R.string.acceso_correo)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { modelo.recuperar(correo) }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    ErrorDeEntrada(estado.error)
+    Spacer(Modifier.height(20.dp))
+    BotonDeEntrada(
+        texto = stringRes(if (estado.cargando) R.string.acceso_recuperar_enviando else R.string.acceso_recuperar_enviar),
+        habilitado = !estado.cargando,
+    ) { modelo.recuperar(correo) }
+    Spacer(Modifier.height(8.dp))
+    EnlaceDeEntrada(stringRes(R.string.acceso_volver_entrar)) { modelo.abrirRecuperacion(false) }
+}
+
+@Composable
+private fun ErrorDeEntrada(error: String?) {
+    error ?: return
+    Spacer(Modifier.height(12.dp))
+    Text(
+        error,
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun BotonDeEntrada(texto: String, habilitado: Boolean, alTocar: () -> Unit) {
+    Button(
+        onClick = alTocar,
+        enabled = habilitado,
+        modifier = Modifier
+            .fillMaxWidth()
+            // 48 dp es el mínimo táctil. Esta pantalla se usa de pie.
+            .height(52.dp),
+    ) {
+        Text(texto)
+    }
+}
+
+@Composable
+private fun EnlaceDeEntrada(texto: String, alTocar: () -> Unit) {
+    TextButton(onClick = alTocar, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(texto)
     }
 }
 

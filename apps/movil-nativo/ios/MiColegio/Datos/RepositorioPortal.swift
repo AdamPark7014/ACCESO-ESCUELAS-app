@@ -25,8 +25,19 @@ struct DiaDeLaFamilia: Equatable {
 /// directamente, y el resultado son ~45 000 líneas de Swift sin una sola
 /// prueba; aquí se paga la ceremonia de un protocolo a cambio de poder probar
 /// la decisión.
+/// Lo que contesta el servidor al correo y la contraseña.
+enum ResultadoDeEntrada: Equatable {
+    case entro(Sesion)
+    /// La cuenta tiene verificación en dos pasos: falta el código de la aplicación (o uno de respaldo).
+    case pideCodigo(desafio: String)
+}
+
 protocol FuenteDelPortal {
-    func entrar(correo: String, contrasena: String) async throws -> Sesion
+    func entrar(correo: String, contrasena: String) async throws -> ResultadoDeEntrada
+    /// Canjea el desafío con el código de la aplicación o, si `esRespaldo`, con un código de respaldo.
+    func segundoPaso(desafio: String, codigo: String, esRespaldo: Bool) async throws -> Sesion
+    /// Pide el enlace para crear una contraseña nueva (`POST /auth/recuperar`).
+    func recuperar(correo: String) async throws
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
     /// La ficha médica de un hijo (se pide al abrirla).
     func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo
@@ -302,24 +313,33 @@ final class RepositorioPortal: FuenteDelPortal {
         try await colegiaturas.estadoDePago(tenantId: tenantId, pagoId: pagoId)
     }
 
-    func entrar(correo: String, contrasena: String) async throws -> Sesion {
+    func entrar(correo: String, contrasena: String) async throws -> ResultadoDeEntrada {
         let r = try await acceso.entrar(
             PeticionAcceso(
                 email: correo.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
                 password: contrasena
             )
         )
-        let sesion = Sesion(
-            token: r.accessToken,
-            usuarioId: r.usuario.id,
-            correo: r.usuario.email,
-            nombre: r.usuario.nombre,
-            rol: r.usuario.rol,
-            tenantId: r.usuario.tenantId,
-            tutorId: r.usuario.tutorId
-        )
+        let resultado = try r.aResultado()
+        if case let .entro(sesion) = resultado { almacen.guardar(sesion) }
+        return resultado
+    }
+
+    func segundoPaso(desafio: String, codigo: String, esRespaldo: Bool) async throws -> Sesion {
+        let cuerpo = esRespaldo
+            ? PeticionSegundoPaso(desafio: desafio, respaldo: codigo)
+            : PeticionSegundoPaso(desafio: desafio, codigo: codigo)
+        guard case let .entro(sesion) = try await acceso.segundoPaso(cuerpo).aResultado() else {
+            throw ErrorDeEntrada.respuestaIncompleta
+        }
         almacen.guardar(sesion)
         return sesion
+    }
+
+    func recuperar(correo: String) async throws {
+        try await acceso.recuperar(
+            PeticionRecuperar(email: correo.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        )
     }
 
     /// Los hijos, su jornada y sus pasos de hoy.
@@ -371,5 +391,29 @@ final class RepositorioPortal: FuenteDelPortal {
                 )
             }
         )
+    }
+}
+
+enum ErrorDeEntrada: Error {
+    /// Ni sesión ni desafío: un servidor que no se entiende con esta versión de la app.
+    case respuestaIncompleta
+}
+
+extension RespuestaAcceso {
+    /// La respuesta del login, leída: sesión, o desafío del segundo paso.
+    func aResultado() throws -> ResultadoDeEntrada {
+        if let token = accessToken, let u = usuario {
+            return .entro(Sesion(
+                token: token,
+                usuarioId: u.id,
+                correo: u.email,
+                nombre: u.nombre,
+                rol: u.rol,
+                tenantId: u.tenantId,
+                tutorId: u.tutorId
+            ))
+        }
+        if requiere2fa == true, let d = desafio, !d.isEmpty { return .pideCodigo(desafio: d) }
+        throw ErrorDeEntrada.respuestaIncompleta
     }
 }

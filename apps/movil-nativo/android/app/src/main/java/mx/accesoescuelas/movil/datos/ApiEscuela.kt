@@ -38,11 +38,26 @@ data class UsuarioDeLaSesion(
     val tutorId: String?,
 )
 
+/**
+ * `POST /auth/login` y `POST /auth/2fa/verificar`. Con la verificación en dos pasos activa el login no trae sesión sino
+ * `{ requiere2fa: true, desafio }` (un pase de 5 minutos que se canjea con el código): por eso todo es opcional. Antes
+ * `accessToken` era obligatorio y esa respuesta tumbaba el lector con «No pudimos entrar», sin decir por qué.
+ */
 @JsonClass(generateAdapter = true)
 data class RespuestaAcceso(
-    val accessToken: String,
-    val usuario: UsuarioDeLaSesion,
+    val accessToken: String? = null,
+    val usuario: UsuarioDeLaSesion? = null,
+    val requiere2fa: Boolean? = null,
+    val desafio: String? = null,
 )
+
+/** `POST /auth/2fa/verificar`: el código de la aplicación (`codigo`) o uno de respaldo (`respaldo`), nunca los dos. */
+@JsonClass(generateAdapter = true)
+data class PeticionSegundoPaso(val desafio: String, val codigo: String? = null, val respaldo: String? = null)
+
+/** `POST /auth/recuperar`: contesta lo mismo exista o no el correo. */
+@JsonClass(generateAdapter = true)
+data class PeticionRecuperar(val email: String)
 
 @JsonClass(generateAdapter = true)
 data class PersonaDto(val id: String, val nombre: String)
@@ -100,6 +115,13 @@ data class JornadaDto(
 interface ApiAcceso {
     @POST("auth/login")
     suspend fun entrar(@Body cuerpo: PeticionAcceso): RespuestaAcceso
+
+    @POST("auth/2fa/verificar")
+    suspend fun segundoPaso(@Body cuerpo: PeticionSegundoPaso): RespuestaAcceso
+
+    /** Manda el enlace para crear una contraseña nueva; la respuesta no dice si el correo existe. */
+    @POST("auth/recuperar")
+    suspend fun recuperar(@Body cuerpo: PeticionRecuperar)
 }
 
 interface ApiFamilia {

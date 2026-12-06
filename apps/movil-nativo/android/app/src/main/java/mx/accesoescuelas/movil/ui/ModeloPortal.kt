@@ -12,6 +12,9 @@ import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
 import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
+import mx.accesoescuelas.movil.datos.Fallos
+import mx.accesoescuelas.movil.datos.ResultadoDeEntrada
+import mx.accesoescuelas.movil.dominio.SegundoPaso
 import mx.accesoescuelas.movil.datos.ReciboDeEntrega
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
@@ -44,6 +47,14 @@ enum class VistaDeNotas { TAREAS, BOLETA }
 data class EstadoPortal(
     val sesion: Sesion? = null,
     val cargando: Boolean = false,
+    /** Desafío del segundo paso: con él la entrada pide el código de la aplicación en vez de la contraseña. */
+    val desafio: String? = null,
+    /** Cuándo llegó el desafío: a los 5 minutos el servidor ya no lo acepta. */
+    val desafioEn: Instant? = null,
+    /** «¿Olvidaste tu contraseña?»: la entrada pide el correo para mandar el enlace. */
+    val recuperando: Boolean = false,
+    /** Ya se pidió el enlace: se dice que revise su correo (exista o no la cuenta, el servidor contesta igual). */
+    val enlaceEnviado: Boolean = false,
     val dia: DiaDeLaFamilia? = null,
     /** Ya redactado para una persona, no el mensaje de la excepción. */
     val error: String? = null,
@@ -157,17 +168,113 @@ class ModeloPortal(
         _estado.value = _estado.value.copy(cargando = true, error = null)
         viewModelScope.launch {
             runCatching { fuente.entrar(correo, contrasena) }
-                .onSuccess { s ->
-                    _estado.value = _estado.value.copy(sesion = s, cargando = false)
-                    refrescar()
+                .onSuccess { r ->
+                    when (r) {
+                        is ResultadoDeEntrada.Entro -> {
+                            _estado.value = _estado.value.copy(sesion = r.sesion, cargando = false)
+                            refrescar()
+                        }
+                        is ResultadoDeEntrada.PideCodigo -> _estado.value = _estado.value.copy(
+                            cargando = false,
+                            desafio = r.desafio,
+                            desafioEn = ahora(),
+                        )
+                    }
                 }
                 .onFailure {
                     // El servidor devuelve el mismo error para «no existe» y
                     // «contraseña mala», a propósito, para no delatar qué
-                    // correos están dados de alta. La pantalla no lo mejora.
+                    // correos están dados de alta. La pantalla no lo mejora;
+                    // sí distingue «no hay señal» y «demasiados intentos».
                     _estado.value = _estado.value.copy(
                         cargando = false,
-                        error = "No pudimos entrar. Revisa tu correo y tu contraseña.",
+                        error = textoDeFalloDeEntrada(it, "No pudimos entrar. Revisa tu correo y tu contraseña."),
+                    )
+                }
+        }
+    }
+
+    /**
+     * Segundo paso: el código de 6 números de la aplicación o, con `esRespaldo`, un código de respaldo. Si el desafío
+     * ya venció no se gasta un intento: se vuelve a pedir la contraseña.
+     */
+    fun verificarCodigo(codigo: String, esRespaldo: Boolean) {
+        val estado = _estado.value
+        val desafio = estado.desafio ?: return
+        if (estado.cargando) return
+        val enviar = if (esRespaldo) SegundoPaso.formaDeRespaldo(codigo) else SegundoPaso.soloSeisNumeros(codigo)
+        val completo = if (esRespaldo) SegundoPaso.respaldoCompleto(enviar) else SegundoPaso.codigoCompleto(enviar)
+        if (!completo) {
+            _estado.value = estado.copy(
+                error = if (esRespaldo) "Escribe las 10 letras y números del código de respaldo." else "Escribe los 6 números de tu aplicación.",
+            )
+            return
+        }
+        if (estado.desafioEn != null && SegundoPaso.desafioVencido(estado.desafioEn, ahora())) {
+            _estado.value = estado.copy(desafio = null, desafioEn = null, error = DESAFIO_VENCIDO)
+            return
+        }
+        _estado.value = estado.copy(cargando = true, error = null)
+        segundoPaso = viewModelScope.launch {
+            runCatching { fuente.segundoPaso(desafio, enviar, esRespaldo) }
+                .onSuccess { s ->
+                    // Si mientras tanto tocó «Volver a la contraseña», no se entra por detrás.
+                    if (_estado.value.desafio != desafio) return@onSuccess
+                    _estado.value = _estado.value.copy(sesion = s, cargando = false, desafio = null, desafioEn = null)
+                    refrescar()
+                }
+                .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException || _estado.value.desafio != desafio) return@onFailure
+                    val f = SegundoPaso.fallo(
+                        codigoHttp = MensajeDelServidor.estado(e),
+                        mensajeDelServidor = MensajeDelServidor.de(e, ""),
+                        conRespaldo = esRespaldo,
+                        sinSenal = e is java.io.IOException,
+                    )
+                    _estado.value = _estado.value.copy(
+                        cargando = false,
+                        desafio = if (f.volverALaContrasena) null else _estado.value.desafio,
+                        desafioEn = if (f.volverALaContrasena) null else _estado.value.desafioEn,
+                        error = f.texto,
+                    )
+                }
+        }
+    }
+
+    private var segundoPaso: kotlinx.coroutines.Job? = null
+
+    /** «Volver a la contraseña» desde el segundo paso; si había una comprobación en camino, se cancela. */
+    fun cancelarSegundoPaso() {
+        segundoPaso?.cancel()
+        segundoPaso = null
+        _estado.value = _estado.value.copy(desafio = null, desafioEn = null, error = null, cargando = false)
+    }
+
+    /** Al cambiar entre el código de la aplicación y el de respaldo, el error del otro modo ya no aplica. */
+    fun limpiarError() {
+        _estado.value = _estado.value.copy(error = null)
+    }
+
+    fun abrirRecuperacion(abrir: Boolean) {
+        _estado.value = _estado.value.copy(recuperando = abrir, enlaceEnviado = false, error = null)
+    }
+
+    /** Pide el enlace para crear una contraseña nueva. El enlace abre la página del colegio, en el teléfono o la computadora. */
+    fun recuperar(correo: String) {
+        val limpio = correo.trim()
+        if (!limpio.contains('@')) {
+            _estado.value = _estado.value.copy(error = "Escribe el correo con el que entras.")
+            return
+        }
+        if (_estado.value.cargando) return
+        _estado.value = _estado.value.copy(cargando = true, error = null)
+        viewModelScope.launch {
+            runCatching { fuente.recuperar(limpio) }
+                .onSuccess { _estado.value = _estado.value.copy(cargando = false, enlaceEnviado = true) }
+                .onFailure {
+                    _estado.value = _estado.value.copy(
+                        cargando = false,
+                        error = textoDeFalloDeEntrada(it, "No pudimos mandar el enlace. Inténtalo de nuevo."),
                     )
                 }
         }
@@ -815,4 +922,19 @@ class ModeloPortal(
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             ModeloPortal(fuente, almacen) as T
     }
+}
+
+private const val DESAFIO_VENCIDO = "Pasaron más de 5 minutos. Vuelve a escribir tu contraseña."
+
+/**
+ * El texto de un fallo al entrar, al canjear el código o al pedir el enlace: sin señal, demasiados intentos (429, el
+ * servidor limita por minuto) o lo que el servidor ya redactó; si no hay nada, el respaldo.
+ */
+internal fun textoDeFalloDeEntrada(e: Throwable, respaldo: String): String = when {
+    e is java.io.IOException -> Fallos.SIN_SENAL
+    // Ni sesión ni desafío: un servidor más nuevo que esta versión de la app (`RespuestaAcceso.aResultado`).
+    e is IllegalStateException -> "Esta versión de la app no entendió la respuesta del colegio. Actualízala desde la tienda."
+    MensajeDelServidor.estado(e) == 429 -> "Demasiados intentos. Espera un minuto y vuelve a intentarlo."
+    MensajeDelServidor.estado(e) == 401 && respaldo.startsWith("No pudimos entrar") -> respaldo
+    else -> MensajeDelServidor.de(e, respaldo)
 }
