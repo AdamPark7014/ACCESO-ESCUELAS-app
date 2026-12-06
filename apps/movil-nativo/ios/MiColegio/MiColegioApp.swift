@@ -17,7 +17,7 @@ struct MiColegioApp: App {
     @StateObject private var comunicados: ModeloComunicados
 
     init() {
-        let almacen = AlmacenSesion()
+        let almacen = AlmacenEnLlavero()
         let repo = RepositorioPortal(almacen: almacen)
         // `StateObject(wrappedValue:)` y no `StateObject(...)`: el envoltorio
         // exige un autoclosure para no construir el objeto en cada evaluación

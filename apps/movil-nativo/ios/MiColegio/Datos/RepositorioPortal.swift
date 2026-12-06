@@ -9,6 +9,8 @@ struct HijoConSuDia: Equatable {
     let marcajes: [MarcajeDelDia]
     /// Hora de cierre de entrada de SU nivel, «HH:MM». `nil` = sin configurar.
     let cierre: String?
+    /// Id del grupo (para cruzar sus tareas). Espejo de `HijoDelPortal.grupoId` de Android.
+    var grupoId: String? = nil
 }
 
 /// Lo que la pantalla necesita para pintar el día entero.
@@ -390,7 +392,8 @@ final class RepositorioPortal: FuenteDelPortal {
                             origen: $0.origen
                         )
                     },
-                    cierre: cierrePorNivel[hijo.nivel]
+                    cierre: cierrePorNivel[hijo.nivel],
+                    grupoId: hijo.grupo?.id
                 )
             }
         )
