@@ -13,13 +13,14 @@ import { PASOS_DEL_ASISTENTE, TITULO_DEL_PASO, pasoDeLaUrl, type PasoDelAsistent
 import { PasoEstructura } from './paso-estructura';
 import { PasoMaterias } from './paso-materias';
 import { PasoCarga } from './paso-carga';
+import { PasoCobro } from './paso-cobro';
 import { PasoImportar } from './paso-importar';
 
 /* ══════════════════════════════════════════════════════════════════════════
    ASISTENTE DE ESTRUCTURA (alta sin código, bloque 2, 07-12-2026)
 
-   Cinco pasos en una pantalla: estructura, materias, personal, carga
-   académica y alumnos. Cada pestaña dice si su paso ya está hecho según el
+   Seis pasos en una pantalla: estructura, materias, personal, carga
+   académica, cobro (bloque 4) y alumnos. Cada pestaña dice si su paso ya está hecho según el
    servidor (no según lo que se pulsó), igual que el alta de /onboarding.
    ══════════════════════════════════════════════════════════════════════════ */
 
@@ -34,6 +35,8 @@ function hecho(e: EstadoDelAsistente | null, p: PasoDelAsistente): boolean {
       return e.personal > 0;
     case 'carga':
       return e.carga.celdas > 0 && e.carga.conTitular >= e.carga.celdas;
+    case 'cobro':
+      return (e.cobro?.planesConPrecio ?? 0) > 0;
     case 'alumnos':
       return e.alumnos > 0;
   }
@@ -73,7 +76,7 @@ export function PantallaAsistente() {
   return (
     <Pagina
       titulo="Asistente de estructura"
-      descripcion="Grupos, materias, personal, carga académica y alumnos, en este orden y sin capturar uno por uno. Cada paso se puede volver a correr: lo que ya existe no se duplica."
+      descripcion="Grupos, materias, personal, carga académica, cobro y alumnos, en este orden y sin capturar uno por uno. Cada paso se puede volver a correr: lo que ya existe no se duplica."
       migas={[
         <Link key="alta" href="/onboarding" style={{ color: 'var(--ae-enlace)' }}>
           Alta del colegio
@@ -180,7 +183,16 @@ export function PantallaAsistente() {
             />
           )
         ) : paso === 'carga' ? (
-          <PasoCarga tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('alumnos')} />
+          <PasoCarga tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('cobro')} />
+        ) : paso === 'cobro' ? (
+          permisos.puedeAdministrarColegiaturas ? (
+            <PasoCobro tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('alumnos')} />
+          ) : (
+            <EstadoVacio
+              titulo="El plan de cobro lo arma la administración o la dirección"
+              descripcion="Pídeles que pongan la inscripción y las colegiaturas de cada nivel antes de cargar a los alumnos."
+            />
+          )
         ) : permisos.puedeGestionarAlumnos ? (
           <PasoImportar
             tipo="alumnos"

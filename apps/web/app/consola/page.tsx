@@ -189,8 +189,20 @@ export default function ConsolaPage() {
       field: 'alumnosActivos',
       headerName: 'Alumnos',
       type: 'number',
-      width: 100,
-      valueFormatter: (v: number) => numero(v),
+      width: 132,
+      // Bloque 4: si los activos rebasan lo contratado, se avisa aquí; no se bloquea nada.
+      renderCell: ({ row }) =>
+        row.excedeContratados ? (
+          <Box
+            component="span"
+            title={`Rebasa los ${numero(row.alumnosContratados ?? 0)} alumnos contratados`}
+            sx={{ color: 'warning.dark', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+          >
+            {numero(row.alumnosActivos)} de {numero(row.alumnosContratados ?? 0)}
+          </Box>
+        ) : (
+          numero(row.alumnosActivos)
+        ),
     },
     {
       field: 'cobrado',
@@ -311,7 +323,19 @@ export default function ConsolaPage() {
             listaHasta="lg"
             movil={(f) => ({
               titulo: f.nombre,
-              detalle: `${numero(f.alumnosActivos)} alumnos · comisión ${porcentajeBps(f.comisionBps)} · ${f.activo ? 'activa' : 'suspendida'}`,
+              detalle: (
+                <>
+                  {f.excedeContratados ? (
+                    // Bloque 4: el exceso se ve en ámbar, igual que en la columna de escritorio; no bloquea nada.
+                    <Box component="span" sx={{ color: 'warning.dark', fontWeight: 600 }}>
+                      {numero(f.alumnosActivos)} de {numero(f.alumnosContratados ?? 0)} alumnos contratados
+                    </Box>
+                  ) : (
+                    `${numero(f.alumnosActivos)} alumnos`
+                  )}
+                  {` · comisión ${porcentajeBps(f.comisionBps)} · ${f.activo ? 'activa' : 'suspendida'}`}
+                </>
+              ),
               cifra: pesos(f.mes.cobradoCentavos),
             })}
             filas={filas}

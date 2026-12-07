@@ -70,10 +70,17 @@ describe('RetiroHctService', () => {
 
 describe('AlumnosService.darDeBaja con Hik-Connect', () => {
   it('la baja pide el retiro y lo reporta', async () => {
-    const prisma = { alumno: { findFirst: jest.fn().mockResolvedValue({ id: 'a1', activo: true }), update: jest.fn() } };
+    const prisma: any = {
+      alumno: { findFirst: jest.fn().mockResolvedValue({ id: 'a1', activo: true }), update: jest.fn() },
+      cargoFamilia: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+    prisma.$transaction = jest.fn(async (fn: (t: unknown) => unknown) => fn(prisma));
     const retiro = { retirarPorBaja: jest.fn().mockResolvedValue('RETIRADO') };
     const svc = new AlumnosService(prisma as never, retiro as never);
     await expect(svc.darDeBaja('t1', 'a1')).resolves.toEqual({ estado: 'DE_BAJA', alumnoId: 'a1', hikConnect: 'RETIRADO' });
     expect(retiro.retirarPorBaja).toHaveBeenCalledWith('t1', 'a1');
+    // Bloque 4: la baja también cancela los cargos futuros, en la misma transacción.
+    expect(prisma.cargoFamilia.updateMany).toHaveBeenCalled();
   });
 });

@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { MedioPagoColegio as PagoColegioMedio, Prisma, TipoConcepto } from '@prisma/client';
+import type { MedioPagoColegio as PagoColegioMedio, PlanCobro, Prisma, TipoConcepto } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
@@ -29,6 +29,7 @@ import {
   type ReglaRecargo,
   type TipoBeca,
 } from './dominio/colegiaturas';
+import { descuentoProntoPago } from '@escuela/dominio';
 
 /** Quien administra la cobranza del colegio. */
 export const ROLES_COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
@@ -495,14 +496,12 @@ export class ColegiaturasService {
       this.config(tenantId),
     ]);
     const regla = this.regla(config);
+    const planes = await this.planesDe(this.prisma, cargos.map((c) => c.planCobroId));
     return cargos.map((c) => ({
       ...c,
       alumnoNombre: c.alumno.persona?.nombre ?? null,
       grupo: c.alumno.grupo?.nombre ?? null,
-      desglose:
-        c.estado === 'PENDIENTE'
-          ? desglosar({ ...c, aplicaRecargo: c.concepto.aplicaRecargo }, regla, ahora)
-          : null,
+      desglose: c.estado === 'PENDIENTE' ? this.desgloseConPlan(c, c.concepto, regla, planes, ahora) : null,
     }));
   }
 
@@ -717,8 +716,9 @@ export class ColegiaturasService {
         aprobadaPorId: actor.id,
       },
     });
-    let actualizados = 0;
-    if (dto.aplicarAPendientes) actualizados = await this.reaplicarBecas(tenantId, alumno.id);
+    // Una beca nueva aplica sola a los cargos futuros que no se han pagado (bloque 4); con «aplicarAPendientes»
+    // también a los pendientes ya vencidos, como antes.
+    const actualizados = await this.reaplicarBecas(tenantId, alumno.id, new Date(), !dto.aplicarAPendientes);
     await this.registrar(tenantId, actor, 'colegiaturas.beca', {
       becaId: beca.id,
       alumnoId: alumno.id,
@@ -746,7 +746,7 @@ export class ColegiaturasService {
    * activas. No toca parcialidades (ya llevan el descuento dentro), ni cargos
    * con un pago en línea abierto (su monto ya se le mostró a la pasarela).
    */
-  private async reaplicarBecas(tenantId: string, alumnoId: string, ahora = new Date()) {
+  private async reaplicarBecas(tenantId: string, alumnoId: string, ahora = new Date(), soloFuturos = false) {
     return this.prisma.$transaction(async (tx) => {
       await candadoDeCobro(tx, tenantId);
       const [cargos, becas] = await Promise.all([
@@ -755,6 +755,7 @@ export class ColegiaturasService {
             tenantId,
             alumnoId,
             planId: null,
+            ...(soloFuturos ? { venceEn: { gt: ahora } } : {}),
             concepto: { becable: true },
             OR: [
               { estado: 'PENDIENTE' },
@@ -801,6 +802,45 @@ export class ColegiaturasService {
       }
       return n;
     });
+  }
+
+  /** Los planes de cobro de estos cargos (los que nacieron de una inscripción, bloque 4). */
+  private async planesDe(db: Tx | PrismaService, ids: Array<string | null>) {
+    const unicos = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+    if (!unicos.length) return new Map<string, PlanCobro>();
+    const planes = await db.planCobro.findMany({ where: { id: { in: unicos } } });
+    return new Map(planes.map((p) => [p.id, p]));
+  }
+
+  /**
+   * El desglose de un cargo: si nació de un plan de cobro, su recargo es el del plan (con la mensualidad y el tope
+   * del colegio) y la colegiatura pagada con anticipación lleva el descuento por pronto pago. Si no, el de siempre.
+   */
+  private desgloseConPlan(
+    c: { montoCentavos: number; descuentoCentavos: number; venceEn: Date; planCobroId: string | null },
+    concepto: { aplicaRecargo: boolean; tipo: TipoConcepto },
+    regla: ReglaRecargo,
+    planes: Map<string, PlanCobro>,
+    ahora: Date,
+  ) {
+    const plan = c.planCobroId ? planes.get(c.planCobroId) : undefined;
+    if (!plan) return desglosar({ ...c, aplicaRecargo: concepto.aplicaRecargo }, regla, ahora);
+    const reglaPlan: ReglaRecargo = {
+      ...regla,
+      modo: plan.recargoModo as ReglaRecargo['modo'],
+      valor: plan.recargoValor,
+      diasGracia: plan.recargoDiasGracia,
+    };
+    const neto = Math.max(0, c.montoCentavos - c.descuentoCentavos);
+    const pronto =
+      concepto.tipo === 'COLEGIATURA'
+        ? descuentoProntoPago(neto, c.venceEn, ahora, plan.prontoPagoBps, plan.prontoPagoDias)
+        : 0;
+    return desglosar(
+      { ...c, descuentoCentavos: c.descuentoCentavos + pronto, aplicaRecargo: concepto.aplicaRecargo },
+      reglaPlan,
+      ahora,
+    );
   }
 
   // ─── Quién ve qué ───────────────────────────────────────────────────────
@@ -885,13 +925,17 @@ export class ColegiaturasService {
       this.config(tenantId),
     ]);
     const regla = this.regla(config);
+    const planes = await this.planesDe(
+      this.prisma,
+      alumnos.flatMap((a) => a.cargosFamilia.map((c) => c.planCobroId)),
+    );
     let totalHoy = 0;
     let vencido = 0;
     const hijos = alumnos.map((a) => {
       const pendientes = a.cargosFamilia
         .filter((c) => c.estado === 'PENDIENTE')
         .map((c) => {
-          const d = desglosar({ ...c, aplicaRecargo: c.concepto.aplicaRecargo }, regla, ahora);
+          const d = this.desgloseConPlan(c, c.concepto, regla, planes, ahora);
           totalHoy += d.totalCentavos;
           if (d.vencido) vencido += d.totalCentavos;
           return {
@@ -952,7 +996,7 @@ export class ColegiaturasService {
     const [cargos, config] = await Promise.all([
       db.cargoFamilia.findMany({
         where: { id: { in: ids }, tenantId },
-        include: { concepto: { select: { aplicaRecargo: true } } },
+        include: { concepto: { select: { aplicaRecargo: true, tipo: true } } },
       }),
       this.config(tenantId),
     ]);
@@ -971,8 +1015,9 @@ export class ColegiaturasService {
     const monedas = new Set(cargos.map((c) => c.moneda));
     if (monedas.size !== 1) throw new BadRequestException('No se mezclan monedas en un pago.');
     const regla = this.regla(config);
+    const planes = await this.planesDe(db, cargos.map((c) => c.planCobroId));
     const lineas: Linea[] = cargos.map((c) => {
-      const d = desglosar({ ...c, aplicaRecargo: c.concepto.aplicaRecargo }, regla, ahora);
+      const d = this.desgloseConPlan(c, c.concepto, regla, planes, ahora);
       return {
         cargoId: c.id,
         alumnoId: c.alumnoId,

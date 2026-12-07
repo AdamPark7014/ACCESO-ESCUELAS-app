@@ -18,6 +18,7 @@ import {
   type RenglonDePersonal,
 } from './dominio';
 import { ErrorDeXlsx, escribirXlsx, leerXlsx } from './xlsx';
+import { generarCargosDeInscripcion } from '../escuela/plan-cobro.service';
 
 /** Lo que llega de multer. */
 export interface ArchivoDeExcel {
@@ -121,6 +122,15 @@ export class AsistenteService {
       }),
       this.prisma.alumno.count({ where: { tenantId, activo: true } }),
     ]);
+    // Paso «Cobro» (bloque 4): planes del ciclo con precio y cargos que ya nacieron de ellos.
+    const [planesConPrecio, cargosDelPlan] = ciclo
+      ? await Promise.all([
+          this.prisma.planCobro.count({
+            where: { tenantId, cicloId: ciclo.id, OR: [{ inscripcionCentavos: { gt: 0 } }, { colegiaturaCentavos: { gt: 0 } }] },
+          }),
+          this.prisma.cargoFamilia.count({ where: { tenantId, cicloId: ciclo.id, planCobroId: { not: null } } }),
+        ])
+      : [0, 0];
     return {
       ciclo,
       niveles: niveles.length,
@@ -129,6 +139,7 @@ export class AsistenteService {
       carga: { celdas, cursos, conTitular },
       personal,
       alumnos,
+      cobro: { planesConPrecio, cargos: cargosDelPlan },
     };
   }
 
@@ -862,6 +873,7 @@ export class AsistenteService {
         let familias = 0;
         let tutoresNuevos = 0;
         let relaciones = 0;
+        const creados: string[] = [];
         for (const r of nuevos) {
           let destino = r.correoTutor ? familiaDe.get(r.correoTutor) : undefined;
           let familiaId = destino?.familiaId;
@@ -903,6 +915,7 @@ export class AsistenteService {
             },
             select: { id: true },
           });
+          creados.push(alumno.id);
           // Universidad: el alumno es mayor de edad y no lleva relación de tutela (igual que en el alta de uno).
           if (destino && r.nivel !== 'UNIVERSIDAD') {
             await tx.relacionTutorAlumno.create({
@@ -911,7 +924,9 @@ export class AsistenteService {
             relaciones++;
           }
         }
-        return { alumnos: nuevos.length, familias, tutores: tutoresNuevos, relaciones };
+        // Inscribirlos genera sus cargos del ciclo según el plan de su nivel (bloque 4), en esta misma transacción.
+        const cobro = await generarCargosDeInscripcion(tx, tenantId, creados);
+        return { alumnos: nuevos.length, familias, tutores: tutoresNuevos, relaciones, cargos: cobro.creados };
       },
       { timeout: 120_000 },
     );

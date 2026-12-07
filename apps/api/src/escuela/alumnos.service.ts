@@ -18,6 +18,7 @@ import {
   exigirAlumnoIdEnAlcance,
   exigirFamiliaIdEnAlcance,
 } from './alcance-direccion';
+import { cancelarCargosPorBaja, generarCargosDeInscripcion, reabrirCargosPorReingreso } from './plan-cobro.service';
 
 const INCLUDE_ALUMNO = {
   persona: true,
@@ -392,7 +393,9 @@ export class AlumnosService {
       this.exigirGrupoDelNivel(grupo, params.nivel);
       await this.exigirLugarEnElGrupo(grupo);
     }
-    return this.prisma.alumno.create({
+    // Inscribir en un grupo genera sus cargos del ciclo según el plan de su nivel (bloque 4), en la misma transacción.
+    return this.prisma.$transaction(async (tx) => {
+      const alumno = await tx.alumno.create({
       data: {
         tenant: { connect: { id: params.tenantId } },
         familia: { connect: { id: params.familiaId } },
@@ -409,6 +412,9 @@ export class AlumnosService {
         },
       },
       include: { persona: true },
+      });
+      if (params.grupoId) await generarCargosDeInscripcion(tx, params.tenantId, [alumno.id]);
+      return alumno;
     });
   }
 
@@ -470,10 +476,23 @@ export class AlumnosService {
       ...(dto.nombre !== undefined ? { persona: { update: { nombre: dto.nombre } } } : {}),
     };
 
-    const actualizado = await this.prisma.alumno.update({
-      where: { id: alumnoId },
-      data: datos,
-      include: INCLUDE_ALUMNO,
+    // El cobro sigue a la inscripción (bloque 4): la baja cancela lo futuro, el reingreso lo reabre y entrar a un
+    // grupo (o cambiar de nivel) genera lo que falta. Cambiar de grupo dentro del mismo nivel no cambia nada.
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      const a = await tx.alumno.update({
+        where: { id: alumnoId },
+        data: datos,
+        include: INCLUDE_ALUMNO,
+      });
+      if (dto.activo === false && alumno.activo) {
+        await cancelarCargosPorBaja(tx, tenantId, alumnoId);
+      } else if (a.activo && a.grupoId) {
+        if (dto.activo === true && !alumno.activo) await reabrirCargosPorReingreso(tx, tenantId, alumnoId);
+        if (dto.activo === true || dto.grupoId !== undefined || dto.nivel !== undefined) {
+          await generarCargosDeInscripcion(tx, tenantId, [alumnoId]);
+        }
+      }
+      return a;
     });
     // Apagar por PATCH es una baja igual que el DELETE: también sale de Hik-Connect.
     if (dto.activo === false && alumno.activo) await this.retiro?.retirarPorBaja(tenantId, alumnoId);
@@ -522,7 +541,11 @@ export class AlumnosService {
     if (!alumno) throw new NotFoundException('Alumno no encontrado en este plantel');
     if (!alumno.activo) return { estado: 'YA_DE_BAJA' as const, alumnoId };
 
-    await this.prisma.alumno.update({ where: { id: alumnoId }, data: { activo: false } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.alumno.update({ where: { id: alumnoId }, data: { activo: false } });
+      // Se cancelan los cargos futuros y se quedan los vencidos (bloque 4).
+      await cancelarCargosPorBaja(tx, tenantId, alumnoId);
+    });
     // La baja también saca a la persona de Hik-Connect (crítica 7); si no se puede, queda en la cola.
     const hikConnect = (await this.retiro?.retirarPorBaja(tenantId, alumnoId)) ?? 'PENDIENTE';
     return { estado: 'DE_BAJA' as const, alumnoId, hikConnect };

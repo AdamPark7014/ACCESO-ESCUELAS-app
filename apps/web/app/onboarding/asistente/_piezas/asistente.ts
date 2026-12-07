@@ -10,7 +10,8 @@ import type { CargaDelNivel, NivelDeEstructura } from '../../../../lib/api-asist
    negocio vive en la API; esto solo arma la vista y avisa antes de guardar.
    ══════════════════════════════════════════════════════════════════════════ */
 
-export const PASOS_DEL_ASISTENTE = ['estructura', 'materias', 'personal', 'carga', 'alumnos'] as const;
+// «Cobro» va antes de «Alumnos»: al importarlos nacen sus cargos según el plan de su nivel (bloque 4).
+export const PASOS_DEL_ASISTENTE = ['estructura', 'materias', 'personal', 'carga', 'cobro', 'alumnos'] as const;
 export type PasoDelAsistente = (typeof PASOS_DEL_ASISTENTE)[number];
 
 export const TITULO_DEL_PASO: Record<PasoDelAsistente, string> = {
@@ -18,6 +19,7 @@ export const TITULO_DEL_PASO: Record<PasoDelAsistente, string> = {
   materias: 'Materias',
   personal: 'Personal',
   carga: 'Carga académica',
+  cobro: 'Cobro',
   alumnos: 'Alumnos',
 };
 
@@ -261,4 +263,51 @@ export function nombreCorto(nombre: string): string {
  */
 export function sinNivel(nombre: string): string {
   return nombre.replace(/\s*\((Preescolar|Primaria|Secundaria|Preparatoria|Universidad)\)\s*$/i, '');
+}
+
+/* ── Cobro: el plan de cada nivel (bloque 4) ───────────────────────────── */
+
+export const MESES_DEL_ANIO = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/**
+ * Lo que escribe la escuela en un campo de pesos: «4,200», «4200.5», «$3 500». Vacío = 0. Más de 2 decimales o
+ * letras = `null` (el campo se marca y no se guarda).
+ */
+export function centavosDeTexto(texto: string): number | null {
+  const t = texto.replace(/[\s$,]/g, '');
+  if (t === '') return 0;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(Number(t) * 100);
+}
+
+/** 420000 → «4200»; 420050 → «4200.50». Para volver a poner el monto guardado en el campo. */
+export function textoDePesos(centavos: number): string {
+  if (!centavos) return '';
+  return centavos % 100 === 0 ? String(centavos / 100) : (centavos / 100).toFixed(2);
+}
+
+/** «2026-09-10» → «10 sep 2026». */
+export function fechaDeVencimiento(fecha: string): string {
+  const [a, m, d] = fecha.split('-').map(Number) as [number, number, number];
+  return `${d} ${MESES_CORTOS[m - 1]} ${a}`;
+}
+
+/** «2026-09» → «Septiembre». */
+export function mesDelPeriodo(periodo: string): string {
+  return MESES_DEL_ANIO[Number(periodo.slice(5, 7)) - 1] ?? periodo;
 }

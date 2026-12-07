@@ -35,7 +35,70 @@ export interface EstadoDelAsistente {
   /** Personal activo sin contar la administración (que ya existe desde el alta). */
   personal: number;
   alumnos: number;
+  /** Paso «Cobro» (bloque 4): planes del ciclo con precio y cargos que ya nacieron de ellos. */
+  cobro?: { planesConPrecio: number; cargos: number };
 }
+
+/* ── Plan de cobro por nivel (bloque 4). Rutas de colegiaturas: `apps/api/src/escuela/plan-cobro.service.ts`. ── */
+
+export type RecargoModoWeb = 'NINGUNO' | 'FIJO' | 'PORCENTAJE';
+
+export interface CargoDelPlanWeb {
+  tipo: 'INSCRIPCION' | 'COLEGIATURA';
+  periodo: string;
+  vence: string;
+  montoCentavos: number;
+  numero: number;
+}
+
+export interface PlanDeCobroWeb {
+  id: string;
+  nivel: NivelEscolar;
+  inscripcionCentavos: number;
+  inscripcionVence: string | null;
+  colegiaturas: number;
+  colegiaturaCentavos: number;
+  diaVencimiento: number;
+  mesInicio: number;
+  recargoModo: RecargoModoWeb;
+  recargoValor: number;
+  recargoDiasGracia: number;
+  prontoPagoBps: number;
+  prontoPagoDias: number;
+  alumnosActivos: number;
+  calendario: CargoDelPlanWeb[];
+  ejemplo: {
+    hijos: number;
+    inscripcionCentavos: number;
+    colegiaturaMensualCentavos: number;
+    colegiaturas: number;
+    totalCicloCentavos: number;
+    ahorroProntoPagoCentavos: number;
+  };
+}
+
+export interface PlanesDeCobro {
+  ciclo: { id: string; nombre: string; inicia: string };
+  planes: PlanDeCobroWeb[];
+}
+
+export interface CargosQueFaltan {
+  confirmado: boolean;
+  creados: number;
+  alumnos: number;
+  porNivel: Array<{ nivel: NivelEscolar; alumnos: number; cargos: number; totalCentavos: number }>;
+  sinPlan: number;
+}
+
+const colegiaturas = (tenantId: string) => `/tenants/${encodeURIComponent(tenantId)}/colegiaturas`;
+
+export const planCobro = {
+  planes: (t: string) => pedir<PlanesDeCobro>(`${colegiaturas(t)}/planes`),
+  guardar: (t: string, planId: string, cambios: Partial<PlanDeCobroWeb>) =>
+    pedir<PlanDeCobroWeb>(`${colegiaturas(t)}/planes/${encodeURIComponent(planId)}`, json('PATCH', cambios)),
+  faltantes: (t: string, confirmar: boolean) =>
+    pedir<CargosQueFaltan>(`${colegiaturas(t)}/planes/faltantes${confirmar ? '?confirmar=1' : ''}`, json('POST')),
+};
 
 export interface GrupoPropuesto {
   nivel: NivelEscolar;

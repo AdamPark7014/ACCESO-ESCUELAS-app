@@ -17,6 +17,7 @@ import { EstructuraController } from './estructura.controller';
 import { EstructuraService } from './estructura.service';
 import { ColegiaturasController } from './colegiaturas.controller';
 import { ColegiaturasService } from './colegiaturas.service';
+import { PlanCobroService } from './plan-cobro.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { EnrolamientoService } from './enrolamiento.service';
 import { RetiroHctService } from './retiro-hct.service';
@@ -159,6 +160,7 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     CalificacionesService,
     CobranzaService,
     ColegiaturasService,
+    PlanCobroService,
     CobroColegioService,
     ProgramasService,
     EstructuraService,

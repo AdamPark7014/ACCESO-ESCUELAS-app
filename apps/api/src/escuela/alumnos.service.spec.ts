@@ -20,7 +20,13 @@ function armar() {
     // El buscador pliega acentos con SQL crudo: Prisma no sabe hacerlo y
     // «martinez» no encontraba a veinte Martínez. Ver `dominio/busqueda.ts`.
     $queryRaw: jest.fn().mockResolvedValue([]),
+    // El cobro sigue a la inscripción (bloque 4): sin ciclo vigente no hay plan que aplicar.
+    cicloEscolar: { findFirst: jest.fn().mockResolvedValue(null) },
+    cargoFamilia: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(prisma));
   return { prisma, svc: new AlumnosService(prisma as never) };
 }
 
@@ -454,6 +460,10 @@ describe('AlumnosService — corregir y dar de baja', () => {
       data: { activo: false },
     });
     expect(r.estado).toBe('DE_BAJA');
+    // Bloque 4: en la misma transacción se cancelan los cargos futuros pendientes; los vencidos se quedan.
+    const cancelar = prisma.cargoFamilia.updateMany.mock.calls[0][0];
+    expect(cancelar.where).toMatchObject({ tenantId: 't1', alumnoId: 'al1', estado: 'PENDIENTE', venceEn: { gt: expect.any(Date) } });
+    expect(cancelar.data).toEqual({ estado: 'CANCELADO', motivoCondonacion: 'Baja del alumno' });
   });
 
   it('dar de baja dos veces no rompe nada', async () => {

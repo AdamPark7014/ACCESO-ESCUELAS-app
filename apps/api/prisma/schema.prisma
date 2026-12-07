@@ -132,6 +132,7 @@ model Tenant {
   conceptosCobro      ConceptoCobro[]
   cargosFamilia       CargoFamilia[]
   becas               Beca[]
+  planesCobro         PlanCobro[]
   pagosColegio        PagoColegio[]
   programas           ProgramaAcademico[]
   fichasMedicas       FichaMedica[]
@@ -2177,6 +2178,8 @@ model CargoFamilia {
   motivoCondonacion String?
   condonadoPorId    String?
   creadoPorId       String?
+  /// Plan de cobro del que nació (bloque 4): de ahí salen su recargo y su descuento por pronto pago.
+  planCobroId       String?
   creadoEn          DateTime           @default(now())
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2189,6 +2192,42 @@ model CargoFamilia {
   @@unique([alumnoId, conceptoId, cicloId, periodo])
   @@index([tenantId, estado])
   @@index([tenantId, venceEn])
+}
+
+/// Plan de cobro de un nivel en un ciclo (bloque 4, 07-12-2026). Ningún cargo se captura a mano: al inscribir a un
+/// alumno en un grupo nacen su inscripción y sus colegiaturas según el plan de su nivel. Montos en centavos; un plan
+/// con monto 0 no genera ese cargo (así nace el plan base del alta, para que la escuela ponga sus precios).
+model PlanCobro {
+  id                    String      @id @default(cuid())
+  tenantId              String
+  cicloId               String
+  nivel                 NivelEscolar
+  inscripcionCentavos   Int         @default(0)
+  /// Vencimiento de la inscripción. Null = el día que empieza el ciclo.
+  inscripcionVenceEn    DateTime?
+  /// 10 (sep–jun) o 12.
+  colegiaturas          Int         @default(10)
+  colegiaturaCentavos   Int         @default(0)
+  /// Día del mes en que vence cada colegiatura (1–28).
+  diaVencimiento        Int         @default(10)
+  /// Mes de la primera colegiatura (1–12); el año sale del inicio del ciclo.
+  mesInicio             Int         @default(9)
+  recargoModo           RecargoModo @default(NINGUNO)
+  /// FIJO: centavos. PORCENTAJE: puntos base.
+  recargoValor          Int         @default(0)
+  recargoDiasGracia     Int         @default(0)
+  /// Descuento por pronto pago en puntos base (0 = sin descuento) si se paga con estos días de anticipación.
+  prontoPagoBps         Int         @default(0)
+  prontoPagoDias        Int         @default(0)
+  /// Conceptos del catálogo que usa (se crean con el plan).
+  conceptoInscripcionId String?
+  conceptoColegiaturaId String?
+  creadoEn              DateTime    @default(now())
+  actualizadoEn         DateTime    @updatedAt
+
+  tenant                Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, cicloId, nivel])
 }
 
 model Beca {

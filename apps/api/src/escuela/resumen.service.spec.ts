@@ -9,6 +9,7 @@ function prismaMock() {
     alumno: { count: jest.fn(), findMany: jest.fn() },
     cargoPlataforma: { count: jest.fn() },
     asistenciaMarcaje: { count: jest.fn() },
+    tenant: { findUnique: jest.fn().mockResolvedValue({ alumnosContratados: null }) },
   };
 }
 
@@ -33,6 +34,20 @@ function actor(
 }
 
 describe('ResumenService (alcance)', () => {
+  it('bloque 4: avisa (sin bloquear) cuando los activos rebasan lo contratado', async () => {
+    const prisma = prismaMock();
+    prisma.alumno.count.mockResolvedValue(61);
+    prisma.tutor.count.mockResolvedValue(0);
+    prisma.cargoPlataforma.count.mockResolvedValue(0);
+    prisma.asistenciaMarcaje.count.mockResolvedValue(0);
+    prisma.tenant.findUnique.mockResolvedValue({ alumnosContratados: 60 });
+    const svc = new ResumenService(prisma as never, docentesMock() as never);
+    const out = await svc.obtener('t1', actor({ id: 'u1', rol: 'ADMIN' }));
+    expect(out).toMatchObject({ alumnos: 61, alumnosContratados: 60, excedeContratados: true });
+    prisma.tenant.findUnique.mockResolvedValue({ alumnosContratados: 61 });
+    expect(await svc.obtener('t1', actor({ id: 'u1', rol: 'ADMIN' }))).toMatchObject({ excedeContratados: false });
+  });
+
   it('ADMIN cuenta todo el tenant, sin filtrar por familia', async () => {
     const prisma = prismaMock();
     prisma.alumno.count.mockResolvedValue(12);
@@ -48,6 +63,8 @@ describe('ResumenService (alcance)', () => {
       tutores: 8,
       cargosPendientes: 3,
       marcajesHoy: 5,
+      alumnosContratados: null,
+      excedeContratados: false,
     });
     // B-20: «Alumnos» son los inscritos; las bajas no cuentan.
     expect(prisma.alumno.count).toHaveBeenCalledWith({

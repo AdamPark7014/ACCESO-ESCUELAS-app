@@ -14,6 +14,7 @@ import type { UsuarioActual } from '../auth/tipos';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { ventanaDelDia, zonaEscolar, fechaEnZona } from '../escuela/dominio/zona-escolar';
 import { PrismaService } from '../prisma/prisma.service';
+import { crearPlanesBase } from '../escuela/plan-cobro.service';
 
 const POLITICAS: PoliticaCobro[] = ['ESCUELA', 'FAMILIA', 'HIBRIDO'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -111,6 +112,7 @@ export class ConsolaService {
           moneda: true,
           marcaNombreCorto: true,
           marcaColorPrimario: true,
+          alumnosContratados: true,
           ciclos: {
             where: { vigente: true },
             select: { nombre: true },
@@ -158,6 +160,9 @@ export class ConsolaService {
         cicloVigente: t.ciclos[0]?.nombre ?? null,
         ciclos: undefined,
         alumnosActivos: mAl.get(t.id)?._count._all ?? 0,
+        // Aviso, no candado (bloque 4): los activos rebasan lo contratado.
+        excedeContratados:
+          t.alumnosContratados !== null && (mAl.get(t.id)?._count._all ?? 0) > t.alumnosContratados,
         usuariosActivos: mUs.get(t.id)?._count._all ?? 0,
         comisionBps: mCfg.get(t.id)?.comisionBps ?? 100,
         cuentasCobro: cuentas.filter((c) => c.tenantId === t.id).map(({ tenantId: _t, ...c }) => c),
@@ -426,6 +431,14 @@ export class ConsolaService {
         await tx.configCobroColegio.create({
           data: { tenantId: tenant.id, comisionBps: comision },
         });
+        // Un plan de cobro base por nivel, sin montos: la escuela pone sus precios en el asistente (bloque 4).
+        if (e?.niveles.length) {
+          await crearPlanesBase(tx, tenant.id, cicloCreado, e.niveles.map((n) => n.nivel), {
+            recargoModo: 'NINGUNO',
+            recargoValor: 0,
+            recargoDiasGracia: 0,
+          });
+        }
         const admin = await tx.usuario.create({
           data: {
             tenantId: tenant.id,

@@ -11,6 +11,12 @@ export type ResumenTenant = {
   tutores: number;
   cargosPendientes: number;
   marcajesHoy: number;
+  /**
+   * Solo para quien ve el plantel entero (bloque 4): alumnos que la escuela contrató y si los activos ya los
+   * rebasan. Es un aviso: no bloquea nada (la decisión de qué hacer la lleva el coordinador con Adam).
+   */
+  alumnosContratados?: number | null;
+  excedeContratados?: boolean;
 };
 
 @Injectable()
@@ -74,6 +80,21 @@ export class ResumenService {
       this.prisma.asistenciaMarcaje.count({ where: marcajeWhere }),
     ]);
 
+    if (alcance.alumnoIds === null && quien.rol !== 'TUTOR') {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { alumnosContratados: true },
+      });
+      const contratados = tenant?.alumnosContratados ?? null;
+      return {
+        alumnos,
+        tutores,
+        cargosPendientes,
+        marcajesHoy,
+        alumnosContratados: contratados,
+        excedeContratados: contratados !== null && alumnos > contratados,
+      };
+    }
     return { alumnos, tutores, cargosPendientes, marcajesHoy };
   }
 

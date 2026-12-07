@@ -730,6 +730,23 @@ function PanelPlantel() {
   const alertas = React.useMemo<Alerta[]>(() => {
     const lista: Alerta[] = [];
 
+    // 0. Bloque 4: más alumnos activos que los contratados. Es un aviso para la dirección; no bloquea nada.
+    const conteo = dato(datos.resumen);
+    if (conteo?.excedeContratados && conteo.alumnosContratados != null) {
+      lista.push({
+        clave: 'contratados',
+        severidad: 'info',
+        icono: <PeopleIcon />,
+        titulo: `${numero(conteo.alumnos)} alumnos activos de ${numero(conteo.alumnosContratados)} contratados`,
+        cuerpo: (
+          <Typography variant="body2">
+            Ya rebasan lo que se contrató. Todo sigue funcionando igual; platícalo con quien lleva tu cuenta para
+            ajustar el plan.
+          </Typography>
+        ),
+      });
+    }
+
     // 1. Lectores mudos. NUNCA se dice «averiado»: se dice lo que el dominio
     //    sabe, que es cuánto lleva callado y si el plantel sí registra pasos.
     const puertas = dato(datos.puertas);
@@ -1734,7 +1751,7 @@ function PanelPlantel() {
               icono={<DoorIcon />}
               accion={
                 puedeHacerOnboarding ? (
-                  <Button variant="contained" component={Link} href="/onboarding">
+                  <Button variant="outlined" component={Link} href="/onboarding">
                     Espejar el inventario
                   </Button>
                 ) : (

@@ -123,10 +123,12 @@ export interface MedidaDelAsistente {
   grupos: number;
   materiasDeGrado: number;
   carga: { celdas: number; cursos: number; conTitular: number };
+  /** Paso «Cobro» (bloque 4). Sin el campo (pantallas viejas, pruebas anteriores) el paso no se muestra. */
+  cobro?: { planesConPrecio: number; cargos: number };
 }
 
 /** El asistente vive en una sola pantalla con un paso por pestaña. */
-export const enlaceAsistente = (paso: 'estructura' | 'materias' | 'personal' | 'carga' | 'alumnos') =>
+export const enlaceAsistente = (paso: 'estructura' | 'materias' | 'personal' | 'carga' | 'cobro' | 'alumnos') =>
   `/onboarding/asistente?paso=${paso}`;
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -568,7 +570,26 @@ function pasosDelAsistente(d: DatosDelAlta, grupos: number): PasoDelAlta[] {
     cuenta: true,
     grupo: 'arranque',
   };
-  return [materias, carga];
+  if (!a || a.cobro === undefined) return [materias, carga];
+  const planes = a.cobro.planesConPrecio;
+  const cobro: PasoDelAlta = {
+    id: 'cobro',
+    titulo: 'Plan de cobro',
+    porQue:
+      'La inscripción y las colegiaturas de cada nivel. Con el plan, cada alumno nace con sus cargos al inscribirlo en un grupo y nadie los captura a mano.',
+    estado: planes > 0 ? 'listo' : grupos === 0 ? 'bloqueado' : 'pendiente',
+    detalle:
+      planes > 0
+        ? `${plural(planes, 'nivel con precios', 'niveles con precios')}; ${plural(a.cobro.cargos, 'cargo generado', 'cargos generados')}.`
+        : grupos === 0
+          ? 'Primero los grupos: el plan es por nivel.'
+          : 'Todavía no hay montos de inscripción ni de colegiatura.',
+    siguiente: planes === 0 && grupos > 0 ? 'Pon la inscripción y la colegiatura de cada nivel.' : undefined,
+    enlace: { href: enlaceAsistente('cobro'), texto: planes ? 'Revisar el plan' : 'Poner los precios' },
+    cuenta: true,
+    grupo: 'arranque',
+  };
+  return [materias, carga, cobro];
 }
 
 export interface ProgresoDelAlta {

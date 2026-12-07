@@ -328,6 +328,10 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
             // Solo si hay etiqueta: el campo sin etiqueta lleva un «span.notranslate» vacío y con relleno abría un hueco
             // en el borde de arriba (revisión a ojo del asistente, 07-12-2026).
             '& legend > span:not(.notranslate)': { paddingInline: 4 },
+            // El hueco se mide con la letra de la leyenda: MUI la pone a 0.75 del campo (14 px → 10.5), pero la
+            // etiqueta encogida es 0.75 de 16 px (12). Con 10.5 el borde tachaba el final de las etiquetas largas
+            // («Monto de cada una», revisión a ojo del paso Cobro, 07-12-2026).
+            '& legend': { fontSize: '0.75rem' },
           },
           // En escritorio el campo chico mide lo mismo que el botón (36), no 40.
           ...(densidad === 'media'

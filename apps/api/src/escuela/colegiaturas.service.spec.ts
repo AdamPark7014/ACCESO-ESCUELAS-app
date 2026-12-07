@@ -83,6 +83,7 @@ function armar() {
     relacionTutorAlumno: { findMany: jest.fn().mockResolvedValue([{ alumnoId: 'al-1' }]) },
     usuario: { findUnique: jest.fn() },
     cuentaCobroColegio: { findMany: jest.fn().mockResolvedValue([]) },
+    planCobro: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(async (fn: (t: unknown) => unknown) => fn(tx)),
   };
   // Dentro de la transacción se lee lo mismo que fuera, más el candado.
@@ -191,6 +192,34 @@ describe('ColegiaturasService', () => {
     const r = await svc.lineasParaCobrar('t1', ['c-1'], ['al-1'], AHORA);
     expect(r.totalCentavos).toBe(495_000);
     expect(r.lineas[0]).toMatchObject({ recargoCentavos: 45_000 });
+  });
+
+  it('bloque 4: un cargo que nació del plan cobra el recargo del plan, no el del colegio', async () => {
+    const { prisma, svc } = armar();
+    prisma.cargoFamilia.findMany.mockResolvedValue([
+      pendiente({ planCobroId: 'plan-1', concepto: { aplicaRecargo: true, tipo: 'COLEGIATURA' } }),
+    ]);
+    prisma.planCobro.findMany.mockResolvedValue([
+      { id: 'plan-1', recargoModo: 'FIJO', recargoValor: 20_000, recargoDiasGracia: 0, prontoPagoBps: 500, prontoPagoDias: 5 },
+    ]);
+    const r = await svc.lineasParaCobrar('t1', ['c-1'], ['al-1'], AHORA);
+    expect(r.lineas[0]).toMatchObject({ descuentoCentavos: 0, recargoCentavos: 20_000, totalCentavos: 470_000 });
+  });
+
+  it('bloque 4: la colegiatura pagada con anticipación lleva el pronto pago del plan; la inscripción no', async () => {
+    const { prisma, svc } = armar();
+    const plan = { id: 'plan-1', recargoModo: 'NINGUNO', recargoValor: 0, recargoDiasGracia: 0, prontoPagoBps: 500, prontoPagoDias: 5 };
+    prisma.planCobro.findMany.mockResolvedValue([plan]);
+    const vence = new Date('2026-10-11T05:59:59Z');
+    prisma.cargoFamilia.findMany.mockResolvedValue([
+      pendiente({ venceEn: vence, planCobroId: 'plan-1', concepto: { aplicaRecargo: true, tipo: 'COLEGIATURA' } }),
+    ]);
+    const r = await svc.lineasParaCobrar('t1', ['c-1'], ['al-1'], AHORA);
+    expect(r.lineas[0]).toMatchObject({ descuentoCentavos: 22_500, totalCentavos: 427_500 });
+    prisma.cargoFamilia.findMany.mockResolvedValue([
+      pendiente({ venceEn: vence, planCobroId: 'plan-1', concepto: { aplicaRecargo: true, tipo: 'INSCRIPCION' } }),
+    ]);
+    expect((await svc.lineasParaCobrar('t1', ['c-1'], ['al-1'], AHORA)).totalCentavos).toBe(450_000);
   });
 
   it('un cargo ya pagado no se vuelve a cobrar', async () => {

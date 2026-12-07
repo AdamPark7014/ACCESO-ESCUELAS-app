@@ -43,6 +43,16 @@ function armar() {
     },
     familia: { create: jest.fn(async ({ data }: any) => ({ id: `fa-${data.nombre}` })) },
     relacionTutorAlumno: { create: jest.fn() },
+    // Cobro ligado a la inscripción (bloque 4).
+    planCobro: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    beca: { findMany: jest.fn().mockResolvedValue([]) },
+    cargoFamilia: {
+      findMany: jest.fn().mockResolvedValue([]),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    $executeRaw: jest.fn().mockResolvedValue(1),
   };
   prisma.$transaction = jest.fn(async (fn: (t: unknown) => unknown) => fn(prisma));
   const acceso = { invitar: jest.fn().mockResolvedValue({ enviado: true, registrada: true, motivo: null }) };
@@ -246,7 +256,7 @@ describe('AsistenteService · alumnos y familias desde Excel', () => {
       ]),
       true,
     );
-    expect(r.creado).toEqual({ alumnos: 2, familias: 1, tutores: 1, relaciones: 2 });
+    expect(r.creado).toEqual({ alumnos: 2, familias: 1, tutores: 1, relaciones: 2, cargos: 0 });
     expect(prisma.familia.create).toHaveBeenCalledWith({
       data: { tenantId: 't1', nombre: 'Familia Ruiz' },
       select: { id: true },
@@ -270,7 +280,7 @@ describe('AsistenteService · alumnos y familias desde Excel', () => {
       excel([ENCABEZADO_ALUMNOS, ['Ana', 'Ruiz', CURP_A, 'Primaria', '2', 'A', 'Rosa', 'Madre', 'rosa@x.mx', '']]),
       true,
     );
-    expect(r.creado).toEqual({ alumnos: 1, familias: 0, tutores: 0, relaciones: 1 });
+    expect(r.creado).toEqual({ alumnos: 1, familias: 0, tutores: 0, relaciones: 1, cargos: 0 });
     expect(prisma.alumno.create.mock.calls[0][0].data.familia).toEqual({ connect: { id: 'fa-vieja' } });
   });
 });

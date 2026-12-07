@@ -6842,6 +6842,9 @@ export interface EscuelaDeConsola {
   marcaColorPrimario: string | null;
   cicloVigente: string | null;
   alumnosActivos: number;
+  /** Alumnos que contrató la escuela (null = sin tope pactado) y si los activos ya los rebasan: aviso, no candado. */
+  alumnosContratados?: number | null;
+  excedeContratados?: boolean;
   usuariosActivos: number;
   comisionBps: number;
   cuentasCobro: Array<{ proveedor: MedioEnLinea; estado: string; cobrosHabilitados: boolean }>;

@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ColegiaturasService } from './colegiaturas.service';
+import { PlanCobroService } from './plan-cobro.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { PlantelEnteroGuard } from '../auth/guards/plantel-entero.guard';
@@ -28,7 +29,36 @@ export class ColegiaturasController {
   constructor(
     private readonly colegiaturas: ColegiaturasService,
     private readonly cobro: CobroColegioService,
+    private readonly planesCobro: PlanCobroService,
   ) {}
+
+  // ── Plan de cobro por nivel (bloque 4): de aquí nacen los cargos de cada inscripción ──
+  @Roles(...COBRANZA)
+  @Get('planes')
+  @ApiOperation({ summary: 'Planes de cobro del ciclo vigente por nivel, con calendario y ejemplo de una familia' })
+  planes(@Param('tenantId') t: string, @Usuario() u: UsuarioActual) {
+    return this.planesCobro.planes(t, u);
+  }
+
+  @Roles(...COBRANZA)
+  @Post('planes/faltantes')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Cargos que faltan según los planes: vista previa, o los crea con ?confirmar=1' })
+  faltantes(@Param('tenantId') t: string, @Usuario() u: UsuarioActual, @Query('confirmar') confirmar?: string) {
+    return this.planesCobro.faltantes(t, u, confirmar === '1' || confirmar === 'true');
+  }
+
+  @Roles(...COBRANZA)
+  @Patch('planes/:planId')
+  @ApiOperation({ summary: 'Guarda el plan de un nivel (los cargos ya generados no cambian)' })
+  guardarPlan(
+    @Param('tenantId') t: string,
+    @Param('planId') planId: string,
+    @Usuario() u: UsuarioActual,
+    @Body() b: Record<string, unknown>,
+  ) {
+    return this.planesCobro.guardar(t, u, planId, b ?? {});
+  }
 
   // ── Administración ──
   @Roles(...COBRANZA)

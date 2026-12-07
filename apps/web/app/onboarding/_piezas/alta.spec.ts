@@ -124,3 +124,21 @@ test('asistente: materias y carga se miden contra el servidor y se encadenan', (
   assert.deepEqual(ids.slice(0, 7), ['marca', 'ciclo', 'grupos', 'materias', 'personal', 'carga', 'padron']);
   assert.equal(paso({ ...conGrupos, asistente: med(1, 1, 1) }, 'grupos').enlace?.href, '/onboarding/asistente?paso=estructura');
 });
+
+test('asistente: el plan de cobro se mide contra el servidor y va antes del padrón (bloque 4)', () => {
+  const med = (planesConPrecio: number, cargos: number) => ({
+    grupos: 4,
+    materiasDeGrado: 1,
+    carga: { celdas: 1, cursos: 1, conTitular: 1 },
+    cobro: { planesConPrecio, cargos },
+  });
+  const conGrupos = { ...vacio, ciclos: [{ id: 'c1', nombre: '2026-2027', vigente: true }] as never, grupos: [grupo] };
+  assert.equal(paso({ ...conGrupos, asistente: med(0, 0) }, 'cobro').estado, 'pendiente');
+  assert.equal(paso({ ...vacio, asistente: med(0, 0) }, 'cobro').estado, 'bloqueado');
+  const listo = paso({ ...conGrupos, asistente: med(2, 660) }, 'cobro');
+  assert.equal(listo.estado, 'listo');
+  assert.equal(listo.detalle, '2 niveles con precios; 660 cargos generados.');
+  assert.equal(listo.enlace?.href, '/onboarding/asistente?paso=cobro');
+  const ids = construirPasos({ ...conGrupos, asistente: med(1, 0) }).map((p) => p.id);
+  assert.deepEqual(ids.slice(0, 8), ['marca', 'ciclo', 'grupos', 'materias', 'personal', 'carga', 'cobro', 'padron']);
+});

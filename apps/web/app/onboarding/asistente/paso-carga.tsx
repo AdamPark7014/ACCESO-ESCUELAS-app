@@ -454,7 +454,7 @@ export function PasoCarga({
         <Button startIcon={<HistoryIcon />} onClick={copiarAnterior} disabled={ocupado}>
           Copiar del ciclo anterior
         </Button>
-        <Button onClick={alSeguir}>Seguir con los alumnos</Button>
+        <Button onClick={alSeguir}>Seguir con el cobro</Button>
         <Button variant="contained" onClick={guardar} disabled={ocupado || cambios.length === 0}>
           {cambios.length ? `Guardar ${plural(cambios.length, 'clase', 'clases')}` : 'Sin cambios'}
         </Button>

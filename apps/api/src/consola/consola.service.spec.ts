@@ -20,7 +20,8 @@ const alta = {
 function armar() {
   const tx: any = {
     tenant: { create: jest.fn().mockResolvedValue({ id: 't-n' }), update: jest.fn() },
-    cicloEscolar: { create: jest.fn().mockResolvedValue({ id: 'c-n' }) },
+    cicloEscolar: { create: jest.fn().mockResolvedValue({ id: 'c-n', inicia: new Date('2026-08-24T12:00:00Z') }) },
+    planCobro: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
     nivelDeEscuela: { createMany: jest.fn() },
     grupoEscolar: { createMany: jest.fn() },
     materia: { createMany: jest.fn() },
@@ -194,6 +195,10 @@ describe('ConsolaService · alta con plantilla (alta sin código, 07-12-2026)', 
     const ce = tx.usuario.create.mock.calls[1][0].data;
     expect(ce).toMatchObject({ rol: 'CONTROL_ESCOLAR', email: 'control@colegio.mx', tenantId: 't-n' });
     expect(ce.passwordHash).toMatch(/^\$2[aby]\$/);
+    // Bloque 4: un plan de cobro base por nivel, sin montos, que cobra desde septiembre.
+    const planes = tx.planCobro.createMany.mock.calls[0][0].data;
+    expect(planes.map((p: { nivel: string }) => p.nivel)).toEqual(['PREESCOLAR', 'PRIMARIA']);
+    expect(planes[0]).toMatchObject({ tenantId: 't-n', cicloId: 'c-n', inscripcionCentavos: 0, colegiaturaCentavos: 0, colegiaturas: 10, mesInicio: 9 });
     expect(acceso.invitar).toHaveBeenCalledWith(operador, 't-n', 'u-ce');
     expect(r).toMatchObject({
       plantilla: 'PREESCOLAR_PRIMARIA',

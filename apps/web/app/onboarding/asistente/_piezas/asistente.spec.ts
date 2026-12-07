@@ -110,3 +110,21 @@ test('sinNivel quita solo el paréntesis del nivel', async () => {
   assert.equal(sinNivel('Ética, Naturaleza y Sociedades (Preescolar)'), 'Ética, Naturaleza y Sociedades');
   assert.equal(sinNivel('Inglés (avanzado)'), 'Inglés (avanzado)');
 });
+
+test('cobro: el paso va antes de alumnos y los campos de pesos se leen como la escuela los escribe', async () => {
+  const { PASOS_DEL_ASISTENTE, centavosDeTexto, textoDePesos, fechaDeVencimiento, mesDelPeriodo } = await import(
+    './asistente'
+  );
+  assert.deepEqual([...PASOS_DEL_ASISTENTE].slice(-2), ['cobro', 'alumnos']);
+  assert.equal(pasoDeLaUrl('cobro'), 'cobro');
+  assert.equal(centavosDeTexto('4,200'), 420_000);
+  assert.equal(centavosDeTexto('$3 500.5'), 350_050);
+  assert.equal(centavosDeTexto(''), 0);
+  assert.equal(centavosDeTexto('4.555'), null);
+  assert.equal(centavosDeTexto('mil'), null);
+  assert.equal(textoDePesos(420_000), '4200');
+  assert.equal(textoDePesos(420_050), '4200.50');
+  assert.equal(textoDePesos(0), '');
+  assert.equal(fechaDeVencimiento('2026-09-10'), '10 sep 2026');
+  assert.equal(mesDelPeriodo('2027-01'), 'Enero');
+});

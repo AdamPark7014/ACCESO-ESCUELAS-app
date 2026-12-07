@@ -76,6 +76,9 @@ export interface ResumenTenant {
   tutores: number;
   cargosPendientes: number;
   marcajesHoy: number;
+  /** Solo para quien ve el plantel entero: alumnos contratados y si los activos ya los rebasan (aviso, no candado). */
+  alumnosContratados?: number | null;
+  excedeContratados?: boolean;
 }
 
 /** GET /health/escuela — `health/escuela-salud.ts` + `health.controller.ts`. */
