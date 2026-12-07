@@ -104,4 +104,10 @@ final class PortadaDeLaFamiliaTests: XCTestCase {
         XCTAssertEqual(PortadaDeLaFamilia.textoDeuda(d), "por pagar · 1 vencido")
         XCTAssertNil(PortadaDeLaFamilia.deuda(nil))
     }
+
+    func testMientrasNoEntraDiceAQueHoraEsSuEntrada() {
+        XCTAssertEqual(PortadaDeLaFamilia.lineaDeEntrada(.esperando(cierraALas: "8:00 a.m.")), "Su entrada es a las 8:00 a.m.")
+        XCTAssertNil(PortadaDeLaFamilia.lineaDeEntrada(.esperando(cierraALas: nil)))
+        XCTAssertNil(PortadaDeLaFamilia.lineaDeEntrada(.sinEntrada))
+    }
 }

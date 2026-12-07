@@ -176,6 +176,13 @@ enum PortadaDeLaFamilia {
         }
     }
 
+    /// Mientras no entra y el colegio tiene hora de cierre, a qué hora es su entrada (boceto aprobado de «Hoy»).
+    /// Sin hora configurada, `nil`: no se inventa.
+    static func lineaDeEntrada(_ e: EstadoDelDia) -> String? {
+        if case let .esperando(cierraALas) = e, let h = cierraALas { return "Su entrada es a las \(h)" }
+        return nil
+    }
+
     /// Lo que la familia debe hoy. `nil` si la cuenta no ha llegado.
     static func deuda(_ cuenta: CuentaDeLaFamilia?) -> Deuda? {
         guard let cuenta = cuenta else { return nil }

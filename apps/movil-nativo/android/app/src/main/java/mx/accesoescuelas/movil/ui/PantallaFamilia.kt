@@ -373,7 +373,20 @@ private fun TarjetaDelHijo(
                         Modifier.weight(1f).padding(start = 12.dp),
                     )
                 }
-                PortadaDeLaFamilia.loSiguiente(resumen?.clases, hoy, zona)?.let { (cuando, que) ->
+                val lineaDeEntrada = PortadaDeLaFamilia.lineaDeEntrada(estadoDia)
+                if (lineaDeEntrada != null) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_reloj), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(lineaDeEntrada, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                } else PortadaDeLaFamilia.loSiguiente(resumen?.clases, hoy, zona)?.let { (cuando, que) ->
                     Row(
                         Modifier
                             .fillMaxWidth()

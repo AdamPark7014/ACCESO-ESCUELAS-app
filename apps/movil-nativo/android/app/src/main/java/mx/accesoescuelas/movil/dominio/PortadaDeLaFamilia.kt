@@ -176,6 +176,14 @@ object PortadaDeLaFamilia {
         }
     }
 
+    /**
+     * Mientras no entra y el colegio tiene hora de cierre, la tarjeta dice a qué
+     * hora es su entrada (boceto aprobado de «Hoy»: «Aún no entra» con su
+     * renglón de hora). Sin hora configurada, `null`: no se inventa.
+     */
+    fun lineaDeEntrada(e: EstadoDelDia): String? =
+        (e as? EstadoDelDia.Esperando)?.cierraALas?.let { "Su entrada es a las $it" }
+
     /** Lo que la familia debe hoy. `null` si la cuenta no ha llegado. */
     fun deuda(cuenta: CuentaDeLaFamilia?): Deuda? {
         if (cuenta == null) return null

@@ -116,4 +116,11 @@ class PortadaDeLaFamiliaTest {
         assertEquals("por pagar · 1 vencido", PortadaDeLaFamilia.textoDeuda(d))
         assertNull(PortadaDeLaFamilia.deuda(null))
     }
+
+    @Test
+    fun `mientras no entra dice a que hora es su entrada, solo si hay hora`() {
+        assertEquals("Su entrada es a las 8:00 a.m.", PortadaDeLaFamilia.lineaDeEntrada(EstadoDelDia.Esperando("8:00 a.m.")))
+        assertNull(PortadaDeLaFamilia.lineaDeEntrada(EstadoDelDia.Esperando(null)))
+        assertNull(PortadaDeLaFamilia.lineaDeEntrada(EstadoDelDia.SinEntrada))
+    }
 }

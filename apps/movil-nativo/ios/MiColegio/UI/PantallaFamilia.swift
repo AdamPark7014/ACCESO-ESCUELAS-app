@@ -231,7 +231,15 @@ private struct TarjetaDelHijo: View {
                     } else {
                         Divider()
                         datos
-                        if let s = PortadaDeLaFamilia.loSiguiente(resumen?.clases, hoy: hoy, zona: zona) {
+                        if let linea = PortadaDeLaFamilia.lineaDeEntrada(estado) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "clock").foregroundColor(.secondary).accessibilityHidden(true)
+                                Text(linea).font(.subheadline).foregroundColor(Marca.tinta).lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(Marca.fondo).cornerRadius(10)
+                        } else if let s = PortadaDeLaFamilia.loSiguiente(resumen?.clases, hoy: hoy, zona: zona) {
                             HStack(spacing: 10) {
                                 Image(systemName: "doc.plaintext").foregroundColor(Modulo.notas.color).accessibilityHidden(true)
                                 Text("\(s.cuando): \(s.que)").font(.subheadline).foregroundColor(Marca.tinta).lineLimit(2)
