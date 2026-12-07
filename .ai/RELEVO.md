@@ -1,5 +1,34 @@
 # RELEVO
 
+- **2026-12-07 ~02:50 México (claude-code en la PC de Adam, hilo Tanda 1): pase por clase con «pase en un toque» en las apps del maestro, Android e iOS.** Boceto aprobado por Adam: `docs/bocetos/tanda1-pase-y-avisos.png`.
+  - **Qué hace:** en «Mi semana» (horario del maestro), cada clase de HOY trae «Pasar lista». Abre el pase por clase (`GET/PUT /tenants/:id/cursos/:cursoId/pase/:fecha`) a pantalla completa.
+    - Todos arrancan presentes.
+    - Si `conPuerta` y el pase no se había tomado: tarjeta «Lo que dice la puerta hoy» (dentro / sin entrada / salió) y botón «Todos presentes menos N». Dentro queda presente, sin entrada queda en falta, y quien salió (o es incierto) queda sin marcar. Nunca pisa un estado ya guardado.
+    - Lista partida en «Revisa estos N» y «Dentro del plantel · N», con «entró 7:18», «sin entrada hoy» y «salió 9:40 · decide tú». Fila con P · R · F; una justificada ya guardada se respeta y se lee «justificada».
+    - «Guardar pase» dice «Falta decidir N» y está deshabilitado mientras falte alguien. Tras guardar, vuelve al horario con «Pase guardado: N faltas.».
+    - Verde, ámbar y rojo solo para la puerta; lo elegido va en tinta de la marca. Sin puerta, una sola lista sin sugerencias.
+  - **Archivos:**
+    - Android: `dominio/PaseDeClase.kt` (espejo de `pase-con-puerta.ts`), `datos/ApiPaseDeClase.kt`, `ui/ModeloPaseDeClase.kt`, `ui/PantallaPaseDeClase.kt`, botón en `ui/PantallaHorario.kt`, fábrica en `ClienteApi.kt`. `BloqueHorario` trae `cursoId`.
+    - iOS: `Dominio/PaseDeClase.swift`, `Datos/ApiPaseDeClase.swift`, `UI/PantallaPaseDeClase.swift` (modelo y pantalla), botón en `UI/PantallaHorario.swift`, `PUT` (`reemplazar`) en `ClienteApi.swift`. `BloqueHorario.cursoId`.
+    - Pruebas: `PaseDeClaseTest.kt` y `PaseDeClaseTests.swift`, 7 cada una, los mismos casos que `pase-con-puerta.spec.ts`.
+    - `scripts/capturas-ios/servidor-simulado.mjs`: si no hay un pase grabado, contesta uno de ejemplo (6 alumnos inventados, 2 sin entrada y 1 salió). El PUT devuelve lo marcado.
+  - **Commits en main:**
+    - `3bb638f`: el pase completo.
+    - `7573e3a`: iOS vuelve a mapear `cursoId`. El hilo «Tarea a pantalla completa» lo había quitado en `4323d2a`, porque su commit se llevó esa línea mía antes de que existiera el campo.
+    - `e8f69b0`: llave faltante en el horario de iOS.
+  - **Verificado:**
+    - `gradlew testDebugUnitTest assembleDebug`: 363 pruebas, 0 fallas, APK de depuración.
+    - `npm run typecheck` y `npm run test` en verde (API 2,120).
+    - Servidor simulado probado con curl (GET y PUT).
+    - iOS (CI 47783107256): la app ya compila. La corrida falla en `Tests/TareaCompletaTests.swift:49` («argument 'usados' must precede argument 'devuelta'»), que es del hilo «Tarea a pantalla completa» y lo está arreglando. Mis XCTest no han corrido todavía.
+  - **`paridad:movil`: no aplica tal cual.** Ese verificador ejecuta piezas del portal de la familia contra tablas de casos. El pase es del maestro; su espejo queda cuidado por las mismas pruebas en web, Kotlin y Swift. Si se quiere, el siguiente paso es un dominio `pase-de-clase` en `scripts/paridad/dominios.mjs`.
+  - **Checkout compartido:** había tres hilos a la vez en esta carpeta (alta sin código, tarea a pantalla completa y este). No se hizo `salvar`. Se subió con un índice temporal sobre `origin/main`, solo con los archivos propios. El commit local gemelo se descarta solo al rebasar.
+  - **Pendiente:**
+    - Volver a correr `ios-pruebas` cuando el otro hilo suba su arreglo, y confirmar los 7 XCTest del pase.
+    - Capturas reales del pase en el emulador y en las capturas de iOS: `CapturasUITests` todavía no navega al pase. El simulador ya contesta.
+    - Capataz de las apps sobre esta pantalla.
+  - **Nada desplegado.**
+
 - **2026-12-07 ~02:45 México (claude-code en la nube, hilo Tanda 1): pantallas del pase en un toque. Adam aprobó el boceto `docs/bocetos/tanda1-pase-y-avisos.png` (07-12, 02:13 México).**
   - **Web** (`apps/web/app/horario/pantalla.tsx`, piezas puras en `_piezas/pase-con-puerta.ts` con pruebas): en el pase de hoy, si `conPuerta` y no se había tomado, sale «Lo que dice la puerta hoy» (dentro / sin entrada / salió) y el botón «Todos presentes menos N». Con puerta, la lista se parte en «Revisa estos N» y «Dentro del plantel · N», con «entró 7:18», «sin entrada hoy», «salió 9:40 · decide tú». Quien salió queda sin marcar y el botón dice «Falta decidir N» hasta que el maestro lo marque. Un pase ya guardado no se pisa. Commit `94c9b20`.
   - **API:** `pase()` agrega `horaSalida` por alumno.
