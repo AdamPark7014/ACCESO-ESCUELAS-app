@@ -120,6 +120,8 @@ interface FuenteDelPortal {
     suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): List<ComentarioDeTarea>
     /** Baja el archivo de un material a la memoria temporal PRIVADA de la app. */
     suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File
+    /** Borra el material bajado que lleva más de [edadMinima] ms sin tocarse. Igual que iOS: nada se queda para siempre. */
+    suspend fun limpiarMaterial(edadMinima: Long) {}
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
     /** Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso. */
@@ -285,7 +287,7 @@ class RepositorioPortal(
 
     override suspend fun detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String): DetalleDeTarea = coroutineScope {
         // Lo hablado puede fallar sin tumbar las instrucciones, y al revés no: sin curso no hay tarea que enseñar.
-        val privados = async { runCatching { miAula.privados(tenantId, tareaId) }.getOrDefault(emptyList()) }
+        val privados = async { runCatching { miAula.privados(tenantId, tareaId) } }
         val curso = cursoId?.let { miAula.cursoDeTarea(tenantId, it) }
         val tarea = curso?.tareas?.firstOrNull { it.id == tareaId }
         val titular = curso?.docentes?.firstOrNull { it.hasta == null && it.papel == "TITULAR" } ?: curso?.docentes?.firstOrNull { it.hasta == null }
@@ -298,7 +300,8 @@ class RepositorioPortal(
             materiales = curso?.materiales.orEmpty()
                 .filter { it.tareaId == null || it.tareaId == tareaId }
                 .map { MaterialDeTarea(it.id, it.titulo.ifBlank { it.nombreArchivo ?: "Material" }, it.url, it.nombreArchivo, it.tipoArchivo, it.bytes, it.tareaId == tareaId) },
-            comentarios = privados.await().map { it.aComentario() },
+            comentarios = privados.await().getOrDefault(emptyList()).map { it.aComentario() },
+            comentariosFallaron = privados.await().isFailure,
         )
     }
 
@@ -316,7 +319,9 @@ class RepositorioPortal(
     override suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val raiz = java.io.File(carpetaTemporal ?: error("Sin carpeta temporal"), "adjuntos").apply { mkdirs() }
+            borrarMaterialViejo(raiz, UNA_HORA)
             val carpeta = java.io.File(raiz, "material_" + material.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)).apply { mkdirs() }
+            carpeta.setLastModified(System.currentTimeMillis())
             val destino = java.io.File(carpeta, Comunicados.nombreDeArchivoSeguro(material.nombreArchivo ?: material.titulo, material.tipoArchivo ?: ""))
             if (destino.isFile && material.bytes != null && destino.length() == material.bytes) return@withContext destino
             val parcial = java.io.File(carpeta, destino.name + ".parte")
@@ -330,6 +335,21 @@ class RepositorioPortal(
             }
             destino
         }
+
+    override suspend fun limpiarMaterial(edadMinima: Long) {
+        val base = carpetaTemporal ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { borrarMaterialViejo(java.io.File(base, "adjuntos"), edadMinima) }
+    }
+
+    /**
+     * Solo las carpetas `material_*` (los adjuntos de comunicados tienen su propio ciclo). Se mira la fecha de la carpeta, que
+     * se renueva al abrir, para no borrar algo que el visor de otra app todavía está leyendo.
+     */
+    private fun borrarMaterialViejo(raiz: java.io.File, edadMinima: Long) {
+        val limite = System.currentTimeMillis() - edadMinima
+        raiz.listFiles { f -> f.isDirectory && f.name.startsWith("material_") && f.lastModified() < limite }
+            ?.forEach { runCatching { it.deleteRecursively() } }
+    }
 
     override suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno {
         // Los promedios pueden fallar sin tumbar lo urgente (lo que sigue).
@@ -537,3 +557,5 @@ internal fun RespuestaAcceso.aResultado(): ResultadoDeEntrada {
     if (requiere2fa == true && !d.isNullOrBlank()) return ResultadoDeEntrada.PideCodigo(d)
     throw IllegalStateException("Respuesta de entrada sin sesión ni desafío.")
 }
+
+private const val UNA_HORA = 60 * 60 * 1000L

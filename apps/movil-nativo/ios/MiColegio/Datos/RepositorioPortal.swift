@@ -353,7 +353,7 @@ final class RepositorioPortal: FuenteDelPortal {
 
     func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea {
         // Lo hablado puede fallar sin tumbar las instrucciones, y al revés no: sin curso no hay tarea que enseñar.
-        async let hablado = try? miAula.privados(tenantId: tenantId, tareaId: tareaId)
+        async let hablado: [PrivadoDto]? = try? miAula.privados(tenantId: tenantId, tareaId: tareaId)
         let curso: CursoDeTareaDto? = try await cursoId.asyncMap { try await miAula.cursoDeTarea(tenantId: tenantId, cursoId: $0) }
         let tarea = curso?.tareas?.first { $0.id == tareaId }
         let vigentes = (curso?.docentes ?? []).filter { $0.hasta == nil }
@@ -373,7 +373,8 @@ final class RepositorioPortal: FuenteDelPortal {
                                            nombreArchivo: m.nombreArchivo, tipoArchivo: m.tipoArchivo, bytes: m.bytes,
                                            deLaTarea: m.tareaId == tareaId)
                 },
-            comentarios: (await hablado ?? []).map { $0.aComentario() }
+            comentarios: (await hablado ?? []).map { $0.aComentario() },
+            comentariosFallaron: await hablado == nil
         )
     }
 

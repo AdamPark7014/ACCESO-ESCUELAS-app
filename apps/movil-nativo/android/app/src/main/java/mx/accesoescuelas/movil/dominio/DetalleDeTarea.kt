@@ -19,6 +19,8 @@ data class DetalleDeTarea(
     val intentosMax: Int?,
     val materiales: List<MaterialDeTarea>,
     val comentarios: List<ComentarioDeTarea>,
+    /** No se pudo leer lo hablado con el maestro: la pantalla lo dice en vez de enseñar la conversación vacía. */
+    val comentariosFallaron: Boolean = false,
 )
 
 data class MaterialDeTarea(

@@ -1013,7 +1013,7 @@ class ModeloPortal(
                         if (it.entregaAbierta != tareaId) it.copy(escribiendoAlMaestro = false)
                         else it.copy(
                             escribiendoAlMaestro = false,
-                            detalleTarea = it.detalleTarea?.takeIf { d -> d.tareaId == tareaId }?.copy(comentarios = todos),
+                            detalleTarea = it.detalleTarea?.takeIf { d -> d.tareaId == tareaId }?.copy(comentarios = todos, comentariosFallaron = false),
                         )
                     }
                     if (_estado.value.entregaAbierta == tareaId) alLlegar()
@@ -1068,12 +1068,14 @@ class ModeloPortal(
             errorAlMaestro = null, errorMaterial = null, materialParaAbrir = null, bajandoMaterial = null, escribiendoAlMaestro = false,
         )
         piezasDeEntrega.clear()
+        // Al salir de la tarea se va el material que ya nadie mira (10 min de gracia por si un visor lo sigue leyendo).
+        viewModelScope.launch { runCatching { fuente.limpiarMaterial(10 * 60 * 1000L) } }
     }
 
     /**
      * Lo que el alumno va juntando en la hoja de entrega (fotos, archivos). Vive aquí y no en la pantalla para que girar
-     * el teléfono no tire las fotos ya tomadas. Si Android mata la app con la cámara abierta, se pierde: los bytes no
-     * caben en el estado guardado.
+     * el teléfono no tire las fotos ya tomadas. Si Android mata la app con la cámara abierta, los bytes no caben en el
+     * estado guardado: la foto queda en `cache/fotos` y la hoja de entrega ofrece agregarla al volver.
      */
     val piezasDeEntrega = androidx.compose.runtime.mutableStateListOf<PiezaDeEntrega>()
 

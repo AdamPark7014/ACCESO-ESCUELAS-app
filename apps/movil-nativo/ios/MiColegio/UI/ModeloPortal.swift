@@ -810,7 +810,7 @@ final class ModeloPortal: ObservableObject {
                 let todos = try await self.fuente.escribirAlMaestro(tenantId: tenant, tareaId: t.tareaId, cuerpo: String(texto.prefix(1000)))
                 self.siSigue(token) { var e = $0
                     e.escribiendoAlMaestro = false
-                    if e.tareaAbiertaId == t.tareaId, e.detalleTarea?.tareaId == t.tareaId { e.detalleTarea?.comentarios = todos }
+                    if e.tareaAbiertaId == t.tareaId, e.detalleTarea?.tareaId == t.tareaId { e.detalleTarea?.comentarios = todos; e.detalleTarea?.comentariosFallaron = false }
                     return e
                 }
                 DispatchQueue.main.async { if self.estado.tareaAbiertaId == t.tareaId { alLlegar() } }

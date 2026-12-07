@@ -337,7 +337,17 @@ private fun RenglonDeMaterial(m: MaterialDeTarea, bajando: Boolean, alAbrir: () 
 private fun ConversacionConElMaestro(t: TareaQueSigue, d: DetalleDeTarea, estado: EstadoPortal, modelo: ModeloPortal) {
     var texto by rememberSaveable(t.tareaId) { mutableStateOf("") }
     TarjetaDeTarea("Con tu maestro") {
-        if (d.comentarios.isEmpty()) {
+        if (d.comentariosFallaron) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "No pudimos traer lo que hablaste con tu maestro.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { modelo.cargarDetalle() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reintentar") }
+            }
+        } else if (d.comentarios.isEmpty()) {
             Text(
                 "Lo que le escribas aquí solo lo leen tu maestro y tu familia.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -419,13 +429,10 @@ private fun HojaDeEntrega(
         }
     }
 
-    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val ruta = fotoPendiente
-        fotoPendiente = null
-        if (!ok || ruta == null) return@rememberLauncherForActivityResult
+    /** Lee una foto de la cámara, la agrega con el número que sigue y la borra del teléfono. */
+    fun agregarFoto(f: File) {
         leyendo = true
         alcance.launch {
-            val f = File(ruta)
             // El número sigue al más alto: quitar «Foto 2» y tomar otra no deja dos «Foto 3».
             val numero = (piezas.filter { it.esFoto }.mapNotNull { Regex("^Foto (\\d+)").find(it.archivo.nombre)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0) + 1
             val lectura = withContext(Dispatchers.IO) {
@@ -438,6 +445,31 @@ private fun HojaDeEntrega(
             leyendo = false
         }
     }
+
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val ruta = fotoPendiente
+        fotoPendiente = null
+        if (!ok || ruta == null) return@rememberLauncherForActivityResult
+        agregarFoto(File(ruta))
+    }
+
+    // Si Android cerró la app con la cámara abierta, la foto quedó guardada pero nadie la recogió: al volver a la hoja se
+    // ofrece agregarla (solo las de las últimas 2 horas; las vacías de una cámara cancelada se borran).
+    var fotosHuerfanas by remember { mutableStateOf<List<File>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if (fotoPendiente != null) return@LaunchedEffect
+        fotosHuerfanas = withContext(Dispatchers.IO) {
+            val hace2h = System.currentTimeMillis() - 2L * 60 * 60 * 1000
+            File(contexto.cacheDir, "fotos").listFiles()?.filter { it.isFile }?.mapNotNull { f ->
+                when {
+                    f.length() == 0L -> { f.delete(); null }
+                    f.lastModified() >= hace2h -> f
+                    else -> null
+                }
+            }?.sortedBy { it.lastModified() }.orEmpty()
+        }
+    }
+
     val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         aviso = null
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -510,6 +542,41 @@ private fun HojaDeEntrega(
                     Text("Recibo: ${recibo.recibo}", fontWeight = FontWeight.Bold)
                     Text("Guárdalo: es la prueba de qué mandaste y a qué hora.", style = MaterialTheme.typography.bodySmall)
                 } else {
+                    if (fotosHuerfanas.isNotEmpty()) {
+                        val n = fotosHuerfanas.size
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    if (n == 1) "Tienes una foto que tomaste y no se agregó." else "Tienes $n fotos que tomaste y no se agregaron.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "La app se cerró mientras la cámara estaba abierta.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            val lista = fotosHuerfanas
+                                            fotosHuerfanas = emptyList()
+                                            lista.forEach { agregarFoto(it) }
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(if (n == 1) "Agregarla" else "Agregarlas") }
+                                    TextButton(
+                                        onClick = {
+                                            val lista = fotosHuerfanas
+                                            fotosHuerfanas = emptyList()
+                                            alcance.launch { withContext(Dispatchers.IO) { lista.forEach { it.delete() } } }
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text("Descartar") }
+                                }
+                            }
+                        }
+                    }
                     TareaCompleta.avisoAntesDeEnviar(tarea)?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

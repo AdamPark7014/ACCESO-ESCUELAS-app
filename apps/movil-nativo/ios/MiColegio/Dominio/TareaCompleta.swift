@@ -15,6 +15,8 @@ struct DetalleDeTarea: Equatable {
     let intentosMax: Int?
     let materiales: [MaterialDeTarea]
     var comentarios: [ComentarioDeTarea]
+    /// No se pudo leer lo hablado con el maestro: la pantalla lo dice en vez de enseñar la conversación vacía.
+    var comentariosFallaron: Bool = false
 }
 
 struct MaterialDeTarea: Equatable, Identifiable {

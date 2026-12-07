@@ -173,7 +173,13 @@ struct PantallaTarea: View {
 
     private func conversacion(_ d: DetalleDeTarea) -> some View {
         tarjeta("Con tu maestro") {
-            if d.comentarios.isEmpty {
+            if d.comentariosFallaron {
+                HStack {
+                    Text("No pudimos traer lo que hablaste con tu maestro.").font(.subheadline).foregroundColor(Acceso.denegado)
+                    Spacer(minLength: 8)
+                    Button { modelo.cargarDetalle(vigente) } label: { Text("Reintentar").frame(minHeight: 44).contentShape(Rectangle()) }
+                }
+            } else if d.comentarios.isEmpty {
                 Text("Lo que le escribas aquí solo lo leen tu maestro y tu familia.").font(.subheadline).foregroundColor(.secondary)
             }
             ForEach(d.comentarios) { c in
