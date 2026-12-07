@@ -212,3 +212,43 @@ describe('la dirección recortada recibe un menú que la API le cumple', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Bloque 5: Oferta, Planes de estudio y Citas solo en un colegio con nivel de oferta libre, con la misma regla que
+ * la web (`ofertaLibre` de /auth/yo). La forma de la respuesta no cambia.
+ */
+describe('universidad solo donde hay oferta libre', () => {
+  const UNIVERSIDAD = ['oferta', 'planes-estudio', 'citas-inscripcion'];
+  const claves = (nav: { destinos: { clave: string }[] }) => nav.destinos.map((d) => d.clave);
+  const conNiveles = (count: jest.Mock) =>
+    new NavegacionService({ asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) }, nivelDeEscuela: { count } } as never);
+
+  it('colegio solo K-12: administración no ve Oferta, Planes ni Citas, y sus capacidades se apagan', async () => {
+    const count = jest.fn().mockResolvedValue(0);
+    const nav = await conNiveles(count).deQuienConAlcance(usuario('ADMIN'));
+    for (const c of UNIVERSIDAD) expect(claves(nav)).not.toContain(c);
+    for (const c of UNIVERSIDAD) expect(nav.destacados).not.toContain(c);
+    expect(nav.capacidades.puedeGestionarOferta).toBe(false);
+    expect(nav.capacidades.puedeGestionarCitas).toBe(false);
+    expect(claves(nav)).toContain(nav.inicio);
+    expect(Object.keys(nav).sort()).toEqual(Object.keys(servicio.deQuien(usuario('ADMIN'))).sort());
+    expect(count).toHaveBeenCalledWith({ where: { tenantId: 't-1', organizacion: 'OFERTA_LIBRE' } });
+  });
+
+  it('colegio con universidad: el menú queda igual que el de su rol', async () => {
+    const nav = await conNiveles(jest.fn().mockResolvedValue(1)).deQuienConAlcance(usuario('ADMIN'));
+    expect(nav).toEqual(servicio.deQuien(usuario('ADMIN')));
+    for (const c of UNIVERSIDAD) expect(claves(nav)).toContain(c);
+  });
+
+  it('si la base no contesta, el menú no se cae: queda como el del rol', async () => {
+    const nav = await conNiveles(jest.fn().mockRejectedValue(new Error('caída'))).deQuienConAlcance(usuario('ADMIN'));
+    expect(nav).toEqual(servicio.deQuien(usuario('ADMIN')));
+  });
+
+  it('quien no tiene nada de universidad en su menú no hace la consulta', async () => {
+    const count = jest.fn();
+    for (const rol of ['TUTOR', 'ALUMNO', 'DOCENTE'] as const) await conNiveles(count).deQuienConAlcance(usuario(rol));
+    expect(count).not.toHaveBeenCalled();
+  });
+});

@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import {
   direccionConAlcance,
   navegacionDeDireccion,
+  navegacionSegunOfertaLibre,
   resolverNavegacion,
+  traeDestinosDeUniversidad,
   type Navegacion,
   type TipoAlcanceDireccion,
 } from '@escuela/dominio';
@@ -41,6 +43,13 @@ import { alcanceDeLaDireccion } from './alcance-direccion';
  * que luego le contesta 403 (Adam, 05-12-2026). La política sigue en `@escuela/dominio`
  * (`navegacionDeDireccion`); aquí solo se averigua el alcance. Si la consulta falla, la dirección conserva su
  * menú sin el dinero: se cierra, no se abre.
+ *
+ * ── Y la universidad (bloque 5) ──
+ *
+ * Oferta, Planes de estudio y Citas solo salen si el colegio tiene un nivel con oferta libre, igual que en la web
+ * (`navegacionSegunOfertaLibre` en `@escuela/dominio`). Es UN `count` indexado y solo cuando el menú trae algo de
+ * universidad (administración o dirección). Si la consulta falla, el menú queda como está: las pantallas mismas
+ * dicen «Esta escuela no tiene universidad», y la navegación no se cae por la base.
  */
 @Injectable()
 export class NavegacionService {
@@ -70,9 +79,21 @@ export class NavegacionService {
 
   /** `deQuien`, y para una dirección de cuenta sin el dinero de todo el plantel mientras su alcance sea parcial. */
   async deQuienConAlcance(quien: UsuarioActual): Promise<Navegacion> {
-    const nav = this.deQuien(quien);
+    const completa = this.deQuien(quien);
+    const nav = navegacionSegunOfertaLibre(completa, await this.ofertaLibreDe(quien, completa));
     if (!direccionConAlcance(quien)) return nav;
     return navegacionDeDireccion(nav, await this.alcanceDe(quien));
+  }
+
+  /** ¿El colegio tiene universidad? `null` si no hace falta saberlo o si la base no contesta. */
+  private async ofertaLibreDe(quien: UsuarioActual, nav: Navegacion): Promise<boolean | null> {
+    if (!quien.tenantId || !traeDestinosDeUniversidad(nav)) return null;
+    try {
+      const n = await this.prisma.nivelDeEscuela.count({ where: { tenantId: quien.tenantId, organizacion: 'OFERTA_LIBRE' } });
+      return n > 0;
+    } catch {
+      return null;
+    }
   }
 
   private async alcanceDe(quien: UsuarioActual): Promise<TipoAlcanceDireccion> {

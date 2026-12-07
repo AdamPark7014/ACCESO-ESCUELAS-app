@@ -61,3 +61,9 @@ export * from './plantillas';
  * de una familia (bloque 4, 07-12-2026).
  */
 export * from './plan-cobro';
+
+/**
+ * Universidad solo donde el colegio tiene oferta libre: el menú de `/me/navegacion` y la web con la misma regla
+ * (bloque 5, 07-12-2026).
+ */
+export * from './oferta-libre';
