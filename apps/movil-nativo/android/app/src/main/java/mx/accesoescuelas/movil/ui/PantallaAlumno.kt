@@ -277,7 +277,7 @@ private fun ListaPorEntregar(
                 Column(Modifier.weight(1f)) {
                     Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, t.curso), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull(t.curso, if (t.enPapel) "se entrega en clase" else null, if (t.devuelta) "devuelta para corregir" else null)
+                        listOfNotNull(t.curso, PortadaDelAlumno.cuandoVence(t, hoy, zona), if (t.enPapel) "se entrega en clase" else null, if (t.devuelta) "devuelta para corregir" else null)
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,6 +336,7 @@ private fun ComoVas(materias: List<mx.accesoescuelas.movil.dominio.PromedioDeMat
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = Modulo.NOTAS.color,
                     trackColor = Modulo.NOTAS.color.copy(alpha = 0.14f),
+                    gapSize = 0.dp,
                     drawStopIndicator = {},
                 )
             }

@@ -175,7 +175,7 @@ struct ContenidoDeClases: View {
 
 /// Entregar una tarea: archivos (hasta 5 de 25 MB) y/o texto. El servidor
 /// revisa el tipo real, el antivirus, los intentos y el cierre.
-private struct HojaEntregar: View {
+struct HojaEntregar: View {
     @ObservedObject var modelo: ModeloPortal
     let tarea: TareaQueSigue
     let cerrar: () -> Void

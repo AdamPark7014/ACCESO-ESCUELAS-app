@@ -1,5 +1,28 @@
 # RELEVO
 
+- **2026-12-07 ~00:40 México (claude-code, mismo hilo): bloque 16. «Hoy» del alumno en Android e iOS, según el boceto aprobado.**
+  - **La portada del alumno es ahora «Hoy»** (antes abría en «Mis clases»). Pestañas: Hoy, Clases, Notas, Horario (y Pagos si su escuela le cobra a él).
+  - **Los avisos pasan a una campana** en la barra de «Hoy», con cuántos van sin leer. En Android abre la pantalla de avisos; en iOS, una hoja.
+  - **Entre semana:**
+    - tarjeta de su clase de ahora o la siguiente (materia, aula, maestro, cuántas clases tiene ese día), que abre Horario;
+    - «Por entregar»: las 3 más urgentes, con materia, cuándo vence («hoy 23:59», «venció el 19 nov») y pastilla («Atrasada», «Hoy», «Jue»);
+    - tocar una tarea abre su entrega. En Android abre la entrega en Clases; en iOS la hoja «Entregar» sale ahí mismo, y el cuestionario y la tarea en papel llevan a Clases;
+    - «Calificaciones nuevas»: 3 tarjetas que llevan a Notas.
+  - **Fin de semana:**
+    - mosaicos «para el lunes N», «en la semana» y «tu promedio del periodo»;
+    - «Para el lunes N»: lo que vence ese día y lo atrasado que aún se acepta;
+    - «Cómo vas por materia», de la más baja a la más alta, con barra.
+  - **Sin ruta nueva en la API:** `mi-aula/lo-que-sigue`, `mi-aula/promedios`, `mi-aula/calificaciones` y `horario`. `refrescar()` del alumno pide además el horario.
+  - **Dominio espejo:** `PortadaDelAlumno.kt` y `.swift`, con 4 pruebas en cada lado. `HojaEntregar` de iOS deja de ser privada.
+  - **Desviación consciente:** las notas no se pintan en verde, ámbar o rojo. Van en el color del módulo Notas, porque esos tres colores son del semáforo de acceso (regla de `Tema.kt`).
+  - **Capturas reales, Android:** `docs/bocetos/capturas-bloque14/`:
+    - `alumno-hoy.png` (lunes);
+    - `alumno-entrega.png` (al tocar una tarea);
+    - `alumno-sabado.png` y `alumno-sabado-abajo.png` (reloj del emulador puesto en sábado 12 y luego regresado a automático).
+  - **Capturas iOS de la familia (CI 47762363635):** `ios-familia-1-hoy.png` y `ios-familia-1b-hoy-abajo.png`.
+  - **Visto una vez en el emulador:** al tocar una tarea, «Mis clases» enseñó «No pudimos traer tus tareas» detrás de la hoja. No se repitió en tres intentos. La API local estaba ocupada a la vez con el capataz web: queda anotado, sin arreglo.
+  - **Nada desplegado.**
+
 - **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**
   - **Mosaicos de arriba (cada uno abre su lista):**
     - avisos sin leer, que abre la pestaña Avisos;

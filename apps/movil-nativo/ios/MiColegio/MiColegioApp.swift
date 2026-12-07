@@ -47,11 +47,15 @@ private struct Raiz: View {
             if modelo.estado.sesion == nil {
                 PantallaAcceso(modelo: modelo)
             } else if modelo.estado.sesion?.rol == "ALUMNO" {
-                // El alumno no tiene «Hoy» (es el día de los hijos): su portada son sus clases.
+                // Su portada es «Hoy»: su clase y lo que tiene que entregar (boceto del 06-12-2026).
+                // Los avisos pasaron a la campana de «Hoy», con cuántos van sin leer.
                 TabView(selection: Binding(
-                    get: { modelo.estado.pestana == .hoy ? Pestana.clases : modelo.estado.pestana },
+                    get: { modelo.estado.pestana == .avisos ? Pestana.hoy : modelo.estado.pestana },
                     set: { modelo.irA($0) }
                 )) {
+                    PantallaHoyAlumno(modelo: modelo, comunicados: comunicados)
+                        .tabItem { Label("Hoy", systemImage: "house") }
+                        .tag(Pestana.hoy)
                     PantallaClases(modelo: modelo)
                         .tabItem { Label("Clases", systemImage: "book") }
                         .tag(Pestana.clases)
@@ -59,11 +63,6 @@ private struct Raiz: View {
                     PantallaNotas(modelo: modelo)
                         .tabItem { Label("Notas", systemImage: "star") }
                         .tag(Pestana.notas)
-                    // A-01: los avisos de SU cuenta, con cuántos van sin leer.
-                    PantallaAvisos(modelo: modelo, comunicados: comunicados)
-                        .tabItem { Label("Avisos", systemImage: "bell") }
-                        .badge(MisAvisos.sinLeer(modelo.estado.avisos ?? []))
-                        .tag(Pestana.avisos)
                     PantallaHorario(modelo: modelo)
                         .tabItem { Label("Horario", systemImage: "calendar") }
                         .tag(Pestana.horario)

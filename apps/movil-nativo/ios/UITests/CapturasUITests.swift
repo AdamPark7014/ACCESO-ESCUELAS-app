@@ -51,11 +51,23 @@ final class CapturasUITests: XCTestCase {
 
     func test2Alumno() {
         entrar("iker.ruiz.012@alumnos.sim.quillslate.com")
-        capturar("alumno-1-clases")
+        capturar("alumno-1-hoy")
+        app.swipeUp()
+        capturar("alumno-1b-hoy-abajo")
+        app.swipeDown()
+        // Los avisos van en la campana de «Hoy» (su etiqueta empieza con «Avisos»).
+        let campana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Avisos'")).firstMatch
+        if campana.waitForExistence(timeout: 10) {
+            tocar(campana)
+            esperarCalma()
+            capturar("alumno-3-avisos")
+            app.swipeDown(velocity: .fast)
+            esperarCalma()
+        }
+        tocarPestana("Clases")
+        capturar("alumno-1c-clases")
         tocarPestana("Notas")
         capturar("alumno-2-notas")
-        tocarPestana("Avisos")
-        capturar("alumno-3-avisos")
         tocarPestana("Horario")
         capturar("alumno-4-horario")
         salir()

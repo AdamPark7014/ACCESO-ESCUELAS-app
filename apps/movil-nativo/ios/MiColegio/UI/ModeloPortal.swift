@@ -283,8 +283,10 @@ final class ModeloPortal: ObservableObject {
         // El día de los hijos no aplica al alumno (el servidor le daría 403).
         if sesion.rol == "ALUMNO" {
             cargarClases()
-            // Los avisos también: la pestaña muestra cuántos hay sin leer sin abrirla.
+            // Los avisos también: la campana de «Hoy» muestra cuántos hay sin leer sin abrirlos.
             cargarAvisos()
+            // Y su horario: «Hoy» dice adónde va ahora o qué clase sigue.
+            cargarHorario()
             return
         }
         if sesion.rol == "DOCENTE" {
@@ -493,7 +495,7 @@ final class ModeloPortal: ObservableObject {
                     self.siSigue(token) {
                         var e = $0
                         e.cargandoCuenta = false; e.errorCuenta = nil; e.pagosNoAplican = true
-                        if e.pestana == .pagos { e.pestana = .clases }
+                        if e.pestana == .pagos { e.pestana = .hoy }
                         return e
                     }
                     return

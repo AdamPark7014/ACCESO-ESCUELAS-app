@@ -38,6 +38,12 @@ class PortadaDelAlumnoTest {
         assertEquals("Vie", PortadaDelAlumno.pastilla(t("4", GrupoTarea.PRONTO, "2026-12-12T05:59:00Z"), martes, zona))
         assertEquals("15 dic", PortadaDelAlumno.pastilla(t("5", GrupoTarea.PRONTO, "2026-12-16T05:59:00Z"), martes, zona))
         assertEquals("Sin fecha", PortadaDelAlumno.pastilla(t("6", GrupoTarea.SIN_FECHA, null), martes, zona))
+        assertEquals("venció el 6 dic", PortadaDelAlumno.cuandoVence(t("1", GrupoTarea.VENCIDA, "2026-12-07T05:59:00Z"), martes, zona))
+        assertEquals("hoy 23:59", PortadaDelAlumno.cuandoVence(t("2", GrupoTarea.HOY, "2026-12-09T05:59:00Z"), martes, zona))
+        assertEquals("mañana 23:59", PortadaDelAlumno.cuandoVence(t("3", GrupoTarea.PRONTO, "2026-12-10T05:59:00Z"), martes, zona))
+        assertEquals("viernes", PortadaDelAlumno.cuandoVence(t("4", GrupoTarea.PRONTO, "2026-12-12T05:59:00Z"), martes, zona))
+        assertEquals("el 15 dic", PortadaDelAlumno.cuandoVence(t("5", GrupoTarea.PRONTO, "2026-12-16T05:59:00Z"), martes, zona))
+        assertNull(PortadaDelAlumno.cuandoVence(t("6", GrupoTarea.SIN_FECHA, null), martes, zona))
         assertTrue(PortadaDelAlumno.urgente(t("7", GrupoTarea.HOY, null)))
         assertFalse(PortadaDelAlumno.urgente(t("8", GrupoTarea.PRONTO, null)))
     }

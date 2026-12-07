@@ -1,6 +1,7 @@
 package mx.accesoescuelas.movil.dominio
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -35,6 +36,24 @@ object PortadaDelAlumno {
         }
     }
 
+    /** Debajo del título, cuándo vence: «hoy 23:59», «mañana 8:00», «jueves», «el 15 dic» o «venció el 3 dic». */
+    fun cuandoVence(t: TareaQueSigue, hoy: LocalDate, zona: ZoneId): String? {
+        val dia = PortadaDeLaFamilia.diaEnZona(t.venceEn, zona) ?: return null
+        if (t.grupo == GrupoTarea.VENCIDA) return "venció el ${PortadaDeLaFamilia.fechaCorta(dia)}"
+        val hora = t.venceEn?.takeIf { it.length > 10 && it[10] == 'T' }?.let { iso ->
+            runCatching { Instant.parse(iso).atZone(zona).toLocalTime() }.getOrNull()
+        }?.let { "%d:%02d".format(it.hour, it.minute) }
+        val n = ChronoUnit.DAYS.between(hoy, dia)
+        return when {
+            n <= 0 -> listOfNotNull("hoy", hora).joinToString(" ")
+            n == 1L -> listOfNotNull("mañana", hora).joinToString(" ")
+            n < 7 -> NOMBRES[dia.dayOfWeek.value - 1].lowercase()
+            else -> "el ${PortadaDeLaFamilia.fechaCorta(dia)}"
+        }
+    }
+
+    private val NOMBRES = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+
     /** ¿Pide atención ya? (atrasada o de hoy). Se marca con el color de Notas, no con rojo. */
     fun urgente(t: TareaQueSigue): Boolean = t.grupo == GrupoTarea.VENCIDA || t.grupo == GrupoTarea.HOY
 
@@ -62,8 +81,7 @@ object PortadaDelAlumno {
 
     /** «Lunes 7»: el título de la sección del fin de semana. */
     fun nombreDelDia(dia: LocalDate): String {
-        val nombres = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
-        return "${nombres[dia.dayOfWeek.value - 1]} ${dia.dayOfMonth}"
+        return "${NOMBRES[dia.dayOfWeek.value - 1]} ${dia.dayOfMonth}"
     }
 
     /** La línea de debajo de la clase: maestro y aula, o cuántas tiene ese día. */
