@@ -107,6 +107,13 @@ final class ClienteApi {
         try await enviarJson("PUT", ruta, cuerpo: cuerpo)
     }
 
+    /// `DELETE` sin cuerpo (dar de baja una materia inscrita).
+    func borrar(_ ruta: String) async throws -> Data {
+        var peticion = try construir(ruta: ruta, consulta: [:], metodo: "DELETE")
+        peticion.setValue("application/json", forHTTPHeaderField: "Accept")
+        return try await ejecutar(peticion)
+    }
+
     private func enviarJson<C: Encodable>(_ metodo: String, _ ruta: String, cuerpo: C) async throws -> Data {
         var peticion = try construir(ruta: ruta, consulta: [:], metodo: metodo)
         peticion.setValue("application/json", forHTTPHeaderField: "Accept")

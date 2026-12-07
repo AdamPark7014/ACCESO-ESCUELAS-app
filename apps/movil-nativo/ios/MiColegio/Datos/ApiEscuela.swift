@@ -231,7 +231,8 @@ struct BloqueHorarioDto: Decodable {
     let fin: String
     let aula: String?
     let curso: NombreDto
-    let grupo: NombreDto
+    /// Nil en las secciones universitarias (oferta libre): no pertenecen a un grupo.
+    let grupo: NombreDto?
     let docentes: [String]?
 }
 

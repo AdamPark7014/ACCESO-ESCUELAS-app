@@ -9,12 +9,16 @@ struct PantallaHorario: View {
     @StateObject private var pase = ModeloPaseDeClase()
     @State private var paseDe: BloqueHorario?
     @State private var aviso: String?
+    /// La inscripción en línea del universitario (bloque 5). A un alumno de K-12 la API le contesta 403 y no se ve nada.
+    @StateObject private var inscripcion = ModeloInscripcion()
+    @State private var enInscripcion = false
 
     var body: some View {
         let bloques = modelo.estado.horario ?? []
         let dias = Horario.diasVisibles(bloques)
         let hoy = Horario.hoyIso()
         let docente = modelo.estado.sesion?.rol == "DOCENTE"
+        let alumno = modelo.estado.sesion?.rol == "ALUMNO"
         NavigationStack {
             VStack(spacing: 0) {
                 // Sin horario no hay días que elegir (igual que Android).
@@ -31,6 +35,9 @@ struct PantallaHorario: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        if alumno, case let .conPeriodo(p)? = inscripcion.estado.datos {
+                            FilaDeInscripcion(p: p) { enInscripcion = true }
+                        }
                         if modelo.estado.cargandoHorario && modelo.estado.horario == nil {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 32)
                         } else if let error = modelo.estado.errorHorario {
@@ -55,7 +62,7 @@ struct PantallaHorario: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(Horario.rango(b) + (b.aula.isEmpty ? "" : " · \(b.aula)")).font(.caption)
                                     Text(b.materia).font(.headline)
-                                    Text(docente ? b.grupo : (b.docentes.isEmpty ? "Sin maestro asignado" : b.docentes.joined(separator: ", ")))
+                                    Text(docente ? (b.grupo.isEmpty ? "Sin grupo" : b.grupo) : (b.docentes.isEmpty ? "Sin maestro asignado" : b.docentes.joined(separator: ", ")))
                                         .font(.caption)
                                         .foregroundColor(Marca.tinta.opacity(0.7))
                                     // Solo hoy, como en la web: el pase de otro día se corrige en el escritorio.
@@ -111,6 +118,17 @@ struct PantallaHorario: View {
                         }
                     }
                 }
+            }
+            .navigationDestination(isPresented: $enInscripcion) {
+                PantallaInscripcion(
+                    modelo: inscripcion,
+                    tenantId: modelo.estado.sesion?.tenantId ?? "",
+                    token: { [modelo] in modelo.estado.sesion?.token }
+                )
+            }
+            .task(id: modelo.estado.sesion?.tenantId) {
+                guard alumno, let tenant = modelo.estado.sesion?.tenantId else { return }
+                await inscripcion.cargar(tenantId: tenant) { [modelo] in modelo.estado.sesion?.token }
             }
             .overlay(alignment: .bottom) {
                 if let aviso = aviso {
