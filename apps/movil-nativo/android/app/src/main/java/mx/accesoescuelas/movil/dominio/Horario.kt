@@ -14,6 +14,8 @@ data class BloqueHorario(
     val materia: String,
     val grupo: String,
     val docentes: List<String>,
+    /** Para abrir el pase por clase desde el horario del maestro (Tanda 1). */
+    val cursoId: String = "",
 )
 
 object Horario {

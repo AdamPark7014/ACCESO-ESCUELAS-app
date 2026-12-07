@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -24,39 +27,74 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.R
+import mx.accesoescuelas.movil.datos.AlmacenSesion
+import mx.accesoescuelas.movil.datos.ClienteApi
+import mx.accesoescuelas.movil.datos.RepositorioPaseDeClase
 import mx.accesoescuelas.movil.dominio.Horario
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * El horario en el teléfono: un día a la vez, hoy primero. El maestro ve sus
- * clases de la semana; la familia y el alumno, las del grupo. El pase de lista
- * por clase se toma en la web o en «Mi jornada».
+ * clases de la semana; la familia y el alumno, las del grupo. En la clase de
+ * hoy, el maestro toca «Pasar lista» y toma el pase por clase con «pase en un
+ * toque» (Tanda 1); el pase del día por torniquete sigue en «Mi jornada».
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
     LaunchedEffect(Unit) { if (estado.horario == null && !estado.cargandoHorario) modelo.cargarHorario() }
-    val hoy = LocalDate.now(ZoneId.of("America/Mexico_City")).dayOfWeek.value
+    val hoy = LocalDate.now(ZONA).dayOfWeek.value
     val bloques = estado.horario.orEmpty()
     val dias = Horario.diasVisibles(bloques)
     var dia by rememberSaveable { mutableIntStateOf(Horario.diaInicial(hoy, bloques)) }
     if (dia !in dias) dia = dias.first()
+    val esMaestro = estado.sesion?.rol == "DOCENTE"
+
+    // Pase por clase: a pantalla completa sobre el horario; «Atrás» regresa aquí.
+    val contexto = LocalContext.current.applicationContext
+    val pase: ModeloPaseDeClase = viewModel(
+        factory = ModeloPaseDeClase.Fabrica(RepositorioPaseDeClase(ClienteApi.paseDeClase { AlmacenSesion(contexto).token() })),
+    )
+    var paseDe by rememberSaveable { mutableStateOf<String?>(null) }
+    val avisos = remember { SnackbarHostState() }
+    var aviso by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(aviso) { aviso?.let { avisos.showSnackbar(it); aviso = null } }
+    val abierto = paseDe?.let { id -> bloques.firstOrNull { it.id == id } }
+    val tenant = estado.sesion?.tenantId
+    if (abierto != null && tenant != null) {
+        LaunchedEffect(abierto.id) { pase.abrir(tenant, abierto.cursoId, LocalDate.now(ZONA).toString()) }
+        PantallaPaseDeClase(
+            titulo = "${abierto.materia} ${abierto.grupo}".trim(),
+            subtitulo = "Hoy, " + Horario.rango(abierto),
+            modelo = pase,
+        ) { texto ->
+            pase.cerrar()
+            paseDe = null
+            aviso = texto
+        }
+        return
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(avisos) },
         topBar = {
             TopAppBar(
-                title = { Text(if (estado.sesion?.rol == "DOCENTE") "Mi semana" else "Horario") },
+                title = { Text(if (esMaestro) "Mi semana" else "Horario") },
                 actions = { AccionesDeCuenta(estado.cargandoHorario, { modelo.cargarHorario() }, { modelo.salir() }) },
             )
         },
@@ -113,10 +151,17 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
                                     Text(Horario.rango(b) + if (b.aula.isNotBlank()) " · ${b.aula}" else "", style = MaterialTheme.typography.bodySmall)
                                     Text(b.materia, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        if (estado.sesion?.rol == "DOCENTE") b.grupo else b.docentes.joinToString(", ").ifBlank { "Sin maestro asignado" },
+                                        if (esMaestro) b.grupo else b.docentes.joinToString(", ").ifBlank { "Sin maestro asignado" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                     )
+                                    // Solo hoy, como en la web: el pase de otro día se corrige en el escritorio.
+                                    if (esMaestro && dia == hoy && b.cursoId.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = { paseDe = b.id },
+                                            modifier = Modifier.padding(top = 10.dp).heightIn(min = 48.dp),
+                                        ) { Text("Pasar lista") }
+                                    }
                                 }
                             }
                         }
@@ -127,3 +172,5 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
         }
     }
 }
+
+private val ZONA: ZoneId = ZoneId.of("America/Mexico_City")

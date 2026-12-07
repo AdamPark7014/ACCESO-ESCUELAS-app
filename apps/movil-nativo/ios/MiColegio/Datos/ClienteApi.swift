@@ -102,6 +102,11 @@ final class ClienteApi {
         try await enviarJson("PATCH", ruta, cuerpo: cuerpo)
     }
 
+    /// `PUT` con cuerpo JSON (guardar el pase por clase: reemplaza las marcas del día).
+    func reemplazar<C: Encodable>(_ ruta: String, cuerpo: C) async throws -> Data {
+        try await enviarJson("PUT", ruta, cuerpo: cuerpo)
+    }
+
     private func enviarJson<C: Encodable>(_ metodo: String, _ ruta: String, cuerpo: C) async throws -> Data {
         var peticion = try construir(ruta: ruta, consulta: [:], metodo: metodo)
         peticion.setValue("application/json", forHTTPHeaderField: "Accept")

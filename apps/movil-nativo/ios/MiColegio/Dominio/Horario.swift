@@ -11,6 +11,8 @@ struct BloqueHorario: Equatable {
     let materia: String
     let grupo: String
     let docentes: [String]
+    /// Para abrir el pase por clase desde el horario del maestro (Tanda 1).
+    var cursoId: String = ""
 }
 
 enum Horario {

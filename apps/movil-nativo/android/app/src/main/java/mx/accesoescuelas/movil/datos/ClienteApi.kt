@@ -137,6 +137,10 @@ object ClienteApi {
     fun maestro(proveedorDeToken: () -> String?): ApiMaestro =
         armar(proveedorDeToken).create(ApiMaestro::class.java)
 
+    /** Pase por clase con «pase en un toque» (Tanda 1). */
+    fun paseDeClase(proveedorDeToken: () -> String?): ApiPaseDeClase =
+        armar(proveedorDeToken).create(ApiPaseDeClase::class.java)
+
     /** Comunicados de la escuela y mensajes directos maestro-familia (`/conversaciones`, `/comunicados`). */
     fun comunicacion(proveedorDeToken: () -> String?): ApiComunicacion =
         armar(proveedorDeToken).create(ApiComunicacion::class.java)

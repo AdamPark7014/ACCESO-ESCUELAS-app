@@ -409,7 +409,7 @@ class RepositorioPortal(
      */
     override suspend fun horario(tenantId: String, mio: Boolean): List<BloqueHorario> =
         familia.horario(tenantId, if (mio) "1" else null).map {
-            BloqueHorario(it.id, it.dia, it.inicio, it.fin, it.aula, it.curso.nombre, it.grupo.nombre, it.docentes)
+            BloqueHorario(it.id, it.dia, it.inicio, it.fin, it.aula, it.curso.nombre, it.grupo.nombre, it.docentes, cursoId = it.curso.id)
         }
 
     override suspend fun reportes(tenantId: String): List<ReporteDelHijo> =

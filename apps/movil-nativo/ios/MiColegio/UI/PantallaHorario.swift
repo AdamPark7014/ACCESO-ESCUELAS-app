@@ -1,9 +1,14 @@
 import SwiftUI
 
 /// El horario en el teléfono: un día a la vez, hoy primero (igual que Android).
+/// En la clase de hoy, el maestro toca «Pasar lista» y toma el pase por clase con
+/// «pase en un toque» (Tanda 1).
 struct PantallaHorario: View {
     @ObservedObject var modelo: ModeloPortal
     @State private var dia: Int = Horario.hoyIso()
+    @StateObject private var pase = ModeloPaseDeClase()
+    @State private var paseDe: BloqueHorario?
+    @State private var aviso: String?
 
     var body: some View {
         let bloques = modelo.estado.horario ?? []
@@ -53,7 +58,14 @@ struct PantallaHorario: View {
                                     Text(docente ? b.grupo : (b.docentes.isEmpty ? "Sin maestro asignado" : b.docentes.joined(separator: ", ")))
                                         .font(.caption)
                                         .foregroundColor(Marca.tinta.opacity(0.7))
-                                }
+                                    // Solo hoy, como en la web: el pase de otro día se corrige en el escritorio.
+                                    if docente && dia == hoy && !b.cursoId.isEmpty {
+                                        Button("Pasar lista") { paseDe = b }
+                                            .buttonStyle(.bordered)
+                                            .tint(Marca.azul)
+                                            .frame(minHeight: 44)
+                                            .padding(.top, 8)
+                                    }
                                 .padding(16)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Marca.superficie)
@@ -77,6 +89,45 @@ struct PantallaHorario: View {
                 }
             }
             .refreshable { modelo.cargarHorario() }
+            .navigationDestination(isPresented: Binding(
+                get: { paseDe != nil },
+                set: { if !$0 { pase.cerrar(); paseDe = nil } }
+            )) {
+                if let b = paseDe {
+                    PantallaPaseDeClase(
+                        titulo: "\(b.materia) \(b.grupo)",
+                        subtitulo: "Hoy, " + Horario.rango(b),
+                        modelo: pase
+                    ) { texto in
+                        pase.cerrar()
+                        paseDe = nil
+                        aviso = texto
+                    }
+                    .onAppear {
+                        guard let tenant = modelo.estado.sesion?.tenantId else { return }
+                        pase.abrir(tenantId: tenant, cursoId: b.cursoId, fecha: PaseConPuerta.fechaDeHoy()) { [modelo] in
+                            modelo.estado.sesion?.token
+                        }
+                    }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let aviso = aviso {
+                    Text(aviso)
+                        .font(.subheadline)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Marca.tinta.opacity(0.92))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .padding(.bottom, 16)
+                        .transition(.opacity)
+                        .task {
+                            try? await Task.sleep(nanoseconds: 4_000_000_000)
+                            self.aviso = nil
+                        }
+                }
+            }
             .onAppear {
                 if !dias.contains(dia) { dia = Horario.diaInicial(hoy, bloques) }
                 if modelo.estado.horario == nil && !modelo.estado.cargandoHorario { modelo.cargarHorario() }
