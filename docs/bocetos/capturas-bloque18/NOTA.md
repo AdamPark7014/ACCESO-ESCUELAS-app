@@ -63,6 +63,9 @@ Encontró 20 puntos. Las pastillas tardías ya se ven iguales en todas las panta
   - el recibo trae «Copiar», que cambia a «Copiado» (`alumno-recibo-copiar.png`).
 - **No es un defecto:** la lista sí va en orden. Dentro de cada sección es alfabética por nombre, como la lista en papel
   (`Calificar.ordenadas`).
+- **Después del bloque 5 (07-12, ~15:10 México):** en Android, los iconos de la barra quedan todos de contorno y con el
+  mismo trazo. Clases (libro) y Avisos de la familia (megáfono) eran rellenos y ahora son dibujos propios de contorno.
+  iOS usa los símbolos del sistema, que ya son parejos. Ya no queda pendiente lo de los iconos mezclados.
 - **Sigue pendiente:**
   - con decisión de Adam: el color de los números, un solo nombre para lo tardío, la paleta y «Autorizo»;
   - sin decisión de Adam: los huecos con poco contenido, los iconos rellenos y de contorno mezclados en la barra, y

@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-07 ~15:10 México (claude-code en la PC de Adam): las apps después del bloque 5 (universidad).** Nada se desplegó.
+  - **Verificación:** se aplicaron `examenes_banco` y `universidad_bloque5` a `escuelas_e2e` y la API local se reconstruyó.
+    - Pruebas: API 141 suites / 2,278 casos, web 890, redact 13, y Android `testDebugUnitTest assembleDebug`, todo en verde.
+    - **Dominio: 6 fallas** en `acceso.spec.ts:270`: el servidor sirve `/planes-estudio` en el menú y la web no lo tiene. Lo arregla el hilo de alta y yo no lo toqué.
+    - En el emulador, el maestro, la familia y el alumno K-12 se ven bien.
+    - Alumno universitario: no lo pude revisar, porque la base local no tiene NivelDeEscuela, PeriodoLectivo ni PlanEstudios. El hilo de alta hará la siembra; el capataz §2g de la inscripción en Android queda pendiente hasta tenerla.
+  - **Arreglo de la NOTA del bloque 18:** la barra de Android queda toda en iconos de contorno; `ic_clases` e `ic_comunicados` son dibujos propios. Captura: `docs/bocetos/capturas-bloque18/android/barras-contorno.png`.
+  - Web: no aplica. API: sin cambios. Android: hecho. iOS: no aplica (símbolos del sistema).
+
 - **2026-12-07 ~15:20 México (claude-code, hilo del alta de escuelas, en la laptop): bloque 5 Universidad, menús solo con oferta libre (`e745046`), Android (`b536d62`) e iOS (`68a5490`). Nada desplegado.**
   - **Pedido del coordinador (20:16 UTC):** «Los menús Oferta, Planes y Citas solo deben salir si el colegio tiene un NivelDeEscuela con organización OFERTA_LIBRE… Que Citas use el mismo formato de hora que los horarios (24 h)… Luego sigue con Android e iOS.»
   - **`e745046`:**
