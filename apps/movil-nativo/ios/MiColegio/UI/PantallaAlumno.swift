@@ -80,7 +80,7 @@ struct PantallaHoyAlumno: View {
                 .interactiveDismissDisabled(modelo.estado.entregando)
         }
         .sheet(isPresented: $verAvisos) {
-            PantallaAvisos(modelo: modelo, comunicados: comunicados)
+            PantallaAvisos(modelo: modelo, comunicados: comunicados) { verAvisos = false }
         }
     }
 
@@ -105,7 +105,7 @@ struct PantallaHoyAlumno: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Modulo.clases.color)
+                .background(ColoresDeMateria.de(c.bloque.materia))
                 .cornerRadius(16)
             }
             .buttonStyle(.plain)
@@ -129,6 +129,11 @@ struct PantallaHoyAlumno: View {
             .fixedSize(horizontal: false, vertical: true)
             encabezado(titulo, accion: "Ver todo") { modelo.irA(.clases) }
             lista(Array(paraEseDia.prefix(PortadaDelAlumno.primerasPorEntregar)), vacio: "Nada para ese día. Buen descanso.")
+            let atrasadas = PortadaDelAlumno.atrasadas(clases) ?? []
+            if !atrasadas.isEmpty {
+                encabezado("Atrasadas que aún se aceptan", accion: nil) {}
+                lista(Array(atrasadas.prefix(PortadaDelAlumno.primerasPorEntregar)), vacio: "")
+            }
             let materias = PortadaDelAlumno.comoVas(clases) ?? []
             if !materias.isEmpty {
                 encabezado("Cómo vas por materia", accion: "Mis notas") { modelo.irA(.notas) }
@@ -139,7 +144,8 @@ struct PantallaHoyAlumno: View {
             lista(Array(pendientes.prefix(PortadaDelAlumno.primerasPorEntregar)), vacio: "Estás al día: no tienes nada por entregar.")
         }
         if !clases.recientes.isEmpty {
-            encabezado("Calificaciones nuevas", accion: "Mis notas") { modelo.irA(.notas) }
+            // En fin de semana «Mis notas» ya está en «Cómo vas»: no se repite.
+            encabezado("Calificaciones nuevas", accion: finDeSemana ? nil : "Mis notas") { modelo.irA(.notas) }
             notasNuevas(Array(clases.recientes.prefix(PortadaDelAlumno.notasNuevas)))
         }
     }
@@ -175,7 +181,9 @@ struct PantallaHoyAlumno: View {
     }
 
     private func renglon(_ t: TareaQueSigue) -> some View {
-        let color = PortadaDelAlumno.urgente(t) ? Modulo.notas.color : Modulo.clases.color
+        // El color es el de la materia; lo urgente se marca con la pastilla llena.
+        let urgente = PortadaDelAlumno.urgente(t)
+        let color = ColoresDeMateria.de(t.curso)
         let detalle = [t.curso, PortadaDelAlumno.cuandoVence(t, hoy: hoy, zona: zona),
                        t.enPapel ? "se entrega en clase" : nil, t.devuelta ? "devuelta para corregir" : nil]
             .compactMap { $0 }.joined(separator: " · ")
@@ -188,13 +196,14 @@ struct PantallaHoyAlumno: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).foregroundColor(Marca.tinta).lineLimit(1)
-                    Text(detalle).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    Text(detalle).font(.caption).foregroundColor(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 8)
                 Text(PortadaDelAlumno.pastilla(t, hoy: hoy, zona: zona))
-                    .font(.caption.weight(.semibold)).foregroundColor(color)
+                    .font(.caption.weight(.semibold)).foregroundColor(urgente ? Color(.systemBackground) : color)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(color.opacity(0.12)))
+                    .background(Capsule().fill(urgente ? Color(.label) : color.opacity(0.12)))
+                    .fixedSize()
             }
             .frame(minHeight: 64)
             .padding(.horizontal, 16)
@@ -209,9 +218,9 @@ struct PantallaHoyAlumno: View {
             ForEach(notas) { n in
                 Button { modelo.irA(.notas) } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(PortadaDeLaFamilia.numero(n.calificacion)).font(.title2.weight(.bold)).monospacedDigit().foregroundColor(Modulo.notas.color)
+                        Text(PortadaDeLaFamilia.numero(n.calificacion)).font(.title2.weight(.bold)).monospacedDigit().foregroundColor(ColoresDeMateria.de(n.curso))
                         Text(PortadaDeLaFamilia.tituloSinMateria(n.titulo, curso: n.curso)).font(.caption).foregroundColor(Marca.tinta).lineLimit(2)
-                        Text(n.curso).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                        Text(n.curso).font(.caption).foregroundColor(.secondary).lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .padding(12)
@@ -244,8 +253,8 @@ struct PantallaHoyAlumno: View {
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Modulo.notas.color.opacity(0.14))
-                            Capsule().fill(Modulo.notas.color).frame(width: g.size.width * min(max(m.promedio / 100, 0), 1))
+                            Capsule().fill(ColoresDeMateria.de(m.curso).opacity(0.14))
+                            Capsule().fill(ColoresDeMateria.de(m.curso)).frame(width: g.size.width * min(max(m.promedio / 100, 0), 1))
                         }
                     }
                     .frame(height: 6)

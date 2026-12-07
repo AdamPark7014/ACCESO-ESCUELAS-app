@@ -52,7 +52,8 @@ final class PortadaDelAlumnoTests: XCTestCase {
             t("5", .sinFecha, nil),
         ])
         let lunes = PortadaDelAlumno.primerDiaDeClases(sabado)
-        XCTAssertEqual(PortadaDelAlumno.paraElDia(c, dia: lunes, zona: zona)?.map { $0.tareaId }, ["1", "3"])
+        XCTAssertEqual(PortadaDelAlumno.paraElDia(c, dia: lunes, zona: zona)?.map { $0.tareaId }, ["3"])
+        XCTAssertEqual(PortadaDelAlumno.atrasadas(c)?.map { $0.tareaId }, ["1"])
         XCTAssertEqual(PortadaDelAlumno.enLaSemana(c, hoy: sabado, zona: zona), 2)
         XCTAssertNil(PortadaDelAlumno.paraElDia(nil, dia: lunes, zona: zona))
         XCTAssertEqual(PortadaDelAlumno.nombreDelDia(lunes), "Lunes 14")
@@ -74,5 +75,11 @@ final class PortadaDelAlumnoTests: XCTestCase {
                        "Prof. Ruiz · 2 clases hoy")
         XCTAssertEqual(PortadaDelAlumno.detalleDeClase(ClaseClave(bloque: horario[2], ahora: false, enDias: 2, fecha: jueves), horario: horario),
                        "tu única clase de ese día")
+    }
+
+    func testCadaMateriaTieneSuColorElMismoEnLasDosApps() {
+        // C+i+e+n+c+i+a+s = 799; 799 mod 8 = 7.
+        XCTAssertEqual(PortadaDelAlumno.indiceDeMateria("Ciencias"), 7)
+        XCTAssertTrue((0..<PortadaDelAlumno.coloresDeMateria).contains(PortadaDelAlumno.indiceDeMateria("Ética y Ciudadanía")))
     }
 }

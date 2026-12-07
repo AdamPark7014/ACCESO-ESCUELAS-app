@@ -111,6 +111,17 @@ enum Modulo {
     }
 }
 
+/// El color de identidad de cada materia (boceto del alumno aprobado el 06-12-2026).
+/// Ocho tonos, ninguno verde, ámbar ni rojo. Espejo de `ColoresDeMateria` en `Tema.kt`.
+enum ColoresDeMateria {
+    private static let tonos: [UInt32] = [0x3949AB, 0x00796B, 0x8E24AA, 0x0277BD, 0xC2185B, 0x5E35B1, 0x00838F, 0x283593]
+
+    static func de(_ curso: String) -> Color {
+        let v = tonos[PortadaDelAlumno.indiceDeMateria(curso)]
+        return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
 /// Dos círculos del color del módulo con su ícono al centro. Espejo de `IlustracionDeVacio`.
 struct IlustracionDeVacio: View {
     let icono: String

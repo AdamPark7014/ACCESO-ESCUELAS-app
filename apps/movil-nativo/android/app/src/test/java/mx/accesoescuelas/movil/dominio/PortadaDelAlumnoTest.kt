@@ -60,7 +60,8 @@ class PortadaDelAlumnoTest {
             t("5", GrupoTarea.SIN_FECHA, null),
         )
         val lunes = PortadaDelAlumno.primerDiaDeClases(sabado)
-        assertEquals(listOf("1", "3"), PortadaDelAlumno.paraElDia(c, lunes, zona)!!.map { it.tareaId })
+        assertEquals(listOf("3"), PortadaDelAlumno.paraElDia(c, lunes, zona)!!.map { it.tareaId })
+        assertEquals(listOf("1"), PortadaDelAlumno.atrasadas(c)!!.map { it.tareaId })
         // De hoy a siete días: el 14 y el 16 (lo atrasado no es «de la semana»).
         assertEquals(2, PortadaDelAlumno.enLaSemana(c, sabado, zona))
         assertNull(PortadaDelAlumno.paraElDia(null, lunes, zona))
@@ -85,5 +86,13 @@ class PortadaDelAlumnoTest {
         assertEquals("Prof. Ruiz · 2 clases hoy", PortadaDelAlumno.detalleDeClase(hoy, horario))
         val arte = ClaseClave(horario[2], ahora = false, enDias = 2, fecha = LocalDate.of(2026, 12, 10))
         assertEquals("tu única clase de ese día", PortadaDelAlumno.detalleDeClase(arte, horario))
+    }
+
+    @Test
+    fun `cada materia tiene su color, el mismo en las dos apps`() {
+        // C+i+e+n+c+i+a+s = 799; 799 mod 8 = 7.
+        assertEquals(7, PortadaDelAlumno.indiceDeMateria("Ciencias"))
+        assertEquals(PortadaDelAlumno.indiceDeMateria("Química"), PortadaDelAlumno.indiceDeMateria("Química"))
+        assertTrue(PortadaDelAlumno.indiceDeMateria("Ética y Ciudadanía") in 0 until PortadaDelAlumno.COLORES_DE_MATERIA)
     }
 }

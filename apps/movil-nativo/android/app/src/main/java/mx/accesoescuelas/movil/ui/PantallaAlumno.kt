@@ -85,10 +85,7 @@ fun PantallaHoyAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
     val nombre = estado.sesion?.nombre
     val clases = estado.clases
     val sinLeer = MisAvisos.sinLeer(estado.avisos.orEmpty())
-    val abrirTarea = { t: TareaQueSigue ->
-        modelo.irA(Pestana.CLASES)
-        modelo.abrirEntrega(t.tareaId)
-    }
+    val abrirTarea = { t: TareaQueSigue -> modelo.abrirEntregaDesdeHoy(t.tareaId) }
 
     Scaffold(
         topBar = {
@@ -192,6 +189,11 @@ fun PantallaHoyAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
                         }
                         Encabezado("Para el ${PortadaDelAlumno.nombreDelDia(dia).lowercase()}", accion = "Ver todo") { modelo.irA(Pestana.CLASES) }
                         ListaPorEntregar(paraEseDia.take(PortadaDelAlumno.PRIMERAS_POR_ENTREGAR), hoy, zona, vacio = "Nada para ese día. Buen descanso.", alAbrir = abrirTarea)
+                        val atrasadas = PortadaDelAlumno.atrasadas(clases).orEmpty()
+                        if (atrasadas.isNotEmpty()) {
+                            Encabezado("Atrasadas que aún se aceptan")
+                            ListaPorEntregar(atrasadas.take(PortadaDelAlumno.PRIMERAS_POR_ENTREGAR), hoy, zona, vacio = "", alAbrir = abrirTarea)
+                        }
                         val materias = PortadaDelAlumno.comoVas(clases).orEmpty()
                         if (materias.isNotEmpty()) {
                             Encabezado("Cómo vas por materia", accion = "Mis notas") { modelo.irA(Pestana.NOTAS) }
@@ -211,7 +213,8 @@ fun PantallaHoyAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
                         )
                     }
                     if (clases.recientes.isNotEmpty()) {
-                        Encabezado("Calificaciones nuevas", accion = "Mis notas") { modelo.irA(Pestana.NOTAS) }
+                        // En fin de semana «Mis notas» ya está en «Cómo vas»: no se repite.
+                        Encabezado("Calificaciones nuevas", accion = if (finDeSemana) null else "Mis notas") { modelo.irA(Pestana.NOTAS) }
                         NotasNuevas(clases.recientes.take(PortadaDelAlumno.NOTAS_NUEVAS)) { modelo.irA(Pestana.NOTAS) }
                     }
                 }
@@ -226,7 +229,7 @@ private fun TarjetaDeSuClase(cuando: String, aula: String, materia: String, deta
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Modulo.CLASES.color, RoundedCornerShape(16.dp))
+            .background(ColoresDeMateria.solido(materia), RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClickLabel = "Ver mi horario") { alTocar() }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -259,8 +262,9 @@ private fun ListaPorEntregar(
         }
         lista.forEachIndexed { i, t ->
             if (i > 0) HorizontalDivider()
+            // El color es el de la materia; lo urgente se marca con la pastilla llena.
             val urgente = PortadaDelAlumno.urgente(t)
-            val c = if (urgente) Modulo.NOTAS.color else Modulo.CLASES.color
+            val c = ColoresDeMateria.de(t.curso)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -286,8 +290,17 @@ private fun ListaPorEntregar(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(PortadaDelAlumno.pastilla(t, hoy, zona), color = c, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Box(
+                    Modifier
+                        .background(if (urgente) MaterialTheme.colorScheme.onSurface else c.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        PortadaDelAlumno.pastilla(t, hoy, zona),
+                        color = if (urgente) MaterialTheme.colorScheme.surface else c,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -306,9 +319,9 @@ private fun NotasNuevas(notas: List<CalificacionNueva>, alTocar: () -> Unit) {
                     .semantics(mergeDescendants = true) { contentDescription = "${PortadaDeLaFamilia.numero(n.calificacion)} en ${n.titulo}, ${n.curso}" },
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(PortadaDeLaFamilia.numero(n.calificacion), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Modulo.NOTAS.color)
+                    Text(PortadaDeLaFamilia.numero(n.calificacion), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = ColoresDeMateria.de(n.curso))
                     Text(PortadaDeLaFamilia.tituloSinMateria(n.titulo, n.curso), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(n.curso, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(n.curso, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -331,11 +344,12 @@ private fun ComoVas(materias: List<mx.accesoescuelas.movil.dominio.PromedioDeMat
                     Text(PortadaDeLaFamilia.numero(m.promedio), fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(6.dp))
+                val cm = ColoresDeMateria.de(m.curso)
                 LinearProgressIndicator(
                     progress = { (m.promedio / 100.0).toFloat().coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = Modulo.NOTAS.color,
-                    trackColor = Modulo.NOTAS.color.copy(alpha = 0.14f),
+                    color = cm,
+                    trackColor = cm.copy(alpha = 0.14f),
                     gapSize = 0.dp,
                     drawStopIndicator = {},
                 )

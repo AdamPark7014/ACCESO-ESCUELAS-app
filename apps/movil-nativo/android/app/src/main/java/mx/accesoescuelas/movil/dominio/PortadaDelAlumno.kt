@@ -64,10 +64,22 @@ object PortadaDelAlumno {
         return d
     }
 
-    /** Lo que vence ese día (o antes y todavía se acepta: también hay que llevarlo). */
+    /** Lo que vence de hoy a ese día (sin lo atrasado: eso va en su propia lista). */
     fun paraElDia(c: ClasesDelAlumno?, dia: LocalDate, zona: ZoneId): List<TareaQueSigue>? = porEntregar(c)?.filter {
-        it.grupo == GrupoTarea.VENCIDA || PortadaDeLaFamilia.diaEnZona(it.venceEn, zona)?.let { d -> !d.isAfter(dia) } == true
+        it.grupo != GrupoTarea.VENCIDA && PortadaDeLaFamilia.diaEnZona(it.venceEn, zona)?.let { d -> !d.isAfter(dia) } == true
     }
+
+    /** Lo que ya venció pero el maestro todavía acepta. */
+    fun atrasadas(c: ClasesDelAlumno?): List<TareaQueSigue>? = porEntregar(c)?.filter { it.grupo == GrupoTarea.VENCIDA }
+
+    /** Cuántos colores de materia hay (`ColoresDeMateria` en Tema.kt y Tema.swift). */
+    const val COLORES_DE_MATERIA = 8
+
+    /**
+     * El color de identidad de la materia, el mismo en Hoy, Clases y Notas y en
+     * las dos apps: suma de las unidades UTF-16 del nombre, módulo 8.
+     */
+    fun indiceDeMateria(curso: String): Int = curso.sumOf { it.code } % COLORES_DE_MATERIA
 
     /** Lo que vence de hoy a siete días. */
     fun enLaSemana(c: ClasesDelAlumno?, hoy: LocalDate, zona: ZoneId): Int? = porEntregar(c)?.count {

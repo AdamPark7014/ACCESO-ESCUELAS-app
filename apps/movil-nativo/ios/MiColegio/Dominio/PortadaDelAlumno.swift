@@ -63,14 +63,23 @@ enum PortadaDelAlumno {
         return d
     }
 
-    /// Lo que vence ese día (o antes y todavía se acepta: también hay que llevarlo).
+    /// Lo que vence de hoy a ese día (sin lo atrasado: eso va en su propia lista).
     static func paraElDia(_ c: ClasesDelAlumno?, dia: MomentoEscolar, zona: TimeZone) -> [TareaQueSigue]? {
         porEntregar(c)?.filter { t in
-            if t.grupo == .vencida { return true }
+            if t.grupo == .vencida { return false }
             guard let d = PortadaDeLaFamilia.diaEnZona(t.venceEn, zona: zona) else { return false }
             return d.diasHasta(dia) >= 0
         }
     }
+
+    /// Lo que ya venció pero el maestro todavía acepta.
+    static func atrasadas(_ c: ClasesDelAlumno?) -> [TareaQueSigue]? { porEntregar(c)?.filter { $0.grupo == .vencida } }
+
+    /// Cuántos colores de materia hay (`ColoresDeMateria` en Tema.swift y Tema.kt).
+    static let coloresDeMateria = 8
+
+    /// El color de identidad de la materia, el mismo en las dos apps: suma de las unidades UTF-16 del nombre, módulo 8.
+    static func indiceDeMateria(_ curso: String) -> Int { curso.utf16.reduce(0) { $0 + Int($1) } % coloresDeMateria }
 
     /// Lo que vence de hoy a siete días.
     static func enLaSemana(_ c: ClasesDelAlumno?, hoy: MomentoEscolar, zona: TimeZone) -> Int? {

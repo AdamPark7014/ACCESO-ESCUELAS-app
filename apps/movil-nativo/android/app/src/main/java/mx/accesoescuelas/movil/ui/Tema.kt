@@ -143,6 +143,26 @@ enum class Modulo(private val claro: Long, private val oscuro: Long) {
         @Composable get() = Color(if (isSystemInDarkTheme()) oscuro else claro)
 }
 
+/*
+ * El color de identidad de cada materia (boceto del alumno aprobado el
+ * 06-12-2026: «cada materia tiene su color, el mismo en Clases, Notas y
+ * Horario»). Ocho tonos, ninguno verde, ámbar ni rojo. El índice sale de
+ * `PortadaDelAlumno.indiceDeMateria`. Espejo en `Tema.swift`.
+ */
+object ColoresDeMateria {
+    private val claros = listOf(0xFF3949AB, 0xFF00796B, 0xFF8E24AA, 0xFF0277BD, 0xFFC2185B, 0xFF5E35B1, 0xFF00838F, 0xFF283593)
+    private val oscuros = listOf(0xFF9FA8F0, 0xFF6FD3C4, 0xFFD69BE6, 0xFF81C8F0, 0xFFF48FB1, 0xFFB39DDB, 0xFF80DEEA, 0xFF9FA8DA)
+
+    @Composable
+    fun de(curso: String): Color {
+        val i = mx.accesoescuelas.movil.dominio.PortadaDelAlumno.indiceDeMateria(curso)
+        return Color(if (isSystemInDarkTheme()) oscuros[i] else claros[i])
+    }
+
+    /** Para un fondo lleno con texto blanco: siempre el tono fuerte, también en oscuro. */
+    fun solido(curso: String): Color = Color(claros[mx.accesoescuelas.movil.dominio.PortadaDelAlumno.indiceDeMateria(curso)])
+}
+
 /** Los colores de una pestaña de la barra inferior con el color de su módulo. */
 @Composable
 fun coloresDePestana(modulo: Modulo): NavigationBarItemColors {

@@ -935,6 +935,18 @@ class ModeloPortal(
         _estado.value = _estado.value.copy(entregaAbierta = tareaId, recibo = null, errorEntrega = null)
     }
 
+    /**
+     * Desde «Hoy»: abre la entrega en «Clases» sin volver a pedir la lista. Ya
+     * está cargada, y una segunda petición a medias dejaba un error viejo detrás
+     * del diálogo (capataz, 07-12-2026).
+     */
+    fun abrirEntregaDesdeHoy(tareaId: String) {
+        if (_estado.value.entregando) return
+        _estado.value = _estado.value.copy(
+            pestana = Pestana.CLASES, entregaAbierta = tareaId, recibo = null, errorEntrega = null, errorClases = null,
+        )
+    }
+
     /** Se cierra el diálogo de entrega (nunca a medio envío). */
     fun cerrarEntrega() {
         if (_estado.value.entregando) return

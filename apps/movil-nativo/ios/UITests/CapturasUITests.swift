@@ -61,7 +61,7 @@ final class CapturasUITests: XCTestCase {
             tocar(campana)
             esperarCalma()
             capturar("alumno-3-avisos")
-            app.swipeDown(velocity: .fast)
+            tocarBoton("Listo")
             esperarCalma()
         }
         tocarPestana("Clases")

@@ -8,6 +8,8 @@ struct PantallaAvisos: View {
     @ObservedObject var modelo: ModeloPortal
     /// Los comunicados de la escuela: el alumno los abre desde aquí (ver `PantallaComunicados.swift`).
     @ObservedObject var comunicados: ModeloComunicados
+    /// Abierta como hoja desde la campana de «Hoy»: lleva «Listo» en vez del menú de la cuenta.
+    var alCerrar: (() -> Void)? = nil
 
     private var avisos: [AvisoDelPortal]? { modelo.estado.avisos }
 
@@ -54,11 +56,15 @@ struct PantallaAvisos: View {
             .navigationTitle("Mis avisos")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    MenuDeCuenta(
-                        actualizando: modelo.estado.cargandoAvisos,
-                        alActualizar: { modelo.cargarAvisos() },
-                        alSalir: { modelo.salir() }
-                    )
+                    if let cerrar = alCerrar {
+                        Button("Listo", action: cerrar).fontWeight(.semibold)
+                    } else {
+                        MenuDeCuenta(
+                            actualizando: modelo.estado.cargandoAvisos,
+                            alActualizar: { modelo.cargarAvisos() },
+                            alSalir: { modelo.salir() }
+                        )
+                    }
                 }
             }
             .refreshable { modelo.cargarAvisos() }

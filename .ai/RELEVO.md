@@ -21,6 +21,12 @@
     - `alumno-sabado.png` y `alumno-sabado-abajo.png` (reloj del emulador puesto en sábado 12 y luego regresado a automático).
   - **Capturas iOS de la familia (CI 47762363635):** `ios-familia-1-hoy.png` y `ios-familia-1b-hoy-abajo.png`.
   - **Visto una vez en el emulador:** al tocar una tarea, «Mis clases» enseñó «No pudimos traer tus tareas» detrás de la hoja. No se repitió en tres intentos. La API local estaba ocupada a la vez con el capataz web: queda anotado, sin arreglo.
+  - **Revisión en frío (segundo par de ojos, sobre las capturas): alumno 5.5, familia 5.5, maestro 6.** No es 10. Se corrigió lo que sigue el boceto aprobado:
+    - **Color por materia** (el boceto lo pide): `PortadaDelAlumno.indiceDeMateria` y `ColoresDeMateria` en `Tema.kt`/`Tema.swift`. Son 8 tonos, ninguno verde, ámbar ni rojo, y el índice es el mismo en las dos apps (prueba con «Ciencias» → 7). Se aplica a la tarjeta de la clase, al ícono de la tarea, a la nota y a la barra de «Cómo vas». Lo urgente se marca con la pastilla llena (tinta), no con otro color.
+    - En fin de semana, «Para el lunes N» ya no mezcla lo atrasado: va aparte en «Atrasadas que aún se aceptan».
+    - «Mis notas» deja de salir dos veces.
+    - **Android:** tocar una tarea desde «Hoy» abre la entrega sin volver a pedir la lista (`abrirEntregaDesdeHoy`). Se acabó el error viejo detrás del diálogo.
+    - **iOS:** la hoja de avisos lleva «Listo»; antes no había cómo cerrarla salvo deslizando. El renglón de la tarea da 2 líneas al detalle («venció el…» se cortaba).
   - **Nada desplegado.**
 
 - **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**
