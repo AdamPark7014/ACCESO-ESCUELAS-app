@@ -544,6 +544,8 @@ private fun HojaDeEntrega(
                 if (recibo != null) {
                     val hora = remember(recibo.recibo) {
                         java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.forLanguageTag("es-MX")))
+                            // «a. m.» ya trae su punto: sin quitarlo la frase acabaría en «a. m..».
+                            .removeSuffix(".")
                     }
                     Text(
                         // El título ya dice «Entregada»: aquí no se repite. Tarde va en ámbar, no en el verde de «a tiempo».

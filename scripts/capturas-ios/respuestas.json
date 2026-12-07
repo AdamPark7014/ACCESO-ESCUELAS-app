@@ -1497,40 +1497,7 @@
   "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/lo-que-sigue": {
    "estado": 200,
    "cuerpo": {
-    "vencidas": [
-     {
-      "tareaId": "sim-tar-012-1-0",
-      "titulo": "Cálculo Diferencial: actividad 1",
-      "curso": "Cálculo Diferencial",
-      "cursoId": "sim-cur-012-1",
-      "venceEn": "2026-11-19T07:30:48.812Z",
-      "seAcepta": true,
-      "aceptaHasta": null,
-      "devuelta": false,
-      "tipoEntrega": "AMBOS",
-      "intentosUsados": 0,
-      "intentosMax": 1,
-      "restantes": 0,
-      "observacion": null,
-      "grupo": "VENCIDA"
-     },
-     {
-      "tareaId": "sim-tar-012-3-1",
-      "titulo": "Ética y Ciudadanía: actividad 2",
-      "curso": "Ética y Ciudadanía",
-      "cursoId": "sim-cur-012-3",
-      "venceEn": "2026-12-05T07:30:48.812Z",
-      "seAcepta": true,
-      "aceptaHasta": null,
-      "devuelta": false,
-      "tipoEntrega": "AMBOS",
-      "intentosUsados": 0,
-      "intentosMax": 1,
-      "restantes": 0,
-      "observacion": null,
-      "grupo": "VENCIDA"
-     }
-    ],
+    "vencidas": [],
     "hoy": [],
     "pronto": [],
     "sinFecha": [],
@@ -1620,10 +1587,10 @@
         "categoriaId": null,
         "nombre": "Sin categoría",
         "peso": 100,
-        "promedio": 61.3
+        "promedio": 81.7
        }
       ],
-      "total": 61.3
+      "total": 81.7
      }
     ]
    }
@@ -1686,7 +1653,7 @@
    "estado": 200,
    "cuerpo": {
     "usuarioId": "sim-doc-000",
-    "vigenteAl": "2026-12-06T22:17:27.667Z",
+    "vigenteAl": "2026-12-07T10:07:17.320Z",
     "cursos": [
      {
       "id": "sim-cur-004-2",
@@ -1695,6 +1662,7 @@
       "nombre": "Ciencias Naturales",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-cienciasnaturales",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr010014ayfebheoi87a",
        "nombre": "2o Primaria A",
@@ -1728,6 +1696,7 @@
       "nombre": "Lenguaje y comunicación",
       "docenteUsuarioId": "sim-doc-006",
       "materiaId": "sim-materia-lenguajeycomunicacion",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr000010ayfeygpshsa4",
        "nombre": "Kínder 3 A",
@@ -1775,6 +1744,7 @@
       "nombre": "Lenguaje y comunicación",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-lenguajeycomunicacion",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jqzx000wayfescqavl85",
        "nombre": "Kínder 1 A",
@@ -1808,6 +1778,7 @@
       "nombre": "Literatura",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-literatura",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr05001kayfeshoo4238",
        "nombre": "1er Semestre A",
@@ -1841,6 +1812,7 @@
       "nombre": "Matemáticas",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-matematicas",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr03001cayfewu1m8ns3",
        "nombre": "6o Primaria A",
@@ -1874,6 +1846,7 @@
       "nombre": "Psicología del Desarrollo",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-psicologiadeldesarrollo",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr09001yayfel6ap282o",
        "nombre": "Derecho 3er cuatrimestre",
@@ -1907,6 +1880,7 @@
       "nombre": "Ética y Ciudadanía",
       "docenteUsuarioId": "sim-doc-000",
       "materiaId": "sim-materia-eticayciudadania",
+      "plantillaId": null,
       "grupo": {
        "id": "cmx78jr07001qayfe822gl0if",
        "nombre": "6o Semestre A",
@@ -1940,7 +1914,7 @@
   "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/docentes/mi-bandeja": {
    "estado": 200,
    "cuerpo": {
-    "vigenteAl": "2026-12-06T22:17:27.866Z",
+    "vigenteAl": "2026-12-07T10:07:17.845Z",
     "tareas": [
      {
       "id": "sim-tar-019-2-2",
@@ -5087,6 +5061,7 @@
     "nombre": "Ética y Ciudadanía",
     "docenteUsuarioId": "sim-doc-003",
     "materiaId": "sim-materia-eticayciudadania",
+    "plantillaId": null,
     "grupo": {
      "id": "cmx78jr05001kayfeshoo4238",
      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
@@ -5164,6 +5139,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "cmx9xf6f101bf1mxwml9qwur2",
@@ -5200,6 +5178,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "cmx9wrq6j01011mxwpzk6p3cl",
@@ -5260,6 +5241,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "sim-ent-sim-tar-012-3-0-sim-al-012",
@@ -5292,6 +5276,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [],
       "rubrica": null,
       "cuestionario": null,
@@ -5313,6 +5300,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "sim-ent-sim-tar-012-3-2-sim-al-012",
@@ -5444,14 +5434,14 @@
   "ALUMNO|POST /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-3-1/intentos": {
    "estado": 201,
    "cuerpo": {
-    "id": "cmxd0e6560260w3u0p9tso8p5",
+    "id": "cmxd41eez006sres2fivg1ug0",
     "tareaId": "sim-tar-012-3-1",
     "alumnoId": "sim-al-012",
     "numero": 1,
     "texto": null,
-    "enviadoEn": "2026-12-07T08:29:08.571Z",
+    "enviadoEn": "2026-12-07T10:11:11.276Z",
     "tarde": true,
-    "recibo": "2EA4-E07F-3B73-7F79",
+    "recibo": "9093-AA36-3F19-D8FD",
     "enviadoPorId": "sim-usr-sim-al-012",
     "estado": "ENVIADO",
     "calificacion": null,
@@ -5462,10 +5452,10 @@
     "observacionBorrador": null,
     "archivos": [
      {
-      "id": "cmxd0e6560261w3u0qp08xaxr",
+      "id": "cmxd41eez006tres2wu62kdxe",
       "nombre": "Foto 1.jpg",
       "tipo": "image/jpeg",
-      "bytes": 73223,
+      "bytes": 74582,
       "revision": "SIN_REVISAR"
      }
     ],
@@ -6001,6 +5991,663 @@
    "estado": 201,
    "cuerpo": {
     "leidoEn": "2026-12-07T09:30:41.562Z"
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr000010ayfeygpshsa4": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr010014ayfebheoi87a": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jqzx000wayfescqavl85": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr05001kayfeshoo4238": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr09001yayfel6ap282o": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr03001cayfewu1m8ns3": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr07001qayfe822gl0if": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-008-1-0/entregas": {
+   "estado": 200,
+   "cuerpo": {
+    "tareaId": "sim-tar-008-1-0",
+    "titulo": "Matemáticas: actividad 1",
+    "venceEn": "2026-11-19T07:30:48.812Z",
+    "curso": {
+     "id": "sim-cur-008-1",
+     "nombre": "Matemáticas",
+     "grupoId": "cmx78jr03001cayfewu1m8ns3",
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     }
+    },
+    "rubrica": null,
+    "resumen": {
+     "matriculados": 15,
+     "entregadas": 8,
+     "sinEntregar": 7,
+     "calificadas": 4,
+     "porCalificar": 4,
+     "fueraDePlazo": 5,
+     "promedio": 86.3
+    },
+    "filas": [
+     {
+      "alumnoId": "sim-al-108",
+      "nombre": "Ángel García Domínguez",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-108",
+      "entrego": true,
+      "enviadaEn": "2026-11-07T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 98,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-268",
+      "nombre": "Camila Gómez Vázquez",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-268",
+      "entrego": true,
+      "enviadaEn": "2026-11-27T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-028",
+      "nombre": "Cuauhtémoc Sánchez Vázquez",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-028",
+      "entrego": true,
+      "enviadaEn": "2026-11-29T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": 81,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-208",
+      "nombre": "Damián Álvarez Torres",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-068",
+      "nombre": "Frida Ramírez Romero",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-288",
+      "nombre": "Guadalupe Mendoza González",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-288",
+      "entrego": true,
+      "enviadaEn": "2026-11-28T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-168",
+      "nombre": "Iker López López",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-228",
+      "nombre": "Iker Reyes Cruz",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-228",
+      "entrego": true,
+      "enviadaEn": "2026-11-18T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-188",
+      "nombre": "Jimena Domínguez Domínguez",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-128",
+      "nombre": "Jimena Hernández Morales",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-008",
+      "nombre": "Julián Medina Martínez",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-048",
+      "nombre": "Mateo Díaz Medina",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-148",
+      "nombre": "Paulina Herrera Guerrero",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-148",
+      "entrego": true,
+      "enviadaEn": "2026-12-02T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-248",
+      "nombre": "Rodrigo Flores Mendoza",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-248",
+      "entrego": true,
+      "enviadaEn": "2026-11-25T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": 100,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-088",
+      "nombre": "Sebastián Torres Rojas",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-008-1-0-sim-al-088",
+      "entrego": true,
+      "enviadaEn": "2026-11-09T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 66,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     }
+    ]
+   }
+  },
+  "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-004-2-0/entregas": {
+   "estado": 200,
+   "cuerpo": {
+    "tareaId": "sim-tar-004-2-0",
+    "titulo": "Ciencias Naturales: actividad 1",
+    "venceEn": "2026-11-19T07:30:48.812Z",
+    "curso": {
+     "id": "sim-cur-004-2",
+     "nombre": "Ciencias Naturales",
+     "grupoId": "cmx78jr010014ayfebheoi87a",
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     }
+    },
+    "rubrica": null,
+    "resumen": {
+     "matriculados": 15,
+     "entregadas": 10,
+     "sinEntregar": 5,
+     "calificadas": 9,
+     "porCalificar": 1,
+     "fueraDePlazo": 2,
+     "promedio": 77.3
+    },
+    "filas": [
+     {
+      "alumnoId": "sim-al-184",
+      "nombre": "Andrea Morales Morales",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-184",
+      "entrego": true,
+      "enviadaEn": "2026-11-24T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": 68,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-064",
+      "nombre": "Axel Medina Estrada",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-064",
+      "entrego": true,
+      "enviadaEn": "2026-11-07T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 81,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-004",
+      "nombre": "Cuauhtémoc Rodríguez Gómez",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-004",
+      "entrego": true,
+      "enviadaEn": "2026-11-06T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 62,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-144",
+      "nombre": "Emilia Ortiz Ramos",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-144",
+      "entrego": true,
+      "enviadaEn": "2026-11-14T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 98,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-224",
+      "nombre": "Héctor Morales Sánchez",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-044",
+      "nombre": "Isabella Castillo Ruiz",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-124",
+      "nombre": "Isabella Morales Hernández",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-124",
+      "entrego": true,
+      "enviadaEn": "2026-11-17T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-104",
+      "nombre": "María José Domínguez Gutiérrez",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-204",
+      "nombre": "Mariana Reyes Romero",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-204",
+      "entrego": true,
+      "enviadaEn": "2026-11-05T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 66,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-024",
+      "nombre": "Mateo Chávez Vázquez",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-084",
+      "nombre": "Maximiliano Ramírez González",
+      "enElGrupo": true,
+      "entregaId": null,
+      "entrego": false,
+      "enviadaEn": null,
+      "fueraDePlazo": null,
+      "calificacion": null,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-264",
+      "nombre": "Paulina Pérez López",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-264",
+      "entrego": true,
+      "enviadaEn": "2026-11-24T07:30:48.812Z",
+      "fueraDePlazo": true,
+      "calificacion": 83,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-284",
+      "nombre": "Regina Díaz Guerrero",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-284",
+      "entrego": true,
+      "enviadaEn": "2026-11-17T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 94,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-164",
+      "nombre": "Rodrigo Ruiz Cruz",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-164",
+      "entrego": true,
+      "enviadaEn": "2026-11-03T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 79,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     },
+     {
+      "alumnoId": "sim-al-244",
+      "nombre": "Tadeo Mendoza López",
+      "enElGrupo": true,
+      "entregaId": "sim-ent-sim-tar-004-2-0-sim-al-244",
+      "entrego": true,
+      "enviadaEn": "2026-11-03T07:30:48.812Z",
+      "fueraDePlazo": false,
+      "calificacion": 65,
+      "observacion": null,
+      "calificacionBorrador": null,
+      "observacionBorrador": null,
+      "calificadaEn": null,
+      "calificadaPor": null,
+      "registradaPor": null,
+      "conIntentos": false,
+      "devuelta": false
+     }
+    ]
+   }
+  },
+  "ALUMNO|POST /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-1-0/intentos": {
+   "estado": 201,
+   "cuerpo": {
+    "id": "cmxd3zeoc006eres24gjq761l",
+    "tareaId": "sim-tar-012-1-0",
+    "alumnoId": "sim-al-012",
+    "numero": 1,
+    "texto": null,
+    "enviadoEn": "2026-12-07T10:09:38.253Z",
+    "tarde": true,
+    "recibo": "D7A4-EF24-44B0-AA79",
+    "enviadoPorId": "sim-usr-sim-al-012",
+    "estado": "ENVIADO",
+    "calificacion": null,
+    "observacion": null,
+    "calificadoEn": null,
+    "calificadoPorId": null,
+    "calificacionBorrador": null,
+    "observacionBorrador": null,
+    "archivos": [
+     {
+      "id": "cmxd3zeoc006fres2rxxda2hu",
+      "nombre": "Foto 1.jpg",
+      "tipo": "image/jpeg",
+      "bytes": 71628,
+      "revision": "SIN_REVISAR"
+     }
+    ],
+    "restantes": 0
    }
   }
  }

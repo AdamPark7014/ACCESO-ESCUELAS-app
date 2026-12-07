@@ -461,7 +461,10 @@ private struct HojaDeEntrega: View {
             let f = DateFormatter()
             f.locale = Locale(identifier: "es_MX")
             f.dateFormat = "h:mm a"
-            horaDelRecibo = f.string(from: Date())
+            // «a. m.» ya trae su punto: sin quitarlo la frase acabaría en «a. m..».
+            var h = f.string(from: Date())
+            while h.hasSuffix(".") { h.removeLast() }
+            horaDelRecibo = h
         }
     }
 
