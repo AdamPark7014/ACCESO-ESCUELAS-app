@@ -2,31 +2,36 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -36,12 +41,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,23 +62,34 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.AlumnoEnLista
+import mx.accesoescuelas.movil.dominio.ClaseClave
 import mx.accesoescuelas.movil.dominio.EstadoEnLista
+import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.Lector
 import mx.accesoescuelas.movil.dominio.PaseDeLista
+import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
+import mx.accesoescuelas.movil.dominio.RelojEscolar
+import mx.accesoescuelas.movil.dominio.TareaPorCalificar
+import java.time.Instant
+import java.time.LocalDateTime
 
 /**
- * La jornada del maestro en el teléfono: pase de lista de sus grupos y lo que
- * le falta calificar. Espejo de `apps/web/app/docente` (Mi jornada).
- *
- * El pase va primero (es lo de la mañana); calificar con rúbrica y archivos
- * se hace en la web, pero la nota y la retroalimentación se ponen desde aquí
- * (`PantallaCalificar`).
+ * «Mi jornada» del maestro (boceto aprobado por Adam el 06-12-2026,
+ * `docs/bocetos/app-mi-jornada-maestro.png`). Al abrir contesta lo que el
+ * maestro necesita: su clase de ahora o la siguiente, cuánto le falta
+ * calificar, qué vence y quién no ha entrado. En fin de semana, en lugar de
+ * una lista de «Sin registro», enseña su lunes y su semana. El pase de lista
+ * sigue aquí, debajo, y «Pasar lista» lleva a él. Espejo de `apps/web/app/docente`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
+fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal, mensajesSinLeer: Int = 0) {
     val jornada = estado.jornada
     // Lo marcado vive en ids (sobrevive a girar el teléfono). No se borra al
     // pulsar «Marcar»: si falla, sigue elegido; si funciona, esos alumnos dejan
@@ -74,15 +97,53 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     var elegidos by rememberSaveable { mutableStateOf(setOf<String>()) }
     var pidiendoMotivo by rememberSaveable { mutableStateOf(false) }
     var motivo by rememberSaveable { mutableStateOf("") }
-    var verTodas by rememberSaveable { mutableStateOf(false) }
+    var verGruposEnFinDeSemana by rememberSaveable { mutableStateOf(false) }
     val marcables = jornada?.grupos?.flatMap { it.sinPaso }.orEmpty().toSet()
     val seleccion = elegidos.intersect(marcables)
     val lector = jornada?.let { PaseDeLista.lector(it.grupos) } ?: Lector.Normal
+    val desplazamiento = rememberScrollState()
+    val alcance = rememberCoroutineScope()
+    var yDelPase by rememberSaveable { mutableIntStateOf(0) }
+    // La hora del colegio, al minuto: «Ahora · hasta 9:50» cambia sola a la siguiente clase.
+    val instante by produceState(Instant.now()) {
+        while (true) {
+            delay(60_000)
+            value = Instant.now()
+        }
+    }
+    val ahora = LocalDateTime.ofInstant(instante, RelojEscolar.zonaOSuplente(jornada?.zona))
+    val finDeSemana = jornada?.finDeSemana == true
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mi jornada") },
+                navigationIcon = {
+                    Box(
+                        Modifier
+                            .padding(start = 12.dp, end = 4.dp)
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            .clearAndSetSemantics { },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(iniciales(estado.sesion?.nombre), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            PortadaDelMaestro.fechaLarga(ahora.toLocalDate()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            PortadaDelMaestro.saludo(ahora, estado.sesion?.nombre, finDeSemana),
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 actions = {
                     AccionesDeCuenta(estado.cargandoJornada, { modelo.cargarJornada() }, { modelo.salir() })
                 },
@@ -110,19 +171,18 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(desplazamiento)
                     .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Spacer(Modifier.height(0.dp))
                 if (jornada == null && estado.cargandoJornada) {
-                    Spacer(Modifier.height(48.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 estado.errorJornada?.let {
-                    Spacer(Modifier.height(12.dp))
                     Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
                 }
                 estado.avisoPase?.let {
-                    Spacer(Modifier.height(12.dp))
                     Aviso(
                         it,
                         if (estado.avisoPaseError) MaterialTheme.colorScheme.error else Acceso.Permitido,
@@ -130,121 +190,164 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                     )
                 }
                 if (jornada != null) {
-                    // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
-                    if (jornada.finDeSemana) {
-                        Spacer(Modifier.height(12.dp))
-                        Aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", Acceso.SinJuzgar)
-                    } else if (lector is Lector.SinSenal) {
-                        Spacer(Modifier.height(12.dp))
-                        Aviso(
-                            "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
-                                "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
-                            Acceso.Retardo,
-                        )
-                    }
+                    val hoy = ahora.toLocalDate()
+                    val clave = jornada.horario?.let { PortadaDelMaestro.claseClave(it, ahora) }
+                    TarjetaDeClase(
+                        jornada = jornada,
+                        clave = clave,
+                        finDeSemana = finDeSemana,
+                        alPasarLista = { alcance.launch { desplazamiento.animateScrollTo(yDelPase) } },
+                        alCalificar = { modelo.irA(Pestana.CALIFICAR) },
+                        alVerSemana = { modelo.irA(Pestana.HORARIO) },
+                    )
 
-                    if (jornada.grupos.isEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
-                    }
-                    jornada.grupos.forEach { g ->
-                        Spacer(Modifier.height(20.dp))
-                        Text(
-                            "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                        if (lector is Lector.Callados && g.grupoId in lector.grupos) {
-                            Text(
-                                "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
-                                color = Acceso.Retardo,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        val sinPaso = g.sinPaso.filter { it !in seleccion }
-                        if (sinPaso.isNotEmpty() && !jornada.finDeSemana) {
-                            TextButton(onClick = { elegidos = elegidos + sinPaso }, enabled = !estado.marcando) {
-                                Text(if (sinPaso.size == 1) "Elegir al que no tiene paso" else "Elegir a los ${sinPaso.size} sin paso")
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Card(Modifier.fillMaxWidth()) {
-                            g.alumnos.forEachIndexed { i, a ->
-                                if (i > 0) HorizontalDivider()
-                                RenglonAlumno(
-                                    a,
-                                    a.alumnoId in seleccion,
-                                    !estado.marcando && !jornada.finDeSemana,
-                                    finDeSemana = jornada.finDeSemana,
-                                    alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
-                                ) {
-                                    elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
-                                }
-                            }
+                    val total = PortadaDelMaestro.totalPorCalificar(jornada.porCalificar)
+                    val vencen = PortadaDelMaestro.vencenPronto(jornada.porCalificar, hoy)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Mosaico(
+                            cifra = total?.toString() ?: "—",
+                            etiqueta = if (total == 1) "entrega por calificar" else "entregas por calificar",
+                            icono = R.drawable.ic_calificar,
+                            modulo = Modulo.NOTAS,
+                            modifier = Modifier.weight(1f),
+                        ) { modelo.irA(Pestana.CALIFICAR) }
+                        Mosaico(
+                            cifra = vencen?.size?.toString() ?: "—",
+                            etiqueta = if (vencen?.size == 1) "cierra en 7 días" else "cierran en 7 días",
+                            icono = R.drawable.ic_reloj,
+                            modulo = Modulo.HORARIO,
+                            modifier = Modifier.weight(1f),
+                        ) { modelo.irA(Pestana.CALIFICAR) }
+                        if (finDeSemana) {
+                            Mosaico(
+                                cifra = "$mensajesSinLeer",
+                                etiqueta = if (mensajesSinLeer == 1) "mensaje sin leer" else "mensajes sin leer",
+                                icono = R.drawable.ic_mensajes,
+                                modulo = Modulo.MENSAJES,
+                                modifier = Modifier.weight(1f),
+                            ) { modelo.irA(Pestana.MENSAJES) }
+                        } else {
+                            val faltan = PortadaDelMaestro.sinEntrar(jornada)
+                            Mosaico(
+                                cifra = "$faltan",
+                                etiqueta = if (faltan == 1) "alumno sin entrar" else "alumnos sin entrar",
+                                icono = R.drawable.ic_gente,
+                                modulo = Modulo.CLASES,
+                                modifier = Modifier.weight(1f),
+                            ) { alcance.launch { desplazamiento.animateScrollTo(yDelPase) } }
                         }
                     }
 
-                    Spacer(Modifier.height(24.dp))
-                    Text("Por calificar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                    val cola = jornada.porCalificar
-                    when {
-                        cola == null -> Text(
-                            "No se pudo saber qué hay por calificar. Actualiza o revísalo en Aula.",
-                            color = Acceso.Retardo,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        cola.isEmpty() -> Text("Estás al corriente.", style = MaterialTheme.typography.bodySmall)
-                        else -> {
-                            Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.", style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(8.dp))
-                            val visibles = if (verTodas) cola else cola.take(PaseDeLista.MAX_POR_CALIFICAR)
+                    // Lo primero por calificar: tocarlo abre la hoja de calificar.
+                    Encabezado("Por calificar", accion = jornada.porCalificar?.takeIf { it.size > PortadaDelMaestro.PRIMERAS_POR_CALIFICAR }?.let { "Ver las ${it.size}" }) {
+                        modelo.irA(Pestana.CALIFICAR)
+                    }
+                    ListaPorCalificar(jornada.porCalificar, hoy, PortadaDelMaestro.PRIMERAS_POR_CALIFICAR) { modelo.abrirCalificar(it) }
+
+                    if (finDeSemana) {
+                        val semana = jornada.horario?.let { PortadaDelMaestro.proximaSemana(it, jornada.porCalificar, hoy) }.orEmpty()
+                        if (semana.isNotEmpty()) {
+                            Encabezado("Tu próxima semana", accion = "Horario") { modelo.irA(Pestana.HORARIO) }
                             Card(Modifier.fillMaxWidth()) {
-                                visibles.forEachIndexed { i, t ->
+                                semana.forEachIndexed { i, d ->
                                     if (i > 0) HorizontalDivider()
-                                    // Todo el renglón se toca (≥ 64 dp, con onda): calificar es lo que más se hace aquí.
                                     Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 64.dp)
-                                            .clickable(role = Role.Button, onClickLabel = "Calificar ${t.titulo}") { modelo.abrirCalificar(t) }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(t.titulo, fontWeight = FontWeight.SemiBold)
-                                            Text(listOfNotNull(t.curso, t.grupo).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                        }
                                         Text(
-                                            "${t.porCalificar}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = Acceso.Retardo,
-                                            modifier = Modifier.semantics { contentDescription = "${t.porCalificar} por calificar" },
-                                        )
-                                        Text(
-                                            "  ›",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            PortadaDelMaestro.diaCorto(d.fecha),
+                                            style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            // Adorno: el lector de pantalla no lee «›».
-                                            modifier = Modifier.clearAndSetSemantics {},
+                                            modifier = Modifier.width(48.dp),
                                         )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(PortadaDelMaestro.resumenDelDia(d))
+                                            val detalle = listOfNotNull(
+                                                d.primera?.let { "Primera a las $it" },
+                                                d.vencen.firstOrNull()?.let { "cierra «${it.titulo}»" },
+                                            ).joinToString(" · ")
+                                            if (detalle.isNotBlank()) {
+                                                Text(detalle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            if (cola.size > PaseDeLista.MAX_POR_CALIFICAR && !verTodas) {
-                                TextButton(onClick = { verTodas = true }) {
-                                    Text("Ver las ${cola.size - PaseDeLista.MAX_POR_CALIFICAR} restantes")
+                        }
+                    }
+
+                    // El pase de lista. En fin de semana es solo consulta y va plegado.
+                    Box(Modifier.onGloballyPositioned { yDelPase = it.positionInParent().y.toInt() })
+                    if (finDeSemana) {
+                        TextButton(
+                            onClick = { verGruposEnFinDeSemana = !verGruposEnFinDeSemana },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(if (verGruposEnFinDeSemana) "Ocultar mis grupos" else "Ver mis grupos (solo consulta)")
+                        }
+                    } else {
+                        Encabezado("Pase de lista de hoy")
+                        if (lector is Lector.SinSenal) {
+                            Aviso(
+                                "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
+                                    "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
+                                Acceso.Retardo,
+                            )
+                        }
+                    }
+                    if (!finDeSemana || verGruposEnFinDeSemana) {
+                        if (jornada.grupos.isEmpty()) {
+                            Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
+                        }
+                        jornada.grupos.forEach { g ->
+                            Column {
+                                Text(
+                                    "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                if (lector is Lector.Callados && g.grupoId in lector.grupos) {
+                                    Text(
+                                        "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
+                                        color = Acceso.Retardo,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                val sinPaso = g.sinPaso.filter { it !in seleccion }
+                                if (sinPaso.isNotEmpty() && !finDeSemana) {
+                                    TextButton(onClick = { elegidos = elegidos + sinPaso }, enabled = !estado.marcando) {
+                                        Text(if (sinPaso.size == 1) "Elegir al que no tiene paso" else "Elegir a los ${sinPaso.size} sin paso")
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Card(Modifier.fillMaxWidth()) {
+                                    g.alumnos.forEachIndexed { i, a ->
+                                        if (i > 0) HorizontalDivider()
+                                        RenglonAlumno(
+                                            a,
+                                            a.alumnoId in seleccion,
+                                            !estado.marcando && !finDeSemana,
+                                            finDeSemana = finDeSemana,
+                                            alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
+                                        ) {
+                                            elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId
+                                        }
+                                    }
                                 }
                             }
                         }
+                        if (!finDeSemana) {
+                            Text(
+                                "Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(20.dp))
             }
         }
     }
@@ -296,6 +399,235 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
         )
     }
 }
+
+/**
+ * La bandeja completa de calificar (pestaña «Calificar» del maestro). Lo más
+ * atrasado primero; tocar una tarea abre sus entregas y la hoja de calificar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PantallaPorCalificar(estado: EstadoPortal, modelo: ModeloPortal) {
+    val jornada = estado.jornada
+    val cola = jornada?.porCalificar
+    val hoy = LocalDateTime.ofInstant(Instant.now(), RelojEscolar.zonaOSuplente(jornada?.zona)).toLocalDate()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Calificar") },
+                actions = { AccionesDeCuenta(estado.cargandoJornada, { modelo.cargarJornada() }, { modelo.salir() }) },
+            )
+        },
+    ) { relleno ->
+        ZonaDeslizable(estado.cargandoJornada, { modelo.cargarJornada() }, Modifier.padding(relleno)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    jornada == null && estado.cargandoJornada ->
+                        Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    estado.errorJornada != null && cola == null ->
+                        Aviso(estado.errorJornada, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
+                    jornada != null && cola == null -> Aviso(
+                        "No se pudo saber qué hay por calificar. Desliza hacia abajo para intentarlo otra vez.",
+                        Acceso.Retardo,
+                        alReintentar = { modelo.cargarJornada() },
+                    )
+                    cola != null && cola.isEmpty() -> EstadoVacio(
+                        "Estás al corriente",
+                        "Cuando un alumno entregue una tarea de tus cursos, aparecerá aquí para calificarla.",
+                        icono = R.drawable.ic_calificar,
+                        modulo = Modulo.NOTAS,
+                    )
+                    cola != null -> {
+                        val total = cola.sumOf { it.porCalificar }
+                        Text(
+                            "$total ${if (total == 1) "entrega" else "entregas"} en ${cola.size} ${if (cola.size == 1) "tarea" else "tareas"}. " +
+                                "Lo más atrasado va primero.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ListaPorCalificar(cola, hoy, Int.MAX_VALUE) { modelo.abrirCalificar(it) }
+                        Text(
+                            "La nota y el comentario se ponen aquí. La rúbrica y los archivos grandes se califican en la página del colegio.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+/** La clase de ahora (o la siguiente), con lo que se hace en ese momento. */
+@Composable
+private fun TarjetaDeClase(
+    jornada: JornadaDelMaestro,
+    clave: ClaseClave?,
+    finDeSemana: Boolean,
+    alPasarLista: () -> Unit,
+    alCalificar: () -> Unit,
+    alVerSemana: () -> Unit,
+) {
+    val fondo = MaterialTheme.colorScheme.primary
+    val tinta = MaterialTheme.colorScheme.onPrimary
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = fondo, contentColor = tinta),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (clave == null) {
+                Text(
+                    if (jornada.horario == null) "No pudimos traer tu horario" else "Aún no tienes horario",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    if (jornada.horario == null) "Desliza hacia abajo para intentarlo otra vez." else "Cuando dirección lo arme, aquí verás tu clase de ahora y la siguiente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tinta.copy(alpha = 0.88f),
+                )
+            } else {
+                val b = clave.bloque
+                Row {
+                    Text(
+                        (if (clave.ahora) "" else "Siguiente · ") + PortadaDelMaestro.cuando(clave),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = tinta.copy(alpha = 0.88f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (b.aula.isNotBlank()) Text(b.aula, style = MaterialTheme.typography.labelLarge, color = tinta.copy(alpha = 0.88f))
+                }
+                Text("${b.materia} · ${b.grupo}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                val entrada = PortadaDelMaestro.entradaDelGrupo(jornada, clave)
+                if (entrada == null) {
+                    val ese = jornada.horario.orEmpty().count { it.dia == clave.fecha.dayOfWeek.value }
+                    Text(
+                        if (ese <= 1) "Es tu única clase de ese día" else "La primera de tus $ese clases de ese día",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tinta.copy(alpha = 0.88f),
+                    )
+                }
+                if (entrada != null) {
+                    val (presentes, total) = entrada
+                    val faltan = total - presentes
+                    Text(
+                        "$total alumnos · $presentes entraron hoy" + if (faltan > 0) " · $faltan sin entrar" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tinta.copy(alpha = 0.88f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val (primero, alPrimero) = if (finDeSemana || clave == null || clave.enDias > 0) "Calificar ahora" to alCalificar else "Pasar lista" to alPasarLista
+                val (segundo, alSegundo) = if (finDeSemana || clave == null || clave.enDias > 0) "Mi semana" to alVerSemana else "Calificar" to alCalificar
+                Button(
+                    onClick = alPrimero,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = tinta, contentColor = fondo),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) { Text(primero, maxLines = 1) }
+                Button(
+                    onClick = alSegundo,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = tinta.copy(alpha = 0.16f), contentColor = tinta),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) { Text(segundo, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** Un número que se toca y abre su lista (nunca una cifra suelta sin destino). */
+@Composable
+private fun Mosaico(cifra: String, etiqueta: String, icono: Int, modulo: Modulo, modifier: Modifier = Modifier, alTocar: () -> Unit) {
+    val c = modulo.color
+    Card(
+        modifier
+            .fillMaxHeight()
+            .clickable(role = Role.Button, onClickLabel = "Ver") { alTocar() }
+            .semantics(mergeDescendants = true) { contentDescription = "$cifra $etiqueta" },
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.size(32.dp).background(c.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(icono), contentDescription = null, tint = c, modifier = Modifier.size(20.dp)) }
+            Text(cifra, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(etiqueta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Encabezado(titulo: String, accion: String? = null, alAccionar: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+        if (accion != null && alAccionar != null) {
+            TextButton(onClick = alAccionar, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
+        }
+    }
+}
+
+/** Tareas con entregas sin nota. Todo el renglón se toca (≥ 64 dp): calificar es lo que más se hace aquí. */
+@Composable
+private fun ListaPorCalificar(cola: List<TareaPorCalificar>?, hoy: java.time.LocalDate, maximo: Int, alAbrir: (TareaPorCalificar) -> Unit) {
+    when {
+        cola == null -> Text(
+            "No se pudo saber qué hay por calificar. Desliza hacia abajo para actualizar.",
+            color = Acceso.Retardo,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        cola.isEmpty() -> Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_palomita), contentDescription = null, tint = Acceso.Permitido)
+                Spacer(Modifier.width(12.dp))
+                Text("Estás al corriente: no hay entregas sin calificar.")
+            }
+        }
+        else -> Card(Modifier.fillMaxWidth()) {
+            val c = Modulo.NOTAS.color
+            cola.take(maximo).forEachIndexed { i, t ->
+                if (i > 0) HorizontalDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Calificar ${t.titulo}") { alAbrir(t) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).background(c.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(R.drawable.ic_tarea), contentDescription = null, tint = c, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.titulo, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val plazo = PortadaDelMaestro.plazo(t.venceEn, hoy)
+                        Text(
+                            listOfNotNull(t.grupo ?: t.curso, if (t.porCalificar == 1) "1 entrega" else "${t.porCalificar} entregas", plazo).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        "›",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun iniciales(nombre: String?): String =
+    nombre.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
 
 /** Compartido con `PantallaCalificar`: el mismo aviso con barra de color. */
 @Composable

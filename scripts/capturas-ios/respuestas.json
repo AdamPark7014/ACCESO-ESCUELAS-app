@@ -498,7 +498,660 @@
   },
   "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario": {
    "estado": 200,
-   "cuerpo": []
+   "cuerpo": [
+    {
+     "id": "simd7c71a495aecbf76e248",
+     "dia": 1,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Patricia Gutiérrez"
+     ]
+    },
+    {
+     "id": "simd867252ba74158d1503d",
+     "dia": 1,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Roberto Guerrero"
+     ]
+    },
+    {
+     "id": "sim370399ac7dfa6f382a90",
+     "dia": 1,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "sim7cc9ed3cc40c8e80a973",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim3dfbb53430f53c367f42",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim89b50be73b27437becce",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "sima4451b4a4dca55ae1764",
+     "dia": 1,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Óscar Chávez"
+     ]
+    },
+    {
+     "id": "sim788083707d4bb7a25639",
+     "dia": 1,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim8512cdcfd1b03ce1efe0",
+     "dia": 1,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Martha Xicoténcatl"
+     ]
+    },
+    {
+     "id": "sim6992ee065e0a77d30115",
+     "dia": 2,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "sim88026f7782443766e22d",
+     "dia": 2,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Roberto Guerrero"
+     ]
+    },
+    {
+     "id": "simace7514b026a3019a9fb",
+     "dia": 2,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Patricia Gutiérrez"
+     ]
+    },
+    {
+     "id": "simdc97d3eda0fc2482ca58",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim4ac70fdb183716720d32",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sime8409cb947867a37acc9",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "sim29bc2cedf6d279100383",
+     "dia": 2,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Martha Xicoténcatl"
+     ]
+    },
+    {
+     "id": "sim2418258bbacab67198e5",
+     "dia": 2,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim2e57e2f0348af556837d",
+     "dia": 2,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Óscar Chávez"
+     ]
+    },
+    {
+     "id": "sim27ba029c2cf236cdf2de",
+     "dia": 3,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Patricia Gutiérrez"
+     ]
+    },
+    {
+     "id": "sim4fedc6c8ad6a1b2564d5",
+     "dia": 3,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "sim3166b42e3d7fd3f0b5a9",
+     "dia": 3,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Roberto Guerrero"
+     ]
+    },
+    {
+     "id": "sim82ee11e88c294d710350",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "simb72e0a0629ba25c79245",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simf2213635ac969bc6f7c8",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim5827187c2d71069f15be",
+     "dia": 3,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Martha Xicoténcatl"
+     ]
+    },
+    {
+     "id": "simd6913e6409143bc04352",
+     "dia": 3,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Óscar Chávez"
+     ]
+    },
+    {
+     "id": "sim67902f1fb4bb41465792",
+     "dia": 3,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim8918dbffa442866f873b",
+     "dia": 4,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Roberto Guerrero"
+     ]
+    },
+    {
+     "id": "simee7c5ae979a9f262431b",
+     "dia": 4,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "sima77e646dd26d12014045",
+     "dia": 4,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-2",
+      "nombre": "Exploración del mundo"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Patricia Gutiérrez"
+     ]
+    },
+    {
+     "id": "sim886dab7867b3a90df273",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simc425cceb74216c5bee38",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "simf0c5a6b463ae3bc64e20",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simc819dbb9f30c25c31d22",
+     "dia": 4,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 12",
+     "curso": {
+      "id": "sim-cur-001-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzz000yayfea3bs5trj",
+      "nombre": "Kínder 2 A"
+     },
+     "docentes": [
+      "Martha Xicoténcatl"
+     ]
+    },
+    {
+     "id": "sim8c8fcc315f580f2c35d5",
+     "dia": 4,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim021e428a5679e97e2376",
+     "dia": 4,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-1",
+      "nombre": "Pensamiento matemático"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Óscar Chávez"
+     ]
+    }
+   ]
   },
   "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/colegiaturas/estado-de-cuenta": {
    "estado": 200,
@@ -3347,7 +4000,296 @@
   },
   "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario": {
    "estado": 200,
-   "cuerpo": []
+   "cuerpo": [
+    {
+     "id": "simd6559b94d367d6b56cd4",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-1",
+      "nombre": "Cálculo Diferencial"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "simd445fb8b2f38f9b68b68",
+     "dia": 1,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simee9e04bf7deb316f53e6",
+     "dia": 1,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-2",
+      "nombre": "Química"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "simf80858092af4955550d6",
+     "dia": 1,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "sim5739ffe5a78d560524d9",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-1",
+      "nombre": "Cálculo Diferencial"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim1b19eb9f14b80c105819",
+     "dia": 2,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim085e32c7b88a2fe664ea",
+     "dia": 2,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-2",
+      "nombre": "Química"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "simb4a40d5a6f8819cc27ad",
+     "dia": 2,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "simac6ab1d669d2e960ec87",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-1",
+      "nombre": "Cálculo Diferencial"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim9c27f8d2345a714d5e60",
+     "dia": 3,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim0a3af0099bbf9a3b47af",
+     "dia": 3,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-2",
+      "nombre": "Química"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "simab39a32c78b91651e2fd",
+     "dia": 3,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    },
+    {
+     "id": "sim78aad5c0bfd37f7d49fc",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-1",
+      "nombre": "Cálculo Diferencial"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Jorge Aguilar"
+     ]
+    },
+    {
+     "id": "sim03a8a20fac8fe49e4f78",
+     "dia": 4,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim2a9a227da177474095fe",
+     "dia": 4,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-2",
+      "nombre": "Química"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Rosa Álvarez"
+     ]
+    },
+    {
+     "id": "sim3816d33d239e583a66b0",
+     "dia": 4,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Alfonso Estrada"
+     ]
+    }
+   ]
   },
   "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones": {
    "estado": 200,
@@ -3361,7 +4303,480 @@
   },
   "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/horario?mio=1": {
    "estado": 200,
-   "cuerpo": []
+   "cuerpo": [
+    {
+     "id": "sim9b88bf9abaecf8bb3a06",
+     "dia": 1,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 15",
+     "curso": {
+      "id": "sim-cur-004-2",
+      "nombre": "Ciencias Naturales"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim7cc9ed3cc40c8e80a973",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim3dfbb53430f53c367f42",
+     "dia": 1,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simd445fb8b2f38f9b68b68",
+     "dia": 1,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simfc3b6325147374b78b74",
+     "dia": 1,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 19",
+     "curso": {
+      "id": "sim-cur-008-1",
+      "nombre": "Matemáticas"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sima458f97f566d1e653a7e",
+     "dia": 1,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 26",
+     "curso": {
+      "id": "sim-cur-015-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim48444119ac1a326bbebc",
+     "dia": 2,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 15",
+     "curso": {
+      "id": "sim-cur-004-2",
+      "nombre": "Ciencias Naturales"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simdc97d3eda0fc2482ca58",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim4ac70fdb183716720d32",
+     "dia": 2,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim1b19eb9f14b80c105819",
+     "dia": 2,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sime50d702f35b2225ed70a",
+     "dia": 2,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 19",
+     "curso": {
+      "id": "sim-cur-008-1",
+      "nombre": "Matemáticas"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simed4c8f1669e06cc74732",
+     "dia": 2,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 26",
+     "curso": {
+      "id": "sim-cur-015-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simcf009efa1530c484ec01",
+     "dia": 3,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 15",
+     "curso": {
+      "id": "sim-cur-004-2",
+      "nombre": "Ciencias Naturales"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simf2213635ac969bc6f7c8",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simb72e0a0629ba25c79245",
+     "dia": 3,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim9c27f8d2345a714d5e60",
+     "dia": 3,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sima7fb8294a14f89daef5b",
+     "dia": 3,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 19",
+     "curso": {
+      "id": "sim-cur-008-1",
+      "nombre": "Matemáticas"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim2604fe6d52e5f7cd4a6b",
+     "dia": 3,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 26",
+     "curso": {
+      "id": "sim-cur-015-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim81bedbcdf691fb6093ba",
+     "dia": 4,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 15",
+     "curso": {
+      "id": "sim-cur-004-2",
+      "nombre": "Ciencias Naturales"
+     },
+     "grupo": {
+      "id": "cmx78jr010014ayfebheoi87a",
+      "nombre": "2o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simf0c5a6b463ae3bc64e20",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 13",
+     "curso": {
+      "id": "sim-cur-002-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jr000010ayfeygpshsa4",
+      "nombre": "Kínder 3 A"
+     },
+     "docentes": [
+      "Verónica Aguilar",
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim886dab7867b3a90df273",
+     "dia": 4,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 11",
+     "curso": {
+      "id": "sim-cur-000-0",
+      "nombre": "Lenguaje y comunicación"
+     },
+     "grupo": {
+      "id": "cmx78jqzx000wayfescqavl85",
+      "nombre": "Kínder 1 A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim03a8a20fac8fe49e4f78",
+     "dia": 4,
+     "inicio": "09:10",
+     "fin": "10:00",
+     "aula": "Aula 23",
+     "curso": {
+      "id": "sim-cur-012-0",
+      "nombre": "Literatura"
+     },
+     "grupo": {
+      "id": "cmx78jr05001kayfeshoo4238",
+      "nombre": "1er Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim1a5169915104fcd0e132",
+     "dia": 4,
+     "inicio": "10:30",
+     "fin": "11:20",
+     "aula": "Aula 19",
+     "curso": {
+      "id": "sim-cur-008-1",
+      "nombre": "Matemáticas"
+     },
+     "grupo": {
+      "id": "cmx78jr03001cayfewu1m8ns3",
+      "nombre": "6o Primaria A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "sim5f349450f75b732c39de",
+     "dia": 4,
+     "inicio": "11:20",
+     "fin": "12:10",
+     "aula": "Aula 26",
+     "curso": {
+      "id": "sim-cur-015-3",
+      "nombre": "Ética y Ciudadanía"
+     },
+     "grupo": {
+      "id": "cmx78jr07001qayfe822gl0if",
+      "nombre": "6o Semestre A"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simfbf6f171bd3f9b2e839a",
+     "dia": 5,
+     "inicio": "07:30",
+     "fin": "08:20",
+     "aula": "Aula 30",
+     "curso": {
+      "id": "sim-cur-019-2",
+      "nombre": "Psicología del Desarrollo"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    },
+    {
+     "id": "simccf6d876794a9d18c6d4",
+     "dia": 5,
+     "inicio": "08:20",
+     "fin": "09:10",
+     "aula": "Aula 30",
+     "curso": {
+      "id": "sim-cur-019-2",
+      "nombre": "Psicología del Desarrollo"
+     },
+     "grupo": {
+      "id": "cmx78jr09001yayfel6ap282o",
+      "nombre": "Derecho 3er cuatrimestre"
+     },
+     "docentes": [
+      "Leticia Morales"
+     ]
+    }
+   ]
   },
   "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/colegiaturas/estado-de-cuenta": {
    "estado": 403,

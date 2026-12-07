@@ -1,5 +1,32 @@
 # RELEVO
 
+- **2026-12-06 ~23:45 México / 2026-12-07 05:45 UTC (claude-code, mismo hilo): bloque 14, maestro. «Mi jornada» nueva y pestaña «Calificar» en Android e iOS.**
+  - **Decisión de Adam (23:21 México, al coordinador):** «Mejora todo, por favor. Sí, sí, apruébalo, pero aún siento que le falta demasiado». Los tres bocetos de dc4462b quedan **aprobados**. Orden: maestro, familia, alumno. Lo que siga el lenguaje aprobado se hace sin pedir permiso; lo notable y nuevo va en un solo boceto por tanda.
+  - **Corrección a mi nota del bloque 13:** sí se podía calificar desde la app (`PantallaCalificar` en las dos plataformas), pero estaba escondido debajo de la lista de 15 alumnos. Lo que faltaba era encontrarlo, no la función.
+  - **Dominio nuevo, espejo exacto:** `dominio/PortadaDelMaestro.kt` y `Dominio/PortadaDelMaestro.swift`, con 8 pruebas en `PortadaDelMaestroTest.kt` y 9 en `PortadaDelMaestroTests.swift`. Calcula:
+    - la clase de ahora o la siguiente (si ya no quedan hoy, la del siguiente día con clases);
+    - entregas por calificar, lo que cierra en 7 días y alumnos sin entrar;
+    - la semana que viene día por día;
+    - el saludo y la fecha en la zona del colegio.
+  - **`JornadaDelMaestro`** trae ahora `horario` (`horario?mio=1`, `null` si falla) y `zona`. No hizo falta ruta nueva en la API.
+  - **Pantalla, Android e iOS:**
+    - Encabezado con iniciales, fecha y saludo.
+    - Tarjeta de la clase con dos botones: entre semana «Pasar lista» (baja al pase) y «Calificar»; en fin de semana «Calificar ahora» y «Mi semana».
+    - Tres mosaicos que se tocan: por calificar, cierran en 7 días, y sin entrar (entre semana) o mensajes sin leer (fin de semana).
+    - Las tres tareas más atrasadas por calificar y la próxima semana.
+    - El pase de lista abajo; en fin de semana va plegado, como «solo consulta».
+  - **Pestaña nueva «Calificar»** con la bandeja completa y una insignia con el total. En iOS la pantalla de calificar se movió a la barra de pestañas para que no se presente dos veces.
+  - **Colores:** los mosaicos usan los colores de módulo (Notas, Horario, Clases, Mensajes), no ámbar ni rojo. `Tema.kt` reserva esos dos para el semáforo de acceso. Es una desviación consciente del boceto.
+  - **Datos de prueba (solo la base local `escuelas_e2e`, no el repo):** la simulación no traía horario (`BloqueHorario` = 0). Se generaron 460 bloques, lunes a viernes de 7:30 a 13:50, sin choques de grupo ni de maestro, con `scratchpad/horario-sim.cjs`. `scripts/capturas-ios/respuestas.json` trae ese horario para TUTOR, ALUMNO y DOCENTE.
+  - **Capturas reales (Android):** `docente01`, domingo:
+    - tarjeta «Siguiente · Mañana · 7:30, Ciencias Naturales · 2o Primaria A, Aula 15»;
+    - 52 por calificar en 21 tareas;
+    - semana de Lun a Vie;
+    - la bandeja y la hoja de calificar abren.
+  - **UITest de iOS:** captura además `maestro-1b-jornada-abajo` y `maestro-2-calificar`.
+  - **Verificado:** `testDebugUnitTest` completo en verde y `paridad:movil` en orden. iOS: `ios-pruebas.yml` e `ios-capturas.yml` tras el push.
+  - **Nada desplegado.**
+
 - **2026-12-06 ~23:15 México / 2026-12-07 05:15 UTC (claude-code, mismo hilo): bloque 13. Adam retira el 10 de las apps; bocetos de las tres portadas.**
   - **Decisión de Adam (23:06 México):** «no creo que esten en diez busca mi capataz riguroso… acabo de abrir el android y dije que es esto La app se ve pues super X… no tiene nada de información». **El 10 de Android e iOS queda retirado.**
   - **Por qué fallé:** el capataz automático mide tamaños, contraste y alineación, no si la pantalla sirve. Di por buena la revisión a ojo sin aplicar CAPATAZ-DISENO §2g (nativa, fricción, identidad, funciones completas frente a la web).

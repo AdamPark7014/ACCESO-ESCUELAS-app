@@ -53,10 +53,14 @@ final class CapturasUITests: XCTestCase {
     func test3Maestro() {
         entrar("docente01@sim.quillslate.com")
         capturar("maestro-1-jornada")
+        app.swipeUp()
+        capturar("maestro-1b-jornada-abajo")
+        tocarPestana("Calificar")
+        capturar("maestro-2-calificar")
         tocarPestana("Mensajes")
-        capturar("maestro-2-mensajes")
+        capturar("maestro-3-mensajes")
         tocarPestana("Horario")
-        capturar("maestro-3-horario")
+        capturar("maestro-4-horario")
         salir()
     }
 

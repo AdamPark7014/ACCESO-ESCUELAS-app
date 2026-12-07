@@ -58,6 +58,10 @@ data class JornadaDelMaestro(
     /** `null` = no se pudo saber (falló la consulta), que no es «nada pendiente». */
     val porCalificar: List<TareaPorCalificar>?,
     val finDeSemana: Boolean = false,
+    /** Sus clases de la semana (`horario?mio=1`). `null` si no se pudo traer: la portada no inventa una clase. */
+    val horario: List<BloqueHorario>? = null,
+    /** Zona del plantel (IANA). La hora de la portada se calcula con ella, no con la del teléfono. */
+    val zona: String? = null,
 )
 
 /** ¿El lector funciona? Igual que la web: un grupo «callado» no es lo mismo que cero presentes. */

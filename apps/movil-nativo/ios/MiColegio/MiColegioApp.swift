@@ -80,20 +80,33 @@ private struct Raiz: View {
             } else if modelo.estado.sesion?.rol == "DOCENTE" {
                 // El maestro: pase de lista de sus grupos y lo que le falta calificar, y su semana.
                 TabView(selection: Binding(
-                    get: { [Pestana.horario, Pestana.mensajes].contains(modelo.estado.pestana) ? modelo.estado.pestana : Pestana.hoy },
+                    get: { [Pestana.horario, Pestana.mensajes, Pestana.calificar].contains(modelo.estado.pestana) ? modelo.estado.pestana : Pestana.hoy },
                     set: { modelo.irA($0) }
                 )) {
-                    PantallaMaestro(modelo: modelo)
-                        .tabItem { Label("Mi jornada", systemImage: "person.crop.circle.badge.checkmark") }
+                    PantallaMaestro(modelo: modelo, mensajesSinLeer: mensajes.estado.totalNoLeidos)
+                        .tabItem { Label("Mi jornada", systemImage: "house") }
                         .tag(Pestana.hoy)
-                    PantallaHorario(modelo: modelo)
-                        .tabItem { Label("Horario", systemImage: "calendar") }
-                        .tag(Pestana.horario)
+                    // Su bandeja de calificar, con cuántas entregas esperan nota (boceto aprobado, 06-12-2026).
+                    PantallaPorCalificar(modelo: modelo)
+                        .tabItem { Label("Calificar", systemImage: "pencil") }
+                        .badge(PortadaDelMaestro.totalPorCalificar(modelo.estado.jornada?.porCalificar) ?? 0)
+                        .tag(Pestana.calificar)
                     // Mensajes con las familias de sus alumnos.
                     PantallaMensajes(mensajes: mensajes, alSalir: { modelo.salir() })
                         .tabItem { Label(TextosDeMensajes.titulo, systemImage: "bubble.left.and.bubble.right") }
                         .badge(mensajes.estado.totalNoLeidos)
                         .tag(Pestana.mensajes)
+                    PantallaHorario(modelo: modelo)
+                        .tabItem { Label("Horario", systemImage: "calendar") }
+                        .tag(Pestana.horario)
+                }
+                // Calificar una tarea sin salir del teléfono, desde «Mi jornada» o desde «Calificar»:
+                // una sola cubierta sobre la barra (dos vistas con la misma cubierta la presentarían dos veces).
+                .fullScreenCover(isPresented: Binding(
+                    get: { modelo.estado.calificando != nil },
+                    set: { if !$0 { modelo.cerrarCalificar() } }
+                )) {
+                    PantallaCalificar(modelo: modelo)
                 }
             } else if modelo.estado.sesion?.rol == "TUTOR" {
                 // Mismo permiso que la web: paga el tutor y el alumno (el servidor

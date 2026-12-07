@@ -153,6 +153,8 @@ class RepositorioPortal(
         val cursos = maestro.misCursos(tenantId).cursos
         // Si falla, `null`: no es lo mismo que «nada por calificar».
         val bandeja = async { runCatching { maestro.miBandeja(tenantId).tareas }.getOrNull() }
+        // Su horario para «ahora / siguiente clase» y la semana; si falla, la portada lo dice y sigue.
+        val horario = async { runCatching { horario(tenantId, mio = true) }.getOrNull() }
         // Una petición por grupo, no por alumno.
         val grupos = cursos.groupBy { it.grupoId }.map { (gid, cs) ->
             async {
@@ -181,6 +183,8 @@ class RepositorioPortal(
                 )
             },
             finDeSemana = RelojEscolar.esFinDeSemana(zona, ahora),
+            horario = horario.await(),
+            zona = zona.id,
         )
     }
 

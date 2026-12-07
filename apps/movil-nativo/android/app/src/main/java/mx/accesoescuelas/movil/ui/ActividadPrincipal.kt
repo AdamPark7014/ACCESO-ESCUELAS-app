@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.sp
 import mx.accesoescuelas.movil.dominio.SegundoPaso
+import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.TextFieldValue
@@ -312,6 +313,24 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
                                 colors = coloresDePestana(Modulo.HOY),
                             )
+                            // El maestro: su bandeja de calificar, con cuántas entregas esperan nota.
+                            if (rol == "DOCENTE") {
+                                val porCalificar = PortadaDelMaestro.totalPorCalificar(estado.jornada?.porCalificar) ?: 0
+                                NavigationBarItem(
+                                    selected = pestana == Pestana.CALIFICAR,
+                                    onClick = { modelo.irA(Pestana.CALIFICAR) },
+                                    icon = {
+                                        BadgedBox(badge = { if (porCalificar > 0) Badge { Text(if (porCalificar > 99) "99+" else "$porCalificar") } }) {
+                                            Icon(painterResource(R.drawable.ic_calificar), contentDescription = null)
+                                        }
+                                    },
+                                    label = { Text("Calificar") },
+                                    colors = coloresDePestana(Modulo.NOTAS),
+                                    modifier = Modifier.semantics {
+                                        contentDescription = if (porCalificar > 0) "Calificar, $porCalificar entregas" else "Calificar"
+                                    },
+                                )
+                            }
                             if (conMensajes) {
                                 PestanaDeMensajes(pestana == Pestana.MENSAJES, msj.noLeidos) { modelo.irA(Pestana.MENSAJES) }
                             }
@@ -352,7 +371,8 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                         PantallaAvisos(estado, modelo, entradaComunicados = { EntradaDeComunicados(com, comunicados) })
                     alumno -> PantallaClases(estado, modelo)
                     // El maestro: pase de lista de sus grupos y lo que le falta calificar.
-                    rol == "DOCENTE" -> PantallaMaestro(estado, modelo)
+                    rol == "DOCENTE" && pestana == Pestana.CALIFICAR -> PantallaPorCalificar(estado, modelo)
+                    rol == "DOCENTE" -> PantallaMaestro(estado, modelo, mensajesSinLeer = msj.noLeidos)
                     else -> PantallaHoy(estado, modelo)
                 }
             }

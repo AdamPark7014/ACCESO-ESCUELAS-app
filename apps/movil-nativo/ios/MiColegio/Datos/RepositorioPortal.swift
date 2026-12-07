@@ -209,6 +209,8 @@ final class RepositorioPortal: FuenteDelPortal {
         }
         // Si falla, `nil`: no es lo mismo que «nada por calificar».
         let bandeja = try? await maestro.miBandeja(tenantId: tenantId)
+        // Su horario para «ahora / siguiente clase» y la semana; si falla, la portada lo dice y sigue.
+        let horario = try? await self.horario(tenantId: tenantId, mio: true)
         return JornadaDelMaestro(
             fecha: fecha,
             grupos: PaseDeLista.ordenarPorNombre(grupos),
@@ -218,7 +220,9 @@ final class RepositorioPortal: FuenteDelPortal {
                                       porCalificar: $0.porCalificar ?? 0, venceEn: $0.venceEn)
                 })
             },
-            finDeSemana: RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora)
+            finDeSemana: RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora),
+            horario: horario,
+            zona: zona.identifier
         )
     }
 

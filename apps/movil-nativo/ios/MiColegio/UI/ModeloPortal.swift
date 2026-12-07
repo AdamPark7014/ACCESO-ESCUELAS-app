@@ -101,7 +101,7 @@ struct EstadoPortal: Equatable {
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
-enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos, mensajes, comunicados }
+enum Pestana: Equatable { case hoy, clases, notas, avisos, horario, pagos, mensajes, comunicados, calificar }
 
 /// Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada.
 enum VistaDeNotas: Equatable { case tareas, boleta }

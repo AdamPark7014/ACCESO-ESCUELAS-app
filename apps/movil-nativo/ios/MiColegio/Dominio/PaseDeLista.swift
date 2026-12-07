@@ -57,6 +57,10 @@ struct JornadaDelMaestro: Equatable {
     /// `nil` = no se pudo saber (falló la consulta), que no es «nada pendiente».
     let porCalificar: [TareaPorCalificar]?
     var finDeSemana: Bool = false
+    /// Sus clases de la semana (`horario?mio=1`). `nil` si no se pudo traer: la portada no inventa una clase.
+    var horario: [BloqueHorario]? = nil
+    /// Zona del plantel (IANA). La hora de la portada se calcula con ella, no con la del teléfono.
+    var zona: String? = nil
 }
 
 /// ¿El lector funciona? Un grupo «callado» no es lo mismo que cero presentes.

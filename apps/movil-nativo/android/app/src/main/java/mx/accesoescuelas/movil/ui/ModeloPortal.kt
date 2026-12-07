@@ -38,7 +38,7 @@ import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
 import java.time.Instant
 
-enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS, MENSAJES, COMUNICADOS }
+enum class Pestana { HOY, CLASES, NOTAS, AVISOS, HORARIO, PAGOS, MENSAJES, COMUNICADOS, CALIFICAR }
 
 /** Lo que el alumno ve dentro de «Notas»: sus tareas con el promedio al día o su boleta publicada. */
 enum class VistaDeNotas { TAREAS, BOLETA }

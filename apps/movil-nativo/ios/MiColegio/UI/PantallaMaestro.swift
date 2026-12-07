@@ -1,17 +1,23 @@
 import SwiftUI
 
-/// La jornada del maestro en el teléfono: pase de lista de sus grupos y lo que
-/// le falta calificar. Espejo de `PantallaMaestro.kt` y de `apps/web/app/docente`.
-/// El pase va primero; calificar con rúbrica y archivos se hace en la web, pero la
-/// nota y la retroalimentación se ponen desde aquí (`PantallaCalificar`).
+/// «Mi jornada» del maestro (boceto aprobado por Adam el 06-12-2026,
+/// `docs/bocetos/app-mi-jornada-maestro.png`). Al abrir contesta lo que el maestro
+/// necesita: su clase de ahora o la siguiente, cuánto le falta calificar, qué
+/// cierra y quién no ha entrado. En fin de semana enseña su semana en lugar de
+/// una lista de «Sin registro». El pase de lista sigue aquí, debajo.
+/// Espejo de `PantallaMaestro.kt` y de `apps/web/app/docente`.
 struct PantallaMaestro: View {
     @ObservedObject var modelo: ModeloPortal
+    var mensajesSinLeer: Int = 0
+    @State private var verGruposEnFinDeSemana = false
+    /// La hora del colegio, al minuto: «Ahora · hasta 9:50» cambia sola.
+    @State private var instante = Date()
+    private let reloj = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     /// No se borra al pulsar «Marcar»: si falla, sigue elegido; si funciona,
     /// esos alumnos dejan de ser marcables y salen solos de la selección.
     @State private var elegidos: Set<String> = []
     @State private var pidiendoMotivo = false
     @State private var motivo = ""
-    @State private var verTodas = false
 
     private var jornada: JornadaDelMaestro? { modelo.estado.jornada }
     private var seleccion: Set<String> {
@@ -29,6 +35,7 @@ struct PantallaMaestro: View {
             contenido
             .background(Marca.fondo)
             .navigationTitle("Mi jornada")
+            .onReceive(reloj) { instante = $0 }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     MenuDeCuenta(
@@ -56,13 +63,6 @@ struct PantallaMaestro: View {
             // Hoja y no alerta: en iOS 16 un botón deshabilitado dentro de una
             // alerta no siempre se respeta, y la alerta no deja ver el conteo.
             .sheet(isPresented: $pidiendoMotivo) { hojaMotivo }
-            // Calificar una tarea sin salir del teléfono: pantalla completa con su propia barra y «Atrás».
-            .fullScreenCover(isPresented: Binding(
-                get: { modelo.estado.calificando != nil },
-                set: { if !$0 { modelo.cerrarCalificar() } }
-            )) {
-                PantallaCalificar(modelo: modelo)
-            }
             // La ficha del alumno con alerta, desde el pase de lista (plan D, 04-12-2026).
             .sheet(isPresented: Binding(
                 get: { modelo.estado.fichaAbierta != nil },
@@ -73,42 +73,130 @@ struct PantallaMaestro: View {
         }
     }
 
+    private var ahora: MomentoEscolar { MomentoEscolar(instante, zona: RelojEscolar.zonaOSuplente(jornada?.zona)) }
+
     /// Por partes: todo el `body` junto rebasaba el tiempo del verificador de tipos de Swift.
     private var contenido: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if jornada == nil && modelo.estado.cargandoJornada {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
-                }
-                if let error = modelo.estado.errorJornada {
-                    aviso(error, color: Acceso.denegado) {
-                        Button("Reintentar") { modelo.cargarJornada() }.frame(minHeight: 44)
+        ScrollViewReader { desplazador in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(PortadaDelMaestro.fechaLarga(ahora) + " · " + PortadaDelMaestro.saludo(ahora, nombre: modelo.estado.sesion?.nombre, finDeSemana: jornada?.finDeSemana == true))
+                        .font(.subheadline).foregroundColor(.secondary)
+                    if jornada == nil && modelo.estado.cargandoJornada {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
+                    }
+                    if let error = modelo.estado.errorJornada {
+                        aviso(error, color: Acceso.denegado) {
+                            Button("Reintentar") { modelo.cargarJornada() }.frame(minHeight: 44)
+                        }
+                    }
+                    if let texto = modelo.estado.avisoPase {
+                        aviso(texto, color: modelo.estado.avisoPaseError ? Acceso.denegado : Acceso.permitido) {
+                            Button("Cerrar") { modelo.cerrarAvisoPase() }.frame(minHeight: 44)
+                        }
+                    }
+                    if let j = jornada {
+                        portada(j, alPasarLista: { withAnimation { desplazador.scrollTo("pase", anchor: .top) } })
+                        pase(j)
                     }
                 }
-                if let texto = modelo.estado.avisoPase {
-                    aviso(texto, color: modelo.estado.avisoPaseError ? Acceso.denegado : Acceso.permitido) {
-                        Button("Cerrar") { modelo.cerrarAvisoPase() }.frame(minHeight: 44)
-                    }
-                }
-                if let j = jornada {
-                    // Lo que la web avisa antes de mandar a marcar a veinte o a dar veinte faltas.
-                    if j.finDeSemana {
-                        aviso("Hoy es fin de semana: no hay clases. Lo de abajo es solo consulta.", color: Acceso.sinJuzgar) { EmptyView() }
-                    } else if lector == .sinSenal {
-                        aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de suponer que no vinieron.",
-                              color: Acceso.retardo) { EmptyView() }
-                    }
-                    if j.grupos.isEmpty {
-                        Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
-                    }
-                    ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
-                    porCalificar(j.porCalificar)
-                    Text("Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
-                        .font(.caption).foregroundColor(.secondary)
-                }
+                .padding(16)
             }
-            .padding(16)
         }
+    }
+
+    @ViewBuilder
+    private func portada(_ j: JornadaDelMaestro, alPasarLista: @escaping () -> Void) -> some View {
+        let clave = j.horario.flatMap { PortadaDelMaestro.claseClave($0, ahora: ahora) }
+        TarjetaDeClase(
+            jornada: j, clave: clave, finDeSemana: j.finDeSemana,
+            alPasarLista: alPasarLista,
+            alCalificar: { modelo.irA(.calificar) },
+            alVerSemana: { modelo.irA(.horario) }
+        )
+        let total = PortadaDelMaestro.totalPorCalificar(j.porCalificar)
+        let vencen = PortadaDelMaestro.vencenPronto(j.porCalificar, hoy: ahora)
+        HStack(spacing: 8) {
+            Mosaico(cifra: total.map(String.init) ?? "—", etiqueta: total == 1 ? "entrega por calificar" : "entregas por calificar",
+                    icono: "pencil", color: Modulo.notas.color) { modelo.irA(.calificar) }
+            Mosaico(cifra: vencen.map { String($0.count) } ?? "—", etiqueta: vencen?.count == 1 ? "cierra en 7 días" : "cierran en 7 días",
+                    icono: "clock", color: Modulo.horario.color) { modelo.irA(.calificar) }
+            if j.finDeSemana {
+                Mosaico(cifra: "\(mensajesSinLeer)", etiqueta: mensajesSinLeer == 1 ? "mensaje sin leer" : "mensajes sin leer",
+                        icono: "bubble.left", color: Modulo.mensajes.color) { modelo.irA(.mensajes) }
+            } else {
+                let faltan = PortadaDelMaestro.sinEntrar(j)
+                Mosaico(cifra: "\(faltan)", etiqueta: faltan == 1 ? "alumno sin entrar" : "alumnos sin entrar",
+                        icono: "person.2", color: Modulo.clases.color, alTocar: alPasarLista)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        encabezado("Por calificar", accion: (j.porCalificar?.count ?? 0) > PortadaDelMaestro.primerasPorCalificar ? "Ver todo" : nil) {
+            modelo.irA(.calificar)
+        }
+        ListaPorCalificar(cola: j.porCalificar, hoy: ahora, maximo: PortadaDelMaestro.primerasPorCalificar) { modelo.abrirCalificar($0) }
+        if j.finDeSemana, let h = j.horario {
+            let semana = PortadaDelMaestro.proximaSemana(h, cola: j.porCalificar, hoy: ahora)
+            if !semana.isEmpty {
+                encabezado("Tu próxima semana", accion: "Horario") { modelo.irA(.horario) }
+                VStack(spacing: 0) {
+                    ForEach(Array(semana.enumerated()), id: \.element.id) { i, d in
+                        if i > 0 { Divider().padding(.leading, 16) }
+                        HStack(spacing: 12) {
+                            Text(PortadaDelMaestro.diaCorto(d.fecha)).font(.subheadline.weight(.semibold))
+                                .foregroundColor(.secondary).frame(width: 40, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(PortadaDelMaestro.resumenDelDia(d)).foregroundColor(Marca.tinta)
+                                let detalle = [d.primera.map { "Primera a las \($0)" }, d.vencen.first.map { "cierra «\($0.titulo)»" }]
+                                    .compactMap { $0 }.joined(separator: " · ")
+                                if !detalle.isEmpty { Text(detalle).font(.caption).foregroundColor(.secondary) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 52)
+                        .padding(.horizontal, 16)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .background(Marca.superficie).cornerRadius(12)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pase(_ j: JornadaDelMaestro) -> some View {
+        Color.clear.frame(height: 0).id("pase")
+        if j.finDeSemana {
+            Button(verGruposEnFinDeSemana ? "Ocultar mis grupos" : "Ver mis grupos (solo consulta)") {
+                verGruposEnFinDeSemana.toggle()
+            }
+            .frame(minHeight: 44)
+        } else {
+            encabezado("Pase de lista de hoy")
+            if lector == .sinSenal {
+                aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de suponer que no vinieron.",
+                      color: Acceso.retardo) { EmptyView() }
+            }
+        }
+        if !j.finDeSemana || verGruposEnFinDeSemana {
+            if j.grupos.isEmpty {
+                Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
+            }
+            ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
+            if !j.finDeSemana {
+                Text("Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func encabezado(_ titulo: String, accion: String? = nil, alAccionar: (() -> Void)? = nil) -> some View {
+        HStack {
+            Text(titulo).font(.title3.weight(.bold)).foregroundColor(Marca.tinta).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let a = accion, let f = alAccionar { Button(a, action: f).frame(minHeight: 44) }
+        }
+        .padding(.top, 6)
     }
 
     @ViewBuilder
@@ -192,58 +280,6 @@ struct PantallaMaestro: View {
             }
         }
         .background(Marca.superficie).cornerRadius(12)
-    }
-
-    @ViewBuilder
-    private func porCalificar(_ cola: [TareaPorCalificar]?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Por calificar").font(.headline).foregroundColor(Marca.tinta).accessibilityAddTraits(.isHeader)
-            if cola == nil {
-                Text("No se pudo saber qué hay por calificar. Actualiza o revísalo en Aula.")
-                    .font(.caption).foregroundColor(Acceso.retardo)
-            } else if cola?.isEmpty == true {
-                Text("Estás al corriente.").font(.caption).foregroundColor(.secondary)
-            } else {
-                Text("Lo más atrasado primero. Toca una tarea para calificarla aquí.")
-                    .font(.caption).foregroundColor(.secondary)
-            }
-        }
-        .padding(.top, 8)
-        if let cola = cola, !cola.isEmpty {
-            let visibles = verTodas ? cola : Array(cola.prefix(PaseDeLista.maxPorCalificar))
-            VStack(spacing: 0) {
-                ForEach(Array(visibles.enumerated()), id: \.element.id) { i, t in
-                    if i > 0 { Divider() }
-                    // Todo el renglón se toca (≥ 64 pt): calificar es lo que más se hace aquí.
-                    Button { modelo.abrirCalificar(t) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
-                                    .multilineTextAlignment(.leading)
-                                Text([t.curso, t.grupo].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundColor(.secondary)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            Spacer()
-                            Text("\(t.porCalificar)").font(.headline).foregroundColor(Acceso.retardo)
-                                .accessibilityLabel("\(t.porCalificar) por calificar")
-                            // Adorno: VoiceOver no lo lee.
-                            Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 64)
-                        .padding(.horizontal, 16)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Calificar \(t.titulo)")
-                }
-            }
-            .background(Marca.superficie).cornerRadius(12)
-            if cola.count > PaseDeLista.maxPorCalificar && !verTodas {
-                Button("Ver las \(cola.count - PaseDeLista.maxPorCalificar) restantes") { verTodas = true }.frame(minHeight: 44)
-            }
-        }
     }
 
     @ViewBuilder
