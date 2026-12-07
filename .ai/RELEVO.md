@@ -30,6 +30,11 @@
     - **Maestro y «Mis clases»:** el título ya no repite la materia, que se cortaba («Lenguaje y comunicación: activid…»). Ahora se lee «Actividad 1» y abajo «materia · grupo · N entregas · plazo», en 2 líneas. El ícono va en el color de la materia, así una «Actividad 1» de Matemáticas no se confunde con la de Ética.
     - **Android:** la franja muerta sobre la barra inferior se debía a que cada pantalla volvía a reservar el borde del sistema. Se quitó con `consumeWindowInsets(relleno)` en `ActividadPrincipal`. Capturas: `m5-calificar.png`, `m5-jornada.png`, `alumno-clases.png`.
   - **Notado, no tocado:** en «Mis clases» lo urgente se pinta con `Acceso.Retardo` (ámbar del semáforo). Ya estaba así de antes.
+  - **Boceto nuevo para el visto bueno de Adam** (lo notable no se construye sin su sí): `docs/bocetos/app-tarea-alumno.html/.png`.
+    - La tarea a pantalla completa: instrucciones, material, puntos, intentos, comentarios y «Entregar» fijo.
+    - La hoja de entrega con Cámara, Archivo y Escribir.
+    - La API ya trae descripción, puntos, materiales y comentarios.
+    - **Pendiente de su respuesta.**
   - **Nada desplegado.**
 
 - **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**

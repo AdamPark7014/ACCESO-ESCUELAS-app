@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · La tarea a pantalla completa en la app (Android e iOS)</title>
+<style>
+  /* Boceto para el visto bueno de Adam (07-12-2026). NO está construido.
+     Identidad QuillSlate (Tema.kt / Tema.swift). Datos ficticios. */
+  :root {
+    --tinta: #0F4E96; --tinta-suave: #DCE8F7; --papel: #F5F4F0; --texto: #1B2530; --tenue: #4F5B66;
+    --mat: #00796B; --mat-suave: #D9EFEC; --notas: #8E24AA; --borde: #E4E1DA; --ios-fondo: #F2F2F7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #E7E5DF; font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: var(--texto); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .nota { color: var(--tenue); font-size: 14px; margin: 0 0 8px; max-width: 1240px; line-height: 1.5; }
+  h2 { font-size: 18px; margin: 28px 0 12px; }
+  .fila { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .pieza { display: flex; flex-direction: column; gap: 8px; width: 360px; }
+  .pie { font-size: 13px; color: var(--tenue); line-height: 1.45; }
+  .pie b { color: var(--texto); }
+  .tel { width: 360px; height: 780px; border-radius: 36px; background: var(--papel); border: 10px solid #1d1d1f; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .tel.ios { background: var(--ios-fondo); }
+  .estado { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; font-weight: 600; flex: none; }
+  svg.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .barra { display: flex; align-items: center; gap: 12px; padding: 6px 12px 10px; flex: none; }
+  .barra b { font-size: 18px; font-weight: 600; flex: 1; }
+  .cuerpo { flex: 1; overflow: hidden; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .cabeza { background: var(--mat); color: #fff; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .cabeza small { font-size: 12px; font-weight: 600; opacity: .9; letter-spacing: .3px; text-transform: uppercase; }
+  .cabeza b { font-size: 20px; line-height: 1.2; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .chips span { background: rgba(255,255,255,.18); border-radius: 12px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+  .tarjeta { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .tarjeta h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .tarjeta p { margin: 0; font-size: 14px; line-height: 1.45; }
+  .adj { display: flex; align-items: center; gap: 10px; border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .adj i { width: 30px; height: 30px; border-radius: 8px; background: var(--tinta-suave); color: var(--tinta); display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; }
+  .coment { display: flex; gap: 10px; }
+  .coment .av { width: 32px; height: 32px; border-radius: 16px; background: var(--mat); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+  .coment p { font-size: 13px; }
+  .coment small { font-size: 12px; color: var(--tenue); }
+  .fijo { flex: none; padding: 10px 16px 14px; background: #fff; border-top: 1px solid var(--borde); display: flex; gap: 8px; }
+  .fijo div { flex: 1; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .b1 { background: var(--tinta); color: #fff; }
+  .b2 { background: var(--tinta-suave); color: var(--tinta); }
+  .hoja { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 30px rgba(0,0,0,.18); }
+  .hoja .asa { width: 36px; height: 4px; border-radius: 2px; background: #C9C6BF; align-self: center; }
+  .hoja b { font-size: 17px; }
+  .op { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .op div { border: 1px solid var(--borde); border-radius: 14px; padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--tinta); }
+  .archivo { display: flex; align-items: center; gap: 10px; background: var(--papel); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .archivo span { flex: 1; }
+  .velo { position: absolute; inset: 0; background: rgba(0,0,0,.32); }
+  .ios .barra b { font-size: 17px; text-align: center; }
+  .ios .grupo { background: #fff; border-radius: 12px; overflow: hidden; }
+  .ios .grupo div { padding: 11px 14px; border-bottom: 1px solid #E5E5EA; font-size: 15px; display: flex; justify-content: space-between; }
+  .ios .grupo div:last-child { border-bottom: 0; }
+  .ios .grupo span { color: #6C6C70; }
+  .ios .fijo { background: rgba(255,255,255,.92); }
+</style>
+</head>
+<body>
+<h1>Boceto · La tarea a pantalla completa</h1>
+<p class="nota">Para tu visto bueno, Adam. <b>No está construido.</b> La revisión en frío dijo que lo más débil de la app es entregar: hoy tocar una tarea abre un diálogo chico, sin instrucciones, sin puntos y sin cámara. La propuesta es una pantalla de la tarea con lo que el maestro escribió y adjuntó, cuánto vale, hasta cuándo se acepta y su comentario, más un botón fijo «Entregar». Ese botón abre una hoja con <b>Cámara</b>, <b>Archivo</b> y <b>Escribir</b>. La API ya trae la descripción, los puntos, los materiales y los comentarios de la tarea: no hace falta ruta nueva. Todos los datos son ficticios.</p>
+
+<h2>Android (Material 3) e iOS</h2>
+<div class="fila">
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>10:05</span><span>58 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Tarea</b><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></div>
+      <div class="cuerpo">
+        <div class="cabeza">
+          <small>Química · Mtra. Ramírez</small>
+          <b>Práctica 6: reacciones de óxido-reducción</b>
+          <div class="chips"><span>Vence hoy 23:59</span><span>10 puntos</span><span>1 intento</span></div>
+        </div>
+        <div class="tarjeta">
+          <h3>Instrucciones</h3>
+          <p>Resuelve los ejercicios 1 a 8 de la hoja y toma foto clara de cada página. Escribe al final qué reacción te costó más y por qué.</p>
+        </div>
+        <div class="tarjeta">
+          <h3>Material de la maestra</h3>
+          <div class="adj"><i>PDF</i>Hoja de la práctica 6.pdf</div>
+          <div class="adj"><i>IMG</i>Tabla de potenciales.jpg</div>
+        </div>
+        <div class="tarjeta">
+          <h3>Comentarios de la clase</h3>
+          <div class="coment"><div class="av">MR</div><div><p>El ejercicio 5 lleva el balanceo en medio ácido.</p><small>Mtra. Ramírez · ayer</small></div></div>
+        </div>
+      </div>
+      <div class="fijo"><div class="b1"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Entregar</div></div>
+    </div>
+    <div class="pie"><b>1 · La tarea.</b> Arriba, en el color de la materia, quién la pidió, cuándo vence, cuánto vale y cuántos intentos tiene. Debajo, lo que escribió el maestro, su material (se abre ahí mismo) y los comentarios de la clase. «Entregar» queda fijo abajo: no hay que buscarlo.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>10:06</span><span>58 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Tarea</b></div>
+      <div class="cuerpo">
+        <div class="cabeza"><small>Química · Mtra. Ramírez</small><b>Práctica 6: reacciones de óxido-reducción</b></div>
+      </div>
+      <div class="velo"></div>
+      <div class="hoja">
+        <div class="asa"></div>
+        <b>Entregar «Práctica 6»</b>
+        <div class="op">
+          <div><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Cámara</div>
+          <div><svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>Archivo</div>
+          <div><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Escribir</div>
+        </div>
+        <div class="archivo"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg><span>Página 1.jpg · 1.2 MB</span><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <div class="archivo"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg><span>Página 2.jpg · 1.1 MB</span><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <div class="fijo" style="border:0;padding:0"><div class="b2">Cancelar</div><div class="b1">Entregar 2 fotos</div></div>
+      </div>
+    </div>
+    <div class="pie"><b>2 · Entregar.</b> Cámara primero: en el teléfono la tarea casi siempre es una foto del cuaderno. Las fotos se juntan aquí con su peso y se quitan con la X. El botón dice qué se va a mandar. Si vence o ya se entregó, el texto lo dice antes de enviar.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel ios">
+      <div class="estado"><span>10:05</span><span>58 %</span></div>
+      <div class="barra"><span style="color:var(--tinta);font-size:15px">‹ Hoy</span><b>Tarea</b><span style="width:40px"></span></div>
+      <div class="cuerpo">
+        <div class="cabeza"><small>Química · Mtra. Ramírez</small><b>Práctica 6: reacciones de óxido-reducción</b></div>
+        <div class="grupo"><div>Vence<span>hoy 23:59</span></div><div>Vale<span>10 puntos</span></div><div>Intentos<span>1</span></div></div>
+        <div class="tarjeta"><h3>Instrucciones</h3><p>Resuelve los ejercicios 1 a 8 de la hoja y toma foto clara de cada página.</p></div>
+        <div class="tarjeta"><h3>Material</h3><div class="adj"><i>PDF</i>Hoja de la práctica 6.pdf</div></div>
+      </div>
+      <div class="fijo"><div class="b1">Entregar</div></div>
+    </div>
+    <div class="pie"><b>3 · iOS.</b> El mismo contenido con lo propio de iOS: regreso a «Hoy» arriba, datos en una lista agrupada y la hoja de entrega con los tamaños del sistema.</div>
+  </div>
+</div>
+
+<h2>Qué cambia y qué no</h2>
+<p class="nota"><b>Cambia:</b> tocar una tarea (en Hoy o en Clases) abre esta pantalla en lugar del diálogo; «Entregar» abre la hoja con cámara.<br>
+<b>No cambia:</b> las reglas de entrega (intentos, tarde, papel, cuestionario en la web), los colores ni la letra.<br>
+<b>Permisos:</b> la familia confirmaría con «Enterado» los comunicados que lo piden. Eso ya existe en la app. Falta que el servidor diga cuántos quedan por confirmar para ponerlo en el mosaico de «Hoy» (hoy solo dice cuántos van sin leer).</p>
+</body>
+</html>
