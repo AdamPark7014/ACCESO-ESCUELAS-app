@@ -696,7 +696,12 @@ function RejillaMes({
                               // El título entero, en los renglones que haga falta: a 14 px en una casilla de 95 px, «Examen d…» no
                               // dice nada, y un recorte a dos renglones dejaba el tercero escondido y encimado con el siguiente.
                               flexShrink: 0,
-                              overflowWrap: 'anywhere',
+                              // Partir por sílabas con guion («comunica-ción») y no letra a letra: con `anywhere`, en la casilla de
+                              // 95 px de 1366 salía «Pensamie / nto matemátic / o». Si el navegador no trae diccionario, corta la
+                              // palabra solo cuando no cabe entera.
+                              overflowWrap: 'break-word',
+                              hyphens: 'auto',
+                              WebkitHyphens: 'auto',
                             }}
                             title={ev.titulo}
                           >
