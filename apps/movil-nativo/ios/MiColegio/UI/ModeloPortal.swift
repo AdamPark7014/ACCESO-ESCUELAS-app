@@ -83,6 +83,8 @@ struct EstadoPortal: Equatable {
     var avisoPase: String?
     var avisoPaseError: Bool = false
     /// Tarea abierta para calificar desde el teléfono.
+    /// La portada de la familia: lo escolar de cada hijo. `nil` = todavía no llega.
+    var resumenHijos: [String: ResumenDelHijo]?
     var calificando: TareaPorCalificar?
     /// Quién entregó y su nota. `nil` = todavía no llega.
     var entregas: EntregasParaCalificar?
@@ -307,6 +309,7 @@ final class ModeloPortal: ObservableObject {
                     e.traidoEn = instante
                     return e
                 }
+                self.cargarResumenDeLosHijos(tenant, dia)
             } catch {
                 // Lo que ya estaba en pantalla NO se borra: un papá que pierde
                 // cobertura en el estacionamiento prefiere ver el dato de hace
@@ -455,6 +458,16 @@ final class ModeloPortal: ObservableObject {
     }
 
     /// Pide el estado de cuenta. Al volver de la pasarela también se llama.
+    /// Promedio, tareas y días sin entrada de cada hijo, y lo que se debe: la portada «Hoy».
+    private func cargarResumenDeLosHijos(_ tenant: String, _ dia: DiaDeLaFamilia) {
+        let token = estado.sesion?.token
+        cargarCuenta()
+        Task {
+            let r = await self.fuente.resumenDeLosHijos(tenantId: tenant, hijos: dia.hijos)
+            self.siSigue(token) { var e = $0; e.resumenHijos = r; return e }
+        }
+    }
+
     func cargarCuenta() {
         guard let tenant = estado.sesion?.tenantId else {
             publicar { var e = $0; e.errorCuenta = Textos.hijosSinTenant; return e }

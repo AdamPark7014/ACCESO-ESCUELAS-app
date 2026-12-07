@@ -115,7 +115,7 @@ private struct Raiz: View {
                     get: { modelo.estado.pestana },
                     set: { modelo.irA($0) }
                 )) {
-                    PantallaHoy(modelo: modelo)
+                    PantallaHoy(modelo: modelo, comunicadosSinLeer: comunicados.estado.sinLeer, alComunicados: { modelo.irA(.comunicados) })
                         .tabItem { Label("Hoy", systemImage: "house") }
                         .tag(Pestana.hoy)
                     // Mensajes con los maestros y comunicados de la escuela (con «Enterado»).

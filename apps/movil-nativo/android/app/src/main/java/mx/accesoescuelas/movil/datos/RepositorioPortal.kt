@@ -6,6 +6,8 @@ import mx.accesoescuelas.movil.dominio.DestinoDeNota
 import mx.accesoescuelas.movil.dominio.AvisoDelPortal
 import mx.accesoescuelas.movil.dominio.BoletaPropia
 import mx.accesoescuelas.movil.dominio.ClasesDelAlumno
+import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
+import mx.accesoescuelas.movil.dominio.ResumenDelHijo
 import mx.accesoescuelas.movil.dominio.MisCalificaciones
 import mx.accesoescuelas.movil.dominio.EntregasParaCalificar
 import mx.accesoescuelas.movil.dominio.FilaParaCalificar
@@ -81,6 +83,9 @@ interface FuenteDelPortal {
     /** Pide el enlace para crear una contraseña nueva (`POST /auth/recuperar`). */
     suspend fun recuperar(correo: String)
     suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia
+
+    /** Lo escolar de cada hijo para la portada: lo que sigue, promedios y días sin entrada. Cada parte falla sola. */
+    suspend fun resumenDeLosHijos(tenantId: String, hijos: List<HijoConSuDia>): Map<String, ResumenDelHijo>
     suspend fun fichaMedica(tenantId: String, alumnoId: String): FichaDelHijo
     suspend fun horario(tenantId: String, mio: Boolean): List<BloqueHorario>
     suspend fun reportes(tenantId: String): List<ReporteDelHijo>
@@ -377,6 +382,38 @@ class RepositorioPortal(
             actualizadaEn = f.actualizadaEn,
         )
     }
+
+    override suspend fun resumenDeLosHijos(tenantId: String, hijos: List<HijoConSuDia>): Map<String, ResumenDelHijo> =
+        coroutineScope {
+            val acumulado = async { runCatching { familia.acumulado(tenantId) }.getOrNull() }
+            // En universidad el alumno decide quién ve sus datos: ni se pregunta.
+            val clases = hijos.filter { it.nivel != "UNIVERSIDAD" }
+                .map { h -> h.alumnoId to async { runCatching { clasesDeHijo(tenantId, h.alumnoId) }.getOrNull() } }
+            val porAlumno = acumulado.await()?.associateBy { it.alumnoId }.orEmpty()
+            val clasesPorAlumno = clases.associate { (id, d) -> id to d.await() }
+            hijos.associate { h ->
+                h.alumnoId to ResumenDelHijo(
+                    clases = clasesPorAlumno[h.alumnoId],
+                    acumulado = porAlumno[h.alumnoId]?.let {
+                        AcumuladoDelHijo(
+                            alumnoId = it.alumnoId,
+                            nombre = it.nombre,
+                            nivel = it.nivel,
+                            grupoId = it.grupoId,
+                            grupoNombre = it.grupoNombre,
+                            periodoNombre = it.periodo.nombre,
+                            periodoClave = it.periodo.clave,
+                            diasHabiles = it.diasHabiles,
+                            presentes = it.presentes,
+                            faltas = it.faltas,
+                            faltasJustificadas = it.faltasJustificadas,
+                            retardos = it.retardos,
+                            faltasTipicasDelGrupo = it.faltasTipicasDelGrupo,
+                        )
+                    },
+                )
+            }
+        }
 
     override suspend fun diaDeLaFamilia(tenantId: String, ahora: Instant): DiaDeLaFamilia {
         val jornada = runCatching { familia.jornada(tenantId) }.getOrNull()

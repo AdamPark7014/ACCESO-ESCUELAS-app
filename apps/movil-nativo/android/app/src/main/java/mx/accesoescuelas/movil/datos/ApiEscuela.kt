@@ -159,7 +159,30 @@ interface ApiFamilia {
     /** Ficha médica del hijo (ficha-medica.controller.ts). Cada lectura queda en la bitácora: se pide al abrirla, no en cada refresco. */
     @GET("tenants/{tenantId}/alumnos/{alumnoId}/ficha-medica")
     suspend fun fichaMedica(@Path("tenantId") tenantId: String, @Path("alumnoId") alumnoId: String): FichaMedicaDto
+
+    /** Días sin registro de entrada del periodo, por hijo (portal-familia.controller.ts). Solo el tutor de la sesión. */
+    @GET("tenants/{tenantId}/familia/acumulado")
+    suspend fun acumulado(@Path("tenantId") tenantId: String): List<AcumuladoDto>
 }
+
+@JsonClass(generateAdapter = true)
+data class PeriodoDelAcumuladoDto(val nombre: String = "", val clave: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class AcumuladoDto(
+    val alumnoId: String,
+    val nombre: String = "",
+    val nivel: String = "",
+    val grupoId: String? = null,
+    val grupoNombre: String? = null,
+    val periodo: PeriodoDelAcumuladoDto = PeriodoDelAcumuladoDto(),
+    val diasHabiles: Int = 0,
+    val presentes: Int = 0,
+    val faltas: Int = 0,
+    val faltasJustificadas: Int = 0,
+    val retardos: Int = 0,
+    val faltasTipicasDelGrupo: Int? = null,
+)
 
 @JsonClass(generateAdapter = true)
 data class NombreDto(val id: String = "", val nombre: String = "")

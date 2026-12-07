@@ -4785,6 +4785,267 @@
     "error": "Forbidden",
     "statusCode": 403
    }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/acumulado": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "alumnoId": "sim-al-000",
+     "nombre": "Diego Flores Álvarez",
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzx000wayfescqavl85",
+     "grupoNombre": "Kínder 1 A",
+     "periodo": {
+      "nombre": "2026-T2",
+      "clave": "2026-T2",
+      "desde": "2026-12-03",
+      "hasta": "2026-12-07"
+     },
+     "diasHabiles": 3,
+     "presentes": 1,
+     "faltas": 2,
+     "faltasJustificadas": 0,
+     "retardos": 0,
+     "faltasTipicasDelGrupo": 2,
+     "diasSoloConMarcajeManual": 0
+    },
+    {
+     "alumnoId": "sim-al-001",
+     "nombre": "Héctor Flores Álvarez",
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jqzz000yayfea3bs5trj",
+     "grupoNombre": "Kínder 2 A",
+     "periodo": {
+      "nombre": "2026-T2",
+      "clave": "2026-T2",
+      "desde": "2026-12-03",
+      "hasta": "2026-12-07"
+     },
+     "diasHabiles": 3,
+     "presentes": 1,
+     "faltas": 1,
+     "faltasJustificadas": 1,
+     "retardos": 0,
+     "faltasTipicasDelGrupo": 2,
+     "diasSoloConMarcajeManual": 0
+    },
+    {
+     "alumnoId": "sim-al-002",
+     "nombre": "Rafael Flores Álvarez",
+     "nivel": "PREESCOLAR",
+     "grupoId": "cmx78jr000010ayfeygpshsa4",
+     "grupoNombre": "Kínder 3 A",
+     "periodo": {
+      "nombre": "2026-T2",
+      "clave": "2026-T2",
+      "desde": "2026-12-03",
+      "hasta": "2026-12-07"
+     },
+     "diasHabiles": 3,
+     "presentes": 1,
+     "faltas": 2,
+     "faltasJustificadas": 0,
+     "retardos": 1,
+     "faltasTipicasDelGrupo": 2,
+     "diasSoloConMarcajeManual": 0
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-001/lo-que-sigue": {
+   "estado": 200,
+   "cuerpo": {
+    "vencidas": [
+     {
+      "tareaId": "sim-tar-001-2-1",
+      "titulo": "Exploración del mundo: actividad 2",
+      "curso": "Exploración del mundo",
+      "cursoId": "sim-cur-001-2",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     }
+    ],
+    "hoy": [],
+    "pronto": [],
+    "sinFecha": [],
+    "recientes": [
+     {
+      "tareaId": "cmx9zkvsx000610ol6uylg484",
+      "titulo": "Prueba s9: dibuja tu familia",
+      "curso": "Lenguaje y comunicación",
+      "cursoId": "sim-cur-001-0",
+      "calificacion": 92,
+      "calificadaEn": "2026-12-05T05:43:04.008Z",
+      "observacion": "Muy bien, Héctor."
+     }
+    ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-001/promedios": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-001-2",
+      "curso": "Exploración del mundo",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 42
+       }
+      ],
+      "total": 42
+     },
+     {
+      "cursoId": "sim-cur-001-0",
+      "curso": "Lenguaje y comunicación",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 90.3
+       }
+      ],
+      "total": 90.3
+     },
+     {
+      "cursoId": "sim-cur-001-1",
+      "curso": "Pensamiento matemático",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 87
+       }
+      ],
+      "total": 87
+     }
+    ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-002/lo-que-sigue": {
+   "estado": 200,
+   "cuerpo": {
+    "vencidas": [
+     {
+      "tareaId": "sim-tar-002-0-0",
+      "titulo": "Lenguaje y comunicación: actividad 1",
+      "curso": "Lenguaje y comunicación",
+      "cursoId": "sim-cur-002-0",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     },
+     {
+      "tareaId": "sim-tar-002-1-0",
+      "titulo": "Pensamiento matemático: actividad 1",
+      "curso": "Pensamiento matemático",
+      "cursoId": "sim-cur-002-1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     },
+     {
+      "tareaId": "sim-tar-002-2-0",
+      "titulo": "Exploración del mundo: actividad 1",
+      "curso": "Exploración del mundo",
+      "cursoId": "sim-cur-002-2",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     }
+    ],
+    "hoy": [],
+    "pronto": [],
+    "sinFecha": [],
+    "recientes": []
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/hijos/sim-al-002/promedios": {
+   "estado": 200,
+   "cuerpo": {
+    "periodo": {
+     "id": "sim-periodo-2026-T2",
+     "nombre": "2026-T2"
+    },
+    "cursos": [
+     {
+      "cursoId": "sim-cur-002-2",
+      "curso": "Exploración del mundo",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 70.5
+       }
+      ],
+      "total": 70.5
+     },
+     {
+      "cursoId": "sim-cur-002-0",
+      "curso": "Lenguaje y comunicación",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 98
+       }
+      ],
+      "total": 98
+     },
+     {
+      "cursoId": "sim-cur-002-1",
+      "curso": "Pensamiento matemático",
+      "porCategoria": [
+       {
+        "categoriaId": null,
+        "nombre": "Sin categoría",
+        "peso": 100,
+        "promedio": 71
+       }
+      ],
+      "total": 71
+     }
+    ]
+   }
   }
  }
 }

@@ -30,6 +30,7 @@ import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.dominio.PorGuardar
 import mx.accesoescuelas.movil.dominio.TareaPorCalificar
+import mx.accesoescuelas.movil.dominio.ResumenDelHijo
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.dominio.BoletaDelAlumno
@@ -137,6 +138,8 @@ data class EstadoPortal(
     val avisoPaseError: Boolean = false,
     /** Tarea abierta para calificar desde el teléfono (sobrevive a girar el teléfono). */
     val calificando: TareaPorCalificar? = null,
+    /** La portada de la familia: lo escolar de cada hijo. `null` = todavía no llega. */
+    val resumenHijos: Map<String, ResumenDelHijo>? = null,
     /** Quién entregó y su nota. `null` = todavía no llega. */
     val entregas: EntregasParaCalificar? = null,
     val cargandoEntregas: Boolean = false,
@@ -304,8 +307,10 @@ class ModeloPortal(
         val s = _estado.value.sesion ?: return
         if (s.rol == "ALUMNO") {
             cargarClases()
-            // Los avisos también: la pestaña muestra cuántos hay sin leer sin abrirla.
+            // Los avisos también: la campana de «Hoy» muestra cuántos hay sin leer sin abrirlos.
             cargarAvisos()
+            // Y su horario: «Hoy» dice adónde va ahora o qué clase sigue.
+            cargarHorario()
             return
         }
         if (s.rol == "DOCENTE") {
@@ -329,6 +334,7 @@ class ModeloPortal(
                         error = null,
                         traidoEn = ahora(),
                     )
+                    cargarResumenDeLosHijos(tenant, it)
                 }
                 .onFailure {
                     // Lo que ya estaba en pantalla NO se borra: un papá que
@@ -340,6 +346,16 @@ class ModeloPortal(
                         error = "No pudimos actualizar. Revisa tu conexión.",
                     )
                 }
+        }
+    }
+
+    /** Promedio, tareas y días sin entrada de cada hijo, y lo que se debe: la portada «Hoy». */
+    private fun cargarResumenDeLosHijos(tenant: String, dia: DiaDeLaFamilia) {
+        val token = _estado.value.sesion?.token
+        cargarCuenta()
+        viewModelScope.launch {
+            runCatching { fuente.resumenDeLosHijos(tenant, dia.hijos) }
+                .onSuccess { r -> siSigue(token) { it.copy(resumenHijos = r) } }
         }
     }
 
@@ -452,7 +468,7 @@ class ModeloPortal(
                                 errorCuenta = null,
                                 pagosNoAplican = true,
                                 // Si estaba en Pagos vuelve a sus clases, y al volver a la app se recarga eso.
-                                pestana = if (it.pestana == Pestana.PAGOS) Pestana.CLASES else it.pestana,
+                                pestana = if (it.pestana == Pestana.PAGOS) Pestana.HOY else it.pestana,
                             )
                         }
                         return@onFailure

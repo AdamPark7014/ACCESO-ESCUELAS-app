@@ -95,7 +95,6 @@ import mx.accesoescuelas.movil.datos.RepositorioMensajes
 import mx.accesoescuelas.movil.datos.RepositorioPortal
 import mx.accesoescuelas.movil.dominio.DestinoDeComunicacion
 import mx.accesoescuelas.movil.dominio.DiaDelHijo
-import mx.accesoescuelas.movil.dominio.MisAvisos
 import mx.accesoescuelas.movil.dominio.EstadoDelDia
 import mx.accesoescuelas.movil.dominio.Puntualidad
 import mx.accesoescuelas.movil.dominio.RelojEscolar
@@ -227,10 +226,9 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
             }
         }
     }
-    // El alumno no tiene «Hoy» (eso es el día de los hijos): su portada son sus clases.
-    val inicio = if (alumno) Pestana.CLASES else Pestana.HOY
+    // Todos empiezan en «Hoy»: el alumno, su clase y lo que tiene que entregar (boceto del 06-12-2026).
+    val inicio = Pestana.HOY
     val pestana = when {
-        alumno && estado.pestana == Pestana.HOY -> Pestana.CLASES
         estado.pestana == Pestana.PAGOS && !conPagos -> inicio
         else -> estado.pestana
     }
@@ -274,6 +272,14 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                 run {
                     NavigationBar {
                         if (alumno) {
+                            // Los avisos de su cuenta pasaron a la campana de «Hoy», con cuántos van sin leer.
+                            NavigationBarItem(
+                                selected = pestana == Pestana.HOY,
+                                onClick = { modelo.irA(Pestana.HOY) },
+                                icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
+                                label = { Text("Hoy") },
+                                colors = coloresDePestana(Modulo.HOY),
+                            )
                             NavigationBarItem(
                                 selected = pestana == Pestana.CLASES,
                                 onClick = { modelo.irA(Pestana.CLASES) },
@@ -288,22 +294,6 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                 icon = { Icon(painterResource(R.drawable.ic_notas), contentDescription = null) },
                                 label = { Text("Notas") },
                                 colors = coloresDePestana(Modulo.NOTAS),
-                            )
-                            // A-01: los avisos de SU cuenta, con cuántos van sin leer.
-                            val sinLeer = MisAvisos.sinLeer(estado.avisos.orEmpty())
-                            NavigationBarItem(
-                                selected = pestana == Pestana.AVISOS,
-                                onClick = { modelo.irA(Pestana.AVISOS) },
-                                icon = {
-                                    BadgedBox(badge = { if (sinLeer > 0) Badge { Text("$sinLeer") } }) {
-                                        Icon(painterResource(R.drawable.ic_avisos), contentDescription = null)
-                                    }
-                                },
-                                label = { Text("Avisos") },
-                                colors = coloresDePestana(Modulo.AVISOS),
-                                modifier = Modifier.semantics {
-                                    contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos"
-                                },
                             )
                         } else {
                             NavigationBarItem(
@@ -369,11 +359,12 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                     alumno && pestana == Pestana.NOTAS -> PantallaNotas(estado, modelo)
                     alumno && pestana == Pestana.AVISOS ->
                         PantallaAvisos(estado, modelo, entradaComunicados = { EntradaDeComunicados(com, comunicados) })
+                    alumno && pestana == Pestana.HOY -> PantallaHoyAlumno(estado, modelo)
                     alumno -> PantallaClases(estado, modelo)
                     // El maestro: pase de lista de sus grupos y lo que le falta calificar.
                     rol == "DOCENTE" && pestana == Pestana.CALIFICAR -> PantallaPorCalificar(estado, modelo)
                     rol == "DOCENTE" -> PantallaMaestro(estado, modelo, mensajesSinLeer = msj.noLeidos)
-                    else -> PantallaHoy(estado, modelo)
+                    else -> PantallaHoyFamilia(estado, modelo, com.sinLeer) { modelo.irA(Pestana.COMUNICADOS) }
                 }
             }
     }
@@ -609,239 +600,6 @@ private fun EnlaceDeEntrada(texto: String, alTocar: () -> Unit) {
         Text(texto)
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PantallaHoy(estado: EstadoPortal, modelo: ModeloPortal) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringRes(R.string.hijos_titulo)) },
-                actions = {
-                    AccionesDeCuenta(estado.cargando, { modelo.refrescar() }, { modelo.salir() })
-                },
-            )
-        },
-    ) { relleno ->
-        ZonaDeslizable(estado.cargando, { modelo.refrescar() }, Modifier.padding(relleno)) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-            ) {
-                val dia = estado.dia
-                if (dia == null && estado.cargando) {
-                    Spacer(Modifier.height(48.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-
-                estado.error?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(it, color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = { modelo.refrescar() }) {
-                                Text(stringRes(R.string.hijos_reintentar))
-                            }
-                        }
-                    }
-                }
-
-                if (dia != null && dia.hijos.isEmpty()) {
-                    Spacer(Modifier.height(24.dp))
-                    Text(stringRes(R.string.hijos_sin_hijos))
-                }
-
-                if (estado.reportesAbiertos) HojaReportes(estado, modelo)
-
-                dia?.hijos?.forEach { hijo ->
-                    Spacer(Modifier.height(12.dp))
-                    TarjetaHijo(
-                        hijo,
-                        dia.zona.id,
-                        estado.traidoEn ?: Instant.now(),
-                        onEscolar = { modelo.abrirHijo(hijo.alumnoId, hijo.nombre) },
-                    ) { modelo.abrirFicha(hijo.alumnoId) }
-                }
-
-                // Debajo de los hijos, como un renglón de lista y no como enlace suelto arriba.
-                if (dia != null && dia.hijos.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    FilaQueAbre(
-                        icono = R.drawable.ic_comunicados,
-                        modulo = Modulo.AVISOS,
-                        titulo = "Reportes de la escuela",
-                        detalle = "Los de conducta que la escuela te compartió",
-                        alTocar = { modelo.abrirReportes() },
-                    )
-                }
-
-                estado.fichaAbierta?.let { abierta ->
-                    HojaFichaMedica(
-                        nombre = dia?.hijos?.firstOrNull { it.alumnoId == abierta }?.nombre?.substringBefore(' ') ?: "tu hijo",
-                        ficha = estado.ficha,
-                        cargando = estado.cargandoFicha,
-                        error = estado.errorFicha,
-                        onReintentar = { modelo.abrirFicha(abierta) },
-                        onCerrar = { modelo.cerrarFicha() },
-                    )
-                }
-
-                Spacer(Modifier.height(32.dp))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TarjetaHijo(
-    hijo: HijoConSuDia,
-    zonaId: String,
-    ahora: Instant,
-    onEscolar: () -> Unit,
-    onFicha: () -> Unit,
-) {
-    val zona = RelojEscolar.zonaOSuplente(zonaId)
-    val estado = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
-
-    // El niño arriba (iniciales, nombre y grupo en un renglón) y la respuesta
-    // a lo ancho debajo. Antes las iniciales flotaban a media tarjeta y todo el
-    // texto se apretaba en la columna de la derecha.
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Iniciales(hijo.nombre)
-                Spacer(Modifier.size(14.dp))
-                Column {
-                    Text(hijo.nombre, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        hijo.grupo ?: stringRes(R.string.hijos_sin_grupo),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Renglon(estado)
-            // A 360 px los dos botones no caben en un renglón: el segundo baja, no se corta.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                // En universidad el alumno decide quién ve sus datos: el servidor no se los da a la familia.
-                if (hijo.nivel != "UNIVERSIDAD") {
-                    TextButton(
-                        onClick = onEscolar,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 0.dp),
-                    ) {
-                        Text("Tareas y calificaciones")
-                    }
-                }
-                TextButton(
-                    onClick = onFicha,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                ) {
-                    Text("Ficha médica")
-                }
-            }
-        }
-    }
-}
-
-/**
- * Cierra la frase sin duplicar el punto: `hhmmLegible` ya termina en «a.m.», pero si no
- * pudo leer el dato devuelve el valor crudo y la frase quedaría pegada a la siguiente.
- */
-private fun cerrada(frase: String) = if (frase.endsWith(".")) frase else "$frase."
-
-/** La frase que contesta la pregunta, y su color. */
-@Composable
-private fun Renglon(estado: EstadoDelDia) {
-    val (texto, color) = when (estado) {
-        // Solo el torniquete: entró, salió o no hay registro (decisión de Adam,
-        // 06-12-2026). La asistencia a clase la pasa el maestro y no sale de aquí:
-        // nada de «llegó», «no llegó» ni «vino».
-        is EstadoDelDia.FinDeSemana ->
-            "Fin de semana: no se esperan entradas." to Acceso.SinJuzgar
-
-        is EstadoDelDia.Esperando ->
-            // Sin punto final tras la hora: `hhmmLegible` ya devuelve «8:45
-            // a.m.» con el suyo, y concatenar otro daba «8:45 a.m..».
-            (estado.cierraALas?.let { cerrada("Sin registro de entrada todavía. La entrada cierra a las $it") }
-                ?: "Sin registro de entrada todavía.") to Acceso.SinJuzgar
-
-        is EstadoDelDia.SinEntrada ->
-            "Sin registro de entrada hoy. La entrada ya cerró." to Acceso.Denegado
-
-        is EstadoDelDia.SoloSalida ->
-            (estado.hora?.let { "${cerrada("Salió a las $it")} Sin registro de entrada." }
-                ?: "Salió. Sin registro de entrada.") to Acceso.SinJuzgar
-
-        is EstadoDelDia.Entro -> {
-            // El semáforo NO se pinta por la marca del colegio. Ver `Tema.kt`.
-            val base = when (estado.puntualidad) {
-                Puntualidad.PUNTUAL -> "Entró a las ${estado.hora}"
-                Puntualidad.RETARDO -> "Entró a las ${estado.hora}, después del cierre de la entrada"
-                // Sin hora cuando la puso una persona: decir «entró a las 10:35»
-                // sobre un marcaje a mano es afirmar lo que nadie observó.
-                Puntualidad.SIN_JUZGAR ->
-                    if (estado.horaObservada) "Entró a las ${estado.hora}" else "El colegio registró su entrada a mano"
-            }
-            val color = when (estado.puntualidad) {
-                Puntualidad.PUNTUAL -> Acceso.Permitido
-                Puntualidad.RETARDO -> Acceso.Retardo
-                Puntualidad.SIN_JUZGAR -> Acceso.SinJuzgar
-            }
-            // `hora` ya trae «a.m.» con punto; se cierra la frase sin duplicarlo.
-            val frase = cerrada(base)
-            (estado.salida?.let { cerrada("$frase Salió a las $it") } ?: frase) to color
-        }
-    }
-
-    Text(
-        texto,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = color,
-    )
-}
-
-/**
- * El círculo con las iniciales.
- *
- * No hay fotografía y no es una carencia: esta plataforma **nunca** guarda la
- * cara de un menor (ADR-0005). La foto del enrolamiento viaja al proveedor y se
- * descarta; aquí no hay nada que pintar y el aviso de abajo lo dice en voz alta.
- */
-@Composable
-private fun Iniciales(nombre: String) {
-    val letras = nombre.trim().split(Regex("\\s+"))
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifBlank { "?" }
-
-    // Color derivado del nombre: estable entre arranques y entre hermanos.
-    val tono = PALETA[(nombre.hashCode().absoluteValue) % PALETA.size]
-
-    Box(
-        Modifier.size(48.dp).background(tono, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(letras, color = Color.White, fontWeight = FontWeight.Bold)
-    }
-}
-
-private val PALETA = listOf(
-    Color(0xFF1B4965),
-    Color(0xFF5A6672),
-    Color(0xFF4A6D7C),
-    Color(0xFF6B4F71),
-    Color(0xFF2F6D5B),
-)
 
 @Composable
 private fun stringRes(id: Int): String =

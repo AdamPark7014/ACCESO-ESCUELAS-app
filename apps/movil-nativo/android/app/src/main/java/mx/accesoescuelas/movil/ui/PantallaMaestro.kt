@@ -543,7 +543,7 @@ private fun TarjetaDeClase(
 
 /** Un número que se toca y abre su lista (nunca una cifra suelta sin destino). */
 @Composable
-private fun Mosaico(cifra: String, etiqueta: String, icono: Int, modulo: Modulo, modifier: Modifier = Modifier, alTocar: () -> Unit) {
+internal fun Mosaico(cifra: String, etiqueta: String, icono: Int, modulo: Modulo, modifier: Modifier = Modifier, alTocar: () -> Unit) {
     val c = modulo.color
     Card(
         modifier
@@ -563,7 +563,7 @@ private fun Mosaico(cifra: String, etiqueta: String, icono: Int, modulo: Modulo,
 }
 
 @Composable
-private fun Encabezado(titulo: String, accion: String? = null, alAccionar: (() -> Unit)? = null) {
+internal fun Encabezado(titulo: String, accion: String? = null, alAccionar: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
         if (accion != null && alAccionar != null) {
@@ -626,7 +626,7 @@ private fun ListaPorCalificar(cola: List<TareaPorCalificar>?, hoy: java.time.Loc
     }
 }
 
-private fun iniciales(nombre: String?): String =
+internal fun iniciales(nombre: String?): String =
     nombre.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
 
 /** Compartido con `PantallaCalificar`: el mismo aviso con barra de color. */

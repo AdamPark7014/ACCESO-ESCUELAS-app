@@ -207,53 +207,17 @@ private struct BotonDeEntrada: View {
     }
 }
 
-/// El día de los hijos.
+/// «Hoy» de la familia (boceto aprobado por Adam el 06-12-2026). Las piezas viven en `PantallaFamilia.swift`.
 struct PantallaHoy: View {
     @ObservedObject var modelo: ModeloPortal
+    var comunicadosSinLeer: Int = 0
+    var alComunicados: () -> Void = {}
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if modelo.estado.dia == nil && modelo.estado.cargando {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
-                    }
-
-                    if let error = modelo.estado.error {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(error).foregroundColor(Acceso.denegado)
-                            Button(Textos.hijosReintentar) { modelo.refrescar() }
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Marca.superficie)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-
-                    if let dia = modelo.estado.dia {
-                        if dia.hijos.isEmpty {
-                            Text(Textos.hijosSinHijos).padding(.top, 24)
-                        }
-                        ForEach(dia.hijos, id: \.alumnoId) { hijo in
-                            TarjetaHijo(
-                                hijo: hijo,
-                                zona: dia.zona,
-                                ahora: modelo.estado.traidoEn ?? Date(),
-                                abrirEscolar: { modelo.abrirHijo(alumnoId: hijo.alumnoId, nombre: hijo.nombre) },
-                                abrirFicha: { modelo.abrirFicha(hijo.alumnoId) }
-                            )
-                        }
-                        // Debajo de los hijos, como renglón de lista y no como enlace suelto arriba.
-                        if !dia.hijos.isEmpty {
-                            FilaQueAbre(
-                                icono: "megaphone.fill",
-                                color: Modulo.avisos.color,
-                                titulo: "Reportes de la escuela",
-                                detalle: "Los de conducta que la escuela te compartió",
-                                alTocar: { modelo.abrirReportes() }
-                            )
-                        }
-                    }
+                    ContenidoDeHoy(modelo: modelo, comunicadosSinLeer: comunicadosSinLeer, alComunicados: alComunicados)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -300,66 +264,6 @@ struct PantallaHoy: View {
                 )
             }
         }
-    }
-}
-
-private struct TarjetaHijo: View {
-    let hijo: HijoConSuDia
-    let zona: TimeZone
-    let ahora: Date
-    var abrirEscolar: (() -> Void)? = nil
-    let abrirFicha: () -> Void
-
-    var body: some View {
-        let estado = DiaDelHijo.estado(
-            marcajes: hijo.marcajes,
-            cierreHhMm: hijo.cierre,
-            zona: zona,
-            ahora: ahora,
-        )
-        let renglon = Renglon.de(estado)
-
-        // Como Android: arriba las iniciales con el nombre y el grupo; debajo, a todo el ancho de la tarjeta, la frase
-        // del día y los botones. Metidos en la columna del nombre, los dos botones no cabían juntos en un iPhone de
-        // 393 pt e iban uno bajo el otro.
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 14) {
-                Iniciales(nombre: hijo.nombre)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hijo.nombre).font(.headline)
-                    Text(hijo.grupo ?? Textos.hijosSinGrupo)
-                        .font(.caption)
-                        .foregroundColor(Marca.tinta.opacity(0.6))
-                }
-                Spacer(minLength: 0)
-            }
-            Text(renglon.texto)
-                .font(Tipografia.respuesta)
-                .foregroundColor(renglon.color)
-                .padding(.top, 12)
-            // En un iPhone angosto (o con letra grande) los dos botones no caben juntos: van uno bajo el otro.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 20) { botones }
-                VStack(alignment: .leading, spacing: 0) { botones }
-            }
-            .padding(.top, 4)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-
-    @ViewBuilder private var botones: some View {
-        // En universidad el alumno decide quién ve sus datos: el servidor no se los da a la familia.
-        if hijo.nivel != "UNIVERSIDAD", let abrir = abrirEscolar {
-            Button("Tareas y calificaciones", action: abrir)
-                .fixedSize()
-                .frame(minHeight: 44)
-        }
-        Button("Ficha médica", action: abrirFicha)
-            .fixedSize()
-            .frame(minHeight: 44)
     }
 }
 

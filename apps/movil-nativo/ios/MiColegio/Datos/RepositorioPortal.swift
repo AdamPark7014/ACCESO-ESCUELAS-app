@@ -44,6 +44,8 @@ protocol FuenteDelPortal {
     /// Pide el enlace para crear una contraseña nueva (`POST /auth/recuperar`).
     func recuperar(correo: String) async throws
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
+    /// Lo escolar de cada hijo para la portada: lo que sigue, promedios y días sin entrada. Cada parte falla sola.
+    func resumenDeLosHijos(tenantId: String, hijos: [HijoConSuDia]) async -> [String: ResumenDelHijo]
     /// La ficha médica de un hijo (se pide al abrirla).
     func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo
     func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario]
@@ -299,6 +301,22 @@ final class RepositorioPortal: FuenteDelPortal {
 
     func boletasDelAlumno(tenantId: String) async throws -> [BoletaPropia] {
         try await miAula.boletas(tenantId: tenantId).map { $0.aDominio() }
+    }
+
+    func resumenDeLosHijos(tenantId: String, hijos: [HijoConSuDia]) async -> [String: ResumenDelHijo] {
+        async let acumulado = try? await self.familia.acumulado(tenantId: tenantId)
+        // En universidad el alumno decide quién ve sus datos: ni se pregunta.
+        var clases: [String: ClasesDelAlumno] = [:]
+        await withTaskGroup(of: (String, ClasesDelAlumno?).self) { grupo in
+            for h in hijos where h.nivel != "UNIVERSIDAD" {
+                grupo.addTask { (h.alumnoId, try? await self.clasesDeHijo(tenantId: tenantId, alumnoId: h.alumnoId)) }
+            }
+            for await (id, c) in grupo { clases[id] = c }
+        }
+        let porAlumno = Dictionary((await acumulado ?? []).map { ($0.alumnoId, $0.aDominio()) }, uniquingKeysWith: { a, _ in a })
+        var r: [String: ResumenDelHijo] = [:]
+        for h in hijos { r[h.alumnoId] = ResumenDelHijo(clases: clases[h.alumnoId], acumulado: porAlumno[h.alumnoId]) }
+        return r
     }
 
     func clasesDeHijo(tenantId: String, alumnoId: String) async throws -> ClasesDelAlumno {

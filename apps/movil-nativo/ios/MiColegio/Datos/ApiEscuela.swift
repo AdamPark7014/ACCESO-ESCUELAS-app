@@ -194,6 +194,31 @@ struct ApiFamilia {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/alumnos/\(segmento(alumnoId))/ficha-medica")
         return try decodificar(FichaMedicaDto.self, datos)
     }
+
+    /// Días sin registro de entrada del periodo, por hijo. Solo el tutor de la sesión.
+    func acumulado(tenantId: String) async throws -> [AcumuladoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/acumulado")
+        return try decodificar([AcumuladoDto].self, datos)
+    }
+}
+
+struct AcumuladoDto: Decodable {
+    struct Periodo: Decodable { let nombre: String? }
+    let alumnoId: String
+    let periodo: Periodo?
+    let faltas: Int?
+    let faltasJustificadas: Int?
+    let retardos: Int?
+
+    func aDominio() -> AcumuladoDelHijo {
+        AcumuladoDelHijo(
+            alumnoId: alumnoId,
+            periodoNombre: periodo?.nombre ?? "",
+            faltas: faltas ?? 0,
+            faltasJustificadas: faltasJustificadas ?? 0,
+            retardos: retardos ?? 0
+        )
+    }
 }
 
 struct NombreDto: Decodable { let id: String?; let nombre: String }

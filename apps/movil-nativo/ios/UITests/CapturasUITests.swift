@@ -20,7 +20,18 @@ final class CapturasUITests: XCTestCase {
     func test1Familia() {
         entrar("patricia.flores0@familia.sim.quillslate.com")
         capturar("familia-1-hoy")
-        tocarBoton("Tareas y calificaciones")
+        app.swipeUp()
+        capturar("familia-1b-hoy-abajo")
+        app.swipeDown()
+        // Entre semana la tarjeta trae el botón; en fin de semana se abre el renglón del hijo.
+        if app.buttons["Tareas y calificaciones"].firstMatch.waitForExistence(timeout: 5) {
+            tocarBoton("Tareas y calificaciones")
+        } else {
+            let mosaico = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "por entregar")).firstMatch
+            XCTAssertTrue(mosaico.waitForExistence(timeout: 10), "Falta el mosaico de tareas por entregar")
+            if mosaico.exists { tocar(mosaico) }
+            esperarCalma()
+        }
         capturar("familia-2-hijo-tareas")
         tocarBoton("Calificaciones")
         capturar("familia-3-hijo-calificaciones")

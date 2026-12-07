@@ -149,6 +149,8 @@ function servir() {
       const rol = (tokenDe(req) ?? '').replace(/^simulado-/, '');
       const grabada = datos.respuestas[`${rol}|${req.method} ${ruta}`];
       if (grabada) return responder(grabada.estado, grabada.cuerpo);
+      // La asistencia se pide por día y las capturas corren cualquier día: un día no grabado es un día sin pasos.
+      if (req.method === 'GET' && /\/asistencia\?fecha=\d{4}-\d{2}-\d{2}$/.test(ruta)) return responder(200, []);
       // Lo que no se grabó: una lectura no grabada es un 404 visible; una escritura se da por buena.
       if (req.method === 'GET') {
         console.log(`sin grabar: ${rol} GET ${ruta}`);

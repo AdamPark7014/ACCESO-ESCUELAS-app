@@ -1,5 +1,43 @@
 # RELEVO
 
+- **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**
+  - **Mosaicos de arriba (cada uno abre su lista):**
+    - avisos sin leer, que abre la pestaña Avisos;
+    - lo que se debe, con cuántos cargos vencidos, que abre Pagos;
+    - tareas por entregar de todos los hijos, que abre al hijo con la más urgente.
+  - **Entre semana, una tarjeta por hijo:**
+    - pastilla de entrada: solo torniquete, con el semáforo de acceso;
+    - promedio del periodo, tareas por entregar y días sin registro de entrada;
+    - lo siguiente («Atrasada: Actividad 1 · Exploración del mundo»);
+    - botones «Tareas y calificaciones» y «Ficha médica».
+  - **Fin de semana:**
+    - tarjeta del cargo vencido más viejo;
+    - «Atrasadas que aún se aceptan»;
+    - «La semana que viene» (solo lo que vence de hoy a 7 días);
+    - «Tus hijos» en renglones con «Ficha».
+  - Desaparece la frase repetida «Fin de semana: no se esperan entradas».
+  - **Sin ruta nueva en la API.** Se usan las que ya existían:
+    - `familia/hijos/:id/lo-que-sigue` y `…/promedios` (vía `clasesDeHijo`);
+    - `familia/acumulado`, que ya existía en la API pero no lo pedía ninguna app;
+    - `colegiaturas/estado-de-cuenta`.
+    - Cada parte falla sola; `null` se pinta «—», nunca 0.
+  - **Dominio espejo:** `PortadaDeLaFamilia.kt` y `.swift`, con 7 pruebas en cada lado.
+  - **Desviaciones conscientes del boceto:**
+    1. El tercer mosaico es «tareas por entregar», no «permisos por firmar». **La app no tiene pantalla para firmar permisos**: una cifra sin destino rompe la regla de que cada número abre su lista. Queda en la lista de faltantes.
+    2. «Faltas» se dice «sin entrada»: el torniquete no es la lista del maestro (decisión de Adam del 06-12).
+    3. Los colores son de módulo, sin rojo ni ámbar fuera del semáforo.
+    4. El título de la tarea se muestra sin la materia repetida: «Exploración del mundo: actividad 1» se lee «Actividad 1».
+  - **Capturas reales, Android:** `docs/bocetos/capturas-bloque14/f2-hoy.png` (domingo) y `f4-martes.png`.
+    - `f4-martes.png` sale con el reloj del emulador puesto en martes 8 y luego regresado a automático.
+    - La pastilla «Sin entrada» de esa captura es un efecto de la prueba: los pasos son del día real del servidor.
+  - **Simulador iOS:**
+    - `respuestas.json` trae ahora acumulado, lo que sigue y promedios de los tres hijos, de la base local.
+    - `servidor-simulado.mjs` contesta `[]` a la asistencia de un día que no se grabó, para que las capturas no fallen según el día en que corran.
+    - El UITest captura además `familia-1b-hoy-abajo`.
+  - **Pruebas:** `npm run typecheck` y `npm run test` en verde (125 suites, 2,092 pruebas); `testDebugUnitTest` y `paridad:movil` en verde.
+  - **Alumno, empezado en este mismo commit (solo Android; iOS pendiente):** `PortadaDelAlumno.kt` con 4 pruebas, `PantallaAlumno.kt`. La pestaña «Hoy» es ahora el inicio del alumno: Hoy, Clases, Notas, Horario (y Pagos si aplica). Los avisos pasan a una campana con cuántos van sin leer en la barra de «Hoy». `refrescar()` del alumno trae además su horario. Falta: capturas en emulador, el espejo iOS, el UITest y el bloque 16 de este RELEVO.
+  - **Nada desplegado.**
+
 - **2026-12-06 ~23:45 México / 2026-12-07 05:45 UTC (claude-code, mismo hilo): bloque 14, maestro. «Mi jornada» nueva y pestaña «Calificar» en Android e iOS.**
   - **Decisión de Adam (23:21 México, al coordinador):** «Mejora todo, por favor. Sí, sí, apruébalo, pero aún siento que le falta demasiado». Los tres bocetos de dc4462b quedan **aprobados**. Orden: maestro, familia, alumno. Lo que siga el lenguaje aprobado se hace sin pedir permiso; lo notable y nuevo va en un solo boceto por tanda.
   - **Corrección a mi nota del bloque 13:** sí se podía calificar desde la app (`PantallaCalificar` en las dos plataformas), pero estaba escondido debajo de la lista de 15 alumnos. Lo que faltaba era encontrarlo, no la función.
