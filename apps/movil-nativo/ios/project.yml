@@ -16,6 +16,9 @@ options:
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
+  # La app solo habla español: sin esto, iOS pone en inglés lo que dibuja el
+  # sistema («Back», «Cancel»…) en un teléfono configurado en inglés (capataz, 07-12-2026).
+  developmentLanguage: es
 
 configs:
   Debug: debug
@@ -47,6 +50,8 @@ targets:
       path: MiColegio/Info.plist
       properties:
         CFBundleDisplayName: QuillSlate
+        CFBundleDevelopmentRegion: es-MX
+        CFBundleLocalizations: [es]
         NSCameraUsageDescription: "Para tomarle foto a tu cuaderno y entregar la tarea."
         UILaunchScreen: {}
         # La clave del plist se llama `URLBaseApi` porque es la que lee
