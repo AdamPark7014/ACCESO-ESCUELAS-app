@@ -1,5 +1,21 @@
 # RELEVO
 
+- **2026-12-06 ~18:45 México / 2026-12-07 00:45 UTC (claude-code, mismo hilo): bloque 12, primera parte. Excepción del Libro de calificaciones, alineación del panel del maestro y calendario sin brinco en tablet.**
+  - **Decisión de Adam (tarjeta, 23:21 UTC, «Aprobar como excepción»):** los renglones de 56 px del Libro de calificaciones del maestro en el teléfono quedan como excepción del capataz.
+    - Aplica solo a `/aula/libro`. Es la segunda entrada en `capataz.config.json`, con `rutas`.
+    - Motivo: es un renglón de dos líneas, y «movil-fila-apretada» pide al menos 56 px.
+    - Si el mismo choque de reglas sale en otras páginas, se le pasa la lista de una vez, no página por página.
+  - **`/docente`:** los nombres de la lista de entradas arrancaban en 84 px y el texto del aviso de arriba en 86 px. El renglón ahora usa un `spacing` de 1.25 (10 px) y los dos quedan en 86 px.
+  - **`/calendario`:** en 820 px el panel del día, que va debajo de la rejilla, se movía al llegar el mes (CLS 0.133). La rejilla real mide más que el esqueleto. En la primera carga, el panel se esconde antes de `lg` hasta que llega el mes. Medido con un CLS de 0.000 a 0.008 en 360, 820, 1180 y 1366.
+  - **Corte:** Claude de esta laptop se reinició dos veces (~17:00 y ~18:20) y mató la base, la API, la web y el capataz. Se levantan con:
+    - `pg_ctl -D C:/dev/temporal/pg-e2e-escuelas -o "-p 55477" start`
+    - el script de la API en 3477
+    - `next dev` en 3478 con `NEXT_DIST_DIR=.next-e2e`
+  - **Verificado:** typecheck y test (2092) en verde.
+  - **Capataz de hoy:**
+    - Familia, Dirección y Administración-quiosco sacaron 10 automático.
+    - Administración, rectoría, dirección ISC y docente se están repitiendo con estos arreglos.
+  - **Nada desplegado.**
 - **2026-12-06 ~17:45 México / 23:45 UTC (claude-code, mismo hilo): bloque 11. Decisiones de Adam: excepción de la bitácora, boceto de asistencia a clase y plantilla nueva de WhatsApp.**
   - **Decisiones de Adam (chat del proyecto, 22:49 UTC):**
     - Renglones de 64 px de `/bitacora`: aprobó por tarjeta «Aprobar como excepción». Se registró en `capataz.config.json` **solo para `/bitacora`**, con el campo nuevo `rutas`.

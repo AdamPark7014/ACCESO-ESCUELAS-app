@@ -437,7 +437,18 @@ export default function PantallaCalendario() {
           />
         )}
 
-        <Card component="aside" aria-label="Detalle del día elegido" sx={{ position: { lg: vista === 'mes' ? 'sticky' : 'static' }, top: { lg: 16 } }}>
+        {/* Cuando el panel va debajo de la rejilla (antes de `lg`), en la primera carga espera a que llegue el mes: la
+            rejilla real mide más que el esqueleto (las casillas crecen con sus eventos) y lo empujaba fuera de la pantalla
+            (capataz: «salto-de-diseno», CLS 0.13 en tablet de 820). Algo que aparece abajo no brinca; algo que baja, sí. */}
+        <Card
+          component="aside"
+          aria-label="Detalle del día elegido"
+          sx={{
+            position: { lg: vista === 'mes' ? 'sticky' : 'static' },
+            top: { lg: 16 },
+            display: primeraCarga && vista === 'mes' ? { xs: 'none', lg: 'block' } : undefined,
+          }}
+        >
           <CardContent>
             <PanelDelDia
               tenantId={tenantId}

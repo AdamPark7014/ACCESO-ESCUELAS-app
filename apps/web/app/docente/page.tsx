@@ -670,7 +670,9 @@ function PaseDeHoy({
                       <Stack
                         key={f.alumnoId}
                         direction="row"
-                        spacing={1}
+                        // 10 y no 8: así el nombre arranca en el mismo borde que el texto del aviso de arriba (icono del
+                        // aviso + su margen). Con 8 quedaban a 84 y 86 px (capataz: «desalineado»).
+                        spacing={1.25}
                         alignItems="center"
                         sx={{ minWidth: 0 }}
                       >
