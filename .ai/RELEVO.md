@@ -1,5 +1,20 @@
 # RELEVO
 
+- **2026-12-06 ~23:15 México / 2026-12-07 05:15 UTC (claude-code, mismo hilo): bloque 13. Adam retira el 10 de las apps; bocetos de las tres portadas.**
+  - **Decisión de Adam (23:06 México):** «no creo que esten en diez busca mi capataz riguroso… acabo de abrir el android y dije que es esto La app se ve pues super X… no tiene nada de información». **El 10 de Android e iOS queda retirado.**
+  - **Por qué fallé:** el capataz automático mide tamaños, contraste y alineación, no si la pantalla sirve. Di por buena la revisión a ojo sin aplicar CAPATAZ-DISENO §2g (nativa, fricción, identidad, funciones completas frente a la web).
+  - **Nota honesta (§2g):**
+    - Android 5/10 e iOS 5/10.
+    - Maestro «Mi jornada» 4: en fin de semana son 15 «Sin registro»; no tiene por calificar, siguiente clase ni avisos, y **no se puede calificar desde la app** (ApiEscuela.kt tiene `misCursos`, `calificarEntrega` y `calificarIntento`, pero ninguna pantalla los usa).
+    - Familia «Hoy» 5: tarjetas iguales con «no se esperan entradas»; no trae el resumen de la web (avisos, pagos y vencidos, permisos, entregas).
+    - Alumno 6: tarjetas genéricas sin orden de urgencia.
+  - **Bocetos para el visto bueno de Adam (NO construir sin su sí):**
+    - `docs/bocetos/app-mi-jornada-maestro.{html,png}`: clase de ahora o la siguiente, por calificar, vence, avisos, fin de semana útil y hoja de calificar.
+    - `docs/bocetos/app-hoy-familia.{html,png}`: franja de pendientes, cada hijo con tres datos y lo siguiente, sábado con el vencido y la semana.
+    - `docs/bocetos/app-portada-alumno.{html,png}`: siguiente clase, por entregar ordenado, notas nuevas y cómo va por materia.
+  - **Web:** la corrida anterior es inválida. Las sesiones JWT del capataz vencieron (04:38 UTC) y midió la pantalla de acceso; de ahí quiosco 5.9 y alumnos 9.9. Sesiones renovadas con `sesiones-todas.cjs` (7 s entre accesos por el 429) y corrida repetida en curso.
+  - **Nada desplegado.**
+
 - **2026-12-06 ~22:20 México / 2026-12-07 04:20 UTC (claude-code, mismo hilo): bloque 12, segunda parte. La portada ya no brinca en tablet.**
   - **Capataz** (tras 32736ea): rectoría, dirección ISC y docente sacaron 10 automático. Administración quedó en 9.5 por un solo tachón: la portada `/` brincaba en 820 px (CLS 0.107, intermitente).
   - **Causa:** las alertas de «Requiere atención» llegan en número variable y empujaban hacia abajo la sección de puertas y el pie.
