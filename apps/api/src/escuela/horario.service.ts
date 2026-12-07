@@ -239,6 +239,7 @@ export class HorarioService {
           estado: porAlumno.get(a.id) ?? null,
           puerta: p?.estado ?? null,
           horaEntrada: p?.horaEntrada ?? null,
+          horaSalida: p?.horaSalida ?? null,
           sugerido: p ? sugerenciaDePase(p.estado) : null,
         };
       }),
@@ -253,7 +254,7 @@ export class HorarioService {
     tenantId: string,
     fecha: string,
     alumnoIds: string[],
-  ): Promise<Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null }> | null> {
+  ): Promise<Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null; horaSalida: string | null }> | null> {
     const zona = zonaEscolar();
     if (alumnoIds.length === 0 || fecha !== hoyEnZona({ zona })) return null;
     const dia = ventanaDelDia(fecha, zona);
@@ -269,11 +270,15 @@ export class HorarioService {
       pasos.set(m.alumnoId, lista);
     }
     const ahora = new Date();
-    const out = new Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null }>();
+    const out = new Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null; horaSalida: string | null }>();
     for (const id of alumnoIds) {
       const lista = pasos.get(id) ?? [];
-      const { entrada } = entradaYSalida(lista);
-      out.set(id, { estado: estadoEnPuerta(lista, ahora), horaEntrada: entrada ? horaEnZona(entrada, zona) : null });
+      const { entrada, salida } = entradaYSalida(lista);
+      out.set(id, {
+        estado: estadoEnPuerta(lista, ahora),
+        horaEntrada: entrada ? horaEnZona(entrada, zona) : null,
+        horaSalida: salida ? horaEnZona(salida, zona) : null,
+      });
     }
     return out;
   }

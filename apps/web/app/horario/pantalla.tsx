@@ -34,6 +34,14 @@ import { Cargando, EstadoError, EstadoVacio, Pagina, useAviso, useConfirmar, use
 import { useUsuario } from '../../components/sesion-guard';
 import { ErrorApi, horario, type BloqueDelHorario, type EstadoClase, type PaseDeClase } from '../../lib/api';
 import { TACTIL } from '../conducta/_piezas/tactil';
+import {
+  aplicarPuerta,
+  detalleDePuerta,
+  porRevisar,
+  resumenDePuerta,
+  sinDecidir,
+  textoBotonPuerta,
+} from './_piezas/pase-con-puerta';
 import { DIAS, delDia, diasVisibles, ESTADO_CLASE_LEGIBLE, hoyDelColegio, rango } from './_piezas/semana';
 
 /**
@@ -385,20 +393,33 @@ function DialogoAgregar({
 const ORDEN: EstadoClase[] = ['PRESENTE', 'RETARDO', 'FALTA', 'JUSTIFICADA'];
 
 /** «2 faltas · 1 retardo». */
-function cuenta(estados: EstadoClase[]): string {
+function cuenta(estados: Array<EstadoClase | null>): string {
   const f = estados.filter((e) => e === 'FALTA').length;
   const r = estados.filter((e) => e === 'RETARDO').length;
   return `${f} ${f === 1 ? 'falta' : 'faltas'} · ${r} ${r === 1 ? 'retardo' : 'retardos'}`;
 }
 
-/** Pase de lista de una clase de hoy. Todos arrancan presentes; se marca lo distinto. */
+/** Lo que dijo la puerta, en verde, ámbar o rojo (estos colores, solo para la puerta). */
+const COLOR_PUERTA = {
+  DENTRO: { bg: 'var(--ae-exito-fondo)', fg: 'var(--ae-exito)', texto: 'Dentro' },
+  SIN_ENTRADA: { bg: 'var(--ae-peligro-fondo)', fg: 'var(--ae-peligro)', texto: 'Sin entrada' },
+  SALIO: { bg: 'var(--ae-aviso-fondo)', fg: 'var(--ae-aviso)', texto: 'Salió' },
+  INCIERTO: { bg: 'var(--ae-aviso-fondo)', fg: 'var(--ae-aviso)', texto: 'No es claro' },
+} as const;
+
+/**
+ * Pase de lista de una clase de hoy. Todos arrancan presentes; se marca lo distinto.
+ * Tanda 1: si el plantel tiene torniquete, arriba sale lo que dice la puerta y el botón
+ * «Todos presentes menos N». Solo sugiere: guardar sigue siendo del maestro.
+ */
 function DialogoPase({ tenantId, bloque, fecha, onCerrar }: { tenantId: string; bloque: BloqueDelHorario; fecha: string; onCerrar: () => void }) {
   const tema = useTheme();
   const telefono = useMediaQuery(tema.breakpoints.down('sm'));
   const aviso = useAviso();
   const [pase, setPase] = React.useState<PaseDeClase | null>(null);
   const [error, setError] = React.useState<unknown>(null);
-  const [marcas, setMarcas] = React.useState<Record<string, EstadoClase>>({});
+  const [marcas, setMarcas] = React.useState<Record<string, EstadoClase | null>>({});
+  const [usoPuerta, setUsoPuerta] = React.useState(false);
   const [guardando, setGuardando] = React.useState(false);
 
   React.useEffect(() => {
@@ -411,8 +432,10 @@ function DialogoPase({ tenantId, bloque, fecha, onCerrar }: { tenantId: string; 
     );
   }, [tenantId, bloque.curso.id, fecha]);
 
+  const faltan = pase ? sinDecidir(pase.alumnos, marcas) : 0;
+
   async function guardar() {
-    if (!pase) return;
+    if (!pase || faltan > 0) return;
     setGuardando(true);
     try {
       const r = await horario.guardarPase(
@@ -447,27 +470,31 @@ function DialogoPase({ tenantId, bloque, fecha, onCerrar }: { tenantId: string; 
         ) : (
           <Stack spacing={1} divider={<Divider flexItem />}>
             {pase.tomado && <Alert severity="info">Este pase ya se había tomado; al guardar lo corriges.</Alert>}
-            {pase.alumnos.map((a) => (
-              <Stack key={a.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between">
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {a.nombre}
+            {pase.conPuerta && !pase.tomado && (
+              <PuertaDeHoy
+                alumnos={pase.alumnos}
+                usado={usoPuerta}
+                onUsar={() => {
+                  setMarcas((m) => aplicarPuerta(pase.alumnos, m));
+                  setUsoPuerta(true);
+                }}
+              />
+            )}
+            {(pase.conPuerta ? secciones(pase.alumnos) : [{ titulo: null, alumnos: pase.alumnos }]).flatMap((sec) => [
+              sec.titulo ? (
+                <Typography key={`t-${sec.titulo}`} variant="overline" sx={{ color: 'var(--ae-texto-suave)', lineHeight: 1.6 }}>
+                  {sec.titulo}
                 </Typography>
-                <ToggleButtonGroup
-                  exclusive
-                  size="small"
-                  value={marcas[a.id] ?? 'PRESENTE'}
-                  onChange={(_, v: EstadoClase | null) => v && setMarcas((m) => ({ ...m, [a.id]: v }))}
-                  aria-label={`Asistencia de ${a.nombre}`}
-                  sx={{ '& .MuiToggleButton-root': { ...TACTIL, px: 1.25, py: 0.5, textTransform: 'none' } }}
-                >
-                  {ORDEN.map((e) => (
-                    <ToggleButton key={e} value={e} color={e === 'FALTA' ? 'error' : e === 'RETARDO' ? 'warning' : 'standard'}>
-                      {ESTADO_CLASE_LEGIBLE[e]}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              </Stack>
-            ))}
+              ) : null,
+              ...sec.alumnos.map((a) => (
+                <FilaDelPase
+                  key={a.id}
+                  alumno={a}
+                  marca={marcas[a.id] ?? null}
+                  onMarcar={(v) => setMarcas((m) => ({ ...m, [a.id]: v }))}
+                />
+              )),
+            ])}
           </Stack>
         )}
       </DialogContent>
@@ -483,10 +510,104 @@ function DialogoPase({ tenantId, bloque, fecha, onCerrar }: { tenantId: string; 
         <Button onClick={onCerrar} disabled={guardando} sx={TACTIL}>
           Cancelar
         </Button>
-        <Button variant="contained" onClick={() => void guardar()} disabled={!pase || guardando} sx={{ ...TACTIL, whiteSpace: 'nowrap' }}>
-          {guardando ? 'Guardando…' : 'Guardar pase'}
+        <Button
+          variant="contained"
+          onClick={() => void guardar()}
+          disabled={!pase || guardando || faltan > 0}
+          sx={{ ...TACTIL, whiteSpace: 'nowrap' }}
+        >
+          {guardando ? 'Guardando…' : faltan > 0 ? `Falta decidir ${faltan}` : 'Guardar pase'}
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+type AlumnoDelPase = PaseDeClase['alumnos'][number];
+
+/** Con puerta: «Revisa estos N» arriba y «Dentro del plantel · N» abajo, como en el boceto. */
+function secciones(alumnos: AlumnoDelPase[]): Array<{ titulo: string | null; alumnos: AlumnoDelPase[] }> {
+  const { revisa, dentro } = porRevisar(alumnos);
+  const sinPuerta = alumnos.filter((a) => !a.puerta);
+  return [
+    { titulo: revisa.length ? `Revisa ${revisa.length === 1 ? 'a 1' : `estos ${revisa.length}`}` : null, alumnos: revisa },
+    { titulo: dentro.length ? `Dentro del plantel · ${dentro.length}` : null, alumnos: dentro },
+    { titulo: null, alumnos: sinPuerta },
+  ].filter((x) => x.alumnos.length > 0);
+}
+
+function PuertaDeHoy({ alumnos, usado, onUsar }: { alumnos: AlumnoDelPase[]; usado: boolean; onUsar: () => void }) {
+  const r = resumenDePuerta(alumnos);
+  const cifras: Array<[number, string, keyof typeof COLOR_PUERTA]> = [
+    [r.dentro, 'dentro', 'DENTRO'],
+    [r.sinEntrada, 'sin entrada', 'SIN_ENTRADA'],
+    [r.salio + r.inciertos, 'salió', 'SALIO'],
+  ];
+  return (
+    <Box sx={{ border: '1px solid var(--ae-borde)', borderRadius: 2, p: 1.5 }}>
+      <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)', lineHeight: 1.6 }}>
+        Lo que dice la puerta hoy
+      </Typography>
+      <Stack direction="row" spacing={1} sx={{ mt: 0.5, mb: 1.5 }}>
+        {cifras.map(([n, etiqueta, clave]) => (
+          <Box key={clave} sx={{ flex: 1, textAlign: 'center', borderRadius: 1.5, py: 0.75, bgcolor: COLOR_PUERTA[clave].bg }}>
+            <Typography sx={{ fontSize: 20, fontWeight: 700, color: COLOR_PUERTA[clave].fg, lineHeight: 1.2 }}>{n}</Typography>
+            <Typography variant="caption" sx={{ color: COLOR_PUERTA[clave].fg }}>
+              {etiqueta}
+            </Typography>
+          </Box>
+        ))}
+      </Stack>
+      <Button fullWidth variant={usado ? 'outlined' : 'contained'} onClick={onUsar} sx={{ ...TACTIL, minHeight: 48, textTransform: 'none', fontSize: 15.5 }}>
+        {usado ? 'Listo: revisa y guarda' : textoBotonPuerta(r)}
+      </Button>
+      <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)', textAlign: 'center', mt: 0.75 }}>
+        {r.sinEntrada > 0
+          ? 'Marca falta a quienes no pasaron la puerta. Puedes cambiar a cualquiera antes de guardar.'
+          : 'Puedes cambiar a cualquiera antes de guardar.'}
+        {r.salio + r.inciertos > 0 ? ' Quien salió queda sin marcar: decides tú.' : ''}
+      </Typography>
+    </Box>
+  );
+}
+
+function FilaDelPase({
+  alumno: a,
+  marca,
+  onMarcar,
+}: {
+  alumno: AlumnoDelPase;
+  marca: EstadoClase | null;
+  onMarcar: (v: EstadoClase) => void;
+}) {
+  const detalle = detalleDePuerta(a);
+  const color = a.puerta ? COLOR_PUERTA[a.puerta] : null;
+  return (
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between">
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          {a.nombre}
+        </Typography>
+        {detalle && color && (
+          <Typography variant="caption" sx={{ color: a.puerta === 'DENTRO' ? 'var(--ae-texto-suave)' : color.fg, fontWeight: a.puerta === 'DENTRO' ? 400 : 600 }}>
+            {detalle}
+          </Typography>
+        )}
+      </Box>
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        value={marca}
+        onChange={(_, v: EstadoClase | null) => v && onMarcar(v)}
+        aria-label={`Asistencia de ${a.nombre}`}
+        sx={{ '& .MuiToggleButton-root': { ...TACTIL, px: 1.25, py: 0.5, textTransform: 'none' } }}
+      >
+        {ORDEN.map((e) => (
+          <ToggleButton key={e} value={e} color={e === 'FALTA' ? 'error' : e === 'RETARDO' ? 'warning' : 'standard'}>
+            {ESTADO_CLASE_LEGIBLE[e]}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </Stack>
   );
 }

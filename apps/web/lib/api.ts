@@ -5823,8 +5823,22 @@ export interface PaseDeClase {
   fecha: string;
   enHorario: boolean;
   tomado: boolean;
-  alumnos: Array<{ id: string; nombre: string; estado: EstadoClase | null }>;
+  /** Tanda 1: solo hoy y si alguien del grupo pasó el torniquete. Sin puerta, la pantalla se ve como antes. */
+  conPuerta?: boolean;
+  alumnos: Array<{
+    id: string;
+    nombre: string;
+    estado: EstadoClase | null;
+    puerta?: EstadoEnPuerta | null;
+    horaEntrada?: string | null;
+    horaSalida?: string | null;
+    /** Lo que propone la puerta; nunca se guarda solo. */
+    sugerido?: 'PRESENTE' | 'FALTA' | null;
+  }>;
 }
+
+/** Lo que dijo el torniquete de un alumno hoy (`dominio/puerta-y-clase.ts` de la API). */
+export type EstadoEnPuerta = 'DENTRO' | 'SALIO' | 'SIN_ENTRADA' | 'INCIERTO';
 
 export interface FaltasDeMateria {
   cursoId: string;

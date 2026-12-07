@@ -38,6 +38,10 @@ describe('pase en un toque', () => {
     expect(por.a2).toMatchObject({ puerta: 'SIN_ENTRADA', sugerido: 'FALTA' });
     // Salió: no se sugiere nada, decide el maestro.
     expect(por.a3).toMatchObject({ puerta: 'SALIO', sugerido: null });
+    // La hora de salida va para que la pantalla diga «salió 9:40 · decide tú».
+    expect(por.a3!.horaSalida).toMatch(/^\d{2}:\d{2}$/);
+    expect(por.a1).toMatchObject({ horaSalida: null });
+    expect(por.a1!.horaEntrada).toMatch(/^\d{2}:\d{2}$/);
   });
 
   it('nadie del grupo pasó la puerta (sin torniquete o lector caído): no sugiere faltas', async () => {
