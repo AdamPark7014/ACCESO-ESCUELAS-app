@@ -66,6 +66,7 @@ struct PantallaHorario: View {
                                             .frame(minHeight: 44)
                                             .padding(.top, 8)
                                     }
+                                }
                                 .padding(16)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Marca.superficie)
