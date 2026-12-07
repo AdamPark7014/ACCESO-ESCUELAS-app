@@ -147,6 +147,7 @@ model Tenant {
   reportesConversacion ReporteConversacion[]
   revisionesConversacion RevisionConversacion[]
   nivelesDeEscuela    NivelDeEscuela[]
+  materiasDeGrado  MateriaDeGrado[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -170,6 +171,8 @@ model Usuario {
   totpActivo       Boolean   @default(false)
   /// Tokens emitidos antes de esta fecha ya no valen (cambio de contraseña, alta de 2FA).
   sesionesValidasDesde DateTime?
+  /// Horas por semana que puede dar como docente (asistente de estructura, 07-12-2026). Solo avisa, no bloquea.
+  topeHorasSemana  Int?
 
   /// Null solo para SUPER_ADMIN: es el único que no pertenece a un tenant.
   tenantId     String?
@@ -1570,6 +1573,7 @@ model Materia {
   tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cursos   Curso[]
   plantillas PlantillaCurso[]
+  grados   MateriaDeGrado[]
 
   @@unique([tenantId, nombre])
   @@index([tenantId, activa])
@@ -2780,4 +2784,22 @@ model ConversacionTutor {
 
   @@unique([tareaId, alumnoId])
   @@index([tenantId])
+}
+
+/// El plan de la escuela: qué materia se da en qué grado de qué nivel y cuántas horas por semana (asistente de
+/// estructura, bloque 2, 07-12-2026). Se precarga con el plan SEP y la escuela apaga o agrega las suyas.
+model MateriaDeGrado {
+  id          String       @id @default(cuid())
+  tenantId    String
+  materiaId   String
+  nivel       NivelEscolar
+  grado       Int
+  horasSemana Int?
+  activa      Boolean      @default(true)
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  materia     Materia      @relation(fields: [materiaId], references: [id], onDelete: Cascade)
+
+  @@unique([materiaId, nivel, grado])
+  @@index([tenantId, nivel, grado])
 }

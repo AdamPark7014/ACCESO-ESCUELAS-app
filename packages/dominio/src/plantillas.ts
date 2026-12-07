@@ -208,6 +208,17 @@ export interface NivelElegido {
   /** Cupo de cada grupo. Opcional. */
   cupo?: number | null;
   turno?: string | null;
+  /**
+   * Ajustes de un grado (asistente de estructura, bloque 2): «1.° y 2.° con A, B y C; 3.° a 6.° con A y B», o un cupo
+   * distinto en un grado. Lo que no se diga aquí toma `gruposPorGrado` y `cupo` del nivel.
+   */
+  porGrado?: AjusteDeGrado[] | null;
+}
+
+export interface AjusteDeGrado {
+  grado: number;
+  gruposPorGrado?: number | null;
+  cupo?: number | null;
 }
 
 export interface GrupoDePlantilla {
@@ -340,16 +351,58 @@ export function armarEstructura(
       };
     }
 
+    // Ajustes por grado: se validan con las mismas reglas que los del nivel.
+    const ajustes = new Map<number, { letras: number; cupo: number | null }>();
+    for (const a of e.porGrado ?? []) {
+      if (!esEntero(a?.grado) || a.grado < 1 || a.grado > grados) {
+        return {
+          ok: false,
+          mensaje: `En ${nombreNivel.toLowerCase()} hay un ajuste para un grado que no existe (van de 1 a ${grados}).`,
+        };
+      }
+      if (ajustes.has(a.grado)) {
+        return { ok: false, mensaje: `En ${nombreNivel.toLowerCase()} el grado ${a.grado} viene dos veces.` };
+      }
+      const letras = universidad ? 0 : (a.gruposPorGrado ?? gruposPorGrado);
+      if (
+        !universidad &&
+        (!esEntero(letras) || letras < 1 || letras > LIMITES_PLANTILLA.gruposPorGradoMax)
+      ) {
+        return {
+          ok: false,
+          mensaje: `En ${nombreNivel.toLowerCase()} los grupos por grado van de 1 a ${LIMITES_PLANTILLA.gruposPorGradoMax} (de la A a la Z).`,
+        };
+      }
+      let cupoDelGrado = cupo;
+      if (a.cupo !== undefined) {
+        if (
+          a.cupo !== null &&
+          (!esEntero(a.cupo) ||
+            a.cupo < LIMITES_PLANTILLA.cupoMin ||
+            a.cupo > LIMITES_PLANTILLA.cupoMax)
+        ) {
+          return {
+            ok: false,
+            mensaje: `El cupo por grupo va de ${LIMITES_PLANTILLA.cupoMin} a ${LIMITES_PLANTILLA.cupoMax} alumnos, o se deja vacío.`,
+          };
+        }
+        cupoDelGrado = a.cupo;
+      }
+      ajustes.set(a.grado, { letras, cupo: cupoDelGrado });
+    }
+
     const grupos: GrupoDePlantilla[] = [];
     const materiasPorGrado: Record<number, string[]> = {};
     for (let g = 1; g <= grados; g++) {
-      for (let i = 0; i < gruposPorGrado; i++) {
+      const ajuste = ajustes.get(g);
+      const letras = ajuste?.letras ?? gruposPorGrado;
+      for (let i = 0; i < letras; i++) {
         const letra = LETRAS[i]!;
         grupos.push({
           nivel,
           grado: g,
           letra,
-          cupo,
+          cupo: ajuste ? ajuste.cupo : cupo,
           nombre: nombreDeGrupo({ nivel, grado: g, letra }),
         });
       }

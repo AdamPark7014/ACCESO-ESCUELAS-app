@@ -147,3 +147,42 @@ test('listas verificadas contra la SEP: Geografía solo en 1.° de secundaria y 
   assert.ok(!materiasSep('PREPARATORIA', 6).some((m) => m.startsWith('Inglés')));
   assert.deepEqual(materiasSep('UNIVERSIDAD', 1), []);
 });
+
+test('porGrado: letras y cupo distintos por grado (asistente de estructura)', () => {
+  const e = ok(
+    armarEstructura('MIXTA', [
+      {
+        nivel: 'PRIMARIA',
+        grados: 3,
+        gruposPorGrado: 2,
+        cupo: 30,
+        porGrado: [
+          { grado: 1, gruposPorGrado: 3, cupo: 25 },
+          { grado: 3, gruposPorGrado: 1 },
+        ],
+      },
+    ]),
+  );
+  assert.deepEqual(
+    e.grupos.map((g) => `${g.nombre}:${g.cupo}`),
+    [
+      '1o Primaria A:25',
+      '1o Primaria B:25',
+      '1o Primaria C:25',
+      '2o Primaria A:30',
+      '2o Primaria B:30',
+      '3o Primaria A:30',
+    ],
+  );
+});
+
+test('porGrado: rechaza grados fuera del nivel, repetidos y letras imposibles', () => {
+  const base = { nivel: 'PRIMARIA', grados: 6 };
+  assert.match(error(armarEstructura('MIXTA', [{ ...base, porGrado: [{ grado: 7, gruposPorGrado: 2 }] }])), /grado/i);
+  assert.match(
+    error(armarEstructura('MIXTA', [{ ...base, porGrado: [{ grado: 2 }, { grado: 2, gruposPorGrado: 3 }] }])),
+    /grado/i,
+  );
+  assert.match(error(armarEstructura('MIXTA', [{ ...base, porGrado: [{ grado: 1, gruposPorGrado: 27 }] }])), /26|grupos/i);
+  assert.match(error(armarEstructura('MIXTA', [{ ...base, porGrado: [{ grado: 1, cupo: 0 }] }])), /cupo/i);
+});
