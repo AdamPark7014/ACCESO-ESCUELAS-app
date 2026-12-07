@@ -20,11 +20,10 @@
     - `gradlew testDebugUnitTest assembleDebug`: 363 pruebas, 0 fallas, APK de depuración.
     - `npm run typecheck` y `npm run test` en verde (API 2,120).
     - Servidor simulado probado con curl (GET y PUT).
-    - iOS (CI 47783107256): la app ya compila. La corrida falla en `Tests/TareaCompletaTests.swift:49` («argument 'usados' must precede argument 'devuelta'»), que es del hilo «Tarea a pantalla completa» y lo está arreglando. Mis XCTest no han corrido todavía.
+    - iOS: CI 47783107256 se cayó solo por `TareaCompletaTests.swift:49`, del otro hilo. Con su arreglo (`2997965`), **CI 47783590971 en verde: 185 XCTest, 0 fallas, incluidos los 7 de `PaseDeClaseTests`**.
   - **`paridad:movil`: no aplica tal cual.** Ese verificador ejecuta piezas del portal de la familia contra tablas de casos. El pase es del maestro; su espejo queda cuidado por las mismas pruebas en web, Kotlin y Swift. Si se quiere, el siguiente paso es un dominio `pase-de-clase` en `scripts/paridad/dominios.mjs`.
   - **Checkout compartido:** había tres hilos a la vez en esta carpeta (alta sin código, tarea a pantalla completa y este). No se hizo `salvar`. Se subió con un índice temporal sobre `origin/main`, solo con los archivos propios. El commit local gemelo se descarta solo al rebasar.
   - **Pendiente:**
-    - Volver a correr `ios-pruebas` cuando el otro hilo suba su arreglo, y confirmar los 7 XCTest del pase.
     - Capturas reales del pase en el emulador y en las capturas de iOS: `CapturasUITests` todavía no navega al pase. El simulador ya contesta.
     - Capataz de las apps sobre esta pantalla.
   - **Nada desplegado.**
