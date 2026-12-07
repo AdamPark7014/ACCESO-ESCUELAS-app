@@ -38,7 +38,7 @@
   - **iOS en GitHub (CI 47765268686):**
     - En las capturas del alumno salen el color por materia, «Listo» en avisos y los títulos sin materia: `ios-alumno-1-hoy.png`, `ios-alumno-3-avisos.png`, `ios-alumno-clases.png`.
     - «Calificar» del maestro salía con «Sin respuesta grabada». El simulador no tenía la asistencia por grupo del día en que corrió.
-    - Ahora `servidor-simulado.mjs` contesta con la del mismo grupo grabada otro día, o `[]` si no hay.
+    - Ahora `servidor-simulado.mjs` contesta con la del mismo grupo grabada otro día, o `[]` si no hay. Comprobado en CI 47765953813: «Calificar» sale con sus 21 tareas en color por materia (`maestro-2-calificar.png`).
   - **Nada desplegado.**
 
 - **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**
