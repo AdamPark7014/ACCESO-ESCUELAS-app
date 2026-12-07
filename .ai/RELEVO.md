@@ -1,5 +1,56 @@
 # RELEVO
 
+- **2026-12-07 ~02:45 México (claude-code, hilo «Alta de escuelas sin código», en la laptop): BLOQUE 1, «Plantillas y alta enriquecida».**
+  - **Origen:** Adam aprobó la propuesta «Alta de escuelas sin código» (https://claude.ai/artifact/TXNzRzrTLe5kQ5dKayex23; bocetos https://claude.ai/artifact/TdRaCc519Pm9JQodCTE5NX). Se empieza por las escuelas de grupo fijo. Este bloque es solo el 1.
+  - **Commits:**
+    - `7e77fcd`: Prisma, dominio, API y manifiesto.
+    - `e2d9a83`: web y capturas. Se subió encima de `36449a0` de la Tanda 1 con un índice temporal, sin tocar el árbol: el árbol local tenía cambios sin commit del hilo de apps que se cruzan con la Tanda 1. En la laptop queda el mismo cambio como `d9472ce`; el próximo `pull --rebase` lo descarta por ser idéntico.
+  - **Prisma** (migración `20261207080000_alta_escuelas_plantillas`, solo aditiva):
+    - enums `TipoInstitucion`, `OrganizacionNivel` y `Periodicidad`;
+    - modelo `NivelDeEscuela` (único por plantel y nivel; responsable opcional con `SetNull`);
+    - en `Tenant`: `tipoInstitucion`, `cct` y `alumnosContratados`, todos nulos.
+  - **Dominio** (`packages/dominio/src/plantillas.ts`): `armarEstructura(plantilla, niveles)` devuelve niveles (organización y periodicidad), grupos (grado + letra, con `nombreDeGrupo`) y materias por nivel y grado.
+    - Preescolar y primaria llevan solo los 4 campos formativos, que es lo que va en boleta.
+    - Secundaria lleva sus disciplinas por grado: Biología en 1.°, Física en 2.°, Química en 3.° y Geografía solo en 1.°.
+    - Bachillerato toma el componente fundamental del MCCEMS vigente (Acuerdo 21/08/25, que abroga el 09/08/23), en el semestre que le da la DGB.
+    - Universidad: solo el nivel, en OFERTA_LIBRE semestral, sin grupos ni materias.
+    - Fuentes SEP y DOF citadas en el encabezado del archivo.
+    - Si dos niveles comparten nombre de materia, se le agrega el nivel («Lenguajes (Primaria)»), porque `Materia` es única por plantel.
+    - Límites: grados del nivel, 1 a 26 letras, cupo de 1 a 60.
+  - **API:**
+    - `ConsolaService.alta` acepta, todo opcional y compatible hacia atrás: `plantilla`, `niveles[]`, `alumnosContratados`, `cct` y `controlEscolar {nombre, email}`.
+    - En la misma transacción crea `NivelDeEscuela`, los grupos del ciclo vigente, las `Materia` con su nivel y la cuenta CONTROL_ESCOLAR. Esa cuenta recibe su invitación.
+    - Errores en español: correo repetido, correo de control escolar igual al del administrador, CCT con formato malo y los límites.
+    - Ruta nueva: `POST consola/escuelas/vista-previa`. Devuelve conteos y la lista sin escribir nada.
+  - **Manifiesto de control:**
+    - `versionEsquema` 3 con `plantilla` (enum), `niveles` (el contrato admite listas de objetos), `alumnosContratados`, `cct` y `controlEscolar`. Todos son solo-alta.
+    - `control.service` los traslada al alta y los devuelve en `campos`.
+    - Sin niveles, la plataforma toma los de la plantilla: todos los grados, con un grupo A por grado.
+  - **Web** (`apps/web/app/consola/_piezas/alta-plantilla.tsx` y `page.tsx`):
+    - tarjetas de tipo de institución;
+    - niveles con grados, grupos por grado y cupo;
+    - alumnos contratados, CCT y control escolar opcional;
+    - «Se va a crear» junto a los niveles, como en el boceto 1, alimentado por la vista previa del servidor;
+    - en el teléfono, el diálogo ocupa toda la pantalla.
+    - Capturas a 1536 y 390 en `docs/bocetos/capturas-alta-plantilla/`: sin errores de consola y sin desborde horizontal.
+  - **Pruebas:**
+    - Dominio: `plantillas.spec.ts` 9 de 9 y `enums.spec.ts` al día.
+    - API: `consola.service.spec.ts` 16 de 16 (7 nuevas) y `control.service.spec.ts` 17 de 17 (3 nuevas).
+    - Web: `tsc --noEmit` limpio y `npm run test` 861 de 861.
+    - El repo no tiene lint configurado.
+    - **Prueba de cierre en local** (Postgres 17 desechable en 55495, ya apagado; API compilado a una carpeta aparte en 3495): se dio de alta por la API una «Primaria Simulada» con preescolar de 3 grados y primaria de 6, grupos A y B. Resultado: 18 grupos en el ciclo vigente, 8 materias (4 campos formativos por nivel), 2 `NivelDeEscuela` y 2 cuentas (ADMIN y CONTROL_ESCOLAR). La alta repetida dio 409 y 27 letras dio 400. La invitación sale como `enviado: false` en local porque no hay correo configurado.
+  - **Árbol compartido:** el hilo de apps edita `schema.prisma` a la vez (migración `20261207090000_unidades_autoria`, sin commit) y aún no agrega `NivelIA` ni `EstadoDefensa` a `packages/dominio/src/enums.ts`; mientras no lo haga, `enums.spec` falla en su árbol. Además, la Tanda 1 subió `20261207090000_falta_a_clase_y_resumen_diario`, con el mismo prefijo de hora. No choca porque los nombres difieren, pero conviene que el hilo de apps renombre la suya a `…0930…` antes de subirla.
+  - **Notado, no tocado:** la etiqueta «Color» del alta se corta («Col…») a 120 px; ya pasaba antes.
+  - **Capataz:** no corrió sobre el diálogo. Su config mide páginas, no diálogos, y `/consola` no está en `capataz.config.json`. Nada se despliega sin correrlo.
+  - **Pendiente:**
+    - **Bloque 2**, asistente de estructura: grupos en lote, carga académica en tabla, «copiar del ciclo anterior» e importación de Excel con vista previa.
+    - **Bloque 3**, `InscripcionSeccion`: curso con grupo opcional y migración de los datos actuales. **Toca API y apps: coordinarlo con el hilo de apps antes de empezar.**
+    - **Bloque 4**, plan de cobro ligado a la inscripción.
+    - **Bloque 5**, universidad: periodo lectivo, plan de estudios, oferta, citas e inscripción.
+    - Pregunta abierta de la propuesta: si los alumnos activos superan los contratados, ¿se avisa y se cobra la diferencia, o se bloquea la inscripción?
+  - **Paridad móvil:** Web hecho. API hecho. Android e iOS no aplican: el alta de escuelas es de la consola del operador y no existe en las apps.
+  - **Nada desplegado.** No se tocó Hetzner ni la consola de Zynora.
+
 - **2026-12-07 ~02:30 México (claude-code en la nube, hilo «Construir avisos a familia y pase de lista rápido»): Tanda 1 de la propuesta «QuillSlate a nivel Canvas». Solo API y textos; pantallas nuevas van en boceto.**
   - **Decisión de Adam (07-12, 01:43 México, al coordinador):** «haz todas las tandas en distintos hilos». Esta es la Tanda 1 (familia y maestro). Propuesta completa: https://claude.ai/artifact/4bXf1upx3iYxbcD9eW484R. Otro hilo hace las Tandas 2 y 3 (unidades con arrastre e IA en tareas) y también toca `schema.prisma` y `escuela.module.ts`.
   - **«Entró pero no está en clase»** (`falta-a-clase.service.ts`, cron cada 5 min, `FALTA_A_CLASE_ACTIVO`, apagado por omisión):
