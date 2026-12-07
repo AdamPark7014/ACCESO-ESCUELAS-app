@@ -151,6 +151,13 @@ function servir() {
       if (grabada) return responder(grabada.estado, grabada.cuerpo);
       // La asistencia se pide por día y las capturas corren cualquier día: un día no grabado es un día sin pasos.
       if (req.method === 'GET' && /\/asistencia\?fecha=\d{4}-\d{2}-\d{2}$/.test(ruta)) return responder(200, []);
+      // Con grupo: la del mismo grupo grabada otro día (los pasos de ese día); si no hay, un día sin pasos.
+      const conGrupo = req.method === 'GET' && ruta.match(/^(.*\/asistencia)\?fecha=\d{4}-\d{2}-\d{2}&grupoId=([\w-]+)$/);
+      if (conGrupo) {
+        const otra = Object.keys(datos.respuestas).find((k) =>
+          k.startsWith(`${rol}|GET ${conGrupo[1]}?fecha=`) && k.endsWith(`&grupoId=${conGrupo[2]}`));
+        return otra ? responder(datos.respuestas[otra].estado, datos.respuestas[otra].cuerpo) : responder(200, []);
+      }
       // Lo que no se grabó: una lectura no grabada es un 404 visible; una escritura se da por buena.
       if (req.method === 'GET') {
         console.log(`sin grabar: ${rol} GET ${ruta}`);
