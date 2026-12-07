@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-07 ~15:45 México (claude-code, hilo del alta de escuelas): `GET /me/navegacion` con la regla de oferta libre (`7aaf0e2`). Nada desplegado.**
+  - **Pedido del coordinador (21:06 UTC):** «que el endpoint de navegación que usan las apps filtre Oferta, Planes y Citas con la misma regla de ofertaLibre que la web. No cambies la forma de la respuesta y agrega su prueba».
+  - **Hecho:**
+    - `packages/dominio/src/oferta-libre.ts` (`navegacionSegunOfertaLibre`): sin nivel OFERTA_LIBRE quita `oferta`, `planes-estudio` y `citas-inscripcion`, apaga sus 5 capacidades y recalcula grupos, inicio y destacados.
+    - `NavegacionService.deQuienConAlcance` hace un `count` solo cuando el menú trae algo de universidad. Si la base falla, el menú queda como el del rol (las pantallas dicen «Esta escuela no tiene universidad»).
+  - **Pruebas:** dominio 2 y API 4 nuevas. `npm run test` completo en verde sobre origin/main: dominio 340, API 2282, web 890. tsc de la API limpio.
+  - **Estado:** en espera por indicación del coordinador; no hay más encargos.
+
 - **2026-12-07 ~15:30 México (claude-code, hilo del alta de escuelas): contrato de destinos (`73611c0`) y `npm run sembrar:universidad` (`1b90116`). Nada desplegado.**
   - **Pedido del coordinador (20:59 UTC):**
     - arreglar `acceso.spec.ts` («contrato con la web — destinos»), rojo en 6 roles por `/planes-estudio`;
