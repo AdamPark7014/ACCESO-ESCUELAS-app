@@ -126,7 +126,21 @@ function BarraDeTabla(props: object) {
           }}
           debounceMs={200}
           quickFilterParser={(v) => v.split(/\s+/).filter(Boolean)}
-          sx={{ flex: '1 1 240px', maxWidth: 420, pb: 0, '& input': { fontSize: 'var(--ae-texto-sm)' } }}
+          // Con caja y no solo la raya de abajo: el campo se veía a 1:1 contra el fondo (capataz, 07-12-2026; WCAG 1.4.11).
+          sx={{
+            flex: '1 1 240px',
+            maxWidth: 420,
+            pb: 0,
+            '& .MuiInputBase-root': {
+              border: '1px solid var(--ae-borde-control)',
+              borderRadius: 'var(--ae-radio-sm)',
+              bgcolor: 'var(--ae-superficie)',
+              px: 1,
+              '&::before, &::after': { display: 'none' },
+              '&.Mui-focused': { borderColor: 'var(--ae-enlace)' },
+            },
+            '& input': { fontSize: 'var(--ae-texto-sm)', py: 1 },
+          }}
         />
       ) : (
         <span />

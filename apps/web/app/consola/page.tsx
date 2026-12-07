@@ -111,6 +111,8 @@ export default function ConsolaPage() {
   const [error, setError] = React.useState<unknown>(null);
   const [abierta, setAbierta] = React.useState<string | null>(null);
   const [alta, setAlta] = React.useState(false);
+  // Cada cifra de arriba abre la lista de escuelas ya filtrada u ordenada por ella (capataz: «número → lista»).
+  const [vista, setVista] = React.useState<VistaEscuelas>('todas');
 
   const cargar = React.useCallback(async () => {
     setError(null);
@@ -148,6 +150,12 @@ export default function ConsolaPage() {
     { alumnos: 0, cobrado: 0, comision: 0, activas: 0, sinCobro: 0 },
   );
 
+  const filas = filasDeVista(escuelas ?? [], vista);
+  const verEnLista = (v: VistaEscuelas) => {
+    setVista(v);
+    document.getElementById('lista-escuelas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const columnas: GridColDef<EscuelaDeConsola>[] = [
     {
       field: 'nombre',
@@ -170,7 +178,7 @@ export default function ConsolaPage() {
             <Typography variant="body2" fontWeight={600} noWrap title={row.nombre}>
               {row.nombre}
             </Typography>
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }} noWrap>
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }} noWrap>
               {row.slug} · {row.cicloVigente ?? 'sin ciclo vigente'}
             </Typography>
           </Box>
@@ -240,24 +248,32 @@ export default function ConsolaPage() {
           <Kpi
             cargando={escuelas === null}
             etiqueta="Escuelas activas"
+            alPulsar={() => verEnLista('activas')}
+            etiquetaEnlace="Ver las activas"
             valor={numero(totales.activas)}
-            ayuda={`de ${numero(escuelas?.length ?? 0)} dadas de alta`}
+            ayuda={`de ${numero(escuelas?.length ?? 0)} ${(escuelas?.length ?? 0) === 1 ? 'dada' : 'dadas'} de alta`}
           />
           <Kpi
             cargando={escuelas === null}
             etiqueta="Alumnos"
+            alPulsar={() => verEnLista('alumnos')}
+            etiquetaEnlace="Por alumnos"
             valor={numero(totales.alumnos)}
             ayuda="activos en todas las escuelas"
           />
           <Kpi
             cargando={escuelas === null}
             etiqueta="Cobrado este mes"
+            alPulsar={() => verEnLista('cobrado')}
+            etiquetaEnlace="Por lo cobrado"
             valor={pesosCortos(totales.cobrado)}
             ayuda="colegiaturas en línea y en caja"
           />
           <Kpi
             cargando={escuelas === null}
             etiqueta="Comisión del mes"
+            alPulsar={() => verEnLista('comision')}
+            etiquetaEnlace="Por comisión"
             valor={pesosCortos(totales.comision)}
             ayuda="lo que se queda la plataforma"
             tono="exito"
@@ -265,8 +281,14 @@ export default function ConsolaPage() {
           <Kpi
             cargando={escuelas === null}
             etiqueta="Sin cobro en línea"
+            alPulsar={() => verEnLista('sinCobro')}
+            etiquetaEnlace="Ver cuáles"
             valor={numero(totales.sinCobro)}
-            ayuda="escuelas que aún no conectan Stripe ni Mercado Pago"
+            ayuda={
+              totales.sinCobro === 1
+                ? 'escuela que aún no conecta Stripe ni Mercado Pago'
+                : 'escuelas que aún no conectan Stripe ni Mercado Pago'
+            }
             tono={totales.sinCobro ? 'aviso' : undefined}
           />
         </FilaKpis>
@@ -274,6 +296,17 @@ export default function ConsolaPage() {
 
       {error == null && (
         <Seccion titulo="Escuelas">
+          <Box id="lista-escuelas" sx={{ scrollMarginTop: 80 }} />
+          {vista !== 'todas' && (
+            <Box sx={{ mb: 1.5 }}>
+              <Chip
+                label={VISTAS[vista]}
+                onDelete={() => setVista('todas')}
+                deleteIcon={<CloseIcon aria-label="Quitar el filtro" />}
+                variant="outlined"
+              />
+            </Box>
+          )}
           <TablaAdaptable
             listaHasta="lg"
             movil={(f) => ({
@@ -281,7 +314,7 @@ export default function ConsolaPage() {
               detalle: `${numero(f.alumnosActivos)} alumnos · comisión ${porcentajeBps(f.comisionBps)} · ${f.activo ? 'activa' : 'suspendida'}`,
               cifra: pesos(f.mes.cobradoCentavos),
             })}
-            filas={escuelas ?? []}
+            filas={filas}
             columnas={columnas}
             cargando={escuelas === null && !error}
             etiqueta="Escuelas de la plataforma"
@@ -351,6 +384,29 @@ function slugDe(nombre: string) {
     .replace(/^-+|-+$/g, '');
 }
 
+/**
+ * El diálogo de alta junta 20 campos: con el relleno del tema (6.5 y 14 px) la mitad de sus espacios caía fuera de la
+ * rejilla de 4 (capataz, 07-12-2026). Aquí el campo mide lo mismo (36 en escritorio, 44 al tacto) con 6 + 24 + 6 y
+ * 12 px a los lados, y la casilla 8 / 12 px.
+ */
+const ALTA_EN_REJILLA = {
+  '& .MuiOutlinedInput-input': { paddingLeft: '12px', paddingRight: '12px' },
+  '@media not (pointer: coarse)': {
+    '& .MuiInputBase-inputSizeSmall:not(textarea)': {
+      paddingTop: '6px',
+      paddingBottom: '6px',
+      height: '24px',
+    },
+    '& .MuiCheckbox-root': { padding: '8px' },
+  },
+  '@media (pointer: coarse)': { '& .MuiCheckbox-root': { padding: '12px' } },
+  '& .MuiFormHelperText-root': { marginTop: '4px', marginLeft: '12px', marginRight: '12px' },
+  // Etiqueta, texto del campo, ayuda y tarjetas en la misma columna (12 px desde el borde), no 14 como trae MUI.
+  '& .MuiInputLabel-outlined': { transform: 'translate(12px, 16px) scale(1)' },
+  '& .MuiInputLabel-outlined.MuiInputLabel-sizeSmall': { transform: 'translate(12px, 9px) scale(1)' },
+  '& .MuiInputLabel-outlined.MuiInputLabel-shrink': { transform: 'translate(12px, -9px) scale(0.75)' },
+} as const;
+
 function DialogoAlta({
   onCerrar,
   onCreada,
@@ -414,17 +470,42 @@ function DialogoAlta({
   };
 
   return (
-    <Dialog open onClose={onCerrar} maxWidth="md" fullWidth fullScreen={telefono}>
-      <DialogTitle>Dar de alta una escuela</DialogTitle>
-      <DialogContent>
+    <Dialog
+      open
+      onClose={onCerrar}
+      maxWidth="md"
+      fullWidth
+      fullScreen={telefono}
+      sx={ALTA_EN_REJILLA}
+    >
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 1.5 }}>
+        <Box component="span" sx={{ flex: 1 }}>
+          Dar de alta una escuela
+        </Box>
+        <IconButton aria-label="Cerrar sin dar de alta" onClick={onCerrar} sx={{ width: 44, height: 44 }}>
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+      {/* Con divisores: se ve dónde corre el contenido y que hay más abajo del pie. */}
+      <DialogContent dividers>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
-          <Typography variant="overline">La escuela</Typography>
-          <TextField label="Nombre" value={f.nombre} onChange={set('nombre')} required autoFocus />
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            La escuela
+          </Typography>
+          <TextField
+            label="Nombre"
+            value={f.nombre}
+            onChange={set('nombre')}
+            required
+            autoFocus
+            autoComplete="organization"
+          />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               label="Clave"
               value={f.slug}
               onChange={set('slug')}
+              autoComplete="off"
               helperText="Minúsculas y guiones; no se cambia después."
               fullWidth
             />
@@ -432,6 +513,7 @@ function DialogoAlta({
               label="Nombre corto"
               value={f.nombreCorto}
               onChange={set('nombreCorto')}
+              autoComplete="off"
               fullWidth
             />
             <TextField
@@ -439,7 +521,7 @@ function DialogoAlta({
               type="color"
               value={f.colorPrimario}
               onChange={set('colorPrimario')}
-              sx={{ width: { sm: 120 } }}
+              sx={{ width: { sm: 120 }, flexShrink: 0 }}
             />
           </Stack>
 
@@ -458,7 +540,9 @@ function DialogoAlta({
           />
           {falta && <Alert severity="warning">{falta}</Alert>}
 
-          <Typography variant="overline">Lo que cobra la plataforma</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            Lo que cobra la plataforma
+          </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               select
@@ -491,12 +575,15 @@ function DialogoAlta({
             />
           </Stack>
 
-          <Typography variant="overline">Ciclo escolar vigente</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            Ciclo escolar vigente
+          </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               label="Nombre"
               value={f.cicloNombre}
               onChange={set('cicloNombre')}
+              autoComplete="off"
               fullWidth
             />
             <TextField
@@ -517,12 +604,15 @@ function DialogoAlta({
             />
           </Stack>
 
-          <Typography variant="overline">Su primer administrador</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            Su primer administrador
+          </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               label="Nombre"
               value={f.adminNombre}
               onChange={set('adminNombre')}
+              autoComplete="name"
               fullWidth
             />
             <TextField
@@ -530,6 +620,7 @@ function DialogoAlta({
               type="email"
               value={f.adminEmail}
               onChange={set('adminEmail')}
+              autoComplete="email"
               fullWidth
             />
           </Stack>
@@ -540,7 +631,8 @@ function DialogoAlta({
 
         </Stack>
       </DialogContent>
-      <DialogActions>
+      {/* Mismo margen que el contenido del diálogo (24 px): el botón principal no se pega al borde en el teléfono. */}
+      <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onCerrar}>Cancelar</Button>
         <Button
           variant="contained"
@@ -552,6 +644,36 @@ function DialogoAlta({
       </DialogActions>
     </Dialog>
   );
+}
+
+/* ── Cifras que filtran la lista ──────────────────────────────────────── */
+
+type VistaEscuelas = 'todas' | 'activas' | 'alumnos' | 'cobrado' | 'comision' | 'sinCobro';
+
+const VISTAS: Record<VistaEscuelas, string> = {
+  todas: 'Todas',
+  activas: 'Solo activas',
+  alumnos: 'Ordenadas por alumnos',
+  cobrado: 'Ordenadas por lo cobrado este mes',
+  comision: 'Ordenadas por comisión del mes',
+  sinCobro: 'Sin cobro en línea',
+};
+
+function filasDeVista(escuelas: EscuelaDeConsola[], vista: VistaEscuelas): EscuelaDeConsola[] {
+  switch (vista) {
+    case 'activas':
+      return escuelas.filter((e) => e.activo);
+    case 'sinCobro':
+      return escuelas.filter((e) => !e.cuentasCobro.some((c) => c.cobrosHabilitados));
+    case 'alumnos':
+      return [...escuelas].sort((a, b) => b.alumnosActivos - a.alumnosActivos);
+    case 'cobrado':
+      return [...escuelas].sort((a, b) => b.mes.cobradoCentavos - a.mes.cobradoCentavos);
+    case 'comision':
+      return [...escuelas].sort((a, b) => b.mes.comisionCentavos - a.mes.comisionCentavos);
+    default:
+      return escuelas;
+  }
 }
 
 /* ── Panel de una escuela ──────────────────────────────────────────────── */
@@ -682,7 +804,9 @@ function PanelEscuela({
         {d && (
           <>
             <Stack spacing={2}>
-              <Typography variant="overline">Lo que cobra la plataforma</Typography>
+              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            Lo que cobra la plataforma
+          </Typography>
               <TextField
                 select
                 label="Quién paga la cuota"
@@ -742,7 +866,9 @@ function PanelEscuela({
             </Stack>
             <Divider />
             <Stack spacing={1.5}>
-              <Typography variant="overline">Cobro en línea de colegiaturas</Typography>
+              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+                Cobro en línea de colegiaturas
+              </Typography>
               <EstadoCuentas cuentas={d.cuentasCobro} />
               <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 El dinero cae en la cuenta del colegio; la comisión llega sola a la plataforma. El
@@ -768,7 +894,9 @@ function PanelEscuela({
             </Stack>
             <Divider />
             <Stack spacing={1}>
-              <Typography variant="overline">Dirección y administración</Typography>
+              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+                Dirección y administración
+              </Typography>
               {d.usuarios.length === 0 && (
                 <Typography variant="body2">
                   Sin administradores. Da de alta uno desde Usuarios.
@@ -815,7 +943,9 @@ function PanelEscuela({
             </Stack>
             <Divider />
             <Stack spacing={0.5}>
-              <Typography variant="overline">Acceso físico</Typography>
+              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+                Acceso físico
+              </Typography>
               <Typography variant="body2">
                 {d.sitios.length
                   ? `${d.sitios.length} sitio(s) de Hikvision: ${d.sitios.map((s) => s.nombre).join(', ')}.`

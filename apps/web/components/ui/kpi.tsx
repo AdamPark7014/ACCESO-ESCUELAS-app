@@ -108,6 +108,8 @@ const ESTILO_ENLACE = {
   alignItems: { xs: 'center' },
   justifyContent: { xs: 'flex-end' },
   fontSize: 'var(--ae-texto-xs)',
+  // Con `alPulsar` el enlace es un <button>: sin esto tomaba la Arial del navegador (capataz, 07-12-2026).
+  fontFamily: 'inherit',
   fontWeight: 600,
   color: 'var(--ae-enlace)',
   borderRadius: 'var(--ae-radio-sm)',

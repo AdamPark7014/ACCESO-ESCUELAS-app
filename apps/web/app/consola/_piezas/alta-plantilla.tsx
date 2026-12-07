@@ -8,7 +8,7 @@
  * la API, y la web enseña lo que la API va a crear).
  */
 import * as React from 'react';
-import { Alert, Box, ButtonBase, Checkbox, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, ButtonBase, Checkbox, Stack, TextField, Typography, alpha } from '@mui/material';
 import {
   LIMITES_PLANTILLA,
   ORGANIZACION_POR_NIVEL,
@@ -19,12 +19,7 @@ import {
   type TipoInstitucion,
 } from '@escuela/dominio';
 
-import {
-  consola,
-  mensajeDeError,
-  type AltaEscuelaConsola,
-  type VistaPreviaAlta,
-} from '../../../lib/api';
+import { consola, mensajeDeError, type AltaEscuelaConsola, type VistaPreviaAlta } from '../../../lib/api';
 
 const DESCRIPCION: Record<TipoInstitucion, string> = {
   PREESCOLAR_PRIMARIA: 'Grupo fijo, ciclo anual, una titular por grupo',
@@ -34,13 +29,7 @@ const DESCRIPCION: Record<TipoInstitucion, string> = {
   MIXTA: 'Varios niveles bajo una dirección o rectoría',
 };
 
-const NIVELES: NivelEscolar[] = [
-  'PREESCOLAR',
-  'PRIMARIA',
-  'SECUNDARIA',
-  'PREPARATORIA',
-  'UNIVERSIDAD',
-];
+const NIVELES: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'];
 const NOMBRE_NIVEL: Record<NivelEscolar, string> = {
   PREESCOLAR: 'Preescolar',
   PRIMARIA: 'Primaria',
@@ -81,15 +70,14 @@ const nivelInicial = (n: NivelEscolar, marcado: boolean): NivelEnFormulario => (
   cupo: '',
 });
 
-export function plantillaInicial(
-  tipo: TipoInstitucion = 'PREESCOLAR_PRIMARIA',
-): PlantillaEnFormulario {
+export function plantillaInicial(tipo: TipoInstitucion = 'PREESCOLAR_PRIMARIA'): PlantillaEnFormulario {
   const pordefecto = PLANTILLAS[tipo].nivelesPorDefecto;
   return {
     tipo,
-    niveles: Object.fromEntries(
-      NIVELES.map((n) => [n, nivelInicial(n, pordefecto.includes(n))]),
-    ) as Record<NivelEscolar, NivelEnFormulario>,
+    niveles: Object.fromEntries(NIVELES.map((n) => [n, nivelInicial(n, pordefecto.includes(n))])) as Record<
+      NivelEscolar,
+      NivelEnFormulario
+    >,
     alumnosContratados: '',
     cct: '',
     ceNombre: '',
@@ -116,9 +104,7 @@ export function cuerpoDePlantilla(p: PlantillaEnFormulario): Partial<AltaEscuela
     alumnosContratados: entero(p.alumnosContratados) ?? null,
     cct: p.cct.trim() || null,
     controlEscolar:
-      p.ceNombre.trim() || p.ceEmail.trim()
-        ? { nombre: p.ceNombre.trim(), email: p.ceEmail.trim() }
-        : null,
+      p.ceNombre.trim() || p.ceEmail.trim() ? { nombre: p.ceNombre.trim(), email: p.ceEmail.trim() } : null,
   };
 }
 
@@ -145,18 +131,28 @@ export function SeccionPlantilla({
     onCambio({ ...valor, tipo, niveles: base.niveles });
   };
   const nivel = (n: NivelEscolar, cambio: Partial<NivelEnFormulario>) =>
-    onCambio({ ...valor, niveles: { ...valor.niveles, [n]: { ...valor.niveles[n], ...cambio } } });
+    onCambio({
+      ...valor,
+      niveles: { ...valor.niveles, [n]: { ...valor.niveles[n], ...cambio } },
+    });
 
   return (
     <Stack spacing={2}>
-      <Typography variant="overline">Tipo de institución</Typography>
+      <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+        Tipo de institución
+      </Typography>
       <Box
         role="radiogroup"
         aria-label="Tipo de institución"
         sx={{
           display: 'grid',
-          gap: 1.25,
-          gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))',
+          gap: 2, // el mismo canal que los campos de abajo: las dos columnas empiezan en la misma x
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            md: 'repeat(5, minmax(0, 1fr))',
+          },
+          '& > :last-child': { gridColumn: { sm: '1 / -1', md: 'auto' } },
         }}
       >
         {TIPOS_INSTITUCION.map((t) => {
@@ -168,13 +164,20 @@ export function SeccionPlantilla({
               aria-checked={sel}
               onClick={() => elegir(t)}
               sx={{
-                display: 'block',
+                // Contenido anclado arriba: los títulos de las cinco tarjetas quedan en la misma línea.
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                justifyContent: 'flex-start',
                 textAlign: 'left',
                 p: 1.5,
-                borderRadius: 3,
-                border: sel ? 2 : 1,
-                borderColor: sel ? 'primary.main' : 'divider',
-                bgcolor: sel ? 'action.selected' : 'background.paper',
+                borderRadius: 1, // el mismo radio que los campos del formulario
+                // El borde es un anillo por dentro (no ocupa lugar): así el texto de la tarjeta empieza en la misma columna
+                // que las etiquetas y el texto de los campos, elegida o no (capataz, 07-12-2026: «bordes casi alineados»).
+                border: 0,
+                boxShadow: (t) =>
+                  sel ? `inset 0 0 0 2px ${t.palette.primary.main}` : `inset 0 0 0 1px ${t.palette.divider}`,
+                bgcolor: (t) => (sel ? alpha(t.palette.primary.main, 0.06) : t.palette.background.paper),
                 minHeight: 48,
                 '&:focus-visible': {
                   outline: '2px solid',
@@ -186,12 +189,7 @@ export function SeccionPlantilla({
               <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>
                 {PLANTILLAS[t].nombre}
               </Typography>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                component="span"
-                sx={{ display: 'block' }}
-              >
+              <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block', mt: 0.5 }}>
                 {DESCRIPCION[t]}
               </Typography>
             </ButtonBase>
@@ -204,19 +202,22 @@ export function SeccionPlantilla({
           display: 'grid',
           gap: 2.5,
           alignItems: 'start',
-          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' },
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: 'minmax(0, 1.5fr) minmax(0, 1fr)',
+          },
         }}
       >
         <Stack spacing={2}>
-          <Typography variant="overline">Niveles</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+            Niveles
+          </Typography>
           <Stack divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
             {permitidos.map((n) => {
               const v = valor.niveles[n];
               const org = ORGANIZACION_POR_NIVEL[n];
               const universidad = n === 'UNIVERSIDAD';
-              const max = universidad
-                ? LIMITES_PLANTILLA.semestresUniversidadMax
-                : UNIDADES_POR_NIVEL[n].max;
+              const max = universidad ? LIMITES_PLANTILLA.semestresUniversidadMax : UNIDADES_POR_NIVEL[n].max;
               return (
                 <Stack
                   key={n}
@@ -227,19 +228,24 @@ export function SeccionPlantilla({
                   alignItems="center"
                   sx={{ py: 1 }}
                 >
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    sx={{ width: { xs: '100%', sm: 150 } }}
-                  >
+                  <Stack direction="row" alignItems="center" sx={{ width: { xs: '100%', sm: 208 } }}>
                     <Checkbox
                       checked={v.marcado}
                       onChange={(e) => nivel(n, { marcado: e.target.checked })}
-                      inputProps={{ 'aria-label': `Incluir ${NOMBRE_NIVEL[n]}` }}
+                      inputProps={{
+                        'aria-label': `Incluir ${NOMBRE_NIVEL[n]}`,
+                      }}
                     />
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="subtitle2">{NOMBRE_NIVEL[n]}</Typography>
-                      <Typography variant="caption" color="primary.main" sx={{ display: 'block' }}>
+                      <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>
+                        {NOMBRE_NIVEL[n]}
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        component="span"
+                        sx={{ display: 'block', whiteSpace: 'nowrap' }}
+                      >
                         {`${ORGANIZACION[org.organizacion]} · ${PERIODO[org.periodicidad]}`}
                       </Typography>
                     </Box>
@@ -247,9 +253,7 @@ export function SeccionPlantilla({
                   {v.marcado && (
                     <>
                       <TextField
-                        label={
-                          universidad ? 'Semestres' : n === 'PREPARATORIA' ? 'Semestres' : 'Grados'
-                        }
+                        label={universidad ? 'Semestres' : n === 'PREPARATORIA' ? 'Semestres' : 'Grados'}
                         type="number"
                         size="small"
                         value={v.grados}
@@ -279,7 +283,11 @@ export function SeccionPlantilla({
                             value={v.cupo}
                             onChange={(e) => nivel(n, { cupo: e.target.value })}
                             placeholder="Sin tope"
-                            inputProps={{ min: 1, max: LIMITES_PLANTILLA.cupoMax, step: 1 }}
+                            inputProps={{
+                              min: 1,
+                              max: LIMITES_PLANTILLA.cupoMax,
+                              step: 1,
+                            }}
                             sx={{ width: { xs: 'calc(50% - 6px)', sm: 84 } }}
                           />
                         </>
@@ -294,6 +302,7 @@ export function SeccionPlantilla({
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               label="Alumnos contratados"
+              autoComplete="off"
               type="number"
               value={valor.alumnosContratados}
               onChange={(e) => onCambio({ ...valor, alumnosContratados: e.target.value })}
@@ -302,6 +311,7 @@ export function SeccionPlantilla({
             />
             <TextField
               label="CCT o RVOE"
+              autoComplete="off"
               value={valor.cct}
               onChange={(e) => onCambio({ ...valor, cct: e.target.value })}
               helperText="Por ejemplo 21PPR0123X. Opcional."
@@ -312,16 +322,20 @@ export function SeccionPlantilla({
         {resumen && <Box sx={{ position: { md: 'sticky' }, top: { md: 0 } }}>{resumen}</Box>}
       </Box>
 
-      <Typography variant="overline">Control escolar (opcional)</Typography>
+      <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+        Control escolar (opcional)
+      </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField
           label="Nombre de control escolar"
+          autoComplete="name"
           value={valor.ceNombre}
           onChange={(e) => onCambio({ ...valor, ceNombre: e.target.value })}
           fullWidth
         />
         <TextField
           label="Correo de control escolar"
+          autoComplete="email"
           type="email"
           value={valor.ceEmail}
           onChange={(e) => onCambio({ ...valor, ceEmail: e.target.value })}
@@ -339,13 +353,7 @@ export function cuerpoDeVistaPrevia(p: PlantillaEnFormulario): Partial<AltaEscue
 }
 
 /** «Se va a crear»: lo que la API dice que crearía con estos datos, pedido a los 350 ms de dejar de escribir. */
-export function SeVaACrear({
-  cuerpo,
-  cicloNombre,
-}: {
-  cuerpo: Partial<AltaEscuelaConsola>;
-  cicloNombre: string;
-}) {
+export function SeVaACrear({ cuerpo, cicloNombre }: { cuerpo: Partial<AltaEscuelaConsola>; cicloNombre: string }) {
   const [vista, setVista] = React.useState<VistaPreviaAlta | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [cargando, setCargando] = React.useState(true);
@@ -385,9 +393,15 @@ export function SeVaACrear({
     <Box
       aria-live="polite"
       aria-busy={cargando}
-      sx={{ border: 1, borderColor: 'divider', borderRadius: 3, p: 2, bgcolor: 'background.paper' }}
+      sx={{
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 3,
+        p: 2,
+        bgcolor: 'background.paper',
+      }}
     >
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+      <Typography variant="subtitle2" component="h4" sx={{ mb: 1 }}>
         Se va a crear
       </Typography>
       {error ? (
@@ -397,30 +411,25 @@ export function SeVaACrear({
           Calculando…
         </Typography>
       ) : (
-        <Box component="ul" sx={{ m: 0, pl: 2.25, typography: 'body2', '& li': { my: 0.5 } }}>
+        <Box component="ul" sx={{ m: 0, pl: 2.5, typography: 'body2', '& li': { my: 0.5 } }}>
           <li>La escuela y su ciclo {cicloNombre.trim() || 'vigente'}</li>
           {c!.niveles > 0 && (
             <li>
-              {c!.niveles} {c!.niveles === 1 ? 'nivel' : 'niveles'} con {grados}{' '}
-              {grados === 1 ? 'grado' : 'grados'}
+              {c!.niveles} {c!.niveles === 1 ? 'nivel' : 'niveles'} con {grados} {grados === 1 ? 'grado' : 'grados'}
               {c!.grupos > 0
                 ? ` y ${c!.grupos} ${c!.grupos === 1 ? 'grupo' : 'grupos'}${letras === 2 ? ' (A y B)' : letras > 2 ? ` (A a la ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[letras - 1]})` : ''}`
                 : ''}
             </li>
           )}
-          {c!.materias > 0 && (
-            <li>{c!.materias} materias del plan SEP 2022 por grado (se pueden apagar después)</li>
-          )}
-          {universidad && (
-            <li>Universidad en oferta libre semestral: las secciones se arman cada periodo</li>
-          )}
+          {c!.materias > 0 && <li>{c!.materias} materias del plan SEP 2022 por grado (se pueden apagar después)</li>}
+          {universidad && <li>Universidad en oferta libre semestral: las secciones se arman cada periodo</li>}
           <li>
             {c!.cuentas} {c!.cuentas === 1 ? 'cuenta' : 'cuentas'} con invitación:{' '}
             {c!.cuentas > 1 ? 'administración y control escolar' : 'administración'}
           </li>
         </Box>
       )}
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.5, mb: 0 }}>
+      <Typography variant="body2" color="text.secondary" component="p" sx={{ mt: 1.5, mb: 0 }}>
         Los maestros, alumnos y horarios los captura la escuela en QuillSlate.
       </Typography>
     </Box>
