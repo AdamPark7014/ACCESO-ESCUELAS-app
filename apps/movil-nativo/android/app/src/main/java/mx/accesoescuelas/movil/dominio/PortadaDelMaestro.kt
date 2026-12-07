@@ -93,6 +93,14 @@ object PortadaDelMaestro {
         return grupos.sortedBy { if (it.nombre == nombre) 0 else 1 }
     }
 
+    /** Los grupos de la bandeja «Calificar», sin repetir y en orden: los filtros de arriba. */
+    fun gruposDeLaCola(cola: List<TareaPorCalificar>): List<String> =
+        cola.mapNotNull { it.grupo?.takeIf(String::isNotBlank) }.distinct().sorted()
+
+    /** La bandeja de un solo grupo; `null` = todos. */
+    fun colaDelGrupo(cola: List<TareaPorCalificar>, grupo: String?): List<TareaPorCalificar> =
+        if (grupo == null) cola else cola.filter { it.grupo == grupo }
+
     /** «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30». */
     fun cuando(c: ClaseClave): String {
         val ini = c.bloque.inicio.removePrefix("0")

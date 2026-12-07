@@ -160,6 +160,21 @@ struct PantallaPorCalificar: View {
 
     private var jornada: JornadaDelMaestro? { modelo.estado.jornada }
     private var hoy: MomentoEscolar { MomentoEscolar(Date(), zona: RelojEscolar.zonaOSuplente(jornada?.zona)) }
+    @State private var filtroDeGrupo: String?
+
+    private func chip(_ texto: String, activo: Bool, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            Text(texto).font(.subheadline.weight(activo ? .semibold : .regular))
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .foregroundColor(activo ? .white : Marca.tinta)
+                .background(Capsule().fill(activo ? Marca.azul : Marca.superficie))
+                .overlay(Capsule().stroke(activo ? Color.clear : Color(.separator), lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(activo ? .isSelected : [])
+    }
 
     var body: some View {
         NavigationStack {
@@ -172,10 +187,22 @@ struct PantallaPorCalificar: View {
                             EstadoVacio(icono: "pencil", color: Modulo.notas.color, titulo: "Estás al corriente",
                                         mensaje: "Cuando un alumno entregue una tarea de tus cursos, aparecerá aquí para calificarla.")
                         } else {
-                            let total = cola.reduce(0) { $0 + $1.porCalificar }
-                            Text("\(total) \(total == 1 ? "entrega" : "entregas") en \(cola.count) \(cola.count == 1 ? "tarea" : "tareas"). Lo más atrasado va primero.")
+                            // Filtro por grupo: con muchos grupos, el maestro califica uno a la vez.
+                            let grupos = PortadaDelMaestro.gruposDeLaCola(cola)
+                            let elegido = filtroDeGrupo.flatMap { grupos.contains($0) ? $0 : nil }
+                            let vista = PortadaDelMaestro.colaDelGrupo(cola, grupo: elegido)
+                            if grupos.count > 1 {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        chip("Todos", activo: elegido == nil) { filtroDeGrupo = nil }
+                                        ForEach(grupos, id: \.self) { g in chip(g, activo: elegido == g) { filtroDeGrupo = g } }
+                                    }
+                                }
+                            }
+                            let total = vista.reduce(0) { $0 + $1.porCalificar }
+                            Text("\(total) \(total == 1 ? "entrega" : "entregas") en \(vista.count) \(vista.count == 1 ? "tarea" : "tareas"). Lo más atrasado va primero.")
                                 .font(.subheadline).foregroundColor(.secondary)
-                            ListaPorCalificar(cola: cola, hoy: hoy, maximo: Int.max) { modelo.abrirCalificar($0) }
+                            ListaPorCalificar(cola: vista, hoy: hoy, maximo: Int.max) { modelo.abrirCalificar($0) }
                             Text("La nota y el comentario se ponen aquí. La rúbrica y los archivos grandes se califican en la página del colegio.")
                                 .font(.caption).foregroundColor(.secondary)
                         }

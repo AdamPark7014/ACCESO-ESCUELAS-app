@@ -48,6 +48,19 @@ class PortadaDelMaestroTest {
     }
 
     @Test
+    fun `la bandeja se filtra por grupo`() {
+        val cola = listOf(
+            TareaPorCalificar("1", "A", "Mate", "2-B", 3, null),
+            TareaPorCalificar("2", "B", "Mate", "1-A", 1, null),
+            TareaPorCalificar("3", "C", "Mate", null, 2, null),
+            TareaPorCalificar("4", "D", "Mate", "2-B", 1, null),
+        )
+        assertEquals(listOf("1-A", "2-B"), PortadaDelMaestro.gruposDeLaCola(cola))
+        assertEquals(listOf("1", "4"), PortadaDelMaestro.colaDelGrupo(cola, "2-B").map { it.tareaId })
+        assertEquals(4, PortadaDelMaestro.colaDelGrupo(cola, null).size)
+    }
+
+    @Test
     fun `entre clases sale la siguiente de hoy`() {
         val c = PortadaDelMaestro.claseClave(horario, LocalDateTime.of(martes, java.time.LocalTime.of(10, 0)))!!
         assertEquals("mar2", c.bloque.id)

@@ -80,6 +80,8 @@ import java.time.Instant
 import java.time.LocalDateTime
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 
 /**
  * «Mi jornada» del maestro (boceto aprobado por Adam el 06-12-2026,
@@ -414,6 +416,7 @@ fun PantallaPorCalificar(estado: EstadoPortal, modelo: ModeloPortal) {
     val jornada = estado.jornada
     val cola = jornada?.porCalificar
     val hoy = LocalDateTime.ofInstant(Instant.now(), RelojEscolar.zonaOSuplente(jornada?.zona)).toLocalDate()
+    var filtroDeGrupo by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -444,14 +447,29 @@ fun PantallaPorCalificar(estado: EstadoPortal, modelo: ModeloPortal) {
                         modulo = Modulo.NOTAS,
                     )
                     cola != null -> {
-                        val total = cola.sumOf { it.porCalificar }
+                        // Filtro por grupo: con muchos grupos, el maestro califica uno a la vez.
+                        val grupos = PortadaDelMaestro.gruposDeLaCola(cola)
+                        val elegido = filtroDeGrupo?.takeIf { it in grupos }
+                        val vista = PortadaDelMaestro.colaDelGrupo(cola, elegido)
+                        if (grupos.size > 1) {
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilterChip(selected = elegido == null, onClick = { filtroDeGrupo = null }, label = { Text("Todos") })
+                                grupos.forEach { g ->
+                                    FilterChip(selected = elegido == g, onClick = { filtroDeGrupo = g }, label = { Text(g) })
+                                }
+                            }
+                        }
+                        val total = vista.sumOf { it.porCalificar }
                         Text(
-                            "$total ${if (total == 1) "entrega" else "entregas"} en ${cola.size} ${if (cola.size == 1) "tarea" else "tareas"}. " +
+                            "$total ${if (total == 1) "entrega" else "entregas"} en ${vista.size} ${if (vista.size == 1) "tarea" else "tareas"}. " +
                                 "Lo más atrasado va primero.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        ListaPorCalificar(cola, hoy, Int.MAX_VALUE) { modelo.abrirCalificar(it) }
+                        ListaPorCalificar(vista, hoy, Int.MAX_VALUE) { modelo.abrirCalificar(it) }
                         Text(
                             "La nota y el comentario se ponen aquí. La rúbrica y los archivos grandes se califican en la página del colegio.",
                             style = MaterialTheme.typography.bodySmall,

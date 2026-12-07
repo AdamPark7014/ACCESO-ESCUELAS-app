@@ -143,6 +143,17 @@ enum PortadaDelMaestro {
         return grupos.filter { $0.nombre == c.bloque.grupo } + grupos.filter { $0.nombre != c.bloque.grupo }
     }
 
+    /// Los grupos de la bandeja «Calificar», sin repetir y en orden: los filtros de arriba.
+    static func gruposDeLaCola(_ cola: [TareaPorCalificar]) -> [String] {
+        Array(Set(cola.compactMap { g in g.grupo.flatMap { $0.isEmpty ? nil : $0 } })).sorted()
+    }
+
+    /// La bandeja de un solo grupo; `nil` = todos.
+    static func colaDelGrupo(_ cola: [TareaPorCalificar], grupo: String?) -> [TareaPorCalificar] {
+        guard let grupo else { return cola }
+        return cola.filter { $0.grupo == grupo }
+    }
+
     /// «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30».
     static func cuando(_ c: ClaseClave) -> String {
         let ini = sinCero(c.bloque.inicio)

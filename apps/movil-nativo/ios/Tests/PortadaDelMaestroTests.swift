@@ -38,6 +38,18 @@ final class PortadaDelMaestroTests: XCTestCase {
         XCTAssertEqual(PortadaDelMaestro.gruposEnOrden(grupos, clave: nil).map(\.nombre), ["1-A", "2-A", "2-B"])
     }
 
+    func testLaBandejaSeFiltraPorGrupo() {
+        let cola = [
+            TareaPorCalificar(tareaId: "1", titulo: "A", curso: "Mate", grupo: "2-B", porCalificar: 3, venceEn: nil),
+            TareaPorCalificar(tareaId: "2", titulo: "B", curso: "Mate", grupo: "1-A", porCalificar: 1, venceEn: nil),
+            TareaPorCalificar(tareaId: "3", titulo: "C", curso: "Mate", grupo: nil, porCalificar: 2, venceEn: nil),
+            TareaPorCalificar(tareaId: "4", titulo: "D", curso: "Mate", grupo: "2-B", porCalificar: 1, venceEn: nil),
+        ]
+        XCTAssertEqual(PortadaDelMaestro.gruposDeLaCola(cola), ["1-A", "2-B"])
+        XCTAssertEqual(PortadaDelMaestro.colaDelGrupo(cola, grupo: "2-B").map(\.tareaId), ["1", "4"])
+        XCTAssertEqual(PortadaDelMaestro.colaDelGrupo(cola, grupo: nil).count, 4)
+    }
+
     func testEntreClasesSaleLaSiguienteDeHoy() {
         let c = PortadaDelMaestro.claseClave(horario, ahora: martes(10))!
         XCTAssertEqual(c.bloque.id, "mar2")
