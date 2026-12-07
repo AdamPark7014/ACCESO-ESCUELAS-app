@@ -28,7 +28,8 @@
     "prisma:deploy": "prisma migrate deploy --schema apps/api/prisma/schema.prisma",
     "prisma:status": "prisma migrate status --schema apps/api/prisma/schema.prisma",
     "prisma:studio": "prisma studio --schema apps/api/prisma/schema.prisma",
-    "prisma:seed": "prisma db seed --schema apps/api/prisma/schema.prisma"
+    "prisma:seed": "prisma db seed --schema apps/api/prisma/schema.prisma",
+    "sembrar:universidad": "ts-node -T -P apps/api/tsconfig.json apps/api/prisma/sembrar-universidad.ts"
   },
   "devDependencies": {
     "turbo": "^1.13.4",

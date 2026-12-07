@@ -65,6 +65,28 @@ curl -X POST http://localhost:3001/api/auth/login \
 
 El JWT va como `Authorization: Bearer <token>`.
 
+## Universidad de demostración (bloque 5)
+
+`npm run local:setup` siembra un colegio K-12. Para probar Oferta, Planes de estudio, Citas y la inscripción del alumno
+(web, Android e iOS) hace falta un colegio con nivel Universidad de oferta libre:
+
+```bash
+SEED_ADMIN_PASSWORD='12-o-más-caracteres' npm run sembrar:universidad
+```
+
+En PowerShell: `$env:SEED_ADMIN_PASSWORD='…'; npm run sembrar:universidad`.
+
+Crea o completa el colegio `universidad-demo`, siempre con datos ficticios:
+
+- el nivel Universidad con oferta libre y un ciclo vigente;
+- dos carreras con planes y prerrequisitos (Cálculo II pide Cálculo I) y precio por crédito;
+- el periodo «Primavera 2027», con la inscripción abierta, 8 secciones publicadas y 24 alumnos con cita.
+
+Es idempotente: se puede correr las veces que haga falta y solo agrega lo que falta. No corre con
+`NODE_ENV=production`. Con `SEED_ADMIN_PASSWORD` deja `direccion@universidad-demo.test` (ADMIN) y
+`alumno@universidad-demo.test` (alumno con cita abierta); sin esa variable no crea cuentas. Usa `DATABASE_URL`
+del `.env`.
+
 ## Rutas clave del panel
 
 | Ruta | Quién | Qué hace |
