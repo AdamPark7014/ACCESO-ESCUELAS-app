@@ -85,6 +85,14 @@ model Tenant {
   /// con las que vengan en el DTO de una corrida puntual.
   configInasistencia Json @default("{}")
 
+  // --- Alta sin código (bloque 1, 07-12-2026) ---
+  /// Plantilla con la que se dio de alta. Null en las escuelas anteriores.
+  tipoInstitucion    TipoInstitucion?
+  /// Clave de Centro de Trabajo (SEP) o RVOE. Texto libre: lo valida el endpoint.
+  cct                String?
+  /// Alumnos que la escuela contrató. Null = sin tope pactado.
+  alumnosContratados Int?
+
   sitios           Sitio[]
   personas         Persona[]
   visitas          Visita[]
@@ -138,6 +146,7 @@ model Tenant {
   mensajes            Mensaje[]
   reportesConversacion ReporteConversacion[]
   revisionesConversacion RevisionConversacion[]
+  nivelesDeEscuela    NivelDeEscuela[]
 }
 
 /// Usuario de NUESTRA plataforma. No tiene nada que ver con los usuarios de
@@ -197,6 +206,7 @@ model Usuario {
   revisionesDeConversacion  RevisionConversacion[]
   tokensAcceso        TokenAcceso[]
   codigosRespaldo     CodigoRespaldoDosPasos[]
+  nivelesQueAtiende   NivelDeEscuela[]
 
   @@index([tenantId])
 }
@@ -380,6 +390,50 @@ enum NivelEscolar {
   PREPARATORIA
   /// Alumnos mayores de edad: sin cuenta de familia; el alumno decide quién más ve sus datos.
   UNIVERSIDAD
+}
+
+/// Plantilla de institución con la que se da de alta una escuela (alta sin código, 07-12-2026).
+enum TipoInstitucion {
+  PREESCOLAR_PRIMARIA
+  SECUNDARIA
+  PREPA_SEMESTRAL
+  UNIVERSIDAD
+  /// Varios niveles marcados a mano (p. ej. kínder a prepa, o prepa + licenciatura).
+  MIXTA
+}
+
+/// Quién llena las listas de un nivel.
+enum OrganizacionNivel {
+  /// El alumno pertenece a un grupo y el grupo lleva todas sus materias (kínder a prepa).
+  GRUPO_FIJO
+  /// El alumno se inscribe materia por materia cada periodo (universidad).
+  OFERTA_LIBRE
+}
+
+enum Periodicidad {
+  ANUAL
+  SEMESTRAL
+  CUATRIMESTRAL
+}
+
+/// Un nivel que la escuela atiende y cómo se organiza. Uno por nivel y escuela.
+model NivelDeEscuela {
+  id                   String            @id @default(cuid())
+  tenantId             String
+  nivel                NivelEscolar
+  organizacion         OrganizacionNivel
+  periodicidad         Periodicidad
+  /// Cuántos grados (o semestres) tiene el nivel en esta escuela.
+  grados               Int
+  turno                String            @default("Matutino")
+  /// Coordinación o dirección del nivel. Opcional.
+  responsableUsuarioId String?
+  creadoEn             DateTime          @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  responsable Usuario? @relation(fields: [responsableUsuarioId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, nivel])
 }
 
 enum PropositoConsentimiento {

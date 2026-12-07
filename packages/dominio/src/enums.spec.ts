@@ -66,6 +66,9 @@ import {
   TIPOS_DIA_NO_LABORABLE,
   TIPOS_NOTIFICACION,
   TIPOS_PERSONA,
+  TIPOS_INSTITUCION,
+  ORGANIZACIONES_NIVEL,
+  PERIODICIDADES,
 } from './enums';
 
 const RAIZ = join(__dirname, '..', '..', '..');
@@ -139,6 +142,9 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['LadoConversacion', LADOS_CONVERSACION],
   ['OrigenReporteConversacion', ORIGENES_REPORTE_CONVERSACION],
   ['EstadoReporteConversacion', ESTADOS_REPORTE_CONVERSACION],
+  ['TipoInstitucion', TIPOS_INSTITUCION],
+  ['OrganizacionNivel', ORGANIZACIONES_NIVEL],
+  ['Periodicidad', PERIODICIDADES],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

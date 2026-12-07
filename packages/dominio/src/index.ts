@@ -50,3 +50,8 @@ export * from './boleta-alumno';
  * (decisión de Adam, 05-12-2026 19:59 UTC).
  */
 export * from './comunicados';
+
+/**
+ * Plantillas de institución y materias SEP 2022: alta de escuelas sin código (propuesta aprobada, 07-12-2026).
+ */
+export * from './plantillas';

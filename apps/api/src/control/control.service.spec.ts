@@ -122,6 +122,56 @@ describe('ControlService (adaptador /control/v1)', () => {
     expect(c.campos).toMatchObject({ alumnosActivos: 812, cobroEnLinea: 'stripe', cicloInicio: '2026-08-24' });
   });
 
+  it('alta con plantilla: traslada plantilla, niveles, alumnos contratados, CCT y control escolar', async () => {
+    const { pedir, consola } = montar();
+    const campos = {
+      ...alta.campos,
+      plantilla: 'PREESCOLAR_PRIMARIA',
+      niveles: [
+        { nivel: 'PREESCOLAR', grados: 3, gruposPorGrado: 2 },
+        { nivel: 'PRIMARIA', grados: 6, gruposPorGrado: 2, cupo: 35 },
+      ],
+      alumnosContratados: 400,
+      cct: '21PPR0123X',
+      controlEscolar: { nombre: 'Ana Ruiz', correo: 'control@colegio.mx' },
+    };
+    const r = await pedir('POST', '/control/v1/clientes', { ...alta, campos }, { 'idempotency-key': 'k-p' });
+    expect(r.estado).toBe(201);
+    expect(consola.alta).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        plantilla: 'PREESCOLAR_PRIMARIA',
+        niveles: campos.niveles,
+        alumnosContratados: 400,
+        cct: '21PPR0123X',
+        controlEscolar: { nombre: 'Ana Ruiz', email: 'control@colegio.mx' },
+      }),
+    );
+  });
+
+  it('alta sin plantilla: no manda niveles ni control escolar (compatible hacia atrás)', async () => {
+    const { pedir, consola } = montar();
+    await pedir('POST', '/control/v1/clientes', alta, { 'idempotency-key': 'k-s' });
+    expect(consola.alta).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ plantilla: null, niveles: null, controlEscolar: null }),
+    );
+  });
+
+  it('alta: una plantilla o un cupo fuera del esquema no llegan a ConsolaService', async () => {
+    const { pedir, consola } = montar();
+    const malos = [
+      { plantilla: 'GUARDERIA' },
+      { niveles: [{ nivel: 'PRIMARIA', gruposPorGrado: 27 }] },
+      { niveles: [{ nivel: 'PRIMARIA', cupo: 300 }] },
+    ];
+    for (const [i, extra] of malos.entries()) {
+      const r = await pedir('POST', '/control/v1/clientes', { ...alta, campos: { ...alta.campos, ...extra } }, { 'idempotency-key': `k-m${i}` });
+      expect(r.estado).toBe(422);
+    }
+    expect(consola.alta).not.toHaveBeenCalled();
+  });
+
   it('alta: campos que el esquema no acepta no llegan a ConsolaService', async () => {
     const { pedir, consola } = montar();
     const r = await pedir('POST', '/control/v1/clientes', { ...alta, campos: { slug: 'X Y' } }, { 'idempotency-key': 'k2' });

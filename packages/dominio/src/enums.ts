@@ -397,3 +397,23 @@ export const OrigenReporteConversacion = enumerar(ORIGENES_REPORTE_CONVERSACION)
 export const ESTADOS_REPORTE_CONVERSACION = ['ABIERTO', 'ATENDIDO'] as const;
 export type EstadoReporteConversacion = (typeof ESTADOS_REPORTE_CONVERSACION)[number];
 export const EstadoReporteConversacion = enumerar(ESTADOS_REPORTE_CONVERSACION);
+
+/** Plantilla de institución con la que se da de alta una escuela (alta sin código, 07-12-2026). */
+export const TIPOS_INSTITUCION = [
+  'PREESCOLAR_PRIMARIA',
+  'SECUNDARIA',
+  'PREPA_SEMESTRAL',
+  'UNIVERSIDAD',
+  'MIXTA',
+] as const;
+export type TipoInstitucion = (typeof TIPOS_INSTITUCION)[number];
+export const TipoInstitucion = enumerar(TIPOS_INSTITUCION);
+
+/** Quién llena las listas de un nivel: el grupo (kínder a prepa) o el alumno materia por materia (universidad). */
+export const ORGANIZACIONES_NIVEL = ['GRUPO_FIJO', 'OFERTA_LIBRE'] as const;
+export type OrganizacionNivel = (typeof ORGANIZACIONES_NIVEL)[number];
+export const OrganizacionNivel = enumerar(ORGANIZACIONES_NIVEL);
+
+export const PERIODICIDADES = ['ANUAL', 'SEMESTRAL', 'CUATRIMESTRAL'] as const;
+export type Periodicidad = (typeof PERIODICIDADES)[number];
+export const Periodicidad = enumerar(PERIODICIDADES);

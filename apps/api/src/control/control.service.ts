@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { UsuarioActual } from '../auth/tipos';
 import { SoporteService } from '../auth/soporte.service';
-import { ConsolaService } from '../consola/consola.service';
+import { ConsolaService, type AltaEscuela } from '../consola/consola.service';
 import { fechaEnZona, zonaEscolar } from '../escuela/dominio/zona-escolar';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -112,6 +112,7 @@ export class ControlService {
     const actor = await this.actor();
     const c = d.campos as Record<string, unknown>;
     const marca = (c.marca ?? {}) as { nombreCorto?: string; color?: string };
+    const controlEscolar = c.controlEscolar as { nombre?: string; correo?: string } | undefined;
     try {
       const r = await this.consola.alta(actor, {
         nombre: d.nombre,
@@ -123,6 +124,14 @@ export class ControlService {
         comisionBps: c.comisionBps as number,
         ciclo: { nombre: c.cicloNombre as string, inicia: c.cicloInicio as string, termina: c.cicloFin as string },
         admin: { nombre: d.admin.nombre, email: d.admin.correo },
+        // Alta sin código (07-12-2026): sin niveles, ConsolaService toma los de la plantilla.
+        plantilla: (c.plantilla as string | undefined) ?? null,
+        niveles: (c.niveles as AltaEscuela['niveles']) ?? null,
+        alumnosContratados: (c.alumnosContratados as number | undefined) ?? null,
+        cct: (c.cct as string | undefined) ?? null,
+        controlEscolar: controlEscolar?.correo
+          ? { nombre: controlEscolar.nombre, email: controlEscolar.correo }
+          : null,
       });
       if (typeof c.comisionMinCentavos === 'number') {
         await this.consola.editar(actor, r.tenantId, { comisionMinCentavos: c.comisionMinCentavos });
@@ -161,6 +170,9 @@ export class ControlService {
         montoAnualCentavos: true,
         marcaNombreCorto: true,
         marcaColorPrimario: true,
+        tipoInstitucion: true,
+        alumnosContratados: true,
+        cct: true,
         configCobro: { select: { comisionBps: true, comisionMinCentavos: true } },
         cuentasCobro: { select: { proveedor: true, estado: true, cobrosHabilitados: true } },
         ciclos: { where: { vigente: true }, orderBy: { inicia: 'desc' }, take: 1, select: { nombre: true, inicia: true, termina: true } },
@@ -292,6 +304,9 @@ type TenantRemoto = {
   configCobro: { comisionBps: number; comisionMinCentavos: number } | null;
   cuentasCobro: { proveedor: string; estado: string; cobrosHabilitados: boolean }[];
   ciclos: { nombre: string; inicia: Date; termina: Date }[];
+  tipoInstitucion?: string | null;
+  alumnosContratados?: number | null;
+  cct?: string | null;
 };
 
 export function aRemoto(t: TenantRemoto, alumnos: number, usuarios: number): ClienteRemoto {
@@ -311,6 +326,9 @@ export function aRemoto(t: TenantRemoto, alumnos: number, usuarios: number): Cli
     marca: { ...(t.marcaNombreCorto ? { nombreCorto: t.marcaNombreCorto } : {}), ...(t.marcaColorPrimario ? { color: t.marcaColorPrimario } : {}) },
     cobroEnLinea: stripe && mp ? 'ambos' : stripe ? 'stripe' : mp ? 'mercadopago' : 'ninguno',
   };
+  if (t.tipoInstitucion) campos.plantilla = t.tipoInstitucion;
+  if (t.alumnosContratados) campos.alumnosContratados = t.alumnosContratados;
+  if (t.cct) campos.cct = t.cct;
   if (ciclo) Object.assign(campos, { cicloNombre: ciclo.nombre, cicloInicio: dia(ciclo.inicia), cicloFin: dia(ciclo.termina) });
   return { id: t.id, nombre: t.nombre, plan: 'por-alumno', estado: t.activo ? 'activo' : 'suspendido', campos, creadoEn: t.creadoEn.toISOString() };
 }

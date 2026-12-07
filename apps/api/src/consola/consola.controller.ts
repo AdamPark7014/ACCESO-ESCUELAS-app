@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Module, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthModule } from '../auth/auth.module';
 import { Roles } from '../auth/decoradores/roles.decorator';
@@ -28,6 +28,13 @@ export class ConsolaController {
   @ApiOperation({ summary: 'Alta completa: escuela, ciclo, cuota, comisión y su administrador' })
   alta(@Usuario() u: UsuarioActual, @Body() b: AltaEscuela) {
     return this.consola.alta(u, b ?? {});
+  }
+
+  @Post('escuelas/vista-previa')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Lo que crearía el alta con esta plantilla (conteos y lista), sin escribir nada' })
+  vistaPrevia(@Usuario() u: UsuarioActual, @Body() b: AltaEscuela) {
+    return this.consola.vistaPrevia(u, b ?? {});
   }
 
   @Patch('escuelas/:id')

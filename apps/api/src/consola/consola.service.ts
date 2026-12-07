@@ -5,7 +5,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PoliticaCobro, Prisma } from '@prisma/client';
+import type { PoliticaCobro, Prisma, TipoInstitucion } from '@prisma/client';
+import { armarEstructura, type EstructuraDePlantilla, type NivelElegido } from '@escuela/dominio';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 import { AccesoService } from '../auth/acceso.service';
@@ -19,6 +20,10 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 const CUOTA = 'La cuota anual va de $0 a $100,000 por alumno.';
 const COMISION = 'La comisión va de 0 % a 10 %.';
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** CCT de la SEP (10 caracteres, p. ej. 21PPR0123X) o un RVOE: letras, números, espacios, guion, diagonal y punto. */
+const CCT = /^[0-9A-ZÁÉÍÓÚÑ][0-9A-ZÁÉÍÓÚÑ .\/-]{2,38}[0-9A-ZÁÉÍÓÚÑ]$/;
+const ALUMNOS_CONTRATADOS_MAX = 100_000;
 
 export interface AltaEscuela {
   nombre?: string;
@@ -31,6 +36,24 @@ export interface AltaEscuela {
   comisionBps?: number;
   ciclo?: { nombre?: string; inicia?: string; termina?: string };
   admin?: { nombre?: string; email?: string };
+  /** Plantilla de institución (alta sin código, 07-12-2026). Sin ella, la escuela nace vacía como antes. */
+  plantilla?: string | null;
+  /** Niveles con grados, letras por grado y cupo. Sin niveles, los de la plantilla. */
+  niveles?: NivelElegido[] | null;
+  alumnosContratados?: number | null;
+  /** Clave de Centro de Trabajo (SEP) o RVOE. */
+  cct?: string | null;
+  /** Cuenta opcional de control escolar, con invitación. */
+  controlEscolar?: { nombre?: string; email?: string } | null;
+}
+
+/** Lo que el alta crearía, sin escribir nada. */
+export interface PlanDeAlta {
+  plantilla: TipoInstitucion | null;
+  alumnosContratados: number | null;
+  cct: string | null;
+  estructura: EstructuraDePlantilla | null;
+  controlEscolar: { nombre: string; email: string } | null;
 }
 
 /**
@@ -213,6 +236,94 @@ export class ConsolaService {
     return v;
   }
 
+  /**
+   * Lo nuevo del alta (plantilla, niveles, alumnos contratados, CCT y control escolar), validado y armado sin
+   * tocar la base. Todo es opcional: un alta sin plantilla es la de siempre.
+   */
+  private planear(dto: AltaEscuela): PlanDeAlta {
+    let alumnosContratados: number | null = null;
+    if (dto.alumnosContratados !== undefined && dto.alumnosContratados !== null) {
+      alumnosContratados = this.entero(
+        dto.alumnosContratados,
+        1,
+        ALUMNOS_CONTRATADOS_MAX,
+        'Los alumnos contratados van de 1 a 100,000, o se deja vacío.',
+      );
+    }
+    let cct: string | null = null;
+    if (dto.cct !== undefined && dto.cct !== null && String(dto.cct).trim() !== '') {
+      if (typeof dto.cct !== 'string') throw new BadRequestException('La CCT o el RVOE van como texto.');
+      cct = dto.cct.trim().replace(/\s+/g, ' ').toUpperCase();
+      if (!CCT.test(cct)) {
+        throw new BadRequestException(
+          'La CCT (p. ej. 21PPR0123X) o el RVOE van de 4 a 40 letras, números, guiones o diagonales.',
+        );
+      }
+    }
+    let estructura: EstructuraDePlantilla | null = null;
+    let plantilla: TipoInstitucion | null = null;
+    const hayNiveles = Array.isArray(dto.niveles) && dto.niveles.length > 0;
+    if (dto.niveles !== undefined && dto.niveles !== null && !Array.isArray(dto.niveles)) {
+      throw new BadRequestException('Los niveles van como lista.');
+    }
+    if ((dto.plantilla !== undefined && dto.plantilla !== null && dto.plantilla !== '') || hayNiveles) {
+      // Niveles sin plantilla: se toman tal cual, como una escuela mixta.
+      const tipo = dto.plantilla || 'MIXTA';
+      const r = armarEstructura(String(tipo), dto.niveles ?? null);
+      if (!r.ok) throw new BadRequestException(r.mensaje);
+      estructura = r.valor;
+      plantilla = r.valor.tipo as TipoInstitucion;
+    }
+    let controlEscolar: PlanDeAlta['controlEscolar'] = null;
+    const ce = dto.controlEscolar;
+    if (ce && (String(ce.nombre ?? '').trim() || String(ce.email ?? '').trim())) {
+      const nombre = String(ce.nombre ?? '').trim();
+      const email = String(ce.email ?? '')
+        .trim()
+        .toLowerCase();
+      if (nombre.length < 3 || nombre.length > 150 || !CORREO.test(email)) {
+        throw new BadRequestException('La cuenta de control escolar necesita nombre y correo válidos.');
+      }
+      controlEscolar = { nombre, email };
+    }
+    return { plantilla, alumnosContratados, cct, estructura, controlEscolar };
+  }
+
+  /** Lo que crearía el alta con estos datos: conteos y la lista. No escribe nada. */
+  async vistaPrevia(actor: UsuarioActual, dto: AltaEscuela) {
+    await this.exigir(actor);
+    const plan = this.planear(dto);
+    const e = plan.estructura;
+    const cuentas = [
+      { rol: 'ADMIN', nombre: String(dto.admin?.nombre ?? '').trim() || null },
+      ...(plan.controlEscolar ? [{ rol: 'CONTROL_ESCOLAR', nombre: plan.controlEscolar.nombre }] : []),
+    ];
+    return {
+      plantilla: plan.plantilla,
+      alumnosContratados: plan.alumnosContratados,
+      cct: plan.cct,
+      conteos: {
+        niveles: e?.conteos.niveles ?? 0,
+        grupos: e?.conteos.grupos ?? 0,
+        materias: e?.conteos.materias ?? 0,
+        cuentas: cuentas.length,
+      },
+      niveles: (e?.niveles ?? []).map((n) => ({
+        nivel: n.nivel,
+        organizacion: n.organizacion,
+        periodicidad: n.periodicidad,
+        grados: n.grados,
+        gruposPorGrado: n.gruposPorGrado,
+        cupo: n.cupo,
+        turno: n.turno,
+        grupos: n.grupos.map((g) => g.nombre),
+        materiasPorGrado: n.materiasPorGrado,
+      })),
+      materias: (e?.materias ?? []).map((m) => ({ nombre: m.nombre, nivel: m.nivel, grados: m.grados })),
+      cuentas,
+    };
+  }
+
   /** Alta completa de una escuela en una transacción, más la invitación a su administrador. */
   async alta(actor: UsuarioActual, dto: AltaEscuela) {
     await this.exigir(actor);
@@ -237,19 +348,32 @@ export class ConsolaService {
     const adminEmail = String(dto.admin?.email ?? '')
       .trim()
       .toLowerCase();
-    if (adminNombre.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    if (adminNombre.length < 3 || !CORREO.test(adminEmail)) {
       throw new BadRequestException('El primer administrador necesita nombre y correo válidos.');
     }
+    const plan = this.planear(dto);
+    const ce = plan.controlEscolar;
+    if (ce && ce.email === adminEmail) {
+      throw new BadRequestException('Control escolar necesita un correo distinto al del administrador.');
+    }
 
-    const [slugUsado, correoUsado] = await Promise.all([
+    const [slugUsado, correoUsado, correoCeUsado] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { slug }, select: { id: true } }),
       this.prisma.usuario.findUnique({ where: { email: adminEmail }, select: { id: true } }),
+      ce
+        ? this.prisma.usuario.findUnique({ where: { email: ce.email }, select: { id: true } })
+        : Promise.resolve(null),
     ]);
     if (slugUsado) throw new ConflictException(`Ya hay una escuela con la clave «${slug}».`);
     if (correoUsado) throw new ConflictException('Ese correo ya tiene cuenta en la plataforma.');
+    if (correoCeUsado) {
+      throw new ConflictException('El correo de control escolar ya tiene cuenta en la plataforma.');
+    }
 
     // Contraseña imposible: entra por la invitación, nunca con una clave que alguien conozca.
     const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
+    const passwordHashCe = ce ? await bcrypt.hash(randomBytes(32).toString('hex'), 10) : null;
+    const e = plan.estructura;
     const creado = await this.prisma
       .$transaction(async (tx) => {
         const tenant = await tx.tenant.create({
@@ -260,9 +384,45 @@ export class ConsolaService {
             montoAnualCentavos: cuota,
             marcaNombreCorto: dto.nombreCorto ? String(dto.nombreCorto).trim().slice(0, 40) : null,
             marcaColorPrimario: color ?? null,
+            tipoInstitucion: plan.plantilla,
+            cct: plan.cct,
+            alumnosContratados: plan.alumnosContratados,
           },
         });
-        await tx.cicloEscolar.create({ data: { tenantId: tenant.id, ...ciclo, vigente: true } });
+        const cicloCreado = await tx.cicloEscolar.create({
+          data: { tenantId: tenant.id, ...ciclo, vigente: true },
+        });
+        if (e) {
+          // La estructura de la plantilla: niveles, grupos del ciclo vigente y materias SEP con su nivel.
+          await tx.nivelDeEscuela.createMany({
+            data: e.niveles.map((n) => ({
+              tenantId: tenant.id,
+              nivel: n.nivel,
+              organizacion: n.organizacion,
+              periodicidad: n.periodicidad,
+              grados: n.grados,
+              turno: n.turno,
+            })),
+          });
+          if (e.grupos.length) {
+            await tx.grupoEscolar.createMany({
+              data: e.grupos.map((g) => ({
+                tenantId: tenant.id,
+                cicloId: cicloCreado.id,
+                nombre: g.nombre,
+                nivel: g.nivel,
+                grado: g.grado,
+                letra: g.letra,
+                cupo: g.cupo,
+              })),
+            });
+          }
+          if (e.materias.length) {
+            await tx.materia.createMany({
+              data: e.materias.map((m) => ({ tenantId: tenant.id, nombre: m.nombre, nivel: m.nivel })),
+            });
+          }
+        }
         await tx.configCobroColegio.create({
           data: { tenantId: tenant.id, comisionBps: comision },
         });
@@ -275,7 +435,19 @@ export class ConsolaService {
             passwordHash,
           },
         });
-        return { tenant, admin };
+        const control =
+          ce && passwordHashCe
+            ? await tx.usuario.create({
+                data: {
+                  tenantId: tenant.id,
+                  nombre: ce.nombre,
+                  email: ce.email,
+                  rol: 'CONTROL_ESCOLAR',
+                  passwordHash: passwordHashCe,
+                },
+              })
+            : null;
+        return { tenant, admin, control };
       })
       .catch((e: unknown) => {
         // Dos altas a la vez con la misma clave o el mismo correo: 409, no 500.
@@ -287,15 +459,39 @@ export class ConsolaService {
 
     const invitacion = await this.acceso
       .invitar(actor, creado.tenant.id, creado.admin.id)
-      .catch((e: Error) => ({ enviado: false, motivo: e.message }));
+      .catch((err: Error) => ({ enviado: false, motivo: err.message }));
+    const invitacionCe = creado.control
+      ? await this.acceso
+          .invitar(actor, creado.tenant.id, creado.control.id)
+          .catch((err: Error) => ({ enviado: false, motivo: err.message }))
+      : null;
+    const conteos = {
+      niveles: e?.conteos.niveles ?? 0,
+      grupos: e?.conteos.grupos ?? 0,
+      materias: e?.conteos.materias ?? 0,
+      cuentas: creado.control ? 2 : 1,
+    };
     await this.registrar(actor, 'consola.alta-escuela', {
       tenantId: creado.tenant.id,
       slug,
       cuota,
       comision,
+      plantilla: plan.plantilla,
+      alumnosContratados: plan.alumnosContratados,
+      conteos,
       invitacionEnviada: invitacion.enviado,
+      invitacionControlEscolarEnviada: invitacionCe?.enviado ?? null,
     });
-    return { tenantId: creado.tenant.id, slug, adminId: creado.admin.id, invitacion };
+    return {
+      tenantId: creado.tenant.id,
+      slug,
+      adminId: creado.admin.id,
+      invitacion,
+      ...(creado.control
+        ? { controlEscolar: { usuarioId: creado.control.id, invitacion: invitacionCe } }
+        : {}),
+      ...(e ? { plantilla: plan.plantilla, creado: conteos } : {}),
+    };
   }
 
   /** Edita lo que la plataforma decide de una escuela: estado, cuota, política, comisión, marca. */
