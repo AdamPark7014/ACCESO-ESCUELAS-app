@@ -1,5 +1,24 @@
 # RELEVO
 
+- **2026-12-07 ~04:20 México (claude-code en la PC de Adam): bloque 17 de las apps (Android e iOS).** Lo pidió el coordinador del proyecto. Nada se desplegó.
+  - **Construido:**
+    - colores de materia sin verde: Cálculo ya no es teal, y el verde azulado y el magenta que estaban al límite se cambiaron;
+    - icono de enlace en el material;
+    - miniaturas de las fotos;
+    - recibo con la hora, en ámbar si llegó tarde;
+    - tarjeta del maestro en el color de la materia (87560ca);
+    - filtros por grupo en «Calificar» (758cc0d);
+    - «Su entrada es a las …» en la tarjeta del hijo mientras no entra (474697f);
+    - el recibo ya no dice «a. m..», y `respuestas.json` regrabado (ade43ff).
+  - «Guardar y siguiente» ya existía («Guardar y seguir»).
+  - **Boceto, sin construir:** variante «Autorizo / No autorizo» con el nombre del hijo, en `docs/bocetos/app-permisos-privacidad` (54bd047). Necesita API nueva, una respuesta por alumno. Adam decide si responde un tutor o los dos y quién cambia la respuesta después del plazo.
+  - **`capataz.config.json`:** grupos «consola», «consola-alta» y «consola-alta-mixta» del hilo de alta, agregados de forma quirúrgica (43c5c30). El grupo «asistente» no está en ningún commit, así que debe reponerlo su autor.
+  - **Verificación:** Android `testDebugUnitTest assembleDebug` en verde y visto en el emulador. `ios-pruebas.yml` en verde en 87560ca, 758cc0d, 474697f y ade43ff. `ios-capturas.yml` en verde (47797702676).
+  - **Capturas y nota honesta:** `docs/bocetos/capturas-bloque17/`. Familia 7, alumno 7.5, maestro 7. No va a tiendas.
+  - **Pendiente para Adam:** la paleta de materias choca con los módulos (Cálculo ≈ Pagos, Ciencias ≈ azul de la marca); arreglarlo es rediseñarla. Unificar cómo se pinta lo tardío.
+  - **Base local `escuelas_e2e`:** Iker entregó tarde Actividad 1 (Cálculo) y Actividad 2 (Ética) desde el emulador.
+  - Web: no aplica. API: sin cambios. Android: hecho. iOS: hecho, pero sin captura de la tarea ni del recibo (ver NOTA).
+
 - **2026-12-07 ~03:50 México (claude-code en la PC de Adam): capataz §2g de las apps, boceto de los permisos de privacidad y arreglos (Android e iOS).** Lo pidió el coordinador del proyecto: correr el capataz sobre las pantallas nuevas, regrabar los datos de la familia, corregir lo tachado y bocetar los permisos de privacidad sin construirlos. Nada se desplegó.
   - **Boceto de permisos de privacidad** (d1e49ac): `docs/bocetos/app-permisos-privacidad.{html,png}`, seis pantallas Android/iOS. **No se construye sin el sí de Adam.**
   - **Arreglos** (2bf24fe):
