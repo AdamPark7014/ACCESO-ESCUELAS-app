@@ -516,7 +516,7 @@ interface ApiMiAula {
         @Path("tenantId") tenantId: String,
         @Path("tareaId") tareaId: String,
         @retrofit2.http.Body cuerpo: PeticionPrivado,
-    ): PrivadoDto
+    ): List<PrivadoDto> // el servidor contesta con toda la conversación, ya con el mensaje nuevo
 
     /** El archivo del material, con la sesión: se baja a la memoria temporal privada y se abre con el visor. */
     @retrofit2.http.Streaming

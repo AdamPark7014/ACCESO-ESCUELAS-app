@@ -46,7 +46,7 @@ final class TareaCompletaTests: XCTestCase {
         XCTAssertNil(TareaCompleta.avisoAntesDeEnviar(t()))
         XCTAssertEqual(TareaCompleta.avisoAntesDeEnviar(t(.vencida)), "Ya venció: se entrega como tarde.")
         XCTAssertEqual(TareaCompleta.avisoAntesDeEnviar(t(usados: 1)), "Ya la entregaste una vez: esto cuenta como otro intento.")
-        XCTAssertEqual(TareaCompleta.avisoAntesDeEnviar(t(devuelta: true, usados: 1)),
+        XCTAssertEqual(TareaCompleta.avisoAntesDeEnviar(t(usados: 1, devuelta: true)),
                        "Tu maestro te la devolvió: esta entrega va con tus correcciones.")
     }
 

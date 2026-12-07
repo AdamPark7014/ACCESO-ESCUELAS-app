@@ -73,7 +73,8 @@ protocol FuenteDelPortal {
     func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
     /// La tarea a pantalla completa: instrucciones, puntos, material y lo hablado con el maestro.
     func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea
-    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> ComentarioDeTarea
+    /// Devuelve toda la conversación de esa tarea, ya con el mensaje nuevo (así contesta el servidor).
+    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> [ComentarioDeTarea]
     /// Baja el archivo de un material a la carpeta temporal de la app, listo para QuickLook.
     func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado
     /// Los grupos del maestro con el pase de hoy y lo que falta calificar.
@@ -376,8 +377,8 @@ final class RepositorioPortal: FuenteDelPortal {
         )
     }
 
-    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> ComentarioDeTarea {
-        try await miAula.escribirPrivado(tenantId: tenantId, tareaId: tareaId, cuerpo: cuerpo).aComentario(tuyo: true)
+    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> [ComentarioDeTarea] {
+        try await miAula.escribirPrivado(tenantId: tenantId, tareaId: tareaId, cuerpo: cuerpo).map { $0.aComentario() }
     }
 
     func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado {
@@ -519,8 +520,8 @@ extension RespuestaAcceso {
 }
 
 private extension PrivadoDto {
-    func aComentario(tuyo: Bool = false) -> ComentarioDeTarea {
-        let mio = tuyo || autor?.rol == "ALUMNO"
+    func aComentario() -> ComentarioDeTarea {
+        let mio = autor?.rol == "ALUMNO"
         return ComentarioDeTarea(id: id, autor: mio ? "Tú" : (autor?.nombre ?? "Tu maestro"), cuerpo: cuerpo, creadoEn: creadoEn, mio: mio)
     }
 }

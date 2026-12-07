@@ -629,9 +629,10 @@ struct ApiMiAula {
         return try decodificar([PrivadoDto].self, datos)
     }
 
-    func escribirPrivado(tenantId: String, tareaId: String, cuerpo: String) async throws -> PrivadoDto {
+    /// El servidor contesta con toda la conversación, ya con el mensaje nuevo.
+    func escribirPrivado(tenantId: String, tareaId: String, cuerpo: String) async throws -> [PrivadoDto] {
         let datos = try await cliente.publicar("tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/privados", cuerpo: PeticionPrivado(cuerpo: cuerpo))
-        return try decodificar(PrivadoDto.self, datos)
+        return try decodificar([PrivadoDto].self, datos)
     }
 
     /// El archivo de un material, con la sesión.

@@ -116,7 +116,8 @@ interface FuenteDelPortal {
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
     /** La tarea a pantalla completa: instrucciones, puntos, material y lo hablado con el maestro. */
     suspend fun detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String): DetalleDeTarea
-    suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): ComentarioDeTarea
+    /** Devuelve toda la conversación de esa tarea, ya con el mensaje nuevo (así contesta el servidor). */
+    suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): List<ComentarioDeTarea>
     /** Baja el archivo de un material a la memoria temporal PRIVADA de la app. */
     suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
@@ -301,15 +302,15 @@ class RepositorioPortal(
         )
     }
 
-    override suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): ComentarioDeTarea =
-        miAula.escribirPrivado(tenantId, tareaId, PeticionPrivado(cuerpo)).aComentario(tuyo = true)
+    override suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): List<ComentarioDeTarea> =
+        miAula.escribirPrivado(tenantId, tareaId, PeticionPrivado(cuerpo)).map { it.aComentario() }
 
-    private fun PrivadoDto.aComentario(tuyo: Boolean = false) = ComentarioDeTarea(
+    private fun PrivadoDto.aComentario() = ComentarioDeTarea(
         id = id,
-        autor = if (tuyo || autor?.rol == "ALUMNO") "Tú" else autor?.nombre ?: "Tu maestro",
+        autor = if (autor?.rol == "ALUMNO") "Tú" else autor?.nombre ?: "Tu maestro",
         cuerpo = cuerpo,
         creadoEn = creadoEn,
-        mio = tuyo || autor?.rol == "ALUMNO",
+        mio = autor?.rol == "ALUMNO",
     )
 
     override suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File =

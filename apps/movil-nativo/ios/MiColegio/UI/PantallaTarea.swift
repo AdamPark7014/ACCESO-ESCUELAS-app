@@ -20,6 +20,8 @@ struct PantallaTarea: View {
     private var estado: EstadoPortal { modelo.estado }
     private var d: DetalleDeTarea? { estado.detalleTarea.flatMap { $0.tareaId == tarea.tareaId ? $0 : nil } }
     private var titulo: String { PortadaDeLaFamilia.tituloSinMateria(tarea.titulo, curso: tarea.curso) }
+    /// La tarea como viene en la lista más reciente: tras un «no sabemos si llegó» los intentos y avisos se ponen al día.
+    private var vigente: TareaQueSigue { estado.clases?.pendientes.first { $0.tareaId == tarea.tareaId } ?? tarea }
     private var hoy: MomentoEscolar {
         let a = MomentoEscolar(Date(), zona: zona)
         return MomentoEscolar(anio: a.anio, mes: a.mes, dia: a.dia, hora: 0, minuto: 0)
@@ -39,7 +41,7 @@ struct PantallaTarea: View {
                     if let error = estado.errorDetalle {
                         tarjeta("Instrucciones") {
                             Text(error).foregroundColor(Acceso.denegado)
-                            Button("Reintentar") { modelo.cargarDetalle(tarea) }.frame(minHeight: 44)
+                            Button { modelo.cargarDetalle(vigente) } label: { Text("Reintentar").frame(minHeight: 44).contentShape(Rectangle()) }
                         }
                     }
                     if let d = d {
@@ -63,14 +65,14 @@ struct PantallaTarea: View {
         .navigationBarTitleDisplayMode(.inline)
         // Con el teclado arriba la barra se quita: le robaría alto al campo del mensaje.
         .safeAreaInset(edge: .bottom) { if !escribiendo { barraDeEntrega } }
-        .onAppear { if estado.detalleTarea?.tareaId != tarea.tareaId { modelo.abrirTarea(tarea) } }
+        .onAppear { if estado.tareaAbiertaId != tarea.tareaId { modelo.abrirTarea(vigente) } }
         .sheet(isPresented: $hoja, onDismiss: {
             // Entregada: de vuelta a donde estaba, con la lista ya al día (como Android).
             let hubo = estado.recibo != nil
             modelo.cerrarEntrega()
             if hubo { volver() }
         }) {
-            HojaDeEntrega(modelo: modelo, tarea: tarea, titulo: titulo) { hoja = false }
+            HojaDeEntrega(modelo: modelo, tarea: vigente, titulo: titulo) { hoja = false }
         }
         // El archivo bajado se abre con la vista previa del sistema; al cerrarla se borra.
         .quickLookPreview(Binding<URL?>(
@@ -88,7 +90,7 @@ struct PantallaTarea: View {
             Text(titulo).font(.title2.weight(.semibold)).foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            let chips = TareaCompleta.chips(tarea, d, hoy: hoy, zona: zona)
+            let chips = TareaCompleta.chips(vigente, d, hoy: hoy, zona: zona)
             if !chips.isEmpty {
                 // Caben de sobra en una fila (son tres a lo más); con letra grande bajan a otra.
                 ViewThatFits(in: .horizontal) {
@@ -195,13 +197,17 @@ struct PantallaTarea: View {
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.5)))
                     .disabled(estado.escribiendoAlMaestro)
-                    .onChange(of: mensaje) { t in if t.count > 2_000 { mensaje = String(t.prefix(2_000)) } }
+                    // El servidor acepta hasta 1,000 caracteres.
+                    .onChange(of: mensaje) { t in if t.count > 1_000 { mensaje = String(t.prefix(1_000)) } }
                 Button {
                     modelo.escribirAlMaestro(tarea, cuerpo: mensaje) { mensaje = ""; escribiendo = false }
                 } label: {
-                    if estado.escribiendoAlMaestro { ProgressView() } else { Image(systemName: "paperplane.fill").font(.title3) }
+                    Group {
+                        if estado.escribiendoAlMaestro { ProgressView() } else { Image(systemName: "paperplane.fill").font(.title3) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(width: 44, height: 44)
                 .disabled(mensaje.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || estado.escribiendoAlMaestro)
                 .accessibilityLabel("Mandar a tu maestro")
             }
@@ -212,6 +218,7 @@ struct PantallaTarea: View {
     // MARK: Entregar fijo
 
     private var barraDeEntrega: some View {
+        let tarea = vigente
         let accion = MisClases.accion(tarea)
         return VStack(spacing: 0) {
             Divider()
@@ -386,8 +393,9 @@ private struct HojaDeEntrega: View {
                     Text(tamano(p.archivo.datos.count)).font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
-                Button { piezas.removeAll { $0.id == p.id } } label: { Image(systemName: "xmark") }
-                    .frame(width: 44, height: 44)
+                Button { piezas.removeAll { $0.id == p.id } } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
                     .disabled(estado.entregando)
                     .accessibilityLabel("Quitar \(p.archivo.nombre)")
             }
@@ -404,7 +412,10 @@ private struct HojaDeEntrega: View {
                 .onChange(of: texto) { t in if t.count > 20_000 { texto = String(t.prefix(20_000)) } }
         }
         if let m = aviso ?? estado.errorEntrega {
-            Text(m).foregroundColor(Acceso.denegado)
+            // Tras un «no sabemos si llegó», si la lista nueva ya no la trae pendiente, ya llegó.
+            let yaLlego = aviso == nil && estado.clases.map { c in !c.pendientes.contains { $0.tareaId == tarea.tareaId } } == true
+            Text(yaLlego ? "Ya aparece entregada: tu maestro la puede ver. No hace falta volver a mandarla." : m)
+                .foregroundColor(yaLlego ? Marca.tinta : Acceso.denegado)
         }
     }
 
@@ -437,6 +448,16 @@ private struct HojaDeEntrega: View {
         .contentShape(Rectangle())
     }
 
+    /// El número sigue al más alto: quitar «Foto 2» y tomar otra no deja dos «Foto 3».
+    private func siguienteFoto() -> Int {
+        let usados = piezas.filter(\.esFoto).compactMap { p -> Int? in
+            let nombre = p.archivo.nombre
+            guard nombre.hasPrefix("Foto ") else { return nil }
+            return Int(nombre.dropFirst(5).prefix { $0.isNumber })
+        }
+        return (usados.max() ?? 0) + 1
+    }
+
     private func tamano(_ bytes: Int) -> String {
         bytes < 1024 * 1024 ? "\(max(1, bytes / 1024)) KB" : String(format: "%.1f MB", Double(bytes) / 1024 / 1024)
     }
@@ -452,7 +473,7 @@ private struct HojaDeEntrega: View {
         guard let imagen = imagen else { return }
         guard piezas.count < maxArchivos else { aviso = "Solo caben \(maxArchivos) archivos."; return }
         leyendo = true
-        let numero = piezas.filter(\.esFoto).count + 1
+        let numero = siguienteFoto()
         Task {
             let datos = await Task.detached(priority: .userInitiated) { imagen.jpegData(compressionQuality: 0.8) }.value
             if let datos = datos, datos.count <= maxBytes {
@@ -473,7 +494,7 @@ private struct HojaDeEntrega: View {
                 guard let datos = try? await item.loadTransferable(type: Data.self) else { aviso = "No se pudo leer una foto."; continue }
                 if datos.count > maxBytes { aviso = "Una foto pasa de 25 MB."; continue }
                 let tipo = item.supportedContentTypes.first
-                let numero = piezas.filter(\.esFoto).count + 1
+                let numero = siguienteFoto()
                 piezas.append(PiezaDeEntrega(
                     archivo: ArchivoParaSubir(nombre: "Foto \(numero).\(tipo?.preferredFilenameExtension ?? "jpg")",
                                               tipo: tipo?.preferredMIMEType ?? "image/jpeg", datos: datos),

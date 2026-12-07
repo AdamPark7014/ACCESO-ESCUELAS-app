@@ -598,7 +598,20 @@ class ModeloPortal(
         _estado.value = antes.copy(cargandoClases = true, errorClases = null)
         viewModelScope.launch {
             runCatching { if (hijo != null) fuente.clasesDeHijo(tenant, hijo) else fuente.clasesDelAlumno(tenant) }
-                .onSuccess { c -> siSigueDe(token, apertura) { it.copy(clases = c, cargandoClases = false) } }
+                .onSuccess { c ->
+                    siSigueDe(token, apertura) {
+                        // La tarea abierta se pone al día con la lista nueva: tras un «no sabemos si llegó», los intentos
+                        // y el aviso «Ya la entregaste…» dicen lo que de verdad hay. Si ya no está pendiente, ya llegó.
+                        val abierta = it.tareaAbierta
+                        val nueva = abierta?.let { a -> c.pendientes.firstOrNull { p -> p.tareaId == a.tareaId } }
+                        it.copy(
+                            clases = c, cargandoClases = false,
+                            tareaAbierta = nueva ?: abierta,
+                            errorEntrega = if (abierta != null && nueva == null && it.errorEntrega != null && it.recibo == null)
+                                "Ya aparece entregada: tu maestro la puede ver. No hace falta volver a mandarla." else it.errorEntrega,
+                        )
+                    }
+                }
                 .onFailure { err ->
                     siSigueDe(token, apertura) {
                         it.copy(
@@ -953,7 +966,9 @@ class ModeloPortal(
         _estado.value = antes.copy(
             entregaAbierta = tareaId, tareaAbierta = tarea, recibo = null, errorEntrega = null,
             detalleTarea = null, errorDetalle = null, errorAlMaestro = null, errorMaterial = null,
+            bajandoMaterial = null, escribiendoAlMaestro = false, materialParaAbrir = null,
         )
+        piezasDeEntrega.clear()
         cargarDetalle()
     }
 
@@ -993,17 +1008,21 @@ class ModeloPortal(
         _estado.value = antes.copy(escribiendoAlMaestro = true, errorAlMaestro = null)
         viewModelScope.launch {
             runCatching { fuente.escribirAlMaestro(tenant, tareaId, limpio) }
-                .onSuccess { c ->
+                .onSuccess { todos ->
                     siSigue(token) {
-                        it.copy(
+                        if (it.entregaAbierta != tareaId) it.copy(escribiendoAlMaestro = false)
+                        else it.copy(
                             escribiendoAlMaestro = false,
-                            detalleTarea = it.detalleTarea?.takeIf { d -> d.tareaId == tareaId }?.let { d -> d.copy(comentarios = d.comentarios + c) },
+                            detalleTarea = it.detalleTarea?.takeIf { d -> d.tareaId == tareaId }?.copy(comentarios = todos),
                         )
                     }
-                    alLlegar()
+                    if (_estado.value.entregaAbierta == tareaId) alLlegar()
                 }
                 .onFailure { err ->
-                    siSigue(token) { it.copy(escribiendoAlMaestro = false, errorAlMaestro = MensajeDelServidor.de(err, "No se mandó. Revisa tu conexión.")) }
+                    siSigue(token) {
+                        if (it.entregaAbierta != tareaId) it.copy(escribiendoAlMaestro = false)
+                        else it.copy(escribiendoAlMaestro = false, errorAlMaestro = MensajeDelServidor.de(err, "No se mandó. Revisa tu conexión."))
+                    }
                 }
         }
     }
@@ -1014,16 +1033,22 @@ class ModeloPortal(
         val tenant = antes.sesion?.tenantId ?: return
         val token = antes.sesion.token
         if (antes.bajandoMaterial != null) return
+        val tareaId = antes.entregaAbierta ?: return
         _estado.value = antes.copy(bajandoMaterial = material.id, errorMaterial = null)
         viewModelScope.launch {
             runCatching { fuente.bajarMaterial(tenant, material) }
                 .onSuccess { f ->
+                    // Si ya se salió de esa tarea, el archivo no se abre encima de otra.
                     siSigue(token) {
-                        it.copy(bajandoMaterial = null, materialParaAbrir = ArchivoParaAbrir(f, material.tipoArchivo ?: "application/octet-stream", material.titulo))
+                        if (it.entregaAbierta != tareaId || it.bajandoMaterial != material.id) it
+                        else it.copy(bajandoMaterial = null, materialParaAbrir = ArchivoParaAbrir(f, material.tipoArchivo ?: "application/octet-stream", material.titulo))
                     }
                 }
                 .onFailure { err ->
-                    siSigue(token) { it.copy(bajandoMaterial = null, errorMaterial = MensajeDelServidor.de(err, "No se pudo bajar «${material.titulo}».")) }
+                    siSigue(token) {
+                        if (it.entregaAbierta != tareaId || it.bajandoMaterial != material.id) it
+                        else it.copy(bajandoMaterial = null, errorMaterial = MensajeDelServidor.de(err, "No se pudo bajar «${material.titulo}»."))
+                    }
                 }
         }
     }
@@ -1040,9 +1065,17 @@ class ModeloPortal(
         if (_estado.value.entregando) return
         _estado.value = _estado.value.copy(
             entregaAbierta = null, tareaAbierta = null, recibo = null, errorEntrega = null, detalleTarea = null, errorDetalle = null,
-            errorAlMaestro = null, errorMaterial = null, materialParaAbrir = null,
+            errorAlMaestro = null, errorMaterial = null, materialParaAbrir = null, bajandoMaterial = null, escribiendoAlMaestro = false,
         )
+        piezasDeEntrega.clear()
     }
+
+    /**
+     * Lo que el alumno va juntando en la hoja de entrega (fotos, archivos). Vive aquí y no en la pantalla para que girar
+     * el teléfono no tire las fotos ya tomadas. Si Android mata la app con la cámara abierta, se pierde: los bytes no
+     * caben en el estado guardado.
+     */
+    val piezasDeEntrega = androidx.compose.runtime.mutableStateListOf<PiezaDeEntrega>()
 
     /** Se cierra la hoja de entrega sin salir de la tarea; el recibo ya se vio. */
     fun limpiarRecibo() {
@@ -1178,3 +1211,6 @@ internal fun textoDeFalloDeEntrada(e: Throwable, respaldo: String): String = whe
     MensajeDelServidor.estado(e) == 401 && respaldo.startsWith("No pudimos entrar") -> respaldo
     else -> MensajeDelServidor.de(e, respaldo)
 }
+
+/** Lo que va en la entrega: el archivo y si salió de la cámara o de Fotos (para que el botón diga «2 fotos»). */
+class PiezaDeEntrega(val archivo: ArchivoParaSubir, val esFoto: Boolean)

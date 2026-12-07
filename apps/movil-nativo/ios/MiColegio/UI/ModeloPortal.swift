@@ -63,6 +63,8 @@ struct EstadoPortal: Equatable {
     var recibo: ReciboDeEntrega?
     /// La tarea abierta a pantalla completa: instrucciones, material y lo hablado con el maestro.
     var detalleTarea: DetalleDeTarea?
+    /// Qué tarea está abierta: una respuesta tardía de otra no cae en esta.
+    var tareaAbiertaId: String?
     var cargandoDetalle: Bool = false
     var errorDetalle: String?
     var escribiendoAlMaestro: Bool = false
@@ -766,7 +768,12 @@ final class ModeloPortal: ObservableObject {
 
     /// Abre la tarea a pantalla completa y pide su detalle (lo que ya se sabe se ve desde el primer instante).
     func abrirTarea(_ t: TareaQueSigue) {
-        publicar { var e = $0; e.detalleTarea = nil; e.errorDetalle = nil; e.errorAlMaestro = nil; e.errorMaterial = nil; return e }
+        cerrarMaterial()
+        publicar { var e = $0
+            e.tareaAbiertaId = t.tareaId; e.detalleTarea = nil; e.errorDetalle = nil; e.errorAlMaestro = nil; e.errorMaterial = nil
+            e.bajandoMaterial = nil; e.escribiendoAlMaestro = false
+            return e
+        }
         cargarDetalle(t)
     }
 
@@ -777,10 +784,16 @@ final class ModeloPortal: ObservableObject {
         Task {
             do {
                 let d = try await self.fuente.detalleDeTarea(tenantId: tenant, cursoId: t.cursoId, tareaId: t.tareaId)
-                self.siSigue(token) { var e = $0; e.cargandoDetalle = false; e.detalleTarea = d; return e }
+                self.siSigue(token) { var e = $0
+                    guard e.tareaAbiertaId == t.tareaId else { return e }
+                    e.cargandoDetalle = false; e.detalleTarea = d; return e
+                }
             } catch {
                 let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer las instrucciones. Revisa tu conexión.")
-                self.siSigue(token) { var e = $0; e.cargandoDetalle = false; e.errorDetalle = m; return e }
+                self.siSigue(token) { var e = $0
+                    guard e.tareaAbiertaId == t.tareaId else { return e }
+                    e.cargandoDetalle = false; e.errorDetalle = m; return e
+                }
             }
         }
     }
@@ -793,32 +806,43 @@ final class ModeloPortal: ObservableObject {
         publicar { var e = $0; e.escribiendoAlMaestro = true; e.errorAlMaestro = nil; return e }
         Task {
             do {
-                let c = try await self.fuente.escribirAlMaestro(tenantId: tenant, tareaId: t.tareaId, cuerpo: String(texto.prefix(4000)))
+                // El servidor acepta hasta 1,000 caracteres; el campo ya no deja escribir más.
+                let todos = try await self.fuente.escribirAlMaestro(tenantId: tenant, tareaId: t.tareaId, cuerpo: String(texto.prefix(1000)))
                 self.siSigue(token) { var e = $0
                     e.escribiendoAlMaestro = false
-                    if e.detalleTarea?.tareaId == t.tareaId { e.detalleTarea?.comentarios.append(c) }
+                    if e.tareaAbiertaId == t.tareaId, e.detalleTarea?.tareaId == t.tareaId { e.detalleTarea?.comentarios = todos }
                     return e
                 }
-                DispatchQueue.main.async { alLlegar() }
+                DispatchQueue.main.async { if self.estado.tareaAbiertaId == t.tareaId { alLlegar() } }
             } catch {
                 let m = Colegiaturas.mensaje(de: error, respaldo: "No se mandó tu mensaje. Inténtalo de nuevo.")
-                self.siSigue(token) { var e = $0; e.escribiendoAlMaestro = false; e.errorAlMaestro = m; return e }
+                self.siSigue(token) { var e = $0
+                    e.escribiendoAlMaestro = false
+                    if e.tareaAbiertaId == t.tareaId { e.errorAlMaestro = m }
+                    return e
+                }
             }
         }
     }
 
     /// Baja el archivo de un material y lo deja listo para la vista previa del sistema.
     func abrirMaterial(_ m: MaterialDeTarea) {
-        guard let tenant = estado.sesion?.tenantId, estado.bajandoMaterial == nil else { return }
+        guard let tenant = estado.sesion?.tenantId, estado.bajandoMaterial == nil, let tareaId = estado.tareaAbiertaId else { return }
         let token = estado.sesion?.token
         publicar { var e = $0; e.bajandoMaterial = m.id; e.errorMaterial = nil; return e }
         Task {
             do {
                 let a = try await self.fuente.bajarMaterial(tenantId: tenant, material: m)
+                // Si ya se salió de esa tarea, el archivo no se abre encima de otra: se borra.
+                let sigue = self.estado.tareaAbiertaId == tareaId && self.estado.bajandoMaterial == m.id
+                if !sigue { try? FileManager.default.removeItem(at: a.url.deletingLastPathComponent()); return }
                 self.siSigue(token) { var e = $0; e.bajandoMaterial = nil; e.materialParaAbrir = a; return e }
             } catch {
                 let t = Colegiaturas.mensaje(de: error, respaldo: "No pudimos bajar el archivo. Revisa tu conexión.")
-                self.siSigue(token) { var e = $0; e.bajandoMaterial = nil; e.errorMaterial = t; return e }
+                self.siSigue(token) { var e = $0
+                    guard e.tareaAbiertaId == tareaId, e.bajandoMaterial == m.id else { return e }
+                    e.bajandoMaterial = nil; e.errorMaterial = t; return e
+                }
             }
         }
     }
@@ -832,7 +856,8 @@ final class ModeloPortal: ObservableObject {
     func cerrarTarea() {
         cerrarMaterial()
         publicar { var e = $0
-            e.detalleTarea = nil; e.cargandoDetalle = false; e.errorDetalle = nil; e.errorAlMaestro = nil; e.errorMaterial = nil
+            e.detalleTarea = nil; e.tareaAbiertaId = nil; e.cargandoDetalle = false; e.errorDetalle = nil; e.errorAlMaestro = nil
+            e.errorMaterial = nil; e.bajandoMaterial = nil; e.escribiendoAlMaestro = false
             return e
         }
     }

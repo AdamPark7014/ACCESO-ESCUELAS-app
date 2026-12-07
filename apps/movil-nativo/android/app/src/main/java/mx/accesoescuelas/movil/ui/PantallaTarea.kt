@@ -232,6 +232,7 @@ fun PantallaTarea(estado: EstadoPortal, modelo: ModeloPortal) {
             tarea = t,
             titulo = titulo,
             estado = estado,
+            piezas = modelo.piezasDeEntrega,
             alEntregar = { archivos, texto -> modelo.entregar(t.tareaId, archivos, texto) },
             alCerrar = {
                 if (estado.recibo != null) {
@@ -240,6 +241,7 @@ fun PantallaTarea(estado: EstadoPortal, modelo: ModeloPortal) {
                     modelo.cerrarEntrega()
                 } else {
                     hoja = false
+                    modelo.piezasDeEntrega.clear() // «Cancelar» tira lo juntado
                     modelo.limpiarRecibo()
                 }
             },
@@ -366,7 +368,7 @@ private fun ConversacionConElMaestro(t: TareaQueSigue, d: DetalleDeTarea, estado
         Row(Modifier.bringIntoViewRequester(alaVista), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = texto,
-                onValueChange = { if (it.length <= 2_000) texto = it },
+                onValueChange = { if (it.length <= 1_000) texto = it }, // el servidor acepta hasta 1,000
                 placeholder = { Text("Escríbele a tu maestro") },
                 enabled = !estado.escribiendoAlMaestro,
                 modifier = Modifier.weight(1f).onFocusChanged { enfocado = it.isFocused },
@@ -385,8 +387,6 @@ private fun ConversacionConElMaestro(t: TareaQueSigue, d: DetalleDeTarea, estado
     }
 }
 
-/** Lo que va en la entrega: el archivo y si salió de la cámara (para que el botón diga «2 fotos»). */
-private class PiezaDeEntrega(val archivo: ArchivoParaSubir, val esFoto: Boolean)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -394,11 +394,12 @@ private fun HojaDeEntrega(
     tarea: TareaQueSigue,
     titulo: String,
     estado: EstadoPortal,
+    /** En el modelo: girar el teléfono no tira las fotos ya tomadas. */
+    piezas: androidx.compose.runtime.snapshots.SnapshotStateList<PiezaDeEntrega>,
     alEntregar: (List<ArchivoParaSubir>, String?) -> Unit,
     alCerrar: () -> Unit,
 ) {
     val contexto = LocalContext.current
-    val piezas = remember { mutableStateListOf<PiezaDeEntrega>() }
     var texto by rememberSaveable { mutableStateOf("") }
     // TEXTO pide escribir: el campo sale abierto. En AMBOS se abre con «Escribir».
     var escribiendo by rememberSaveable { mutableStateOf(tarea.tipoEntrega == "TEXTO") }
@@ -425,7 +426,8 @@ private fun HojaDeEntrega(
         leyendo = true
         alcance.launch {
             val f = File(ruta)
-            val numero = piezas.count { it.esFoto } + 1
+            // El número sigue al más alto: quitar «Foto 2» y tomar otra no deja dos «Foto 3».
+            val numero = (piezas.filter { it.esFoto }.mapNotNull { Regex("^Foto (\\d+)").find(it.archivo.nombre)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0) + 1
             val lectura = withContext(Dispatchers.IO) {
                 if (!f.isFile || f.length() == 0L) Lectura.Mal("La cámara no guardó la foto. Vuelve a intentarlo.")
                 else if (f.length() > MAX_BYTES) Lectura.Mal("La foto pasa de 25 MB. Tómala con menos resolución.")
