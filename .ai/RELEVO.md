@@ -1,5 +1,33 @@
 # RELEVO
 
+- **2026-12-07 ~03:50 México (claude-code en la PC de Adam): capataz §2g de las apps, boceto de los permisos de privacidad y arreglos (Android e iOS).** Lo pidió el coordinador del proyecto: correr el capataz sobre las pantallas nuevas, regrabar los datos de la familia, corregir lo tachado y bocetar los permisos de privacidad sin construirlos. Nada se desplegó.
+  - **Boceto de permisos de privacidad** (d1e49ac): `docs/bocetos/app-permisos-privacidad.{html,png}`, seis pantallas Android/iOS. **No se construye sin el sí de Adam.**
+  - **Arreglos** (2bf24fe):
+    - si fallan los mensajes con el maestro, la tarea lo dice y ofrece «Reintentar» (Android e iOS);
+    - Android borra el material descargado viejo (más de 1 hora, y al cerrar la entrega);
+    - Android recupera la foto que quedó en `cacheDir/fotos` si el sistema cerró la app con la cámara abierta.
+  - **Capturas de iOS:** `respuestas.json` regrabado con un permiso por confirmar, y `CapturasUITests` captura `familia-1c-permiso` (276513d).
+  - **Tachones del capataz corregidos:**
+    - «Mi jornada» ya no pone «Sin registro» en rojo ni el aviso de lector caído antes de la primera clase del día; nuevo `PortadaDelMaestro.jornadaSinEmpezar` (cd9f747).
+    - iOS decía «Back» en inglés: `project.yml` declara `developmentLanguage: es` y `CFBundleLocalizations: [es]`; verificado en la captura, ahora dice «Atrás» (ad71dff).
+    - El pase de lista empieza por el grupo de la clase de la tarjeta; nuevo `gruposEnOrden` (04780d0).
+  - **Verificación:**
+    - Android: `testDebugUnitTest assembleDebug` en verde y visto en el emulador.
+    - iOS: `ios-pruebas.yml` en verde en 2bf24fe y en cd9f747; también en 04780d0 (47792753528).
+    - `ios-capturas.yml` en verde: 47790931457 y 47791974562.
+  - **Nota honesta y capturas:** `docs/bocetos/capturas-bloque16/` (`NOTA.md`, `android/`, `ios/`).
+    - Familia 6.5, alumno 7, maestro 6.5, igual en las dos plataformas.
+    - No van a tiendas.
+  - **Pendiente de Adam** (detalle en `NOTA.md`):
+    - permiso con Autorizo/No autorizo y el nombre del hijo;
+    - Cálculo en teal, que se lee verde;
+    - «Guardar y siguiente» al calificar;
+    - miniaturas de las fotos;
+    - recibo tardío en ámbar;
+    - la tarjeta del maestro con el color de la materia.
+  - **Base local** `escuelas_e2e`: se creó un segundo comunicado de prueba, «Permiso para la salida al Museo Amparo», para Kínder 1 A.
+  - Web: no aplica, el cambio es solo de las apps. API: sin cambios en este bloque. Android: hecho. iOS: hecho; las capturas de iOS son de ad71dff, antes del orden de grupos.
+
 - **2026-12-07 ~03:25 México (claude-code en la PC de Adam, hilo «Tarea a pantalla completa»): «Hoy» de la familia dice cuántos permisos faltan por confirmar y los abre en un toque (Android e iOS).** Es lo que pedía la nota de la familia: confirmar permisos desde «Hoy». En la app ya se podía dar «Enterado», pero «Hoy» solo contaba los avisos sin leer. No es una pantalla nueva, solo cambian el texto del mosaico y adónde lleva, así que no llevó boceto.
   - **API:** `GET comunicados` (bandeja de la familia y del alumno) devuelve también `porConfirmar`: los que piden «Enterado» y esta cuenta aún no lo da, en todas las páginas (`comunicados.service.ts`). Prueba nueva en `comunicados.service.spec.ts`:
     - leerlo no lo quita y confirmarlo sí;
