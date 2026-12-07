@@ -9,6 +9,7 @@ import SwiftUI
 struct ContenidoDeHoy: View {
     @ObservedObject var modelo: ModeloPortal
     let comunicadosSinLeer: Int
+    var comunicadosPorConfirmar: Int = 0
     let alComunicados: () -> Void
 
     @State private var instante = Date()
@@ -57,7 +58,11 @@ struct ContenidoDeHoy: View {
         let hoy = MomentoEscolar(anio: ahora.anio, mes: ahora.mes, dia: ahora.dia, hora: 0, minuto: 0)
 
         HStack(alignment: .top, spacing: 8) {
-            Mosaico(cifra: "\(comunicadosSinLeer)", etiqueta: comunicadosSinLeer == 1 ? "aviso sin leer" : "avisos sin leer",
+            // Un permiso que espera tu «Enterado» pesa más que uno sin leer: es lo que se pone arriba.
+            Mosaico(cifra: comunicadosPorConfirmar > 0 ? "\(comunicadosPorConfirmar)" : "\(comunicadosSinLeer)",
+                    etiqueta: comunicadosPorConfirmar > 0
+                        ? (comunicadosPorConfirmar == 1 ? "aviso por confirmar" : "avisos por confirmar")
+                        : (comunicadosSinLeer == 1 ? "aviso sin leer" : "avisos sin leer"),
                     icono: "megaphone", color: Modulo.avisos.color, alTocar: alComunicados)
             Mosaico(cifra: deuda.map { PortadaDeLaFamilia.pesosCortos($0.totalCentavos) } ?? "—",
                     etiqueta: deuda.map { PortadaDeLaFamilia.textoDeuda($0) } ?? "por pagar",

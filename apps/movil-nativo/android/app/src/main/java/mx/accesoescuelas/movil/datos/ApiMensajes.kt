@@ -138,6 +138,8 @@ data class ComunicadoEnListaDto(
 data class BandejaDeComunicadosDto(
     val total: Int = 0,
     val sinLeer: Int = 0,
+    /** Los que piden «Enterado» y esta cuenta aún no lo da (todas las páginas). */
+    val porConfirmar: Int = 0,
     val pagina: Int = 1,
     val porPagina: Int = 50,
     val items: List<ComunicadoEnListaDto> = emptyList(),

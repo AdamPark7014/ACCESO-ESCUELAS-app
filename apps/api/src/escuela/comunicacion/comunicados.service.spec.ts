@@ -367,6 +367,19 @@ describe('lo que ve quien manda: enviados y acuses', () => {
 });
 
 describe('lo que ve cada familia', () => {
+  it('la bandeja cuenta los que piden «Enterado» y aún no lo tienen; leer no basta, confirmar sí', async () => {
+    const { comunicados } = armar();
+    const permiso = await comunicados.crear(T1, CUENTAS.doc1, dto({ titulo: 'Permiso de la excursión', destinos: aGrupo('g3a'), pideConfirmacion: true }), []);
+    await comunicados.crear(T1, CUENTAS.doc1, dto({ titulo: 'Solo para leer', destinos: aGrupo('g3a') }), []);
+    expect(await comunicados.bandeja(T1, CUENTAS.ut1)).toMatchObject({ total: 2, sinLeer: 2, porConfirmar: 1 });
+    await comunicados.marcarLeido(T1, CUENTAS.ut1, permiso.id);
+    expect(await comunicados.bandeja(T1, CUENTAS.ut1)).toMatchObject({ sinLeer: 1, porConfirmar: 1 });
+    await comunicados.enterado(T1, CUENTAS.ut1, permiso.id);
+    expect(await comunicados.bandeja(T1, CUENTAS.ut1)).toMatchObject({ porConfirmar: 0 });
+    // El «Enterado» de un tutor no le quita el pendiente a otra familia del mismo grupo ni al alumno.
+    expect((await comunicados.bandeja(T1, CUENTAS.ua1)).porConfirmar).toBe(1);
+  });
+
   it('cada tutor y cada alumno ve solo los suyos; el resto no existe', async () => {
     const { comunicados } = armar();
     const g3a = await comunicados.crear(T1, CUENTAS.doc1, dto({ titulo: 'Para 3.º A', destinos: aGrupo('g3a') }), []);

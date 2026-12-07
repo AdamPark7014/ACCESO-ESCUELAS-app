@@ -16,6 +16,10 @@ struct EstadoComunicados: Equatable {
     var pagina = 1
     /// Cuántos faltan por leer en TODA la bandeja (la cifra del servidor, no la de la página).
     var sinLeer = 0
+    /// Los que piden «Enterado» y faltan: el pendiente que «Hoy» de la familia pone en su mosaico.
+    var porConfirmar = 0
+    /// «Hoy» pidió abrir este comunicado; la bandeja lo empuja al aparecer y lo olvida.
+    var pedidoDeAbrir: String?
 
     // El comunicado abierto
     var detalleId: String?
@@ -103,6 +107,7 @@ final class ModeloComunicados: ObservableObject {
                 e.pagina = 1
                 e.hayMas = p.hayMas
                 e.sinLeer = p.sinLeer
+                e.porConfirmar = p.porConfirmar
                 e.cargandoLista = false
                 e.errorLista = nil
                 e.sinConexion = false
@@ -143,6 +148,7 @@ final class ModeloComunicados: ObservableObject {
                     e.pagina = siguiente
                     e.hayMas = p.hayMas
                     e.sinLeer = p.sinLeer
+                    e.porConfirmar = p.porConfirmar
                     e.cargandoMas = false
                     return e
                 }
@@ -156,6 +162,18 @@ final class ModeloComunicados: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: - Abrir desde «Hoy»
+
+    /// «Hoy» quiere abrir el primero que pide «Enterado»: la bandeja lo empuja al aparecer.
+    func pedirAbrirPorConfirmar() {
+        guard let c = Comunicados.primeroPorConfirmar(estado.lista) else { return }
+        publicar { estado in var e = estado; e.pedidoDeAbrir = c.id; return e }
+    }
+
+    func olvidarPedidoDeAbrir() {
+        publicar { estado in var e = estado; e.pedidoDeAbrir = nil; return e }
     }
 
     // MARK: - Un comunicado
@@ -255,6 +273,8 @@ final class ModeloComunicados: ObservableObject {
                 self.siSigue(s.token) { estado in
                     var e = estado
                     e.confirmando = false
+                    // `puedeConfirmar` aseguró que faltaba: baja uno, nunca de cero.
+                    e.porConfirmar = max(0, e.porConfirmar - 1)
                     let descuento = Comunicados.descuentoDeSinLeer(e.lista, id: id)
                     e.sinLeer = max(0, e.sinLeer - descuento)
                     e.lista = e.lista.map { Comunicados.marcarEnterado($0, id: id, acuse: acuse) }

@@ -75,6 +75,7 @@ internal fun ComunicadoEnListaDto.aDominio() = ComunicadoEnLista(
 internal fun BandejaDeComunicadosDto.aDominio() = BandejaDeComunicados(
     total = total,
     sinLeer = sinLeer,
+    porConfirmar = porConfirmar,
     pagina = pagina,
     items = items.map { it.aDominio() },
 )

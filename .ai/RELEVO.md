@@ -1,5 +1,32 @@
 # RELEVO
 
+- **2026-12-07 ~03:25 México (claude-code en la PC de Adam, hilo «Tarea a pantalla completa»): «Hoy» de la familia dice cuántos permisos faltan por confirmar y los abre en un toque (Android e iOS).** Es lo que pedía la nota de la familia: confirmar permisos desde «Hoy». En la app ya se podía dar «Enterado», pero «Hoy» solo contaba los avisos sin leer. No es una pantalla nueva, solo cambian el texto del mosaico y adónde lleva, así que no llevó boceto.
+  - **API:** `GET comunicados` (bandeja de la familia y del alumno) devuelve también `porConfirmar`: los que piden «Enterado» y esta cuenta aún no lo da, en todas las páginas (`comunicados.service.ts`). Prueba nueva en `comunicados.service.spec.ts`:
+    - leerlo no lo quita y confirmarlo sí;
+    - el «Enterado» de un tutor no le quita el pendiente a otra cuenta.
+  - **Android e iOS:**
+    - El mosaico de avisos de «Hoy» dice «N avisos por confirmar» cuando hay alguno; si no, «N avisos sin leer», como antes.
+    - Tocarlo abre directo el primer comunicado que pide «Enterado».
+    - Tras confirmar, la cuenta baja sin recargar.
+    - Archivos:
+      - Android: `ApiMensajes.kt`, `MapeoComunicacion.kt`, `Comunicados.kt` (`primeroPorConfirmar`), `ModeloComunicados.kt`, `PantallaFamilia.kt`, `ActividadPrincipal.kt`.
+      - iOS: `ApiMensajes.swift`, `Comunicados.swift`, `ModeloComunicados.swift` (`pedidoDeAbrir`), `PantallaComunicados.swift` (empuja el detalle), `PantallaFamilia.swift`, `Pantallas.swift`, `MiColegioApp.swift`.
+    - Pruebas en `ComunicadosTest.kt` y `ComunicadosTests.swift`, los mismos casos.
+  - **Verificado:**
+    - Jest de comunicación: 116 pruebas en verde. `tsc` de la API sin errores.
+    - Android: `testDebugUnitTest assembleDebug` en verde. `paridad:movil` en orden.
+    - Emulador, como Patricia Flores: «1 aviso por confirmar»; un toque abre «Permiso para la visita al museo»; «Enterado» marca «Enterado el 7 dic 2026»; al volver, «0 avisos sin leer».
+    - iOS: CI tras el push.
+  - **Base local desechable (`escuelas_e2e`):**
+    - Creé ese comunicado de prueba para Kínder 1 A.
+    - Apliqué las migraciones pendientes, incluida `20261207100000_asistente_estructura` del hilo «Alta sin código». Hizo falta porque el cliente de Prisma compartido ya traía sus columnas y la API no arrancaba sin ellas.
+    - Para no reconstruir `dist` con trabajo ajeno, parcheé a mano el `dist` de `comunicados.service.js`. Respaldo en el scratchpad.
+  - **Notado, no tocado:**
+    - Las capturas de iOS usan `respuestas.json` grabado; para enseñar «por confirmar» hay que regrabar la bandeja de la familia.
+    - La web ya tiene su propia tira de pendientes (`pendientes.ts`) y no usa `porConfirmar`.
+    - Los permisos de privacidad (consentimientos, `PermisosDelColegio.kt`) no tienen pantalla en ninguna app; iOS ni siquiera tiene el dominio. Es pantalla nueva: necesita boceto y el sí de Adam.
+  - **Nada desplegado.**
+
 - **2026-12-07 ~03:10 México (claude-code en la PC de Adam, hilo «Tarea a pantalla completa»): entrega de tareas del alumno a pantalla completa en Android e iOS, tal como el boceto.** Visto bueno de Adam por tarjeta, 07-12 07:26 UTC: «Sí, constrúyela».
   - **Qué hace:** cada tarea de «Hoy» y «Clases» abre una pantalla «Tarea».
     - Cabeza en el color de su materia con materia · maestro, título y pastillas: vence, puntos e intentos.

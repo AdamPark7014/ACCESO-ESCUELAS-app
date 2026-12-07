@@ -31,6 +31,8 @@ data class BandejaDeComunicados(
     val sinLeer: Int,
     val pagina: Int,
     val items: List<ComunicadoEnLista>,
+    /** Los que piden «Enterado» y aún no lo tienen, en todas las páginas (lo cuenta la API). */
+    val porConfirmar: Int = 0,
 )
 
 data class AdjuntoDeComunicado(val id: String, val nombre: String, val tipo: String, val bytes: Long)
@@ -110,6 +112,10 @@ object Comunicados {
 
     /** Cuántos faltan por leer tras marcar uno: no baja de cero ni sube por un comunicado que ya estaba leído. */
     fun sinLeerTras(sinLeer: Int, estabaSinLeer: Boolean): Int = if (estabaSinLeer) maxOf(0, sinLeer - 1) else sinLeer
+
+    /** El primero de la lista que todavía pide «Enterado»: «Hoy» lo abre directo, sin pasar por la bandeja. */
+    fun primeroPorConfirmar(lista: List<ComunicadoEnLista>?): ComunicadoEnLista? =
+        lista?.firstOrNull { faltaEnterado(it.pideConfirmacion, it.enteradoEn) }
 
     /** Junta páginas sin repetir ningún comunicado. */
     fun unirPaginas(actuales: List<ComunicadoEnLista>, nuevas: List<ComunicadoEnLista>): List<ComunicadoEnLista> {

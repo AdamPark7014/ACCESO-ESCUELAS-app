@@ -36,6 +36,19 @@ class ComunicadosTest {
     }
 
     @Test
+    fun `Hoy abre el primero que todavia pide Enterado, no uno solo sin leer ni uno ya confirmado`() {
+        val lista = listOf(
+            item("1"),
+            item("2", pide = true, enterado = "2026-12-05T19:00:00Z"),
+            item("3", pide = true, leido = "2026-12-05T19:00:00Z"),
+            item("4", pide = true),
+        )
+        assertEquals("3", Comunicados.primeroPorConfirmar(lista)?.id)
+        assertNull(Comunicados.primeroPorConfirmar(listOf(item("1"), item("2", pide = true, enterado = "x"))))
+        assertNull(Comunicados.primeroPorConfirmar(null))
+    }
+
+    @Test
     fun `el estado se dice con palabras`() {
         assertEquals("Sin leer", Comunicados.estadoEnPalabras(null, null))
         assertEquals("Leído", Comunicados.estadoEnPalabras("2026-12-05T19:00:00Z", null))

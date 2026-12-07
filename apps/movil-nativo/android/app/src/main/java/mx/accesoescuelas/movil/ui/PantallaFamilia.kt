@@ -73,6 +73,7 @@ fun PantallaHoyFamilia(
     estado: EstadoPortal,
     modelo: ModeloPortal,
     comunicadosSinLeer: Int,
+    comunicadosPorConfirmar: Int,
     alComunicados: () -> Unit,
 ) {
     val dia = estado.dia
@@ -153,9 +154,15 @@ fun PantallaHoyFamilia(
                     }
 
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Un permiso que espera tu «Enterado» pesa más que uno sin leer: es lo que se pone arriba.
+                        val porConfirmar = comunicadosPorConfirmar > 0
                         Mosaico(
-                            cifra = "$comunicadosSinLeer",
-                            etiqueta = if (comunicadosSinLeer == 1) "aviso sin leer" else "avisos sin leer",
+                            cifra = if (porConfirmar) "$comunicadosPorConfirmar" else "$comunicadosSinLeer",
+                            etiqueta = when {
+                                porConfirmar -> if (comunicadosPorConfirmar == 1) "aviso por confirmar" else "avisos por confirmar"
+                                comunicadosSinLeer == 1 -> "aviso sin leer"
+                                else -> "avisos sin leer"
+                            },
                             icono = R.drawable.ic_comunicados,
                             modulo = Modulo.AVISOS,
                             modifier = Modifier.weight(1f),

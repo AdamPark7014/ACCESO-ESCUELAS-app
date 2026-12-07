@@ -62,6 +62,8 @@ struct PaginaDeComunicados: Equatable {
     let pagina: Int
     let porPagina: Int
     let items: [ComunicadoDeLista]
+    /// Los que piden «Enterado» y aún no lo tienen, en toda la bandeja (lo cuenta la API).
+    var porConfirmar: Int = 0
 
     var hayMas: Bool { pagina * porPagina < total }
 }
@@ -185,6 +187,11 @@ enum Comunicados {
         if rol.isEmpty { return nombre }
         if nombre.isEmpty { return rol }
         return "\(nombre) · \(rol)"
+    }
+
+    /// El primero de la lista que todavía pide «Enterado»: «Hoy» lo abre directo, sin pasar por la bandeja.
+    static func primeroPorConfirmar(_ lista: [ComunicadoDeLista]?) -> ComunicadoDeLista? {
+        lista?.first { $0.pideConfirmacion && $0.enteradoEn == nil }
     }
 
     static func sinLeer(_ lista: [ComunicadoDeLista]) -> Int {

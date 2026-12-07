@@ -31,6 +31,8 @@ data class EstadoComunicados(
     val lista: List<ComunicadoEnLista>? = null,
     val total: Int = 0,
     val sinLeer: Int = 0,
+    /** Los que piden «Enterado» y faltan: es el pendiente que «Hoy» de la familia pone en su mosaico. */
+    val porConfirmar: Int = 0,
     val pagina: Int = 0,
     val hayMas: Boolean = false,
     val cargando: Boolean = false,
@@ -109,6 +111,7 @@ class ModeloComunicados(
                             lista = b.items,
                             total = b.total,
                             sinLeer = b.sinLeer,
+                            porConfirmar = b.porConfirmar,
                             pagina = 1,
                             hayMas = b.items.isNotEmpty() && b.items.size < b.total,
                             cargando = false,
@@ -148,6 +151,7 @@ class ModeloComunicados(
                             lista = unidas,
                             total = b.total,
                             sinLeer = b.sinLeer,
+                            porConfirmar = b.porConfirmar,
                             pagina = pagina,
                             hayMas = b.items.isNotEmpty() && unidas.size < b.total,
                             cargandoMas = false,
@@ -255,6 +259,8 @@ class ModeloComunicados(
                         val hora = acuse.enteradoEn ?: ahora().toString()
                         s.copy(
                             confirmando = false,
+                            // El guardia de arriba asegura que faltaba: baja uno, nunca de cero.
+                            porConfirmar = maxOf(0, s.porConfirmar - 1),
                             detalle = s.detalle?.let { x ->
                                 if (x.id == d.id) x.copy(leidoEn = x.leidoEn ?: acuse.leidoEn ?: hora, enteradoEn = hora) else x
                             },

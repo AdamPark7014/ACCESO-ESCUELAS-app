@@ -736,9 +736,13 @@ export class ComunicadosService {
   async bandeja(tenantId: string, quien: UsuarioActual, pagina = 1) {
     const yo = this.comoDestinatario(quien);
     const where = { tenantId, [yo.campo]: yo.id };
-    const [total, sinLeer, filas] = await Promise.all([
+    const [total, sinLeer, porConfirmar, filas] = await Promise.all([
       this.prisma.destinatarioComunicado.count({ where }),
       this.prisma.destinatarioComunicado.count({ where: { ...where, leidoEn: null } }),
+      // Los que piden «Enterado» y aún no lo tienen: el pendiente que «Hoy» de la familia pone arriba.
+      this.prisma.destinatarioComunicado.count({
+        where: { ...where, enteradoEn: null, comunicado: { pideConfirmacion: true } },
+      }),
       this.prisma.destinatarioComunicado.findMany({
         where,
         orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
@@ -773,6 +777,7 @@ export class ComunicadosService {
     return {
       total,
       sinLeer,
+      porConfirmar,
       pagina,
       porPagina: POR_PAGINA,
       items: filas.flatMap((f) => {

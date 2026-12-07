@@ -211,13 +211,15 @@ private struct BotonDeEntrada: View {
 struct PantallaHoy: View {
     @ObservedObject var modelo: ModeloPortal
     var comunicadosSinLeer: Int = 0
+    var comunicadosPorConfirmar: Int = 0
     var alComunicados: () -> Void = {}
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ContenidoDeHoy(modelo: modelo, comunicadosSinLeer: comunicadosSinLeer, alComunicados: alComunicados)
+                    ContenidoDeHoy(modelo: modelo, comunicadosSinLeer: comunicadosSinLeer,
+                                   comunicadosPorConfirmar: comunicadosPorConfirmar, alComunicados: alComunicados)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)

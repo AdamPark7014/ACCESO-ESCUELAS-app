@@ -114,6 +114,15 @@ final class ComunicadosTests: XCTestCase {
         XCTAssertEqual(Comunicados.descuentoDeSinLeer(nil, id: "a"), 0)
     }
 
+    /// Mismo caso que `ComunicadosTest.kt`: «Hoy» abre el primero que todavía pide «Enterado».
+    func testHoyAbreElPrimeroQueTodaviaPideEnterado() {
+        let lista = [fila("1"), fila("2", pide: true, enterado: "t"), fila("3", pide: true, leido: "t"), fila("4", pide: true)]
+        XCTAssertEqual(Comunicados.primeroPorConfirmar(lista)?.id, "3")
+        XCTAssertNil(Comunicados.primeroPorConfirmar([fila("1"), fila("2", pide: true, enterado: "x")]))
+        XCTAssertNil(Comunicados.primeroPorConfirmar(nil))
+        XCTAssertEqual(PaginaDeComunicados(total: 1, sinLeer: 1, pagina: 1, porPagina: 30, items: [], porConfirmar: 1).porConfirmar, 1)
+    }
+
     func testHayMasPaginasDeComunicadosSegunElTotal() {
         XCTAssertTrue(PaginaDeComunicados(total: 31, sinLeer: 0, pagina: 1, porPagina: 30, items: []).hayMas)
         XCTAssertFalse(PaginaDeComunicados(total: 30, sinLeer: 0, pagina: 1, porPagina: 30, items: []).hayMas)

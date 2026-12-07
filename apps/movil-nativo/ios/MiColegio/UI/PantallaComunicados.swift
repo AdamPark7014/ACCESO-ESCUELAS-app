@@ -59,7 +59,11 @@ struct PantallaComunicados: View {
                     PantallaDetalleComunicado(comunicados: comunicados, id: ref.id)
                 }
                 // Al entrar y al volver de un detalle (cambió lo «sin leer»).
-                .onAppear { comunicados.cargarLista() }
+                .onAppear {
+                    abrirLoPedido()
+                    comunicados.cargarLista()
+                }
+                .onChange(of: estado.pedidoDeAbrir) { _ in abrirLoPedido() }
                 // Mientras la bandeja está a la vista, se pone al día cada 45 s.
                 .task {
                     while !Task.isCancelled {
@@ -69,6 +73,13 @@ struct PantallaComunicados: View {
                     }
                 }
         }
+    }
+
+    /// «Hoy» pidió abrir un comunicado que espera «Enterado»: se empuja su detalle una sola vez.
+    private func abrirLoPedido() {
+        guard let id = estado.pedidoDeAbrir else { return }
+        ruta = [ReferenciaDeComunicado(id: id)]
+        comunicados.olvidarPedidoDeAbrir()
     }
 
     // MARK: Estados

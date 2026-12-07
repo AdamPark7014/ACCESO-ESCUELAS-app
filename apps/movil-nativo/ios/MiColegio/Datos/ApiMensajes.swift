@@ -139,6 +139,8 @@ struct ComunicadoDeListaDto: Decodable {
 struct PaginaDeComunicadosDto: Decodable {
     let total: Int?
     let sinLeer: Int?
+    /// Los que piden «Enterado» y esta cuenta aún no lo da (todas las páginas).
+    let porConfirmar: Int?
     let pagina: Int?
     let porPagina: Int?
     let items: [ComunicadoDeListaDto]?
@@ -369,7 +371,8 @@ extension PaginaDeComunicadosDto {
         }
         return PaginaDeComunicados(
             total: total ?? filas.count, sinLeer: max(sinLeer ?? 0, 0),
-            pagina: pagina ?? 1, porPagina: porPagina ?? 30, items: filas
+            pagina: pagina ?? 1, porPagina: porPagina ?? 30, items: filas,
+            porConfirmar: max(porConfirmar ?? 0, 0)
         )
     }
 }

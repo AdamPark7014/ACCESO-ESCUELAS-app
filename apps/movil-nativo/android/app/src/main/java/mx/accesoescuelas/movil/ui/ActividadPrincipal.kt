@@ -375,7 +375,19 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                     // El maestro: pase de lista de sus grupos y lo que le falta calificar.
                     rol == "DOCENTE" && pestana == Pestana.CALIFICAR -> PantallaPorCalificar(estado, modelo)
                     rol == "DOCENTE" -> PantallaMaestro(estado, modelo, mensajesSinLeer = msj.noLeidos)
-                    else -> PantallaHoyFamilia(estado, modelo, com.sinLeer) { modelo.irA(Pestana.COMUNICADOS) }
+                    else -> PantallaHoyFamilia(
+                        estado,
+                        modelo,
+                        comunicadosSinLeer = com.sinLeer,
+                        comunicadosPorConfirmar = com.porConfirmar,
+                        alComunicados = {
+                            // Si hay uno que pide «Enterado», se abre ese: un toque menos que buscarlo en la bandeja.
+                            if (com.porConfirmar > 0) {
+                                mx.accesoescuelas.movil.dominio.Comunicados.primeroPorConfirmar(com.lista)?.let { comunicados.abrir(it.id) }
+                            }
+                            modelo.irA(Pestana.COMUNICADOS)
+                        },
+                    )
                 }
             }
     }

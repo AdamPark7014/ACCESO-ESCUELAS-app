@@ -114,7 +114,16 @@ private struct Raiz: View {
                     get: { modelo.estado.pestana },
                     set: { modelo.irA($0) }
                 )) {
-                    PantallaHoy(modelo: modelo, comunicadosSinLeer: comunicados.estado.sinLeer, alComunicados: { modelo.irA(.comunicados) })
+                    PantallaHoy(
+                        modelo: modelo,
+                        comunicadosSinLeer: comunicados.estado.sinLeer,
+                        comunicadosPorConfirmar: comunicados.estado.porConfirmar,
+                        alComunicados: {
+                            // Si hay uno que pide «Enterado», se abre ese: un toque menos que buscarlo.
+                            if comunicados.estado.porConfirmar > 0 { comunicados.pedirAbrirPorConfirmar() }
+                            modelo.irA(.comunicados)
+                        }
+                    )
                         .tabItem { Label("Hoy", systemImage: "house") }
                         .tag(Pestana.hoy)
                     // Mensajes con los maestros y comunicados de la escuela (con «Enterado»).
