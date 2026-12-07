@@ -19,6 +19,11 @@ struct PantallaHorario: View {
         let hoy = Horario.hoyIso()
         let docente = modelo.estado.sesion?.rol == "DOCENTE"
         let alumno = modelo.estado.sesion?.rol == "ALUMNO"
+        // El universitario arma su propia semana: el vacío le dice que se inscriba, no que espere a la dirección.
+        let tieneInscripcion: Bool = {
+            if alumno, case .conPeriodo? = inscripcion.estado.datos { return true }
+            return false
+        }()
         NavigationStack {
             VStack(spacing: 0) {
                 // Sin horario no hay días que elegir (igual que Android).
@@ -48,7 +53,9 @@ struct PantallaHorario: View {
                                 icono: "calendar",
                                 color: Modulo.horario.color,
                                 titulo: "Todavía no hay horario",
-                                mensaje: "Cuando la dirección lo arme, aparecerá aquí."
+                                mensaje: tieneInscripcion
+                                    ? "Inscríbete a tus materias y aquí verás tu semana."
+                                    : "Cuando la dirección lo arme, aparecerá aquí."
                             )
                         } else if Horario.delDia(bloques, dia).isEmpty {
                             EstadoVacio(
@@ -125,6 +132,11 @@ struct PantallaHorario: View {
                     tenantId: modelo.estado.sesion?.tenantId ?? "",
                     token: { [modelo] in modelo.estado.sesion?.token }
                 )
+            }
+            // Al volver de inscribirse o darse de baja, la semana se vuelve a pedir: antes seguía enseñando la
+            // materia que acababa de soltar (capataz, 07-12-2026).
+            .onChange(of: enInscripcion) { abierta in
+                if !abierta { modelo.cargarHorario() }
             }
             .task(id: modelo.estado.sesion?.tenantId) {
                 guard alumno, let tenant = modelo.estado.sesion?.tenantId else { return }

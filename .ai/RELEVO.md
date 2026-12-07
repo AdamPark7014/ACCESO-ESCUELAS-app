@@ -1,5 +1,27 @@
 # RELEVO
 
+- **2026-12-07 ~15:25 México (claude-code, hilo de apps): bloque 19, alumno universitario en Android con capataz §2g de la inscripción. Nada desplegado.**
+  - **Pedido del coordinador (21:06 UTC):** «Corre el seed contra TU base desechable local… Revisa en el emulador al alumno universitario, pásale el capataz riguroso (§2g) a la inscripción en Android, corrige lo que no cambie el diseño y dame la nota honesta con capturas en docs/bocetos/capturas-bloque19/».
+  - **Datos:** `npm run sembrar:universidad` contra la base local (`127.0.0.1:55477/escuelas_e2e`) con una SEED_ADMIN_PASSWORD generada solo para ella y fuera del repo.
+  - **Probado en el emulador** (API local con main 8ceb7f2): alta, choque de horario, prerrequisito, baja con pregunta y regreso al horario.
+  - **Corregido (Android probado; iOS escrito, sin compilar porque Actions no arranca por facturación):**
+    - el horario se vuelve a pedir al volver de la inscripción; antes enseñaba la materia recién soltada;
+    - el vacío del universitario con inscripción abierta dice «Inscríbete a tus materias y aquí verás tu semana»;
+    - «Choca con…» deja el rojo suelto y va en la misma pastilla que el prerrequisito (`Aviso`);
+    - el maestro va en su propio renglón en «Mis materias inscritas»; antes «Mtra.» quedaba partido.
+  - **Archivos:** `PantallaHorario.kt`/`.swift` y `PantallaInscripcion.kt`/`.swift`, que son del hilo de universidad; lo pidió el coordinador.
+  - **Nota honesta:** inscripción Android 6, iOS sin ver. La revisión fría da 5/10. Queda, porque cambia el diseño:
+    - la baja va en rojo y los motivos en ámbar: falta un color de «aviso» que no sea de la puerta;
+    - la cabecera mide 500 px y no hay barra fija de créditos;
+    - es un muro de botones llenos;
+    - los bloqueos no tienen salida;
+    - la jerarquía es plana, con dos chips redundantes;
+    - no hay «Deshacer» ni cifras en la baja;
+    - el horario se escribe de dos formas;
+    - el selector de varias secciones no se pudo ver, porque la siembra trae una sola sección por materia.
+    - Detalle en `docs/bocetos/capturas-bloque19/NOTA.md`.
+  - **Pruebas:** Android `testDebugUnitTest assembleDebug` en verde; `npm run test` completo en verde (Jest 2,282; node 1,291).
+
 - **2026-12-07 ~15:45 México (claude-code, hilo del alta de escuelas): `GET /me/navegacion` con la regla de oferta libre (`7aaf0e2`). Nada desplegado.**
   - **Pedido del coordinador (21:06 UTC):** «que el endpoint de navegación que usan las apps filtre Oferta, Planes y Citas con la misma regla de ofertaLibre que la web. No cambies la forma de la respuesta y agrega su prueba».
   - **Hecho:**

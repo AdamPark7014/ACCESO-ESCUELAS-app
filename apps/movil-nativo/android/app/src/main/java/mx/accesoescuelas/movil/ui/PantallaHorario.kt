@@ -105,7 +105,8 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
     var enInscripcion by rememberSaveable { mutableStateOf(false) }
     if (esAlumno && tenant != null) LaunchedEffect(tenant) { inscripcion.cargar(tenant) }
     if (enInscripcion && esAlumno && tenant != null) {
-        PantallaInscripcion(tenant, inscripcion) { enInscripcion = false }
+        // Al volver, la semana se vuelve a pedir: tras una alta o una baja seguía la de antes (capataz, 07-12-2026).
+        PantallaInscripcion(tenant, inscripcion) { enInscripcion = false; modelo.cargarHorario() }
         return
     }
 
@@ -170,7 +171,9 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
                         }
                         bloques.isEmpty() -> EstadoVacio(
                             "Todavía no hay horario",
-                            "Cuando la dirección lo arme, aparecerá aquí.",
+                            // El universitario arma su propia semana: «la dirección lo arma» le decía que esperara.
+                            if (ins.datos is MiInscripcion.ConPeriodo) "Inscríbete a tus materias y aquí verás tu semana."
+                            else "Cuando la dirección lo arme, aparecerá aquí.",
                             icono = R.drawable.ic_horario,
                             modulo = Modulo.HORARIO,
                         )

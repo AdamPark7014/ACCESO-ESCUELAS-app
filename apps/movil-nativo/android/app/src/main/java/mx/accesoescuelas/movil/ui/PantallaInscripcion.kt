@@ -166,10 +166,13 @@ private fun Contenido(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(m.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    // Igual que en las secciones del plan: horario en un renglón y maestro en otro. En uno solo el
+                    // nombre se partía («Mtra.» al final y «Carmen Ochoa» abajo) (capataz, 07-12-2026).
                     Text(
-                        listOfNotNull(m.nrc?.let { "NRC $it" }, "${m.creditos} créditos", Inscripcion.horarioLegible(m.horario), m.docente).joinToString(" · "),
+                        listOfNotNull(m.nrc?.let { "NRC $it" }, "${m.creditos} créditos", Inscripcion.horarioLegible(m.horario)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    m.docente?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (p.bajasAbiertas) {
                         OutlinedButton(
                             onClick = { alBaja(m) },
@@ -257,13 +260,7 @@ private fun TarjetaDeMateria(
                 listOfNotNull(m.clave, "${m.creditos} créditos", if (m.obligatoria) "obligatoria" else "optativa").joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (faltan.isNotEmpty()) {
-                Text(
-                    "Antes necesitas acreditar ${faltan.joinToString(", ")}.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(top = 6.dp).background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
+            if (faltan.isNotEmpty()) Aviso("Antes necesitas acreditar ${faltan.joinToString(", ")}.", Modifier.padding(top = 6.dp))
             if (m.secciones.isEmpty()) {
                 Text("Sin secciones abiertas este periodo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             }
@@ -278,7 +275,9 @@ private fun TarjetaDeMateria(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val motivo = if (s.inscrita) null else Inscripcion.motivoVisible(s)
-                motivo?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
+                // El porqué no se puede va en la misma pastilla que «Antes necesitas acreditar…»: el rojo es de la
+                // puerta y dos estilos para «no puedes» se leían como dos gravedades distintas (capataz, 07-12-2026).
+                motivo?.let { Aviso(it, Modifier.padding(top = 8.dp)) }
                 when {
                     s.inscrita -> Box(Modifier.padding(top = 8.dp)) { Etiqueta("Tu sección") }
                     Inscripcion.sePuede(p, s) -> Button(
@@ -290,6 +289,16 @@ private fun TarjetaDeMateria(
             }
         }
     }
+}
+
+/** Por qué no se puede (prerrequisito, choque, cupo): una sola pastilla para todos los motivos. */
+@Composable
+private fun Aviso(texto: String, modifier: Modifier = Modifier) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+        modifier = modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 /** Un estado que se lee, no se pulsa: tono suave del primario, sin borde. Igual que `Etiqueta` en la web. */

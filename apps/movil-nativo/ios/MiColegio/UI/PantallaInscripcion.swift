@@ -196,9 +196,13 @@ struct PantallaInscripcion: View {
             ForEach(p.inscritas, id: \.cursoId) { m in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(m.nombre).font(.headline)
-                    Text(([m.nrc.map { "NRC \($0)" }, "\(m.creditos) créditos", Inscripcion.horarioLegible(m.horario), m.docente] as [String?])
-                        .compactMap { $0 }.joined(separator: " · "))
+                    // Horario en un renglón y maestro en otro, como en las secciones del plan (capataz, 07-12-2026).
+                    Text(([m.nrc.map { "NRC \($0)" }, "\(m.creditos) créditos", Inscripcion.horarioLegible(m.horario)] as [String?])
+                        .compactMap { $0 }.joined(separator: "\u{00A0}· "))
                         .font(.subheadline).foregroundColor(.secondary)
+                    if let docente = m.docente {
+                        Text(docente).font(.subheadline).foregroundColor(.secondary)
+                    }
                     if p.bajasAbiertas {
                         Button("Dar de baja") { bajaDe = m }
                             .buttonStyle(.bordered)
@@ -282,7 +286,15 @@ struct PantallaInscripcion: View {
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundColor(.secondary)
                 if !s.inscrita, let motivo = Inscripcion.motivoVisible(s) {
-                    Text(motivo).font(.subheadline).foregroundColor(Acceso.denegado).padding(.top, 2)
+                    // La misma pastilla que el prerrequisito: el rojo es de la puerta (capataz, 07-12-2026).
+                    Label(motivo, systemImage: "exclamationmark.circle")
+                        .font(.subheadline)
+                        .foregroundColor(Acceso.retardo)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Acceso.retardo.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.top, 6)
                 }
                 if s.inscrita {
                     EtiquetaDeInscripcion(texto: "Tu sección").padding(.top, 6)
