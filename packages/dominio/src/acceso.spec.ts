@@ -32,6 +32,7 @@ import { ROLES_USUARIO, type RolUsuario } from './enums';
 // mitad del contrato: si alguien toca `permisosDe()` y no toca la matriz de
 // aquí, esta prueba se pone roja en CI y no un padre en su teléfono.
 import { permisosDe, permisosDeAlumnoPorNivel } from '../../../apps/web/components/ui/permisos';
+import { segunOfertaLibre } from '../../../apps/web/lib/oferta-libre';
 
 /* ══════════════════════════════════════════════════════════════════════════
    B1-NAVEGACION — la prueba de contrato entre la web y el endpoint
@@ -264,6 +265,20 @@ describe('contrato con la web — destinos', () => {
       }
     }
     assert.deepEqual(diferencias, [], `Destinos divergentes:\n  ${diferencias.join('\n  ')}`);
+  });
+
+  // El endpoint no conoce los niveles del colegio; la web sí (`ofertaLibre` de /auth/yo) y quita lo de
+  // universidad en un colegio solo K-12. Sin el dato (contrato de arriba) se ve igual que en el servidor.
+  it('colegio solo K-12: la web no enseña Oferta, Planes de estudio ni Citas', () => {
+    const universidad = ['/oferta', '/planes-estudio', '/citas-inscripcion'];
+    for (const rol of ['DIRECTOR', 'CONTROL_ESCOLAR'] as RolUsuario[]) {
+      const base = permisosDe(rol) as unknown as Record<string, unknown>;
+      const k12 = segunOfertaLibre(base as never, false) as unknown as Record<string, unknown>;
+      const conUni = segunOfertaLibre(base as never, true) as unknown as Record<string, unknown>;
+      const ve = (p: Record<string, unknown>) => DESTINOS_WEB.filter((d) => d.ve(p)).map((d) => d.href);
+      assert.deepEqual(ve(k12).filter((h) => universidad.includes(h)), [], `${rol} en K-12`);
+      assert.ok(ve(conUni).includes('/planes-estudio'), `${rol} con universidad ve Planes de estudio`);
+    }
   });
 
   for (const rol of ROLES_USUARIO) {
