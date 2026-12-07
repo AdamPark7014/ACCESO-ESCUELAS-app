@@ -302,7 +302,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal, mensajesSinLeer:
                         if (jornada.grupos.isEmpty()) {
                             Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
                         }
-                        jornada.grupos.forEach { g ->
+                        PortadaDelMaestro.gruposEnOrden(jornada.grupos, jornada.horario?.let { PortadaDelMaestro.claseClave(it, ahora) }).forEach { g ->
                             Column {
                                 Text(
                                     "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",

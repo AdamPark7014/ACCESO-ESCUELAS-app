@@ -40,6 +40,14 @@ class PortadaDelMaestroTest {
     }
 
     @Test
+    fun `el pase de lista empieza por el grupo de la clase de hoy`() {
+        val grupos = listOf("1-A", "2-A", "2-B").map { GrupoDelMaestro(it, it, emptyList(), emptyList()) }
+        val c = PortadaDelMaestro.claseClave(horario, LocalDateTime.of(martes, java.time.LocalTime.of(10, 0)))
+        assertEquals(listOf("2-A", "1-A", "2-B"), PortadaDelMaestro.gruposEnOrden(grupos, c).map { it.nombre })
+        assertEquals(listOf("1-A", "2-A", "2-B"), PortadaDelMaestro.gruposEnOrden(grupos, null).map { it.nombre })
+    }
+
+    @Test
     fun `entre clases sale la siguiente de hoy`() {
         val c = PortadaDelMaestro.claseClave(horario, LocalDateTime.of(martes, java.time.LocalTime.of(10, 0)))!!
         assertEquals("mar2", c.bloque.id)

@@ -186,7 +186,9 @@ struct PantallaMaestro: View {
             if j.grupos.isEmpty {
                 Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
             }
-            ForEach(j.grupos) { g in grupo(g, finDeSemana: j.finDeSemana) }
+            ForEach(PortadaDelMaestro.gruposEnOrden(j.grupos, clave: j.horario.flatMap { PortadaDelMaestro.claseClave($0, ahora: ahora) })) { g in
+                grupo(g, finDeSemana: j.finDeSemana)
+            }
             if !j.finDeSemana {
                 Text("Registrar a mano deja tu nombre y el motivo. La hora que se guarda no cuenta como puntualidad.")
                     .font(.caption).foregroundColor(.secondary)

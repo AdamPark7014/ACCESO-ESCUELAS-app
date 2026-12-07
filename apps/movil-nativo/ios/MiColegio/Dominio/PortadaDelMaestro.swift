@@ -136,6 +136,13 @@ enum PortadaDelMaestro {
         return ahora.minutos < primera
     }
 
+    /// El pase de lista empieza por el grupo de la clase de hoy que enseña la
+    /// tarjeta de arriba, no por el primero del abecedario (capataz, 07-12-2026).
+    static func gruposEnOrden(_ grupos: [GrupoDelMaestro], clave: ClaseClave?) -> [GrupoDelMaestro] {
+        guard let c = clave, c.enDias == 0 else { return grupos }
+        return grupos.filter { $0.nombre == c.bloque.grupo } + grupos.filter { $0.nombre != c.bloque.grupo }
+    }
+
     /// «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30».
     static func cuando(_ c: ClaseClave) -> String {
         let ini = sinCero(c.bloque.inicio)

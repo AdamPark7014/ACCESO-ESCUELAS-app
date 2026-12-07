@@ -31,6 +31,13 @@ final class PortadaDelMaestroTests: XCTestCase {
         XCTAssertFalse(PortadaDelMaestro.jornadaSinEmpezar(nil, ahora: martes(3, 30)))
     }
 
+    func testElPaseDeListaEmpiezaPorElGrupoDeLaClaseDeHoy() {
+        let grupos = ["1-A", "2-A", "2-B"].map { GrupoDelMaestro(grupoId: $0, nombre: $0, materias: [], alumnos: []) }
+        let c = PortadaDelMaestro.claseClave(horario, ahora: martes(10))
+        XCTAssertEqual(PortadaDelMaestro.gruposEnOrden(grupos, clave: c).map(\.nombre), ["2-A", "1-A", "2-B"])
+        XCTAssertEqual(PortadaDelMaestro.gruposEnOrden(grupos, clave: nil).map(\.nombre), ["1-A", "2-A", "2-B"])
+    }
+
     func testEntreClasesSaleLaSiguienteDeHoy() {
         let c = PortadaDelMaestro.claseClave(horario, ahora: martes(10))!
         XCTAssertEqual(c.bloque.id, "mar2")

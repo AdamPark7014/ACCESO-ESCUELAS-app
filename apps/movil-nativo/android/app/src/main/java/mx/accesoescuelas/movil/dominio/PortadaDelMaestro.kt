@@ -82,6 +82,17 @@ object PortadaDelMaestro {
         return ahora.toLocalTime().isBefore(primera)
     }
 
+    /**
+     * El pase de lista empieza por el grupo de la clase de hoy que enseña la
+     * tarjeta de arriba: la tarjeta dice «Pasar lista» y abajo debe estar ese
+     * grupo, no el primero del abecedario (capataz, 07-12-2026). Los demás,
+     * en el orden en que llegan.
+     */
+    fun gruposEnOrden(grupos: List<GrupoDelMaestro>, clave: ClaseClave?): List<GrupoDelMaestro> {
+        val nombre = clave?.takeIf { it.enDias == 0 }?.bloque?.grupo ?: return grupos
+        return grupos.sortedBy { if (it.nombre == nombre) 0 else 1 }
+    }
+
     /** «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30». */
     fun cuando(c: ClaseClave): String {
         val ini = c.bloque.inicio.removePrefix("0")
