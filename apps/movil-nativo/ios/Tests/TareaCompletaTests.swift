@@ -56,6 +56,8 @@ final class TareaCompletaTests: XCTestCase {
         XCTAssertEqual(TareaCompleta.materialesAMostrar(curso + [m("x", true)]).map(\.id), ["x"])
         XCTAssertEqual(TareaCompleta.etiqueta(m("a", true)), "PDF")
         XCTAssertEqual(TareaCompleta.etiqueta(m("l", true, url: "https://ejemplo.mx", archivo: .some(nil))), "LINK")
+        XCTAssertTrue(TareaCompleta.esEnlace(m("l", true, url: "https://ejemplo.mx", archivo: .some(nil))))
+        XCTAssertFalse(TareaCompleta.esEnlace(m("a", true)))
     }
 
     func testLasInicialesNoTomanElTituloDeCortesia() {

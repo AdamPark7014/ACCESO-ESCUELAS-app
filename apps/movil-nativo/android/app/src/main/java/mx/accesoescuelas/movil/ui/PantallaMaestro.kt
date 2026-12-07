@@ -78,6 +78,8 @@ import mx.accesoescuelas.movil.dominio.RelojEscolar
 import mx.accesoescuelas.movil.dominio.TareaPorCalificar
 import java.time.Instant
 import java.time.LocalDateTime
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.BorderStroke
 
 /**
  * «Mi jornada» del maestro (boceto aprobado por Adam el 06-12-2026,
@@ -473,8 +475,9 @@ private fun TarjetaDeClase(
     alCalificar: () -> Unit,
     alVerSemana: () -> Unit,
 ) {
-    val fondo = MaterialTheme.colorScheme.primary
-    val tinta = MaterialTheme.colorScheme.onPrimary
+    // La tarjeta lleva el color de la materia de esa clase, igual que la del alumno (capataz, 07-12-2026).
+    val fondo = clave?.let { ColoresDeMateria.solido(it.bloque.materia) } ?: MaterialTheme.colorScheme.primary
+    val tinta = if (clave != null) Color.White else MaterialTheme.colorScheme.onPrimary
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -532,10 +535,12 @@ private fun TarjetaDeClase(
                     colors = ButtonDefaults.buttonColors(containerColor = tinta, contentColor = fondo),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) { Text(primero, maxLines = 1) }
-                Button(
+                // Contorno blanco, no relleno translúcido: el translúcido parecía deshabilitado.
+                OutlinedButton(
                     onClick = alSegundo,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = tinta.copy(alpha = 0.16f), contentColor = tinta),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = tinta),
+                    border = BorderStroke(1.5.dp, tinta.copy(alpha = 0.9f)),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) { Text(segundo, maxLines = 1) }
             }

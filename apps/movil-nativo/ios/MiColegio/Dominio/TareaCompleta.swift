@@ -102,6 +102,9 @@ enum TareaCompleta {
         return r.isEmpty ? "?" : r
     }
 
+    /// Un enlace (sin archivo): el cuadrito lleva el ícono del eslabón, no la palabra «LINK».
+    static func esEnlace(_ m: MaterialDeTarea) -> Bool { m.url != nil && m.nombreArchivo == nil }
+
     /// «PDF», «JPG», «LINK»: la etiqueta del cuadrito del material.
     static func etiqueta(_ m: MaterialDeTarea) -> String {
         if m.url != nil && m.nombreArchivo == nil { return "LINK" }

@@ -147,7 +147,14 @@ struct PantallaTarea: View {
 
     private func renglon(_ m: MaterialDeTarea) -> some View {
         HStack(spacing: 12) {
-            Text(TareaCompleta.etiqueta(m)).font(.system(size: 11, weight: .bold)).foregroundColor(Marca.azul)
+            Group {
+                if TareaCompleta.esEnlace(m) {
+                    Image(systemName: "link").font(.system(size: 17, weight: .semibold))
+                } else {
+                    Text(TareaCompleta.etiqueta(m)).font(.system(size: 11, weight: .bold))
+                }
+            }
+                .foregroundColor(Marca.azul)
                 .frame(width: 40, height: 40)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Marca.azul.opacity(0.12)))
             VStack(alignment: .leading, spacing: 2) {
@@ -267,6 +274,8 @@ private struct HojaDeEntrega: View {
     let titulo: String
     let cerrar: () -> Void
     @State private var piezas: [PiezaDeEntrega] = []
+    /// La hora en que llegó el recibo, en el teléfono: «a qué hora» lo mandaste.
+    @State private var horaDelRecibo = ""
     @State private var texto = ""
     @State private var conTextoAbierto: Bool
     @State private var aviso: String?
@@ -393,7 +402,8 @@ private struct HojaDeEntrega: View {
         }
         ForEach(piezas) { p in
             HStack(spacing: 12) {
-                Image(systemName: p.esFoto ? "camera" : "doc").foregroundColor(.secondary).frame(width: 24)
+                // La foto se ve antes de mandarla: el alumno revisa que salió legible.
+                MiniaturaDePieza(pieza: p, lado: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.archivo.nombre).foregroundColor(Marca.tinta).lineLimit(1)
                     Text(tamano(p.archivo.datos.count)).font(.caption).foregroundColor(.secondary)
@@ -405,7 +415,7 @@ private struct HojaDeEntrega: View {
                     .disabled(estado.entregando)
                     .accessibilityLabel("Quitar \(p.archivo.nombre)")
             }
-            .padding(.horizontal, 12).padding(.vertical, 4)
+            .padding(.leading, 8).padding(.trailing, 4).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 12).fill(Marca.superficie))
         }
         if leyendo { ProgressView().frame(maxWidth: .infinity) }
@@ -428,10 +438,30 @@ private struct HojaDeEntrega: View {
     private func recibo(_ r: ReciboDeEntrega) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             // El título ya dice «Entregada»: aquí no se repite.
-            Text("\(r.tarde ? "Llegó tarde. " : "")Tu maestro ya la puede ver.")
-                .fontWeight(.semibold).foregroundColor(Acceso.permitido)
+            // Tarde va en ámbar, no en el verde de «a tiempo».
+            Text(r.tarde ? "Llegó tarde, a las \(horaDelRecibo). Tu maestro ya la puede ver." : "A tiempo, a las \(horaDelRecibo). Tu maestro ya la puede ver.")
+                .fontWeight(.semibold).foregroundColor(r.tarde ? Acceso.retardo : Acceso.permitido)
+            if !piezas.isEmpty {
+                Text("Mandaste:").foregroundColor(Marca.tinta)
+                ForEach(piezas) { p in
+                    HStack(spacing: 10) {
+                        MiniaturaDePieza(pieza: p, lado: 40)
+                        Text(p.archivo.nombre).foregroundColor(Marca.tinta).lineLimit(1)
+                    }
+                }
+            }
+            if !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Y tu respuesta escrita.").foregroundColor(Marca.tinta)
+            }
             Text("Recibo: \(r.recibo)").fontWeight(.bold).foregroundColor(Marca.tinta).textSelection(.enabled)
             Text("Guárdalo: es la prueba de qué mandaste y a qué hora.").font(.caption).foregroundColor(.secondary)
+        }
+        .onAppear {
+            guard horaDelRecibo.isEmpty else { return }
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "es_MX")
+            f.dateFormat = "h:mm a"
+            horaDelRecibo = f.string(from: Date())
         }
     }
 
@@ -536,5 +566,35 @@ private struct Camara: UIViewControllerRepresentable {
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { alTerminar(nil) }
+    }
+}
+
+/// Miniatura de lo que se va a entregar: la imagen misma si es foto o imagen; si no, el ícono del documento.
+/// Se reduce al tamaño del cuadro (nunca la foto completa en memoria). Espejo de `MiniaturaDePieza` en Android.
+private struct MiniaturaDePieza: View {
+    let pieza: PiezaDeEntrega
+    let lado: CGFloat
+    @State private var imagen: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(Color(.secondarySystemBackground))
+            if let imagen {
+                Image(uiImage: imagen).resizable().scaledToFill()
+            } else {
+                Image(systemName: pieza.esFoto ? "camera" : "doc").foregroundColor(.secondary)
+            }
+        }
+        .frame(width: lado, height: lado)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+        .task(id: pieza.id) {
+            guard pieza.esFoto || pieza.archivo.tipo.hasPrefix("image/") else { return }
+            let datos = pieza.archivo.datos
+            let px = lado * 3
+            imagen = await Task.detached(priority: .utility) {
+                UIImage(data: datos)?.preparingThumbnail(of: CGSize(width: px, height: px))
+            }.value
+        }
     }
 }

@@ -100,6 +100,9 @@ object TareaCompleta {
         return palabras.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
     }
 
+    /** Un enlace (sin archivo): el cuadrito lleva el ícono del eslabón, no la palabra «LINK». */
+    fun esEnlace(m: MaterialDeTarea): Boolean = m.url != null && m.nombreArchivo == null
+
     /** «PDF», «JPG», «LINK»: la etiqueta del cuadrito del material. */
     fun etiqueta(m: MaterialDeTarea): String {
         if (m.url != null && m.nombreArchivo == null) return "LINK"

@@ -44,12 +44,14 @@ struct TarjetaDeClase: View {
                 Button(action: deHoy ? alPasarLista : alCalificar) {
                     Text(deHoy ? "Pasar lista" : "Calificar ahora").font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).frame(minHeight: 44)
-                        .background(Color.white).foregroundColor(Marca.azul).cornerRadius(12)
+                        .background(Color.white).foregroundColor(fondo).cornerRadius(12)
                 }
+                // Contorno blanco, no relleno translúcido: el translúcido parecía deshabilitado.
                 Button(action: deHoy ? alCalificar : alVerSemana) {
                     Text(deHoy ? "Calificar" : "Mi semana").font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity).frame(minHeight: 44)
-                        .background(Color.white.opacity(0.16)).foregroundColor(.white).cornerRadius(12)
+                        .foregroundColor(.white)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.9), lineWidth: 1.5))
                 }
             }
             .buttonStyle(.plain)
@@ -57,9 +59,12 @@ struct TarjetaDeClase: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Marca.azul)
+        .background(fondo)
         .cornerRadius(16)
     }
+
+    /// El color de la materia de esa clase, igual que la tarjeta del alumno (capataz, 07-12-2026).
+    private var fondo: Color { clave.map { ColoresDeMateria.de($0.bloque.materia) } ?? Marca.azul }
 }
 
 /// Un número que se toca y abre su lista (nunca una cifra suelta sin destino).

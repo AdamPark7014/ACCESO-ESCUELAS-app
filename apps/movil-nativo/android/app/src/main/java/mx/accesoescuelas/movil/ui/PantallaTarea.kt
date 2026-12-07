@@ -35,7 +35,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +96,9 @@ import mx.accesoescuelas.movil.dominio.TareaCompleta
 import mx.accesoescuelas.movil.dominio.TareaQueSigue
 import java.io.File
 import java.time.LocalDate
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 
 /**
  * La tarea a pantalla completa del alumno (boceto `docs/bocetos/app-tarea-alumno`, visto bueno de Adam por tarjeta
@@ -316,7 +321,11 @@ private fun RenglonDeMaterial(m: MaterialDeTarea, bajando: Boolean, alAbrir: () 
             Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(TareaCompleta.etiqueta(m), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (TareaCompleta.esEnlace(m)) {
+                Icon(painterResource(R.drawable.ic_enlace), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            } else {
+                Text(TareaCompleta.etiqueta(m), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -456,6 +465,7 @@ private fun HojaDeEntrega(
     // Si Android cerró la app con la cámara abierta, la foto quedó guardada pero nadie la recogió: al volver a la hoja se
     // ofrece agregarla (solo las de las últimas 2 horas; las vacías de una cámara cancelada se borran).
     var fotosHuerfanas by remember { mutableStateOf<List<File>>(emptyList()) }
+    var confirmarDescarte by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (fotoPendiente != null) return@LaunchedEffect
         fotosHuerfanas = withContext(Dispatchers.IO) {
@@ -532,13 +542,28 @@ private fun HojaDeEntrega(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (recibo != null) {
+                    val hora = remember(recibo.recibo) {
+                        java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.forLanguageTag("es-MX")))
+                    }
                     Text(
-                        // El título ya dice «Entregada»: aquí no se repite.
-                        "${if (recibo.tarde) "Llegó tarde. " else ""}Tu maestro ya la puede ver.",
-                        color = Acceso.Permitido,
+                        // El título ya dice «Entregada»: aquí no se repite. Tarde va en ámbar, no en el verde de «a tiempo».
+                        if (recibo.tarde) "Llegó tarde, a las $hora. Tu maestro ya la puede ver."
+                        else "A tiempo, a las $hora. Tu maestro ya la puede ver.",
+                        color = if (recibo.tarde) Acceso.Retardo else Acceso.Permitido,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    if (piezas.isNotEmpty()) {
+                        Text("Mandaste:", style = MaterialTheme.typography.bodyMedium)
+                        piezas.forEach { p ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MiniaturaDePieza(p, 40.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(p.archivo.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    if (texto.isNotBlank()) Text("Y tu respuesta escrita.", style = MaterialTheme.typography.bodyMedium)
                     Text("Recibo: ${recibo.recibo}", fontWeight = FontWeight.Bold)
                     Text("Guárdalo: es la prueba de qué mandaste y a qué hora.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -557,7 +582,10 @@ private fun HojaDeEntrega(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(
+                                    fotosHuerfanas.take(4).forEach { MiniaturaDeArchivo(it, 56.dp) }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(
                                         onClick = {
                                             val lista = fotosHuerfanas
                                             fotosHuerfanas = emptyList()
@@ -565,14 +593,23 @@ private fun HojaDeEntrega(
                                         },
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) { Text(if (n == 1) "Agregarla" else "Agregarlas") }
-                                    TextButton(
-                                        onClick = {
-                                            val lista = fotosHuerfanas
-                                            fotosHuerfanas = emptyList()
-                                            alcance.launch { withContext(Dispatchers.IO) { lista.forEach { it.delete() } } }
+                                    TextButton(onClick = { confirmarDescarte = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Descartar") }
+                                }
+                                if (confirmarDescarte) {
+                                    AlertDialog(
+                                        onDismissRequest = { confirmarDescarte = false },
+                                        title = { Text(if (n == 1) "¿Borrar la foto?" else "¿Borrar las $n fotos?") },
+                                        text = { Text("Se borran del teléfono y no se pueden recuperar.") },
+                                        confirmButton = {
+                                            TextButton(onClick = {
+                                                confirmarDescarte = false
+                                                val lista = fotosHuerfanas
+                                                fotosHuerfanas = emptyList()
+                                                alcance.launch { withContext(Dispatchers.IO) { lista.forEach { it.delete() } } }
+                                            }) { Text("Borrar") }
                                         },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) { Text("Descartar") }
+                                        dismissButton = { TextButton(onClick = { confirmarDescarte = false }) { Text("Conservar") } },
+                                    )
                                 }
                             }
                         }
@@ -606,16 +643,12 @@ private fun HojaDeEntrega(
                             Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                                .padding(start = 12.dp),
+                                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                painterResource(if (p.esFoto) R.drawable.ic_camara else R.drawable.ic_adjunto),
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.width(10.dp))
+                            // La foto se ve antes de mandarla: el alumno revisa que salió legible.
+                            MiniaturaDePieza(p, 48.dp)
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.archivo.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                                 Text(megas(p.archivo.bytes.size.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -666,6 +699,55 @@ private fun HojaDeEntrega(
             }
         }
     }
+}
+
+/** Miniatura de lo que se va a entregar: la imagen misma si es foto o imagen; si no, el ícono del clip. */
+@Composable
+private fun MiniaturaDePieza(p: PiezaDeEntrega, tam: androidx.compose.ui.unit.Dp) {
+    val esImagen = p.esFoto || p.archivo.tipo.startsWith("image/")
+    val imagen by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, p.archivo) {
+        value = if (esImagen) withContext(Dispatchers.IO) { miniatura(p.archivo.bytes, tam.value.toInt() * 3) } else null
+    }
+    CuadroDeMiniatura(imagen, tam, if (p.esFoto) R.drawable.ic_camara else R.drawable.ic_adjunto)
+}
+
+@Composable
+private fun MiniaturaDeArchivo(f: File, tam: androidx.compose.ui.unit.Dp) {
+    val imagen by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, f) {
+        value = withContext(Dispatchers.IO) { runCatching { miniatura(f.readBytes(), tam.value.toInt() * 3) }.getOrNull() }
+    }
+    CuadroDeMiniatura(imagen, tam, R.drawable.ic_camara)
+}
+
+@Composable
+private fun CuadroDeMiniatura(imagen: androidx.compose.ui.graphics.ImageBitmap?, tam: androidx.compose.ui.unit.Dp, icono: Int) {
+    Box(
+        Modifier.size(tam).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imagen != null) {
+            androidx.compose.foundation.Image(
+                imagen,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(painterResource(icono), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Decodifica reducida (nunca la foto de 12 MP completa en memoria) para un cuadro de `lado` px. */
+private fun miniatura(bytes: ByteArray, lado: Int): androidx.compose.ui.graphics.ImageBitmap? {
+    val medidas = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, medidas)
+    if (medidas.outWidth <= 0 || medidas.outHeight <= 0) return null
+    var muestra = 1
+    while (minOf(medidas.outWidth, medidas.outHeight) / (muestra * 2) >= lado) muestra *= 2
+    val opciones = android.graphics.BitmapFactory.Options().apply { inSampleSize = muestra }
+    val mapa = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones) ?: return null
+    return mapa.asImageBitmap()
 }
 
 @Composable

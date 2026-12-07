@@ -132,9 +132,11 @@ fun TemaColegio(contenido: @Composable () -> Unit) {
  */
 enum class Modulo(private val claro: Long, private val oscuro: Long) {
     HOY(0xFF0F4E96, 0xFF8DB8EC),
-    CLASES(0xFF00796B, 0xFF6FD3C4),
+    // Violeta: el verde azulado anterior se leía verde (capataz, 07-12-2026).
+    CLASES(0xFF4527A0, 0xFFB39DDB),
     NOTAS(0xFF8E24AA, 0xFFD69BE6),
-    AVISOS(0xFFC2185B, 0xFFF48FB1),
+    // Mora, no frambuesa: el magenta anterior rozaba el rojo del semáforo.
+    AVISOS(0xFF9C1C6E, 0xFFF0A0CF),
     MENSAJES(0xFF0277BD, 0xFF81C8F0),
     HORARIO(0xFF3949AB, 0xFF9FA8F0),
     PAGOS(0xFF6D4C41, 0xFFD2B4A8);
@@ -150,8 +152,10 @@ enum class Modulo(private val claro: Long, private val oscuro: Long) {
  * `PortadaDelAlumno.indiceDeMateria`. Espejo en `Tema.swift`.
  */
 object ColoresDeMateria {
-    private val claros = listOf(0xFF3949AB, 0xFF00796B, 0xFF8E24AA, 0xFF0277BD, 0xFFC2185B, 0xFF5E35B1, 0xFF00838F, 0xFF283593)
-    private val oscuros = listOf(0xFF9FA8F0, 0xFF6FD3C4, 0xFFD69BE6, 0xFF81C8F0, 0xFFF48FB1, 0xFFB39DDB, 0xFF80DEEA, 0xFF9FA8DA)
+    // 07-12-2026: el verde azulado (2.º) pasa a café, el magenta (5.º) a mora y el
+    // cian (7.º) a azul profundo; los tres se leían verde o rojo (capataz).
+    private val claros = listOf(0xFF3949AB, 0xFF5D4037, 0xFF8E24AA, 0xFF0277BD, 0xFF9C1C6E, 0xFF5E35B1, 0xFF01579B, 0xFF283593)
+    private val oscuros = listOf(0xFF9FA8F0, 0xFFD7B8AE, 0xFFD69BE6, 0xFF81C8F0, 0xFFF0A0CF, 0xFFB39DDB, 0xFF90CAF9, 0xFF9FA8DA)
 
     @Composable
     fun de(curso: String): Color {

@@ -1,7 +1,9 @@
 package mx.accesoescuelas.movil.dominio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -59,6 +61,8 @@ class TareaCompletaTest {
         assertEquals(listOf("x"), TareaCompleta.materialesAMostrar(curso + m("x", true)).map { it.id })
         assertEquals("PDF", TareaCompleta.etiqueta(m("a", true)))
         assertEquals("LINK", TareaCompleta.etiqueta(m("l", true, url = "https://ejemplo.mx", archivo = null)))
+        assertTrue(TareaCompleta.esEnlace(m("l", true, url = "https://ejemplo.mx", archivo = null)))
+        assertFalse(TareaCompleta.esEnlace(m("a", true)))
     }
 
     @Test

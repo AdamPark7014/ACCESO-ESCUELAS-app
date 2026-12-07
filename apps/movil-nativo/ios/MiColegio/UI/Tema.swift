@@ -101,9 +101,9 @@ enum Modulo {
     var color: Color {
         switch self {
         case .hoy: return Marca.azul
-        case .clases: return Color(red: 0.0 / 255.0, green: 121.0 / 255.0, blue: 107.0 / 255.0)      // 0xFF00796B
+        case .clases: return Color(red: 69.0 / 255.0, green: 39.0 / 255.0, blue: 160.0 / 255.0)       // 0xFF4527A0 (el verde azulado se leía verde)
         case .notas: return Color(red: 142.0 / 255.0, green: 36.0 / 255.0, blue: 170.0 / 255.0)      // 0xFF8E24AA
-        case .avisos: return Color(red: 194.0 / 255.0, green: 24.0 / 255.0, blue: 91.0 / 255.0)      // 0xFFC2185B
+        case .avisos: return Color(red: 156.0 / 255.0, green: 28.0 / 255.0, blue: 110.0 / 255.0)     // 0xFF9C1C6E (mora, lejos del rojo)
         case .mensajes: return Color(red: 2.0 / 255.0, green: 119.0 / 255.0, blue: 189.0 / 255.0)    // 0xFF0277BD
         case .horario: return Color(red: 57.0 / 255.0, green: 73.0 / 255.0, blue: 171.0 / 255.0)     // 0xFF3949AB
         case .pagos: return Color(red: 109.0 / 255.0, green: 76.0 / 255.0, blue: 65.0 / 255.0)       // 0xFF6D4C41
@@ -114,7 +114,8 @@ enum Modulo {
 /// El color de identidad de cada materia (boceto del alumno aprobado el 06-12-2026).
 /// Ocho tonos, ninguno verde, ámbar ni rojo. Espejo de `ColoresDeMateria` en `Tema.kt`.
 enum ColoresDeMateria {
-    private static let tonos: [UInt32] = [0x3949AB, 0x00796B, 0x8E24AA, 0x0277BD, 0xC2185B, 0x5E35B1, 0x00838F, 0x283593]
+    // 07-12-2026: verde azulado → café, magenta → mora, cian → azul profundo (capataz).
+    private static let tonos: [UInt32] = [0x3949AB, 0x5D4037, 0x8E24AA, 0x0277BD, 0x9C1C6E, 0x5E35B1, 0x01579B, 0x283593]
 
     static func de(_ curso: String) -> Color {
         let v = tonos[PortadaDelAlumno.indiceDeMateria(curso)]
