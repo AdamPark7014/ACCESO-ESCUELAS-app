@@ -1,29 +1,52 @@
 # RELEVO
 
-- **2026-12-07 ~02:50 México (claude-code, hilo de las Tandas 2 y 3 de la plataforma pro): constructor de curso con arrastrar y soltar, e IA honesta en tareas.** Adam aprobó la propuesta al pedir «hacer todas las tandas en hilos distintos»; las dos tandas quedaron en este hilo. Sin desplegar.
-  - **Base (migración aditiva `20261207093000_unidades_autoria`):** `UnidadCurso`, `PlantillaCurso`, `unidadId` en tarea y material, `nivelIA` en tarea; `RedaccionEntrega` + `InstantaneaRedaccion` (historial), `DefensaOral`, `MensajeTutor`. Enums `NivelIA` y `EstadoDefensa`, con su espejo en `packages/dominio/src/enums.ts`. Lógica pura en `dominio/unidades.ts` y `dominio/autoria.ts` con pruebas.
-  - **Tanda 2, constructor (`/aula/curso?id=…`, botón «Unidades» en el Aula):**
-    - unidades en columnas que se arrastran con ratón, teclado (espacio y flechas, avisos en español) y dedo (mantener presionado); además «Mover a…» en cada tarjeta;
-    - antes de soltar dice qué pasa: si la fecha de entrega se recorre al fin de la unidad y si deja de verse o empieza a verse;
-    - unidad en borrador, programada o publicada; nada de una unidad sin publicar se ve en lo que sigue, libro, descargas, entregas ni avisos (`dondeUnidadPublicada`/`visiblePorUnidad`);
-    - calendario del curso arrastrable: mover una tarea cambia su fecha, enseña antes a cuántos alumnos toca, cuántos ya entregaron y cuántas prórrogas hay, y avisa a alumnos y familias (`avisos.fechaCambiada`, ruta `POST tareas/:id/cambiar-fecha`);
-    - plantillas de coordinación (crear, aplicar a un curso, guardar un curso como plantilla);
-    - soltar un PDF o foto sobre una unidad crea el material ahí.
-  - **Tanda 3, IA honesta:**
-    - nivel por tarea (Sin IA / Ideas / Edición / Libre) en «Reglas de la tarea», con la regla en palabras para el alumno y su declaración de qué usó;
-    - el cuadro de respuesta guarda el historial (cada 20 s y al pegar 40+ caracteres); el maestro lo reproduce con un deslizador y ve marcados los bloques pegados;
-    - defensa oral de 2 minutos: la IA propone 3 preguntas sobre lo que el alumno escribió; el maestro las hace en clase o pide un audio de 60 s (se guarda cifrado, se revisa el tipo real del archivo);
-    - tutor socrático para el alumno (pregunta, no resuelve; tope de 60 mensajes);
-    - **nunca hay «% hecho con IA»**: el panel del maestro da hechos (pegados, tiempo, sesiones) y un aviso de que no son prueba.
-    - IA solo por la puerta única (`claude-haiku-5-5`, effort low, desde la API). Sin puerta: las preguntas salen del propio texto y el tutor se apaga (503).
-  - **Pruebas:** `npm test` en la raíz en verde (API 2,120, web 862, dominio 320, más el resto); tipos de API y web sin errores. Revisado en pantalla con una API de mentira: arrastre con ratón y teclado, teléfono, calendario con su aviso previo y el diálogo de entrega del alumno.
-  - **Capataz: 10/10 (ronda 3; informe `C:\dev\datos\capataz\quillslate-tanda23-constructor\2026-12-07_0244\INFORME.md`), en los 11 anchos.** Ronda 1 dio 6.9: tablero con scroll lateral sin marcar (ahora `data-scroll-x`, es un tablero de columnas a propósito), «Aula» de 25 px en teléfono, salto de h1 a h6 y columnas desparejas. A ojo: queda el «Más» de la barra inferior, que es de la navegación general, no de esta pantalla.
-  - **Paridad móvil:** Web hecho. API hecho. Android e iOS pendientes: el editor con historial, el nivel de IA y la defensa en audio todavía no están en las apps (el hilo de entrega en apps es dueño de esos archivos); la API ya oculta lo de unidades sin publicar, así que las apps no muestran nada que no deban.
-  - **Pendientes:**
-    - dar de alta el proyecto «escolar» en la puerta IA y poner `ANTHROPIC_BASE_URL`/`ANTHROPIC_API_KEY` en la API; la llave de la puerta sigue revocada desde el 21-11, así que hoy no hay tutor y la defensa usa preguntas sacadas del texto;
-    - el presupuesto de IA por escuela lo decide Adam;
-    - al desplegar, aplicar la migración;
-    - Android e iOS (arriba).
+- **2026-12-07 ~03:10 México (claude-code en la PC de Adam, hilo «Tarea a pantalla completa»): entrega de tareas del alumno a pantalla completa en Android e iOS, tal como el boceto.** Visto bueno de Adam por tarjeta, 07-12 07:26 UTC: «Sí, constrúyela».
+  - **Qué hace:** cada tarea de «Hoy» y «Clases» abre una pantalla «Tarea».
+    - Cabeza en el color de su materia con materia · maestro, título y pastillas: vence, puntos e intentos.
+    - Tarjetas de instrucciones, «Material de la tarea» y «Con tu maestro». El material es el de la tarea o, si no tiene, los 3 últimos del curso; los links se abren y los archivos se bajan y abren. La conversación es privada, con tope de 1,000 caracteres.
+    - Botón «Entregar» / «Entregar tarde» fijo abajo; se esconde con el teclado.
+    - Hoja de entrega con Cámara (primero), Archivo y Escribir. El botón dice qué se manda («Entregar 2 fotos», «Entregar 1 foto y 1 archivo»…) y avisa si va tarde, devuelta o como otro intento.
+    - El recibo dice «Llegó tarde. Tu maestro ya la puede ver.» Si la entrega llegó pero se cortó la red, dice «Ya aparece entregada: tu maestro la puede ver».
+  - **API:** sin cambios. Usa `GET cursos/:id`, `GET/POST tareas/:id/privados` y `GET materiales/:id/archivo`, ya existentes y abiertas al alumno.
+  - **Archivos:**
+    - Android: `dominio/DetalleDeTarea.kt`, `ui/PantallaTarea.kt` (nuevos), `ApiEscuela.kt`, `RepositorioPortal.kt`, `ModeloPortal.kt`, `ClienteApi.kt`, `ActividadPrincipal.kt`, `PantallaClases.kt`, íconos y `rutas_de_archivos.xml`.
+      - `ClienteApi.kt` usa un ConnectionPool compartido de 4 s, porque Node cierra a los 5 s y las conexiones viejas fallaban.
+      - `ActividadPrincipal.kt` arregla los insets.
+    - iOS: `Dominio/TareaCompleta.swift`, `UI/PantallaTarea.swift` (nuevos), `ApiEscuela.swift`, `RepositorioPortal.swift`, `ModeloPortal.swift`, `ClasesDelAlumno.swift`, `PantallaClases.swift`, `PantallaAlumno.swift`, `NSCameraUsageDescription` en `project.yml`, `CapturasUITests` (captura tarea y hoja).
+    - Pruebas: `TareaCompletaTest.kt` y `TareaCompletaTests.swift`, 5 cada una, los mismos casos.
+    - `scripts/capturas-ios/respuestas.json`: regrabado con el detalle de la tarea.
+  - **Commits en main:**
+    - `bbaabce`: la pantalla.
+    - `4323d2a`: quita una línea del horario de otro hilo que se coló. Lección: revisar hunk por hunk, no con grep.
+    - `2997965`: arreglos de la revisión en frío, 11 hallazgos:
+      - el mensaje al maestro salía como fallido, porque el POST devuelve la lista;
+      - las fotos se perdían al girar;
+      - respuestas tardías caían en otra tarea;
+      - el estado no se limpiaba al cerrar;
+      - quedaba la tarea vieja tras un corte;
+      - botones de 44 pt;
+      - tope de 1,000 caracteres;
+      - nombres de foto repetidos.
+  - **Verificado:**
+    - Emulador: flujo completo de tarea, hoja, 2 fotos, entrega tarde y recibo.
+    - Emulador: mensaje al maestro sin error, foto que sobrevive al giro.
+    - Android: pruebas unitarias en verde y `npm run paridad:movil` en verde.
+    - iOS: CI 47783590971 (pruebas) y 47783595288 (capturas) en verde.
+    - Capturas en `docs/bocetos/capturas-bloque15/`: `android-0…6`, `ios-0-hoy`, `ios-1-tarea`, `ios-1b-tarea-abajo`, `ios-4-hoja`.
+  - **Base local desechable:** borré mis entregas de prueba (3 recibos) para que las capturas muestren tareas pendientes. Los mensajes privados de prueba quedan.
+  - **Notado, no tocado:**
+    - Android guarda el material bajado en caché sin borrarlo; iOS sí lo borra.
+    - Si falla la lectura de mensajes se ve la lista vacía.
+    - Un link que no es http no hace nada.
+    - Redondeo de puntos: HALF_UP contra NumberFormatter.
+    - En iOS, dos pestañas comparten el estado del detalle; se mitiga recargando al aparecer.
+    - Si Android mata la app con la cámara abierta, se pierde esa foto.
+    - Los colores de materia 0x00796B y 0xC2185B quedan al límite de la regla de no verde ni rojo.
+  - **Pendiente:**
+    - Capataz de las apps sobre estas pantallas: no corrido, así que no hay 10.
+    - Capturas iOS de dos fotos y del recibo (en el simulador no hay cámara).
+    - Luego, confirmar permisos de la familia desde «Hoy».
+  - **Nada desplegado.**
 
 - **2026-12-07 ~02:50 México (claude-code en la PC de Adam, hilo Tanda 1): pase por clase con «pase en un toque» en las apps del maestro, Android e iOS.** Boceto aprobado por Adam: `docs/bocetos/tanda1-pase-y-avisos.png`.
   - **Qué hace:** en «Mi semana» (horario del maestro), cada clase de HOY trae «Pasar lista». Abre el pase por clase (`GET/PUT /tenants/:id/cursos/:cursoId/pase/:fecha`) a pantalla completa.
