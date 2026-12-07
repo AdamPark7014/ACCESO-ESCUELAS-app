@@ -1,5 +1,24 @@
 # RELEVO
 
+- **2026-12-07 ~04:50 México (claude-code en la PC de Adam): bloque 18 de las apps (Android e iOS).** Lo pidió el coordinador del proyecto. Nada se desplegó.
+  - **Construido:**
+    - lo tardío es una sola pastilla ámbar, `MarcaDeTarde` en Android e iOS: «Atrasada», «Fuera de plazo», «Llegó tarde» y «Venció el…». Fondo ámbar al 20 % opaco (0c8b39f y este commit);
+    - el número de la campana ya no la muerde: el `BadgedBox` va fuera del `IconButton`;
+    - el de «Calificar» va a la derecha del lápiz.
+  - **Prueba de capturas de iOS:** escribe, entrega y captura el recibo, y elige un grupo en Calificar. `respuestas.json` regrabado. La base local tiene otra vez pendientes las dos tareas de Iker (Cálculo y Ética).
+  - **Boceto para Adam:** `docs/bocetos/app-paleta-materias.png` (723b12a), con 2 opciones de paleta de materias para web y apps.
+    - A, la recomendada: los módulos se quedan como están y las materias usan tonos apagados.
+    - B: los módulos van en el color de la marca, contra su regla del 04-12.
+    - En las dos, la web deja de prestarles a las materias los colores de los módulos. No se aplica sin su sí.
+  - **Bloqueo:** GitHub Actions no arranca los trabajos por la facturación de la cuenta. `ios-pruebas.yml` e `ios-capturas.yml` no corrieron, así que iOS está sin compilar ni capturar. Hay que volver a correrlos cuando Adam lo arregle.
+  - **Verificación:** Android `testDebugUnitTest assembleDebug` en verde y visto en el emulador. Revisión fría con 20 puntos; lo que queda está en `docs/bocetos/capturas-bloque18/NOTA.md`. Alumno 7, maestro 7. No va a tiendas.
+  - **Pendiente para Adam:**
+    - elegir la paleta de materias;
+    - Autorizo / No autorizo;
+    - el color de los números de pendientes, que hoy son rojo de Material;
+    - un solo nombre para lo tardío.
+  - Web: no aplica (la paleta espera a Adam). API: sin cambios. Android: hecho. iOS: hecho en código, sin CI.
+
 - **2026-12-07 ~04:20 México (claude-code en la PC de Adam): bloque 17 de las apps (Android e iOS).** Lo pidió el coordinador del proyecto. Nada se desplegó.
   - **Construido:**
     - colores de materia sin verde: Cálculo ya no es teal, y el verde azulado y el magenta que estaban al límite se cambiaron;

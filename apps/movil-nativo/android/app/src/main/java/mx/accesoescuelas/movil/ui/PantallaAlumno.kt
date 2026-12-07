@@ -121,12 +121,13 @@ fun PantallaHoyAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
                 },
                 actions = {
                     // Los avisos de su cuenta: la campana con cuántos van sin leer.
-                    IconButton(
-                        onClick = { modelo.irA(Pestana.AVISOS) },
-                        modifier = Modifier.semantics { contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos" },
-                    ) {
-                        // El número va a la derecha de la campana, sin taparla (capataz, 07-12-2026).
-                        BadgedBox(badge = { if (sinLeer > 0) Badge(Modifier.offset(x = if (sinLeer > 9) 10.dp else 4.dp)) { Text(if (sinLeer > 99) "99+" else "$sinLeer") } }) {
+                    // El número va en la esquina del botón, fuera de la campana: dentro del IconButton
+                    // su recorte circular lo mordía y lo encimaba sobre el icono (capataz, 07-12-2026).
+                    BadgedBox(badge = { if (sinLeer > 0) Badge(Modifier.offset(x = (-3).dp, y = 8.dp)) { Text(if (sinLeer > 99) "99+" else "$sinLeer") } }) {
+                        IconButton(
+                            onClick = { modelo.irA(Pestana.AVISOS) },
+                            modifier = Modifier.semantics { contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos" },
+                        ) {
                             Icon(painterResource(R.drawable.ic_avisos), contentDescription = null, tint = Modulo.AVISOS.color)
                         }
                     }

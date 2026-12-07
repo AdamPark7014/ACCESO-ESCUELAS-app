@@ -23,7 +23,7 @@ fun MarcaDeTarde(texto: String, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.tertiary
     Box(
         modifier
-            .background(color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface), RoundedCornerShape(12.dp))
+            .background(color.copy(alpha = 0.20f).compositeOver(MaterialTheme.colorScheme.surface), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(texto, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1)

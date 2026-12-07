@@ -283,7 +283,8 @@ private fun CabezaDeTarea(t: TareaQueSigue, d: DetalleDeTarea?, titulo: String, 
         if (chips.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 chips.forEach {
-                    Text(
+                    // Vencida: la misma pastilla ámbar que en «Hoy» y en la hoja de entrega (capataz, 07-12-2026).
+                    if (it.startsWith("Venció")) MarcaDeTarde(it) else Text(
                         it,
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium,

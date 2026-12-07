@@ -104,7 +104,13 @@ struct PantallaTarea: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(ColoresDeMateria.de(tarea.curso)))
     }
 
+    @ViewBuilder
     private func pastilla(_ texto: String) -> some View {
+        // Vencida: la misma pastilla ámbar que en «Hoy» y en la hoja de entrega (capataz, 07-12-2026).
+        if texto.hasPrefix("Venció") { MarcaDeTarde(texto) } else { pastillaClara(texto) }
+    }
+
+    private func pastillaClara(_ texto: String) -> some View {
         Text(texto).font(.caption.weight(.semibold)).foregroundColor(.white)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Capsule().fill(Color.white.opacity(0.2)))

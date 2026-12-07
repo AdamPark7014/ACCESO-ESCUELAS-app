@@ -21,6 +21,6 @@ struct MarcaDeTarde: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Capsule().fill(Self.ambar.opacity(0.14)))
+            .background(Capsule().fill(Self.ambar.opacity(0.20)).background(Capsule().fill(Color(.systemBackground))))
     }
 }
