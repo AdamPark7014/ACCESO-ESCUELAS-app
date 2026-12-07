@@ -1,5 +1,24 @@
 # RELEVO
 
+- **2026-12-07 ~05:15 México (claude-code en la PC de Adam): alta sin código, Capataz de la consola y bloque 2 (asistente de estructura).** Lo pidió el coordinador del proyecto (relevo de las 08:19Z, con las palabras de Adam de las 07:48Z: «Esas dos cosas están perfectamente. Ahora continúa en la marcha con todo lo que te pedí»). Nada se desplegó.
+  - **Consola del operador** (40b6fa3): el diálogo «Dar de alta escuela» con botón de cerrar, separadores y pie con aire; las tarjetas de plantilla anclan arriba con su tinte, y los plurales («dada/dadas de alta», «escuela que aún no conecta / escuelas que aún no conectan»). Capataz 10/10 automático y a ojo: consola `C:\dev\datos\capataz\quillslate-consola\2026-12-07_0352`, consola-alta `…\quillslate-consola-alta\2026-12-07_0456`, consola-alta-mixta `…\2026-12-07_0346`.
+  - **Asistente de estructura** `/onboarding/asistente` (API en 7be84d1; pantallas en 5a8fd0d):
+    - estructura por nivel: lista de grados con −/+ (cuántas letras) y cupo, turno por nivel y «Copiar la estructura del ciclo anterior»;
+    - materias por grado con el plan SEP y horas por semana;
+    - personal desde Excel, con revisión renglón por renglón antes de crear e invitación a cada cuenta nueva;
+    - carga académica: titular por grupo y maestro por materia (en el teléfono, un grupo a la vez con «Siguiente»);
+    - alumnos y familias desde Excel, y al final «Volver al alta del colegio».
+    - API nueva: `GET /asistente/estructura`; el estado cuenta personal y alumnos.
+    - Tema: el hueco del contorno solo cuando el campo tiene etiqueta (sin etiqueta abría el borde de arriba).
+  - **Capataz del grupo «asistente»:** 1.4 → 8.2 → 9.4 → 10 → 10 tras la revisión a ojo con dos revisores, 11 anchos. Informe `C:\dev\datos\capataz\quillslate-asistente\2026-12-07_0501\INFORME.md`. El único punto a ojo que queda, «Más» en la barra inferior, es del armazón de todo el producto. El grupo está en `capataz.config.json` (d7413aa, commit que solo toca ese grupo).
+  - **Pruebas:** web 875/875 y tsc sin errores; API asistente 27/27 (API completa 2197 y dominio 322 en la corrida anterior). Prueba de cierre con 8 docentes y 60 alumnos: 19 grupos, 30 materias de grado, 65 cursos con titular, 50 familias; repetirla no duplica nada.
+  - **No hecho / notado:**
+    - las invitaciones no salen en local (no hay correo);
+    - los nombres de grupo «1o Primaria A» vienen de `armarEstructura` y no los toqué;
+    - examen con candado tipo Respondus («diseña cosas bien locas», 07:24Z): solo investigación. iOS necesita el permiso AEAssessmentSession de Apple, Android solo fija la pantalla sin dueño del dispositivo, Windows tiene ms-edu-secureassessment y en la web solo se detecta, no se bloquea;
+    - pagos, cómo arman su semestre las universidades e intrusos por rostro con las cámaras: anotados, sin empezar.
+  - Web: hecho. API: hecho. Android/iOS: no aplica (el alta del colegio es solo de escritorio y web; las apps no la tienen).
+
 - **2026-12-07 ~04:50 México (claude-code en la PC de Adam): bloque 18 de las apps (Android e iOS).** Lo pidió el coordinador del proyecto. Nada se desplegó.
   - **Construido:**
     - lo tardío es una sola pastilla ámbar, `MarcaDeTarde` en Android e iOS: «Atrasada», «Fuera de plazo», «Llegó tarde» y «Venció el…». Fondo ámbar al 20 % opaco (0c8b39f y este commit);
