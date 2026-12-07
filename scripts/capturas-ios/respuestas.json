@@ -53,11 +53,41 @@
   "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados": {
    "estado": 200,
    "cuerpo": {
-    "total": 0,
+    "total": 2,
     "sinLeer": 0,
+    "porConfirmar": 1,
     "pagina": 1,
     "porPagina": 30,
-    "items": []
+    "items": [
+     {
+      "id": "cmxd2hcrr002tres2wpyolm6i",
+      "titulo": "Permiso para la salida al Museo Amparo",
+      "extracto": "El viernes 11 visitamos el Museo Amparo con el grupo. Confirma con «Enterado» que tu hijo…",
+      "autor": {
+       "nombre": "Ing. Pablo Arriaga Méndez",
+       "etiquetaRol": "Administración"
+      },
+      "creadoEn": "2026-12-07T09:27:36.420Z",
+      "pideConfirmacion": true,
+      "leidoEn": "2026-12-07T09:30:41.562Z",
+      "enteradoEn": null,
+      "adjuntos": 0
+     },
+     {
+      "id": "cmxd1vi6j0007res2bl5k5hn6",
+      "titulo": "Permiso para la visita al museo",
+      "extracto": "El viernes visitamos el Museo Amparo. Confirma con «Enterado» que tu hijo puede ir; sale…",
+      "autor": {
+       "nombre": "Ing. Pablo Arriaga Méndez",
+       "etiquetaRol": "Administración"
+      },
+      "creadoEn": "2026-12-07T09:10:36.999Z",
+      "pideConfirmacion": true,
+      "leidoEn": "2026-12-07T09:12:16.205Z",
+      "enteradoEn": "2026-12-07T09:12:29.911Z",
+      "adjuntos": 0
+     }
+    ]
    }
   },
   "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/conversaciones/resumen": {
@@ -1345,6 +1375,7 @@
    "cuerpo": {
     "total": 0,
     "sinLeer": 0,
+    "porConfirmar": 0,
     "pagina": 1,
     "porPagina": 30,
     "items": []
@@ -5372,6 +5403,16 @@
       "nombre": "Iker Ruiz López",
       "rol": "ALUMNO"
      }
+    },
+    {
+     "id": "cmxd0z70y0275w3u09uilgdmo",
+     "cuerpo": "Ya lo encontre, gracias.",
+     "creadoEn": "2026-12-07T08:45:29.554Z",
+     "autor": {
+      "id": "sim-usr-sim-al-012",
+      "nombre": "Iker Ruiz López",
+      "rol": "ALUMNO"
+     }
     }
    ]
   },
@@ -5382,6 +5423,16 @@
      "id": "cmxczxsnr024tw3u0b9zndss4",
      "cuerpo": "Maestro, no encuentro el cuadernillo de la pagina 12.",
      "creadoEn": "2026-12-07T08:16:24.662Z",
+     "autor": {
+      "id": "sim-usr-sim-al-012",
+      "nombre": "Iker Ruiz López",
+      "rol": "ALUMNO"
+     }
+    },
+    {
+     "id": "cmxd0z70y0275w3u09uilgdmo",
+     "cuerpo": "Ya lo encontre, gracias.",
+     "creadoEn": "2026-12-07T08:45:29.554Z",
      "autor": {
       "id": "sim-usr-sim-al-012",
       "nombre": "Iker Ruiz López",
@@ -5434,6 +5485,7 @@
     "nombre": "Cálculo Diferencial",
     "docenteUsuarioId": "sim-doc-001",
     "materiaId": "sim-materia-calculodiferencial",
+    "plantillaId": null,
     "grupo": {
      "id": "cmx78jr05001kayfeshoo4238",
      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
@@ -5511,6 +5563,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [],
       "rubrica": null,
       "cuestionario": null,
@@ -5532,6 +5587,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "sim-ent-sim-tar-012-1-1-sim-al-012",
@@ -5564,6 +5622,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [],
       "rubrica": {
        "id": "sim-rub-012",
@@ -5613,6 +5674,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": false,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "cmxanut36004of1x7aw0o6hkx",
@@ -5748,6 +5812,9 @@
       "tipoEntrega": "AMBOS",
       "notasEnBorrador": true,
       "categoriaId": null,
+      "unidadId": null,
+      "orden": 0,
+      "nivelIA": null,
       "entregas": [
        {
         "id": "cmxanutj60085f1x7k11b6kpj",
@@ -5871,6 +5938,69 @@
       ]
      }
     ]
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados/cmxd1vi6j0007res2bl5k5hn6": {
+   "estado": 200,
+   "cuerpo": {
+    "id": "cmxd1vi6j0007res2bl5k5hn6",
+    "titulo": "Permiso para la visita al museo",
+    "cuerpo": "El viernes visitamos el Museo Amparo. Confirma con «Enterado» que tu hijo puede ir; sale a las 9:00 y regresa a las 12:30.",
+    "autor": {
+     "nombre": "Ing. Pablo Arriaga Méndez",
+     "etiquetaRol": "Administración"
+    },
+    "creadoEn": "2026-12-07T09:10:36.999Z",
+    "pideConfirmacion": true,
+    "destinos": [
+     "Grupo Kínder 1 A"
+    ],
+    "adjuntos": [],
+    "leidoEn": null,
+    "enteradoEn": null
+   }
+  },
+  "TUTOR|POST /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados/cmxd1vi6j0007res2bl5k5hn6/leido": {
+   "estado": 201,
+   "cuerpo": {
+    "leidoEn": "2026-12-07T09:12:16.205Z"
+   }
+  },
+  "TUTOR|POST /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados/cmxd1vi6j0007res2bl5k5hn6/enterado": {
+   "estado": 201,
+   "cuerpo": {
+    "leidoEn": "2026-12-07T09:12:16.205Z",
+    "enteradoEn": "2026-12-07T09:12:29.911Z"
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados/cmxd2hcrr002tres2wpyolm6i": {
+   "estado": 200,
+   "cuerpo": {
+    "id": "cmxd2hcrr002tres2wpyolm6i",
+    "titulo": "Permiso para la salida al Museo Amparo",
+    "cuerpo": "El viernes 11 visitamos el Museo Amparo con el grupo. Confirma con «Enterado» que tu hijo puede ir; sale a las 9:00 y regresa a las 12:30.",
+    "autor": {
+     "nombre": "Ing. Pablo Arriaga Méndez",
+     "etiquetaRol": "Administración"
+    },
+    "creadoEn": "2026-12-07T09:27:36.420Z",
+    "pideConfirmacion": true,
+    "destinos": [
+     "Grupo Kínder 1 A"
+    ],
+    "adjuntos": [],
+    "leidoEn": null,
+    "enteradoEn": null
+   }
+  },
+  "TUTOR|POST /tenants/cmx78jqyr0000ayfea8atv2a1/comunicados/cmxd2hcrr002tres2wpyolm6i/leido": {
+   "estado": 201,
+   "cuerpo": {
+    "leidoEn": "2026-12-07T09:30:41.562Z"
    }
   }
  }

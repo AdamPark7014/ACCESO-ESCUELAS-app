@@ -20,6 +20,16 @@ final class CapturasUITests: XCTestCase {
     func test1Familia() {
         entrar("patricia.flores0@familia.sim.quillslate.com")
         capturar("familia-1-hoy")
+        // Un toque del mosaico al permiso que espera «Enterado» (07-12-2026).
+        let porConfirmar = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "por confirmar")).firstMatch
+        if porConfirmar.waitForExistence(timeout: 5) {
+            tocar(porConfirmar)
+            esperarCalma()
+            capturar("familia-1c-permiso")
+            let volver = app.navigationBars.buttons.firstMatch
+            if volver.exists { tocar(volver); esperarCalma() }
+            tocarPestana("Hoy")
+        }
         app.swipeUp()
         capturar("familia-1b-hoy-abajo")
         app.swipeDown()
