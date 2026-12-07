@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { loQueSigue } from './dominio/lo-que-sigue';
 import { zonaEscolar } from './dominio/zona-escolar';
 import { dondeUnidadPublicada } from './dominio/unidades';
+import { cursosDe } from './inscripcion-seccion';
 
 /**
  * «Lo que sigue» de un alumno. Quien llama ya revisó que puede verlo (el
@@ -22,7 +23,8 @@ export class LoQueSigueService {
 
     const tareas = await this.prisma.tarea.findMany({
       where: {
-        curso: { tenantId, grupoId: alumno.grupoId },
+        // Bloque 3: las tareas de las clases en las que está inscrito.
+        curso: { tenantId, ...cursosDe(alumno.id) },
         // Lo que venció hace más de 60 días no es «lo que sigue» (salvo sin fecha).
         OR: [{ venceEn: null }, { venceEn: { gte: new Date(ahora.getTime() - 60 * 86_400_000) } }],
         // Tanda 2: nada de una unidad que el maestro no ha publicado.

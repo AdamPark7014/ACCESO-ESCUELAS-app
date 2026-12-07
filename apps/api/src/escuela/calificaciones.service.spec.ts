@@ -297,6 +297,8 @@ describe('CalificacionesService: lectura acotada al docente', () => {
     const prisma: Record<string, any> = {
       alumno: {
         findFirst: jest.fn().mockResolvedValue({ id: 'a1', grupoId: 'g1' }),
+        // Bloque 3: los grupos que da el docente también incluyen los de sus inscritos (secciones abiertas).
+        findMany: jest.fn().mockResolvedValue([]),
       },
       asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
       docenteCurso: {

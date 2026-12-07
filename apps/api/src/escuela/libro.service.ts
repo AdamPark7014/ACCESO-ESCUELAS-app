@@ -12,6 +12,7 @@ import { promedioDeAlumno, revisarPesos, valorQueCuenta, type NotaLibro } from '
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import { visiblePorUnidad } from './dominio/unidades';
+import { cursosDe, inscritosEn } from './inscripcion-seccion';
 
 /**
  * Las tareas de un periodo, por día del calendario del colegio: un examen que
@@ -167,12 +168,12 @@ export class LibroService {
   ) {
     const tarea = await this.prisma.tarea.findFirst({
       where: { id: tareaId, curso: { tenantId } },
-      select: { id: true, cursoId: true, curso: { select: { grupoId: true } } },
+      select: { id: true, cursoId: true },
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
     await this.exigirCurso(tenantId, tarea.cursoId, quien);
     const alumno = await this.prisma.alumno.findFirst({
-      where: { id: alumnoId, tenantId, grupoId: tarea.curso.grupoId },
+      where: { id: alumnoId, tenantId, ...inscritosEn(tarea.cursoId) },
       select: { id: true },
     });
     if (!alumno) throw new NotFoundException('El alumno no es de este curso.');
@@ -232,6 +233,8 @@ export class LibroService {
     ahora = new Date(),
   ) {
     const curso = await this.exigirCurso(tenantId, cursoId, quien);
+    // Bloque 3: el periodo de calificación sale del ciclo del grupo; una sección abierta aún no tiene (bloque 5).
+    if (!curso.grupo) throw new BadRequestException('Esta sección todavía no tiene periodo de calificación.');
     const periodo = await this.periodo(tenantId, curso.grupo.cicloId, periodoId, ahora);
     const [categorias, tareas, alumnos] = await Promise.all([
       this.prisma.categoriaEvaluacion.findMany({
@@ -262,7 +265,7 @@ export class LibroService {
         },
       }),
       this.prisma.alumno.findMany({
-        where: { tenantId, grupoId: curso.grupoId, activo: true },
+        where: { tenantId, ...inscritosEn(cursoId), activo: true },
         select: { id: true, persona: { select: { nombre: true } } },
         orderBy: { persona: { nombre: 'asc' } },
       }),
@@ -357,7 +360,8 @@ export class LibroService {
     if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
     const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
     const cursos = await this.prisma.curso.findMany({
-      where: { tenantId, grupoId: alumno.grupoId },
+      // Bloque 3: sus clases son las de sus inscripciones.
+      where: { tenantId, ...cursosDe(alumnoId) },
       orderBy: { nombre: 'asc' },
       select: {
         id: true,
@@ -465,7 +469,8 @@ export class LibroService {
     if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
     const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
     const cursos = await this.prisma.curso.findMany({
-      where: { tenantId, grupoId: alumno.grupoId },
+      // Bloque 3: sus clases son las de sus inscripciones.
+      where: { tenantId, ...cursosDe(alumnoId) },
       orderBy: { nombre: 'asc' },
       select: {
         id: true,

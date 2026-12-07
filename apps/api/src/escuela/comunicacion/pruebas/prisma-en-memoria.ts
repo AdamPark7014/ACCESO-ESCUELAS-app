@@ -4,7 +4,7 @@
  * Existe para poder probar el **aislamiento por colegio y por persona** de verdad: con datos de dos colegios, dos
  * maestras y varias familias, y no con respuestas enlatadas que pasan aunque a la consulta le falte el `tenantId`.
  * Evalúa los `where` que usan estos servicios (igualdad, `in`, `not`, `gt/gte/lt/lte`, `AND/OR/NOT`, relaciones
- * `is`) y simula los únicos de la base (`P2002`). Cada llamada queda en `llamadas`, para comprobar que NINGUNA
+ * `is`, y a muchos con `some`/`none`/`every`) y simula los únicos de la base (`P2002`). Cada llamada queda en `llamadas`, para comprobar que NINGUNA
  * consulta sale sin `tenantId`.
  *
  * No es parte de la aplicación: `tsconfig.build.json` excluye esta carpeta.
@@ -25,6 +25,13 @@ const RELACIONES: Record<string, Record<string, Relacion>> = {
   alumno: { persona: { a: 'persona', fk: 'personaId' }, grupo: { a: 'grupoEscolar', fk: 'grupoId' } },
   grupoEscolar: { ciclo: { a: 'cicloEscolar', fk: 'cicloId' } },
   destinatarioComunicado: { comunicado: { a: 'comunicado', fk: 'comunicadoId' } },
+  inscripcionSeccion: { alumno: { a: 'alumno', fk: 'alumnoId' }, curso: { a: 'curso', fk: 'cursoId' } },
+};
+
+/** Relaciones a muchos que los servicios filtran con `some`/`none`/`every`: campo → modelo hijo y su llave. */
+const MUCHOS: Record<string, Record<string, { a: string; fk: string }>> = {
+  alumno: { inscripcionesSeccion: { a: 'inscripcionSeccion', fk: 'alumnoId' } },
+  curso: { inscripciones: { a: 'inscripcionSeccion', fk: 'cursoId' } },
 };
 
 /** Hijos que se crean anidados (`create: { destinos: { create: [...] } }`): campo → modelo hijo y su llave. */
@@ -39,6 +46,7 @@ const ANIDADOS: Record<string, Record<string, { modelo: string; fk: string }>> =
 const UNICOS: Record<string, string[][]> = {
   conversacion: [['tenantId', 'docenteId', 'tutorId']],
   mensaje: [['conversacionId', 'clienteId']],
+  inscripcionSeccion: [['alumnoId', 'cursoId']],
   notificacion: [['tenantId', 'claveUnica']],
   destinatarioComunicado: [
     ['comunicadoId', 'tutorId'],
@@ -174,6 +182,18 @@ export class PrismaEnMemoria {
       } else if (clave === 'NOT') {
         const lista = Array.isArray(cond) ? cond : [cond];
         if (lista.some((c) => this.coincide(modelo, fila, c))) return false;
+      } else if (MUCHOS[modelo]?.[clave]) {
+        const rel = MUCHOS[modelo]![clave]!;
+        const hijos = this.fila(rel.a).filter((h) => h[rel.fk] === fila.id);
+        for (const [op, sub] of Object.entries(cond as Record<string, unknown>)) {
+          const ok = hijos.filter((h) => this.coincide(rel.a, h, sub));
+          if (op === 'some' && ok.length === 0) return false;
+          if (op === 'none' && ok.length > 0) return false;
+          if (op === 'every' && ok.length !== hijos.length) return false;
+          if (!['some', 'none', 'every'].includes(op)) {
+            throw new Error(`PrismaEnMemoria: operador no soportado «${op}» en ${clave}`);
+          }
+        }
       } else if (RELACIONES[modelo]?.[clave]) {
         const rel = RELACIONES[modelo]![clave]!;
         const otro = this.fila(rel.a).find((f) => f.id === fila[rel.fk!]);

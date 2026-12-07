@@ -26,6 +26,7 @@ import {
   type NivelIA,
 } from './dominio/autoria';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+import { inscritosEn } from './inscripcion-seccion';
 
 /**
  * Tanda 3 (07-12-2026) — autoría honesta: historial de redacción, nivel de IA por tarea, defensa oral corta y
@@ -114,7 +115,7 @@ export class AutoriaService {
     }
     const t = await this.tarea(tenantId, tareaId);
     const alumno = await this.prisma.alumno.findFirst({
-      where: { id: quien.alumnoId, tenantId, activo: true, grupoId: t.curso.grupoId },
+      where: { id: quien.alumnoId, tenantId, activo: true, ...inscritosEn(t.cursoId) },
       select: { id: true },
     });
     if (!alumno) throw new ForbiddenException('Esa tarea no es de tu grupo.');
@@ -134,7 +135,7 @@ export class AutoriaService {
     }
     if (alumnoId) {
       const a = await this.prisma.alumno.findFirst({
-        where: { id: alumnoId, tenantId, grupoId: t.curso.grupoId },
+        where: { id: alumnoId, tenantId, ...inscritosEn(t.cursoId) },
         select: { id: true },
       });
       if (!a) throw new NotFoundException('Ese alumno no es del grupo de la tarea.');

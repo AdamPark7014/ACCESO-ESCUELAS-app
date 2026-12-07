@@ -19,6 +19,7 @@ import {
 } from './dominio';
 import { ErrorDeXlsx, escribirXlsx, leerXlsx } from './xlsx';
 import { generarCargosDeInscripcion } from '../escuela/plan-cobro.service';
+import { aplicarGrupoFijo } from '../escuela/inscripcion-seccion';
 
 /** Lo que llega de multer. */
 export interface ArchivoDeExcel {
@@ -534,13 +535,12 @@ export class AsistenteService {
       titulares,
       horas: horasPorDocente(
         titulares
-          .filter((t) => t.curso.grupo.grado)
-          .map((t) => ({
-            usuarioId: t.usuarioId,
-            materiaId: t.curso.materiaId!,
-            nivel: t.curso.grupo.nivel,
-            grado: t.curso.grupo.grado!,
-          })),
+          // Bloque 3: solo las clases de un grupo cuentan para las horas por grado (una sección abierta no tiene grado).
+          .flatMap((t) =>
+            t.curso.grupo?.grado
+              ? [{ usuarioId: t.usuarioId, materiaId: t.curso.materiaId!, nivel: t.curso.grupo.nivel, grado: t.curso.grupo.grado }]
+              : [],
+          ),
         plan,
       ),
     };
@@ -683,6 +683,7 @@ export class AsistenteService {
         for (const c of existentes)
           if (!porCelda.has(`${c.grupoId}|${c.materiaId}`)) porCelda.set(`${c.grupoId}|${c.materiaId}`, c);
         let cursosCreados = 0;
+        const gruposConClaseNueva = new Set<string>();
         let asignados = 0;
         let sinCambio = 0;
         const ahora = new Date();
@@ -702,6 +703,7 @@ export class AsistenteService {
             await tx.docenteCurso.create({
               data: { tenantId, cursoId: nuevo.id, usuarioId: c.usuarioId, papel: 'TITULAR' },
             });
+            gruposConClaseNueva.add(c.grupoId);
             cursosCreados++;
             asignados++;
             continue;
@@ -724,6 +726,19 @@ export class AsistenteService {
           }
           await tx.curso.update({ where: { id: curso.id }, data: { docenteUsuarioId: c.usuarioId } });
           asignados++;
+        }
+        // Bloque 3: una clase nueva inscribe a todo su grupo (regla de grupo fijo), en la misma transacción.
+        if (gruposConClaseNueva.size) {
+          const alumnos = await tx.alumno.findMany({
+            where: { tenantId, activo: true, grupoId: { in: [...gruposConClaseNueva] } },
+            select: { id: true },
+          });
+          await aplicarGrupoFijo(
+            tx,
+            tenantId,
+            alumnos.map((a) => a.id),
+            ahora,
+          );
         }
         return { cursosCreados, asignados, sinCambio };
       },
@@ -768,6 +783,7 @@ export class AsistenteService {
     const celdas: Array<{ grupoId: string; materiaId: string; usuarioId: string }> = [];
     const vistas = new Set<string>();
     for (const c of antes) {
+      if (!c.grupo) continue; // Bloque 3: una sección abierta no se copia por grado y letra.
       const grupoId = grupoActual.get(`${c.grupo.grado}|${c.grupo.letra}`);
       // El último titular que tuvo (aunque haya cerrado al terminar el ciclo), si sigue en el personal.
       const usuarioId = (c.docentes.find((d) => d.hasta === null) ?? c.docentes[0])?.usuarioId;
@@ -925,6 +941,8 @@ export class AsistenteService {
           }
         }
         // Inscribirlos genera sus cargos del ciclo según el plan de su nivel (bloque 4), en esta misma transacción.
+        // Bloque 3: cada alumno nuevo queda inscrito en las clases de su grupo; luego nacen sus cargos (bloque 4).
+        await aplicarGrupoFijo(tx, tenantId, creados);
         const cobro = await generarCargosDeInscripcion(tx, tenantId, creados);
         return { alumnos: nuevos.length, familias, tutores: tutoresNuevos, relaciones, cargos: cobro.creados };
       },

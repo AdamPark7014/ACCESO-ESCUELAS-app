@@ -431,3 +431,18 @@ export const NivelIA = enumerar(NIVELES_IA);
 export const ESTADOS_DEFENSA = ['PROPUESTA', 'PEDIDA_AUDIO', 'RESPONDIDA', 'HECHA_EN_CLASE'] as const;
 export type EstadoDefensa = (typeof ESTADOS_DEFENSA)[number];
 export const EstadoDefensa = enumerar(ESTADOS_DEFENSA);
+
+/** En qué va una sección (curso) del ciclo (bloque 3). Las de grupo fijo nacen publicadas. */
+export const ESTADOS_CURSO = ['PROPUESTA', 'APROBADA', 'PUBLICADA', 'CERRADA', 'CANCELADA'] as const;
+export type EstadoCurso = (typeof ESTADOS_CURSO)[number];
+export const EstadoCurso = enumerar(ESTADOS_CURSO);
+
+/** Quién inscribió al alumno en la sección: la regla de grupo fijo, el alumno mismo o control escolar. */
+export const ORIGENES_INSCRIPCION = ['GRUPO', 'ALUMNO', 'CONTROL_ESCOLAR'] as const;
+export type OrigenInscripcion = (typeof ORIGENES_INSCRIPCION)[number];
+export const OrigenInscripcion = enumerar(ORIGENES_INSCRIPCION);
+
+/** Si el alumno está hoy en la sección, la dejó (la fila queda como historia) o espera lugar. */
+export const ESTADOS_INSCRIPCION = ['INSCRITO', 'BAJA', 'LISTA_ESPERA'] as const;
+export type EstadoInscripcion = (typeof ESTADOS_INSCRIPCION)[number];
+export const EstadoInscripcion = enumerar(ESTADOS_INSCRIPCION);

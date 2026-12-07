@@ -11,6 +11,7 @@ import {
   type HijoParaResumen,
 } from './dominio/resumen-diario';
 import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { cursosPorAlumno } from './inscripcion-seccion';
 
 export interface ResultadoResumenDiario {
   fecha: string;
@@ -82,7 +83,9 @@ export class ResumenDiarioService {
     if (vinculos.length === 0) return r;
 
     const alumnoIds = [...new Set(vinculos.map((v) => v.alumnoId))];
-    const grupoIds = [...new Set(vinculos.map((v) => v.alumno.grupoId).filter((g): g is string => !!g))];
+    // Bloque 3: las tareas de cada hijo salen de los cursos en los que está inscrito.
+    const cursosDelAlumno = await cursosPorAlumno(this.prisma, tenantId, alumnoIds);
+    const cursoIds = [...new Set([...cursosDelAlumno.values()].flat())];
     const dia = ventanaDelDia(hoy, zona);
 
     // Solo los de todo el plantel: uno de un solo nivel no cambia «para mañana» de los demás.
@@ -105,13 +108,14 @@ export class ResumenDiarioService {
         where: { tenantId, alumnoId: { in: alumnoIds }, fecha: hoy },
         select: { alumnoId: true, estado: true, curso: { select: { nombre: true, materia: { select: { nombre: true } } } } },
       }),
-      grupoIds.length === 0
+      cursoIds.length === 0
         ? Promise.resolve([])
         : this.prisma.tarea.findMany({
-            where: { venceEn: { gte: diaSiguiente.inicio, lt: diaSiguiente.fin }, curso: { tenantId, grupoId: { in: grupoIds } } },
+            where: { venceEn: { gte: diaSiguiente.inicio, lt: diaSiguiente.fin }, curso: { tenantId }, cursoId: { in: cursoIds } },
             select: {
               id: true,
-              curso: { select: { grupoId: true, nombre: true, materia: { select: { nombre: true } } } },
+              cursoId: true,
+              curso: { select: { nombre: true, materia: { select: { nombre: true } } } },
               entregas: { where: { alumnoId: { in: alumnoIds } }, select: { alumnoId: true } },
             },
           }),
@@ -175,18 +179,14 @@ export class ResumenDiarioService {
       else h.clasesAsistidas++;
     }
 
-    const alumnosPorGrupo = new Map<string, string[]>();
-    for (const v of vinculos) {
-      const g = v.alumno.grupoId;
-      if (!g) continue;
-      const lista = alumnosPorGrupo.get(g) ?? [];
-      if (!lista.includes(v.alumnoId)) lista.push(v.alumnoId);
-      alumnosPorGrupo.set(g, lista);
+    const alumnosPorCurso = new Map<string, string[]>();
+    for (const [alumnoId, cursos] of cursosDelAlumno) {
+      for (const c of cursos) alumnosPorCurso.set(c, [...(alumnosPorCurso.get(c) ?? []), alumnoId]);
     }
     for (const t of tareas) {
       const entregaron = new Set(t.entregas.map((e) => e.alumnoId));
       const materia = t.curso.materia?.nombre ?? t.curso.nombre;
-      for (const alumnoId of alumnosPorGrupo.get(t.curso.grupoId) ?? []) {
+      for (const alumnoId of alumnosPorCurso.get(t.cursoId) ?? []) {
         if (entregaron.has(alumnoId)) continue;
         hijos.get(alumnoId)?.tareasParaManana.push({ materia });
       }

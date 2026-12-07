@@ -18,6 +18,20 @@ function armar(o: {
     asistenciaMarcaje: { findMany: jest.fn().mockResolvedValue(o.marcajes ?? []) },
     asistenciaClase: { findMany: jest.fn().mockResolvedValue(o.pases ?? []) },
     tarea: { findMany: jest.fn().mockResolvedValue(o.tareas ?? []) },
+    // Bloque 3: cada hijo está inscrito en el curso de su grupo (regla de grupo fijo).
+    inscripcionSeccion: {
+      findMany: jest.fn().mockResolvedValue(
+        // Una fila por alumno y curso (llave única), aunque el niño tenga dos tutores.
+        [
+          ...new Map(
+            ((o.vinculos ?? []) as { alumnoId: string; alumno: { grupoId: string } }[]).map((v) => [
+              v.alumnoId,
+              { alumnoId: v.alumnoId, cursoId: `c-${v.alumno.grupoId}` },
+            ]),
+          ).values(),
+        ],
+      ),
+    },
     entrega: { findMany: jest.fn().mockResolvedValue(o.calificadas ?? []) },
     tenant: { findMany: jest.fn().mockResolvedValue([]) },
   };
@@ -46,8 +60,8 @@ describe('ResumenDiarioService.ejecutar', () => {
         { alumnoId: 'a1', estado: 'FALTA', curso: materia('Matemáticas') },
       ],
       tareas: [
-        { id: 'x1', curso: { grupoId: 'g1', ...materia('Ciencias') }, entregas: [] },
-        { id: 'x2', curso: { grupoId: 'g1', ...materia('Inglés') }, entregas: [{ alumnoId: 'a1' }] },
+        { id: 'x1', cursoId: 'c-g1', curso: { grupoId: 'g1', ...materia('Ciencias') }, entregas: [] },
+        { id: 'x2', cursoId: 'c-g1', curso: { grupoId: 'g1', ...materia('Inglés') }, entregas: [{ alumnoId: 'a1' }] },
       ],
       calificadas: [{ alumnoId: 'a1', calificacion: 9, tarea: { puntos: 10, curso: materia('Historia') } }],
     });
@@ -73,7 +87,7 @@ describe('ResumenDiarioService.ejecutar', () => {
     const { svc, prisma, avisos } = armar({
       vinculos: [vinculo('t1', 'a1', 'Sofía')],
       marcajes: [{ alumnoId: 'a1', ocurrioEn: new Date('2026-12-11T13:21:00Z'), sentido: 'ENTRADA', exitoso: true }],
-      tareas: [{ id: 'x1', curso: { grupoId: 'g1', ...materia('Ciencias') }, entregas: [] }],
+      tareas: [{ id: 'x1', cursoId: 'c-g1', curso: { grupoId: 'g1', ...materia('Ciencias') }, entregas: [] }],
     });
     await svc.ejecutar('ten', viernes);
     const ventana = prisma.tarea.findMany.mock.calls[0][0].where.venceEn;

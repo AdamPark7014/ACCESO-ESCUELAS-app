@@ -11,6 +11,7 @@ import {
   type HijoParaDigest,
 } from './dominio/digest-semanal';
 import { hoyEnZona, inicioDelDiaEnZona, zonaEscolar } from './dominio/zona-escolar';
+import { cursosPorAlumno } from './inscripcion-seccion';
 
 /**
  * Digest semanal a tutores (Bergman & Chan 2021).
@@ -191,12 +192,10 @@ export class DigestSemanalService {
     for (const id of alumnoIds) contador.set(id, 0);
     if (alumnoIds.length === 0) return contador;
 
-    const alumnos = await this.prisma.alumno.findMany({
-      where: { tenantId, id: { in: alumnoIds } },
-      select: { id: true, grupoId: true },
-    });
-    const grupoIds = [...new Set(alumnos.map((a) => a.grupoId).filter((g): g is string => !!g))];
-    if (grupoIds.length === 0) return contador;
+    // Bloque 3: las tareas de cada hijo son las de los cursos en los que está inscrito.
+    const cursosDelAlumno = await cursosPorAlumno(this.prisma, tenantId, alumnoIds);
+    const cursoIds = [...new Set([...cursosDelAlumno.values()].flat())];
+    if (cursoIds.length === 0) return contador;
 
     const desde = inicioDelDiaEnZona(hoy, zona);
     const hasta = new Date(desde.getTime() + 7 * 86_400_000);
@@ -204,9 +203,10 @@ export class DigestSemanalService {
     const tareas = await this.prisma.tarea.findMany({
       where: {
         venceEn: { gte: desde, lt: hasta },
-        curso: { tenantId, grupoId: { in: grupoIds } },
+        curso: { tenantId },
+        cursoId: { in: cursoIds },
       },
-      select: { id: true, curso: { select: { grupoId: true } } },
+      select: { id: true, cursoId: true },
     });
     if (tareas.length === 0) return contador;
 
@@ -217,17 +217,14 @@ export class DigestSemanalService {
     });
     const entregado = new Set(entregas.map((e) => `${e.alumnoId}:${e.tareaId}`));
 
-    const alumnosPorGrupo = new Map<string, string[]>();
-    for (const a of alumnos) {
-      if (!a.grupoId) continue;
-      const lista = alumnosPorGrupo.get(a.grupoId) ?? [];
-      lista.push(a.id);
-      alumnosPorGrupo.set(a.grupoId, lista);
+    const alumnosPorCurso = new Map<string, string[]>();
+    for (const [alumnoId, cursos] of cursosDelAlumno) {
+      for (const c of cursos) alumnosPorCurso.set(c, [...(alumnosPorCurso.get(c) ?? []), alumnoId]);
     }
 
     for (const t of tareas) {
-      const delGrupo = alumnosPorGrupo.get(t.curso.grupoId) ?? [];
-      for (const alumnoId of delGrupo) {
+      const delCurso = alumnosPorCurso.get(t.cursoId) ?? [];
+      for (const alumnoId of delCurso) {
         if (entregado.has(`${alumnoId}:${t.id}`)) continue;
         contador.set(alumnoId, (contador.get(alumnoId) ?? 0) + 1);
       }

@@ -56,7 +56,8 @@ export interface BloqueExistente {
   dia: number;
   inicio: string;
   fin: string;
-  grupoId: string;
+  /** Bloque 3: null en una sección abierta (sin grupo); entonces no hay choque «de grupo». */
+  grupoId: string | null;
   docenteIds: readonly string[];
   materia: string;
 }
@@ -68,13 +69,13 @@ export function seEnciman(a: { inicio: string; fin: string }, b: { inicio: strin
 
 /** Los choques del bloque nuevo contra el horario, en frases para la pantalla. */
 export function choques(
-  nuevo: { id?: string; dia: number; inicio: string; fin: string; grupoId: string; docenteIds: readonly string[] },
+  nuevo: { id?: string; dia: number; inicio: string; fin: string; grupoId: string | null; docenteIds: readonly string[] },
   existentes: readonly BloqueExistente[],
 ): string[] {
   const salida: string[] = [];
   for (const b of existentes) {
     if (b.id === nuevo.id || b.dia !== nuevo.dia || !seEnciman(nuevo, b)) continue;
-    if (b.grupoId === nuevo.grupoId) salida.push(`El grupo ya tiene ${b.materia} de ${b.inicio} a ${b.fin}.`);
+    if (nuevo.grupoId && b.grupoId === nuevo.grupoId) salida.push(`El grupo ya tiene ${b.materia} de ${b.inicio} a ${b.fin}.`);
     else if (b.docenteIds.some((d) => nuevo.docenteIds.includes(d))) {
       salida.push(`El maestro ya da ${b.materia} en otro grupo de ${b.inicio} a ${b.fin}.`);
     }

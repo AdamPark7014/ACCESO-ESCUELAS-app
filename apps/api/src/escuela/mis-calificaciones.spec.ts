@@ -144,7 +144,11 @@ describe('LibroService.calificacionesDeAlumno', () => {
     expect(consulta).not.toMatch(/Borrador/);
     // Y la consulta es de ESE alumno: sus entregas, no las del grupo.
     expect(prisma.curso.findMany.mock.calls[0][0].select.tareas.select.entregas.where).toEqual({ alumnoId: 'al-1' });
-    expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', grupoId: 'g-1' });
+    // Bloque 3: sus materias son las clases donde está inscrito, no «las de su grupo».
+    expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      inscripciones: { some: { alumnoId: 'al-1', estado: 'INSCRITO' } },
+    });
   });
 
   it('un alumno sin grupo no tiene materias', async () => {

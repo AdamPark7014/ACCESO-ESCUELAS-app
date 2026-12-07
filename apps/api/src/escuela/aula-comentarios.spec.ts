@@ -21,6 +21,8 @@ function montar(quien: Partial<UsuarioActual> & Pick<UsuarioActual, 'rol'>) {
       findMany: jest.fn().mockResolvedValue([{ id: 'hijo-1' }]),
       findFirst: jest.fn().mockResolvedValue({ id: 'al-9', grupoId: 'g-1' }),
     },
+    // Bloque 3: las clases de los hijos (y del alumno) salen de sus inscripciones.
+    inscripcionSeccion: { findMany: jest.fn().mockResolvedValue([{ cursoId: 'c-1' }]) },
     comentarioTarea: { findMany: jest.fn().mockResolvedValue([]) },
     comentarioPrivado: { findMany: jest.fn().mockResolvedValue([]) },
     docenteCurso: {

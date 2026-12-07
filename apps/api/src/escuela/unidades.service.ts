@@ -21,6 +21,7 @@ import {
   type UnidadDePlantilla,
 } from './dominio/unidades';
 import { zonaEscolar } from './dominio/zona-escolar';
+import { inscritosEn } from './inscripcion-seccion';
 
 /**
  * Tanda 2 (07-12-2026) — constructor de curso por unidades, publicación por unidad y plantilla de la
@@ -145,7 +146,7 @@ export class UnidadesService {
       },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
-    const alumnos = await this.prisma.alumno.count({ where: { tenantId, grupoId: curso.grupoId, activo: true } });
+    const alumnos = await this.prisma.alumno.count({ where: { tenantId, ...inscritosEn(curso.id), activo: true } });
 
     const elementos: (ElementoDeUnidad & { unidadId: string | null; creado: number })[] = [
       ...curso.tareas.map((t) => ({
@@ -432,7 +433,7 @@ export class UnidadesService {
   }
 
   private alumnosDelCurso(tenantId: string, cursoId: string) {
-    return this.prisma.alumno.count({ where: { tenantId, activo: true, grupo: { cursos: { some: { id: cursoId } } } } });
+    return this.prisma.alumno.count({ where: { tenantId, activo: true, ...inscritosEn(cursoId) } });
   }
 
   /** Avisa de las tareas de una unidad recién publicada. Una vez por unidad. */
@@ -475,12 +476,12 @@ export class UnidadesService {
   async previaDeFecha(tenantId: string, tareaId: string, quien: UsuarioActual) {
     const tarea = await this.prisma.tarea.findFirst({
       where: { id: tareaId, curso: { tenantId } },
-      select: { id: true, titulo: true, venceEn: true, cursoId: true, curso: { select: { grupoId: true } } },
+      select: { id: true, titulo: true, venceEn: true, cursoId: true },
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
     await this.exigirCurso(tenantId, tarea.cursoId, quien);
     const [alumnos, entregaron, prorrogas] = await Promise.all([
-      this.prisma.alumno.count({ where: { tenantId, grupoId: tarea.curso.grupoId, activo: true } }),
+      this.prisma.alumno.count({ where: { tenantId, ...inscritosEn(tarea.cursoId), activo: true } }),
       this.prisma.entrega.count({ where: { tareaId, creadaPorExencion: false } }),
       this.prisma.excepcionTarea.count({ where: { tareaId, venceEn: { not: null } } }),
     ]);

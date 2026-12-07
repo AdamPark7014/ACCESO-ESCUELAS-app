@@ -39,6 +39,7 @@ import { EntregasService } from '../entregas.service';
 import { sanearCuerpoNotificacion } from '../mensajeria/sanear-cuerpo';
 import type { CrearComunicadoDto } from './dto';
 import { VinculosMensajeriaService, entrozos } from './vinculos.service';
+import { inscritosEnAlguno } from '../inscripcion-seccion';
 
 const POR_PAGINA = 30;
 const POR_PAGINA_ACUSES = 50;
@@ -54,6 +55,8 @@ interface DestinoResuelto {
   etiqueta: string;
   /** Los grupos cuyos alumnos alcanza (para el filtro de destinatarios). */
   grupoIds: string[];
+  /** Bloque 3: los cursos cuyos inscritos alcanza (un destino CURSO ya no es todo su grupo). */
+  cursoIds: string[];
 }
 
 /**
@@ -157,7 +160,7 @@ export class ComunicadosService {
             id: c.id,
             nombre: c.nombre,
             grupoId: c.grupoId,
-            grupoNombre: nombreGrupo.get(c.grupoId) ?? '',
+            grupoNombre: (c.grupoId && nombreGrupo.get(c.grupoId)) || '',
           }))
         : [],
       recortado,
@@ -230,6 +233,7 @@ export class ComunicadosService {
       let grupoNombre: string | null = null;
       let cursoNombre: string | null = null;
       const grupoIds: string[] = [];
+      const cursoIds: string[] = [];
 
       if (p.tipo === 'NIVEL') {
         nivel = p.nivel as NivelEscolar;
@@ -251,6 +255,8 @@ export class ComunicadosService {
           if (!curso) throw new UnprocessableEntityException('Ese curso no existe en este colegio.');
           cursoId = curso.id;
           cursoNombre = curso.nombre;
+          // Bloque 3: una sección abierta (sin grupo) todavía no recibe comunicados (TODO bloque 5: por programa).
+          if (!curso.grupoId) throw new UnprocessableEntityException('Esa sección no tiene grupo: todavía no recibe comunicados.');
           idGrupo = curso.grupoId;
         }
         // Un grupo archivado no recibe comunicados (el selector ya no lo ofrece; aquí lo cierra la API).
@@ -263,7 +269,9 @@ export class ComunicadosService {
         grupoNombre = grupo.nombre;
         nivel = grupo.nivel as NivelEscolar;
         programaId = grupo.programaId;
-        grupoIds.push(grupo.id);
+        // Bloque 3: a un CURSO le llegan sus inscritos; a un GRUPO, todo el grupo.
+        if (p.tipo === 'CURSO') cursoIds.push(cursoId!);
+        else grupoIds.push(grupo.id);
       }
 
       const destino: DestinoDeComunicado = { tipo: p.tipo, nivel, programaId, grupoId, cursoId };
@@ -278,6 +286,7 @@ export class ComunicadosService {
         cursoId,
         etiqueta: etiquetaDeDestino({ tipo: p.tipo, nivel, programaNombre, grupoNombre, cursoNombre }),
         grupoIds,
+        cursoIds,
       });
     }
     return salida;
@@ -302,6 +311,8 @@ export class ComunicadosService {
     const o: Array<Record<string, unknown>> = [];
     if (niveles.length) o.push({ nivel: { in: niveles } });
     if (grupoIds.size) o.push({ grupoId: { in: [...grupoIds] } });
+    const cursoIds = [...new Set(destinos.flatMap((d) => d.cursoIds))];
+    if (cursoIds.length) o.push(inscritosEnAlguno(cursoIds));
     if (o.length === 0) return [];
     const alumnos = await this.prisma.alumno.findMany({
       where: { tenantId, activo: true, OR: o },

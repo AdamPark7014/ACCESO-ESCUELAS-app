@@ -212,7 +212,7 @@ export class CuestionariosService {
     if (quien.rol !== 'ALUMNO')
       throw new ForbiddenException('El cuestionario lo contesta el alumno.');
     const tarea = await this.entregas.tareaDelPlantel(tenantId, tareaId);
-    const alumnoId = await this.entregas.alumnoQueEntrega(tenantId, quien, tarea.curso.grupoId);
+    const alumnoId = await this.entregas.alumnoQueEntrega(tenantId, quien, tarea.curso.id);
     const cuestionario = await this.prisma.cuestionario.findUnique({
       where: { tareaId },
       include: { preguntas: { orderBy: [{ orden: 'asc' }, { id: 'asc' }] } },
@@ -500,7 +500,7 @@ export class CuestionariosService {
       await this.entregas.alumnoQueEntrega(
         tenantId,
         quien,
-        intento.tarea.curso.grupoId,
+        intento.tarea.curso.id,
         intento.alumnoId,
       );
     } else if (await this.docentes.puedeConCurso(tenantId, intento.tarea.curso.id, quien)) {

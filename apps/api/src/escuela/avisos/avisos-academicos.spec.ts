@@ -96,6 +96,11 @@ function mundo() {
           .filter(({ al }) => al.tenantId === a.tenantId && al.activo === a.activo)
           .filter(({ al }) => (a.id ? a.id.in.includes(al.id) : true))
           .filter(({ al }) => (a.grupoId ? al.grupoId === a.grupoId : true))
+          // Bloque 3: inscrito en el curso = en el grupo del curso (regla de grupo fijo).
+          .filter(({ al }) => {
+            const cursoId = (a.inscripcionesSeccion as Fila | undefined)?.some?.cursoId;
+            return cursoId ? al.grupoId === cursos[cursoId as string]?.grupoId : true;
+          })
           .map(({ r, al }) => ({ tutorId: r.tutorId, alumnoId: r.alumnoId, alumno: { persona: { nombre: al.nombre } } }));
       }),
     },

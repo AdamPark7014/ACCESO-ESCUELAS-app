@@ -18,6 +18,8 @@ function prismaMock() {
     },
     eventoCalendario: { findMany: jest.fn().mockResolvedValue([]) },
     alumno: { findMany: jest.fn().mockResolvedValue([]) },
+    // Bloque 3: las clases de un alumno salen de sus inscripciones.
+    inscripcionSeccion: { findMany: jest.fn().mockResolvedValue([]) },
     // S3-ACADEMICO — de aquí sale la vigencia del docente.
     asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
     docenteCurso: {
@@ -333,7 +335,8 @@ describe('AulaController: quién recibe el recorte', () => {
 
   it('un TUTOR solo ve el aula de sus hijos', async () => {
     const prisma = prismaMock();
-    prisma.alumno.findMany.mockResolvedValue([{ grupoId: 'g-1o-a' }]);
+    prisma.alumno.findMany.mockResolvedValue([{ id: 'al-1', grupoId: 'g-1o-a' }]);
+    prisma.inscripcionSeccion.findMany.mockResolvedValue([{ cursoId: 'c-mate-1a' }]);
     const lms = new LmsService(prisma as never);
     const ctrl = new AulaController(
       lms,
@@ -344,9 +347,15 @@ describe('AulaController: quién recibe el recorte', () => {
 
     await ctrl.cursos('t1', actor({ id: 'u-tut', rol: 'TUTOR', tutorId: 'tut-1' }));
 
+    // Bloque 3: las clases en las que están inscritos sus hijos, no «las del grupo».
+    expect(prisma.inscripcionSeccion.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      alumnoId: { in: ['al-1'] },
+      estado: 'INSCRITO',
+    });
     expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
       tenantId: 't1',
-      grupoId: { in: ['g-1o-a'] },
+      id: { in: ['c-mate-1a'] },
     });
   });
 
@@ -367,11 +376,11 @@ describe('AulaController: quién recibe el recorte', () => {
 
     expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
       tenantId: 't1',
-      grupoId: { in: [] },
+      id: { in: [] },
     });
     expect(prisma.eventoCalendario.findMany.mock.calls[0][0].where.OR).toEqual([
       { cursoId: null },
-      { curso: { grupoId: { in: [] } } },
+      { cursoId: { in: [] } },
     ]);
   });
 
@@ -446,7 +455,9 @@ const TAREA_BASE = {
 };
 
 function alumnoDe(id: string, nombre: string, extra: Record<string, unknown> = {}) {
-  return { id, activo: true, grupoId: 'g-1o-a', persona: { nombre }, ...extra };
+  const a = { id, activo: true, grupoId: 'g-1o-a', persona: { nombre }, ...extra };
+  // Bloque 3: la regla de grupo fijo lo tiene inscrito en las clases de su grupo, y en ninguna otra.
+  return { ...a, inscripcionesSeccion: a.grupoId === 'g-1o-a' ? [{ id: `ins-${id}` }] : [] };
 }
 
 function entregaDe(
@@ -545,7 +556,7 @@ describe('LmsService: la lista de entregas de una tarea', () => {
     // La consulta pide el grupo Y a quien entregó: sin el OR, Zoe desaparece
     // de la lista y su nota con ella.
     expect(prisma.alumno.findMany.mock.calls[0][0].where.OR).toEqual([
-      { grupoId: 'g-1o-a', activo: true },
+      { inscripcionesSeccion: { some: { cursoId: 'c-mate-1a', estado: 'INSCRITO' } }, activo: true },
       { id: { in: ['al-mudado'] } },
     ]);
   });

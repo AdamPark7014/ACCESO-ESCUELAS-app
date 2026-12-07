@@ -12,6 +12,7 @@ import { puedeEnviarIntento } from './dominio/intento';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { dondeUnidadPublicada } from './dominio/unidades';
+import { inscribirGrupoEnCurso, inscritosEn } from './inscripcion-seccion';
 
 /**
  * Recorte del aula. Ausente = dirección/administración, que sí ve el plantel
@@ -319,6 +320,8 @@ export class LmsService {
           },
         });
       }
+      // Bloque 3: la clase nueva de un grupo inscribe a todo el grupo activo.
+      await inscribirGrupoEnCurso(tx, tenantId, creado.id);
       return creado;
     });
 
@@ -753,14 +756,15 @@ export class LmsService {
       where: {
         tenantId,
         OR: [
-          { grupoId: tarea.curso.grupoId, activo: true },
+          // Bloque 3: la lista del curso son sus inscritos, no los del grupo.
+          { ...inscritosEn(tarea.curso.id), activo: true },
           ...(entregas.length > 0 ? [{ id: { in: entregas.map((e) => e.alumnoId) } }] : []),
         ],
       },
       select: {
         id: true,
         activo: true,
-        grupoId: true,
+        inscripcionesSeccion: { where: { cursoId: tarea.curso.id, estado: 'INSCRITO' }, select: { id: true } },
         persona: { select: { nombre: true } },
       },
     });
@@ -785,7 +789,7 @@ export class LmsService {
           alumnoId: a.id,
           nombre: a.persona.nombre,
           /** Falso = entregó y ya no está en el grupo (cambio de grupo o baja). */
-          enElGrupo: a.grupoId === tarea.curso.grupoId && a.activo,
+          enElGrupo: a.activo && a.inscripcionesSeccion.length > 0,
           entregaId: entrega?.id ?? null,
           entrego: entrega !== null,
           enviadaEn: entrega?.enviadaEn ?? null,

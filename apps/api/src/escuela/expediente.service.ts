@@ -17,6 +17,7 @@ import {
 import { esAprobatoria, promedioDePeriodo } from './dominio/boleta';
 import type { Veredicto } from './dominio/consentimiento';
 import { fechaEnZona, hoyEnZona, inicioDelDiaEnZona, zonaEscolar } from './dominio/zona-escolar';
+import { cursosDe } from './inscripcion-seccion';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL EXPEDIENTE DEL ALUMNO
@@ -737,7 +738,8 @@ export class ExpedienteService {
     }
 
     const tareas = await this.prisma.tarea.findMany({
-      where: { curso: { tenantId, grupoId } },
+      // Bloque 3: las tareas de las clases en las que está inscrito, no las de todo su grupo.
+      where: { curso: { tenantId, ...cursosDe(alumnoId) } },
       select: {
         id: true,
         titulo: true,

@@ -153,6 +153,8 @@ describe('Aula con sesión de ALUMNO', () => {
         findFirst: jest.fn().mockResolvedValue({ cursoId: 'c-1', curso: { grupoId: 'g-1' } }),
       },
       curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', tareas: [] }) },
+      // Bloque 3: sus clases salen de sus inscripciones (aquí, la del curso c-1).
+      inscripcionSeccion: { findMany: jest.fn().mockResolvedValue([{ cursoId: 'c-1' }]) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'al-1' }) },
       excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
       entrega: {
@@ -176,7 +178,8 @@ describe('Aula con sesión de ALUMNO', () => {
     const { prisma, ctrl } = montar();
     await ctrl.curso('t1', 'c-1', alumno);
     const args = prisma.curso.findFirst.mock.calls[0][0];
-    expect(args.where).toMatchObject({ grupoId: { in: ['g-1'] } });
+    // Bloque 3: el curso tiene que ser uno en el que está inscrito, no «uno de su grupo».
+    expect(args.where).toMatchObject({ id: 'c-1', AND: [{ id: { in: ['c-1'] } }] });
     expect(args.include.tareas.include.entregas.where).toEqual({ alumnoId: { in: ['al-1'] } });
     // Y sin la nota en borrador: lo no publicado no sale hacia el alumno.
     expect(args.include.tareas.include.entregas.select.calificacionBorrador).toBeUndefined();

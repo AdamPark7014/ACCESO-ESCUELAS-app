@@ -73,7 +73,10 @@ function armar(
     tarea: { findFirst: jest.fn().mockResolvedValue(tarea) },
     alumno: {
       findFirst: jest.fn().mockImplementation(({ where }) =>
-        Promise.resolve(over.alumnoEnGrupo === false || where.grupoId !== 'g-1' ? null : { id: where.id }),
+        // Bloque 3: «del grupo de la tarea» = inscrito hoy en el curso de la tarea.
+        Promise.resolve(
+          over.alumnoEnGrupo === false || where.inscripcionesSeccion?.some?.cursoId !== 'c-1' ? null : { id: where.id },
+        ),
       ),
     },
     usuario: { findUnique: jest.fn().mockResolvedValue({ tutorId: 'tut-1' }) },
@@ -137,14 +140,14 @@ describe('enviar un intento', () => {
     expect(almacen.guardarCifrado).not.toHaveBeenCalled();
   });
 
-  it('busca al alumno dentro del grupo de la tarea y en el plantel', async () => {
+  it('busca al alumno inscrito en el curso de la tarea y en el plantel', async () => {
     const { prisma, svc } = armar();
     await svc.enviar('t1', alumno, 'ta-1', {}, [archivo()]);
     expect(prisma.alumno.findFirst.mock.calls[0][0].where).toEqual({
       id: 'al-1',
       tenantId: 't1',
       activo: true,
-      grupoId: 'g-1',
+      inscripcionesSeccion: { some: { cursoId: 'c-1', estado: 'INSCRITO' } },
     });
   });
 

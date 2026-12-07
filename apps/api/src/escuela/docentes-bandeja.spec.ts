@@ -34,10 +34,11 @@ describe('DocentesService.miBandeja', () => {
         ]),
       },
       entrega: { groupBy: jest.fn().mockResolvedValue([{ tareaId: 't-a', _count: { _all: 5 } }]) },
-      alumno: {
+      // Bloque 3: la matrícula de cada curso son sus inscritos activos.
+      inscripcionSeccion: {
         groupBy: jest.fn().mockResolvedValue([
-          { grupoId: 'g1', _count: { _all: 20 } },
-          { grupoId: 'g2', _count: { _all: 18 } },
+          { cursoId: 'c1', _count: { _all: 20 } },
+          { cursoId: 'c2', _count: { _all: 18 } },
         ]),
       },
     };
@@ -59,10 +60,11 @@ describe('DocentesService.miBandeja', () => {
       cursoId: { in: ['c1', 'c2'] },
       curso: { tenantId: 't1' },
     });
-    expect(prisma.alumno.groupBy.mock.calls[0][0].where).toEqual({
+    expect(prisma.inscripcionSeccion.groupBy.mock.calls[0][0].where).toEqual({
       tenantId: 't1',
-      grupoId: { in: ['g1', 'g2'] },
-      activo: true,
+      cursoId: { in: ['c1', 'c2'] },
+      estado: 'INSCRITO',
+      alumno: { activo: true },
     });
   });
 

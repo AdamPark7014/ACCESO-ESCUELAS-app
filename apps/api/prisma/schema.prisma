@@ -133,6 +133,7 @@ model Tenant {
   cargosFamilia       CargoFamilia[]
   becas               Beca[]
   planesCobro         PlanCobro[]
+  inscripcionesSeccion InscripcionSeccion[]
   pagosColegio        PagoColegio[]
   programas           ProgramaAcademico[]
   fichasMedicas       FichaMedica[]
@@ -641,6 +642,8 @@ model Alumno {
   redacciones       RedaccionEntrega[]
   defensas          DefensaOral[]
   conversacionesTutor ConversacionTutor[]
+  /// Bloque 3: las clases (cursos/secciones) en las que está inscrito. Es la verdad de «alumnos del curso».
+  inscripcionesSeccion InscripcionSeccion[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -917,12 +920,22 @@ model AsistenciaMarcaje {
 model Curso {
   id              String  @id @default(cuid())
   tenantId        String
-  grupoId         String
+  /// Bloque 3 (07-12-2026): opcional. Con grupo, es la clase de un grupo fijo (K-12) y todo el grupo queda inscrito
+  /// solo; sin grupo, es una sección abierta (bachillerato o universidad) con inscripción alumno por alumno.
+  grupoId         String?
   nombre          String
   docenteUsuarioId String?
+  /// Periodo de la sección («2027-1», «Otoño 2027»). TODO bloque 5: tabla PeriodoLectivo; hoy es texto libre.
+  periodo         String?
+  /// Número de registro de la sección (NRC), como en Banner. Solo secciones abiertas.
+  nrc             String?
+  cupoMin         Int?
+  cupoMax         Int?
+  estado          EstadoCurso   @default(PUBLICADA)
 
   tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  grupo           GrupoEscolar  @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  grupo           GrupoEscolar? @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  inscripciones   InscripcionSeccion[]
   docente         Usuario?      @relation(fields: [docenteUsuarioId], references: [id], onDelete: SetNull)
   materiaId       String?
   materia         Materia?      @relation(fields: [materiaId], references: [id], onDelete: SetNull)
@@ -2197,6 +2210,53 @@ model CargoFamilia {
 /// Plan de cobro de un nivel en un ciclo (bloque 4, 07-12-2026). Ningún cargo se captura a mano: al inscribir a un
 /// alumno en un grupo nacen su inscripción y sus colegiaturas según el plan de su nivel. Montos en centavos; un plan
 /// con monto 0 no genera ese cargo (así nace el plan base del alta, para que la escuela ponga sus precios).
+/// Estado de una sección (bloque 3). Las clases de grupo fijo nacen PUBLICADA.
+enum EstadoCurso {
+  PROPUESTA
+  APROBADA
+  PUBLICADA
+  CERRADA
+  CANCELADA
+}
+
+/// Quién inscribió al alumno en la sección.
+enum OrigenInscripcion {
+  /// La regla de grupo fijo: estar en el grupo es estar en sus clases.
+  GRUPO
+  /// El alumno se inscribió solo (secciones abiertas).
+  ALUMNO
+  /// Control escolar lo inscribió a mano.
+  CONTROL_ESCOLAR
+}
+
+enum EstadoInscripcion {
+  INSCRITO
+  BAJA
+  LISTA_ESPERA
+}
+
+/// Inscripción de un alumno en una clase (bloque 3, 07-12-2026). «Alumnos del curso» y «cursos del alumno» se leen
+/// de aquí, no de Alumno.grupoId. Una fila por alumno y curso: la baja no se borra (queda la historia).
+model InscripcionSeccion {
+  id            String            @id @default(cuid())
+  tenantId      String
+  alumnoId      String
+  cursoId       String
+  origen        OrigenInscripcion @default(GRUPO)
+  estado        EstadoInscripcion @default(INSCRITO)
+  inscritoEn    DateTime          @default(now())
+  bajaEn        DateTime?
+  actualizadoEn DateTime          @updatedAt
+
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno        Alumno            @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  curso         Curso             @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+
+  @@unique([alumnoId, cursoId])
+  @@index([tenantId, cursoId, estado])
+  @@index([alumnoId, estado])
+}
+
 model PlanCobro {
   id                    String      @id @default(cuid())
   tenantId              String

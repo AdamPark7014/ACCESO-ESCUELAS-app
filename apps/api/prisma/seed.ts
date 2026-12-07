@@ -803,6 +803,8 @@ async function main() {
     `  curl -X POST http://localhost:3001/api/auth/login -H "Content-Type: application/json" ` +
       `-d '{"email":"${EMAIL_TUTOR}","password":"${passwordDemo}"}'`,
   );
+  // Bloque 3: la regla de grupo fijo para lo sembrado directo en Prisma (cada alumno activo, en las clases de su grupo).
+  await prisma.$executeRawUnsafe(`INSERT INTO "InscripcionSeccion" ("id", "tenantId", "alumnoId", "cursoId", "origen", "estado", "inscritoEn", "actualizadoEn") SELECT 'ins_' || replace(gen_random_uuid()::text, '-', ''), a."tenantId", a."id", c."id", 'GRUPO', 'INSCRITO', now(), now() FROM "Alumno" a JOIN "Curso" c ON c."grupoId" = a."grupoId" AND c."tenantId" = a."tenantId" WHERE a."activo" = true ON CONFLICT ("alumnoId", "cursoId") DO NOTHING`);
 }
 
 main()

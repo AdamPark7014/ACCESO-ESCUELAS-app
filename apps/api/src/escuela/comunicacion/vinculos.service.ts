@@ -49,39 +49,38 @@ export class VinculosMensajeriaService {
     const pares = new Map<string, ParDocenteGrupo>();
     const poner = (docenteId: string, grupoId: string) => pares.set(`${docenteId}|${grupoId}`, { docenteId, grupoId });
 
-    // 1) Quien da un curso del grupo.
+    // 1) Quien da un curso donde está inscrito algún alumno del grupo (bloque 3: la inscripción, no solo el grupo
+    //    del curso; en grupo fijo es lo mismo).
     if (grupoIds) {
       const cursos = await this.prisma.curso.findMany({
-        where: { tenantId, grupoId: { in: grupoIds } },
-        select: { id: true, grupoId: true },
+        where: {
+          tenantId,
+          OR: [
+            { grupoId: { in: grupoIds } },
+            { inscripciones: { some: { estado: 'INSCRITO', alumno: { activo: true, grupoId: { in: grupoIds } } } } },
+          ],
+        },
+        select: { id: true },
       });
-      const grupoDeCurso = new Map(cursos.map((c) => [c.id, c.grupoId]));
-      const filas = grupoDeCurso.size
+      const gruposDeCurso = await this.gruposDeCursos(tenantId, cursos.map((c) => c.id));
+      const filas = gruposDeCurso.size
         ? await this.prisma.docenteCurso.findMany({
-            where: { tenantId, cursoId: { in: [...grupoDeCurso.keys()] }, ...vigente(ahora) },
+            where: { tenantId, cursoId: { in: [...gruposDeCurso.keys()] }, ...vigente(ahora) },
             select: { usuarioId: true, cursoId: true },
           })
         : [];
+      const pedidos = new Set(grupoIds);
       for (const f of filas) {
-        const grupoId = grupoDeCurso.get(f.cursoId);
-        if (grupoId) poner(f.usuarioId, grupoId);
+        for (const grupoId of gruposDeCurso.get(f.cursoId) ?? []) if (pedidos.has(grupoId)) poner(f.usuarioId, grupoId);
       }
     } else if (docenteIds) {
       const filas = await this.prisma.docenteCurso.findMany({
         where: { tenantId, usuarioId: { in: docenteIds }, ...vigente(ahora) },
         select: { usuarioId: true, cursoId: true },
       });
-      const cursoIds = [...new Set(filas.map((f) => f.cursoId))];
-      const cursos = cursoIds.length
-        ? await this.prisma.curso.findMany({
-            where: { tenantId, id: { in: cursoIds } },
-            select: { id: true, grupoId: true },
-          })
-        : [];
-      const grupoDeCurso = new Map(cursos.map((c) => [c.id, c.grupoId]));
+      const gruposDeCurso = await this.gruposDeCursos(tenantId, [...new Set(filas.map((f) => f.cursoId))]);
       for (const f of filas) {
-        const grupoId = grupoDeCurso.get(f.cursoId);
-        if (grupoId) poner(f.usuarioId, grupoId);
+        for (const grupoId of gruposDeCurso.get(f.cursoId) ?? []) poner(f.usuarioId, grupoId);
       }
     }
 
@@ -106,6 +105,30 @@ export class VinculosMensajeriaService {
       for (const t of titulares) if (t.grupoId && vivos.has(t.grupoId)) poner(t.usuarioId, t.grupoId);
     }
     return [...pares.values()];
+  }
+
+  /**
+   * Bloque 3: los grupos de cada curso = el grupo del curso (si tiene) más los grupos de sus inscritos activos. En una
+   * escuela de grupo fijo es solo el grupo del curso; en una sección abierta, los grupos de donde vienen sus alumnos.
+   */
+  private async gruposDeCursos(tenantId: string, cursoIds: string[]): Promise<Map<string, Set<string>>> {
+    const mapa = new Map<string, Set<string>>();
+    if (!cursoIds.length) return mapa;
+    const [cursos, inscritos] = await Promise.all([
+      this.prisma.curso.findMany({ where: { tenantId, id: { in: cursoIds } }, select: { id: true, grupoId: true } }),
+      this.prisma.inscripcionSeccion.findMany({
+        where: { tenantId, cursoId: { in: cursoIds }, estado: 'INSCRITO', alumno: { activo: true, grupoId: { not: null } } },
+        select: { cursoId: true, alumno: { select: { grupoId: true } } },
+        distinct: ['cursoId', 'alumnoId'],
+      }),
+    ]);
+    const poner = (cursoId: string, grupoId: string | null) => {
+      if (!grupoId) return;
+      mapa.set(cursoId, (mapa.get(cursoId) ?? new Set()).add(grupoId));
+    };
+    for (const c of cursos) poner(c.id, c.grupoId);
+    for (const i of inscritos) poner(i.cursoId, i.alumno.grupoId);
+    return mapa;
   }
 
   /** Los grupos que atiende este maestro hoy. */

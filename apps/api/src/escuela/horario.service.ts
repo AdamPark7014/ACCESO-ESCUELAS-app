@@ -28,6 +28,7 @@ import {
   exigirAlumnoEnAlcance,
   exigirCursoIdEnAlcance,
 } from './alcance-direccion';
+import { cursoIdsDe, inscritosEn } from './inscripcion-seccion';
 
 const PLANTEL = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
 
@@ -61,6 +62,21 @@ export class HorarioService {
     private readonly docentes: DocentesService,
     private readonly familia: PortalFamiliaService,
   ) {}
+
+  /** Bloque 3: las clases donde están inscritos los hijos del tutor o el alumno mismo. */
+  private async cursosDeLaFamilia(tenantId: string, quien: UsuarioActual): Promise<string[]> {
+    if (quien.rol === 'ALUMNO') return quien.alumnoId ? cursoIdsDe(this.prisma, tenantId, [quien.alumnoId]) : [];
+    const tutorId = this.familia.resolverTutorId(quien);
+    const rel = await this.prisma.relacionTutorAlumno.findMany({
+      where: { tutorId, alumno: { tenantId } },
+      select: { alumnoId: true },
+    });
+    return cursoIdsDe(
+      this.prisma,
+      tenantId,
+      rel.map((r) => r.alumnoId),
+    );
+  }
 
   /** Los grupos cuyo horario puede ver quien pregunta (`null` = todos). */
   private async gruposVisibles(tenantId: string, quien: UsuarioActual): Promise<string[] | null> {
@@ -99,7 +115,8 @@ export class HorarioService {
     curso: {
       id: string;
       nombre: string;
-      grupo: { id: string; nombre: string };
+      /** Bloque 3: null en una sección abierta (sin grupo). */
+      grupo: { id: string; nombre: string } | null;
       materia: { nombre: string } | null;
       docentes: Array<{ usuarioId: string; usuario: { nombre: string } }>;
     };
@@ -128,10 +145,18 @@ export class HorarioService {
     }
     const grupos = f.grupoId ? [f.grupoId] : visibles;
     const soloMios = f.mio && quien.rol === 'DOCENTE' ? await this.docentes.cursoIdsVigentes(tenantId, quien.id, ahora) : null;
+    // Bloque 3: la familia y el alumno ven las clases en las que están inscritos, no todas las de su grupo.
+    const suyas = !f.grupoId && (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') ? await this.cursosDeLaFamilia(tenantId, quien) : null;
     const filas = await this.prisma.bloqueHorario.findMany({
       where: {
         tenantId,
-        ...(soloMios ? { cursoId: { in: soloMios } } : grupos ? { curso: { grupoId: { in: grupos } } } : {}),
+        ...(soloMios
+          ? { cursoId: { in: soloMios } }
+          : suyas
+            ? { cursoId: { in: suyas } }
+            : grupos
+              ? { curso: { grupoId: { in: grupos } } }
+              : {}),
       },
       include: incluirBloque(ahora),
       orderBy: [{ dia: 'asc' }, { inicio: 'asc' }],
@@ -210,7 +235,8 @@ export class HorarioService {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new BadRequestException('La fecha va como AAAA-MM-DD.');
     const [alumnos, marcas, bloques] = await Promise.all([
       this.prisma.alumno.findMany({
-        where: { tenantId, grupoId: curso.grupoId, activo: true },
+        // Bloque 3: la lista de la clase son sus inscritos.
+        where: { tenantId, ...inscritosEn(cursoId), activo: true },
         select: { id: true, persona: { select: { nombre: true } } },
         orderBy: { persona: { nombre: 'asc' } },
       }),
@@ -299,7 +325,7 @@ export class HorarioService {
       limpias.push({ alumnoId: x.alumnoId, estado: x.estado as EstadoClase });
     }
     const delGrupo = await this.prisma.alumno.findMany({
-      where: { tenantId, grupoId: curso.grupoId, id: { in: limpias.map((l) => l.alumnoId) } },
+      where: { tenantId, ...inscritosEn(curso.id), id: { in: limpias.map((l) => l.alumnoId) } },
       select: { id: true },
     });
     if (delGrupo.length !== new Set(limpias.map((l) => l.alumnoId)).size) {

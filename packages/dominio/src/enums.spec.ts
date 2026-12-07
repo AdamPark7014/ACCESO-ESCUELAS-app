@@ -71,6 +71,9 @@ import {
   PERIODICIDADES,
   NIVELES_IA,
   ESTADOS_DEFENSA,
+  ESTADOS_CURSO,
+  ORIGENES_INSCRIPCION,
+  ESTADOS_INSCRIPCION,
 } from './enums';
 
 const RAIZ = join(__dirname, '..', '..', '..');
@@ -149,6 +152,9 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['Periodicidad', PERIODICIDADES],
   ['NivelIA', NIVELES_IA],
   ['EstadoDefensa', ESTADOS_DEFENSA],
+  ['EstadoCurso', ESTADOS_CURSO],
+  ['OrigenInscripcion', ORIGENES_INSCRIPCION],
+  ['EstadoInscripcion', ESTADOS_INSCRIPCION],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

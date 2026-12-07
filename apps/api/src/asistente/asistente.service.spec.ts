@@ -43,6 +43,12 @@ function armar() {
     },
     familia: { create: jest.fn(async ({ data }: any) => ({ id: `fa-${data.nombre}` })) },
     relacionTutorAlumno: { create: jest.fn() },
+    // Bloque 3: la regla de grupo fijo inscribe a cada alumno nuevo en las clases de su grupo.
+    inscripcionSeccion: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     // Cobro ligado a la inscripción (bloque 4).
     planCobro: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
     beca: { findMany: jest.fn().mockResolvedValue([]) },

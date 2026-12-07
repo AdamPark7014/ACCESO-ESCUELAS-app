@@ -169,10 +169,13 @@ export async function exigirGrupoIdEnAlcance(
   },
   tenantId: string,
   quien: Pick<UsuarioActual, 'id' | 'rol' | 'rolReal'>,
-  grupoId: string,
+  grupoId: string | null,
 ): Promise<void> {
   const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
   if (alcance.tipo === 'TODO') return;
+  // Bloque 3: una sección abierta (sin grupo) no tiene nivel que recortar; como un grupo que no aparece, pasa.
+  // TODO bloque 5: el recorte de la sección por su programa o periodo.
+  if (!grupoId) return;
   const grupo = await prisma.grupoEscolar.findFirst({
     where: { id: grupoId, tenantId },
     select: { nivel: true, programaId: true },
@@ -196,8 +199,9 @@ export async function exigirCursoIdEnAlcance(
   const curso = (await prisma.curso.findFirst({
     where: { id: cursoId, tenantId },
     select: { grupo: { select: { nivel: true, programaId: true } } },
-  })) as { grupo: { nivel: string; programaId: string | null } } | null;
-  if (!curso) return;
+  })) as { grupo: { nivel: string; programaId: string | null } | null } | null;
+  // Bloque 3: la sección sin grupo pasa igual que la que no aparece (TODO bloque 5: recorte por programa).
+  if (!curso?.grupo) return;
   exigirGrupoEnAlcance(alcance, curso.grupo);
 }
 

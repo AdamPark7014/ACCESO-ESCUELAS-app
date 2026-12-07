@@ -28,6 +28,7 @@ import {
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { calificarConRubrica } from './dominio/rubrica';
 import { visiblePorUnidad } from './dominio/unidades';
+import { inscritosEn } from './inscripcion-seccion';
 
 /** Lo mínimo de un archivo recibido por multer (memoria). */
 export interface ArchivoSubido {
@@ -109,7 +110,8 @@ export class EntregasService {
   async alumnoQueEntrega(
     tenantId: string,
     quien: UsuarioActual,
-    grupoId: string,
+    /** Bloque 3: el curso de la tarea; el alumno tiene que estar inscrito en él (antes: ser de su grupo). */
+    cursoId: string,
     alumnoIdPedido?: string,
   ): Promise<string> {
     let alumnoId: string | undefined;
@@ -140,7 +142,7 @@ export class EntregasService {
       throw new ForbiddenException('Las entregas las manda el alumno o su familia.');
     }
     const alumno = await this.prisma.alumno.findFirst({
-      where: { id: alumnoId, tenantId, activo: true, grupoId },
+      where: { id: alumnoId, tenantId, activo: true, ...inscritosEn(cursoId) },
       select: { id: true },
     });
     if (!alumno) throw new ForbiddenException('Esa tarea no es del grupo del alumno');
@@ -194,7 +196,7 @@ export class EntregasService {
     const alumnoId = await this.alumnoQueEntrega(
       tenantId,
       quien,
-      tarea.curso.grupoId,
+      tarea.curso.id,
       dto.alumnoId,
     );
     // Tanda 2: una tarea de una unidad sin publicar no existe para el alumno.
@@ -307,7 +309,7 @@ export class EntregasService {
   private async exigirLectura(
     tenantId: string,
     quien: UsuarioActual,
-    tarea: { curso: { id: string; grupoId: string } },
+    tarea: { curso: { id: string; grupoId: string | null } },
     alumnoId: string,
   ) {
     if (ROLES_PLANTEL.has(quien.rol)) {
@@ -320,7 +322,7 @@ export class EntregasService {
       throw new ForbiddenException('Solo ves las entregas de los cursos que das.');
     }
     if (quien.rol === 'ALUMNO' || quien.rol === 'TUTOR') {
-      await this.alumnoQueEntrega(tenantId, quien, tarea.curso.grupoId, alumnoId);
+      await this.alumnoQueEntrega(tenantId, quien, tarea.curso.id, alumnoId);
       return;
     }
     throw new ForbiddenException();
@@ -634,7 +636,7 @@ export class EntregasService {
       throw new ForbiddenException('Solo da prórrogas quien da el curso o dirección.');
     }
     const alumno = await this.prisma.alumno.findFirst({
-      where: { id: alumnoId, tenantId, grupoId: tarea.curso.grupoId },
+      where: { id: alumnoId, tenantId, ...inscritosEn(tarea.curso.id) },
       select: { id: true },
     });
     if (!alumno) throw new NotFoundException('El alumno no es de este curso.');
@@ -797,7 +799,7 @@ export class EntregasService {
     const alumnoId = await this.alumnoQueEntrega(
       tenantId,
       quien,
-      tarea.curso.grupoId,
+      tarea.curso.id,
       alumnoIdPedido,
     );
     if (tarea.cuestionario) {

@@ -215,8 +215,18 @@ function almacenFalso() {
   };
 }
 
+/** Bloque 3: la regla de grupo fijo, como el respaldo de la migración: cada alumno activo, inscrito en las clases de su grupo. */
+function conInscripciones(t: Record<string, Fila[]>): Record<string, Fila[]> {
+  t.inscripcionSeccion = t.alumno!.filter((a) => a.activo).flatMap((a) =>
+    t.curso!
+      .filter((c) => c.grupoId === a.grupoId && c.tenantId === a.tenantId)
+      .map((c) => fila({ id: `ins-${a.id}-${c.id}`, tenantId: a.tenantId, alumnoId: a.id, cursoId: c.id, origen: 'GRUPO', estado: 'INSCRITO' })),
+  );
+  return t;
+}
+
 export function armar() {
-  const prisma = new PrismaEnMemoria(sembrar());
+  const prisma = new PrismaEnMemoria(conInscripciones(sembrar()));
   const vinculos = new VinculosMensajeriaService(prisma as never);
   const entregas = entregasFalsa();
   const almacen = almacenFalso();

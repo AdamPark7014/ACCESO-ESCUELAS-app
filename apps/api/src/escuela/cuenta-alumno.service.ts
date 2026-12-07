@@ -9,6 +9,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
 import { puedeAbrirCuentaAlumno } from './dominio/cuenta-alumno';
+import { cursosDe } from './inscripcion-seccion';
 
 const USUARIO_PUBLICO = {
   id: true,
@@ -178,7 +179,8 @@ export class CuentaAlumnoService {
       };
     }
     const cursos = await this.prisma.curso.findMany({
-      where: { tenantId, grupoId: alumno.grupoId },
+      // Bloque 3: mi aula son las clases en las que estoy inscrito.
+      where: { tenantId, ...cursosDe(alumno.id) },
       orderBy: { nombre: 'asc' },
       select: {
         id: true,

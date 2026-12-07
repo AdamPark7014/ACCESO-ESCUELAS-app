@@ -100,6 +100,8 @@ describe('Entregas, comentarios y el detalle del curso', () => {
         findFirst: jest.fn().mockResolvedValue({ cursoId: 'c-1', curso: { grupoId: 'g-1' } }),
       },
       curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', tareas: [] }) },
+      // Bloque 3: sus clases salen de sus inscripciones (aquí, la del curso c-1).
+      inscripcionSeccion: { findMany: jest.fn().mockResolvedValue([{ cursoId: 'c-1' }]) },
       usuario: { findUnique: jest.fn().mockResolvedValue({ alumnoId: 'otro', tutorId: 'tut-1' }) },
       excepcionTarea: { findUnique: jest.fn().mockResolvedValue(null) },
       entrega: {

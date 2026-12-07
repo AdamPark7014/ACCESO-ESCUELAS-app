@@ -33,6 +33,7 @@ import { PortalFamiliaService } from './portal-familia.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
 import { visiblePorUnidad } from './dominio/unidades';
+import { cursoIdsDe, inscritosEn } from './inscripcion-seccion';
 
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
@@ -90,7 +91,9 @@ export class AulaController {
           select: { id: true },
         }),
       ]);
-      return { grupoIds, alumnoIds: hijos.map((h) => h.id) };
+      const alumnoIds = hijos.map((h) => h.id);
+      // Bloque 3: las clases de los hijos salen de sus inscripciones, no de su grupo.
+      return { grupoIds, cursoIds: await cursoIdsDe(this.prisma, tenantId, alumnoIds), alumnoIds };
     }
     // CUENTAS-F1 — el alumno ve el aula de su grupo, igual que su tutor la de él.
     if (quien.rol === 'ALUMNO') {
@@ -99,7 +102,12 @@ export class AulaController {
         where: { id: quien.alumnoId, tenantId, activo: true },
         select: { grupoId: true },
       });
-      return { grupoIds: alumno?.grupoId ? [alumno.grupoId] : [], alumnoIds: [quien.alumnoId] };
+      // Bloque 3: sus clases son aquellas en las que está inscrito (un alumno de baja no tiene ninguna vigente).
+      return {
+        grupoIds: alumno?.grupoId ? [alumno.grupoId] : [],
+        cursoIds: alumno ? await cursoIdsDe(this.prisma, tenantId, [quien.alumnoId]) : [],
+        alumnoIds: [quien.alumnoId],
+      };
     }
     if (quien.rol === 'DOCENTE') {
       const [cursoIds, grupoIds, cursoIdsCalificables] = await Promise.all([
@@ -150,7 +158,7 @@ export class AulaController {
 
     if (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') {
       const alcance = await this.alcanceDe(tenantId, quien);
-      if (!alcance?.grupoIds.includes(tarea.curso.grupoId)) {
+      if (!alcance?.cursoIds?.includes(tarea.cursoId)) {
         throw new ForbiddenException('No puedes ver tareas de ese curso');
       }
       return tarea.cursoId;
@@ -210,7 +218,7 @@ export class AulaController {
     }
     if (quien.rol === 'TUTOR' || quien.rol === 'ALUMNO') {
       const alcance = await this.alcanceDe(tenantId, quien);
-      if (!alcance?.grupoIds.includes(rubrica.curso!.grupoId)) {
+      if (!alcance?.cursoIds?.includes(rubrica.cursoId)) {
         throw new ForbiddenException('No puedes ver rúbricas de ese curso');
       }
       return;
@@ -332,7 +340,9 @@ export class AulaController {
     const m = await this.clase.materialParaDescarga(tenantId, materialId);
     const alcance = await this.alcanceDe(tenantId, quien);
     if (alcance) {
-      const visible = alcance.cursoIds ? alcance.cursoIds.includes(m.cursoId) : alcance.grupoIds.includes(m.curso.grupoId);
+      const visible = alcance.cursoIds
+        ? alcance.cursoIds.includes(m.cursoId)
+        : !!m.curso.grupoId && alcance.grupoIds.includes(m.curso.grupoId);
       // La familia no baja el material de una tarea que todavía no abre.
       const ahora = new Date();
       const cerrada =
@@ -358,7 +368,7 @@ export class AulaController {
     await this.exigirTarea(tenantId, tareaId, quien);
     const tarea = await this.prisma.tarea.findFirst({
       where: { id: tareaId },
-      select: { abreEn: true, unidadId: true, unidad: { select: { publicaEn: true } }, curso: { select: { grupoId: true } } },
+      select: { cursoId: true, abreEn: true, unidadId: true, unidad: { select: { publicaEn: true } } },
     });
     const cerrada = (!!tarea?.abreEn && tarea.abreEn > new Date()) || (!!tarea && !visiblePorUnidad(tarea, new Date()));
     if (quien.rol === 'ALUMNO') {
@@ -374,7 +384,12 @@ export class AulaController {
       return pedido;
     }
     const alumno = await this.prisma.alumno.findFirst({
-      where: { id: pedido, tenantId, OR: [{ grupoId: tarea?.curso.grupoId }, { intentos: { some: { tareaId } } }] },
+      where: {
+        id: pedido,
+        tenantId,
+        // Bloque 3: del curso es quien está inscrito en él (o ya intentó la tarea).
+        OR: [...(tarea ? [inscritosEn(tarea.cursoId)] : []), { intentos: { some: { tareaId } } }],
+      },
       select: { id: true },
     });
     if (!alumno) throw new NotFoundException('Ese alumno no es de este curso.');
@@ -615,7 +630,7 @@ export class AulaController {
         where: {
           id: body.alumnoId,
           tenantId,
-          grupo: { cursos: { some: { id: cursoId } } },
+          ...inscritosEn(cursoId),
         },
         select: { id: true },
       });

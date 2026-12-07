@@ -8,7 +8,7 @@ import { EscuelaController } from './escuela.controller';
 function armar() {
   const prisma = {
     alumno: {
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
@@ -24,6 +24,13 @@ function armar() {
     cicloEscolar: { findFirst: jest.fn().mockResolvedValue(null) },
     cargoFamilia: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $executeRaw: jest.fn().mockResolvedValue(1),
+    // Bloque 3: la regla de grupo fijo lee el grupo y ajusta las inscripciones en la misma transacción.
+    curso: { findMany: jest.fn().mockResolvedValue([]) },
+    inscripcionSeccion: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(prisma));

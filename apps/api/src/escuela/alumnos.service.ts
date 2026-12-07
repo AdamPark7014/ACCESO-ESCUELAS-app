@@ -19,6 +19,7 @@ import {
   exigirFamiliaIdEnAlcance,
 } from './alcance-direccion';
 import { cancelarCargosPorBaja, generarCargosDeInscripcion, reabrirCargosPorReingreso } from './plan-cobro.service';
+import { aplicarGrupoFijo } from './inscripcion-seccion';
 
 const INCLUDE_ALUMNO = {
   persona: true,
@@ -413,7 +414,11 @@ export class AlumnosService {
       },
       include: { persona: true },
       });
-      if (params.grupoId) await generarCargosDeInscripcion(tx, params.tenantId, [alumno.id]);
+      if (params.grupoId) {
+        // Bloque 3: estar en el grupo es estar inscrito en todas sus clases.
+        await aplicarGrupoFijo(tx, params.tenantId, [alumno.id]);
+        await generarCargosDeInscripcion(tx, params.tenantId, [alumno.id]);
+      }
       return alumno;
     });
   }
@@ -484,6 +489,9 @@ export class AlumnosService {
         data: datos,
         include: INCLUDE_ALUMNO,
       });
+      // Bloque 3: cambiar de grupo da de baja las clases del grupo anterior y da de alta las del nuevo (la historia se
+      // queda); la baja del alumno cierra todas sus inscripciones y el reingreso las vuelve a abrir.
+      if (dto.activo !== undefined || dto.grupoId !== undefined) await aplicarGrupoFijo(tx, tenantId, [alumnoId]);
       if (dto.activo === false && alumno.activo) {
         await cancelarCargosPorBaja(tx, tenantId, alumnoId);
       } else if (a.activo && a.grupoId) {
@@ -543,6 +551,8 @@ export class AlumnosService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.alumno.update({ where: { id: alumnoId }, data: { activo: false } });
+      // Sale de todas sus clases (bloque 3); la fila se queda como historia.
+      await aplicarGrupoFijo(tx, tenantId, [alumnoId]);
       // Se cancelan los cargos futuros y se quedan los vencidos (bloque 4).
       await cancelarCargosPorBaja(tx, tenantId, alumnoId);
     });

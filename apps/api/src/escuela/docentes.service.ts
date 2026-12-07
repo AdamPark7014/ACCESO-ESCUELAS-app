@@ -11,6 +11,7 @@ import { grupoEnAlcance } from '@escuela/dominio';
 import { alcanceDeLaDireccion, exigirCursoIdEnAlcance } from './alcance-direccion';
 import { docenteVigente, validarVigencia } from './dominio/lms';
 import type { PapelDocenteDto } from './docentes.dto';
+import { inscritosEnAlguno } from './inscripcion-seccion';
 
 // S3-ACADEMICO
 const ROLES_GESTION = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
@@ -109,7 +110,11 @@ export class DocentesService {
     return [...new Set(filas.map((f) => f.cursoId))];
   }
 
-  /** Los grupos donde ese docente da clase hoy (sin papeles con alcance). */
+  /**
+   * Los grupos donde ese docente da clase hoy (sin papeles con alcance). Bloque 3: salen de los alumnos INSCRITOS
+   * en sus cursos (más el grupo del curso, para una clase todavía sin alumnos). En grupo fijo da lo mismo que antes.
+   * TODO bloque 5: en una sección abierta esto abre los grupos enteros de sus alumnos; el recorte fino es por alumno.
+   */
   async grupoIdsQueDa(
     tenantId: string,
     usuarioId: string,
@@ -117,11 +122,18 @@ export class DocentesService {
   ): Promise<string[]> {
     const cursoIds = await this.cursoIdsVigentes(tenantId, usuarioId, ahora);
     if (cursoIds.length === 0) return [];
-    const cursos = await this.prisma.curso.findMany({
-      where: { tenantId, id: { in: cursoIds } },
-      select: { grupoId: true },
-    });
-    return [...new Set(cursos.map((c) => c.grupoId))];
+    const [cursos, alumnos] = await Promise.all([
+      this.prisma.curso.findMany({
+        where: { tenantId, id: { in: cursoIds } },
+        select: { grupoId: true },
+      }),
+      this.prisma.alumno.findMany({
+        where: { tenantId, activo: true, ...inscritosEnAlguno(cursoIds) },
+        select: { grupoId: true },
+        distinct: ['grupoId'],
+      }),
+    ]);
+    return [...new Set([...cursos, ...alumnos].map((c) => c.grupoId).filter((g): g is string => !!g))];
   }
 
   /**
@@ -237,7 +249,8 @@ export class DocentesService {
         where: { id: cursoId, tenantId },
         select: { grupo: { select: { nivel: true, programaId: true } } },
       });
-      return !!curso && grupoEnAlcance(alcance, curso.grupo);
+      // Bloque 3: una sección sin grupo no tiene nivel que recortar (TODO bloque 5: por programa).
+      return !!curso && (!curso.grupo || grupoEnAlcance(alcance, curso.grupo));
     }
     if (quien.rol !== 'DOCENTE') return false;
     const vigente = await this.prisma.docenteCurso.findFirst({
@@ -323,13 +336,13 @@ export class DocentesService {
     });
     const porCalificar = new Map(sinNota.map((f) => [f.tareaId, f._count._all]));
 
-    const grupoIds = [...new Set(tareas.map((t) => t.curso.grupoId))];
-    const matricula = await this.prisma.alumno.groupBy({
-      by: ['grupoId'],
-      where: { tenantId, grupoId: { in: grupoIds }, activo: true },
+    // Bloque 3: cuántos alumnos tiene cada curso = sus inscritos activos.
+    const matricula = await this.prisma.inscripcionSeccion.groupBy({
+      by: ['cursoId'],
+      where: { tenantId, cursoId: { in: [...new Set(tareas.map((t) => t.cursoId))] }, estado: 'INSCRITO', alumno: { activo: true } },
       _count: { _all: true },
     });
-    const alumnosPorGrupo = new Map(matricula.map((f) => [f.grupoId, f._count._all]));
+    const alumnosPorCurso = new Map(matricula.map((f) => [f.cursoId, f._count._all]));
 
     return {
       vigenteAl: ahora,
@@ -342,7 +355,7 @@ export class DocentesService {
         grupo: t.curso.grupo?.nombre ?? null,
         entregas: t._count.entregas,
         porCalificar: porCalificar.get(t.id) ?? 0,
-        alumnos: alumnosPorGrupo.get(t.curso.grupoId) ?? 0,
+        alumnos: alumnosPorCurso.get(t.cursoId) ?? 0,
       })),
     };
   }

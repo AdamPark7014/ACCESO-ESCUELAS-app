@@ -20,7 +20,7 @@ function mundo() {
   const notificaciones: Fila[] = [];
   let seq = 0;
   const curso = { id: 'c-1', tenantId: 't1', grupoId: 'g1', nombre: 'Mate 3A', materia: { nombre: 'Matemáticas' } };
-  const tareas: Fila[] = [{ id: 'ta-1', titulo: 'Fracciones', venceEn: D('2026-12-13T05:59:00Z'), abreEn: null, curso }];
+  const tareas: Fila[] = [{ id: 'ta-1', titulo: 'Fracciones', venceEn: D('2026-12-13T05:59:00Z'), abreEn: null, cursoId: curso.id, curso }];
   const alumnos: Fila[] = [
     { id: 'al-prepa', tenantId: 't1', activo: true, grupoId: 'g1', nivel: 'PREPARATORIA', cuenta: { rol: 'ALUMNO', activo: true }, nombre: 'Iker Ruiz' },
     { id: 'al-sin', tenantId: 't1', activo: true, grupoId: 'g1', nivel: 'PREPARATORIA', cuenta: null, nombre: 'Sin Cuenta' },
@@ -61,6 +61,8 @@ function mundo() {
           .filter((a) => (where.usuario?.is ? a.cuenta && a.cuenta.rol === where.usuario.is.rol && a.cuenta.activo === where.usuario.is.activo : true))
           .filter((a) => (where.id ? where.id.in.includes(a.id) : true))
           .filter((a) => (where.grupoId ? a.grupoId === where.grupoId : true))
+          // Bloque 3: inscrito en el curso = en el grupo del curso (regla de grupo fijo).
+          .filter((a) => (where.inscripcionesSeccion?.some?.cursoId === curso.id ? a.grupoId === curso.grupoId : !where.inscripcionesSeccion))
           .map((a) => ({ id: a.id, nivel: a.nivel })),
       ),
     },
@@ -72,6 +74,10 @@ function mundo() {
           .filter(({ al }) => al.tenantId === a.tenantId && al.activo === a.activo)
           .filter(({ al }) => (a.id ? a.id.in.includes(al.id) : true))
           .filter(({ al }) => (a.grupoId ? al.grupoId === a.grupoId : true))
+          .filter(({ al }) => {
+            const ins = a.inscripcionesSeccion as Fila | undefined;
+            return ins ? ins.some?.cursoId === curso.id && al.grupoId === curso.grupoId : true;
+          })
           .map(({ r, al }) => ({ tutorId: r.tutorId, alumnoId: r.alumnoId, alumno: { persona: { nombre: al.nombre } } }));
       }),
     },

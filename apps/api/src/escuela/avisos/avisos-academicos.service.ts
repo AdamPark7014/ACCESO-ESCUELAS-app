@@ -23,6 +23,7 @@ import { zonaEscolar } from '../dominio/zona-escolar';
 import type { TipoAviso } from '../mensajeria/puerto';
 import { NotificacionesService } from '../notificaciones.service';
 import { visiblePorUnidad } from '../dominio/unidades';
+import { inscritosEn } from '../inscripcion-seccion';
 
 /** Qué cuenta cada productor: cuántos avisos entraron a la cola y cuántos ya estaban. */
 export type ResultadoAviso = { encolados: number; duplicados: number };
@@ -98,6 +99,7 @@ export class AvisosAcademicosService {
         where: { id: tareaId },
         select: {
           id: true,
+          cursoId: true,
           titulo: true,
           venceEn: true,
           abreEn: true,
@@ -119,12 +121,14 @@ export class AvisosAcademicosService {
       // Tanda 2: en una unidad sin publicar tampoco; se avisa al publicarse la unidad.
       if (!visiblePorUnidad(tarea, ahora)) return NADA;
 
-      const { tenantId, grupoId } = tarea.curso;
-      const vinculos = await this.vinculos(tenantId, { grupoId });
+      // Bloque 3: se avisa a los inscritos en el curso de la tarea, no a todo el grupo.
+      const { tenantId } = tarea.curso;
+      const cursoId = tarea.cursoId;
+      const vinculos = await this.vinculos(tenantId, { cursoId });
       const curso = tarea.curso.materia?.nombre ?? tarea.curso.nombre;
       const zona = zonaEscolar();
 
-      const alumnos = await this.paraCadaAlumno(tenantId, { grupoId }, async (cuenta) => {
+      const alumnos = await this.paraCadaAlumno(tenantId, { cursoId }, async (cuenta) => {
         const { titulo, cuerpo } = avisoTareaNuevaAlumno({
           curso,
           tarea: tarea.titulo,
@@ -180,6 +184,7 @@ export class AvisosAcademicosService {
         where: { id: tareaId },
         select: {
           id: true,
+          cursoId: true,
           titulo: true,
           venceEn: true,
           abreEn: true,
@@ -191,7 +196,8 @@ export class AvisosAcademicosService {
       if (!tarea || !tarea.venceEn) return NADA;
       if (tarea.abreEn && tarea.abreEn > ahora) return NADA;
       if (!visiblePorUnidad(tarea, ahora)) return NADA;
-      const { tenantId, grupoId } = tarea.curso;
+      const { tenantId } = tarea.curso;
+      const cursoId = tarea.cursoId;
       const curso = tarea.curso.materia?.nombre ?? tarea.curso.nombre;
       const cuando = new Intl.DateTimeFormat('es-MX', {
         timeZone: zonaEscolar(),
@@ -202,9 +208,9 @@ export class AvisosAcademicosService {
         minute: '2-digit',
       }).format(tarea.venceEn);
       const sello = tarea.venceEn.toISOString();
-      const vinculos = await this.vinculos(tenantId, { grupoId });
+      const vinculos = await this.vinculos(tenantId, { cursoId });
 
-      const alumnos = await this.paraCadaAlumno(tenantId, { grupoId }, async (cuenta) =>
+      const alumnos = await this.paraCadaAlumno(tenantId, { cursoId }, async (cuenta) =>
         this.encolarAlumno({
           tenantId,
           alumnoDestinoId: cuenta.alumnoId,
@@ -484,12 +490,12 @@ export class AvisosAcademicosService {
    */
   private async vinculos(
     tenantId: string,
-    filtro: { alumnoIds: string[] } | { grupoId: string },
+    filtro: { alumnoIds: string[] } | { cursoId: string },
   ): Promise<Vinculo[]> {
     const alumno =
       'alumnoIds' in filtro
         ? { tenantId, activo: true, id: { in: filtro.alumnoIds } }
-        : { tenantId, activo: true, grupoId: filtro.grupoId };
+        : { tenantId, activo: true, ...inscritosEn(filtro.cursoId) };
     const filas = await this.prisma.relacionTutorAlumno.findMany({
       where: { tutor: { tenantId }, alumno },
       select: {
@@ -532,7 +538,7 @@ export class AvisosAcademicosService {
    */
   private async paraCadaAlumno(
     tenantId: string,
-    filtro: { alumnoIds: string[] } | { grupoId: string },
+    filtro: { alumnoIds: string[] } | { cursoId: string },
     producir: (cuenta: CuentaDeAlumno) => Promise<'encolado' | 'duplicado' | 'fallo' | 'omitido'>,
   ): Promise<ResultadoAviso> {
     const r = { ...NADA };
@@ -542,7 +548,7 @@ export class AvisosAcademicosService {
           tenantId,
           activo: true,
           usuario: { is: { rol: 'ALUMNO', activo: true } },
-          ...('alumnoIds' in filtro ? { id: { in: filtro.alumnoIds } } : { grupoId: filtro.grupoId }),
+          ...('alumnoIds' in filtro ? { id: { in: filtro.alumnoIds } } : inscritosEn(filtro.cursoId)),
         },
         select: { id: true, nivel: true },
       });

@@ -71,7 +71,19 @@ describe('RetiroHctService', () => {
 describe('AlumnosService.darDeBaja con Hik-Connect', () => {
   it('la baja pide el retiro y lo reporta', async () => {
     const prisma: any = {
-      alumno: { findFirst: jest.fn().mockResolvedValue({ id: 'a1', activo: true }), update: jest.fn() },
+      alumno: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'a1', activo: true }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'a1', activo: false, grupoId: 'g1' }]),
+        update: jest.fn(),
+      },
+      curso: { findMany: jest.fn().mockResolvedValue([{ id: 'c1', grupoId: 'g1' }]) },
+      inscripcionSeccion: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'i1', alumnoId: 'a1', cursoId: 'c1', origen: 'GRUPO', estado: 'INSCRITO' }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        createMany: jest.fn(),
+      },
       cargoFamilia: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       $executeRaw: jest.fn().mockResolvedValue(1),
     };
@@ -82,5 +94,11 @@ describe('AlumnosService.darDeBaja con Hik-Connect', () => {
     expect(retiro.retirarPorBaja).toHaveBeenCalledWith('t1', 'a1');
     // Bloque 4: la baja también cancela los cargos futuros, en la misma transacción.
     expect(prisma.cargoFamilia.updateMany).toHaveBeenCalled();
+    // Bloque 3: la baja también saca al alumno de sus clases, sin borrar la historia.
+    expect(prisma.inscripcionSeccion.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['i1'] } },
+      data: { estado: 'BAJA', bajaEn: expect.any(Date) },
+    });
+    expect(prisma.inscripcionSeccion.createMany).not.toHaveBeenCalled();
   });
 });
