@@ -7084,12 +7084,33 @@ export type AvisoDelAlumno = import('@escuela/dominio').Notificacion;
 
 export interface PreguntaParaContestar {
   id: string;
-  tipo: 'OPCION_MULTIPLE' | 'VERDADERO_FALSO' | 'RESPUESTA_CORTA' | 'NUMERICA';
+  tipo: TipoPreguntaCuestionario;
   enunciado: string;
   puntos: number;
+  /** Opción múltiple y ordenar (ya revueltas). */
   opciones?: Array<{ id: string; texto: string }>;
   variasCorrectas?: boolean;
+  /** Relacionar: la columna de la izquierda y la derecha revuelta. */
+  izquierda?: Array<{ id: string; texto: string }>;
+  derecha?: Array<{ id: string; texto: string }>;
+  /** Completar: cuántos espacios (`___`) tiene el enunciado. */
+  espacios?: number;
 }
+
+/** Cómo se contesta este examen (lo decide el maestro). */
+export interface ReglasDelExamen {
+  nivel: NivelExamen;
+  alSalir: 'PAUSAR' | 'ANOTAR' | 'ENTREGAR';
+  unaPorPantalla: boolean;
+  sinRegresar: boolean;
+  calculadora: boolean;
+}
+
+export type TipoIncidenteExamen =
+  | 'SALIO_PANTALLA_COMPLETA'
+  | 'CAMBIO_PESTANA'
+  | 'PERDIO_FOCO'
+  | 'PEGAR';
 
 export type RespuestaCuestionario = string | string[] | boolean;
 
@@ -7119,7 +7140,13 @@ export const miAula = {
     }>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/intentos`, f);
   },
   iniciarCuestionario: (t: string, tareaId: string) =>
-    pedir<{ intentoId: string; limiteEn: string | null; preguntas: PreguntaParaContestar[] }>(
+    pedir<{
+      intentoId: string;
+      limiteEn: string | null;
+      /** Falta en servidores viejos: entonces es un cuestionario abierto. */
+      examen?: ReglasDelExamen;
+      preguntas: PreguntaParaContestar[];
+    }>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/intentos`,
       { method: 'POST' },
     ),
@@ -7138,6 +7165,16 @@ export const miAula = {
       method: 'POST',
       body: JSON.stringify({ respuestas }),
     }),
+  /** POST /cuestionario-intentos/:id/incidentes — el servidor dice qué sigue. */
+  reportarIncidente: (
+    t: string,
+    intentoId: string,
+    datos: { tipo: TipoIncidenteExamen; segundos?: number; ocurrioEn?: string },
+  ) =>
+    pedir<{ accion: 'ANOTADO' | 'PAUSADO' | 'ENTREGAR' | 'ANULADO' }>(
+      `/tenants/${t}/cuestionario-intentos/${encodeURIComponent(intentoId)}/incidentes`,
+      { method: 'POST', body: JSON.stringify(datos) },
+    ),
   /** GET /cuestionario-intentos/:id — para saber cómo quedó uno que ya se envió (409). */
   resultadoCuestionario: (t: string, intentoId: string) =>
     pedir<{ calificacion: number; puntos: number; posibles: number }>(
@@ -7349,17 +7386,44 @@ export type TipoPreguntaCuestionario =
   | 'OPCION_MULTIPLE'
   | 'VERDADERO_FALSO'
   | 'RESPUESTA_CORTA'
-  | 'NUMERICA';
+  | 'NUMERICA'
+  | 'RELACIONAR'
+  | 'ORDENAR'
+  | 'COMPLETAR';
+
+export type NivelExamen = 'ABIERTO' | 'VIGILADO' | 'BLOQUEADO' | 'BLOQUEADO_SALON';
+export type DificultadPregunta = 'FACIL' | 'MEDIA' | 'DIFICIL';
+
+/** Lo que el maestro manda para crear una pregunta (en el cuestionario o en un banco). */
+export interface PreguntaNueva {
+  tipo: TipoPreguntaCuestionario;
+  enunciado: string;
+  puntos: number;
+  opciones?: Array<{ id: string; texto: string; lado?: 'izq' | 'der' }>;
+  correcta: unknown;
+}
 
 export interface PreguntaDelDocente {
   id: string;
   tipo: TipoPreguntaCuestionario;
   enunciado: string;
   puntos: number;
-  opciones: Array<{ id: string; texto: string }> | null;
-  /** Opción múltiple: ids; V/F: boolean; corta: textos aceptados; numérica: {valor, tolerancia}. */
+  opciones: Array<{ id: string; texto: string; lado?: 'izq' | 'der' }> | null;
+  /**
+   * Opción múltiple: ids; V/F: boolean; corta: textos aceptados; numérica: {valor, tolerancia};
+   * relacionar: {idIzq: idDer}; ordenar: ids en orden; completar: aceptadas por espacio.
+   */
   correcta: unknown;
   orden: number;
+}
+
+export interface ReglaSorteoDelDocente {
+  id: string;
+  bancoId: string;
+  cantidad: number;
+  dificultad: DificultadPregunta | null;
+  tema: string | null;
+  banco: { id: string; nombre: string };
 }
 
 export interface CuestionarioDelDocente {
@@ -7368,7 +7432,36 @@ export interface CuestionarioDelDocente {
   minutos: number | null;
   mezclar: boolean;
   mostrarRespuestas: 'AL_ENVIAR' | 'AL_CERRAR' | 'NUNCA';
+  /** Exámenes (07-12-2026). Faltan en servidores viejos. */
+  nivel?: NivelExamen;
+  alSalir?: 'PAUSAR' | 'ANOTAR' | 'ENTREGAR';
+  anularSiIA?: boolean;
+  unaPorPantalla?: boolean;
+  sinRegresar?: boolean;
+  calculadora?: boolean;
   preguntas: PreguntaDelDocente[];
+  sorteos?: ReglaSorteoDelDocente[];
+}
+
+export interface AjustesDelExamen {
+  minutos: number | null;
+  mezclar: boolean;
+  mostrarRespuestas: string;
+  nivel?: NivelExamen;
+  alSalir?: 'PAUSAR' | 'ANOTAR' | 'ENTREGAR';
+  unaPorPantalla?: boolean;
+  sinRegresar?: boolean;
+}
+
+export interface IntentoEnVivo {
+  intentoId: string;
+  alumno: { id: string; nombre: string };
+  iniciadoEn: string;
+  limiteEn: string | null;
+  enviadoEn: string | null;
+  estado: 'CONTESTANDO' | 'PAUSADO' | 'ANULADO' | 'ENTREGO';
+  motivoAnulado: string | null;
+  incidentes: Array<{ tipo: string; ocurrioEn: string; segundos: number | null; detalle: string | null }>;
 }
 
 export const constructorCuestionario = {
@@ -7385,7 +7478,7 @@ export const constructorCuestionario = {
   configurar: (
     t: string,
     tareaId: string,
-    datos: { minutos: number | null; mezclar: boolean; mostrarRespuestas: string },
+    datos: AjustesDelExamen,
   ) =>
     pedir<Omit<CuestionarioDelDocente, 'preguntas'>>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario`,
@@ -7394,14 +7487,7 @@ export const constructorCuestionario = {
   agregarPregunta: (
     t: string,
     tareaId: string,
-    datos: {
-      tipo: TipoPreguntaCuestionario;
-      enunciado: string;
-      puntos: number;
-      opciones?: Array<{ id: string; texto: string }>;
-      correcta: unknown;
-      orden: number;
-    },
+    datos: PreguntaNueva & { orden: number },
   ) =>
     pedir<PreguntaDelDocente>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/preguntas`,
@@ -7410,6 +7496,90 @@ export const constructorCuestionario = {
   borrarPregunta: (t: string, tareaId: string, preguntaId: string) =>
     pedir<{ borrada: true }>(
       `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/preguntas/${encodeURIComponent(preguntaId)}`,
+      { method: 'DELETE' },
+    ),
+  /** PUT — «a cada alumno le tocan N de este banco». Reemplaza las reglas. */
+  definirSorteo: (
+    t: string,
+    tareaId: string,
+    reglas: Array<{ bancoId: string; cantidad: number; dificultad: DificultadPregunta | null; tema: string | null }>,
+  ) =>
+    pedir<CuestionarioDelDocente>(
+      `/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/sorteo`,
+      { method: 'PUT', body: JSON.stringify({ reglas }) },
+    ),
+  /** GET — quién contesta, quién está en pausa o anulado, quién entregó. */
+  enVivo: (t: string, tareaId: string) =>
+    pedir<IntentoEnVivo[]>(`/tenants/${t}/tareas/${encodeURIComponent(tareaId)}/cuestionario/en-vivo`),
+  dejarContinuar: (t: string, intentoId: string) =>
+    pedir<{ continua: true }>(
+      `/tenants/${t}/cuestionario-intentos/${encodeURIComponent(intentoId)}/continuar`,
+      { method: 'POST' },
+    ),
+  anular: (t: string, intentoId: string, motivo?: string) =>
+    pedir<{ anulado: true }>(`/tenants/${t}/cuestionario-intentos/${encodeURIComponent(intentoId)}/anular`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    }),
+};
+
+/* ── Bancos de preguntas (BancosPreguntasController) ─────────────────────── */
+
+export interface BancoResumen {
+  id: string;
+  nombre: string;
+  materiaId: string | null;
+  compartido: boolean;
+  mio: boolean;
+  preguntas: number;
+  actualizadoEn: string;
+}
+
+export interface PreguntaDeBanco extends Omit<PreguntaDelDocente, 'orden'> {
+  bancoId: string;
+  tema: string | null;
+  dificultad: DificultadPregunta;
+}
+
+export interface BancoCompleto {
+  id: string;
+  nombre: string;
+  materiaId: string | null;
+  compartido: boolean;
+  mio: boolean;
+  preguntas: PreguntaDeBanco[];
+}
+
+export const bancosPreguntas = {
+  listar: (t: string) => pedir<BancoResumen[]>(`/tenants/${t}/bancos-preguntas`),
+  crear: (t: string, datos: { nombre: string; compartido?: boolean }) =>
+    pedir<{ id: string }>(`/tenants/${t}/bancos-preguntas`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+  ver: (t: string, bancoId: string) =>
+    pedir<BancoCompleto>(`/tenants/${t}/bancos-preguntas/${encodeURIComponent(bancoId)}`),
+  cambiar: (t: string, bancoId: string, datos: { nombre?: string; compartido?: boolean }) =>
+    pedir<{ id: string }>(`/tenants/${t}/bancos-preguntas/${encodeURIComponent(bancoId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+  borrar: (t: string, bancoId: string) =>
+    pedir<{ borrado: true }>(`/tenants/${t}/bancos-preguntas/${encodeURIComponent(bancoId)}`, {
+      method: 'DELETE',
+    }),
+  agregarPregunta: (
+    t: string,
+    bancoId: string,
+    datos: PreguntaNueva & { tema?: string | null; dificultad: DificultadPregunta },
+  ) =>
+    pedir<PreguntaDeBanco>(`/tenants/${t}/bancos-preguntas/${encodeURIComponent(bancoId)}/preguntas`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+  borrarPregunta: (t: string, bancoId: string, preguntaId: string) =>
+    pedir<{ borrada: true }>(
+      `/tenants/${t}/bancos-preguntas/${encodeURIComponent(bancoId)}/preguntas/${encodeURIComponent(preguntaId)}`,
       { method: 'DELETE' },
     ),
 };

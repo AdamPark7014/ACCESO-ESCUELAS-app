@@ -5,7 +5,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
@@ -25,16 +24,20 @@ import {
   useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 
 import { Cargando, EstadoError, useAviso, useConfirmar } from '../../../components/ui';
 import {
+  bancosPreguntas,
   constructorCuestionario,
+  type BancoResumen,
   type CuestionarioDelDocente,
+  type DificultadPregunta,
+  type NivelExamen,
   type PreguntaDelDocente,
-  type TipoPreguntaCuestionario,
 } from '../../../lib/api';
+import { DIFICULTADES, EditorPregunta, respuestaLegible, tipoLegible } from './editor-pregunta';
+import { DialogoEnVivo } from './examen-en-vivo';
 
 /**
  * El maestro convierte una tarea en cuestionario y lo arma: tiempo, mezclar,
@@ -46,36 +49,37 @@ import {
  * no ofrecer lo que va a rebotar.
  */
 
-const TIPOS: Array<{ valor: TipoPreguntaCuestionario; etiqueta: string }> = [
-  { valor: 'OPCION_MULTIPLE', etiqueta: 'Opción múltiple' },
-  { valor: 'VERDADERO_FALSO', etiqueta: 'Verdadero o falso' },
-  { valor: 'RESPUESTA_CORTA', etiqueta: 'Respuesta corta' },
-  { valor: 'NUMERICA', etiqueta: 'Numérica' },
+const NIVELES: Array<{ valor: NivelExamen; etiqueta: string; detalle: string; listo: boolean }> = [
+  { valor: 'ABIERTO', etiqueta: 'Abierto', detalle: 'Web o app, como una tarea. Para repasos.', listo: true },
+  {
+    valor: 'VIGILADO',
+    etiqueta: 'Vigilado',
+    detalle: 'A pantalla completa. Si cambia de pestaña o sale, queda anotado y se aplica lo que elijas abajo.',
+    listo: true,
+  },
+  {
+    valor: 'BLOQUEADO',
+    etiqueta: 'Bloqueado',
+    detalle: 'Solo en la app, un dispositivo, sin salir ni capturas. Llega con el modo examen de la app.',
+    listo: false,
+  },
+  {
+    valor: 'BLOQUEADO_SALON',
+    etiqueta: 'Bloqueado en el salón',
+    detalle: 'Lo mismo, más el código del pizarrón que cambia cada 30 s. Llega con la app.',
+    listo: false,
+  },
+];
+const AL_SALIR: Array<{ valor: 'PAUSAR' | 'ANOTAR' | 'ENTREGAR'; etiqueta: string }> = [
+  { valor: 'PAUSAR', etiqueta: 'Pausar hasta que yo lo deje seguir' },
+  { valor: 'ANOTAR', etiqueta: 'Solo anotarlo' },
+  { valor: 'ENTREGAR', etiqueta: 'Entregar lo que lleve' },
 ];
 const CUANDO: Array<{ valor: string; etiqueta: string }> = [
   { valor: 'AL_CERRAR', etiqueta: 'Cuando cierre la tarea' },
   { valor: 'AL_ENVIAR', etiqueta: 'En cuanto envíen' },
   { valor: 'NUNCA', etiqueta: 'Nunca' },
 ];
-const tipoLegible = (t: string) => TIPOS.find((x) => x.valor === t)?.etiqueta ?? t;
-
-function respuestaLegible(p: PreguntaDelDocente): string {
-  const c = p.correcta;
-  if (p.tipo === 'OPCION_MULTIPLE' && Array.isArray(c)) {
-    return (p.opciones ?? [])
-      .filter((o) => (c as string[]).includes(o.id))
-      .map((o) => o.texto)
-      .join(' · ');
-  }
-  if (p.tipo === 'VERDADERO_FALSO') return c === true ? 'Verdadero' : 'Falso';
-  if (p.tipo === 'RESPUESTA_CORTA' && Array.isArray(c)) return (c as string[]).join(' · ');
-  if (p.tipo === 'NUMERICA' && c && typeof c === 'object') {
-    const n = c as { valor: number; tolerancia?: number };
-    return n.tolerancia ? `${n.valor} ± ${n.tolerancia}` : String(n.valor);
-  }
-  return '';
-}
-
 export function DialogoConstructorCuestionario({
   tenantId,
   tarea,
@@ -95,6 +99,11 @@ export function DialogoConstructorCuestionario({
   const [minutos, setMinutos] = React.useState('');
   const [mezclar, setMezclar] = React.useState(true);
   const [mostrar, setMostrar] = React.useState('AL_CERRAR');
+  const [nivel, setNivel] = React.useState<NivelExamen>('ABIERTO');
+  const [alSalir, setAlSalir] = React.useState<'PAUSAR' | 'ANOTAR' | 'ENTREGAR'>('PAUSAR');
+  const [unaPorPantalla, setUnaPorPantalla] = React.useState(false);
+  const [sinRegresar, setSinRegresar] = React.useState(false);
+  const [viendoEnVivo, setViendoEnVivo] = React.useState(false);
   const [guardandoAjustes, setGuardandoAjustes] = React.useState(false);
   const [agregando, setAgregando] = React.useState(false);
 
@@ -107,6 +116,10 @@ export function DialogoConstructorCuestionario({
         setMinutos(c.minutos === null ? '' : String(c.minutos));
         setMezclar(c.mezclar);
         setMostrar(c.mostrarRespuestas);
+        setNivel(c.nivel ?? 'ABIERTO');
+        setAlSalir(c.alSalir ?? 'PAUSAR');
+        setUnaPorPantalla(c.unaPorPantalla ?? false);
+        setSinRegresar(c.sinRegresar ?? false);
       }
     } catch (e) {
       setError(e);
@@ -123,7 +136,11 @@ export function DialogoConstructorCuestionario({
     !cuest ||
     minutosNum !== cuest.minutos ||
     mezclar !== cuest.mezclar ||
-    mostrar !== cuest.mostrarRespuestas;
+    mostrar !== cuest.mostrarRespuestas ||
+    nivel !== (cuest.nivel ?? 'ABIERTO') ||
+    alSalir !== (cuest.alSalir ?? 'PAUSAR') ||
+    unaPorPantalla !== (cuest.unaPorPantalla ?? false) ||
+    (unaPorPantalla && sinRegresar) !== (cuest.sinRegresar ?? false);
 
   async function guardarAjustes() {
     setGuardandoAjustes(true);
@@ -132,6 +149,10 @@ export function DialogoConstructorCuestionario({
         minutos: minutosNum,
         mezclar,
         mostrarRespuestas: mostrar,
+        nivel,
+        alSalir,
+        unaPorPantalla,
+        sinRegresar: unaPorPantalla && sinRegresar,
       });
       setCambio(true);
       aviso.exito(
@@ -231,7 +252,77 @@ export function DialogoConstructorCuestionario({
                   sx={{ mt: { sm: 0.25 } }}
                 />
               </Stack>
-              <Box sx={{ mt: 1 }}>
+              <Typography variant="subtitle2" component="h3" sx={{ mt: 2.5, mb: 1 }}>
+                ¿Qué tan cerrado va?
+              </Typography>
+              <RadioGroup
+                value={nivel}
+                onChange={(e) => setNivel(e.target.value as NivelExamen)}
+                sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}
+              >
+                {NIVELES.map((n) => (
+                  <Paper
+                    key={n.valor}
+                    variant="outlined"
+                    sx={{
+                      px: 1.5,
+                      py: 1,
+                      borderWidth: nivel === n.valor ? 2 : 1,
+                      borderColor: nivel === n.valor ? 'primary.main' : undefined,
+                      opacity: n.listo ? 1 : 0.6,
+                    }}
+                  >
+                    <FormControlLabel
+                      value={n.valor}
+                      disabled={!n.listo}
+                      control={<Radio size="small" />}
+                      sx={{ alignItems: 'flex-start', m: 0, width: '100%' }}
+                      label={
+                        <Box sx={{ pt: 0.75 }}>
+                          <Typography variant="body2" fontWeight={600}>
+                            {n.etiqueta}
+                          </Typography>
+                          <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
+                            {n.detalle}
+                          </Typography>
+                        </Box>
+                      }
+                    />
+                  </Paper>
+                ))}
+              </RadioGroup>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Si sale del examen"
+                  value={alSalir}
+                  disabled={nivel === 'ABIERTO'}
+                  onChange={(e) => setAlSalir(e.target.value as 'PAUSAR' | 'ANOTAR' | 'ENTREGAR')}
+                  sx={{ width: { xs: '100%', sm: 300 } }}
+                >
+                  {AL_SALIR.map((a) => (
+                    <MenuItem key={a.valor} value={a.valor}>
+                      {a.etiqueta}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <FormControlLabel
+                  control={<Switch checked={unaPorPantalla} onChange={(e) => setUnaPorPantalla(e.target.checked)} />}
+                  label="Una pregunta por pantalla"
+                />
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={unaPorPantalla && sinRegresar}
+                      disabled={!unaPorPantalla}
+                      onChange={(e) => setSinRegresar(e.target.checked)}
+                    />
+                  }
+                  label="Sin regresar"
+                />
+              </Stack>
+              <Box sx={{ mt: 1.5 }}>
                 <Button
                   variant={cuest ? 'outlined' : 'contained'}
                   disabled={guardandoAjustes || minutosMal || (Boolean(cuest) && !ajustesCambiados)}
@@ -243,6 +334,11 @@ export function DialogoConstructorCuestionario({
                       ? 'Guardar ajustes'
                       : 'Convertir en cuestionario'}
                 </Button>
+                {cuest && (
+                  <Button sx={{ ml: 1 }} onClick={() => setViendoEnVivo(true)}>
+                    Ver en vivo
+                  </Button>
+                )}
               </Box>
             </Box>
 
@@ -262,8 +358,9 @@ export function DialogoConstructorCuestionario({
                 </Stack>
                 {cuest.preguntas.length === 0 ? (
                   <Alert severity="info">
-                    Todavía no tiene preguntas. Los alumnos no pueden contestarlo hasta que agregues
-                    al menos una.
+                    {(cuest.sorteos ?? []).length > 0
+                      ? 'Sin preguntas fijas: a cada alumno le tocan solo las del banco.'
+                      : 'Todavía no tiene preguntas. Agrega al menos una o sortea del banco de preguntas.'}
                   </Alert>
                 ) : (
                   <Paper variant="outlined" component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
@@ -319,12 +416,13 @@ export function DialogoConstructorCuestionario({
                   </Paper>
                 )}
                 {agregando ? (
-                  <NuevaPregunta
-                    tenantId={tenantId}
-                    tareaId={tarea.id}
-                    orden={cuest.preguntas.length}
+                  <EditorPregunta
                     alCancelar={() => setAgregando(false)}
-                    alGuardar={async () => {
+                    alEnviar={async (p) => {
+                      await constructorCuestionario.agregarPregunta(tenantId, tarea.id, {
+                        ...p,
+                        orden: cuest.preguntas.length,
+                      });
                       setCambio(true);
                       setAgregando(false);
                       await cargar();
@@ -337,7 +435,21 @@ export function DialogoConstructorCuestionario({
                 )}
               </Box>
             )}
+            {cuest && (
+              <SorteoDelBanco
+                tenantId={tenantId}
+                tareaId={tarea.id}
+                reglas={cuest.sorteos ?? []}
+                alCambiar={async () => {
+                  setCambio(true);
+                  await cargar();
+                }}
+              />
+            )}
           </Stack>
+        )}
+        {viendoEnVivo && (
+          <DialogoEnVivo tenantId={tenantId} tarea={tarea} onCerrar={() => setViendoEnVivo(false)} />
         )}
       </DialogContent>
       <DialogActions>
@@ -347,90 +459,50 @@ export function DialogoConstructorCuestionario({
   );
 }
 
-function NuevaPregunta({
+/**
+ * «A cada alumno le tocan N de este banco». Las reglas se guardan todas
+ * juntas; el servidor revisa que el banco alcance.
+ */
+function SorteoDelBanco({
   tenantId,
   tareaId,
-  orden,
-  alCancelar,
-  alGuardar,
+  reglas,
+  alCambiar,
 }: {
   tenantId: string;
   tareaId: string;
-  orden: number;
-  alCancelar: () => void;
-  alGuardar: () => Promise<void>;
+  reglas: NonNullable<CuestionarioDelDocente['sorteos']>;
+  alCambiar: () => Promise<void>;
 }) {
   const aviso = useAviso();
-  const [tipo, setTipo] = React.useState<TipoPreguntaCuestionario>('OPCION_MULTIPLE');
-  const [enunciado, setEnunciado] = React.useState('');
-  const [puntos, setPuntos] = React.useState('1');
-  const [opciones, setOpciones] = React.useState<Array<{ id: string; texto: string }>>([
-    { id: 'a', texto: '' },
-    { id: 'b', texto: '' },
-  ]);
-  const [correctas, setCorrectas] = React.useState<string[]>([]);
-  const [vf, setVf] = React.useState<'true' | 'false' | ''>('');
-  const [aceptadas, setAceptadas] = React.useState('');
-  const [valor, setValor] = React.useState('');
-  const [tolerancia, setTolerancia] = React.useState('0');
+  const [bancos, setBancos] = React.useState<BancoResumen[] | null>(null);
+  const [bancoId, setBancoId] = React.useState('');
+  const [cantidad, setCantidad] = React.useState('5');
+  const [dificultad, setDificultad] = React.useState<DificultadPregunta | ''>('');
   const [guardando, setGuardando] = React.useState(false);
 
-  const puntosNum = Number(puntos.replace(',', '.'));
-  const puntosMal = !(puntosNum > 0 && puntosNum <= 100);
-  const numero = (t: string) => Number(t.trim().replace(',', '.'));
-  const listas = aceptadas
-    .split('\n')
-    .map((x) => x.trim())
-    .filter(Boolean);
+  React.useEffect(() => {
+    bancosPreguntas
+      .listar(tenantId)
+      .then(setBancos)
+      .catch(() => setBancos([]));
+  }, [tenantId]);
 
-  const completa =
-    enunciado.trim() !== '' &&
-    !puntosMal &&
-    (tipo === 'OPCION_MULTIPLE'
-      ? opciones.length >= 2 && opciones.every((o) => o.texto.trim()) && correctas.length > 0
-      : tipo === 'VERDADERO_FALSO'
-        ? vf !== ''
-        : tipo === 'RESPUESTA_CORTA'
-          ? listas.length > 0
-          : valor.trim() !== '' &&
-            Number.isFinite(numero(valor)) &&
-            numero(tolerancia || '0') >= 0);
+  const actuales = reglas.map((r) => ({
+    bancoId: r.bancoId,
+    cantidad: r.cantidad,
+    dificultad: r.dificultad,
+    tema: r.tema,
+  }));
+  const cantidadNum = Number(cantidad);
+  const total = reglas.reduce((s, r) => s + r.cantidad, 0);
 
-  function siguienteId(): string {
-    for (let i = 0; i < 26; i++) {
-      const id = String.fromCharCode(97 + i);
-      if (!opciones.some((o) => o.id === id)) return id;
-    }
-    return `o${opciones.length}`;
-  }
-
-  async function guardar() {
+  async function guardar(nuevas: typeof actuales) {
     setGuardando(true);
     try {
-      const correcta =
-        tipo === 'OPCION_MULTIPLE'
-          ? correctas
-          : tipo === 'VERDADERO_FALSO'
-            ? vf === 'true'
-            : tipo === 'RESPUESTA_CORTA'
-              ? listas
-              : { valor: numero(valor), tolerancia: numero(tolerancia || '0') };
-      await constructorCuestionario.agregarPregunta(tenantId, tareaId, {
-        tipo,
-        enunciado: enunciado.trim(),
-        puntos: puntosNum,
-        ...(tipo === 'OPCION_MULTIPLE'
-          ? {
-              opciones: opciones.map((o) => ({
-                id: o.id,
-                texto: o.texto.trim(),
-              })),
-            }
-          : {}),
-        correcta,
-        orden,
-      });
-      await alGuardar();
+      await constructorCuestionario.definirSorteo(tenantId, tareaId, nuevas);
+      await alCambiar();
+      setBancoId('');
     } catch (e) {
       aviso.desdeError(e);
     } finally {
@@ -438,160 +510,104 @@ function NuevaPregunta({
     }
   }
 
+  const etiquetaDificultad = (d: DificultadPregunta | null) =>
+    d ? DIFICULTADES.find((x) => x.valor === d)?.etiqueta.toLowerCase() : 'cualquier dificultad';
+
   return (
-    <Paper variant="outlined" sx={{ p: 2, mt: 1.5 }}>
-      <Stack spacing={2}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+    <Box>
+      <Stack direction="row" alignItems="baseline" sx={{ mb: 1 }}>
+        <Typography variant="subtitle2" component="h3" sx={{ flex: 1 }}>
+          Sorteo del banco de preguntas
+        </Typography>
+        <Button size="small" href="/aula/banco" target="_blank">
+          Abrir mis bancos
+        </Button>
+      </Stack>
+      <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)', mb: 1 }}>
+        A cada alumno le tocan preguntas distintas del banco, además de las fijas de arriba. Dos compañeros juntos casi
+        nunca ven el mismo examen.
+      </Typography>
+      {reglas.length > 0 && (
+        <Paper variant="outlined" component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mb: 1 }}>
+          {reglas.map((r, i) => (
+            <li key={r.id}>
+              {i > 0 && <Divider component="div" />}
+              <Stack direction="row" alignItems="center" sx={{ pl: 2, pr: 1, py: 1 }}>
+                <Typography variant="body2" sx={{ flex: 1 }}>
+                  <b>{r.cantidad}</b> de «{r.banco.nombre}», {etiquetaDificultad(r.dificultad)}
+                  {r.tema ? `, tema ${r.tema}` : ''}
+                </Typography>
+                <IconButton
+                  aria-label={`Quitar la regla ${i + 1}`}
+                  disabled={guardando}
+                  onClick={() => void guardar(actuales.filter((_, j) => j !== i))}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+            </li>
+          ))}
+        </Paper>
+      )}
+      {reglas.length > 0 && (
+        <Typography variant="caption" component="p" className="ae-cifras" sx={{ mb: 1, color: 'var(--ae-texto-suave)' }}>
+          Cada alumno recibe {total} {total === 1 ? 'pregunta' : 'preguntas'} del banco.
+        </Typography>
+      )}
+      {bancos !== null && bancos.length === 0 ? (
+        <Alert severity="info">
+          Todavía no tienes bancos de preguntas. <a href="/aula/banco">Crea uno</a> y vuelve aquí.
+        </Alert>
+      ) : (
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
           <TextField
             select
             size="small"
-            label="Tipo"
-            value={tipo}
-            onChange={(e) => setTipo(e.target.value as TipoPreguntaCuestionario)}
-            sx={{ width: { xs: '100%', sm: 220 } }}
+            label="Banco"
+            value={bancoId}
+            onChange={(e) => setBancoId(e.target.value)}
+            sx={{ minWidth: 220, flex: 1 }}
           >
-            {TIPOS.map((t) => (
-              <MenuItem key={t.valor} value={t.valor}>
-                {t.etiqueta}
+            {(bancos ?? []).map((b) => (
+              <MenuItem key={b.id} value={b.id}>
+                {b.nombre} ({b.preguntas}){b.mio ? '' : ' · compartido'}
               </MenuItem>
             ))}
           </TextField>
           <TextField
             size="small"
-            label="Puntos"
-            value={puntos}
-            onChange={(e) => setPuntos(e.target.value)}
-            inputProps={{ inputMode: 'decimal' }}
-            error={puntos.trim() !== '' && puntosMal}
-            helperText={puntos.trim() !== '' && puntosMal ? 'De 1 a 100' : ' '}
-            sx={{ width: { xs: '100%', sm: 120 } }}
+            label="Cuántas"
+            value={cantidad}
+            onChange={(e) => setCantidad(e.target.value)}
+            inputProps={{ inputMode: 'numeric' }}
+            sx={{ width: { xs: '100%', sm: 100 } }}
           />
-        </Stack>
-        <TextField
-          size="small"
-          label="Pregunta"
-          multiline
-          minRows={2}
-          value={enunciado}
-          onChange={(e) => setEnunciado(e.target.value)}
-          inputProps={{ maxLength: 2000 }}
-          autoFocus
-        />
-
-        {tipo === 'OPCION_MULTIPLE' && (
-          <Box>
-            <Typography
-              variant="caption"
-              component="p"
-              sx={{ mb: 0.5, color: 'var(--ae-texto-suave)' }}
-            >
-              Marca la correcta. Si marcas varias, el alumno tiene que elegirlas todas.
-            </Typography>
-            <Stack spacing={1}>
-              {opciones.map((o, i) => (
-                <Stack key={o.id} direction="row" spacing={1} alignItems="center">
-                  <Checkbox
-                    checked={correctas.includes(o.id)}
-                    onChange={(e) =>
-                      setCorrectas((c) =>
-                        e.target.checked ? [...c, o.id] : c.filter((x) => x !== o.id),
-                      )
-                    }
-                    inputProps={{ 'aria-label': `Opción ${i + 1} es correcta` }}
-                  />
-                  <TextField
-                    size="small"
-                    fullWidth
-                    placeholder={`Opción ${i + 1}`}
-                    value={o.texto}
-                    onChange={(e) =>
-                      setOpciones((xs) =>
-                        xs.map((x) => (x.id === o.id ? { ...x, texto: e.target.value } : x)),
-                      )
-                    }
-                    inputProps={{
-                      maxLength: 500,
-                      'aria-label': `Texto de la opción ${i + 1}`,
-                    }}
-                  />
-                  <IconButton
-                    aria-label={`Quitar la opción ${i + 1}`}
-                    disabled={opciones.length <= 2}
-                    onClick={() => {
-                      setOpciones((xs) => xs.filter((x) => x.id !== o.id));
-                      setCorrectas((c) => c.filter((x) => x !== o.id));
-                    }}
-                  >
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                </Stack>
-              ))}
-            </Stack>
-            <Button
-              size="small"
-              startIcon={<AddIcon />}
-              disabled={opciones.length >= 8}
-              onClick={() => setOpciones((xs) => [...xs, { id: siguienteId(), texto: '' }])}
-              sx={{ mt: 0.5 }}
-            >
-              Otra opción
-            </Button>
-          </Box>
-        )}
-
-        {tipo === 'VERDADERO_FALSO' && (
-          <RadioGroup row value={vf} onChange={(e) => setVf(e.target.value as 'true' | 'false')}>
-            <FormControlLabel value="true" control={<Radio />} label="Es verdadero" />
-            <FormControlLabel value="false" control={<Radio />} label="Es falso" />
-          </RadioGroup>
-        )}
-
-        {tipo === 'RESPUESTA_CORTA' && (
           <TextField
+            select
             size="small"
-            label="Respuestas aceptadas"
-            multiline
-            minRows={2}
-            value={aceptadas}
-            onChange={(e) => setAceptadas(e.target.value)}
-            helperText="Una por renglón. No importan mayúsculas ni acentos."
-          />
-        )}
-
-        {tipo === 'NUMERICA' && (
-          <Stack direction="row" spacing={2}>
-            <TextField
-              size="small"
-              label="Valor correcto"
-              value={valor}
-              onChange={(e) => setValor(e.target.value)}
-              inputProps={{ inputMode: 'decimal' }}
-              sx={{ flex: 1 }}
-            />
-            <TextField
-              size="small"
-              label="Tolerancia (±)"
-              value={tolerancia}
-              onChange={(e) => setTolerancia(e.target.value)}
-              inputProps={{ inputMode: 'decimal' }}
-              sx={{ flex: 1 }}
-            />
-          </Stack>
-        )}
-
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
-          <Button onClick={alCancelar} disabled={guardando}>
-            Cancelar
-          </Button>
-          <Button
-            variant="contained"
-            disabled={!completa || guardando}
-            onClick={() => void guardar()}
+            label="Dificultad"
+            value={dificultad}
+            onChange={(e) => setDificultad(e.target.value as DificultadPregunta | '')}
+            sx={{ width: { xs: '100%', sm: 160 } }}
           >
-            {guardando ? 'Guardando…' : 'Agregar'}
+            <MenuItem value="">Cualquiera</MenuItem>
+            {DIFICULTADES.map((d) => (
+              <MenuItem key={d.valor} value={d.valor}>
+                {d.etiqueta}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button
+            variant="outlined"
+            disabled={!bancoId || !(Number.isInteger(cantidadNum) && cantidadNum >= 1 && cantidadNum <= 100) || guardando}
+            onClick={() =>
+              void guardar([...actuales, { bancoId, cantidad: cantidadNum, dificultad: dificultad || null, tema: null }])
+            }
+          >
+            Sortear
           </Button>
         </Stack>
-      </Stack>
-    </Paper>
+      )}
+    </Box>
   );
 }

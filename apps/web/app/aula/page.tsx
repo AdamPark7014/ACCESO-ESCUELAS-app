@@ -595,6 +595,14 @@ export default function PantallaAula() {
           ? 'Las materias de tus hijos: material de consulta, tareas y el hilo con el docente.'
           : 'Materias, material de consulta, tareas y comentarios: aquí se coordina la clase.'
       }
+      acciones={
+        puedeDarClase ? (
+          // Exámenes (07-12-2026): los bancos de preguntas para sortear exámenes distintos por alumno.
+          <Button component={Link} href="/aula/banco" variant="outlined">
+            Banco de preguntas
+          </Button>
+        ) : undefined
+      }
     >
       {errorCursos != null && <EstadoError error={errorCursos} onReintentar={() => void cargarCursos()} />}
 

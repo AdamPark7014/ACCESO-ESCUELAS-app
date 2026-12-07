@@ -5,17 +5,12 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   LinearProgress,
-  Radio,
-  RadioGroup,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 
@@ -25,10 +20,40 @@ import {
   miAula,
   type ItemQueSigue,
   type PreguntaParaContestar,
+  type ReglasDelExamen,
   type RespuestaCuestionario,
+  type TipoIncidenteExamen,
 } from '../../../lib/api';
+import { CampoPregunta, estaContestada } from './campo-pregunta';
 
-type Fase = 'aviso' | 'cargando' | 'contestando' | 'enviando' | 'listo' | 'tiempo' | 'error';
+type Fase =
+  | 'aviso'
+  | 'cargando'
+  | 'contestando'
+  | 'enviando'
+  | 'listo'
+  | 'tiempo'
+  | 'error'
+  /** Salió del examen Vigilado y el maestro eligió «Pausar». */
+  | 'pausado'
+  | 'anulado'
+  /** El maestro lo puso en nivel Bloqueado: se contesta en la app. */
+  | 'solo-app';
+
+const ABIERTO: ReglasDelExamen = {
+  nivel: 'ABIERTO',
+  alSalir: 'ANOTAR',
+  unaPorPantalla: false,
+  sinRegresar: false,
+  calculadora: false,
+};
+
+/** El código que manda la API en un 403 del examen (PAUSADO, ANULADO, SOLO_EN_LA_APP…). */
+function codigoDe(e: unknown): string | null {
+  if (!(e instanceof ErrorApi) || e.status !== 403) return null;
+  const c = e.cuerpo as { error?: unknown } | undefined;
+  return typeof c?.error === 'string' ? c.error : null;
+}
 
 const borradorDe = (id: string) => `ae-cuestionario-${id}`;
 
@@ -65,11 +90,25 @@ export function DialogoCuestionario({
   const [confirmarVacias, setConfirmarVacias] = React.useState(false);
   /** El envío automático se intenta UNA vez: si falla, no se reintenta cada segundo. */
   const autoEnviado = React.useRef(false);
+  const [reglas, setReglas] = React.useState<ReglasDelExamen>(ABIERTO);
+  /** Una pregunta por pantalla: cuál se ve. */
+  const [actual, setActual] = React.useState(0);
+  const vigilado = reglas.nivel === 'VIGILADO';
 
   const empezar = async () => {
+    // Pantalla completa se pide aquí, en el toque del alumno: el navegador no
+    // deja pedirla después de un await. Si no la da, el examen sigue igual.
+    if (tarea.cuestionario && document.fullscreenEnabled && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    }
     setFase('cargando');
     try {
       const r = await miAula.iniciarCuestionario(tenantId, tarea.tareaId);
+      const rg = r.examen ?? ABIERTO;
+      setReglas(rg);
+      if (rg.nivel !== 'VIGILADO' && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
       setIntento({ id: r.intentoId, limiteEn: r.limiteEn });
       setPreguntas(r.preguntas);
       // Si recargó la página a medio cuestionario, el servidor le devuelve el
@@ -82,6 +121,11 @@ export function DialogoCuestionario({
       }
       setFase('contestando');
     } catch (e) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      const codigo = codigoDe(e);
+      if (codigo === 'PAUSADO') return setFase('pausado');
+      if (codigo === 'ANULADO') return setFase('anulado');
+      if (codigo === 'SOLO_EN_LA_APP') return setFase('solo-app');
       setError(e);
       setFase('error');
     }
@@ -100,6 +144,7 @@ export function DialogoCuestionario({
     (r: { calificacion: number; puntos: number; posibles: number }) => {
       setResultado(r);
       setFase('listo');
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       if (intento) {
         try {
           localStorage.removeItem(borradorDe(intento.id));
@@ -129,6 +174,9 @@ export function DialogoCuestionario({
             /* cae al aviso de abajo */
           }
         }
+        const codigo = codigoDe(e);
+        if (codigo === 'PAUSADO') return setFase('pausado');
+        if (codigo === 'ANULADO') return setFase('anulado');
         // Sin tiempo, un reintento fallido vuelve al aviso (con su botón), no
         // a un formulario con el reloj en cero.
         if (automatico || (restan !== null && restan <= 0)) {
@@ -169,10 +217,71 @@ export function DialogoCuestionario({
     };
   }, [fase, intento, enviar]);
 
-  const contestadas = preguntas.filter((p) => {
-    const v = resp[p.id];
-    return v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0);
-  }).length;
+  // ── Modo Vigilado: salir de pantalla completa o de la pestaña se reporta, y
+  // el servidor dice qué sigue (pausar, anotar, entregar). Pegar se bloquea.
+  const reportar = React.useCallback(
+    async (tipo: TipoIncidenteExamen, segundos?: number) => {
+      if (!intento) return;
+      try {
+        const { accion } = await miAula.reportarIncidente(tenantId, intento.id, {
+          tipo,
+          segundos,
+          ocurrioEn: new Date().toISOString(),
+        });
+        if (accion === 'PAUSADO') setFase('pausado');
+        else if (accion === 'ANULADO') setFase('anulado');
+        else if (accion === 'ENTREGAR') void enviar(true);
+      } catch {
+        /* sin red: el examen sigue; el servidor no se entera de esta salida */
+      }
+    },
+    [intento, tenantId, enviar],
+  );
+
+  React.useEffect(() => {
+    if (!vigilado || fase !== 'contestando') return;
+    let ocultoDesde: number | null = null;
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === 'hidden') ocultoDesde = Date.now();
+      else if (ocultoDesde !== null) {
+        const s = Math.round((Date.now() - ocultoDesde) / 1000);
+        ocultoDesde = null;
+        void reportar('CAMBIO_PESTANA', s);
+      }
+    };
+    const alCambiarPantalla = () => {
+      if (!document.fullscreenElement) void reportar('SALIO_PANTALLA_COMPLETA');
+    };
+    const alPegar = (e: ClipboardEvent) => {
+      e.preventDefault();
+      void reportar('PEGAR');
+    };
+    const sinCopiar = (e: Event) => e.preventDefault();
+    document.addEventListener('visibilitychange', alCambiarVisibilidad);
+    document.addEventListener('fullscreenchange', alCambiarPantalla);
+    document.addEventListener('paste', alPegar);
+    document.addEventListener('copy', sinCopiar);
+    document.addEventListener('contextmenu', sinCopiar);
+    return () => {
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+      document.removeEventListener('fullscreenchange', alCambiarPantalla);
+      document.removeEventListener('paste', alPegar);
+      document.removeEventListener('copy', sinCopiar);
+      document.removeEventListener('contextmenu', sinCopiar);
+    };
+  }, [vigilado, fase, reportar]);
+
+  // Si el diálogo se cierra a media pantalla completa, se sale de ella.
+  React.useEffect(
+    () => () => {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    },
+    [],
+  );
+
+  const contestadas = preguntas.filter((p) => estaContestada(p, resp[p.id])).length;
+  const unaPorUna = reglas.unaPorPantalla && preguntas.length > 1;
+  const visibles = unaPorUna ? preguntas.slice(actual, actual + 1) : preguntas;
   const minutos = tarea.cuestionario?.minutos ?? null;
 
   return (
@@ -185,6 +294,7 @@ export function DialogoCuestionario({
       }
       maxWidth="md"
       fullWidth
+      fullScreen={vigilado && (fase === 'contestando' || fase === 'enviando')}
     >
       <DialogTitle>{tarea.titulo}</DialogTitle>
       <DialogContent>
@@ -238,84 +348,67 @@ export function DialogoCuestionario({
                 aria-label="Avance del cuestionario"
               />
             </Box>
-            {preguntas.map((p, n) => (
-              <Box key={p.id} component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
-                <Typography component="legend" variant="body2" fontWeight={600} sx={{ mb: 1 }}>
-                  {n + 1}. {p.enunciado}{' '}
-                  <Box component="span" sx={{ color: 'var(--ae-texto-suave)', fontWeight: 400 }}>
-                    ({p.puntos} {p.puntos === 1 ? 'punto' : 'puntos'})
-                  </Box>
+            {vigilado && (
+              <Alert severity="info" icon={false}>
+                Examen vigilado: no cambies de pestaña ni salgas de pantalla completa. Si sales, tu maestro lo ve.
+              </Alert>
+            )}
+            {visibles.map((p) => {
+              const n = preguntas.indexOf(p);
+              return (
+                <CampoPregunta
+                  key={p.id}
+                  p={p}
+                  n={n}
+                  valor={resp[p.id]}
+                  cambiar={(v) => setResp((r) => ({ ...r, [p.id]: v }))}
+                />
+              );
+            })}
+            {unaPorUna && (
+              <Stack direction="row" spacing={1} alignItems="center">
+                {!reglas.sinRegresar && (
+                  <Button variant="outlined" disabled={actual === 0} onClick={() => setActual((x) => x - 1)}>
+                    Anterior
+                  </Button>
+                )}
+                <Typography variant="caption" className="ae-cifras" sx={{ flex: 1, textAlign: 'center' }}>
+                  Pregunta {actual + 1} de {preguntas.length}
+                  {reglas.sinRegresar ? ' · no se puede regresar' : ''}
                 </Typography>
-                {p.tipo === 'OPCION_MULTIPLE' && !p.variasCorrectas && (
-                  <RadioGroup
-                    value={(resp[p.id] as string) ?? ''}
-                    onChange={(e) => setResp({ ...resp, [p.id]: e.target.value })}
-                  >
-                    {p.opciones?.map((o) => (
-                      <FormControlLabel
-                        key={o.id}
-                        value={o.id}
-                        control={<Radio />}
-                        label={o.texto}
-                      />
-                    ))}
-                  </RadioGroup>
-                )}
-                {p.tipo === 'OPCION_MULTIPLE' && p.variasCorrectas && (
-                  <Stack>
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                      Puede haber más de una correcta.
-                    </Typography>
-                    {p.opciones?.map((o) => {
-                      const sel = (resp[p.id] as string[] | undefined) ?? [];
-                      return (
-                        <FormControlLabel
-                          key={o.id}
-                          control={
-                            <Checkbox
-                              checked={sel.includes(o.id)}
-                              onChange={(e) =>
-                                setResp({
-                                  ...resp,
-                                  [p.id]: e.target.checked
-                                    ? [...sel, o.id]
-                                    : sel.filter((x) => x !== o.id),
-                                })
-                              }
-                            />
-                          }
-                          label={o.texto}
-                        />
-                      );
-                    })}
-                  </Stack>
-                )}
-                {p.tipo === 'VERDADERO_FALSO' && (
-                  <RadioGroup
-                    row
-                    value={resp[p.id] === undefined ? '' : String(resp[p.id])}
-                    onChange={(e) => setResp({ ...resp, [p.id]: e.target.value === 'true' })}
-                  >
-                    <FormControlLabel value="true" control={<Radio />} label="Verdadero" />
-                    <FormControlLabel value="false" control={<Radio />} label="Falso" />
-                  </RadioGroup>
-                )}
-                {(p.tipo === 'RESPUESTA_CORTA' || p.tipo === 'NUMERICA') && (
-                  <TextField
-                    value={(resp[p.id] as string) ?? ''}
-                    onChange={(e) => setResp({ ...resp, [p.id]: e.target.value })}
-                    placeholder={p.tipo === 'NUMERICA' ? 'Escribe un número' : 'Tu respuesta'}
-                    inputProps={{
-                      maxLength: 500,
-                      inputMode: p.tipo === 'NUMERICA' ? 'decimal' : 'text',
-                      'aria-label': `Respuesta a la pregunta ${n + 1}`,
-                    }}
-                    sx={{ maxWidth: 420 }}
-                  />
-                )}
-              </Box>
-            ))}
+                <Button
+                  variant="outlined"
+                  disabled={actual >= preguntas.length - 1}
+                  onClick={() => setActual((x) => x + 1)}
+                >
+                  Siguiente
+                </Button>
+              </Stack>
+            )}
           </Stack>
+        )}
+        {fase === 'pausado' && (
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Typography variant="h3" component="p" sx={{ fontSize: 'var(--ae-texto-lg)' }}>
+              Tu examen está en pausa
+            </Typography>
+            <Typography variant="body2">
+              Saliste del examen y tu maestro ya lo vio. Pídele que te deje seguir. El reloj no se detuvo.
+            </Typography>
+          </Stack>
+        )}
+        {fase === 'anulado' && (
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Typography variant="h3" component="p" sx={{ fontSize: 'var(--ae-texto-lg)' }}>
+              Tu examen quedó anulado
+            </Typography>
+            <Typography variant="body2">Tu maestro ya lo vio y decide si lo reabre.</Typography>
+          </Stack>
+        )}
+        {fase === 'solo-app' && (
+          <Alert severity="info" sx={{ mt: 1 }}>
+            Este examen se contesta en la app de QuillSlate, con el teléfono bloqueado. Ábrelo desde la app.
+          </Alert>
         )}
         {fase === 'tiempo' && (
           <Alert severity="warning" sx={{ mt: 1 }}>
@@ -373,6 +466,14 @@ export function DialogoCuestionario({
         )}
         {fase === 'tiempo' && (
           <Button onClick={() => void enviar(false)}>Reintentar el envío</Button>
+        )}
+        {fase === 'pausado' && (
+          <Button variant="contained" onClick={() => void empezar()}>
+            Ya me dejó seguir
+          </Button>
+        )}
+        {(fase === 'anulado' || fase === 'solo-app' || fase === 'pausado') && (
+          <Button onClick={() => onCerrar(true)}>Cerrar</Button>
         )}
         {(fase === 'listo' || fase === 'error' || fase === 'tiempo') && (
           <Button variant="contained" onClick={() => onCerrar(fase !== 'error')}>
