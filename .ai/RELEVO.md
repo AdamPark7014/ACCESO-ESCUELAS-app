@@ -1,5 +1,23 @@
 # RELEVO
 
+- **2026-12-07 ~07:20 México (claude-code en la PC de Adam): bloque 4 del alta, plan de cobro ligado a la inscripción.** Lo pidió el coordinador del proyecto (relevo de las 11:18Z, con las palabras de Adam de las 07:48Z: «continúa en la marcha con todo lo que te pedí»). Ningún cargo se captura a mano: cada cargo nace de una inscripción y un plan. Nada se desplegó.
+  - **Commits:** dda7005 (API, dominio, web y tema) y 3931af2 (ruta `paso=cobro` en el grupo «asistente» de `capataz.config.json`).
+  - **Modelo:** `PlanCobro` por nivel y ciclo (migración aditiva `20261207120000_plan_de_cobro`): inscripción (monto y vencimiento), 10 o 12 colegiaturas, día de vencimiento (1–28), mes de inicio, recargo (`RecargoModo`, valor y días de gracia) y pronto pago (puntos base y días). `CargoFamilia.planCobroId` dice de qué plan nació. Cálculo puro en `packages/dominio/src/plan-cobro.ts`.
+  - **Disparadores** (`apps/api/src/escuela/plan-cobro.service.ts`, en transacción y con candado por escuela):
+    - alta, cambio y reingreso del alumno, e importación del asistente: nacen la inscripción y las colegiaturas desde el mes en curso;
+    - cambio de grupo en el mismo nivel: nada cambia; cambio de nivel: se cancela lo futuro del otro plan;
+    - baja: se cancela lo futuro sin pago en línea abierto y se queda lo vencido; el reingreso lo reabre;
+    - beca nueva: solo cargos futuros sin pagar (antes podía tocar vencidos);
+    - «Revisar / Generar cargos que faltan» con vista previa (`POST colegiaturas/planes/faltantes`, `?confirmar=1`).
+    - El recargo y el pronto pago del plan se aplican al leer el estado de cuenta y al cobrar (el pronto pago solo a colegiaturas).
+  - **Pantallas:** el alta de la consola crea el plan base por nivel (montos en 0); paso «Cobro» en `/onboarding/asistente` (sexto paso, entre carga y alumnos) con el plan por nivel, el ejemplo de una familia con 2 hijos y el calendario (lo ya vencido va en gris: quien entra hoy no lo paga); la tarjeta del alta lo mide contra el servidor. Aviso sin bloquear cuando los activos rebasan `alumnosContratados`: columna en ámbar en la consola y aviso azul en el panel. `CargoPlataforma` intacto.
+  - **Tema:** el hueco del contorno se mide con la letra de la etiqueta (0.75 rem); con 10.5 px el borde tachaba el final de las etiquetas largas en todo el producto.
+  - **Prueba de cierre** (Primaria Simulada, base desechable 55495): plan de $3,500 + 10 × $4,200; importar 60 → 480 cargos por $1,974,000.00 (lo esperado al 7-dic: inscripción + dic–jun); reimportar → 0 nuevos; cambio de grupo → cargos idénticos; baja → 1 vencido pendiente y 7 cancelados, reingreso los reabre; beca 25 % → 7 de 7 futuros y 0 vencidos; faltantes de los 60 anteriores: vista previa 480, genera 480, repetir 0.
+  - **Pruebas:** API 2210/2210, dominio 330/330, web 877/877, tsc limpio en los tres.
+  - **Capataz:** 10/10 automático en consola, consola-alta, consola-alta-mixta, asistente y asistente-cobro (11 anchos; con el aviso de exceso a la vista). Informes en `C:\dev\datos\capataz\quillslate-asistente-cobro\2026-12-07_0713` y `…\quillslate-consola\2026-12-07_0639`. A ojo, con dos revisores frescos: corregí las etiquetas tachadas, el hueco bajo el plan, el pie («Guardar» gris sin motivo), los meses vencidos sin marca y el exceso de la consola en el teléfono.
+  - **Notado, no tocado (anterior al bloque):** en el panel «120 sin rostro de 119 alumnos» y «120 con adeudo» (cifras que cuentan inactivos), la tarjeta de JWT_SECRET en lenguaje técnico, los chips del asistente con ✓ también en el paso actual, los montos sin separador de miles al escribir y «Más» en la barra inferior.
+  - Web: hecho. API: hecho. Android/iOS: no aplica (el plan de cobro se configura solo desde la web; las apps leen los cargos como antes, con las mismas rutas).
+
 - **2026-12-07 ~05:15 México (claude-code en la PC de Adam): alta sin código, Capataz de la consola y bloque 2 (asistente de estructura).** Lo pidió el coordinador del proyecto (relevo de las 08:19Z, con las palabras de Adam de las 07:48Z: «Esas dos cosas están perfectamente. Ahora continúa en la marcha con todo lo que te pedí»). Nada se desplegó.
   - **Consola del operador** (40b6fa3): el diálogo «Dar de alta escuela» con botón de cerrar, separadores y pie con aire; las tarjetas de plantilla anclan arriba con su tinte, y los plurales («dada/dadas de alta», «escuela que aún no conecta / escuelas que aún no conectan»). Capataz 10/10 automático y a ojo: consola `C:\dev\datos\capataz\quillslate-consola\2026-12-07_0352`, consola-alta `…\quillslate-consola-alta\2026-12-07_0456`, consola-alta-mixta `…\2026-12-07_0346`.
   - **Asistente de estructura** `/onboarding/asistente` (API en 7be84d1; pantallas en 5a8fd0d):
