@@ -122,6 +122,26 @@ export class OfertaController {
     return this.oferta.cerrarBajoMinimo(t, id, b?.confirmar === true, quien);
   }
 
+  /** Lo que pide el formulario de una sección: maestros activos y materias activas (dirección no tiene otra lista de maestros). */
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarOferta)
+  @Get('catalogo-oferta')
+  async catalogoOferta(@Param('tenantId') t: string) {
+    const [docentes, materias] = await Promise.all([
+      this.prisma.usuario.findMany({
+        where: { tenantId: t, rol: 'DOCENTE', activo: true },
+        select: { id: true, nombre: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.materia.findMany({
+        where: { tenantId: t, activa: true },
+        select: { id: true, nombre: true, clave: true },
+        orderBy: { nombre: 'asc' },
+      }),
+    ]);
+    return { docentes, materias };
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarOferta)
   @Get('precio-credito')
