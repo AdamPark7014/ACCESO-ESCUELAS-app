@@ -1,5 +1,26 @@
 # RELEVO
 
+- **2026-12-07 ~13:05 México (claude-code, hilo del alta de escuelas, en la laptop): despliegue a producción de `b6ccd6c` (bloques 1–4 del alta + lo de apps hasta esa fecha).**
+  - **Decisión de Adam:** tarjeta del 07-12 16:54 UTC, «Sí, main completo». El coordinador fijó el commit exacto `b6ccd6c` (sin el bloque 5 ni los exámenes `c718804`/`5c54f62`), con la 2FA obligatoria y WhatsApp v2 apagados.
+  - **Respaldo antes de migrar:** `/root/pre-migracion/quillslate-antes-b6ccd6c-20261207-1655.dump` (600, 1.3 MB). `pg_restore -l` lo lee: 71 tablas con datos.
+  - **Despliegue:** `git archive b6ccd6c` → `/var/www/quillslate-app` → `VERSION=b6ccd6c` → `/root/desplegar-quillslate.sh`, log `/root/deploy-quillslate-20261207-b6ccd6c.log` (16:56–17:04 UTC, `QUILLSLATE_LISTO`). Imágenes anteriores etiquetadas `acceso-escuelas-{api,web}:previo-f68568f` para regresar. La laptop se desconectó a media verificación (17:05 UTC). Al volver, el despliegue ya había terminado limpio.
+  - **Migraciones:** las 14 aplicadas. `_prisma_migrations` tiene 47, ninguna a medias ni revertida; la última es `20261207140000_inscripcion_seccion`.
+  - **Banderas:** `DOS_PASOS_OBLIGATORIO`, `DOS_PASOS_PARA_TODOS` y `WHATSAPP_PLANTILLAS_APROBADAS` siguen sin definir en el `.env` de producción.
+  - **Verificado en producción:**
+    - API: `/api/health` da 200; 0 errores en los logs de la API en 2 h; app `/`, `/consola`, `/onboarding`, `/mi-aula` y `/familia` dan 200.
+    - Inscripciones: esperadas (alumnos activos × cursos de su grupo) 1,124 = inscritas 1,124, todas cuadran; 0 pares duplicados (292 alumnos activos, 1 plantel).
+    - Login y aula de la escuela simulada, corridos dentro del contenedor contra localhost:
+      - maestro `docente01`: login 200 y 9 cursos;
+      - familia `patricia.flores0`: login 200, 3 hijos y 9 cursos;
+      - alumno `iker.ruiz.012`: login 200, 4 cursos, 4 materias en «Mis calificaciones» y «Lo que sigue» 200.
+    - Asistente, con `administracion@sim` y `control.escolar@sim`: estado, estructura y materias dan 200; `carga` sin `?nivel` da 400, como se espera. Planes de cobro: 200 para administración y 403 para control escolar, como dice la matriz.
+  - **No se pudo:**
+    1. **La invitación por correo real no puede llegar:** producción tiene `CORREO_PROVEEDOR=bitacora` y no tiene llave de correo, así que ningún correo sale (solo se anota el asunto, nunca el enlace). Para encenderlo hace falta una cuenta de Resend con el dominio verificado (`CORREO_PROVEEDOR=resend`, `CORREO_API_KEY` y el remitente; `docs/OPS-PILOTO-MENSAJERIA.md`). Es de Adam.
+    2. **`/consola` (API) responde 403 «Activa la verificación en dos pasos para usar la consola»** a la cuenta SUPER_ADMIN, así que no se creó la escuela de prueba (nada que archivar). Adam tiene que activar su 2FA desde la web.
+    3. **«Releer campos» en consola.zynoratek.com** pide inicio de sesión de Adam; queda pendiente para él.
+  - **Notado, no tocado:** el Node 26 de la laptop rechaza el certificado de api.quillslate.com («unable to get issuer certificate»), aunque openssl valida la cadena completa (YR1 → Root YR → ISRG Root X1, igual que NEXARA). Es del almacén de confianza de la laptop, no del servidor. ClamAV sigue `unhealthy` desde antes (4 días).
+  - **Sigue:** el bloque 5 (universidad), sin commit todavía; va encima de `5c54f62`.
+
 - **2026-12-07 ~16:10 México (claude-code, hilo «Diseñar exámenes con bloqueo propio», desde la nube): exámenes fase 1, parte 2. Web del maestro y del alumno.**
   - **Maestro:** página nueva `/aula/banco` (bancos, compartir, preguntas con tema y dificultad) y botón «Banco de preguntas» en `/aula`. El constructor usa el editor nuevo `_piezas/editor-pregunta.tsx` (los 7 tipos) y gana el panel «¿Qué tan cerrado va?» (Abierto / Vigilado; Bloqueado aparece apagado, «Llega con la app»), «Si sale del examen», «Una pregunta por pantalla», «Sin regresar», el sorteo desde bancos y «Ver en vivo» (`_piezas/examen-en-vivo.tsx`: tarjetas por alumno cada 5 s, «Dejar continuar» y «Anular»; alertas en tinta sólida, no en los colores del semáforo).
   - **Alumno:** `mi-aula/_piezas/campo-pregunta.tsx` contesta relacionar, ordenar y completar. En Vigilado pide pantalla completa y reporta cambio de pestaña (con segundos), salida de pantalla completa y pegar; bloquea copiar y menú contextual. Aplica lo que decide el servidor (pausa con «Ya me dejó seguir», anulado, entrega). Un examen Bloqueado muestra «Solo en la app».
