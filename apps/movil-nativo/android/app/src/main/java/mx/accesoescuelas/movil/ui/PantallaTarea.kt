@@ -67,6 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -569,7 +571,16 @@ private fun HojaDeEntrega(
                         }
                     }
                     if (texto.isNotBlank()) Text("Y tu respuesta escrita.", style = MaterialTheme.typography.bodyMedium)
-                    Text("Recibo: ${recibo.recibo}", fontWeight = FontWeight.Bold)
+                    // El código se copia con un toque: «Guárdalo» sin forma de guardarlo no servía (capataz, 07-12-2026).
+                    val portapapeles = LocalClipboardManager.current
+                    var copiado by remember(recibo.recibo) { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Recibo: ${recibo.recibo}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { portapapeles.setText(AnnotatedString(recibo.recibo)); copiado = true },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (copiado) "Copiado" else "Copiar") }
+                    }
                     Text("Guárdalo: es la prueba de qué mandaste y a qué hora.", style = MaterialTheme.typography.bodySmall)
                 } else {
                     if (fotosHuerfanas.isNotEmpty()) {

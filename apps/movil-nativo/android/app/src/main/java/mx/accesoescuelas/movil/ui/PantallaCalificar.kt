@@ -175,15 +175,13 @@ private fun ListaDeEntregas(estado: EstadoPortal, entregas: EntregasParaCalifica
         )
 
         if (entregas != null) {
-            Spacer(Modifier.height(12.dp))
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Text(
-                    Calificar.resumen(entregas.filas),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
+            Spacer(Modifier.height(8.dp))
+            // Un dato, no un botón: sin caja de color (capataz, 07-12-2026).
+            Text(
+                Calificar.resumen(entregas.filas),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
 
         estado.avisoNota?.let {
@@ -246,15 +244,17 @@ private fun RenglonDeEntrega(f: FilaParaCalificar, e: EntregasParaCalificar, alT
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                f.nombre,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (tocable) MaterialTheme.colorScheme.onSurface else tenue,
-            )
+            // La pastilla va junto al nombre, que ya es de su altura: el renglón no crece (capataz, 07-12-2026).
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(Calificar.textoDeEntrega(f, e.zona), style = MaterialTheme.typography.bodySmall, color = tenue)
+                Text(
+                    f.nombre,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (tocable) MaterialTheme.colorScheme.onSurface else tenue,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (f.fueraDePlazo && tocable) InsigniaFueraDePlazo()
             }
+            Text(Calificar.textoDeEntrega(f, e.zona), style = MaterialTheme.typography.bodySmall, color = tenue)
             Calificar.avisoDeGrupo(f)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = tenue) }
         }
         Spacer(Modifier.size(12.dp))

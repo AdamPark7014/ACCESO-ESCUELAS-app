@@ -142,13 +142,16 @@ struct ContenidoDeClases: View {
     private func renglon(_ t: TareaQueSigue) -> some View {
         // Sin `alAbrir` (la familia) no hay botón ni instrucciones de entrega.
         let accion = alAbrir == nil ? nil : MisClases.accion(t)
-        let urgente = t.grupo == .vencida || t.grupo == .hoy
         return VStack(alignment: .leading, spacing: 4) {
-            // La materia ya va en la línea de abajo: el título no la repite.
-            Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).fontWeight(.semibold).foregroundColor(Marca.tinta)
+            // La materia ya va en la línea de abajo: el título no la repite. Lo atrasado lleva la misma
+            // pastilla ámbar que en «Hoy»; el ámbar de la puerta no se usa en texto (capataz, 07-12-2026).
+            HStack(spacing: 8) {
+                Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).fontWeight(.semibold).foregroundColor(Marca.tinta)
+                if t.grupo == .vencida { MarcaDeTarde("Atrasada") }
+            }
             Text(MisClases.detalle(t) { Colegiaturas.fechaCorta($0) })
                 .font(.caption)
-                .foregroundColor(urgente ? Acceso.retardo : .secondary)
+                .foregroundColor(.secondary)
             if t.devuelta, let o = t.observacion {
                 Text("«\(o)»").italic().font(.subheadline).foregroundColor(Marca.tinta)
             }

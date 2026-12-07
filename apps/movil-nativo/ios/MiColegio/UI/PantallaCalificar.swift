@@ -117,10 +117,9 @@ private struct ListaDeEntregas: View {
                         .font(.subheadline).foregroundColor(.secondary)
                 }
                 if let e = estado.entregas {
+                    // Un dato, no un botón: sin caja de color (capataz, 07-12-2026).
                     Text(Calificar.resumen(e.filas))
-                        .font(.headline).foregroundColor(Marca.azul)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Marca.azul.opacity(0.12)).cornerRadius(12)
+                        .font(.headline).foregroundColor(Marca.tinta)
                 }
                 if let a = estado.avisoNota {
                     AvisoCalificar(a, color: Acceso.permitido) {
@@ -165,11 +164,12 @@ private struct ListaDeEntregas: View {
         let tocable = Calificar.sePuedeCalificar(f)
         let contenido = HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(f.nombre).foregroundColor(tocable ? Marca.tinta : .secondary)
+                // La pastilla va junto al nombre, que ya es de su altura: el renglón no crece (capataz, 07-12-2026).
                 HStack(spacing: 8) {
-                    Text(Calificar.textoDeEntrega(f, zona: e.zona)).font(.caption).foregroundColor(.secondary)
+                    Text(f.nombre).foregroundColor(tocable ? Marca.tinta : .secondary)
                     if f.fueraDePlazo && tocable { InsigniaFueraDePlazo() }
                 }
+                Text(Calificar.textoDeEntrega(f, zona: e.zona)).font(.caption).foregroundColor(.secondary)
                 if let g = Calificar.avisoDeGrupo(f) { Text(g).font(.caption).foregroundColor(.secondary) }
             }
             Spacer(minLength: 8)

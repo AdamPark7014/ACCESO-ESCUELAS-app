@@ -641,7 +641,7 @@ private fun ListaPorCalificar(cola: List<TareaPorCalificar>?, hoy: java.time.Loc
                         )
                         val plazo = PortadaDelMaestro.plazo(t.venceEn, hoy)
                         Text(
-                            listOfNotNull(t.curso, t.grupo, if (t.porCalificar == 1) "1 entrega" else "${t.porCalificar} entregas", plazo).joinToString(" · "),
+                            listOfNotNull(t.curso, t.grupo, if (t.porCalificar == 1) "1 entrega" else "${t.porCalificar} entregas", plazo).joinToString(" · "), // el «·» no empieza renglón
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,

@@ -130,7 +130,7 @@ struct ListaPorCalificar: View {
                                     // La materia va abajo: el título ya no se corta en lo que importa.
                                     Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).fontWeight(.semibold).foregroundColor(Marca.tinta).lineLimit(2)
                                     Text([t.curso, t.grupo, t.porCalificar == 1 ? "1 entrega" : "\(t.porCalificar) entregas",
-                                          PortadaDelMaestro.plazo(t.venceEn, hoy: hoy)].compactMap { $0 }.joined(separator: " · "))
+                                          PortadaDelMaestro.plazo(t.venceEn, hoy: hoy)].compactMap { $0 }.joined(separator: "\u{00A0}· ")) // el «·» no empieza renglón
                                         .font(.caption).foregroundColor(.secondary).lineLimit(2)
                                 }
                                 Spacer(minLength: 8)

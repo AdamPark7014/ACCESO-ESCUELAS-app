@@ -211,14 +211,21 @@ private fun numero(n: Double): String =
 private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: (() -> Unit)?) {
     // Sin `abrir` (la familia) no hay botón ni instrucciones de entrega.
     val accion = if (abrir == null) null else MisClases.accion(t)
-    val urgente = t.grupo == GrupoTarea.VENCIDA || t.grupo == GrupoTarea.HOY
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        // La materia ya va en la línea de abajo: el título no la repite.
-        Text(mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia.tituloSinMateria(t.titulo, t.curso), fontWeight = FontWeight.SemiBold)
+        // La materia ya va en la línea de abajo: el título no la repite. Lo atrasado lleva la misma
+        // pastilla ámbar que en «Hoy»; el ámbar de la puerta no se usa en texto (capataz, 07-12-2026).
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia.tituloSinMateria(t.titulo, t.curso),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (t.grupo == GrupoTarea.VENCIDA) MarcaDeTarde("Atrasada")
+        }
         Text(
             MisClases.detalle(t) { Colegiaturas.fechaCorta(it) },
             style = MaterialTheme.typography.bodySmall,
-            color = if (urgente) Acceso.Retardo else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (t.devuelta && t.observacion != null) {
             Text("«${t.observacion}»", fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium)

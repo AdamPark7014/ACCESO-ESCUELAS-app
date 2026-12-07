@@ -1,5 +1,25 @@
 # RELEVO
 
+- **2026-12-07 ~09:45 México (claude-code en la PC de Adam): las apps después de la inscripción por sección y arreglos de la NOTA del bloque 18.** Nada se desplegó. Adam autorizó el commit y el push («si permito commit y push», 15:43Z).
+  - **Verificación tras 28b2c1a:**
+    - se aplicaron a la base desechable `escuelas_e2e` las migraciones `plan_de_cobro` e `inscripcion_seccion` (1,904 inscripciones);
+    - la API local se reconstruyó;
+    - pruebas: API 138 suites / 2,218 casos, dominio-web-paquetes 1,271 casos, y Android `testDebugUnitTest assembleDebug`, todo en verde;
+    - en el emulador, el maestro, la familia y el alumno siguen viendo sus cursos y tareas.
+  - **Arreglos** (Android e iOS):
+    - «Calificadas» con renglones parejos y el resumen sin caja;
+    - el «·» ya no queda huérfano en «Por calificar»;
+    - «Mis clases» con la pastilla «Atrasada» y sin el ámbar de la puerta en el texto;
+    - el recibo trae «Copiar».
+  - Lo comprobé en el emulador y borré después mi entrega de prueba. Capturas y nota: `docs/bocetos/capturas-bloque18/`. Alumno 7.5, maestro 7.5.
+  - **Bloqueo:** GitHub Actions sigue sin arrancar por la facturación, así que iOS sigue sin compilar ni capturar.
+  - **Pendiente para Adam:**
+    - la paleta de materias;
+    - Autorizo / No autorizo;
+    - el color de los números;
+    - un solo nombre para lo tardío.
+  - Web: no aplica. API: sin cambios. Android: hecho. iOS: hecho en código, sin CI.
+
 - **2026-12-07 ~07:50 México (claude-code en la PC de Adam): bloque 3 del alta, inscripción por sección.** Lo pidió el coordinador del proyecto (relevo de las 11:18:55Z: «haz el bloque 3 de corrido… el otro hilo está esperando»). Nada se desplegó.
   - **Commit:** 28b2c1a (API, migración, dominio, semillas y pruebas).
   - **Modelo** (migración aditiva `20261207140000_inscripcion_seccion`, con su respaldo de datos dentro): `Curso.grupoId` opcional; `Curso` gana `periodo` (texto, TODO bloque 5), `nrc`, `cupoMin`, `cupoMax` y `estado` (`EstadoCurso`, por omisión PUBLICADA). Tabla `InscripcionSeccion` (alumno, curso, `origen` GRUPO/ALUMNO/CONTROL_ESCOLAR, `estado` INSCRITO/BAJA/LISTA_ESPERA, fechas; única por alumno y curso). En la base desechable el respaldo dio 595 inscripciones de 119 alumnos.

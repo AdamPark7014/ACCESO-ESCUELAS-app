@@ -282,6 +282,7 @@ private struct HojaDeEntrega: View {
     @State private var piezas: [PiezaDeEntrega] = []
     /// La hora en que llegó el recibo, en el teléfono: «a qué hora» lo mandaste.
     @State private var horaDelRecibo = ""
+    @State private var reciboCopiado = false
     @State private var texto = ""
     @State private var conTextoAbierto: Bool
     @State private var aviso: String?
@@ -460,7 +461,16 @@ private struct HojaDeEntrega: View {
             if !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("Y tu respuesta escrita.").foregroundColor(Marca.tinta)
             }
-            Text("Recibo: \(r.recibo)").fontWeight(.bold).foregroundColor(Marca.tinta).textSelection(.enabled)
+            // El código se copia con un toque: «Guárdalo» sin forma de guardarlo no servía (capataz, 07-12-2026).
+            HStack {
+                Text("Recibo: \(r.recibo)").fontWeight(.bold).foregroundColor(Marca.tinta).textSelection(.enabled)
+                Spacer(minLength: 8)
+                Button(reciboCopiado ? "Copiado" : "Copiar") {
+                    UIPasteboard.general.string = r.recibo
+                    reciboCopiado = true
+                }
+                .frame(minHeight: 44)
+            }
             Text("Guárdalo: es la prueba de qué mandaste y a qué hora.").font(.caption).foregroundColor(.secondary)
         }
         .onAppear {

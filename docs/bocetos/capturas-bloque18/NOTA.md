@@ -50,11 +50,29 @@ Encontró 20 puntos. Las pastillas tardías ya se ven iguales en todas las panta
    - El recibo no tiene botón para copiar el código.
    - Datos de prueba visibles: «[RECORRIDO-A]».
 
+## Después de la pausa por la inscripción por sección (07-12, ~08:05 México)
+
+- **Comprobado:** la migración se aplicó a la base local (1,904 inscripciones) y las pruebas pasan: API, dominio, web y
+  Android. En el emulador, el maestro, la familia y el alumno siguen viendo sus cursos y tareas.
+- **Corregido** (Android e iOS; iOS sin compilar mientras siga cerrado GitHub Actions):
+  - en «Calificadas», la pastilla va junto al nombre y los renglones quedan parejos (`maestro-tarea.png`);
+  - «1 por calificar · 5 sin entregar» queda como texto, sin caja que parezca botón;
+  - el «·» ya no empieza renglón en «Por calificar»; va pegado con espacio duro (`maestro-jornada.png`);
+  - en «Mis clases» lo atrasado lleva la pastilla «Atrasada». La frase «venció; todavía se acepta» deja el ámbar de la
+    puerta (`Acceso.Retardo`) y va en gris (`alumno-clases.png`);
+  - el recibo trae «Copiar», que cambia a «Copiado» (`alumno-recibo-copiar.png`).
+- **No es un defecto:** la lista sí va en orden. Dentro de cada sección es alfabética por nombre, como la lista en papel
+  (`Calificar.ordenadas`).
+- **Sigue pendiente:**
+  - con decisión de Adam: el color de los números, un solo nombre para lo tardío, la paleta y «Autorizo»;
+  - sin decisión de Adam: los huecos con poco contenido, los iconos rellenos y de contorno mezclados en la barra, y
+    «[RECORRIDO-A]». Esto último es dato de la siembra local, no de la app.
+
 ## Nota honesta
 
 | Perfil | Android | iOS | Por qué no es 10 |
 |---|---|---|---|
-| Alumno | 7 | sin ver | Lo tardío ya es uniforme y la campana está limpia. Faltan los nombres de lo tardío, los huecos y el botón de copiar. |
-| Maestro | 7 | sin ver | El lápiz está libre. Faltan el orden de la lista, el «·» huérfano, el chip que parece botón y el rojo de los números. |
+| Alumno | 7.5 | sin ver | Lo tardío es uniforme en todas las pantallas, la campana está limpia y el recibo se copia. Faltan los nombres de lo tardío, los huecos y los iconos de la barra. |
+| Maestro | 7.5 | sin ver | Lápiz libre, renglones parejos, resumen sin caja y «·» en su lugar. Faltan el rojo de los números y los iconos de la barra. |
 
 Con menos de 10 no va nada a tiendas ni a producción. Paleta de materias y «Autorizo / No autorizo»: esperan a Adam.
