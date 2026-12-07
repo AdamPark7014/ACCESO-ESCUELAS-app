@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-07 ~02:45 México (claude-code en la nube, hilo Tanda 1): pantallas del pase en un toque. Adam aprobó el boceto `docs/bocetos/tanda1-pase-y-avisos.png` (07-12, 02:13 México).**
+  - **Web** (`apps/web/app/horario/pantalla.tsx`, piezas puras en `_piezas/pase-con-puerta.ts` con pruebas): en el pase de hoy, si `conPuerta` y no se había tomado, sale «Lo que dice la puerta hoy» (dentro / sin entrada / salió) y el botón «Todos presentes menos N». Con puerta, la lista se parte en «Revisa estos N» y «Dentro del plantel · N», con «entró 7:18», «sin entrada hoy», «salió 9:40 · decide tú». Quien salió queda sin marcar y el botón dice «Falta decidir N» hasta que el maestro lo marque. Un pase ya guardado no se pisa. Commit `94c9b20`.
+  - **API:** `pase()` agrega `horaSalida` por alumno.
+  - **iOS:** etiquetas de `FALTA_A_CLASE` y `RESUMEN_DIARIO` en `AvisosDeMensajeria.nombreDelTipo` (+ prueba). Commit `71a8d20`. Sin compilar (la nube no tiene Xcode).
+  - **Android e iOS, pase por clase:** las apps no tienen hoy el pase por clase (`/cursos/:id/pase`), solo el pase del día por torniquete. Hacerlo es una pantalla nueva en cada app, y la nube no tiene SDK de Android ni Xcode para compilar. Pendiente de decidir con Adam dónde hacerlo (su PC con Remote Control, recomendado).
+  - **Verificado:** typecheck y pruebas en verde (API 2,151; web +6), `paridad:movil` en orden; captura de la web con la API simulada en `/mnt/project-files/plataforma-pro/tanda1-web-pase.png`.
+  - **Nada desplegado.**
+
 - **2026-12-07 ~02:45 México (claude-code, hilo «Alta de escuelas sin código», en la laptop): BLOQUE 1, «Plantillas y alta enriquecida».**
   - **Origen:** Adam aprobó la propuesta «Alta de escuelas sin código» (https://claude.ai/artifact/TXNzRzrTLe5kQ5dKayex23; bocetos https://claude.ai/artifact/TdRaCc519Pm9JQodCTE5NX). Se empieza por las escuelas de grupo fijo. Este bloque es solo el 1.
   - **Commits:**
