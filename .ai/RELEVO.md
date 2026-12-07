@@ -1,5 +1,21 @@
 # RELEVO
 
+- **2026-12-07 ~15:30 México (claude-code, hilo del alta de escuelas): contrato de destinos (`73611c0`) y `npm run sembrar:universidad` (`1b90116`). Nada desplegado.**
+  - **Pedido del coordinador (20:59 UTC):**
+    - arreglar `acceso.spec.ts` («contrato con la web — destinos»), rojo en 6 roles por `/planes-estudio`;
+    - correr todo;
+    - una semilla local idempotente de universidad.
+  - **Causa del rojo:** en `e745046` puse `ve: p.puedeGestionarProgramas && p.ofertaLibre === true` en la web, y el contrato no trae `ofertaLibre`.
+  - **`73611c0`:**
+    - La web solo esconde Planes con `ofertaLibre === false` (K-12, dato de `/auth/yo`); el servidor y la web coinciden otra vez.
+    - Prueba nueva en `acceso.spec.ts`: en K-12 la web no enseña Oferta, Planes ni Citas; con universidad sí enseña Planes.
+    - `npm run test` completo en verde sobre un árbol limpio de origin/main: hct-client 5, diseño 43, dominio 338, API 2278, redact 13 y web 890.
+  - **`1b90116`, `apps/api/prisma/sembrar-universidad.ts`, con su sección en el README:**
+    - Crea o completa `universidad-demo` con los servicios reales: nivel UNIVERSIDAD con OFERTA_LIBRE, ciclo, carreras ISC y ADM con planes y prerrequisitos, precio por crédito, «Primavera 2027» con la inscripción abierta, 8 secciones publicadas y 24 alumnos con cita.
+    - Con `SEED_ADMIN_PASSWORD` deja `direccion@universidad-demo.test` y `alumno@universidad-demo.test`. No corre con `NODE_ENV=production`.
+    - Probado dos veces seguidas en la base desechable: los mismos conteos, sin duplicados.
+  - **Notado, no tocado:** el menú que sirve el endpoint de navegación (el de las apps) no sabe si el colegio tiene oferta libre. A un director de un colegio solo K-12 se lo seguiría sirviendo; las apps hoy no tienen esas pantallas.
+
 - **2026-12-07 ~15:10 México (claude-code en la PC de Adam): las apps después del bloque 5 (universidad).** Nada se desplegó.
   - **Verificación:** se aplicaron `examenes_banco` y `universidad_bloque5` a `escuelas_e2e` y la API local se reconstruyó.
     - Pruebas: API 141 suites / 2,278 casos, web 890, redact 13, y Android `testDebugUnitTest assembleDebug`, todo en verde.
