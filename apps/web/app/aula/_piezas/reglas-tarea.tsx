@@ -21,6 +21,7 @@ import {
 
 import { useAviso } from '../../../components/ui';
 import { ErrorApi, reglasDeTarea, type ReglasDeTarea } from '../../../lib/api';
+import { autoriaMaestro, NIVELES_IA, type NivelIA } from '../../../lib/api-autoria';
 
 /** ISO → valor de `<input type="datetime-local">` en la hora del aparato. */
 function aLocal(iso: string | null | undefined): string {
@@ -43,7 +44,7 @@ export function DialogoReglasTarea({
   onCerrar,
 }: {
   tenantId: string;
-  tarea: ReglasDeTarea & { id: string; titulo: string };
+  tarea: ReglasDeTarea & { id: string; titulo: string; nivelIA?: NivelIA | null };
   onCerrar: (cambio: boolean) => void;
 }) {
   const tema = useTheme();
@@ -58,6 +59,8 @@ export function DialogoReglasTarea({
   const [tipo, setTipo] = React.useState(tarea.tipoEntrega ?? 'AMBOS');
   const [puntos, setPuntos] = React.useState(tarea.puntos == null ? '' : String(tarea.puntos));
   const [borrador, setBorrador] = React.useState(tarea.notasEnBorrador ?? false);
+  // Tanda 3: qué IA se permite. «sin-regla» = no se ha dicho (no se muestra nada al alumno).
+  const [nivelIA, setNivelIA] = React.useState<string>(tarea.nivelIA ?? 'sin-regla');
   const [guardando, setGuardando] = React.useState(false);
   const [publicando, setPublicando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -77,6 +80,8 @@ export function DialogoReglasTarea({
         puntos: puntos.trim() === '' ? null : Number(puntos),
         notasEnBorrador: borrador,
       });
+      const nuevoNivel = nivelIA === 'sin-regla' ? null : (nivelIA as NivelIA);
+      if (nuevoNivel !== (tarea.nivelIA ?? null)) await autoriaMaestro.fijarNivel(tenantId, tarea.id, nuevoNivel);
       aviso.exito('Reglas de la tarea guardadas.');
       onCerrar(true);
     } catch (e) {
@@ -138,6 +143,24 @@ export function DialogoReglasTarea({
             </TextField>
             <TextField label="Puntos" type="number" inputMode="numeric" value={puntos} onChange={(e) => setPuntos(e.target.value)} helperText="Vacío = sin puntos." sx={{ flex: 1 }} />
           </Stack>
+          <TextField
+            select
+            label="Inteligencia artificial"
+            value={nivelIA}
+            onChange={(e) => setNivelIA(e.target.value)}
+            helperText={
+              nivelIA === 'sin-regla'
+                ? 'Sin regla escrita. Decirla evita malentendidos: el alumno la ve arriba de su respuesta.'
+                : `${NIVELES_IA.find((n) => n.valor === nivelIA)?.regla ?? ''} El alumno la ve arriba de su respuesta; con Ideas, Edición o Libre tiene un tutor que guía sin hacer la tarea.`
+            }
+          >
+            <MenuItem value="sin-regla">Sin regla escrita</MenuItem>
+            {NIVELES_IA.map((n) => (
+              <MenuItem key={n.valor} value={n.valor}>
+                {n.nombre}
+              </MenuItem>
+            ))}
+          </TextField>
           <Box>
             <FormControlLabel
               control={<Switch checked={borrador} onChange={(e) => setBorrador(e.target.checked)} />}

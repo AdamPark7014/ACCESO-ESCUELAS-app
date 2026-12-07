@@ -122,7 +122,9 @@ export class ClaseService {
         sha256: true,
         cursoId: true,
         curso: { select: { grupoId: true } },
-        tarea: { select: { abreEn: true } },
+        unidadId: true,
+        unidad: { select: { publicaEn: true } },
+        tarea: { select: { abreEn: true, unidadId: true, unidad: { select: { publicaEn: true } } } },
       },
     });
     if (!m || !m.llave) throw new NotFoundException('Material no encontrado');

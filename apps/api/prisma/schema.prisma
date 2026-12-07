@@ -634,6 +634,9 @@ model Alumno {
   asistenciasClase  AsistenciaClase[]
   comentariosPrivados ComentarioPrivado[]
   comunicadosRecibidos DestinatarioComunicado[]
+  redacciones       RedaccionEntrega[]
+  defensas          DefensaOral[]
+  conversacionesTutor ConversacionTutor[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -928,6 +931,11 @@ model Curso {
   categorias      CategoriaEvaluacion[]
   horario         BloqueHorario[]
   asistencias     AsistenciaClase[]
+  // ── Tanda 2 (07-12-2026): el curso por unidades ──
+  unidades        UnidadCurso[]
+  /// Plantilla de la coordinación con la que se armó (nombres, % y orden de unidades).
+  plantillaId     String?
+  plantilla       PlantillaCurso? @relation(fields: [plantillaId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
 }
@@ -968,8 +976,18 @@ model Tarea {
   excepciones ExcepcionTarea[]
   cuestionario Cuestionario?
   intentosCuestionario IntentoCuestionario[]
+  // ── Tanda 2: unidad y lugar dentro de ella. Null = «Sin unidad» (lo de antes). ──
+  unidadId     String?
+  unidad       UnidadCurso? @relation(fields: [unidadId], references: [id], onDelete: SetNull)
+  orden        Int          @default(0)
+  // ── Tanda 3: IA honesta. Null = el maestro no fijó regla (no se pide declaración). ──
+  nivelIA      NivelIA?
+  redacciones  RedaccionEntrega[]
+  defensas     DefensaOral[]
+  conversacionesTutor ConversacionTutor[]
 
   @@index([categoriaId])
+  @@index([unidadId, orden])
 }
 
 enum CuandoRespuestas {
@@ -1367,8 +1385,15 @@ model MaterialCurso {
   sha256    String?
   creadoEn  DateTime @default(now())
 
+  /// Tanda 2: unidad y lugar dentro de ella. Null = «Sin unidad».
+  unidadId  String?
+  orden     Int      @default(0)
+
   curso     Curso  @relation(fields: [cursoId], references: [id], onDelete: Cascade)
   tarea     Tarea? @relation(fields: [tareaId], references: [id], onDelete: SetNull)
+  unidad    UnidadCurso? @relation(fields: [unidadId], references: [id], onDelete: SetNull)
+
+  @@index([unidadId, orden])
 }
 
 model ComentarioTarea {
@@ -1544,6 +1569,7 @@ model Materia {
 
   tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cursos   Curso[]
+  plantillas PlantillaCurso[]
 
   @@unique([tenantId, nombre])
   @@index([tenantId, activa])
@@ -2594,4 +2620,164 @@ model RevisionConversacion {
 
   @@index([reporteId, creadoEn])
   @@index([tenantId, creadoEn])
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Tanda 2 (07-12-2026): constructor de curso por unidades y plantilla de la coordinación.
+// Tanda 3 (07-12-2026): autoría honesta (historial de redacción, nivel de IA, defensa oral, tutor).
+// Propuesta «QuillSlate a nivel Canvas», aprobada por Adam al pedir todas las tandas.
+// ══════════════════════════════════════════════════════════════════════════
+
+/// Cuánta IA permite el maestro en una tarea. El alumno lo ve antes de empezar.
+enum NivelIA {
+  /// Nada de IA: ni tutor ni herramientas.
+  SIN_IA
+  /// Para ideas y esquemas; el texto lo escribe el alumno.
+  IDEAS
+  /// Para corregir ortografía, estilo y orden de lo ya escrito.
+  EDICION
+  /// Sin restricción; se declara qué se usó.
+  LIBRE
+}
+
+/// Una unidad (módulo) de un curso: agrupa tareas y materiales y se publica entera.
+model UnidadCurso {
+  id        String    @id @default(cuid())
+  tenantId  String
+  cursoId   String
+  titulo    String
+  orden     Int       @default(0)
+  iniciaEn  DateTime?
+  terminaEn DateTime?
+  /// Cuánto del periodo cuenta, como lo fija la plantilla. Informativo: el libro pondera por categorías.
+  pesoPct   Float?
+  /// Null = borrador. En el futuro = programada. En el pasado = publicada.
+  /// Lo que hay dentro no lo ven el alumno ni la familia hasta entonces.
+  publicaEn DateTime?
+  /// Cuándo se mandaron los avisos de sus tareas (una sola vez por unidad).
+  avisadaEn DateTime?
+  creadoEn  DateTime  @default(now())
+
+  curso      Curso           @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  tareas     Tarea[]
+  materiales MaterialCurso[]
+
+  @@index([cursoId, orden])
+  @@index([tenantId, publicaEn])
+}
+
+/// Plantilla de curso que define la coordinación: nombres, % y orden de las unidades.
+model PlantillaCurso {
+  id            String   @id @default(cuid())
+  tenantId      String
+  nombre        String
+  materiaId     String?
+  /// [{ titulo, pesoPct?, semanas? }] en orden.
+  unidades      Json
+  creadoPorId   String?
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  materia Materia? @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  cursos  Curso[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId])
+}
+
+/// Cómo escribió un alumno su respuesta dentro de la plataforma, por tarea.
+/// Es una señal para mirar de cerca, nunca un veredicto: no se calcula ningún «% hecho con IA».
+model RedaccionEntrega {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tareaId       String
+  alumnoId      String
+  /// El último borrador, para seguir escribiendo donde se quedó.
+  texto         String   @default("")
+  /// Qué dice el alumno que usó de IA (texto libre, lo lee el maestro).
+  declaracionIA String?
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  tarea        Tarea                  @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno       Alumno                 @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  instantaneas InstantaneaRedaccion[]
+
+  @@unique([tareaId, alumnoId])
+  @@index([tenantId])
+}
+
+/// Una foto del texto mientras se escribía. Con ellas se reproduce la redacción.
+model InstantaneaRedaccion {
+  id          String   @id @default(cuid())
+  redaccionId String
+  en          DateTime
+  texto       String
+  /// Caracteres tecleados y pegados desde la foto anterior.
+  tecleados   Int      @default(0)
+  pegados     Int      @default(0)
+  /// El bloque pegado de golpe, si fue grande (para resaltarlo en la entrega).
+  pegado      String?
+
+  redaccion RedaccionEntrega @relation(fields: [redaccionId], references: [id], onDelete: Cascade)
+
+  @@index([redaccionId, en])
+}
+
+enum EstadoDefensa {
+  /// Preguntas listas; el maestro aún no decide cómo hacerlas.
+  PROPUESTA
+  /// Se le pidió al alumno contestar en audio.
+  PEDIDA_AUDIO
+  /// El alumno ya mandó su audio.
+  RESPONDIDA
+  /// El maestro las hizo en clase.
+  HECHA_EN_CLASE
+}
+
+/// Defensa oral corta: tres preguntas sobre lo que el alumno escribió.
+model DefensaOral {
+  id            String        @id @default(cuid())
+  tenantId      String
+  tareaId       String
+  alumnoId      String
+  /// ["¿…?", "¿…?", "¿…?"]
+  preguntas     Json
+  /// IA (por la puerta única), TEXTO (sacadas del texto por código) o MAESTRO.
+  origen        String
+  estado        EstadoDefensa @default(PROPUESTA)
+  /// Audio del alumno, cifrado en el almacén como las entregas. Se borra a los 30 días.
+  audioLlave    String?       @unique
+  audioTipo     String?
+  audioBytes    Int?
+  respondidaEn  DateTime?
+  /// Lo que anota el maestro (no se publica).
+  nota          String?
+  creadoPorId   String?
+  creadoEn      DateTime      @default(now())
+  actualizadoEn DateTime      @updatedAt
+
+  tarea  Tarea  @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno Alumno @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([tareaId, alumnoId])
+  @@index([tenantId])
+}
+
+/// Conversación del alumno con el tutor socrático de una tarea. La puede leer el maestro.
+model ConversacionTutor {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tareaId       String
+  alumnoId      String
+  /// [{ rol: 'alumno' | 'tutor', texto, en }]
+  mensajes      Json     @default("[]")
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  tarea  Tarea  @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  alumno Alumno @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([tareaId, alumnoId])
+  @@index([tenantId])
 }

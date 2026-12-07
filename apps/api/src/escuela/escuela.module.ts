@@ -96,6 +96,11 @@ import { CuestionariosService } from './cuestionarios.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
+// TANDA 2 y 3 — constructor de curso por unidades e IA honesta en tareas.
+import { UnidadesController } from './unidades.controller';
+import { UnidadesService } from './unidades.service';
+import { AutoriaController } from './autoria.controller';
+import { AutoriaService } from './autoria.service';
 // COMUNICADOS — comunicados con «Enterado», mensajes directos maestro-familia y conversaciones reportadas.
 import { ComunicadosController } from './comunicacion/comunicados.controller';
 import { ComunicadosService } from './comunicacion/comunicados.service';
@@ -145,6 +150,8 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     ComunicadosController, // COMUNICADOS
     ConversacionesController, // COMUNICADOS
     ConversacionesReportadasController, // COMUNICADOS
+    UnidadesController, // TANDA-2
+    AutoriaController, // TANDA-3
   ],
   providers: [
     AlumnosService,
@@ -202,6 +209,8 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     ComunicadosService, // COMUNICADOS
     ConversacionesService, // COMUNICADOS
     RevisionConversacionesService, // COMUNICADOS
+    UnidadesService, // TANDA-2
+    AutoriaService, // TANDA-3
   ],
 })
 export class EscuelaModule {}

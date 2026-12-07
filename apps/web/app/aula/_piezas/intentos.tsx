@@ -35,6 +35,7 @@ import {
   type IntentosDelAlumno,
 } from '../../../lib/api';
 import { fechaYHora } from '../../../lib/reloj';
+import { PanelAutoriaMaestro } from './autoria';
 
 /**
  * Lo que mandó un alumno, intento por intento, y dónde el maestro lo revisa.
@@ -194,6 +195,8 @@ export function DialogoIntentos({
                     }}
                   />
                 )}
+                {/* Tanda 3: cómo se escribió, declaración de IA y defensa oral. Sin porcentajes. */}
+                <PanelAutoriaMaestro tenantId={tenantId} tareaId={tareaId} alumno={alumno} />
               </>
             )}
           </Stack>

@@ -27,6 +27,7 @@ import {
 } from './dominio/intento';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { calificarConRubrica } from './dominio/rubrica';
+import { visiblePorUnidad } from './dominio/unidades';
 
 /** Lo mínimo de un archivo recibido por multer (memoria). */
 export interface ArchivoSubido {
@@ -94,6 +95,7 @@ export class EntregasService {
       include: {
         curso: { select: { id: true, grupoId: true } },
         cuestionario: { select: { id: true } },
+        unidad: { select: { publicaEn: true } },
       },
     });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
@@ -195,6 +197,8 @@ export class EntregasService {
       tarea.curso.grupoId,
       dto.alumnoId,
     );
+    // Tanda 2: una tarea de una unidad sin publicar no existe para el alumno.
+    if (!visiblePorUnidad(tarea, ahora)) throw new NotFoundException('Tarea no encontrada');
 
     if (tarea.cuestionario) {
       throw new BadRequestException('Esta tarea es un cuestionario: se contesta en línea.');

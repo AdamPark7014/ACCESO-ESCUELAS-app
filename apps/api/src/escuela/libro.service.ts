@@ -11,6 +11,7 @@ import { DocentesService } from './docentes.service';
 import { promedioDeAlumno, revisarPesos, valorQueCuenta, type NotaLibro } from './dominio/libro';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { visiblePorUnidad } from './dominio/unidades';
 
 /**
  * Las tareas de un periodo, por día del calendario del colegio: un examen que
@@ -371,6 +372,8 @@ export class LibroService {
             titulo: true,
             venceEn: true,
             abreEn: true,
+            unidadId: true,
+            unidad: { select: { publicaEn: true } },
             puntos: true,
             categoriaId: true,
             entregas: {
@@ -416,7 +419,7 @@ export class LibroService {
           total: p.total,
           porCategoria: p.porCategoria,
           tareas: c.tareas
-            .filter((t) => !t.abreEn || t.abreEn <= ahora)
+            .filter((t) => (!t.abreEn || t.abreEn <= ahora) && visiblePorUnidad(t, ahora))
             .map((t) => {
               const n = notas.get(t.id)!;
               const valor = valorQueCuenta(t, n, ahora);

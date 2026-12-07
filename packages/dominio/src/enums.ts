@@ -421,3 +421,13 @@ export const OrganizacionNivel = enumerar(ORGANIZACIONES_NIVEL);
 export const PERIODICIDADES = ['ANUAL', 'SEMESTRAL', 'CUATRIMESTRAL'] as const;
 export type Periodicidad = (typeof PERIODICIDADES)[number];
 export const Periodicidad = enumerar(PERIODICIDADES);
+
+/** Cuánta IA admite una tarea (Tanda 3). El servidor da la regla en palabras; nunca un «% hecho con IA». */
+export const NIVELES_IA = ['SIN_IA', 'IDEAS', 'EDICION', 'LIBRE'] as const;
+export type NivelIA = (typeof NIVELES_IA)[number];
+export const NivelIA = enumerar(NIVELES_IA);
+
+/** En qué va la defensa oral corta de una entrega. */
+export const ESTADOS_DEFENSA = ['PROPUESTA', 'PEDIDA_AUDIO', 'RESPONDIDA', 'HECHA_EN_CLASE'] as const;
+export type EstadoDefensa = (typeof ESTADOS_DEFENSA)[number];
+export const EstadoDefensa = enumerar(ESTADOS_DEFENSA);

@@ -22,6 +22,7 @@ import {
 import { zonaEscolar } from '../dominio/zona-escolar';
 import type { TipoAviso } from '../mensajeria/puerto';
 import { NotificacionesService } from '../notificaciones.service';
+import { visiblePorUnidad } from '../dominio/unidades';
 
 /** Qué cuenta cada productor: cuántos avisos entraron a la cola y cuántos ya estaban. */
 export type ResultadoAviso = { encolados: number; duplicados: number };
@@ -100,6 +101,8 @@ export class AvisosAcademicosService {
           titulo: true,
           venceEn: true,
           abreEn: true,
+          unidadId: true,
+          unidad: { select: { publicaEn: true } },
           curso: {
             select: {
               tenantId: true,
@@ -113,6 +116,8 @@ export class AvisosAcademicosService {
       if (!tarea) return NADA;
       // Una tarea que todavía no abre no se le enseña a la familia: tampoco se le avisa.
       if (tarea.abreEn && tarea.abreEn > ahora) return NADA;
+      // Tanda 2: en una unidad sin publicar tampoco; se avisa al publicarse la unidad.
+      if (!visiblePorUnidad(tarea, ahora)) return NADA;
 
       const { tenantId, grupoId } = tarea.curso;
       const vinculos = await this.vinculos(tenantId, { grupoId });
@@ -158,6 +163,72 @@ export class AvisosAcademicosService {
       return suma(familia, alumnos);
     } catch (err) {
       this.logger.warn(`No se pudo avisar la tarea ${tareaId}: ${String(err)}`);
+      return NADA;
+    }
+  }
+
+  // ── Cambio de fecha (Tanda 2) ──────────────────────────────────────────────
+
+  /**
+   * El maestro movió la fecha de entrega (arrastrando en el calendario del curso). Avisa a los alumnos con cuenta y
+   * a las familias del grupo, igual que una tarea nueva. La llave lleva la fecha nueva: moverla dos veces a días
+   * distintos avisa dos veces; repetir el mismo cambio, una.
+   */
+  async fechaCambiada(tareaId: string, ahora: Date = new Date()): Promise<ResultadoAviso> {
+    try {
+      const tarea = await this.prisma.tarea.findUnique({
+        where: { id: tareaId },
+        select: {
+          id: true,
+          titulo: true,
+          venceEn: true,
+          abreEn: true,
+          unidadId: true,
+          unidad: { select: { publicaEn: true } },
+          curso: { select: { tenantId: true, grupoId: true, nombre: true, materia: { select: { nombre: true } } } },
+        },
+      });
+      if (!tarea || !tarea.venceEn) return NADA;
+      if (tarea.abreEn && tarea.abreEn > ahora) return NADA;
+      if (!visiblePorUnidad(tarea, ahora)) return NADA;
+      const { tenantId, grupoId } = tarea.curso;
+      const curso = tarea.curso.materia?.nombre ?? tarea.curso.nombre;
+      const cuando = new Intl.DateTimeFormat('es-MX', {
+        timeZone: zonaEscolar(),
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(tarea.venceEn);
+      const sello = tarea.venceEn.toISOString();
+      const vinculos = await this.vinculos(tenantId, { grupoId });
+
+      const alumnos = await this.paraCadaAlumno(tenantId, { grupoId }, async (cuenta) =>
+        this.encolarAlumno({
+          tenantId,
+          alumnoDestinoId: cuenta.alumnoId,
+          tipo: 'TAREA',
+          titulo: `Cambió la fecha de «${tarea.titulo}»`,
+          cuerpo: `${curso}: ahora se entrega el ${cuando}.`,
+          alumnoId: cuenta.alumnoId,
+          claveUnica: `tarea-fecha:${tarea.id}:${sello}:${destinatarioAlumno(cuenta.alumnoId)}`,
+        }),
+      );
+      const familia = await this.paraCadaTutor(vinculos, async (tutorId, hijos) =>
+        this.encolar({
+          tenantId,
+          tutorId,
+          tipo: 'TAREA',
+          titulo: `Cambió la fecha de una tarea de ${hijos.map((h) => h.nombre).join(' y ')}`,
+          cuerpo: `${curso}: «${tarea.titulo}» ahora se entrega el ${cuando}.`,
+          alumnoId: hijos[0]!.id,
+          claveUnica: `tarea-fecha:${tarea.id}:${sello}:${tutorId}`,
+        }),
+      );
+      return suma(familia, alumnos);
+    } catch (err) {
+      this.logger.warn(`No se pudo avisar el cambio de fecha de ${tareaId}: ${String(err)}`);
       return NADA;
     }
   }

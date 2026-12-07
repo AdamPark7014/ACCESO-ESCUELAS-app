@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { loQueSigue } from './dominio/lo-que-sigue';
 import { zonaEscolar } from './dominio/zona-escolar';
+import { dondeUnidadPublicada } from './dominio/unidades';
 
 /**
  * «Lo que sigue» de un alumno. Quien llama ya revisó que puede verlo (el
@@ -24,6 +25,8 @@ export class LoQueSigueService {
         curso: { tenantId, grupoId: alumno.grupoId },
         // Lo que venció hace más de 60 días no es «lo que sigue» (salvo sin fecha).
         OR: [{ venceEn: null }, { venceEn: { gte: new Date(ahora.getTime() - 60 * 86_400_000) } }],
+        // Tanda 2: nada de una unidad que el maestro no ha publicado.
+        AND: [dondeUnidadPublicada(ahora)],
       },
       select: {
         id: true,

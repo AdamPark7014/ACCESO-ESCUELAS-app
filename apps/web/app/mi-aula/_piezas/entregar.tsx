@@ -12,7 +12,6 @@ import {
   DialogTitle,
   IconButton,
   Stack,
-  TextField,
   Divider,
   Typography,
 } from '@mui/material';
@@ -21,6 +20,7 @@ import CloseIcon from '@mui/icons-material/Close';
 
 import { useAviso } from '../../../components/ui';
 import { ErrorApi, miAula, type ItemQueSigue } from '../../../lib/api';
+import { DefensaOralAlumno, EditorConHistorial } from './editor-historial';
 
 const MAX_ARCHIVOS = 5;
 const MAX_MB = 25;
@@ -119,13 +119,13 @@ export function DialogoEntregar({
                 : ''}
             </Typography>
             {pideTexto && (
-              <TextField
-                label="Tu respuesta"
-                multiline
-                minRows={4}
-                value={texto}
-                onChange={(e) => setTexto(e.target.value)}
-                inputProps={{ maxLength: 20000 }}
+              // Tanda 3: con historial de redacción, regla de IA visible, declaración y tutor.
+              <EditorConHistorial
+                tenantId={tenantId}
+                tareaId={tarea.tareaId}
+                valor={texto}
+                onCambio={setTexto}
+                deshabilitado={enviando}
               />
             )}
             {pideArchivo && (
@@ -202,6 +202,9 @@ export function DialogoEntregar({
             )}
           </Stack>
         )}
+        <Box sx={{ mt: 2 }}>
+          <DefensaOralAlumno tenantId={tenantId} tareaId={tarea.tareaId} />
+        </Box>
         <Divider sx={{ my: 2 }} />
         <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
           ¿Dudas? Pregúntale al maestro

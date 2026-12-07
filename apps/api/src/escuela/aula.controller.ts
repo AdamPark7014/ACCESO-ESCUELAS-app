@@ -32,6 +32,7 @@ import type { Response } from 'express';
 import { PortalFamiliaService } from './portal-familia.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';
+import { visiblePorUnidad } from './dominio/unidades';
 
 /**
  * Aula / LMS. Separado de EscuelaController para poder incluir TUTOR en lectura
@@ -333,7 +334,12 @@ export class AulaController {
     if (alcance) {
       const visible = alcance.cursoIds ? alcance.cursoIds.includes(m.cursoId) : alcance.grupoIds.includes(m.curso.grupoId);
       // La familia no baja el material de una tarea que todavía no abre.
-      const cerrada = !!alcance.alumnoIds && !!m.tarea?.abreEn && m.tarea.abreEn > new Date();
+      const ahora = new Date();
+      const cerrada =
+        !!alcance.alumnoIds &&
+        ((!!m.tarea?.abreEn && m.tarea.abreEn > ahora) ||
+          !visiblePorUnidad(m, ahora) ||
+          (!!m.tarea && !visiblePorUnidad(m.tarea, ahora)));
       if (!visible || cerrada) throw new NotFoundException('Material no encontrado');
     }
     const a = await this.clase.descargar(m);
@@ -352,9 +358,9 @@ export class AulaController {
     await this.exigirTarea(tenantId, tareaId, quien);
     const tarea = await this.prisma.tarea.findFirst({
       where: { id: tareaId },
-      select: { abreEn: true, curso: { select: { grupoId: true } } },
+      select: { abreEn: true, unidadId: true, unidad: { select: { publicaEn: true } }, curso: { select: { grupoId: true } } },
     });
-    const cerrada = !!tarea?.abreEn && tarea.abreEn > new Date();
+    const cerrada = (!!tarea?.abreEn && tarea.abreEn > new Date()) || (!!tarea && !visiblePorUnidad(tarea, new Date()));
     if (quien.rol === 'ALUMNO') {
       if (!quien.alumnoId) throw new ForbiddenException('Tu cuenta no está ligada a un alumno.');
       if (cerrada) throw new NotFoundException('Tarea no encontrada');

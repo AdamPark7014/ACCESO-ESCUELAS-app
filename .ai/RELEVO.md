@@ -1,5 +1,30 @@
 # RELEVO
 
+- **2026-12-07 ~02:50 México (claude-code, hilo de las Tandas 2 y 3 de la plataforma pro): constructor de curso con arrastrar y soltar, e IA honesta en tareas.** Adam aprobó la propuesta al pedir «hacer todas las tandas en hilos distintos»; las dos tandas quedaron en este hilo. Sin desplegar.
+  - **Base (migración aditiva `20261207093000_unidades_autoria`):** `UnidadCurso`, `PlantillaCurso`, `unidadId` en tarea y material, `nivelIA` en tarea; `RedaccionEntrega` + `InstantaneaRedaccion` (historial), `DefensaOral`, `MensajeTutor`. Enums `NivelIA` y `EstadoDefensa`, con su espejo en `packages/dominio/src/enums.ts`. Lógica pura en `dominio/unidades.ts` y `dominio/autoria.ts` con pruebas.
+  - **Tanda 2, constructor (`/aula/curso?id=…`, botón «Unidades» en el Aula):**
+    - unidades en columnas que se arrastran con ratón, teclado (espacio y flechas, avisos en español) y dedo (mantener presionado); además «Mover a…» en cada tarjeta;
+    - antes de soltar dice qué pasa: si la fecha de entrega se recorre al fin de la unidad y si deja de verse o empieza a verse;
+    - unidad en borrador, programada o publicada; nada de una unidad sin publicar se ve en lo que sigue, libro, descargas, entregas ni avisos (`dondeUnidadPublicada`/`visiblePorUnidad`);
+    - calendario del curso arrastrable: mover una tarea cambia su fecha, enseña antes a cuántos alumnos toca, cuántos ya entregaron y cuántas prórrogas hay, y avisa a alumnos y familias (`avisos.fechaCambiada`, ruta `POST tareas/:id/cambiar-fecha`);
+    - plantillas de coordinación (crear, aplicar a un curso, guardar un curso como plantilla);
+    - soltar un PDF o foto sobre una unidad crea el material ahí.
+  - **Tanda 3, IA honesta:**
+    - nivel por tarea (Sin IA / Ideas / Edición / Libre) en «Reglas de la tarea», con la regla en palabras para el alumno y su declaración de qué usó;
+    - el cuadro de respuesta guarda el historial (cada 20 s y al pegar 40+ caracteres); el maestro lo reproduce con un deslizador y ve marcados los bloques pegados;
+    - defensa oral de 2 minutos: la IA propone 3 preguntas sobre lo que el alumno escribió; el maestro las hace en clase o pide un audio de 60 s (se guarda cifrado, se revisa el tipo real del archivo);
+    - tutor socrático para el alumno (pregunta, no resuelve; tope de 60 mensajes);
+    - **nunca hay «% hecho con IA»**: el panel del maestro da hechos (pegados, tiempo, sesiones) y un aviso de que no son prueba.
+    - IA solo por la puerta única (`claude-haiku-5-5`, effort low, desde la API). Sin puerta: las preguntas salen del propio texto y el tutor se apaga (503).
+  - **Pruebas:** `npm test` en la raíz en verde (API 2,120, web 862, dominio 320, más el resto); tipos de API y web sin errores. Revisado en pantalla con una API de mentira: arrastre con ratón y teclado, teléfono, calendario con su aviso previo y el diálogo de entrega del alumno.
+  - **Capataz: 10/10 (ronda 3; informe `C:\dev\datos\capataz\quillslate-tanda23-constructor\2026-12-07_0244\INFORME.md`), en los 11 anchos.** Ronda 1 dio 6.9: tablero con scroll lateral sin marcar (ahora `data-scroll-x`, es un tablero de columnas a propósito), «Aula» de 25 px en teléfono, salto de h1 a h6 y columnas desparejas. A ojo: queda el «Más» de la barra inferior, que es de la navegación general, no de esta pantalla.
+  - **Paridad móvil:** Web hecho. API hecho. Android e iOS pendientes: el editor con historial, el nivel de IA y la defensa en audio todavía no están en las apps (el hilo de entrega en apps es dueño de esos archivos); la API ya oculta lo de unidades sin publicar, así que las apps no muestran nada que no deban.
+  - **Pendientes:**
+    - dar de alta el proyecto «escolar» en la puerta IA y poner `ANTHROPIC_BASE_URL`/`ANTHROPIC_API_KEY` en la API; la llave de la puerta sigue revocada desde el 21-11, así que hoy no hay tutor y la defensa usa preguntas sacadas del texto;
+    - el presupuesto de IA por escuela lo decide Adam;
+    - al desplegar, aplicar la migración;
+    - Android e iOS (arriba).
+
 - **2026-12-07 ~02:50 México (claude-code en la PC de Adam, hilo Tanda 1): pase por clase con «pase en un toque» en las apps del maestro, Android e iOS.** Boceto aprobado por Adam: `docs/bocetos/tanda1-pase-y-avisos.png`.
   - **Qué hace:** en «Mi semana» (horario del maestro), cada clase de HOY trae «Pasar lista». Abre el pase por clase (`GET/PUT /tenants/:id/cursos/:cursoId/pase/:fecha`) a pantalla completa.
     - Todos arrancan presentes.

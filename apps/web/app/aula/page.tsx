@@ -27,6 +27,7 @@ import ForumIcon from '@mui/icons-material/ForumOutlined';
 import LaunchIcon from '@mui/icons-material/Launch';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
+import ViewWeekIcon from '@mui/icons-material/ViewWeekOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import type {
   ComentarioConAutor,
@@ -909,6 +910,18 @@ export default function PantallaAula() {
                           sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
                         >
                           Libro de calificaciones
+                        </Button>
+                      )}
+                      {(esMiCurso || puedeCrearCursos) && puedeDarClase && (
+                        // Tanda 2: constructor del curso por unidades, con arrastrar y soltar.
+                        <Button
+                          component={Link}
+                          href={`/aula/curso?id=${encodeURIComponent(detalle.id)}`}
+                          variant="outlined"
+                          startIcon={<ViewWeekIcon />}
+                          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
+                        >
+                          Unidades
                         </Button>
                       )}
                     </Stack>

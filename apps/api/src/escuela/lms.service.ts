@@ -11,6 +11,7 @@ import { puntosMaximosRubrica, tutorPuedeEntregar } from './dominio/lms';
 import { puedeEnviarIntento } from './dominio/intento';
 import { redondearCalificacion, validarCalificacion } from './dominio/boleta';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
+import { dondeUnidadPublicada } from './dominio/unidades';
 
 /**
  * Recorte del aula. Ausente = dirección/administración, que sí ve el plantel
@@ -153,13 +154,17 @@ export class LmsService {
    */
   private soloAbiertas(alcance: AlcanceAula | undefined, ahora: Date) {
     if (!alcance?.alumnoIds) return {};
-    return { OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] };
+    // Tanda 2: tampoco ven lo que está en una unidad en borrador o programada.
+    return { AND: [{ OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] }, dondeUnidadPublicada(ahora)] };
   }
 
   private materialVisible(alcance: AlcanceAula | undefined, ahora: Date) {
     if (!alcance?.alumnoIds) return {};
     return {
-      OR: [{ tareaId: null }, { tarea: { OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] } }],
+      AND: [
+        { OR: [{ tareaId: null }, { tarea: { AND: [{ OR: [{ abreEn: null }, { abreEn: { lte: ahora } }] }, dondeUnidadPublicada(ahora)] } }] },
+        dondeUnidadPublicada(ahora),
+      ],
     };
   }
 
@@ -212,6 +217,8 @@ export class LmsService {
         tareas: {
           where: this.soloAbiertas(alcance, ahora),
           include: {
+            // Tanda 2: para agrupar por unidad en la vista del alumno y la familia.
+            unidad: { select: { id: true, titulo: true, orden: true } },
             // El hilo público de la tarea ya no lo ve la familia ni el alumno (05-12-2026, d): su
             // conversación es la privada con el maestro. El personal conserva lo que ya estaba.
             comentarios: alcance?.alumnoIds ? false : { orderBy: { creadoEn: 'asc' } },
