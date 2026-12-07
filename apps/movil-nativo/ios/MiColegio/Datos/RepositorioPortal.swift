@@ -143,7 +143,7 @@ final class RepositorioPortal: FuenteDelPortal {
     func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario] {
         try await familia.horario(tenantId: tenantId, mio: mio).map {
             BloqueHorario(id: $0.id, dia: $0.dia, inicio: $0.inicio, fin: $0.fin, aula: $0.aula ?? "",
-                          materia: $0.curso.nombre, grupo: $0.grupo.nombre, docentes: $0.docentes ?? [], cursoId: $0.curso.id ?? "")
+                          materia: $0.curso.nombre, grupo: $0.grupo.nombre, docentes: $0.docentes ?? [])
         }
     }
 
