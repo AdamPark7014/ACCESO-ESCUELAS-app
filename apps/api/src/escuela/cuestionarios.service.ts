@@ -13,11 +13,16 @@ import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
 import { DocentesService } from './docentes.service';
 import {
   calificarCuestionario,
+  faltantesDelSorteo,
   limpiarRespuesta,
   mezclar,
   paraContestar,
+  sortearPreguntas,
+  TIPOS_PREGUNTA,
   validarPregunta,
+  type Dificultad,
   type Pregunta,
+  type PreguntaDeBanco,
   type Respuesta,
   type TipoPregunta,
 } from './dominio/cuestionario';
@@ -30,7 +35,102 @@ const GRACIA_MS = 30_000;
 const esDuplicado = (e: unknown) =>
   typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2002';
 
-const TIPOS: TipoPregunta[] = ['OPCION_MULTIPLE', 'VERDADERO_FALSO', 'RESPUESTA_CORTA', 'NUMERICA'];
+const TIPOS: TipoPregunta[] = TIPOS_PREGUNTA;
+const NIVELES = ['ABIERTO', 'VIGILADO', 'BLOQUEADO', 'BLOQUEADO_SALON'] as const;
+const AL_SALIR = ['PAUSAR', 'ANOTAR', 'ENTREGAR'] as const;
+type Nivel = (typeof NIVELES)[number];
+type AlSalir = (typeof AL_SALIR)[number];
+
+/** Lo que el maestro decide sobre la seguridad del examen. */
+export interface AjustesExamen {
+  minutos?: number | null;
+  mezclar?: boolean;
+  mostrarRespuestas?: string;
+  nivel?: string;
+  alSalir?: string;
+  anularSiIA?: boolean;
+  unaPorPantalla?: boolean;
+  sinRegresar?: boolean;
+  calculadora?: boolean;
+}
+
+/** Incidentes que puede reportar el cliente. Lo demás se rechaza. */
+export const TIPOS_INCIDENTE = [
+  'SALIO_PANTALLA_COMPLETA',
+  'CAMBIO_PESTANA',
+  'PERDIO_FOCO',
+  'PEGAR',
+  'CAPTURA',
+  'SALIO_FIJADO',
+  'ABRIO_APP_PROHIBIDA',
+  'SIN_CONEXION',
+  'REINICIO',
+] as const;
+/** Estos cuentan como «salió del examen»; los demás solo se anotan. */
+const SALIDAS = new Set(['SALIO_PANTALLA_COMPLETA', 'CAMBIO_PESTANA', 'SALIO_FIJADO', 'ABRIO_APP_PROHIBIDA']);
+
+/** Lo que manda el maestro para una pregunta, saneado y validado. Lo usan el cuestionario y el banco. */
+export interface PreguntaEntrada {
+  tipo?: string;
+  enunciado?: string;
+  puntos?: number;
+  opciones?: Array<{ id: string; texto: string; lado?: string }>;
+  correcta?: unknown;
+}
+
+export function preguntaDeEntrada(dto: PreguntaEntrada): Omit<Pregunta, 'id'> {
+  const tipo = String(dto?.tipo ?? '') as TipoPregunta;
+  if (!TIPOS.includes(tipo)) throw new BadRequestException('Tipo de pregunta desconocido.');
+  const pregunta = {
+    tipo,
+    enunciado: sanearCuerpoNotificacion(String(dto.enunciado ?? ''))
+      .trim()
+      .slice(0, 2000),
+    puntos: Number(dto.puntos ?? 1),
+    opciones: Array.isArray(dto.opciones)
+      ? dto.opciones.slice(0, 22).map((o, i) => ({
+          id: String(o?.id ?? String.fromCharCode(97 + i)).slice(0, 20),
+          texto: sanearCuerpoNotificacion(String(o?.texto ?? ''))
+            .trim()
+            .slice(0, 500),
+          ...(o?.lado === 'izq' || o?.lado === 'der' ? { lado: o.lado as 'izq' | 'der' } : {}),
+        }))
+      : undefined,
+    correcta: dto.correcta,
+  };
+  const error = validarPregunta(pregunta);
+  if (error) throw new BadRequestException(error);
+  return pregunta;
+}
+
+/** Las preguntas del banco llevan prefijo para no chocar con las fijas del cuestionario. */
+const ID_BANCO = (id: string) => `b_${id}`;
+
+/**
+ * Pregunta de banco a pregunta de examen. El id que ve el alumno es el del
+ * banco con prefijo: así su respuesta se califica contra la copia congelada.
+ */
+function deBanco(p: {
+  id: string;
+  tipo: string;
+  enunciado: string;
+  puntos: number;
+  opciones: unknown;
+  correcta: unknown;
+  dificultad: string;
+  tema: string | null;
+}): PreguntaDeBanco {
+  return {
+    id: ID_BANCO(p.id),
+    tipo: p.tipo as TipoPregunta,
+    enunciado: p.enunciado,
+    puntos: p.puntos,
+    opciones: (p.opciones as Pregunta['opciones']) ?? undefined,
+    correcta: p.correcta,
+    dificultad: p.dificultad as Dificultad,
+    tema: p.tema,
+  };
+}
 
 /**
  * Cuestionarios que se califican solos (P1 del informe de brechas).
@@ -71,12 +171,7 @@ export class CuestionariosService {
     }
   }
 
-  async configurar(
-    tenantId: string,
-    quien: UsuarioActual,
-    tareaId: string,
-    dto: { minutos?: number | null; mezclar?: boolean; mostrarRespuestas?: string },
-  ) {
+  async configurar(tenantId: string, quien: UsuarioActual, tareaId: string, dto: AjustesExamen) {
     await this.exigirDocente(tenantId, tareaId, quien);
     const minutos =
       dto.minutos === undefined || dto.minutos === null ? null : Math.trunc(Number(dto.minutos));
@@ -87,17 +182,43 @@ export class CuestionariosService {
     if (!['AL_ENVIAR', 'AL_CERRAR', 'NUNCA'].includes(mostrar)) {
       throw new BadRequestException('Cuándo mostrar respuestas: AL_ENVIAR, AL_CERRAR o NUNCA.');
     }
+    const actual = await this.prisma.cuestionario.findUnique({ where: { tareaId } });
+    const nivel = (dto.nivel ?? actual?.nivel ?? 'ABIERTO') as Nivel;
+    if (!NIVELES.includes(nivel)) {
+      throw new BadRequestException('Nivel: ABIERTO, VIGILADO, BLOQUEADO o BLOQUEADO_SALON.');
+    }
+    // Fase 1: el bloqueo de verdad vive en la app y todavía no sale. Ofrecerlo
+    // sin la app sería prometer un candado que no existe.
+    if (nivel === 'BLOQUEADO' || nivel === 'BLOQUEADO_SALON') {
+      throw new BadRequestException('El nivel Bloqueado llega con el modo examen de la app.');
+    }
+    const alSalir = (dto.alSalir ?? actual?.alSalir ?? 'PAUSAR') as AlSalir;
+    if (!AL_SALIR.includes(alSalir)) {
+      throw new BadRequestException('Al salir: PAUSAR, ANOTAR o ENTREGAR.');
+    }
+    const unaPorPantalla = dto.unaPorPantalla ?? actual?.unaPorPantalla ?? false;
     const data = {
       minutos,
       mezclar: dto.mezclar !== false,
       mostrarRespuestas: mostrar as 'AL_ENVIAR' | 'AL_CERRAR' | 'NUNCA',
+      nivel,
+      alSalir,
+      anularSiIA: dto.anularSiIA ?? actual?.anularSiIA ?? true,
+      unaPorPantalla,
+      // «No regresar» solo tiene sentido viendo una pregunta a la vez.
+      sinRegresar: unaPorPantalla ? (dto.sinRegresar ?? actual?.sinRegresar ?? false) : false,
+      calculadora: dto.calculadora ?? actual?.calculadora ?? false,
     };
     // Con alumnos dentro, solo se puede cambiar cuándo ven las respuestas:
-    // el tiempo y el orden ya los vivieron los demás.
-    const actual = await this.prisma.cuestionario.findUnique({ where: { tareaId } });
+    // el tiempo, el orden y las reglas de seguridad ya los vivieron los demás.
     if (
       actual &&
-      (actual.minutos !== data.minutos || actual.mezclar !== data.mezclar) &&
+      (actual.minutos !== data.minutos ||
+        actual.mezclar !== data.mezclar ||
+        (actual.nivel !== undefined && actual.nivel !== data.nivel) ||
+        (actual.alSalir !== undefined && actual.alSalir !== data.alSalir) ||
+        (actual.unaPorPantalla !== undefined && actual.unaPorPantalla !== data.unaPorPantalla) ||
+        (actual.sinRegresar !== undefined && actual.sinRegresar !== data.sinRegresar)) &&
       (await this.intentosDe(tareaId)) > 0
     ) {
       throw new ConflictException(
@@ -119,7 +240,7 @@ export class CuestionariosService {
       tipo?: string;
       enunciado?: string;
       puntos?: number;
-      opciones?: Array<{ id: string; texto: string }>;
+      opciones?: Array<{ id: string; texto: string; lado?: string }>;
       correcta?: unknown;
       orden?: number;
     },
@@ -129,26 +250,7 @@ export class CuestionariosService {
     if (!cuestionario)
       throw new BadRequestException('Primero configura el cuestionario de la tarea.');
     await this.sinEnviosTodavia(tareaId);
-    const tipo = String(dto.tipo ?? '') as TipoPregunta;
-    if (!TIPOS.includes(tipo)) throw new BadRequestException('Tipo de pregunta desconocido.');
-    const pregunta = {
-      tipo,
-      enunciado: sanearCuerpoNotificacion(String(dto.enunciado ?? ''))
-        .trim()
-        .slice(0, 2000),
-      puntos: Number(dto.puntos ?? 1),
-      opciones: Array.isArray(dto.opciones)
-        ? dto.opciones.slice(0, 8).map((o, i) => ({
-            id: String(o?.id ?? String.fromCharCode(97 + i)).slice(0, 20),
-            texto: sanearCuerpoNotificacion(String(o?.texto ?? ''))
-              .trim()
-              .slice(0, 500),
-          }))
-        : undefined,
-      correcta: dto.correcta,
-    };
-    const error = validarPregunta(pregunta);
-    if (error) throw new BadRequestException(error);
+    const pregunta = preguntaDeEntrada(dto);
     return this.prisma.preguntaCuestionario.create({
       data: {
         cuestionarioId: cuestionario.id,
@@ -182,8 +284,93 @@ export class CuestionariosService {
     await this.exigirDocente(tenantId, tareaId, quien);
     return this.prisma.cuestionario.findUnique({
       where: { tareaId },
-      include: { preguntas: { orderBy: [{ orden: 'asc' }, { id: 'asc' }] } },
+      include: {
+        preguntas: { orderBy: [{ orden: 'asc' }, { id: 'asc' }] },
+        sorteos: {
+          orderBy: { orden: 'asc' },
+          include: { banco: { select: { id: true, nombre: true } } },
+        },
+      },
     });
+  }
+
+  /** Preguntas de los bancos que usan las reglas, por banco. */
+  private async preguntasDeBancos(bancoIds: string[]): Promise<Record<string, PreguntaDeBanco[]>> {
+    if (bancoIds.length === 0) return {};
+    const filas = await this.prisma.preguntaBanco.findMany({
+      where: { bancoId: { in: [...new Set(bancoIds)] } },
+      orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
+    });
+    const r: Record<string, PreguntaDeBanco[]> = {};
+    for (const f of filas) (r[f.bancoId] ??= []).push(deBanco(f));
+    return r;
+  }
+
+  /**
+   * «A cada alumno le tocan N de este banco». Reemplaza las reglas del
+   * cuestionario. Revisa que los bancos sean del plantel y alcancen.
+   */
+  async definirSorteo(
+    tenantId: string,
+    quien: UsuarioActual,
+    tareaId: string,
+    reglas: Array<{ bancoId?: string; cantidad?: number; dificultad?: string | null; tema?: string | null }>,
+  ) {
+    await this.exigirDocente(tenantId, tareaId, quien);
+    const cuestionario = await this.prisma.cuestionario.findUnique({ where: { tareaId } });
+    if (!cuestionario) throw new BadRequestException('Primero configura el cuestionario de la tarea.');
+    await this.sinEnviosTodavia(tareaId);
+    if (!Array.isArray(reglas) || reglas.length > 10) {
+      throw new BadRequestException('De 0 a 10 reglas de sorteo.');
+    }
+    const limpias = reglas.map((r, i) => {
+      const cantidad = Math.trunc(Number(r?.cantidad));
+      if (!(cantidad >= 1 && cantidad <= 100)) {
+        throw new BadRequestException('Cada regla saca de 1 a 100 preguntas.');
+      }
+      const dificultad = r?.dificultad ?? null;
+      if (dificultad !== null && !['FACIL', 'MEDIA', 'DIFICIL'].includes(dificultad)) {
+        throw new BadRequestException('Dificultad: FACIL, MEDIA o DIFICIL.');
+      }
+      return {
+        bancoId: String(r?.bancoId ?? ''),
+        cantidad,
+        dificultad: dificultad as Dificultad | null,
+        tema: r?.tema ? String(r.tema).trim().slice(0, 80) || null : null,
+        orden: i,
+      };
+    });
+    const bancoIds = [...new Set(limpias.map((r) => r.bancoId))];
+    const visibles = await this.prisma.bancoPreguntas.findMany({
+      where: {
+        id: { in: bancoIds },
+        tenantId,
+        OR: [{ autorUsuarioId: quien.id }, { compartido: true }],
+      },
+      select: { id: true },
+    });
+    if (visibles.length !== bancoIds.length) {
+      throw new ForbiddenException('Solo puedes sortear de tus bancos o de los compartidos del plantel.');
+    }
+    const faltan = faltantesDelSorteo(limpias, await this.preguntasDeBancos(bancoIds));
+    if (faltan.length > 0) {
+      const f = faltan[0];
+      throw new BadRequestException(
+        `La regla ${f.indice + 1} pide más preguntas de las que tiene el banco: faltan ${f.faltan}.`,
+      );
+    }
+    await this.prisma.$transaction([
+      this.prisma.reglaSorteo.deleteMany({ where: { cuestionarioId: cuestionario.id } }),
+      ...limpias.map((r) =>
+        this.prisma.reglaSorteo.create({ data: { cuestionarioId: cuestionario.id, ...r } }),
+      ),
+    ]);
+    return this.verComoDocente(tenantId, quien, tareaId);
+  }
+
+  /** Preguntas congeladas de un intento sorteado (o ninguna). */
+  private congeladas(json: unknown): Pregunta[] {
+    return Array.isArray(json) ? (json as Pregunta[]) : [];
   }
 
   private aPregunta(p: {
@@ -215,10 +402,20 @@ export class CuestionariosService {
     const alumnoId = await this.entregas.alumnoQueEntrega(tenantId, quien, tarea.curso.id);
     const cuestionario = await this.prisma.cuestionario.findUnique({
       where: { tareaId },
-      include: { preguntas: { orderBy: [{ orden: 'asc' }, { id: 'asc' }] } },
+      include: {
+        preguntas: { orderBy: [{ orden: 'asc' }, { id: 'asc' }] },
+        sorteos: { orderBy: { orden: 'asc' } },
+      },
     });
-    if (!cuestionario || cuestionario.preguntas.length === 0) {
+    const reglas = cuestionario?.sorteos ?? [];
+    if (!cuestionario || (cuestionario.preguntas.length === 0 && reglas.length === 0)) {
       throw new NotFoundException('Esta tarea no tiene cuestionario.');
+    }
+    if (cuestionario.nivel === 'BLOQUEADO' || cuestionario.nivel === 'BLOQUEADO_SALON') {
+      throw new ForbiddenException({
+        error: 'SOLO_EN_LA_APP',
+        message: 'Este examen se contesta en la app de QuillSlate.',
+      });
     }
 
     const abierto = await this.prisma.intentoCuestionario.findFirst({
@@ -229,6 +426,18 @@ export class CuestionariosService {
       abierto && (!abierto.limiteEn || abierto.limiteEn.getTime() + GRACIA_MS > ahora.getTime())
         ? abierto
         : null;
+    if (intento?.anuladoEn) {
+      throw new ForbiddenException({
+        error: 'ANULADO',
+        message: 'Tu examen quedó anulado. Tu maestro decide si lo reabre.',
+      });
+    }
+    if (intento?.pausadoEn) {
+      throw new ForbiddenException({
+        error: 'PAUSADO',
+        message: 'Tu examen está en pausa. Pide a tu maestro que lo reanude.',
+      });
+    }
     if (abierto && !intento) {
       // Se le acabó el tiempo sin enviar: se cierra como entregado con lo que
       // haya. Si no, cerrar la pestaña regalaría un reloj nuevo e intentos.
@@ -263,12 +472,31 @@ export class CuestionariosService {
       const { cierra } = ventanaDelAlumno(tarea, excepcion);
       const limite = [porMinutos, cierra?.getTime() ?? null].filter((x): x is number => x !== null);
       try {
+        // Con sorteo, sus preguntas del banco se congelan aquí: editar el banco
+        // después no cambia lo que contestó ni cómo se califica.
+        let sorteadas: PreguntaDeBanco[] | null = null;
+        if (reglas.length > 0) {
+          const bancos = await this.preguntasDeBancos(reglas.map((r) => r.bancoId));
+          const rs = reglas.map((r) => ({
+            bancoId: r.bancoId,
+            cantidad: r.cantidad,
+            dificultad: r.dificultad as Dificultad | null,
+            tema: r.tema,
+          }));
+          if (faltantesDelSorteo(rs, bancos).length > 0) {
+            throw new ConflictException(
+              'El banco de preguntas ya no alcanza para este examen. Avísale a tu maestro.',
+            );
+          }
+          sorteadas = sortearPreguntas(rs, bancos, `${alumnoId}:${tareaId}:${enviados}`);
+        }
         intento = await this.prisma.intentoCuestionario.create({
           data: {
             tareaId,
             alumnoId,
             iniciadoEn: ahora,
             limiteEn: limite.length ? new Date(Math.min(...limite)) : null,
+            ...(sorteadas ? { preguntasSorteadas: sorteadas as never } : {}),
           },
         });
       } catch (e) {
@@ -281,13 +509,23 @@ export class CuestionariosService {
       }
     }
 
-    const preguntas = cuestionario.preguntas.map((p) => this.aPregunta(p));
+    const preguntas = [
+      ...cuestionario.preguntas.map((p) => this.aPregunta(p)),
+      ...this.congeladas((intento as { preguntasSorteadas?: unknown }).preguntasSorteadas),
+    ];
     const orden = cuestionario.mezclar
       ? mezclar(preguntas, `${alumnoId}:${intento.id}`)
       : preguntas;
     return {
       intentoId: intento.id,
       limiteEn: intento.limiteEn,
+      examen: {
+        nivel: cuestionario.nivel ?? 'ABIERTO',
+        alSalir: cuestionario.alSalir ?? 'PAUSAR',
+        unaPorPantalla: cuestionario.unaPorPantalla ?? false,
+        sinRegresar: cuestionario.sinRegresar ?? false,
+        calculadora: cuestionario.calculadora ?? false,
+      },
       preguntas: orden.map(paraContestar),
     };
   }
@@ -309,10 +547,19 @@ export class CuestionariosService {
         alumno: { tenantId, activo: true },
         tarea: { curso: { tenantId } },
       },
-      select: { id: true, enviadoEn: true, limiteEn: true },
+      select: { id: true, enviadoEn: true, limiteEn: true, pausadoEn: true, anuladoEn: true },
     });
     if (!intento) throw new NotFoundException('Intento no encontrado');
     if (intento.enviadoEn) throw new ConflictException('Este intento ya se envió.');
+    if (intento.anuladoEn) {
+      throw new ForbiddenException({ error: 'ANULADO', message: 'Tu examen quedó anulado.' });
+    }
+    if (intento.pausadoEn) {
+      throw new ForbiddenException({
+        error: 'PAUSADO',
+        message: 'Tu examen está en pausa. Pide a tu maestro que lo reanude.',
+      });
+    }
     if (intento.limiteEn && ahora.getTime() > intento.limiteEn.getTime() + GRACIA_MS) {
       throw new ForbiddenException('Se acabó el tiempo para este intento.');
     }
@@ -345,7 +592,10 @@ export class CuestionariosService {
     const { tarea } = intento;
     const cuestionario = tarea.cuestionario!;
 
-    const preguntas = cuestionario.preguntas.map((p) => this.aPregunta(p));
+    const preguntas = [
+      ...cuestionario.preguntas.map((p) => this.aPregunta(p)),
+      ...this.congeladas(intento.preguntasSorteadas),
+    ];
     const ids = new Set(preguntas.map((p) => p.id));
     const limpias: Record<string, Respuesta> = {};
     const entrada =
@@ -509,7 +759,10 @@ export class CuestionariosService {
       throw new ForbiddenException('Solo lo ve el alumno, su familia o quien da el curso.');
     }
     if (!intento.enviadoEn) throw new BadRequestException('Este intento todavía no se envía.');
-    const preguntas = intento.tarea.cuestionario.preguntas.map((p) => this.aPregunta(p));
+    const preguntas = [
+      ...intento.tarea.cuestionario.preguntas.map((p) => this.aPregunta(p)),
+      ...this.congeladas(intento.preguntasSorteadas),
+    ];
     const respuestas = (intento.respuestas ?? {}) as Record<string, Respuesta>;
     const r = calificarCuestionario(preguntas, respuestas);
     const verCorrectas =
@@ -534,5 +787,149 @@ export class CuestionariosService {
           : {}),
       })),
     };
+  }
+
+  /* ───────────────────────── Vigilancia del examen ───────────────────────── */
+
+  /**
+   * El cliente avisa lo que pasó (salió de pantalla completa, cambió de
+   * pestaña, abrió una IA…). El servidor decide qué sigue según el examen:
+   * anular, pausar, entregar o solo anotar. Responde la acción para que el
+   * cliente la muestre.
+   */
+  async reportarIncidente(
+    tenantId: string,
+    quien: UsuarioActual,
+    intentoId: string,
+    dto: { tipo?: string; segundos?: number; detalle?: string; ocurrioEn?: string },
+    ahora = new Date(),
+  ): Promise<{ accion: 'ANOTADO' | 'PAUSADO' | 'ENTREGAR' | 'ANULADO' }> {
+    if (quien.rol !== 'ALUMNO' || !quien.alumnoId) {
+      throw new ForbiddenException('Solo el alumno reporta lo que pasa en su examen.');
+    }
+    const tipo = String(dto?.tipo ?? '');
+    if (!(TIPOS_INCIDENTE as readonly string[]).includes(tipo)) {
+      throw new BadRequestException('Tipo de incidente desconocido.');
+    }
+    const intento = await this.prisma.intentoCuestionario.findFirst({
+      where: {
+        id: intentoId,
+        alumnoId: quien.alumnoId,
+        alumno: { tenantId, activo: true },
+        tarea: { curso: { tenantId } },
+      },
+      include: { tarea: { include: { cuestionario: true } } },
+    });
+    if (!intento?.tarea.cuestionario) throw new NotFoundException('Intento no encontrado');
+    if (intento.enviadoEn) return { accion: 'ANOTADO' };
+    const c = intento.tarea.cuestionario;
+    // La hora del cliente solo se acepta si es razonable: ni futura ni de antes de abrir.
+    const dicha = dto?.ocurrioEn ? new Date(dto.ocurrioEn) : ahora;
+    const ocurrioEn =
+      Number.isFinite(dicha.getTime()) && dicha <= ahora && dicha >= intento.iniciadoEn ? dicha : ahora;
+    const segundos = Number.isFinite(Number(dto?.segundos))
+      ? Math.max(0, Math.min(86_400, Math.trunc(Number(dto.segundos))))
+      : null;
+    const detalle = dto?.detalle ? String(dto.detalle).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) : null;
+    await this.prisma.incidenteExamen.create({
+      data: { intentoId, tipo, ocurrioEn, segundos, detalle },
+    });
+
+    if (c.nivel === 'ABIERTO' || !SALIDAS.has(tipo)) return { accion: 'ANOTADO' };
+    if (tipo === 'ABRIO_APP_PROHIBIDA' && c.anularSiIA) {
+      await this.prisma.intentoCuestionario.updateMany({
+        where: { id: intentoId, enviadoEn: null },
+        data: { anuladoEn: ahora, motivoAnulado: detalle ? `Abrió ${detalle}` : 'Abrió una app prohibida' },
+      });
+      return { accion: 'ANULADO' };
+    }
+    if (c.alSalir === 'PAUSAR') {
+      await this.prisma.intentoCuestionario.updateMany({
+        where: { id: intentoId, enviadoEn: null, pausadoEn: null },
+        data: { pausadoEn: ahora },
+      });
+      return { accion: 'PAUSADO' };
+    }
+    return { accion: c.alSalir === 'ENTREGAR' ? 'ENTREGAR' : 'ANOTADO' };
+  }
+
+  private async intentoDelDocente(tenantId: string, quien: UsuarioActual, intentoId: string) {
+    const intento = await this.prisma.intentoCuestionario.findFirst({
+      where: { id: intentoId, tarea: { curso: { tenantId } } },
+      include: { tarea: { select: { id: true, curso: { select: { id: true } } } } },
+    });
+    if (!intento) throw new NotFoundException('Intento no encontrado');
+    if (!(await this.docentes.puedeConCurso(tenantId, intento.tarea.curso.id, quien))) {
+      throw new ForbiddenException('Solo quien da el curso o dirección.');
+    }
+    return intento;
+  }
+
+  /**
+   * El maestro deja seguir a un alumno pausado o anulado. Queda anotado
+   * quién y cuándo. El reloj no se regresa: el tiempo fuera también contó.
+   */
+  async dejarContinuar(tenantId: string, quien: UsuarioActual, intentoId: string, ahora = new Date()) {
+    const intento = await this.intentoDelDocente(tenantId, quien, intentoId);
+    if (intento.enviadoEn) throw new ConflictException('Este intento ya se envió.');
+    await this.prisma.$transaction([
+      this.prisma.intentoCuestionario.update({
+        where: { id: intentoId },
+        data: { pausadoEn: null, anuladoEn: null, motivoAnulado: null },
+      }),
+      this.prisma.incidenteExamen.create({
+        data: { intentoId, tipo: 'CODIGO_DOCENTE', ocurrioEn: ahora, detalle: 'Dejó continuar' },
+      }),
+    ]);
+    return { continua: true };
+  }
+
+  /** El maestro anula un intento a mano (lo vio copiando, por ejemplo). */
+  async anular(tenantId: string, quien: UsuarioActual, intentoId: string, motivo?: string, ahora = new Date()) {
+    const intento = await this.intentoDelDocente(tenantId, quien, intentoId);
+    if (intento.enviadoEn) throw new ConflictException('Este intento ya se envió.');
+    const texto = sanearCuerpoNotificacion(String(motivo ?? '')).trim().slice(0, 200) || 'Anulado por el maestro';
+    await this.prisma.intentoCuestionario.update({
+      where: { id: intentoId },
+      data: { anuladoEn: ahora, motivoAnulado: texto },
+    });
+    return { anulado: true };
+  }
+
+  /**
+   * Tablero del maestro: quién está contestando, quién está en pausa o
+   * anulado, quién ya entregó y qué incidentes tuvo cada uno.
+   */
+  async enVivo(tenantId: string, quien: UsuarioActual, tareaId: string) {
+    await this.exigirDocente(tenantId, tareaId, quien);
+    const intentos = await this.prisma.intentoCuestionario.findMany({
+      where: { tareaId },
+      orderBy: { iniciadoEn: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        iniciadoEn: true,
+        limiteEn: true,
+        enviadoEn: true,
+        pausadoEn: true,
+        anuladoEn: true,
+        motivoAnulado: true,
+        alumno: { select: { id: true, persona: { select: { nombre: true } } } },
+        incidentes: {
+          orderBy: { ocurrioEn: 'asc' },
+          select: { tipo: true, ocurrioEn: true, segundos: true, detalle: true },
+        },
+      },
+    });
+    return intentos.map((i) => ({
+      intentoId: i.id,
+      alumno: { id: i.alumno.id, nombre: i.alumno.persona.nombre },
+      iniciadoEn: i.iniciadoEn,
+      limiteEn: i.limiteEn,
+      enviadoEn: i.enviadoEn,
+      estado: i.enviadoEn ? 'ENTREGO' : i.anuladoEn ? 'ANULADO' : i.pausadoEn ? 'PAUSADO' : 'CONTESTANDO',
+      motivoAnulado: i.motivoAnulado,
+      incidentes: i.incidentes,
+    }));
   }
 }

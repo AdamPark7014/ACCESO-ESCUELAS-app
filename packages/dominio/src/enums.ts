@@ -158,6 +158,19 @@ export const CUANDO_RESPUESTAS = ['AL_ENVIAR', 'AL_CERRAR', 'NUNCA'] as const;
 export type CuandoRespuestas = (typeof CUANDO_RESPUESTAS)[number];
 export const CuandoRespuestas = enumerar(CUANDO_RESPUESTAS);
 
+/** Exámenes (07-12-2026): qué tan cerrado va, qué pasa si sale y dificultad del banco. */
+export const NIVELES_EXAMEN = ['ABIERTO', 'VIGILADO', 'BLOQUEADO', 'BLOQUEADO_SALON'] as const;
+export type NivelExamen = (typeof NIVELES_EXAMEN)[number];
+export const NivelExamen = enumerar(NIVELES_EXAMEN);
+
+export const AL_SALIR_EXAMEN = ['PAUSAR', 'ANOTAR', 'ENTREGAR'] as const;
+export type AlSalirExamen = (typeof AL_SALIR_EXAMEN)[number];
+export const AlSalirExamen = enumerar(AL_SALIR_EXAMEN);
+
+export const DIFICULTADES_PREGUNTA = ['FACIL', 'MEDIA', 'DIFICIL'] as const;
+export type DificultadPregunta = (typeof DIFICULTADES_PREGUNTA)[number];
+export const DificultadPregunta = enumerar(DIFICULTADES_PREGUNTA);
+
 export const TIPOS_TOKEN_ACCESO = ['INVITACION', 'RECUPERACION', 'SOPORTE'] as const;
 export type TipoTokenAcceso = (typeof TIPOS_TOKEN_ACCESO)[number];
 export const TipoTokenAcceso = enumerar(TIPOS_TOKEN_ACCESO);

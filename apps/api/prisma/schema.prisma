@@ -1021,9 +1021,113 @@ model Cuestionario {
   minutos           Int?
   mezclar           Boolean          @default(true)
   mostrarRespuestas CuandoRespuestas @default(AL_CERRAR)
+  // ── Exámenes (07-12-2026, docs del hilo «Exámenes con bloqueo propio»). ──
+  /// Qué tan cerrado va. BLOQUEADO y BLOQUEADO_SALON solo se contestan en la app (fase 2).
+  nivel             NivelExamen      @default(ABIERTO)
+  /// Qué pasa si el alumno sale del examen (Vigilado y Bloqueado).
+  alSalir           AlSalirExamen    @default(PAUSAR)
+  /// Si la app detecta que abrió una IA, navegador o mensajería: examen anulado (decisión de Adam, 07-12-2026).
+  anularSiIA        Boolean          @default(true)
+  unaPorPantalla    Boolean          @default(false)
+  /// No regresar a preguntas ya vistas (solo con una por pantalla).
+  sinRegresar       Boolean          @default(false)
+  calculadora       Boolean          @default(false)
 
   tarea             Tarea            @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   preguntas         PreguntaCuestionario[]
+  sorteos           ReglaSorteo[]
+}
+
+enum NivelExamen {
+  ABIERTO
+  VIGILADO
+  BLOQUEADO
+  BLOQUEADO_SALON
+}
+
+enum AlSalirExamen {
+  PAUSAR
+  ANOTAR
+  ENTREGAR
+}
+
+enum DificultadPregunta {
+  FACIL
+  MEDIA
+  DIFICIL
+}
+
+/// Banco de preguntas reutilizable: de un maestro, o compartido con los de la misma materia del plantel.
+model BancoPreguntas {
+  id            String   @id @default(cuid())
+  tenantId      String
+  nombre        String
+  /// Materia del catálogo del plantel (sin relación para no tocar `Materia`). Null = general.
+  materiaId     String?
+  autorUsuarioId String
+  /// Visible para todos los docentes del plantel que den la materia.
+  compartido    Boolean  @default(false)
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  preguntas     PreguntaBanco[]
+  sorteos       ReglaSorteo[]
+
+  @@index([tenantId, materiaId])
+  @@index([tenantId, autorUsuarioId])
+}
+
+model PreguntaBanco {
+  id         String             @id @default(cuid())
+  bancoId    String
+  /// Mismos tipos que PreguntaCuestionario.
+  tipo       String
+  enunciado  String
+  puntos     Float              @default(1)
+  opciones   Json?
+  correcta   Json
+  tema       String?
+  dificultad DificultadPregunta @default(MEDIA)
+  creadoEn   DateTime           @default(now())
+
+  banco      BancoPreguntas     @relation(fields: [bancoId], references: [id], onDelete: Cascade)
+
+  @@index([bancoId, dificultad])
+}
+
+/// «A cada alumno le tocan N de este banco» (opcionalmente de un tema y una dificultad).
+model ReglaSorteo {
+  id             String              @id @default(cuid())
+  cuestionarioId String
+  bancoId        String
+  cantidad       Int
+  dificultad     DificultadPregunta?
+  tema           String?
+  orden          Int                 @default(0)
+
+  cuestionario   Cuestionario        @relation(fields: [cuestionarioId], references: [id], onDelete: Cascade)
+  banco          BancoPreguntas      @relation(fields: [bancoId], references: [id], onDelete: Restrict)
+
+  @@index([cuestionarioId])
+  @@index([bancoId])
+}
+
+/// Lo que pasó durante un intento: salió de la pantalla completa, cambió de pestaña, abrió una IA…
+model IncidenteExamen {
+  id        String   @id @default(cuid())
+  intentoId String
+  /// SALIO_PANTALLA_COMPLETA, CAMBIO_PESTANA, PERDIO_FOCO, PEGAR, CAPTURA, SALIO_FIJADO, ABRIO_APP_PROHIBIDA, SIN_CONEXION, REINICIO, CODIGO_DOCENTE
+  tipo      String
+  ocurrioEn DateTime
+  /// Segundos fuera, si aplica.
+  segundos  Int?
+  /// Detalle sin datos personales (p. ej. «chatgpt»).
+  detalle   String?
+  creadoEn  DateTime @default(now())
+
+  intento   IntentoCuestionario @relation(fields: [intentoId], references: [id], onDelete: Cascade)
+
+  @@index([intentoId, ocurrioEn])
 }
 
 model PreguntaCuestionario {
@@ -1053,9 +1157,18 @@ model IntentoCuestionario {
   enviadoEn        DateTime?
   respuestas       Json?
   intentoEntregaId String?   @unique
+  /// Preguntas que le tocaron a este alumno por sorteo, con su respuesta correcta, congeladas al abrir:
+  /// editar el banco después no cambia su calificación. Null = sin sorteo.
+  preguntasSorteadas Json?
+  /// Pausado hasta que el docente lo reanude (salió del examen con «Pausar»).
+  pausadoEn        DateTime?
+  /// Anulado por salir a una app prohibida o por el docente.
+  anuladoEn        DateTime?
+  motivoAnulado    String?
 
   tarea            Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
   alumno           Alumno    @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  incidentes       IncidenteExamen[]
 
   /// Índice único parcial en la migración 20261202130000: uno abierto (enviadoEn null) por alumno y tarea.
   @@index([tareaId, alumnoId])

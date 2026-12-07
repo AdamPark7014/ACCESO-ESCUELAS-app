@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-07 ~10:30 México (claude-code, hilo «Diseñar exámenes con bloqueo propio», desde la nube): exámenes fase 1, parte 1. Datos, reglas y API.**
+  - **Decisiones de Adam (07-12):** aprobó los bocetos (`/mnt/project-files/examenes-bloqueo/boceto-examenes.png` del proyecto) y que abrir una IA **anule** el examen por omisión. No se graba al alumno con cámara. El formulario de Apple (Automatic Assessment Configuration) lo llena él el 08-12.
+  - **Migración `20261208010000_examenes_banco`** (aditiva): `Cuestionario` gana `nivel` (ABIERTO, VIGILADO, BLOQUEADO, BLOQUEADO_SALON), `alSalir` (PAUSAR, ANOTAR, ENTREGAR), `anularSiIA`, `unaPorPantalla`, `sinRegresar`, `calculadora`. `IntentoCuestionario` gana `preguntasSorteadas`, `pausadoEn`, `anuladoEn`, `motivoAnulado`. Modelos nuevos: `BancoPreguntas`, `PreguntaBanco`, `ReglaSorteo`, `IncidenteExamen`. Marca de hora 20261208 para no chocar con el bloque 5 de universidad.
+  - **Dominio (`escuela/dominio/cuestionario.ts`):** tipos nuevos RELACIONAR, ORDENAR y COMPLETAR (espacios con `___`) con **crédito parcial**; `sortearPreguntas` y `faltantesDelSorteo` (estable por alumno e intento, sin repetir entre reglas). 16 pruebas en `examen.spec.ts`. Enums espejo en `packages/dominio`.
+  - **API:** `PUT tareas/:id/cuestionario/sorteo`, `GET tareas/:id/cuestionario/en-vivo`, `POST cuestionario-intentos/:id/incidentes` (el servidor decide: anotar, pausar, entregar o anular), `…/continuar` y `…/anular` del maestro, y `bancos-preguntas` (CRUD; el banco es de su autor, compartido = otros lo sortean pero no lo cambian). Al abrir, las preguntas sorteadas se **congelan** en el intento: editar el banco no cambia la calificación. 19 pruebas en `examenes.spec.ts`.
+  - **Bloqueado todavía no se puede elegir** (la API lo rechaza): llega con el modo examen de la app (fase 2). Un examen Bloqueado no se abre en la web.
+  - **Sigue:** web del maestro (banco y panel «¿Qué tan cerrado va?») y del alumno (tipos nuevos, modo Vigilado).
+  - **Verificado:** `npm run typecheck` y `npm run test` en verde (API 2,253; dominio 336; web 877). **Nada desplegado.**
+
 - **2026-12-07 ~09:45 México (claude-code en la PC de Adam): las apps después de la inscripción por sección y arreglos de la NOTA del bloque 18.** Nada se desplegó. Adam autorizó el commit y el push («si permito commit y push», 15:43Z).
   - **Verificación tras 28b2c1a:**
     - se aplicaron a la base desechable `escuelas_e2e` las migraciones `plan_de_cobro` e `inscripcion_seccion` (1,904 inscripciones);

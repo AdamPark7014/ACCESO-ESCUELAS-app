@@ -94,6 +94,8 @@ import { LibroController } from './libro.controller';
 import { LibroService } from './libro.service';
 import { CuestionariosController } from './cuestionarios.controller';
 import { CuestionariosService } from './cuestionarios.service';
+import { BancosPreguntasController } from './bancos-preguntas.controller';
+import { BancosPreguntasService } from './bancos-preguntas.service';
 import { AlmacenArchivosService } from './archivos/almacen';
 import { AntivirusService } from './archivos/antivirus';
 import { AvisosAcademicosService } from './avisos/avisos-academicos.service';
@@ -148,6 +150,7 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     EntregasController, // ENTREGAS-F2
     LibroController, // LIBRO
     CuestionariosController, // CUESTIONARIOS
+    BancosPreguntasController, // EXAMENES
     ComunicadosController, // COMUNICADOS
     ConversacionesController, // COMUNICADOS
     ConversacionesReportadasController, // COMUNICADOS
@@ -202,6 +205,7 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     LoQueSigueService, // LO-QUE-SIGUE
     LibroService, // LIBRO
     CuestionariosService, // CUESTIONARIOS
+    BancosPreguntasService, // EXAMENES
     AlmacenArchivosService, // ENTREGAS-F2
     AntivirusService, // ENTREGAS-F2
     NavegacionService, // B1-NAVEGACION
