@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -316,7 +317,8 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                                     selected = pestana == Pestana.CALIFICAR,
                                     onClick = { modelo.irA(Pestana.CALIFICAR) },
                                     icon = {
-                                        BadgedBox(badge = { if (porCalificar > 0) Badge { Text(if (porCalificar > 99) "99+" else "$porCalificar") } }) {
+                                        // El número va a la derecha del lápiz, sin taparlo (capataz, 07-12-2026).
+                                        BadgedBox(badge = { if (porCalificar > 0) Badge(Modifier.offset(x = if (porCalificar > 9) 10.dp else 4.dp)) { Text(if (porCalificar > 99) "99+" else "$porCalificar") } }) {
                                             Icon(painterResource(R.drawable.ic_calificar), contentDescription = null)
                                         }
                                     },

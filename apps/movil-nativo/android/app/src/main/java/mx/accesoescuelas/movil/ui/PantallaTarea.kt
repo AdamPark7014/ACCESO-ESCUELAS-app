@@ -88,6 +88,7 @@ import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.ArchivoParaSubir
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.DetalleDeTarea
+import mx.accesoescuelas.movil.dominio.GrupoTarea
 import mx.accesoescuelas.movil.dominio.MaterialDeTarea
 import mx.accesoescuelas.movil.dominio.MisClases
 import mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia
@@ -547,11 +548,12 @@ private fun HojaDeEntrega(
                             // «a. m.» ya trae su punto: sin quitarlo la frase acabaría en «a. m..».
                             .removeSuffix(".")
                     }
+                    // El título ya dice «Entregada»: aquí no se repite. Lo tarde lleva la pastilla de toda la app.
+                    if (recibo.tarde) MarcaDeTarde("Llegó tarde")
                     Text(
-                        // El título ya dice «Entregada»: aquí no se repite. Tarde va en ámbar, no en el verde de «a tiempo».
-                        if (recibo.tarde) "Llegó tarde, a las $hora. Tu maestro ya la puede ver."
+                        if (recibo.tarde) "La mandaste a las $hora. Tu maestro ya la puede ver."
                         else "A tiempo, a las $hora. Tu maestro ya la puede ver.",
-                        color = if (recibo.tarde) Acceso.Retardo else Acceso.Permitido,
+                        color = if (recibo.tarde) MaterialTheme.colorScheme.onSurface else Acceso.Permitido,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
@@ -616,6 +618,7 @@ private fun HojaDeEntrega(
                             }
                         }
                     }
+                    if (tarea.grupo == GrupoTarea.VENCIDA && !tarea.devuelta) MarcaDeTarde("Fuera de plazo")
                     TareaCompleta.avisoAntesDeEnviar(tarea)?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

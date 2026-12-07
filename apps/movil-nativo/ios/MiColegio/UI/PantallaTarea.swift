@@ -377,6 +377,7 @@ private struct HojaDeEntrega: View {
     }
 
     @ViewBuilder private var formulario: some View {
+        if tarea.grupo == .vencida && !tarea.devuelta { MarcaDeTarde("Fuera de plazo") }
         if let a = TareaCompleta.avisoAntesDeEnviar(tarea) {
             Text(a).font(.subheadline).foregroundColor(.secondary)
         }
@@ -437,10 +438,10 @@ private struct HojaDeEntrega: View {
 
     private func recibo(_ r: ReciboDeEntrega) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            // El título ya dice «Entregada»: aquí no se repite.
-            // Tarde va en ámbar, no en el verde de «a tiempo».
-            Text(r.tarde ? "Llegó tarde, a las \(horaDelRecibo). Tu maestro ya la puede ver." : "A tiempo, a las \(horaDelRecibo). Tu maestro ya la puede ver.")
-                .fontWeight(.semibold).foregroundColor(r.tarde ? Acceso.retardo : Acceso.permitido)
+            // El título ya dice «Entregada»: aquí no se repite. Lo tarde lleva la pastilla de toda la app.
+            if r.tarde { MarcaDeTarde("Llegó tarde") }
+            Text(r.tarde ? "La mandaste a las \(horaDelRecibo). Tu maestro ya la puede ver." : "A tiempo, a las \(horaDelRecibo). Tu maestro ya la puede ver.")
+                .fontWeight(.semibold).foregroundColor(r.tarde ? Marca.tinta : Acceso.permitido)
             if !piezas.isEmpty {
                 Text("Mandaste:").foregroundColor(Marca.tinta)
                 ForEach(piezas) { p in

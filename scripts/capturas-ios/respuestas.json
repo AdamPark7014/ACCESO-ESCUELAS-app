@@ -1497,7 +1497,40 @@
   "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/mi-aula/lo-que-sigue": {
    "estado": 200,
    "cuerpo": {
-    "vencidas": [],
+    "vencidas": [
+     {
+      "tareaId": "sim-tar-012-1-0",
+      "titulo": "Cálculo Diferencial: actividad 1",
+      "curso": "Cálculo Diferencial",
+      "cursoId": "sim-cur-012-1",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     },
+     {
+      "tareaId": "sim-tar-012-3-1",
+      "titulo": "Ética y Ciudadanía: actividad 2",
+      "curso": "Ética y Ciudadanía",
+      "cursoId": "sim-cur-012-3",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "seAcepta": true,
+      "aceptaHasta": null,
+      "devuelta": false,
+      "tipoEntrega": "AMBOS",
+      "intentosUsados": 0,
+      "intentosMax": 1,
+      "restantes": 0,
+      "observacion": null,
+      "grupo": "VENCIDA"
+     }
+    ],
     "hoy": [],
     "pronto": [],
     "sinFecha": [],
@@ -1587,10 +1620,10 @@
         "categoriaId": null,
         "nombre": "Sin categoría",
         "peso": 100,
-        "promedio": 81.7
+        "promedio": 61.3
        }
       ],
-      "total": 81.7
+      "total": 61.3
      }
     ]
    }
@@ -6622,14 +6655,14 @@
   "ALUMNO|POST /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-1-0/intentos": {
    "estado": 201,
    "cuerpo": {
-    "id": "cmxd3zeoc006eres24gjq761l",
+    "id": "cmxd4kely007kres2eh2y2jyz",
     "tareaId": "sim-tar-012-1-0",
     "alumnoId": "sim-al-012",
     "numero": 1,
-    "texto": null,
-    "enviadoEn": "2026-12-07T10:09:38.253Z",
+    "texto": "Resolvi las paginas 12 a 15.",
+    "enviadoEn": "2026-12-07T10:25:57.989Z",
     "tarde": true,
-    "recibo": "D7A4-EF24-44B0-AA79",
+    "recibo": "3F37-2521-3017-E91F",
     "enviadoPorId": "sim-usr-sim-al-012",
     "estado": "ENVIADO",
     "calificacion": null,
@@ -6638,15 +6671,7 @@
     "calificadoPorId": null,
     "calificacionBorrador": null,
     "observacionBorrador": null,
-    "archivos": [
-     {
-      "id": "cmxd3zeoc006fres2rxxda2hu",
-      "nombre": "Foto 1.jpg",
-      "tipo": "image/jpeg",
-      "bytes": 71628,
-      "revision": "SIN_REVISAR"
-     }
-    ],
+    "archivos": [],
     "restantes": 0
    }
   }

@@ -98,16 +98,7 @@ private let avisoBorrador =
 
 /// «Fuera de plazo» con palabra y fondo: no es solo un color.
 private struct InsigniaFueraDePlazo: View {
-    var body: some View {
-        Text("Fuera de plazo")
-            .font(.caption2.weight(.medium))
-            .foregroundColor(ambarOscuro)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(ambarOscuro.opacity(0.14))
-            .cornerRadius(6)
-    }
+    var body: some View { MarcaDeTarde("Fuera de plazo") }
 }
 
 // MARK: - La lista

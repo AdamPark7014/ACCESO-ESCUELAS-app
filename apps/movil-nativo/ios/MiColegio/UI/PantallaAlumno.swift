@@ -196,11 +196,15 @@ struct PantallaHoyAlumno: View {
                     Text(detalle).font(.caption).foregroundColor(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                Text(PortadaDelAlumno.pastilla(t, hoy: hoy, zona: zona))
-                    .font(.caption.weight(.semibold)).foregroundColor(urgente ? Color(.systemBackground) : color)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(urgente ? Color(.label) : color.opacity(0.12)))
-                    .fixedSize()
+                if t.grupo == .vencida {
+                    MarcaDeTarde(PortadaDelAlumno.pastilla(t, hoy: hoy, zona: zona))
+                } else {
+                    Text(PortadaDelAlumno.pastilla(t, hoy: hoy, zona: zona))
+                        .font(.caption.weight(.semibold)).foregroundColor(urgente ? Color(.systemBackground) : color)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(urgente ? Color(.label) : color.opacity(0.12)))
+                        .fixedSize()
+                }
             }
             .frame(minHeight: 64)
             .padding(.horizontal, 16)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.CalificacionNueva
+import mx.accesoescuelas.movil.dominio.GrupoTarea
 import mx.accesoescuelas.movil.dominio.MisAvisos
 import mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia
 import mx.accesoescuelas.movil.dominio.PortadaDelAlumno
@@ -123,7 +125,8 @@ fun PantallaHoyAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
                         onClick = { modelo.irA(Pestana.AVISOS) },
                         modifier = Modifier.semantics { contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos" },
                     ) {
-                        BadgedBox(badge = { if (sinLeer > 0) Badge { Text("$sinLeer") } }) {
+                        // El número va a la derecha de la campana, sin taparla (capataz, 07-12-2026).
+                        BadgedBox(badge = { if (sinLeer > 0) Badge(Modifier.offset(x = if (sinLeer > 9) 10.dp else 4.dp)) { Text(if (sinLeer > 99) "99+" else "$sinLeer") } }) {
                             Icon(painterResource(R.drawable.ic_avisos), contentDescription = null, tint = Modulo.AVISOS.color)
                         }
                     }
@@ -290,7 +293,7 @@ private fun ListaPorEntregar(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Box(
+                if (t.grupo == GrupoTarea.VENCIDA) MarcaDeTarde(PortadaDelAlumno.pastilla(t, hoy, zona)) else Box(
                     Modifier
                         .background(if (urgente) MaterialTheme.colorScheme.onSurface else c.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),

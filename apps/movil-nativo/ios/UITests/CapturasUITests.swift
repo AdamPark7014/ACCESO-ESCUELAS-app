@@ -78,7 +78,27 @@ final class CapturasUITests: XCTestCase {
                 tocar(entregar)
                 esperarCalma()
                 capturar("alumno-6-hoja")
-                tocarBoton("Cancelar")
+                // Una respuesta escrita y su recibo (la respuesta del envío está grabada en `respuestas.json`).
+                let escribir = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Escribir")).firstMatch
+                if escribir.waitForExistence(timeout: 5) {
+                    tocar(escribir)
+                    let campo = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Tu respuesta")).firstMatch
+                    if campo.waitForExistence(timeout: 5) {
+                        campo.tap()
+                        campo.typeText("Resolví las páginas 12 a 15.")
+                        capturar("alumno-6b-hoja-escrita")
+                        let enviar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Entregar tu")).firstMatch
+                        if enviar.waitForExistence(timeout: 5) {
+                            tocar(enviar)
+                            if app.buttons["Listo"].firstMatch.waitForExistence(timeout: 10) {
+                                esperarCalma()
+                                capturar("alumno-7-recibo")
+                                tocarBoton("Listo")
+                            }
+                        }
+                    }
+                }
+                if app.buttons["Cancelar"].firstMatch.exists { tocarBoton("Cancelar") }
             }
             let atras = app.navigationBars.buttons.firstMatch
             if atras.waitForExistence(timeout: 5) { tocar(atras) }
@@ -109,6 +129,13 @@ final class CapturasUITests: XCTestCase {
         capturar("maestro-1b-jornada-abajo")
         tocarPestana("Calificar")
         capturar("maestro-2-calificar")
+        // Filtro por grupo (07-12-2026).
+        let grupo = app.buttons["2o Primaria A"].firstMatch
+        if grupo.waitForExistence(timeout: 5) {
+            tocar(grupo)
+            esperarCalma()
+            capturar("maestro-2b-calificar-filtro")
+        }
         tocarPestana("Mensajes")
         capturar("maestro-3-mensajes")
         tocarPestana("Horario")

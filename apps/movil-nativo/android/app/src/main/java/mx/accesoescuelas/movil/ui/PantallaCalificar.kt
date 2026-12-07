@@ -283,21 +283,7 @@ private fun RenglonDeEntrega(f: FilaParaCalificar, e: EntregasParaCalificar, alT
 
 /** «Fuera de plazo» con palabra y fondo: no es solo un color. */
 @Composable
-private fun InsigniaFueraDePlazo() {
-    val color = MaterialTheme.colorScheme.tertiary
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface),
-    ) {
-        Text(
-            "Fuera de plazo",
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
+private fun InsigniaFueraDePlazo() = MarcaDeTarde("Fuera de plazo")
 
 /* ── El editor ────────────────────────────────────────────────────────── */
 
