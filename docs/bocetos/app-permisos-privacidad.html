@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · Permisos de privacidad de la familia en la app (Android e iOS)</title>
+<style>
+  /* Boceto para el visto bueno de Adam (07-12-2026). NO está construido.
+     Identidad QuillSlate (Tema.kt / Tema.swift), mismo lenguaje que las portadas aprobadas. Datos ficticios. */
+  :root {
+    --tinta: #0F4E96; --tinta-suave: #DCE8F7; --papel: #F5F4F0; --texto: #1B2530; --tenue: #4F5B66;
+    --borde: #E4E1DA; --ios-fondo: #F2F2F7; --priv: #3949AB; --priv-suave: #E3E6F6;
+    --h1: #8E24AA; --h2: #0277BD; --h3: #5D4037;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #E7E5DF; font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: var(--texto); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .nota { color: var(--tenue); font-size: 14px; margin: 0 0 8px; max-width: 1560px; line-height: 1.5; }
+  h2 { font-size: 18px; margin: 28px 0 12px; }
+  .fila { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .pieza { display: flex; flex-direction: column; gap: 8px; width: 360px; }
+  .pie { font-size: 13px; color: var(--tenue); line-height: 1.45; }
+  .pie b { color: var(--texto); }
+  .tel { width: 360px; height: 780px; border-radius: 36px; background: var(--papel); border: 10px solid #1d1d1f; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .tel.ios { background: var(--ios-fondo); }
+  .estado { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; font-weight: 600; flex: none; }
+  svg.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .barra { display: flex; align-items: center; gap: 12px; padding: 6px 12px 10px; flex: none; }
+  .barra b { font-size: 18px; font-weight: 600; flex: 1; }
+  .ios .barra b { font-size: 17px; text-align: center; }
+  .cuerpo { flex: 1; overflow: hidden; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .saludo small { display: block; font-size: 12px; color: var(--tenue); }
+  .saludo b { font-size: 20px; }
+  .mosaicos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mos { background: #fff; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .mos i { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .mos b { font-size: 20px; }
+  .mos span { font-size: 11px; color: var(--tenue); line-height: 1.3; }
+  .franja { background: var(--priv-suave); color: var(--priv); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+  .franja div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .franja b { font-size: 14px; color: var(--texto); }
+  .franja small { font-size: 12px; color: var(--tenue); }
+  .tarjeta { background: #fff; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .hijo { display: flex; align-items: center; gap: 10px; }
+  .av { width: 36px; height: 36px; border-radius: 18px; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+  .hijo > div:not(.av) { flex: 1; display: flex; flex-direction: column; }
+  .hijo b { font-size: 15px; }
+  .hijo small { font-size: 12px; color: var(--tenue); }
+  .cuenta { font-size: 12px; font-weight: 600; color: var(--priv); background: var(--priv-suave); border-radius: 10px; padding: 3px 8px; }
+  .perm { border-top: 1px solid var(--borde); padding-top: 8px; display: flex; gap: 10px; align-items: flex-start; }
+  .perm .ico { width: 30px; height: 30px; border-radius: 8px; background: var(--priv-suave); color: var(--priv); display: flex; align-items: center; justify-content: center; flex: none; }
+  .perm div.t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .perm b { font-size: 14px; }
+  .perm small { font-size: 12px; color: var(--tenue); line-height: 1.35; }
+  .perm .ok { color: var(--tinta); font-weight: 600; }
+  .btn { height: 36px; border-radius: 18px; padding: 0 14px; display: flex; align-items: center; font-size: 13px; font-weight: 600; flex: none; align-self: center; }
+  .btn.pri { background: var(--tinta); color: #fff; }
+  .btn.sec { background: transparent; color: var(--tinta); border: 1px solid #B9C6D8; }
+  .plegado { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+  .aviso { background: #fff; border: 1px dashed #C9C6BF; border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--tenue); line-height: 1.4; }
+  .hoja { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 18px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 30px rgba(0,0,0,.18); }
+  .hoja .asa { width: 36px; height: 4px; border-radius: 2px; background: #C9C6BF; align-self: center; }
+  .hoja h3 { margin: 0; font-size: 18px; }
+  .hoja p { margin: 0; font-size: 14px; line-height: 1.45; }
+  .hoja .chica { background: var(--papel); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: var(--tenue); }
+  .hoja .grande { height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
+  .velo { position: absolute; inset: 0; background: rgba(0,0,0,.32); }
+  .datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .datos div { background: var(--papel); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; }
+  .datos b { font-size: 16px; }
+  .datos small { font-size: 11px; color: var(--tenue); }
+  .renglon { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #fff; border-radius: 14px; }
+  .renglon div { flex: 1; display: flex; flex-direction: column; }
+  .renglon b { font-size: 14px; }
+  .renglon small { font-size: 12px; color: var(--tenue); }
+  .ios .grupo { background: #fff; border-radius: 12px; overflow: hidden; }
+  .ios .grupo > div { padding: 10px 14px; border-bottom: 1px solid #E5E5EA; display: flex; gap: 10px; align-items: center; }
+  .ios .grupo > div:last-child { border-bottom: 0; }
+  .ios .grupo .t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .ios .grupo b { font-size: 15px; font-weight: 500; }
+  .ios .grupo small { font-size: 12px; color: #6C6C70; }
+  .ios .sec-t { font-size: 13px; color: #6C6C70; text-transform: uppercase; letter-spacing: .3px; margin: 6px 4px -4px; }
+  .ios .enl { color: var(--tinta); font-size: 15px; }
+  .pest { flex: none; display: flex; justify-content: space-around; padding: 8px 0 12px; border-top: 1px solid var(--borde); background: #fff; font-size: 11px; color: var(--tenue); }
+  .pest span:first-child { color: var(--tinta); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Boceto · Permisos de privacidad de la familia</h1>
+<p class="nota">Para tu visto bueno, Adam. <b>No está construido.</b> Hoy los permisos que la familia le da al colegio (entrar con la cara, fotos del festival, ficha médica…) solo se firman en la web: la app no los enseña. Android ya tiene la lógica (`PermisosDelColegio.kt`) e iOS no. La propuesta es una pantalla «Permisos» por hijo, con lo que está autorizado, lo que falta, quién lo firmó y cuándo, y cómo quitarlo. Se llega desde «Hoy» y desde la ficha del hijo. La API ya existe: `GET/POST /familia/consentimientos` y `POST /familia/consentimientos/:id/revocar`. No hace falta ruta nueva. Todos los nombres y datos son ficticios.</p>
+<p class="nota"><b>Dos reglas que no se brincan:</b> (1) la API devuelve solo lo que firmó <b>este</b> tutor, así que la pantalla dice «no lo has firmado tú», nunca «no está autorizado»; (2) un tutor que no puede firmar (la abuela que recoge, un tío) lo ve explicado, sin botones que van a rebotar. El biométrico de un menor pide confirmación con la letra chica a la vista. No se guarda ninguna foto ni medida de la cara (regla dura del repo).</p>
+
+<h2>Android (Material 3)</h2>
+<div class="fila">
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>7:42</span><span>81 %</span></div>
+      <div class="cuerpo" style="padding-top:8px">
+        <div class="saludo"><small>Lunes 7 de diciembre</small><b>Buenos días, Laura</b></div>
+        <div class="mosaicos">
+          <div class="mos"><i style="background:#F8E1EC;color:#AD1457"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11v2h4l5 4V7L7 11z"/><path d="M16 8a5 5 0 010 8"/></svg></i><b>1</b><span>aviso por confirmar</span></div>
+          <div class="mos"><i style="background:#EFE7E3;color:var(--h3)"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></i><b>$0</b><span>al día</span></div>
+          <div class="mos"><i style="background:#F3E5F5;color:var(--h1)"><svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></i><b>2</b><span>tareas por entregar</span></div>
+        </div>
+        <div class="franja">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <div><b>3 permisos por firmar</b><small>Sofía: entrar con la cara · Mateo: 2 más</small></div>
+          <svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+        <div class="tarjeta">
+          <div class="hijo"><div class="av" style="background:var(--h1)">SM</div><div><b>Sofía</b><small>3o Primaria B</small></div><span class="cuenta">Dentro 7:18</span></div>
+          <div class="datos"><div><b>8.9</b><small>promedio</small></div><div><b>1</b><small>por entregar</small></div><div><b>0</b><small>sin entrada</small></div></div>
+        </div>
+        <div class="tarjeta">
+          <div class="hijo"><div class="av" style="background:var(--h2)">MM</div><div><b>Mateo</b><small>1o Secundaria A</small></div><span class="cuenta">Dentro 7:25</span></div>
+        </div>
+      </div>
+      <div class="pest"><span>Hoy</span><span>Mensajes</span><span>Avisos</span><span>Horario</span><span>Pagos</span></div>
+    </div>
+    <div class="pie"><b>1 · Desde «Hoy».</b> Si falta alguna firma de esta cuenta, aparece una franja debajo de los mosaicos que dice cuántas y de quién, y abre «Permisos». Cuando no falta ninguna, la franja no se pinta: no ocupa lugar para decir «todo bien». Mismo color de módulo para «Permisos» en todas partes (índigo, ni verde, ni ámbar, ni rojo).</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>7:43</span><span>81 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Permisos</b></div>
+      <div class="cuerpo">
+        <div class="aviso">Aquí ves lo que firmaste <b>tú</b>. Si el otro tutor ya firmó algo, a ti te aparece sin firmar: cada quien da su permiso.</div>
+        <div class="tarjeta">
+          <div class="hijo"><div class="av" style="background:var(--h1)">SM</div><div><b>Sofía</b><small>3o Primaria B</small></div><span class="cuenta">5 de 6</span></div>
+          <div class="perm"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M5 20c1.5-4 4-5 7-5s5.5 1 7 5"/></svg></div><div class="t"><b>Entrar con la cara</b><small>Pasa el torniquete mirando a la cámara.</small><small>Falta tu firma</small></div><div class="btn pri">Autorizar</div></div>
+          <div class="perm"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11v2h4l5 4V7L7 11z"/></svg></div><div class="t"><b>Avisos de entrada y salida</b><small class="ok">✓ Autorizado por ti · 2 sep 2026</small></div><div class="btn sec">Quitar</div></div>
+          <div class="perm"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 11c0 5.5-7 10-7 10z"/></svg></div><div class="t"><b>Ficha médica</b><small class="ok">✓ Autorizado por ti · 2 sep 2026</small></div><div class="btn sec">Quitar</div></div>
+          <div class="perm"><div class="ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/></svg></div><div class="t"><b>Fotos y video de actividades</b><small class="ok">✓ Autorizado por ti · 2 sep 2026</small></div><div class="btn sec">Quitar</div></div>
+          <small style="font-size:12px;color:var(--tenue)">2 más autorizados · ver todos</small>
+        </div>
+        <div class="tarjeta plegado"><div class="av" style="background:var(--h2)">MM</div><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:15px">Mateo</b><small style="font-size:12px;color:var(--tenue)">1o Secundaria A · faltan 2</small></div><span class="cuenta">4 de 6</span><svg class="ic" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+        <div class="tarjeta plegado"><div class="av" style="background:var(--h3)">VM</div><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:15px">Valentina</b><small style="font-size:12px;color:var(--tenue)">Kínder 2 A · su papá firma estos permisos</small></div><svg class="ic" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+    </div>
+    <div class="pie"><b>2 · Permisos.</b> Un bloque por hijo con «5 de 6» (lo que se lee sin abrir); el primero abierto, los demás plegados. Arriba siempre lo que falta y lo que tiene consecuencias (la cara). Cada fila dice si está autorizado, por quién y cuándo, y tiene un solo botón: «Autorizar» o «Quitar». Si esta cuenta no puede firmar por ese hijo, el bloque lo explica y no trae botones.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>7:43</span><span>81 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Permisos</b></div>
+      <div class="cuerpo"><div class="tarjeta"><div class="hijo"><div class="av" style="background:var(--h1)">SM</div><div><b>Sofía</b><small>3o Primaria B</small></div></div></div></div>
+      <div class="velo"></div>
+      <div class="hoja">
+        <div class="asa"></div>
+        <h3>¿Autorizas que Sofía entre con la cara?</h3>
+        <p>Pasará el torniquete mirando a la cámara, sin sacar credencial.</p>
+        <div class="chica">Su cara se da de alta en el equipo del torniquete, que es donde vive. En este portal no se guarda ninguna foto ni medida de su cara: solo la fecha del alta. Se repite cada ciclo escolar, porque la cara de un niño cambia. Lo puedes quitar cuando quieras desde aquí.</div>
+        <p style="font-size:12px;color:var(--tenue)">Firmas como Laura Méndez (mamá) · aviso de privacidad versión 2026-08.</p>
+        <div class="grande" style="background:var(--tinta);color:#fff">Sí, autorizo</div>
+        <div class="grande" style="color:var(--tinta)">Ahora no</div>
+      </div>
+    </div>
+    <div class="pie"><b>3 · Firmar lo delicado.</b> Solo el biométrico de un menor pide esta hoja: qué hace, dónde vive su cara, que aquí no se guarda nada y que se puede quitar. Dice con qué cuenta y qué versión del aviso se firma (ADR-0005). Los demás permisos se firman con un toque y se pueden deshacer.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>7:44</span><span>81 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Permisos</b></div>
+      <div class="cuerpo"><div class="tarjeta"><div class="hijo"><div class="av" style="background:var(--h1)">SM</div><div><b>Sofía</b><small>3o Primaria B</small></div></div></div></div>
+      <div class="velo"></div>
+      <div class="hoja">
+        <div class="asa"></div>
+        <h3>¿Quitar «Fotos y video de actividades»?</h3>
+        <p>Desde hoy el colegio no podrá usar fotos ni videos nuevos de Sofía en el festival, el periódico mural ni sus publicaciones.</p>
+        <div class="chica">Lo que ya se publicó antes de hoy no se borra solo: si quieres que lo quiten, escríbele a la dirección desde «Mensajes». Quitar esto no cambia el permiso de entrar con la cara.</div>
+        <div class="grande" style="background:var(--tinta);color:#fff">Quitar permiso</div>
+        <div class="grande" style="color:var(--tinta)">Dejarlo como está</div>
+      </div>
+    </div>
+    <div class="pie"><b>4 · Quitar.</b> Siempre con una hoja que dice qué deja de pasar desde hoy y qué no (lo ya publicado, otros permisos). En el renglón queda «Lo quitaste el 7 dic 2026» con «Autorizar de nuevo». Quitar la cara avisa además que el alta en el torniquete se da de baja.</div>
+  </div>
+</div>
+
+<h2>Desde la ficha del hijo, e iOS</h2>
+<div class="fila">
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>7:50</span><span>80 %</span></div>
+      <div class="barra"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><b>Sofía</b></div>
+      <div class="cuerpo">
+        <div class="tarjeta"><div class="hijo"><div class="av" style="background:var(--h1)">SM</div><div><b>Sofía Méndez</b><small>3o Primaria B · Mtra. Ramírez</small></div></div>
+          <div class="datos"><div><b>8.9</b><small>promedio</small></div><div><b>1</b><small>por entregar</small></div><div><b>97 %</b><small>asistencia</small></div></div></div>
+        <div class="renglon"><svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/></svg><div><b>Tareas y calificaciones</b><small>1 por entregar · 3 calificadas esta semana</small></div><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+        <div class="renglon"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 11c0 5.5-7 10-7 10z"/></svg><div><b>Ficha médica</b><small>Alergias, medicamentos y contactos</small></div><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+        <div class="renglon" style="outline:2px solid var(--priv)"><span style="color:var(--priv)"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><div><b>Permisos de Sofía</b><small>5 de 6 firmados · falta entrar con la cara</small></div><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+        <div class="renglon"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><div><b>Boleta</b><small>Primer trimestre</small></div><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+      </div>
+    </div>
+    <div class="pie"><b>5 · Desde la ficha del hijo.</b> Un renglón más junto a «Ficha médica», con lo que se lee sin entrar («5 de 6 firmados · falta entrar con la cara»). Abre «Permisos» ya en el bloque de ese hijo.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel ios">
+      <div class="estado"><span>7:43</span><span>81 %</span></div>
+      <div class="barra"><span class="enl">‹ Hoy</span><b>Permisos</b><span style="width:40px"></span></div>
+      <div class="cuerpo">
+        <div class="aviso" style="background:transparent">Aquí ves lo que firmaste tú. Si el otro tutor firmó algo, a ti te aparece sin firmar.</div>
+        <div class="sec-t">Sofía · 3o Primaria B · 5 de 6</div>
+        <div class="grupo">
+          <div><div class="t"><b>Entrar con la cara</b><small>Falta tu firma</small></div><span class="enl">Autorizar</span></div>
+          <div><div class="t"><b>Avisos de entrada y salida</b><small>Autorizado por ti · 2 sep 2026</small></div><span class="enl">Quitar</span></div>
+          <div><div class="t"><b>Ficha médica</b><small>Autorizado por ti · 2 sep 2026</small></div><span class="enl">Quitar</span></div>
+          <div><div class="t"><b>Fotos y video de actividades</b><small>Autorizado por ti · 2 sep 2026</small></div><span class="enl">Quitar</span></div>
+          <div><div class="t"><b>Aula digital</b><small>Autorizado por ti · 2 sep 2026</small></div><span class="enl">Quitar</span></div>
+          <div><div class="t"><b>Estadísticas del plantel</b><small>Autorizado por ti · 2 sep 2026</small></div><span class="enl">Quitar</span></div>
+        </div>
+        <div class="sec-t">Mateo · 1o Secundaria A · 4 de 6</div>
+        <div class="grupo"><div><div class="t"><b>Faltan 2: entrar con la cara y fotos</b></div><span class="enl">Ver</span></div></div>
+        <div class="sec-t">Valentina · Kínder 2 A</div>
+        <div class="grupo"><div><div class="t"><small>Su papá firma estos permisos. Si algo cambió, escríbele a la dirección.</small></div></div></div>
+      </div>
+    </div>
+    <div class="pie"><b>6 · iOS.</b> Lo mismo con lo propio de iOS: lista agrupada por hijo, «Autorizar» y «Quitar» como acciones de texto a la derecha (44 pt) y la hoja de confirmación con los tamaños del sistema. Nada de interruptores: un permiso es una firma, no un ajuste que se mueve sin querer.</div>
+  </div>
+</div>
+
+<h2>Qué cambia y qué no</h2>
+<p class="nota"><b>Cambia:</b> pantalla «Permisos» en las dos apps; franja en «Hoy» solo cuando falta firmar; renglón en la ficha del hijo.<br>
+<b>No cambia:</b> las reglas (las decide la API: quién puede firmar, 403 a quien no, versión del aviso), la web, los colores de semáforo (verde, ámbar y rojo siguen siendo solo de la puerta) ni la letra.<br>
+<b>Fuera de este boceto:</b> el alta de la cara en el torniquete la sigue haciendo el colegio en el equipo; la app solo da o quita el permiso.</p>
+</body>
+</html>
