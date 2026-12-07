@@ -319,26 +319,30 @@ private struct TarjetaHijo: View {
         )
         let renglon = Renglon.de(estado)
 
-        // Las iniciales arriba, junto al nombre, como Android: centradas quedaban flotando a media tarjeta cuando
-        // los botones van uno bajo el otro.
-        HStack(alignment: .top, spacing: 14) {
-            Iniciales(nombre: hijo.nombre)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hijo.nombre).font(.headline)
-                Text(hijo.grupo ?? Textos.hijosSinGrupo)
-                    .font(.caption)
-                    .foregroundColor(Marca.tinta.opacity(0.6))
-                Text(renglon.texto)
-                    .font(Tipografia.respuesta)
-                    .foregroundColor(renglon.color)
-                    .padding(.top, 8)
-                // En un iPhone angosto (o con letra grande) los dos botones no caben juntos: van uno bajo el otro.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { botones }
-                    VStack(alignment: .leading, spacing: 0) { botones }
+        // Como Android: arriba las iniciales con el nombre y el grupo; debajo, a todo el ancho de la tarjeta, la frase
+        // del día y los botones. Metidos en la columna del nombre, los dos botones no cabían juntos en un iPhone de
+        // 393 pt e iban uno bajo el otro.
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 14) {
+                Iniciales(nombre: hijo.nombre)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hijo.nombre).font(.headline)
+                    Text(hijo.grupo ?? Textos.hijosSinGrupo)
+                        .font(.caption)
+                        .foregroundColor(Marca.tinta.opacity(0.6))
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            Text(renglon.texto)
+                .font(Tipografia.respuesta)
+                .foregroundColor(renglon.color)
+                .padding(.top, 12)
+            // En un iPhone angosto (o con letra grande) los dos botones no caben juntos: van uno bajo el otro.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { botones }
+                VStack(alignment: .leading, spacing: 0) { botones }
+            }
+            .padding(.top, 4)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

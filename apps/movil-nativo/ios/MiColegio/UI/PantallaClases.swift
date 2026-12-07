@@ -118,7 +118,10 @@ struct ContenidoDeClases: View {
                 }
                 .padding(.top, 8)
                 VStack(spacing: 0) {
-                    ForEach(clases.promedios) { p in
+                    ForEach(Array(clases.promedios.enumerated()), id: \.element.id) { i, p in
+                        // Una raya entre materias y 12 pt arriba y abajo, como Android: con dos renglones por nombre y sin
+                        // separación, «Lenguaje y comunicación» y «Pensamiento matemático» se leían como un solo bloque.
+                        if i > 0 { Divider().padding(.leading, 16) }
                         HStack(spacing: 8) {
                             // Dos renglones y 132 pt, como Android: a un renglón «Exploración del mundo» quedaba en «Exploración d…».
                             Text(p.curso).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(width: 132, alignment: .leading).foregroundColor(Marca.tinta)
@@ -128,6 +131,7 @@ struct ContenidoDeClases: View {
                         }
                         .frame(minHeight: 44)
                         .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
                 }
                 .background(Marca.superficie)
