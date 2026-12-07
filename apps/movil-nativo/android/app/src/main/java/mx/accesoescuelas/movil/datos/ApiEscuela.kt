@@ -324,6 +324,7 @@ data class ItemSigueDto(
     val tareaId: String,
     val titulo: String,
     val curso: String,
+    val cursoId: String? = null,
     val venceEn: String? = null,
     /** VENCIDA, HOY, PRONTO o SIN_FECHA. */
     val grupo: String,
@@ -459,7 +460,69 @@ data class DestinoDeAvisoDto(
     val conversacionId: String? = null,
 )
 
+// ── La tarea a pantalla completa (07-12-2026): rutas que ya existían, el servidor recorta por alcance ──
+
+@JsonClass(generateAdapter = true)
+data class CursoDeTareaDto(
+    val id: String,
+    val docentes: List<DocenteDeCursoDto> = emptyList(),
+    val materiales: List<MaterialDeCursoDto> = emptyList(),
+    val tareas: List<TareaDeCursoDto> = emptyList(),
+)
+
+@JsonClass(generateAdapter = true)
+data class DocenteDeCursoDto(val papel: String? = null, val hasta: String? = null, val usuario: UsuarioDeDocenteDto? = null)
+
+@JsonClass(generateAdapter = true)
+data class UsuarioDeDocenteDto(val nombre: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class MaterialDeCursoDto(
+    val id: String,
+    val tareaId: String? = null,
+    val titulo: String = "",
+    val url: String? = null,
+    val nombreArchivo: String? = null,
+    val tipoArchivo: String? = null,
+    val bytes: Long? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class TareaDeCursoDto(
+    val id: String,
+    val descripcion: String? = null,
+    val puntos: Double? = null,
+    val intentosMax: Int? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PrivadoDto(val id: String, val cuerpo: String, val creadoEn: String, val autor: AutorDePrivadoDto? = null)
+
+@JsonClass(generateAdapter = true)
+data class AutorDePrivadoDto(val id: String? = null, val nombre: String? = null, val rol: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class PeticionPrivado(val cuerpo: String)
+
 interface ApiMiAula {
+    @GET("tenants/{tenantId}/cursos/{cursoId}")
+    suspend fun cursoDeTarea(@Path("tenantId") tenantId: String, @Path("cursoId") cursoId: String): CursoDeTareaDto
+
+    @GET("tenants/{tenantId}/tareas/{tareaId}/privados")
+    suspend fun privados(@Path("tenantId") tenantId: String, @Path("tareaId") tareaId: String): List<PrivadoDto>
+
+    @POST("tenants/{tenantId}/tareas/{tareaId}/privados")
+    suspend fun escribirPrivado(
+        @Path("tenantId") tenantId: String,
+        @Path("tareaId") tareaId: String,
+        @retrofit2.http.Body cuerpo: PeticionPrivado,
+    ): PrivadoDto
+
+    /** El archivo del material, con la sesión: se baja a la memoria temporal privada y se abre con el visor. */
+    @retrofit2.http.Streaming
+    @GET("tenants/{tenantId}/materiales/{materialId}/archivo")
+    suspend fun archivoDeMaterial(@Path("tenantId") tenantId: String, @Path("materialId") materialId: String): okhttp3.ResponseBody
+
     /** El servidor revisa el tipo real, el antivirus, los intentos y el cierre. */
     @retrofit2.http.Multipart
     @POST("tenants/{tenantId}/tareas/{tareaId}/intentos")

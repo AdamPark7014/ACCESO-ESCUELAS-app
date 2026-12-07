@@ -115,6 +115,18 @@ data class EstadoPortal(
     val entregando: Boolean = false,
     val errorEntrega: String? = null,
     val recibo: ReciboDeEntrega? = null,
+    /** La tarea abierta a pantalla completa (07-12-2026): sus instrucciones, material y lo hablado con el maestro. */
+    val detalleTarea: mx.accesoescuelas.movil.dominio.DetalleDeTarea? = null,
+    /** La tarea tal como estaba al abrirla: tras entregar se va de «lo que sigue», y el recibo no debe desaparecer. */
+    val tareaAbierta: mx.accesoescuelas.movil.dominio.TareaQueSigue? = null,
+    val cargandoDetalle: Boolean = false,
+    val errorDetalle: String? = null,
+    val escribiendoAlMaestro: Boolean = false,
+    val errorAlMaestro: String? = null,
+    /** El material que se está bajando (su id) y el ya bajado, listo para el visor. */
+    val bajandoMaterial: String? = null,
+    val materialParaAbrir: ArchivoParaAbrir? = null,
+    val errorMaterial: String? = null,
     /** Hijo con la ficha médica abierta. Se pide al abrirla: cada lectura queda en la bitácora. */
     val fichaAbierta: String? = null,
     val ficha: FichaDelHijo? = null,
@@ -930,27 +942,112 @@ class ModeloPortal(
         if (antes.huboNotas) cargarJornada()
     }
 
+    /**
+     * Abre la tarea a pantalla completa (boceto aprobado el 07-12-2026) desde «Hoy» o «Clases»: la pestaña de abajo no
+     * cambia, así «Atrás» regresa a donde estaba. La lista no se vuelve a pedir (ya está), solo el detalle.
+     */
     fun abrirEntrega(tareaId: String) {
-        if (_estado.value.entregando) return
-        _estado.value = _estado.value.copy(entregaAbierta = tareaId, recibo = null, errorEntrega = null)
+        val antes = _estado.value
+        if (antes.entregando) return
+        val tarea = antes.clases?.pendientes?.firstOrNull { it.tareaId == tareaId } ?: return
+        _estado.value = antes.copy(
+            entregaAbierta = tareaId, tareaAbierta = tarea, recibo = null, errorEntrega = null,
+            detalleTarea = null, errorDetalle = null, errorAlMaestro = null, errorMaterial = null,
+        )
+        cargarDetalle()
     }
 
-    /**
-     * Desde «Hoy»: abre la entrega en «Clases» sin volver a pedir la lista. Ya
-     * está cargada, y una segunda petición a medias dejaba un error viejo detrás
-     * del diálogo (capataz, 07-12-2026).
-     */
-    fun abrirEntregaDesdeHoy(tareaId: String) {
-        if (_estado.value.entregando) return
+    /** Desde «Hoy»: lo mismo que desde «Clases». */
+    fun abrirEntregaDesdeHoy(tareaId: String) = abrirEntrega(tareaId)
+
+    fun cargarDetalle() {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val tareaId = antes.entregaAbierta ?: return
+        val cursoId = antes.tareaAbierta?.cursoId
+        _estado.value = antes.copy(cargandoDetalle = true, errorDetalle = null)
+        viewModelScope.launch {
+            runCatching { fuente.detalleDeTarea(tenant, cursoId, tareaId) }
+                // Una conexión que el servidor ya cerró («unexpected end of stream») falla al primer intento: es una
+                // lectura, se repite una vez antes de enseñar el error.
+                .recoverCatching { e -> if (e is java.io.IOException) fuente.detalleDeTarea(tenant, cursoId, tareaId) else throw e }
+                .onSuccess { d -> siSigue(token) { if (it.entregaAbierta == tareaId) it.copy(detalleTarea = d, cargandoDetalle = false) else it } }
+                .onFailure { err ->
+                    siSigue(token) {
+                        if (it.entregaAbierta != tareaId) it
+                        else it.copy(cargandoDetalle = false, errorDetalle = MensajeDelServidor.de(err, "No pudimos traer las instrucciones. Revisa tu conexión."))
+                    }
+                }
+        }
+    }
+
+    /** Un mensaje privado al maestro sobre esta tarea; el campo se vacía solo si llegó. */
+    fun escribirAlMaestro(cuerpo: String, alLlegar: () -> Unit) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val tareaId = antes.entregaAbierta ?: return
+        val limpio = cuerpo.trim()
+        if (limpio.isEmpty() || antes.escribiendoAlMaestro) return
+        _estado.value = antes.copy(escribiendoAlMaestro = true, errorAlMaestro = null)
+        viewModelScope.launch {
+            runCatching { fuente.escribirAlMaestro(tenant, tareaId, limpio) }
+                .onSuccess { c ->
+                    siSigue(token) {
+                        it.copy(
+                            escribiendoAlMaestro = false,
+                            detalleTarea = it.detalleTarea?.takeIf { d -> d.tareaId == tareaId }?.let { d -> d.copy(comentarios = d.comentarios + c) },
+                        )
+                    }
+                    alLlegar()
+                }
+                .onFailure { err ->
+                    siSigue(token) { it.copy(escribiendoAlMaestro = false, errorAlMaestro = MensajeDelServidor.de(err, "No se mandó. Revisa tu conexión.")) }
+                }
+        }
+    }
+
+    /** Baja un material subido por el maestro; la pantalla lo abre con el visor del sistema. */
+    fun abrirMaterial(material: mx.accesoescuelas.movil.dominio.MaterialDeTarea) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        if (antes.bajandoMaterial != null) return
+        _estado.value = antes.copy(bajandoMaterial = material.id, errorMaterial = null)
+        viewModelScope.launch {
+            runCatching { fuente.bajarMaterial(tenant, material) }
+                .onSuccess { f ->
+                    siSigue(token) {
+                        it.copy(bajandoMaterial = null, materialParaAbrir = ArchivoParaAbrir(f, material.tipoArchivo ?: "application/octet-stream", material.titulo))
+                    }
+                }
+                .onFailure { err ->
+                    siSigue(token) { it.copy(bajandoMaterial = null, errorMaterial = MensajeDelServidor.de(err, "No se pudo bajar «${material.titulo}».")) }
+                }
+        }
+    }
+
+    fun materialAbierto(seAbrio: Boolean) {
         _estado.value = _estado.value.copy(
-            pestana = Pestana.CLASES, entregaAbierta = tareaId, recibo = null, errorEntrega = null, errorClases = null,
+            materialParaAbrir = null,
+            errorMaterial = if (seAbrio) null else "No hay una app en tu teléfono para abrir ese archivo.",
         )
     }
 
-    /** Se cierra el diálogo de entrega (nunca a medio envío). */
+    /** Se cierra la tarea (nunca a medio envío). */
     fun cerrarEntrega() {
         if (_estado.value.entregando) return
-        _estado.value = _estado.value.copy(entregaAbierta = null, recibo = null, errorEntrega = null)
+        _estado.value = _estado.value.copy(
+            entregaAbierta = null, tareaAbierta = null, recibo = null, errorEntrega = null, detalleTarea = null, errorDetalle = null,
+            errorAlMaestro = null, errorMaterial = null, materialParaAbrir = null,
+        )
+    }
+
+    /** Se cierra la hoja de entrega sin salir de la tarea; el recibo ya se vio. */
+    fun limpiarRecibo() {
+        if (_estado.value.entregando) return
+        _estado.value = _estado.value.copy(recibo = null, errorEntrega = null)
     }
 
     fun cargarHorario() {

@@ -41,13 +41,13 @@ targets:
     sources:
       - path: MiColegio
     info:
-      # `GENERATE_INFOPLIST_FILE` se queda en su valor por omisión porque aquí
-      # no hay ninguna API que exija cadena de permiso: la app no pide cámara,
-      # ni ubicación, ni contactos. El día que pida notificaciones habrá que
-      # añadir la suya, y Apple rechaza el binario si falta.
+      # Cada permiso lleva su cadena o Apple rechaza el binario. La cámara se
+      # pide desde el 07-12-2026: el alumno le toma foto a su cuaderno para
+      # entregar la tarea. Ubicación, contactos y notificaciones, no.
       path: MiColegio/Info.plist
       properties:
         CFBundleDisplayName: QuillSlate
+        NSCameraUsageDescription: "Para tomarle foto a tu cuaderno y entregar la tarea."
         UILaunchScreen: {}
         # La clave del plist se llama `URLBaseApi` porque es la que lee
         # `Configuracion.textoDeLaUrlBase`. El ajuste de compilación sí se

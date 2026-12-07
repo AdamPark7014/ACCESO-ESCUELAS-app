@@ -55,6 +55,25 @@ final class CapturasUITests: XCTestCase {
         app.swipeUp()
         capturar("alumno-1b-hoy-abajo")
         app.swipeDown()
+        // La tarea a pantalla completa y su hoja de entrega (boceto aprobado el 07-12-2026).
+        let tarea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Actividad'")).firstMatch
+        if tarea.waitForExistence(timeout: 10) {
+            tocar(tarea)
+            esperarCalma()
+            capturar("alumno-5-tarea")
+            app.swipeUp()
+            capturar("alumno-5b-tarea-abajo")
+            let entregar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Entregar'")).firstMatch
+            if entregar.waitForExistence(timeout: 5) {
+                tocar(entregar)
+                esperarCalma()
+                capturar("alumno-6-hoja")
+                tocarBoton("Cancelar")
+            }
+            let atras = app.navigationBars.buttons.firstMatch
+            if atras.waitForExistence(timeout: 5) { tocar(atras) }
+            esperarCalma()
+        }
         // Los avisos van en la campana de «Hoy» (su etiqueta empieza con «Avisos»).
         let campana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Avisos'")).firstMatch
         if campana.waitForExistence(timeout: 10) {

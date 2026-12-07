@@ -3,9 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// «Mis clases» del alumno: qué me toca, cómo me fue y cómo voy.
-/// Espejo de `PantallaClases.kt` y de `apps/web/app/mi-aula/page.tsx`. Se
-/// entrega aquí mismo (archivos o texto); el cuestionario se contesta en la
-/// página del colegio.
+/// Espejo de `PantallaClases.kt` y de `apps/web/app/mi-aula/page.tsx`. Tocar
+/// una tarea abre `PantallaTarea`; el cuestionario se contesta en la página del
+/// colegio.
 struct PantallaClases: View {
     @ObservedObject var modelo: ModeloPortal
     @State private var abierta: TareaQueSigue?
@@ -48,11 +48,10 @@ struct PantallaClases: View {
                 }
             }
             .refreshable { modelo.cargarClases() }
-        }
-        .sheet(item: $abierta, onDismiss: { modelo.cerrarEntrega() }) { t in
-            HojaEntregar(modelo: modelo, tarea: t) { abierta = nil }
-                // A medio envío no se cierra deslizando: haría reenviar y duplicar.
-                .interactiveDismissDisabled(modelo.estado.entregando)
+            // La tarea se abre a pantalla completa (boceto aprobado el 07-12-2026), con «atrás» del sistema.
+            .navigationDestination(isPresented: Binding(get: { abierta != nil }, set: { if !$0 { abierta = nil; modelo.cerrarTarea() } })) {
+                if let t = abierta { PantallaTarea(modelo: modelo, tarea: t) }
+            }
         }
     }
 }
@@ -174,139 +173,10 @@ struct ContenidoDeClases: View {
     }
 }
 
-/// Entregar una tarea: archivos (hasta 5 de 25 MB) y/o texto. El servidor
-/// revisa el tipo real, el antivirus, los intentos y el cierre.
-struct HojaEntregar: View {
-    @ObservedObject var modelo: ModeloPortal
-    let tarea: TareaQueSigue
-    let cerrar: () -> Void
-    @State private var texto = ""
-    @State private var archivos: [ArchivoParaSubir] = []
-    @State private var eligiendo = false
-    @State private var fotos: [PhotosPickerItem] = []
-    @State private var leyendo = false
-    @State private var aviso: String?
+struct MotivoDeLectura: Error { let texto: String }
 
-    private let maxArchivos = 5
-    private let maxBytes = 25 * 1024 * 1024
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let r = modelo.estado.recibo {
-                    Section {
-                        Text("Entregada\(r.tarde ? " (tarde)" : ""). Tu maestro ya la puede ver.")
-                            .fontWeight(.semibold).foregroundColor(Acceso.permitido)
-                        Text("Recibo: \(r.recibo)").fontWeight(.bold).textSelection(.enabled)
-                        Text("Guárdalo: es la prueba de qué mandaste y a qué hora.").font(.caption)
-                    }
-                } else {
-                    if tarea.devuelta, let o = tarea.observacion {
-                        Section { Text("Tu maestro te pidió corregir: «\(o)»") }
-                    }
-                    Section(header: Text(tarea.curso)) {
-                        // Solo lo que pidió el maestro, como la web.
-                        if MisClases.pideTexto(tarea) {
-                            TextField(tarea.tipoEntrega == "AMBOS" ? "Tu respuesta (opcional si adjuntas)" : "Tu respuesta",
-                                      text: $texto, axis: .vertical)
-                                .lineLimit(3...10)
-                                .disabled(modelo.estado.entregando)
-                                .onChange(of: texto) { t in if t.count > 20_000 { texto = String(t.prefix(20_000)) } }
-                        }
-                        if MisClases.pideArchivo(tarea) {
-                            // La foto del cuaderno vive en Fotos, no en Archivos.
-                            PhotosPicker(selection: $fotos, maxSelectionCount: maxArchivos - archivos.count, matching: .images) {
-                                Text("Adjuntar foto")
-                            }
-                            .disabled(modelo.estado.entregando || leyendo || archivos.count >= maxArchivos)
-                            Button(leyendo ? "Leyendo…" : "Adjuntar archivo") { eligiendo = true }
-                                .disabled(modelo.estado.entregando || leyendo || archivos.count >= maxArchivos)
-                            Text("\(MisClases.textoTipos). Hasta \(maxArchivos) archivos de 25 MB.")
-                                .font(.caption).foregroundColor(.secondary)
-                        }
-                        ForEach(Array(archivos.enumerated()), id: \.offset) { i, a in
-                            HStack {
-                                Text("\(a.nombre) · \(String(format: "%.1f", Double(a.datos.count) / 1024 / 1024)) MB").lineLimit(1)
-                                Spacer()
-                                Button("Quitar") { archivos.remove(at: i) }
-                                    .disabled(modelo.estado.entregando)
-                                    .accessibilityLabel("Quitar \(a.nombre)")
-                            }
-                        }
-                    }
-                    if tarea.grupo == .vencida {
-                        Text("Ya venció: se entrega como tarde.").foregroundColor(Acceso.retardo)
-                    }
-                    if let m = aviso ?? modelo.estado.errorEntrega {
-                        Text(m).foregroundColor(Acceso.denegado)
-                    }
-                }
-            }
-            .navigationTitle(tarea.titulo)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if modelo.estado.recibo == nil {
-                        Button("Cancelar", action: cerrar).disabled(modelo.estado.entregando)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if modelo.estado.recibo != nil {
-                        Button("Listo", action: cerrar)
-                    } else {
-                        Button(modelo.estado.entregando ? "Enviando…" : "Entregar") {
-                            aviso = nil // un aviso viejo no debe tapar el error real del servidor
-                            let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
-                            modelo.entregar(tareaId: tarea.tareaId, archivos: archivos,
-                                            texto: t.isEmpty || !MisClases.pideTexto(tarea) ? nil : t)
-                        }
-                        .disabled(modelo.estado.entregando || leyendo
-                                  || !MisClases.puedeEnviar(tarea, archivos: archivos.count, texto: texto))
-                    }
-                }
-            }
-            .fileImporter(isPresented: $eligiendo, allowedContentTypes: [.item], allowsMultipleSelection: true) { resultado in
-                aviso = nil
-                guard case let .success(urls) = resultado else { return }
-                leyendo = true
-                Task {
-                    for u in urls {
-                        if archivos.count >= maxArchivos { aviso = "Solo caben \(maxArchivos) archivos."; break }
-                        switch await leer(u) {
-                        case let .success(a): archivos.append(a)
-                        case let .failure(m): aviso = m.texto
-                        }
-                    }
-                    leyendo = false
-                }
-            }
-            .onChange(of: fotos) { elegidas in
-                guard !elegidas.isEmpty else { return }
-                leyendo = true
-                Task {
-                    for (i, item) in elegidas.enumerated() {
-                        if archivos.count >= maxArchivos { aviso = "Solo caben \(maxArchivos) archivos."; break }
-                        guard let datos = try? await item.loadTransferable(type: Data.self) else {
-                            aviso = "No se pudo leer una foto."; continue
-                        }
-                        if datos.count > maxBytes { aviso = "Una foto pasa de 25 MB."; continue }
-                        let tipo = item.supportedContentTypes.first
-                        let ext = tipo?.preferredFilenameExtension ?? "jpg"
-                        let mime = tipo?.preferredMIMEType ?? "image/jpeg"
-                        archivos.append(ArchivoParaSubir(nombre: "foto-\(i + 1).\(ext)", tipo: mime, datos: datos))
-                    }
-                    fotos = []
-                    leyendo = false
-                }
-            }
-        }
-    }
-}
-
-private struct MotivoDeLectura: Error { let texto: String }
-
-/// Revisa tipo y tamaño ANTES de leer y lee fuera del hilo principal.
-private func leer(_ u: URL) async -> Result<ArchivoParaSubir, MotivoDeLectura> {
+/// Revisa tipo y tamaño ANTES de leer y lee fuera del hilo principal. La usa la hoja de entrega de `PantallaTarea`.
+func leerArchivoParaEntregar(_ u: URL) async -> Result<ArchivoParaSubir, MotivoDeLectura> {
     await Task.detached(priority: .userInitiated) { () -> Result<ArchivoParaSubir, MotivoDeLectura> in
         let nombre = u.lastPathComponent
         guard MisClases.extensionAceptada(nombre) else {

@@ -29,6 +29,7 @@ private fun ItemSigueDto.aDominio() = TareaQueSigue(
     intentosUsados = intentosUsados,
     restantes = restantes,
     observacion = observacion,
+    cursoId = cursoId,
 )
 
 /** Mismo orden que la web: lo atrasado que se acepta, hoy, pronto, sin fecha y, al final, lo cerrado. */

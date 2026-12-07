@@ -32,6 +32,10 @@ import mx.accesoescuelas.movil.dominio.FichaDelHijo
 import mx.accesoescuelas.movil.dominio.ReporteDelHijo
 import mx.accesoescuelas.movil.dominio.MedicamentoDelHijo
 import java.time.Instant
+import mx.accesoescuelas.movil.dominio.ComentarioDeTarea
+import mx.accesoescuelas.movil.dominio.Comunicados
+import mx.accesoescuelas.movil.dominio.DetalleDeTarea
+import mx.accesoescuelas.movil.dominio.MaterialDeTarea
 import java.time.ZoneId
 
 /** Un hijo con lo que hoy se sabe de él. */
@@ -110,6 +114,11 @@ interface FuenteDelPortal {
     suspend fun boletasDeHijo(tenantId: String, alumnoId: String): List<BoletaPropia>
     /** Manda un intento; devuelve el recibo y si llegó tarde. */
     suspend fun entregar(tenantId: String, tareaId: String, archivos: List<ArchivoParaSubir>, texto: String?): ReciboDeEntrega
+    /** La tarea a pantalla completa: instrucciones, puntos, material y lo hablado con el maestro. */
+    suspend fun detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String): DetalleDeTarea
+    suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): ComentarioDeTarea
+    /** Baja el archivo de un material a la memoria temporal PRIVADA de la app. */
+    suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File
     /** Los grupos del maestro con el pase de hoy y lo que falta calificar. */
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
     /** Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso. */
@@ -137,6 +146,8 @@ class RepositorioPortal(
     colegiaturas: ApiColegiaturas? = null,
     miAula: ApiMiAula? = null,
     maestro: ApiMaestro? = null,
+    /** `cacheDir` de la app: ahí se baja el material para abrirlo (nunca una carpeta pública). */
+    private val carpetaTemporal: java.io.File? = null,
 ) : FuenteDelPortal {
 
     /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -270,6 +281,54 @@ class RepositorioPortal(
         val r = miAula.entregar(tenantId, tareaId, partes, cuerpoTexto)
         return ReciboDeEntrega(r.recibo, r.tarde)
     }
+
+    override suspend fun detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String): DetalleDeTarea = coroutineScope {
+        // Lo hablado puede fallar sin tumbar las instrucciones, y al revés no: sin curso no hay tarea que enseñar.
+        val privados = async { runCatching { miAula.privados(tenantId, tareaId) }.getOrDefault(emptyList()) }
+        val curso = cursoId?.let { miAula.cursoDeTarea(tenantId, it) }
+        val tarea = curso?.tareas?.firstOrNull { it.id == tareaId }
+        val titular = curso?.docentes?.firstOrNull { it.hasta == null && it.papel == "TITULAR" } ?: curso?.docentes?.firstOrNull { it.hasta == null }
+        DetalleDeTarea(
+            tareaId = tareaId,
+            docente = titular?.usuario?.nombre,
+            descripcion = tarea?.descripcion?.trim()?.takeIf { it.isNotEmpty() },
+            puntos = tarea?.puntos,
+            intentosMax = tarea?.intentosMax,
+            materiales = curso?.materiales.orEmpty()
+                .filter { it.tareaId == null || it.tareaId == tareaId }
+                .map { MaterialDeTarea(it.id, it.titulo.ifBlank { it.nombreArchivo ?: "Material" }, it.url, it.nombreArchivo, it.tipoArchivo, it.bytes, it.tareaId == tareaId) },
+            comentarios = privados.await().map { it.aComentario() },
+        )
+    }
+
+    override suspend fun escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String): ComentarioDeTarea =
+        miAula.escribirPrivado(tenantId, tareaId, PeticionPrivado(cuerpo)).aComentario(tuyo = true)
+
+    private fun PrivadoDto.aComentario(tuyo: Boolean = false) = ComentarioDeTarea(
+        id = id,
+        autor = if (tuyo || autor?.rol == "ALUMNO") "Tú" else autor?.nombre ?: "Tu maestro",
+        cuerpo = cuerpo,
+        creadoEn = creadoEn,
+        mio = tuyo || autor?.rol == "ALUMNO",
+    )
+
+    override suspend fun bajarMaterial(tenantId: String, material: MaterialDeTarea): java.io.File =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val raiz = java.io.File(carpetaTemporal ?: error("Sin carpeta temporal"), "adjuntos").apply { mkdirs() }
+            val carpeta = java.io.File(raiz, "material_" + material.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)).apply { mkdirs() }
+            val destino = java.io.File(carpeta, Comunicados.nombreDeArchivoSeguro(material.nombreArchivo ?: material.titulo, material.tipoArchivo ?: ""))
+            if (destino.isFile && material.bytes != null && destino.length() == material.bytes) return@withContext destino
+            val parcial = java.io.File(carpeta, destino.name + ".parte")
+            try {
+                miAula.archivoDeMaterial(tenantId, material.id).use { cuerpo ->
+                    cuerpo.byteStream().use { e -> parcial.outputStream().use { s -> e.copyTo(s) } }
+                }
+                if (!parcial.renameTo(destino)) throw java.io.IOException("No se pudo guardar el archivo.")
+            } finally {
+                if (parcial.exists()) parcial.delete()
+            }
+            destino
+        }
 
     override suspend fun clasesDelAlumno(tenantId: String): ClasesDelAlumno {
         // Los promedios pueden fallar sin tumbar lo urgente (lo que sigue).

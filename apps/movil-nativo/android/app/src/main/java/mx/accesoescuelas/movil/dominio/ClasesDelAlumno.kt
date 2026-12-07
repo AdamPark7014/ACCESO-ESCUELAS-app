@@ -28,6 +28,8 @@ data class TareaQueSigue(
     val restantes: Int?,
     /** Si está devuelta: qué pidió corregir el maestro. */
     val observacion: String?,
+    /** De qué curso es: con él se pide la tarea completa (instrucciones, puntos, material). */
+    val cursoId: String? = null,
 )
 
 data class CalificacionNueva(

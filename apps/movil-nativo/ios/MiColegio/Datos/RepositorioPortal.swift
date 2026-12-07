@@ -71,6 +71,11 @@ protocol FuenteDelPortal {
     func boletasDeHijo(tenantId: String, alumnoId: String) async throws -> [BoletaPropia]
     /// Manda un intento; devuelve el recibo y si llegó tarde.
     func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
+    /// La tarea a pantalla completa: instrucciones, puntos, material y lo hablado con el maestro.
+    func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea
+    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> ComentarioDeTarea
+    /// Baja el archivo de un material a la carpeta temporal de la app, listo para QuickLook.
+    func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado
     /// Los grupos del maestro con el pase de hoy y lo que falta calificar.
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
     /// Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso.
@@ -138,7 +143,7 @@ final class RepositorioPortal: FuenteDelPortal {
     func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario] {
         try await familia.horario(tenantId: tenantId, mio: mio).map {
             BloqueHorario(id: $0.id, dia: $0.dia, inicio: $0.inicio, fin: $0.fin, aula: $0.aula ?? "",
-                          materia: $0.curso.nombre, grupo: $0.grupo.nombre, docentes: $0.docentes ?? [])
+                          materia: $0.curso.nombre, grupo: $0.grupo.nombre, docentes: $0.docentes ?? [], cursoId: $0.curso.id ?? "")
         }
     }
 
@@ -345,6 +350,54 @@ final class RepositorioPortal: FuenteDelPortal {
         return ReciboDeEntrega(recibo: r.recibo, tarde: r.tarde ?? false)
     }
 
+    func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea {
+        // Lo hablado puede fallar sin tumbar las instrucciones, y al revés no: sin curso no hay tarea que enseñar.
+        async let hablado = try? miAula.privados(tenantId: tenantId, tareaId: tareaId)
+        let curso: CursoDeTareaDto? = try await cursoId.asyncMap { try await miAula.cursoDeTarea(tenantId: tenantId, cursoId: $0) }
+        let tarea = curso?.tareas?.first { $0.id == tareaId }
+        let vigentes = (curso?.docentes ?? []).filter { $0.hasta == nil }
+        let titular = vigentes.first { $0.papel == "TITULAR" } ?? vigentes.first
+        let descripcion = tarea?.descripcion?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return DetalleDeTarea(
+            tareaId: tareaId,
+            docente: titular?.usuario?.nombre,
+            descripcion: descripcion?.isEmpty == false ? descripcion : nil,
+            puntos: tarea?.puntos,
+            intentosMax: tarea?.intentosMax,
+            materiales: (curso?.materiales ?? [])
+                .filter { $0.tareaId == nil || $0.tareaId == tareaId }
+                .map { m in
+                    let titulo = (m.titulo ?? "").trimmingCharacters(in: .whitespaces)
+                    return MaterialDeTarea(id: m.id, titulo: titulo.isEmpty ? (m.nombreArchivo ?? "Material") : titulo, url: m.url,
+                                           nombreArchivo: m.nombreArchivo, tipoArchivo: m.tipoArchivo, bytes: m.bytes,
+                                           deLaTarea: m.tareaId == tareaId)
+                },
+            comentarios: (await hablado ?? []).map { $0.aComentario() }
+        )
+    }
+
+    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> ComentarioDeTarea {
+        try await miAula.escribirPrivado(tenantId: tenantId, tareaId: tareaId, cuerpo: cuerpo).aComentario(tuyo: true)
+    }
+
+    func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado {
+        let datos = try await miAula.archivoDeMaterial(tenantId: tenantId, materialId: material.id)
+        let nombre = Comunicados.nombreParaGuardar(nombre: material.nombreArchivo ?? material.titulo, tipo: material.tipoArchivo ?? "")
+        // Una carpeta por descarga, como los adjuntos de comunicados: borrarla borra el archivo y nada más.
+        let carpeta = FileManager.default.temporaryDirectory
+            .appendingPathComponent("materiales", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            let destino = carpeta.appendingPathComponent(nombre, isDirectory: false)
+            try datos.write(to: destino, options: [.atomic, .completeFileProtection])
+            return ArchivoDescargado(url: destino, nombre: nombre)
+        } catch {
+            try? FileManager.default.removeItem(at: carpeta)
+            throw ErrorApi.transporte(error)
+        }
+    }
+
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia {
         try await colegiaturas.estadoDeCuenta(tenantId: tenantId).aDominio()
     }
@@ -462,5 +515,19 @@ extension RespuestaAcceso {
         }
         if requiere2fa == true, let d = desafio, !d.isEmpty { return .pideCodigo(desafio: d) }
         throw ErrorDeEntrada.respuestaIncompleta
+    }
+}
+
+private extension PrivadoDto {
+    func aComentario(tuyo: Bool = false) -> ComentarioDeTarea {
+        let mio = tuyo || autor?.rol == "ALUMNO"
+        return ComentarioDeTarea(id: id, autor: mio ? "Tú" : (autor?.nombre ?? "Tu maestro"), cuerpo: cuerpo, creadoEn: creadoEn, mio: mio)
+    }
+}
+
+private extension Optional {
+    func asyncMap<T>(_ f: (Wrapped) async throws -> T) async rethrows -> T? {
+        guard let v = self else { return nil }
+        return try await f(v)
     }
 }

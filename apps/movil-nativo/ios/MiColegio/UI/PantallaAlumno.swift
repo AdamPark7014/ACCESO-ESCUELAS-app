@@ -4,7 +4,7 @@ import SwiftUI
 /// `docs/bocetos/app-portada-alumno.png`): adónde va y qué sigue, lo que tiene
 /// que entregar por fecha y sus calificaciones nuevas. En fin de semana, lo del
 /// primer día de clases, su promedio y cómo va en cada materia. Tocar una tarea
-/// abre su entrega aquí mismo. Los avisos van en la campana, con cuántos van sin
+/// abre su pantalla completa (`PantallaTarea`). Los avisos van en la campana, con cuántos van sin
 /// leer. Espejo de `ui/PantallaAlumno.kt`.
 struct PantallaHoyAlumno: View {
     @ObservedObject var modelo: ModeloPortal
@@ -74,20 +74,17 @@ struct PantallaHoyAlumno: View {
                 }
             }
             .refreshable { modelo.refrescar() }
-        }
-        .sheet(item: $abierta, onDismiss: { modelo.cerrarEntrega() }) { t in
-            HojaEntregar(modelo: modelo, tarea: t) { abierta = nil }
-                .interactiveDismissDisabled(modelo.estado.entregando)
+            .navigationDestination(isPresented: Binding(get: { abierta != nil }, set: { if !$0 { abierta = nil; modelo.cerrarTarea() } })) {
+                if let t = abierta { PantallaTarea(modelo: modelo, tarea: t) }
+            }
         }
         .sheet(isPresented: $verAvisos) {
             PantallaAvisos(modelo: modelo, comunicados: comunicados) { verAvisos = false }
         }
     }
 
-    /// Una tarea se entrega aquí mismo; el cuestionario y lo de papel se ven en «Clases».
-    private func abrir(_ t: TareaQueSigue) {
-        if t.esCuestionario || t.enPapel { modelo.irA(.clases) } else { abierta = t }
-    }
+    /// Toda tarea abre su pantalla completa: ahí se entrega, o se dice que va en papel o en la página del colegio.
+    private func abrir(_ t: TareaQueSigue) { abierta = t }
 
     @ViewBuilder private var tarjetaDeClase: some View {
         if let horario = modelo.estado.horario, let c = PortadaDelMaestro.claseClave(horario, ahora: ahora) {

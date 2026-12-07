@@ -98,8 +98,17 @@ object ClienteApi {
         respuesta
     }
 
+    /**
+     * Una conexión ociosa se suelta a los 4 s. Node cierra las suyas a los 5 s (`keepAliveTimeout`), y OkHttp las
+     * guardaba 5 min: la primera petición tras una pausa salía por una conexión ya muerta y fallaba con «unexpected
+     * end of stream» (capataz, 07-12-2026: «No pudimos traer las instrucciones» al abrir una tarea, y el «No pudimos
+     * traer tus tareas» que se vio una vez). Una sola reserva para todos los clientes de la app.
+     */
+    private val reserva = okhttp3.ConnectionPool(5, 4, TimeUnit.SECONDS)
+
     private fun cliente(proveedorDeToken: (() -> String?)?): OkHttpClient =
         OkHttpClient.Builder()
+            .connectionPool(reserva)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .addInterceptor(identidad())

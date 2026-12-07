@@ -24,6 +24,8 @@ struct TareaQueSigue: Equatable, Identifiable {
     let restantes: Int?
     /// Si está devuelta: qué pidió corregir el maestro.
     let observacion: String?
+    /// La materia de la tarea: con ella la pantalla de la tarea pide instrucciones y material (`GET cursos/:id`).
+    var cursoId: String? = nil
     var id: String { tareaId }
 }
 

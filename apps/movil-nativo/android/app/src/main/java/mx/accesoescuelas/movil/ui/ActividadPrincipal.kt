@@ -108,7 +108,7 @@ class ActividadPrincipal : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val almacen = AlmacenSesion(applicationContext)
-        val repo = RepositorioPortal(almacen)
+        val repo = RepositorioPortal(almacen, carpetaTemporal = cacheDir)
         // Comunicados y mensajes directos: una sola API con la sesión de la cuenta; los adjuntos se bajan al
         // cacheDir PRIVADO de la app (nunca a una carpeta pública).
         val comunicacion = ClienteApi.comunicacion { almacen.token() }
@@ -262,6 +262,11 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
         PantallaDeContactos(msj, mensajes, esDocente = rol == "DOCENTE")
         return
     }
+    // La tarea a pantalla completa (boceto aprobado el 07-12-2026): encima de la pestaña de donde se abrió.
+    if (alumno && estado.tareaAbierta != null) {
+        PantallaTarea(estado, modelo)
+        return
+    }
     if (alumno && com.listaVisible) {
         PantallaListaDeComunicados(com, comunicados, alAtras = { comunicados.ocultarLista() }, alSalir = { modelo.salir() })
         return
@@ -350,8 +355,11 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
             },
         ) { relleno ->
             // La barra inferior ya ocupó el borde del sistema: cada pantalla de adentro no lo vuelve a
-            // reservar (capataz, 07-12-2026: quedaba una franja muerta de ~24 dp sobre la barra).
-            Box(Modifier.padding(bottom = relleno.calculateBottomPadding()).consumeWindowInsets(relleno)) {
+            // reservar (capataz, 07-12-2026: quedaba una franja muerta de ~24 dp sobre la barra). Solo se consume lo
+            // de abajo: consumir todo `relleno` le quitaba a la barra de arriba de cada pantalla el alto de la barra de
+            // estado, y la hora del sistema quedaba encima del saludo.
+            val abajo = relleno.calculateBottomPadding()
+            Box(Modifier.padding(bottom = abajo).consumeWindowInsets(PaddingValues(bottom = abajo))) {
                 when {
                     conMensajes && pestana == Pestana.MENSAJES ->
                         PantallaListaDeMensajes(msj, mensajes, esDocente = rol == "DOCENTE", alSalir = { modelo.salir() })

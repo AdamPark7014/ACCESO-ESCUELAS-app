@@ -5046,6 +5046,832 @@
      }
     ]
    }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/cursos/sim-cur-012-3": {
+   "estado": 200,
+   "cuerpo": {
+    "id": "sim-cur-012-3",
+    "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+    "grupoId": "cmx78jr05001kayfeshoo4238",
+    "nombre": "Ética y Ciudadanía",
+    "docenteUsuarioId": "sim-doc-003",
+    "materiaId": "sim-materia-eticayciudadania",
+    "grupo": {
+     "id": "cmx78jr05001kayfeshoo4238",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "cicloId": "cmx78jqza000eayfehfk214pn",
+     "nombre": "1er Semestre A",
+     "nivel": "PREPARATORIA",
+     "grado": null,
+     "letra": null,
+     "cupo": null,
+     "archivadoEn": null,
+     "programaId": null
+    },
+    "materia": {
+     "id": "sim-materia-eticayciudadania",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "nombre": "Ética y Ciudadanía",
+     "clave": "ETC",
+     "nivel": "PREPARATORIA",
+     "activa": true
+    },
+    "docentes": [
+     {
+      "id": "sim-dc-tit-sim-cur-012-3",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "cursoId": "sim-cur-012-3",
+      "usuarioId": "sim-doc-003",
+      "papel": "TITULAR",
+      "desde": "2026-08-17T00:00:00.000Z",
+      "hasta": null,
+      "usuario": {
+       "id": "sim-doc-003",
+       "nombre": "Alfonso Estrada",
+       "email": "docente04@sim.quillslate.com"
+      }
+     }
+    ],
+    "materiales": [
+     {
+      "id": "sim-mat-012-3-0",
+      "cursoId": "sim-cur-012-3",
+      "tareaId": null,
+      "titulo": "Programa de Ética y Ciudadanía",
+      "url": "https://ejemplo-colegio.mx/materiales/programa.pdf",
+      "nombreArchivo": null,
+      "tipoArchivo": null,
+      "bytes": null,
+      "creadoEn": "2026-12-03T07:30:49.078Z"
+     },
+     {
+      "id": "sim-mat-012-3-1",
+      "cursoId": "sim-cur-012-3",
+      "tareaId": "sim-tar-012-3-0",
+      "titulo": "Cuadernillo Ética y Ciudadanía",
+      "url": "https://ejemplo-colegio.mx/materiales/cuadernillo.pdf",
+      "nombreArchivo": null,
+      "tipoArchivo": null,
+      "bytes": null,
+      "creadoEn": "2026-12-03T07:30:49.078Z"
+     }
+    ],
+    "tareas": [
+     {
+      "id": "cmx9xcctt01ak1mxw7ktsmxyc",
+      "cursoId": "sim-cur-012-3",
+      "titulo": "[RECORRIDO-A] Quiz corto de ética",
+      "descripcion": "Quiz de 3 preguntas, 10 minutos.",
+      "venceEn": "2026-12-12T02:00:00.000Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "cmx9xf6f101bf1mxwml9qwur2",
+        "tareaId": "cmx9xcctt01ak1mxw7ktsmxyc",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-12-05T04:42:38.213Z",
+        "calificacion": 70,
+        "observacion": null,
+        "calificadaEn": "2026-12-05T04:42:38.288Z",
+        "exenta": false
+       }
+      ],
+      "rubrica": null,
+      "cuestionario": {
+       "id": "cmx9xd96l01ar1mxwg61hcnl5",
+       "minutos": null,
+       "mostrarRespuestas": "AL_CERRAR"
+      },
+      "comentarios": []
+     },
+     {
+      "id": "cmx9wp1qt00xp1mxw14l2q2et",
+      "cursoId": "sim-cur-012-3",
+      "titulo": "[RECORRIDO-A] Reflexión ética con evidencia",
+      "descripcion": "Sube un archivo con tu reflexión (1 cuartilla) y describe un ejemplo real.",
+      "venceEn": "2026-12-11T00:00:00.000Z",
+      "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "cmx9wrq6j01011mxwpzk6p3cl",
+        "tareaId": "cmx9wp1qt00xp1mxw14l2q2et",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-12-05T04:24:24.072Z",
+        "calificacion": 88,
+        "observacion": "Buen trabajo, Iker. Falta citar una fuente; en la siguiente la incluyes. Sí puedes entregar la versión final el viernes.",
+        "calificadaEn": "2026-12-05T04:25:59.614Z",
+        "exenta": false
+       }
+      ],
+      "rubrica": {
+       "id": "cmx9wp4yf00xt1mxwbb84b9fr",
+       "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+       "cursoId": "sim-cur-012-3",
+       "nombre": "[RECORRIDO-A] Rúbrica de reflexión",
+       "criterios": [
+        {
+         "id": "cmx9wp6no00xx1mxwyykmbmp4",
+         "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+         "nombre": "Fundamentación",
+         "maxPuntos": 50,
+         "niveles": []
+        },
+        {
+         "id": "cmx9wp7yi00y11mxwvmmk54yc",
+         "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+         "nombre": "Ejemplo real",
+         "maxPuntos": 30,
+         "niveles": []
+        },
+        {
+         "id": "cmx9wp98n00y51mxwypl9g6jv",
+         "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+         "nombre": "Redacción",
+         "maxPuntos": 20,
+         "niveles": []
+        }
+       ]
+      },
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "sim-tar-012-3-0",
+      "cursoId": "sim-cur-012-3",
+      "titulo": "Ética y Ciudadanía: actividad 1",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Ética y Ciudadanía.",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "sim-ent-sim-tar-012-3-0-sim-al-012",
+        "tareaId": "sim-tar-012-3-0",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-11-30T07:30:48.812Z",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "exenta": false
+       }
+      ],
+      "rubrica": null,
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "sim-tar-012-3-1",
+      "cursoId": "sim-cur-012-3",
+      "titulo": "Ética y Ciudadanía: actividad 2",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Ética y Ciudadanía.",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [],
+      "rubrica": null,
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "sim-tar-012-3-2",
+      "cursoId": "sim-cur-012-3",
+      "titulo": "Ética y Ciudadanía: actividad 3",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Ética y Ciudadanía.",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "rubricaId": "sim-rub-012",
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "sim-ent-sim-tar-012-3-2-sim-al-012",
+        "tareaId": "sim-tar-012-3-2",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-11-05T07:30:48.812Z",
+        "calificacion": 87,
+        "observacion": null,
+        "calificadaEn": null,
+        "exenta": false
+       }
+      ],
+      "rubrica": {
+       "id": "sim-rub-012",
+       "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+       "cursoId": null,
+       "nombre": "Rúbrica de proyecto — 1er Semestre A",
+       "criterios": [
+        {
+         "id": "sim-cri-012-0",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Contenido",
+         "maxPuntos": 50,
+         "niveles": []
+        },
+        {
+         "id": "sim-cri-012-1",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Ortografía y redacción",
+         "maxPuntos": 30,
+         "niveles": []
+        },
+        {
+         "id": "sim-cri-012-2",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Entrega puntual",
+         "maxPuntos": 20,
+         "niveles": []
+        }
+       ]
+      },
+      "cuestionario": null,
+      "comentarios": []
+     }
+    ],
+    "rubricas": [
+     {
+      "id": "cmx9wp4yf00xt1mxwbb84b9fr",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "cursoId": "sim-cur-012-3",
+      "nombre": "[RECORRIDO-A] Rúbrica de reflexión",
+      "criterios": [
+       {
+        "id": "cmx9wp6no00xx1mxwyykmbmp4",
+        "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+        "nombre": "Fundamentación",
+        "maxPuntos": 50,
+        "niveles": []
+       },
+       {
+        "id": "cmx9wp7yi00y11mxwvmmk54yc",
+        "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+        "nombre": "Ejemplo real",
+        "maxPuntos": 30,
+        "niveles": []
+       },
+       {
+        "id": "cmx9wp98n00y51mxwypl9g6jv",
+        "rubricaId": "cmx9wp4yf00xt1mxwbb84b9fr",
+        "nombre": "Redacción",
+        "maxPuntos": 20,
+        "niveles": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-3-1/privados": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "cmxczxsnr024tw3u0b9zndss4",
+     "cuerpo": "Maestro, no encuentro el cuadernillo de la pagina 12.",
+     "creadoEn": "2026-12-07T08:16:24.662Z",
+     "autor": {
+      "id": "sim-usr-sim-al-012",
+      "nombre": "Iker Ruiz López",
+      "rol": "ALUMNO"
+     }
+    }
+   ]
+  },
+  "ALUMNO|POST /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-3-1/privados": {
+   "estado": 201,
+   "cuerpo": [
+    {
+     "id": "cmxczxsnr024tw3u0b9zndss4",
+     "cuerpo": "Maestro, no encuentro el cuadernillo de la pagina 12.",
+     "creadoEn": "2026-12-07T08:16:24.662Z",
+     "autor": {
+      "id": "sim-usr-sim-al-012",
+      "nombre": "Iker Ruiz López",
+      "rol": "ALUMNO"
+     }
+    }
+   ]
+  },
+  "ALUMNO|POST /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-3-1/intentos": {
+   "estado": 201,
+   "cuerpo": {
+    "id": "cmxd0e6560260w3u0p9tso8p5",
+    "tareaId": "sim-tar-012-3-1",
+    "alumnoId": "sim-al-012",
+    "numero": 1,
+    "texto": null,
+    "enviadoEn": "2026-12-07T08:29:08.571Z",
+    "tarde": true,
+    "recibo": "2EA4-E07F-3B73-7F79",
+    "enviadoPorId": "sim-usr-sim-al-012",
+    "estado": "ENVIADO",
+    "calificacion": null,
+    "observacion": null,
+    "calificadoEn": null,
+    "calificadoPorId": null,
+    "calificacionBorrador": null,
+    "observacionBorrador": null,
+    "archivos": [
+     {
+      "id": "cmxd0e6560261w3u0qp08xaxr",
+      "nombre": "Foto 1.jpg",
+      "tipo": "image/jpeg",
+      "bytes": 73223,
+      "revision": "SIN_REVISAR"
+     }
+    ],
+    "restantes": 0
+   }
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/tareas/sim-tar-012-1-0/privados": {
+   "estado": 200,
+   "cuerpo": []
+  },
+  "ALUMNO|GET /tenants/cmx78jqyr0000ayfea8atv2a1/cursos/sim-cur-012-1": {
+   "estado": 200,
+   "cuerpo": {
+    "id": "sim-cur-012-1",
+    "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+    "grupoId": "cmx78jr05001kayfeshoo4238",
+    "nombre": "Cálculo Diferencial",
+    "docenteUsuarioId": "sim-doc-001",
+    "materiaId": "sim-materia-calculodiferencial",
+    "grupo": {
+     "id": "cmx78jr05001kayfeshoo4238",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "cicloId": "cmx78jqza000eayfehfk214pn",
+     "nombre": "1er Semestre A",
+     "nivel": "PREPARATORIA",
+     "grado": null,
+     "letra": null,
+     "cupo": null,
+     "archivadoEn": null,
+     "programaId": null
+    },
+    "materia": {
+     "id": "sim-materia-calculodiferencial",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "nombre": "Cálculo Diferencial",
+     "clave": "CALD",
+     "nivel": "PREPARATORIA",
+     "activa": true
+    },
+    "docentes": [
+     {
+      "id": "sim-dc-tit-sim-cur-012-1",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "cursoId": "sim-cur-012-1",
+      "usuarioId": "sim-doc-001",
+      "papel": "TITULAR",
+      "desde": "2026-08-17T00:00:00.000Z",
+      "hasta": null,
+      "usuario": {
+       "id": "sim-doc-001",
+       "nombre": "Jorge Aguilar",
+       "email": "docente02@sim.quillslate.com"
+      }
+     }
+    ],
+    "materiales": [
+     {
+      "id": "sim-mat-012-1-0",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": null,
+      "titulo": "Programa de Cálculo Diferencial",
+      "url": "https://ejemplo-colegio.mx/materiales/programa.pdf",
+      "nombreArchivo": null,
+      "tipoArchivo": null,
+      "bytes": null,
+      "creadoEn": "2026-12-03T07:30:49.078Z"
+     },
+     {
+      "id": "sim-mat-012-1-1",
+      "cursoId": "sim-cur-012-1",
+      "tareaId": "sim-tar-012-1-0",
+      "titulo": "Cuadernillo Cálculo Diferencial",
+      "url": "https://ejemplo-colegio.mx/materiales/cuadernillo.pdf",
+      "nombreArchivo": null,
+      "tipoArchivo": null,
+      "bytes": null,
+      "creadoEn": "2026-12-03T07:30:49.078Z"
+     }
+    ],
+    "tareas": [
+     {
+      "id": "sim-tar-012-1-0",
+      "cursoId": "sim-cur-012-1",
+      "titulo": "Cálculo Diferencial: actividad 1",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Cálculo Diferencial.",
+      "venceEn": "2026-11-19T07:30:48.812Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [],
+      "rubrica": null,
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "sim-tar-012-1-1",
+      "cursoId": "sim-cur-012-1",
+      "titulo": "Cálculo Diferencial: actividad 2",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Cálculo Diferencial.",
+      "venceEn": "2026-12-05T07:30:48.812Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "sim-ent-sim-tar-012-1-1-sim-al-012",
+        "tareaId": "sim-tar-012-1-1",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-11-19T07:30:48.812Z",
+        "calificacion": 65,
+        "observacion": null,
+        "calificadaEn": null,
+        "exenta": false
+       }
+      ],
+      "rubrica": null,
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "sim-tar-012-1-2",
+      "cursoId": "sim-cur-012-1",
+      "titulo": "Cálculo Diferencial: actividad 3",
+      "descripcion": "Resuelve las páginas indicadas del cuadernillo de Cálculo Diferencial.",
+      "venceEn": "2026-12-24T07:30:48.812Z",
+      "rubricaId": "sim-rub-012",
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [],
+      "rubrica": {
+       "id": "sim-rub-012",
+       "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+       "cursoId": null,
+       "nombre": "Rúbrica de proyecto — 1er Semestre A",
+       "criterios": [
+        {
+         "id": "sim-cri-012-0",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Contenido",
+         "maxPuntos": 50,
+         "niveles": []
+        },
+        {
+         "id": "sim-cri-012-1",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Ortografía y redacción",
+         "maxPuntos": 30,
+         "niveles": []
+        },
+        {
+         "id": "sim-cri-012-2",
+         "rubricaId": "sim-rub-012",
+         "nombre": "Entrega puntual",
+         "maxPuntos": 20,
+         "niveles": []
+        }
+       ]
+      },
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "cmxanusc10026f1x75qwotyke",
+      "cursoId": "sim-cur-012-1",
+      "titulo": "Ensayo: la derivada en la vida diaria",
+      "descripcion": "Escribe una cuartilla que explique con un ejemplo cotidiano qué mide la derivada. Cita tus fuentes.",
+      "venceEn": "2026-12-12T05:59:00.000Z",
+      "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": false,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "cmxanut36004of1x7aw0o6hkx",
+        "tareaId": "cmxanusc10026f1x75qwotyke",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-12-05T17:02:37.368Z",
+        "calificacion": 75,
+        "observacion": "Muy buen ensayo, Iker. Para el siguiente, agrega al menos dos fuentes y revisa los acentos.",
+        "calificadaEn": "2026-12-05T17:02:37.785Z",
+        "exenta": false
+       }
+      ],
+      "rubrica": {
+       "id": "cmxanus2d000qf1x7d6awjw9f",
+       "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+       "cursoId": "sim-cur-012-1",
+       "nombre": "Ensayo (rúbrica por niveles)",
+       "criterios": [
+        {
+         "id": "cmxanus42000uf1x7s1q0g0fx",
+         "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+         "nombre": "Contenido",
+         "maxPuntos": 40,
+         "niveles": [
+          {
+           "id": "cmxanus5u000yf1x7j6yqh5nv",
+           "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+           "nombre": "Excelente",
+           "puntos": 40,
+           "descripcion": "Explica la derivada con ejemplos propios y sin errores.",
+           "orden": 1
+          },
+          {
+           "id": "cmxanus6o0012f1x7rgkqghpc",
+           "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+           "nombre": "Bueno",
+           "puntos": 30,
+           "descripcion": "Explica la derivada con algún error menor.",
+           "orden": 2
+          },
+          {
+           "id": "cmxanus790016f1x7m0u8nivo",
+           "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+           "nombre": "Por mejorar",
+           "puntos": 16,
+           "descripcion": "Solo repite la definición del libro.",
+           "orden": 3
+          }
+         ]
+        },
+        {
+         "id": "cmxanus7r001af1x7mxchad67",
+         "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+         "nombre": "Redacción",
+         "maxPuntos": 30,
+         "niveles": [
+          {
+           "id": "cmxanus8c001ef1x7mc0fyc8p",
+           "criterioId": "cmxanus7r001af1x7mxchad67",
+           "nombre": "Excelente",
+           "puntos": 30,
+           "descripcion": "Claro, ordenado y sin faltas de ortografía.",
+           "orden": 1
+          },
+          {
+           "id": "cmxanus8v001if1x7x34afdp3",
+           "criterioId": "cmxanus7r001af1x7mxchad67",
+           "nombre": "Bueno",
+           "puntos": 23,
+           "descripcion": "Claro, con algunas faltas.",
+           "orden": 2
+          },
+          {
+           "id": "cmxanus9f001mf1x7whucpm8f",
+           "criterioId": "cmxanus7r001af1x7mxchad67",
+           "nombre": "Por mejorar",
+           "puntos": 12,
+           "descripcion": "Difícil de seguir.",
+           "orden": 3
+          }
+         ]
+        },
+        {
+         "id": "cmxanus9y001qf1x7lwddp2un",
+         "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+         "nombre": "Fuentes",
+         "maxPuntos": 30,
+         "niveles": [
+          {
+           "id": "cmxanusak001uf1x70ny8k9ca",
+           "criterioId": "cmxanus9y001qf1x7lwddp2un",
+           "nombre": "Excelente",
+           "puntos": 30,
+           "descripcion": "Cita al menos tres fuentes confiables.",
+           "orden": 1
+          },
+          {
+           "id": "cmxanusb0001yf1x7opd9zb2a",
+           "criterioId": "cmxanus9y001qf1x7lwddp2un",
+           "nombre": "Bueno",
+           "puntos": 23,
+           "descripcion": "Cita una o dos fuentes.",
+           "orden": 2
+          },
+          {
+           "id": "cmxanusbh0022f1x7cnfy1820",
+           "criterioId": "cmxanus9y001qf1x7lwddp2un",
+           "nombre": "Por mejorar",
+           "puntos": 12,
+           "descripcion": "No cita fuentes.",
+           "orden": 3
+          }
+         ]
+        }
+       ]
+      },
+      "cuestionario": null,
+      "comentarios": []
+     },
+     {
+      "id": "cmxanutca005kf1x7fus1gyrz",
+      "cursoId": "sim-cur-012-1",
+      "titulo": "Quiz de límites (borrador)",
+      "descripcion": "Notas sin publicar.",
+      "venceEn": "2026-12-14T05:59:00.000Z",
+      "rubricaId": null,
+      "puntos": null,
+      "abreEn": null,
+      "cierraEn": null,
+      "intentosMax": 1,
+      "aceptaTarde": true,
+      "cuentaIntento": "ULTIMO",
+      "tipoEntrega": "AMBOS",
+      "notasEnBorrador": true,
+      "categoriaId": null,
+      "entregas": [
+       {
+        "id": "cmxanutj60085f1x7k11b6kpj",
+        "tareaId": "cmxanutca005kf1x7fus1gyrz",
+        "alumnoId": "sim-al-012",
+        "enviadaEn": "2026-12-05T17:02:38.058Z",
+        "calificacion": null,
+        "observacion": null,
+        "calificadaEn": null,
+        "exenta": false
+       }
+      ],
+      "rubrica": null,
+      "cuestionario": null,
+      "comentarios": []
+     }
+    ],
+    "rubricas": [
+     {
+      "id": "cmxanus2d000qf1x7d6awjw9f",
+      "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+      "cursoId": "sim-cur-012-1",
+      "nombre": "Ensayo (rúbrica por niveles)",
+      "criterios": [
+       {
+        "id": "cmxanus42000uf1x7s1q0g0fx",
+        "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+        "nombre": "Contenido",
+        "maxPuntos": 40,
+        "niveles": [
+         {
+          "id": "cmxanus5u000yf1x7j6yqh5nv",
+          "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+          "nombre": "Excelente",
+          "puntos": 40,
+          "descripcion": "Explica la derivada con ejemplos propios y sin errores.",
+          "orden": 1
+         },
+         {
+          "id": "cmxanus6o0012f1x7rgkqghpc",
+          "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+          "nombre": "Bueno",
+          "puntos": 30,
+          "descripcion": "Explica la derivada con algún error menor.",
+          "orden": 2
+         },
+         {
+          "id": "cmxanus790016f1x7m0u8nivo",
+          "criterioId": "cmxanus42000uf1x7s1q0g0fx",
+          "nombre": "Por mejorar",
+          "puntos": 16,
+          "descripcion": "Solo repite la definición del libro.",
+          "orden": 3
+         }
+        ]
+       },
+       {
+        "id": "cmxanus7r001af1x7mxchad67",
+        "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+        "nombre": "Redacción",
+        "maxPuntos": 30,
+        "niveles": [
+         {
+          "id": "cmxanus8c001ef1x7mc0fyc8p",
+          "criterioId": "cmxanus7r001af1x7mxchad67",
+          "nombre": "Excelente",
+          "puntos": 30,
+          "descripcion": "Claro, ordenado y sin faltas de ortografía.",
+          "orden": 1
+         },
+         {
+          "id": "cmxanus8v001if1x7x34afdp3",
+          "criterioId": "cmxanus7r001af1x7mxchad67",
+          "nombre": "Bueno",
+          "puntos": 23,
+          "descripcion": "Claro, con algunas faltas.",
+          "orden": 2
+         },
+         {
+          "id": "cmxanus9f001mf1x7whucpm8f",
+          "criterioId": "cmxanus7r001af1x7mxchad67",
+          "nombre": "Por mejorar",
+          "puntos": 12,
+          "descripcion": "Difícil de seguir.",
+          "orden": 3
+         }
+        ]
+       },
+       {
+        "id": "cmxanus9y001qf1x7lwddp2un",
+        "rubricaId": "cmxanus2d000qf1x7d6awjw9f",
+        "nombre": "Fuentes",
+        "maxPuntos": 30,
+        "niveles": [
+         {
+          "id": "cmxanusak001uf1x70ny8k9ca",
+          "criterioId": "cmxanus9y001qf1x7lwddp2un",
+          "nombre": "Excelente",
+          "puntos": 30,
+          "descripcion": "Cita al menos tres fuentes confiables.",
+          "orden": 1
+         },
+         {
+          "id": "cmxanusb0001yf1x7opd9zb2a",
+          "criterioId": "cmxanus9y001qf1x7lwddp2un",
+          "nombre": "Bueno",
+          "puntos": 23,
+          "descripcion": "Cita una o dos fuentes.",
+          "orden": 2
+         },
+         {
+          "id": "cmxanusbh0022f1x7cnfy1820",
+          "criterioId": "cmxanus9y001qf1x7lwddp2un",
+          "nombre": "Por mejorar",
+          "puntos": 12,
+          "descripcion": "No cita fuentes.",
+          "orden": 3
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
   }
  }
 }

@@ -3,8 +3,11 @@
   Los adjuntos de un comunicado se bajan a la memoria temporal PRIVADA de la app (`cacheDir/adjuntos`) y se le
   comparten al visor del sistema con un permiso de lectura de un solo uso. Nunca se guardan en una carpeta pública
   (Descargas, galería): un archivo de la escuela para una familia no debe quedar a la vista de otras aplicaciones.
-  Esta es la única ruta que el `FileProvider` puede compartir.
+  Además, `cacheDir/fotos`: la cámara del sistema escribe ahí la foto de la entrega (permiso de escritura de un uso).
 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="adjuntos" path="adjuntos/" />
+    <!-- La foto que el alumno toma para entregar: la cámara del sistema la escribe aquí y la app la sube.
+         Se borra al entregar o al día siguiente; nunca va a la galería. -->
+    <cache-path name="fotos" path="fotos/" />
 </paths>

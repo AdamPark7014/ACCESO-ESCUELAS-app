@@ -61,6 +61,15 @@ struct EstadoPortal: Equatable {
     var entregando: Bool = false
     var errorEntrega: String?
     var recibo: ReciboDeEntrega?
+    /// La tarea abierta a pantalla completa: instrucciones, material y lo hablado con el maestro.
+    var detalleTarea: DetalleDeTarea?
+    var cargandoDetalle: Bool = false
+    var errorDetalle: String?
+    var escribiendoAlMaestro: Bool = false
+    var errorAlMaestro: String?
+    var bajandoMaterial: String?
+    var materialParaAbrir: ArchivoDescargado?
+    var errorMaterial: String?
     /// La jornada del maestro. `nil` = todavía no se pide.
     var jornada: JornadaDelMaestro?
     var cargandoJornada: Bool = false
@@ -752,6 +761,79 @@ final class ModeloPortal: ObservableObject {
                 self.siSigue(token) { var e = $0; e.entregando = false; e.errorEntrega = m; return e }
                 if sinRespuesta { self.cargarClases() }
             }
+        }
+    }
+
+    /// Abre la tarea a pantalla completa y pide su detalle (lo que ya se sabe se ve desde el primer instante).
+    func abrirTarea(_ t: TareaQueSigue) {
+        publicar { var e = $0; e.detalleTarea = nil; e.errorDetalle = nil; e.errorAlMaestro = nil; e.errorMaterial = nil; return e }
+        cargarDetalle(t)
+    }
+
+    func cargarDetalle(_ t: TareaQueSigue) {
+        guard let tenant = estado.sesion?.tenantId else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.cargandoDetalle = true; e.errorDetalle = nil; return e }
+        Task {
+            do {
+                let d = try await self.fuente.detalleDeTarea(tenantId: tenant, cursoId: t.cursoId, tareaId: t.tareaId)
+                self.siSigue(token) { var e = $0; e.cargandoDetalle = false; e.detalleTarea = d; return e }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No pudimos traer las instrucciones. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.cargandoDetalle = false; e.errorDetalle = m; return e }
+            }
+        }
+    }
+
+    /// Le escribe al maestro de esa tarea; `alLlegar` limpia el campo solo si el mensaje llegó.
+    func escribirAlMaestro(_ t: TareaQueSigue, cuerpo: String, alLlegar: @escaping () -> Void) {
+        let texto = cuerpo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let tenant = estado.sesion?.tenantId, !texto.isEmpty, !estado.escribiendoAlMaestro else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.escribiendoAlMaestro = true; e.errorAlMaestro = nil; return e }
+        Task {
+            do {
+                let c = try await self.fuente.escribirAlMaestro(tenantId: tenant, tareaId: t.tareaId, cuerpo: String(texto.prefix(4000)))
+                self.siSigue(token) { var e = $0
+                    e.escribiendoAlMaestro = false
+                    if e.detalleTarea?.tareaId == t.tareaId { e.detalleTarea?.comentarios.append(c) }
+                    return e
+                }
+                DispatchQueue.main.async { alLlegar() }
+            } catch {
+                let m = Colegiaturas.mensaje(de: error, respaldo: "No se mandó tu mensaje. Inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.escribiendoAlMaestro = false; e.errorAlMaestro = m; return e }
+            }
+        }
+    }
+
+    /// Baja el archivo de un material y lo deja listo para la vista previa del sistema.
+    func abrirMaterial(_ m: MaterialDeTarea) {
+        guard let tenant = estado.sesion?.tenantId, estado.bajandoMaterial == nil else { return }
+        let token = estado.sesion?.token
+        publicar { var e = $0; e.bajandoMaterial = m.id; e.errorMaterial = nil; return e }
+        Task {
+            do {
+                let a = try await self.fuente.bajarMaterial(tenantId: tenant, material: m)
+                self.siSigue(token) { var e = $0; e.bajandoMaterial = nil; e.materialParaAbrir = a; return e }
+            } catch {
+                let t = Colegiaturas.mensaje(de: error, respaldo: "No pudimos bajar el archivo. Revisa tu conexión.")
+                self.siSigue(token) { var e = $0; e.bajandoMaterial = nil; e.errorMaterial = t; return e }
+            }
+        }
+    }
+
+    /// Al cerrar la vista previa se borra el archivo: era una copia temporal.
+    func cerrarMaterial() {
+        if let a = estado.materialParaAbrir { try? FileManager.default.removeItem(at: a.url.deletingLastPathComponent()) }
+        publicar { var e = $0; e.materialParaAbrir = nil; return e }
+    }
+
+    func cerrarTarea() {
+        cerrarMaterial()
+        publicar { var e = $0
+            e.detalleTarea = nil; e.cargandoDetalle = false; e.errorDetalle = nil; e.errorAlMaestro = nil; e.errorMaterial = nil
+            return e
         }
     }
 

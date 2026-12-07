@@ -398,6 +398,7 @@ struct ItemSigueDto: Decodable {
     let tareaId: String
     let titulo: String
     let curso: String
+    let cursoId: String?
     let venceEn: String?
     let grupo: String
     let seAcepta: Bool?
@@ -524,6 +525,39 @@ struct AvisoDelAlumnoDto: Decodable {
     let destino: DestinoDeAvisoDto?
 }
 
+// MARK: La tarea a pantalla completa (07-12-2026): rutas que ya existían, el servidor recorta por alcance.
+
+struct CursoDeTareaDto: Decodable {
+    let id: String
+    let docentes: [DocenteDeCursoDto]?
+    let materiales: [MaterialDeCursoDto]?
+    let tareas: [TareaDeCursoDto]?
+}
+
+struct DocenteDeCursoDto: Decodable { let papel: String?; let hasta: String?; let usuario: UsuarioDeDocenteDto? }
+struct UsuarioDeDocenteDto: Decodable { let nombre: String? }
+
+struct MaterialDeCursoDto: Decodable {
+    let id: String
+    let tareaId: String?
+    let titulo: String?
+    let url: String?
+    let nombreArchivo: String?
+    let tipoArchivo: String?
+    let bytes: Int64?
+}
+
+struct TareaDeCursoDto: Decodable {
+    let id: String
+    let descripcion: String?
+    let puntos: Double?
+    let intentosMax: Int?
+}
+
+struct PrivadoDto: Decodable { let id: String; let cuerpo: String; let creadoEn: String; let autor: AutorDePrivadoDto? }
+struct AutorDePrivadoDto: Decodable { let id: String?; let nombre: String?; let rol: String? }
+struct PeticionPrivado: Encodable { let cuerpo: String }
+
 struct ApiMiAula {
     private let cliente: ClienteApi
 
@@ -584,6 +618,27 @@ struct ApiMiAula {
         _ = try await cliente.modificar("tenants/\(segmento(tenantId))/mi-aula/avisos/\(segmento(avisoId))/leer", cuerpo: [String: String]())
     }
 
+    func cursoDeTarea(tenantId: String, cursoId: String) async throws -> CursoDeTareaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/cursos/\(segmento(cursoId))")
+        return try decodificar(CursoDeTareaDto.self, datos)
+    }
+
+    /// Lo que el alumno y su maestro se escribieron de esa tarea (el hilo público ya no lo lee el alumno).
+    func privados(tenantId: String, tareaId: String) async throws -> [PrivadoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/privados")
+        return try decodificar([PrivadoDto].self, datos)
+    }
+
+    func escribirPrivado(tenantId: String, tareaId: String, cuerpo: String) async throws -> PrivadoDto {
+        let datos = try await cliente.publicar("tenants/\(segmento(tenantId))/tareas/\(segmento(tareaId))/privados", cuerpo: PeticionPrivado(cuerpo: cuerpo))
+        return try decodificar(PrivadoDto.self, datos)
+    }
+
+    /// El archivo de un material, con la sesión.
+    func archivoDeMaterial(tenantId: String, materialId: String) async throws -> Data {
+        try await cliente.descargar("tenants/\(segmento(tenantId))/materiales/\(segmento(materialId))/archivo")
+    }
+
     /// El servidor revisa el tipo real, el antivirus, los intentos y el cierre.
     func entregar(tenantId: String, tareaId: String, archivos: [ClienteApi.ParteArchivo], texto: String?) async throws -> ReciboDeEntregaDto {
         var campos: [String: String] = [:]
@@ -605,7 +660,7 @@ private extension ItemSigueDto {
             seAcepta: seAcepta ?? false, aceptaHasta: aceptaHasta, devuelta: devuelta ?? false,
             tipoEntrega: tipoEntrega ?? "ARCHIVO", enPapel: tipoEntrega == "PAPEL", esCuestionario: cuestionario != nil,
             minutosCuestionario: cuestionario?.minutos, intentosUsados: intentosUsados ?? 0,
-            restantes: restantes, observacion: observacion
+            restantes: restantes, observacion: observacion, cursoId: cursoId
         )
     }
 }
