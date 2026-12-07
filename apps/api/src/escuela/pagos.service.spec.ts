@@ -683,7 +683,7 @@ describe('la dirección con nivel o carrera lee solo los adeudos de su recorte',
     await svc.listarCargos('t1', DIRECCION(), { porPagina: 25 });
 
     expect(prisma.cargoPlataforma.groupBy.mock.calls[0][0].where.alumno).toEqual({
-      OR: [{ grupo: { is: { programaId: { in: ['prog-isc'] } } } }],
+      OR: [{ grupo: { is: { programaId: { in: ['prog-isc'] } } } }, { planEstudios: { is: { programaId: { in: ['prog-isc'] } } } }],
     });
   });
 

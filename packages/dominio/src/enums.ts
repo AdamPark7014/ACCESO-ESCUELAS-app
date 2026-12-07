@@ -459,3 +459,8 @@ export const OrigenInscripcion = enumerar(ORIGENES_INSCRIPCION);
 export const ESTADOS_INSCRIPCION = ['INSCRITO', 'BAJA', 'LISTA_ESPERA'] as const;
 export type EstadoInscripcion = (typeof ESTADOS_INSCRIPCION)[number];
 export const EstadoInscripcion = enumerar(ESTADOS_INSCRIPCION);
+
+/** Por qué un alumno no puede inscribirse (bloque 5). ADEUDO lo pone y lo quita solo el sistema. */
+export const MOTIVOS_BLOQUEO_INSCRIPCION = ['ADEUDO', 'DOCUMENTOS', 'ACADEMICO', 'OTRO'] as const;
+export type MotivoBloqueoInscripcion = (typeof MOTIVOS_BLOQUEO_INSCRIPCION)[number];
+export const MotivoBloqueoInscripcion = enumerar(MOTIVOS_BLOQUEO_INSCRIPCION);

@@ -89,6 +89,13 @@ export const CAPACIDADES = [
   'puedeConfigurarJornada',
   'puedeVerColaAvisos',
   'puedeGestionarProgramas',
+  // Universidad (bloque 5): oferta por periodo, citas, bloqueos e inscripción en línea
+  'puedeGestionarOferta',
+  'puedeAprobarOferta',
+  'puedePublicarOferta',
+  'puedeGestionarCitas',
+  'puedeGestionarBloqueos',
+  'puedeInscribirseEnLinea',
   // Orquestación de acceso (ADR-0011)
   'puedeVerReglas',
   'puedeConfigurarReglas',
@@ -319,6 +326,21 @@ export const MATRIZ_CAPACIDADES: Readonly<Record<Capacidad, readonly RolUsuario[
     puedeVerColaAvisos: ['ADMIN', 'DIRECTOR'],
     /** Carreras de universidad y a qué programa va cada grupo (programas.controller.ts). */
     puedeGestionarProgramas: ['ADMIN', 'DIRECTOR'],
+    /** Periodos lectivos y secciones propuestas del periodo (oferta.controller.ts). Dirección académica y control escolar. */
+    puedeGestionarOferta: ['ADMIN', 'DIRECTOR'],
+    /** PROPUESTA → APROBADA: lo decide la parte académica (dirección académica actúa como DIRECTOR en `academico`). */
+    puedeAprobarOferta: ['ADMIN', 'DIRECTOR'],
+    /** APROBADA → PUBLICADA y cierre de secciones bajo el mínimo: control escolar. */
+    puedePublicarOferta: ['ADMIN', 'DIRECTOR'],
+    /** Citas de inscripción en lote o una por una (citas.controller.ts). */
+    puedeGestionarCitas: ['ADMIN', 'DIRECTOR'],
+    /** Bloqueos de inscripción: poner, liberar y sincronizar los de adeudo (control escolar; caja cobra y el de adeudo se quita solo). */
+    puedeGestionarBloqueos: ['ADMIN', 'DIRECTOR'],
+    /**
+     * El universitario arma su horario en línea (mi-inscripcion.controller.ts). La web y las apps además lo
+     * limitan por nivel con `alumnoSeInscribeEnLinea`: en K-12 la regla de grupo fijo inscribe sola.
+     */
+    puedeInscribirseEnLinea: ['ALUMNO'],
     /** GET /reglas-acceso, simular. La caseta ve por qué salta una alerta. */
     puedeVerReglas: ['ADMIN', 'DIRECTOR', 'OPERADOR'],
     /** POST/PATCH/DELETE /reglas-acceso. Decisión de dirección, auditada. */
@@ -517,6 +539,12 @@ export const AMBITO_DE_CAPACIDAD: Readonly<Record<Capacidad, readonly Ambito[]>>
   puedeConfigurarJornada: ['gobierno'],
   puedeVerColaAvisos: ['gobierno'],
   puedeGestionarProgramas: ['control-escolar', 'academico'],
+  puedeGestionarOferta: ['control-escolar', 'academico'],
+  puedeAprobarOferta: ['academico'],
+  puedePublicarOferta: ['control-escolar'],
+  puedeGestionarCitas: ['control-escolar'],
+  puedeGestionarBloqueos: ['control-escolar'],
+  puedeInscribirseEnLinea: ['familia'],
   puedeVerReglas: ['acceso', 'disciplina'],
   puedeConfigurarReglas: ['gobierno'],
   puedeAtenderAlertasPuerta: ['acceso', 'disciplina'],
@@ -770,6 +798,15 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (_c, q) => q.esAlumno,
   },
   {
+    // Bloque 5 (07-12-2026): el universitario arma su horario del periodo. La web lo quita por nivel.
+    clave: 'mi-inscripcion',
+    ruta: '/mi-aula/inscripcion',
+    etiqueta: 'Inscripción',
+    grupo: 'principal',
+    prioridad: 95,
+    visible: (c, q) => q.esAlumno && c.puedeInscribirseEnLinea,
+  },
+  {
     // Mensajes directos maestro-familia y comunicados (05-12-2026): lo ve quien manda, quien recibe y quien conversa.
     clave: 'mensajes',
     ruta: '/mensajes',
@@ -895,6 +932,31 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'escuela',
     prioridad: 16,
     visible: (c) => c.puedeGestionarProgramas,
+  },
+  {
+    // Bloque 5: periodos lectivos y secciones del periodo, de la propuesta a la publicación.
+    clave: 'oferta',
+    ruta: '/oferta',
+    etiqueta: 'Oferta académica',
+    grupo: 'escuela',
+    prioridad: 18,
+    visible: (c) => c.puedeGestionarOferta || c.puedeAprobarOferta || c.puedePublicarOferta,
+  },
+  {
+    clave: 'planes-estudio',
+    ruta: '/planes-estudio',
+    etiqueta: 'Planes de estudio',
+    grupo: 'escuela',
+    prioridad: 17,
+    visible: (c) => c.puedeGestionarProgramas,
+  },
+  {
+    clave: 'citas-inscripcion',
+    ruta: '/citas-inscripcion',
+    etiqueta: 'Citas y bloqueos',
+    grupo: 'escuela',
+    prioridad: 17,
+    visible: (c) => c.puedeGestionarCitas || c.puedeGestionarBloqueos,
   },
   {
     clave: 'puesta-en-marcha',
@@ -1111,7 +1173,7 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
     cuando: (_c, q) => q.esAlumno,
     // Lo de cada día: sus clases, sus notas, su horario y (si paga) su colegiatura; la boleta y el calendario
     // se abren de vez en cuando y viven en «Más».
-    diario: ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas', 'aula', 'calendario', 'boletas'],
+    diario: ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas', 'mi-inscripcion', 'aula', 'calendario', 'boletas'],
   },
   {
     id: 'familia',
@@ -1281,4 +1343,12 @@ export function alumnoPagaSuColegiatura(nivel: string | null | undefined): boole
  */
 export function alumnoVeSuBoleta(nivel: string | null | undefined): boolean {
   return typeof nivel === 'string' && (NIVELES_ESCOLARES as readonly string[]).includes(nivel);
+}
+
+/**
+ * ¿Una cuenta ALUMNO arma su propio horario en línea? Solo el universitario (bloque 5): en K-12 la regla de grupo
+ * fijo lo inscribe en las clases de su grupo y no hay nada que elegir. Misma forma que `alumnoPagaSuColegiatura`.
+ */
+export function alumnoSeInscribeEnLinea(nivel: string | null | undefined): boolean {
+  return nivel === 'UNIVERSIDAD';
 }

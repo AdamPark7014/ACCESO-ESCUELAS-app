@@ -134,6 +134,11 @@ model Tenant {
   becas               Beca[]
   planesCobro         PlanCobro[]
   inscripcionesSeccion InscripcionSeccion[]
+  periodosLectivos        PeriodoLectivo[]
+  planesEstudio           PlanEstudios[]
+  materiasDelPlan         MateriaDelPlan[]
+  citasInscripcion        CitaInscripcion[]
+  bloqueosAlumno          BloqueoAlumno[]
   pagosColegio        PagoColegio[]
   programas           ProgramaAcademico[]
   fichasMedicas       FichaMedica[]
@@ -529,6 +534,7 @@ model CicloEscolar {
   boletas   Boleta[]
   rostros   Persona[]
   periodos  PeriodoEvaluacion[]
+  periodosLectivos PeriodoLectivo[]
 
   @@unique([tenantId, nombre])
 }
@@ -644,6 +650,11 @@ model Alumno {
   conversacionesTutor ConversacionTutor[]
   /// Bloque 3: las clases (cursos/secciones) en las que está inscrito. Es la verdad de «alumnos del curso».
   inscripcionesSeccion InscripcionSeccion[]
+  /// Bloque 5 (universidad): el plan de estudios que cursa (carrera y versión). Null en K-12.
+  planEstudiosId       String?
+  planEstudios         PlanEstudios?            @relation(fields: [planEstudiosId], references: [id], onDelete: SetNull)
+  citasInscripcion     CitaInscripcion[]
+  bloqueos             BloqueoAlumno[]
 
   @@index([tenantId])
   @@index([familiaId])
@@ -925,8 +936,13 @@ model Curso {
   grupoId         String?
   nombre          String
   docenteUsuarioId String?
-  /// Periodo de la sección («2027-1», «Otoño 2027»). TODO bloque 5: tabla PeriodoLectivo; hoy es texto libre.
+  /// OBSOLETO (bloque 5): texto libre de antes; lo reemplaza periodoId. Se quita en un despliegue posterior.
   periodo         String?
+  /// Bloque 5: el periodo lectivo (semestre o cuatrimestre) de la sección. Null en las clases de grupo fijo.
+  periodoId        String?
+  periodoLectivo   PeriodoLectivo? @relation(fields: [periodoId], references: [id], onDelete: SetNull)
+  /// Créditos de la sección (se copian del plan de estudios al proponerla); de aquí salen el tope y la póliza.
+  creditos         Int?
   /// Número de registro de la sección (NRC), como en Banner. Solo secciones abiertas.
   nrc             String?
   cupoMin         Int?
@@ -955,6 +971,7 @@ model Curso {
   plantilla       PlantillaCurso? @relation(fields: [plantillaId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
+  @@index([tenantId, periodoId])
 }
 
 model Tarea {
@@ -1701,6 +1718,8 @@ model Materia {
   cursos   Curso[]
   plantillas PlantillaCurso[]
   grados   MateriaDeGrado[]
+  enPlanes     MateriaDelPlan[]
+  requeridaPor PrerrequisitoMateria[]
 
   @@unique([tenantId, nombre])
   @@index([tenantId, activa])
@@ -1816,9 +1835,13 @@ model ProgramaAcademico {
   activo   Boolean  @default(true)
   creadoEn DateTime @default(now())
 
+  /// Precio por crédito de esta carrera (bloque 5). Null = el del plan de cobro de universidad.
+  precioCreditoCentavos Int?
+
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   grupos   GrupoEscolar[]
   alcances AsignacionDeAlcance[]
+  planes   PlanEstudios[]
 
   @@unique([tenantId, clave])
 }
@@ -2160,7 +2183,6 @@ model AlertaAcceso {
   @@index([personaId, ocurrioEn])
 }
 
-
 // ─── Colegiaturas: lo que el colegio cobra a las familias ───────────────────
 // Decisión de Adam (02-12-2026): la plataforma cobra en línea a nombre del
 // colegio (Stripe Connect con cargos directos, Mercado Pago Marketplace) y se
@@ -2359,6 +2381,9 @@ model InscripcionSeccion {
   estado        EstadoInscripcion @default(INSCRITO)
   inscritoEn    DateTime          @default(now())
   bajaEn        DateTime?
+  /// Acta (bloque 5): calificación final y si acreditó. De aquí salen los prerrequisitos aprobados.
+  calificacionFinal Float?
+  acreditada        Boolean?
   actualizadoEn DateTime          @updatedAt
 
   tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2395,6 +2420,9 @@ model PlanCobro {
   /// Conceptos del catálogo que usa (se crean con el plan).
   conceptoInscripcionId String?
   conceptoColegiaturaId String?
+  /// Universidad (bloque 5): precio por crédito inscrito; la póliza del periodo = créditos × precio − beca.
+  precioCreditoCentavos Int          @default(0)
+  conceptoCreditosId    String?
   creadoEn              DateTime    @default(now())
   actualizadoEn         DateTime    @updatedAt
 
@@ -2460,9 +2488,9 @@ model PagoColegio {
   tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lineas            PagoColegioLinea[]
 
+  @@unique([tenantId, folio])
   @@index([tenantId, estado])
   @@index([tenantId, pagadoEn])
-  @@unique([tenantId, folio])
 }
 
 model PagoColegioLinea {
@@ -3014,4 +3042,136 @@ model MateriaDeGrado {
 
   @@unique([materiaId, nivel, grado])
   @@index([tenantId, nivel, grado])
+}
+
+// ─── Bloque 5 (07-12-2026): universidad ─────────────────────────────────────────────────────────────────────────
+
+/// El semestre o cuatrimestre dentro del ciclo, con sus ventanas de inscripción y de altas y bajas. Las secciones
+/// de oferta libre pertenecen a un periodo.
+model PeriodoLectivo {
+  id                String       @id @default(cuid())
+  tenantId          String
+  cicloId           String
+  nivel             NivelEscolar @default(UNIVERSIDAD)
+  /// «Primavera 2027».
+  nombre            String
+  /// «2027-1»: va en la póliza y en los reportes.
+  clave             String
+  inicia            DateTime
+  termina           DateTime
+  /// Desde cuándo pueden abrir las citas y hasta cuándo dura la inscripción.
+  inscripcionAbre   DateTime
+  inscripcionCierra DateTime
+  /// Último día de altas y bajas; después la póliza ya no se recalcula.
+  altasBajasCierra  DateTime
+  /// Tope de créditos por alumno en el periodo.
+  creditosMax       Int          @default(48)
+  creadoEn          DateTime     @default(now())
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ciclo     CicloEscolar      @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  secciones Curso[]
+  citas     CitaInscripcion[]
+
+  @@unique([tenantId, clave])
+  @@index([tenantId, cicloId])
+}
+
+/// El plan de estudios de una carrera (una versión: «ISC 2024»). Qué materias lleva, en qué semestre y con cuántos créditos.
+model PlanEstudios {
+  id         String   @id @default(cuid())
+  tenantId   String
+  programaId String
+  clave      String
+  nombre     String
+  vigente    Boolean  @default(true)
+  creadoEn   DateTime @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  programa ProgramaAcademico @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  materias MateriaDelPlan[]
+  alumnos  Alumno[]
+
+  @@unique([tenantId, clave])
+  @@index([tenantId, programaId])
+}
+
+model MateriaDelPlan {
+  id          String  @id @default(cuid())
+  tenantId    String
+  planId      String
+  materiaId   String
+  semestre    Int
+  creditos    Int
+  horasSemana Int?
+  obligatoria Boolean @default(true)
+
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan           PlanEstudios           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  materia        Materia                @relation(fields: [materiaId], references: [id], onDelete: Cascade)
+  prerrequisitos PrerrequisitoMateria[]
+
+  @@unique([planId, materiaId])
+  @@index([tenantId, planId])
+}
+
+/// «Para llevar esta materia del plan hay que haber acreditado aquella».
+model PrerrequisitoMateria {
+  id                String @id @default(cuid())
+  materiaDelPlanId  String
+  requiereMateriaId String
+
+  materiaDelPlan MateriaDelPlan @relation(fields: [materiaDelPlanId], references: [id], onDelete: Cascade)
+  requiere       Materia        @relation(fields: [requiereMateriaId], references: [id], onDelete: Cascade)
+
+  @@unique([materiaDelPlanId, requiereMateriaId])
+}
+
+/// Cuándo abre la inscripción de un alumno en un periodo. Sin cita no se inscribe en línea.
+model CitaInscripcion {
+  id        String    @id @default(cuid())
+  tenantId  String
+  periodoId String
+  alumnoId  String
+  abre      DateTime
+  /// Null = hasta el cierre de altas y bajas del periodo.
+  cierra    DateTime?
+  creadoEn  DateTime  @default(now())
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  periodo PeriodoLectivo @relation(fields: [periodoId], references: [id], onDelete: Cascade)
+  alumno  Alumno         @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@unique([periodoId, alumnoId])
+  @@index([tenantId, periodoId])
+}
+
+enum MotivoBloqueoInscripcion {
+  /// Cargos vencidos sin pagar. Lo pone y lo quita solo el sistema al revisar el estado de cuenta.
+  ADEUDO
+  DOCUMENTOS
+  ACADEMICO
+  OTRO
+}
+
+/// Lo que impide a un alumno inscribirse (como el «problema en el status de inscripción» de Banner). Un bloqueo
+/// liberado se queda como historia.
+model BloqueoAlumno {
+  id            String                   @id @default(cuid())
+  tenantId      String
+  alumnoId      String
+  motivo        MotivoBloqueoInscripcion
+  /// Qué hacer para quitarlo («Pasa a caja», «Entrega tu certificado de bachillerato»).
+  descripcion   String
+  /// true = lo puso el sistema (adeudo); false = una persona.
+  automatico    Boolean                  @default(false)
+  creadoPorId   String?
+  creadoEn      DateTime                 @default(now())
+  liberadoEn    DateTime?
+  liberadoPorId String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alumno Alumno @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, alumnoId, liberadoEn])
 }

@@ -84,12 +84,12 @@ describe('dondeAlumno y dondeGrupo', () => {
     expect(dondeGrupo({ tipo: 'SIN_ASIGNAR' })).toEqual({ id: { in: [] } });
   });
 
-  it('un nivel recorta por Alumno.nivel y una carrera por la carrera de su grupo', () => {
+  it('un nivel recorta por Alumno.nivel y una carrera por la de su grupo o la de su plan de estudios', () => {
     expect(dondeAlumno({ tipo: 'RECORTADO', niveles: ['PRIMARIA'], programaIds: [] })).toEqual({
       OR: [{ nivel: { in: ['PRIMARIA'] } }],
     });
     expect(dondeAlumno({ tipo: 'RECORTADO', niveles: [], programaIds: ['p1'] })).toEqual({
-      OR: [{ grupo: { is: { programaId: { in: ['p1'] } } } }],
+      OR: [{ grupo: { is: { programaId: { in: ['p1'] } } } }, { planEstudios: { is: { programaId: { in: ['p1'] } } } }],
     });
     expect(dondeGrupo({ tipo: 'RECORTADO', niveles: ['PRIMARIA'], programaIds: ['p1'] })).toEqual({
       OR: [{ nivel: { in: ['PRIMARIA'] } }, { programaId: { in: ['p1'] } }],
@@ -295,7 +295,7 @@ describe('puertas de la API para una dirección con nivel o carrera', () => {
     const svc = new JustificantesService(prisma as never);
     await svc.listar('t1', DIRECTOR, {});
     expect(findMany.mock.calls[0][0].where.alumno).toEqual({
-      OR: [{ grupo: { is: { programaId: { in: ['prog-isc'] } } } }],
+      OR: [{ grupo: { is: { programaId: { in: ['prog-isc'] } } } }, { planEstudios: { is: { programaId: { in: ['prog-isc'] } } } }],
     });
   });
 

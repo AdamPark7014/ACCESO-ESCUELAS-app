@@ -5,6 +5,7 @@ import type { Rol, UsuarioSesion } from '../../lib/api';
 import {
   alumnoPagaSuColegiatura,
   alumnoVeSuBoleta,
+  alumnoSeInscribeEnLinea,
   banderasDe,
   capacidadesDe,
   dineroDeDireccion,
@@ -195,6 +196,14 @@ export interface Permisos {
   puedeVerColaAvisos: boolean;
   /** Carreras de universidad y el programa de cada grupo. */
   puedeGestionarProgramas: boolean;
+  /** Bloque 5 (universidad): oferta por periodo, su aprobación y publicación, citas, bloqueos e inscripción en línea. */
+  puedeGestionarOferta: boolean;
+  puedeAprobarOferta: boolean;
+  puedePublicarOferta: boolean;
+  puedeGestionarCitas: boolean;
+  puedeGestionarBloqueos: boolean;
+  /** Solo el alumno universitario (`alumnoSeInscribeEnLinea`): en K-12 lo inscribe su grupo. */
+  puedeInscribirseEnLinea: boolean;
   /** GET /reglas-acceso y el simulador (ADR-0011). */
   puedeVerReglas: boolean;
   /** Alta, edición y borrado de reglas: dirección. */
@@ -312,6 +321,7 @@ export function permisosDeAlumnoPorNivel(p: Permisos, nivel: string | null | und
     ...p,
     puedePagarColegiaturas: p.puedePagarColegiaturas && alumnoPagaSuColegiatura(nivel),
     puedeVerBoletas: p.puedeVerBoletas && alumnoVeSuBoleta(nivel),
+    puedeInscribirseEnLinea: p.puedeInscribirseEnLinea && alumnoSeInscribeEnLinea(nivel),
   };
 }
 

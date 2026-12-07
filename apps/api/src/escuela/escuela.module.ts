@@ -13,6 +13,16 @@ import { CalificacionesService } from './calificaciones.service';
 import { CobranzaService } from './cobranza.service';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ProgramasController, ProgramasService } from './programas.controller';
+import { CitasService } from './universidad/citas.service';
+import { InscripcionUniversidadService } from './universidad/inscripcion.service';
+import { OfertaService } from './universidad/oferta.service';
+import { PlanesEstudioService } from './universidad/planes.service';
+import {
+  CitasController,
+  MiInscripcionController,
+  OfertaController,
+  PlanesEstudioController,
+} from './universidad/universidad.controller';
 import { EstructuraController } from './estructura.controller';
 import { EstructuraService } from './estructura.service';
 import { ColegiaturasController } from './colegiaturas.controller';
@@ -119,6 +129,11 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     EscuelaController,
     ColegiaturasController,
     ProgramasController,
+    // Bloque 5: universidad (oferta, planes, citas e inscripción en línea).
+    OfertaController,
+    PlanesEstudioController,
+    CitasController,
+    MiInscripcionController,
     EstructuraController,
     AulaController,
     PortalFamiliaController,
@@ -166,6 +181,10 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     PlanCobroService,
     CobroColegioService,
     ProgramasService,
+    OfertaService,
+    PlanesEstudioService,
+    CitasService,
+    InscripcionUniversidadService,
     EstructuraService,
     ConsentimientoService,
     EnrolamientoService,

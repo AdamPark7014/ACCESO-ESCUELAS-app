@@ -24,6 +24,7 @@ export const MODULO_DE_RUTA: Readonly<Record<string, Modulo>> = {
   '/mi-aula': 'aula',
   '/mi-aula/calificaciones': 'boletas',
   '/mi-aula/avisos': 'avisos',
+  '/mi-aula/inscripcion': 'horario',
 
   // Asistencia y lo que nace de ella.
   '/asistencia': 'asistencia',
@@ -61,6 +62,10 @@ export const MODULO_DE_RUTA: Readonly<Record<string, Modulo>> = {
   // Administración del plantel y de la plataforma.
   '/academico': 'ajustes',
   '/estructura': 'ajustes',
+  // Universidad (bloque 5): la oferta y la inscripción son horario; el plan de estudios, aula; citas y bloqueos, alumnos.
+  '/oferta': 'horario',
+  '/planes-estudio': 'aula',
+  '/citas-inscripcion': 'alumnos',
   '/onboarding': 'ajustes',
   '/consola': 'ajustes',
   '/usuarios': 'ajustes',

@@ -78,7 +78,11 @@ export function dondeAlumno(alcance: AlcanceDireccion): Prisma.AlumnoWhereInput 
   if (alcance.tipo === 'SIN_ASIGNAR') return { id: { in: [] } };
   const o: Prisma.AlumnoWhereInput[] = [];
   if (alcance.niveles.length) o.push({ nivel: { in: alcance.niveles } });
-  if (alcance.programaIds.length) o.push({ grupo: { is: { programaId: { in: alcance.programaIds } } } });
+  if (alcance.programaIds.length) {
+    o.push({ grupo: { is: { programaId: { in: alcance.programaIds } } } });
+    // Bloque 5: el universitario de oferta libre no tiene grupo; su carrera sale de su plan de estudios.
+    o.push({ planEstudios: { is: { programaId: { in: alcance.programaIds } } } });
+  }
   return { OR: o };
 }
 
@@ -96,6 +100,8 @@ export function dondeGrupo(alcance: AlcanceDireccion): Prisma.GrupoEscolarWhereI
 export interface AlumnoParaAlcance {
   nivel: string;
   grupo?: { programaId?: string | null } | null;
+  /** Bloque 5: la carrera del universitario sin grupo. */
+  planEstudios?: { programaId?: string | null } | null;
 }
 
 /** El 403 de un dato fuera de alcance: distingue «sin asignar» de «de otro nivel». */
@@ -109,7 +115,7 @@ export function negarFueraDeAlcance(alcance: AlcanceDireccion): never {
 export function alumnoDentro(alcance: AlcanceDireccion, alumno: AlumnoParaAlcance): boolean {
   return alumnoEnAlcance(alcance, {
     nivel: alumno.nivel,
-    programaId: alumno.grupo?.programaId ?? null,
+    programaId: alumno.grupo?.programaId ?? alumno.planEstudios?.programaId ?? null,
   });
 }
 
@@ -137,6 +143,7 @@ export async function exigirAlumnoIdEnAlcance(
       findFirst(args: Prisma.AlumnoFindFirstArgs): Promise<{
         nivel: string;
         grupo?: { programaId: string | null } | null;
+        planEstudios?: { programaId: string | null } | null;
       } | null>;
     };
   },
@@ -148,7 +155,7 @@ export async function exigirAlumnoIdEnAlcance(
   if (alcance.tipo === 'TODO') return;
   const alumno = await prisma.alumno.findFirst({
     where: { id: alumnoId, tenantId },
-    select: { nivel: true, grupo: { select: { programaId: true } } },
+    select: { nivel: true, grupo: { select: { programaId: true } }, planEstudios: { select: { programaId: true } } },
   });
   if (!alumno) return;
   exigirAlumnoEnAlcance(alcance, alumno);
@@ -173,8 +180,8 @@ export async function exigirGrupoIdEnAlcance(
 ): Promise<void> {
   const alcance = await alcanceDeLaDireccion(prisma, tenantId, quien);
   if (alcance.tipo === 'TODO') return;
-  // Bloque 3: una sección abierta (sin grupo) no tiene nivel que recortar; como un grupo que no aparece, pasa.
-  // TODO bloque 5: el recorte de la sección por su programa o periodo.
+  // Sin grupo no hay grupo que recortar: una sección abierta se recorta por su periodo y su plan en
+  // `exigirCursoIdEnAlcance` (bloque 5); aquí, como un grupo que no aparece, pasa.
   if (!grupoId) return;
   const grupo = await prisma.grupoEscolar.findFirst({
     where: { id: grupoId, tenantId },
@@ -198,11 +205,27 @@ export async function exigirCursoIdEnAlcance(
   if (alcance.tipo === 'TODO') return;
   const curso = (await prisma.curso.findFirst({
     where: { id: cursoId, tenantId },
-    select: { grupo: { select: { nivel: true, programaId: true } } },
-  })) as { grupo: { nivel: string; programaId: string | null } | null } | null;
-  // Bloque 3: la sección sin grupo pasa igual que la que no aparece (TODO bloque 5: recorte por programa).
-  if (!curso?.grupo) return;
-  exigirGrupoEnAlcance(alcance, curso.grupo);
+    select: {
+      grupo: { select: { nivel: true, programaId: true } },
+      periodoLectivo: { select: { nivel: true } },
+      materia: { select: { enPlanes: { select: { plan: { select: { programaId: true } } } } } },
+    },
+  })) as {
+    grupo: { nivel: string; programaId: string | null } | null;
+    periodoLectivo?: { nivel: string } | null;
+    materia?: { enPlanes: Array<{ plan: { programaId: string } }> } | null;
+  } | null;
+  if (!curso) return;
+  if (curso.grupo) return exigirGrupoEnAlcance(alcance, curso.grupo);
+  // Bloque 5: la sección abierta cae en el alcance por el nivel de su periodo o por cualquier carrera cuyo plan
+  // lleva su materia. Una sección sin periodo ni materia (de antes) no tiene con qué recortarse: pasa.
+  if (!curso.periodoLectivo && !curso.materia?.enPlanes.length) return;
+  const nivel = curso.periodoLectivo?.nivel ?? 'UNIVERSIDAD';
+  const programas = [...new Set((curso.materia?.enPlanes ?? []).map((m) => m.plan.programaId))];
+  const dentro =
+    grupoEnAlcance(alcance, { nivel, programaId: null }) ||
+    programas.some((programaId) => grupoEnAlcance(alcance, { nivel, programaId }));
+  if (!dentro) negarFueraDeAlcance(alcance);
 }
 
 /**

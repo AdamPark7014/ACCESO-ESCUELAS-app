@@ -45,6 +45,10 @@ import ApartmentIcon from '@mui/icons-material/ApartmentOutlined';
 import EventRepeatIcon from '@mui/icons-material/EventRepeatOutlined';
 import ChatIcon from '@mui/icons-material/ChatBubbleOutline';
 import FlagIcon from '@mui/icons-material/OutlinedFlag';
+import EditCalendarIcon from '@mui/icons-material/EditCalendarOutlined';
+import ViewTimelineIcon from '@mui/icons-material/ViewTimelineOutlined';
+import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
+import EventAvailableIcon from '@mui/icons-material/EventAvailableOutlined';
 
 import type { Modulo } from '@escuela/diseno';
 
@@ -90,6 +94,8 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   { href: '/mi-aula', palabras: 'alumno clases tareas calificaciones mis', etiqueta: 'Mis clases', icono: <HomeIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 100 },
   // A-03 — cada tarea calificada y el promedio vivo por materia, sin pasar por el maestro.
   { href: '/mi-aula/calificaciones', palabras: 'alumno notas promedio calificaciones tareas materias mis', etiqueta: 'Mis calificaciones', icono: <StarIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 96 },
+  // Bloque 5: el universitario arma su horario del periodo (en K-12 `puedeInscribirseEnLinea` llega en falso).
+  { href: '/mi-aula/inscripcion', palabras: 'alumno inscripcion horario materias secciones nrc creditos periodo cita', etiqueta: 'Inscripción', icono: <EditCalendarIcon />, ve: (p) => p.rol === 'ALUMNO' && p.puedeInscribirseEnLinea, grupo: 'principal', prioridad: 95 },
   // 05-12-2026 — mensajes directos maestro-familia y comunicados (el predicado va en una línea: lo lee acceso.spec.ts).
   { href: '/mensajes', palabras: 'mensajes comunicados chat maestro familia enterado avisos', etiqueta: 'Mensajes', icono: <ChatIcon />, ve: (p) => p.puedeMensajearFamilias || p.puedeMensajearDocentes || p.puedeEnviarComunicados || p.puedeVerComunicados, grupo: 'principal', prioridad: 94, insignia: true },
   // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
@@ -183,6 +189,31 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     ve: (p) => p.puedeGestionarProgramas,
     grupo: 'escuela',
     prioridad: 16,
+  },
+  // Bloque 5 (universidad): periodos y secciones, planes de estudio, citas y bloqueos de inscripción.
+  {
+    href: '/oferta', palabras: 'oferta secciones nrc periodo semestre cupo aprobar publicar copiar universidad',
+    etiqueta: 'Oferta académica',
+    icono: <ViewTimelineIcon />,
+    ve: (p) => p.puedeGestionarOferta || p.puedeAprobarOferta || p.puedePublicarOferta,
+    grupo: 'escuela',
+    prioridad: 18,
+  },
+  {
+    href: '/planes-estudio', palabras: 'plan de estudios carrera materias creditos semestre prerrequisitos seriacion',
+    etiqueta: 'Planes de estudio',
+    icono: <AccountTreeIcon />,
+    ve: (p) => p.puedeGestionarProgramas,
+    grupo: 'escuela',
+    prioridad: 17,
+  },
+  {
+    href: '/citas-inscripcion', palabras: 'citas inscripcion turnos bloqueos adeudo documentos universidad',
+    etiqueta: 'Citas y bloqueos',
+    icono: <EventAvailableIcon />,
+    ve: (p) => p.puedeGestionarCitas || p.puedeGestionarBloqueos,
+    grupo: 'escuela',
+    prioridad: 17,
   },
   {
     href: '/academico', palabras: 'materias periodos ciclos docentes catalogo',

@@ -77,6 +77,7 @@ import {
   ESTADOS_CURSO,
   ORIGENES_INSCRIPCION,
   ESTADOS_INSCRIPCION,
+  MOTIVOS_BLOQUEO_INSCRIPCION,
 } from './enums';
 
 const RAIZ = join(__dirname, '..', '..', '..');
@@ -161,6 +162,7 @@ const PAREJAS: Array<[string, readonly string[]]> = [
   ['EstadoCurso', ESTADOS_CURSO],
   ['OrigenInscripcion', ORIGENES_INSCRIPCION],
   ['EstadoInscripcion', ESTADOS_INSCRIPCION],
+  ['MotivoBloqueoInscripcion', MOTIVOS_BLOQUEO_INSCRIPCION],
 ];
 
 describe('los enums coinciden con schema.prisma', () => {

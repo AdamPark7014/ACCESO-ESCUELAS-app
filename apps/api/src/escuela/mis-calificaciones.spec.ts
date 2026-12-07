@@ -81,6 +81,7 @@ function armar(cursos: unknown[] = [
       }),
     },
     curso: { findMany: jest.fn().mockResolvedValue(cursos) },
+    cicloEscolar: { findFirst: jest.fn().mockResolvedValue({ id: 'ci-vig' }) },
   };
   return { prisma, svc: new LibroService(prisma as never, {} as never) };
 }
@@ -151,9 +152,24 @@ describe('LibroService.calificacionesDeAlumno', () => {
     });
   });
 
-  it('un alumno sin grupo no tiene materias', async () => {
+  it('un alumno sin grupo y sin ciclo vigente no tiene materias', async () => {
     const { svc, prisma } = armar();
     prisma.alumno.findFirst.mockResolvedValue({ grupoId: null, grupo: null });
+    prisma.cicloEscolar.findFirst.mockResolvedValue(null);
     await expect(svc.calificacionesDeAlumno('t1', 'al-1', AHORA)).resolves.toEqual({ periodo: null, cursos: [] });
+    expect(prisma.curso.findMany).not.toHaveBeenCalled();
+  });
+
+  it('bloque 5: un universitario sin grupo ve sus secciones del ciclo vigente', async () => {
+    const { svc, prisma } = armar();
+    prisma.alumno.findFirst.mockResolvedValue({ grupoId: null, grupo: null });
+    const r = await svc.calificacionesDeAlumno('t1', 'al-1', AHORA);
+    expect(r.cursos).toHaveLength(1);
+    expect(prisma.cicloEscolar.findFirst.mock.calls[0][0].where).toEqual({ tenantId: 't1', vigente: true });
+    expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      inscripciones: { some: { alumnoId: 'al-1', estado: 'INSCRITO' } },
+      periodoLectivo: { is: { cicloId: 'ci-vig' } },
+    });
   });
 });

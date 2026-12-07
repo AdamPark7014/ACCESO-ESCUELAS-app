@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { DocentesService } from './docentes.service';
@@ -44,6 +45,14 @@ export function filtroDePeriodo(periodo: { inicia: Date; termina: Date } | null)
  * SUGIERE con las categorías y el docente la confirma o la ajusta. Así hay un
  * solo escritor de la boleta.
  */
+/**
+ * Bloque 5: al universitario sin grupo solo le cuentan las secciones del ciclo de hoy; las de periodos anteriores
+ * son su historia (kárdex). Con grupo no hay recorte: sus clases son las del grupo.
+ */
+function seccionesDelCiclo(grupoId: string | null, cicloId: string): Prisma.CursoWhereInput {
+  return grupoId ? {} : { periodoLectivo: { is: { cicloId } } };
+}
+
 @Injectable()
 export class LibroService {
   constructor(
@@ -54,7 +63,12 @@ export class LibroService {
   private async exigirCurso(tenantId: string, cursoId: string, quien: UsuarioActual) {
     const curso = await this.prisma.curso.findFirst({
       where: { id: cursoId, tenantId },
-      select: { id: true, grupoId: true, grupo: { select: { cicloId: true } } },
+      select: {
+        id: true,
+        grupoId: true,
+        grupo: { select: { cicloId: true } },
+        periodoLectivo: { select: { cicloId: true } },
+      },
     });
     if (!curso) throw new NotFoundException('Curso no encontrado');
     if (!(await this.docentes.puedeConCurso(tenantId, cursoId, quien))) {
@@ -233,9 +247,10 @@ export class LibroService {
     ahora = new Date(),
   ) {
     const curso = await this.exigirCurso(tenantId, cursoId, quien);
-    // Bloque 3: el periodo de calificación sale del ciclo del grupo; una sección abierta aún no tiene (bloque 5).
-    if (!curso.grupo) throw new BadRequestException('Esta sección todavía no tiene periodo de calificación.');
-    const periodo = await this.periodo(tenantId, curso.grupo.cicloId, periodoId, ahora);
+    // El periodo de calificación sale del ciclo del grupo o, en una sección abierta, del ciclo de su periodo lectivo.
+    const cicloDelCurso = curso.grupo?.cicloId ?? curso.periodoLectivo?.cicloId;
+    if (!cicloDelCurso) throw new BadRequestException('Esta sección todavía no tiene periodo lectivo.');
+    const periodo = await this.periodo(tenantId, cicloDelCurso, periodoId, ahora);
     const [categorias, tareas, alumnos] = await Promise.all([
       this.prisma.categoriaEvaluacion.findMany({
         where: { cursoId },
@@ -357,11 +372,12 @@ export class LibroService {
       where: { id: alumnoId, tenantId, activo: true },
       select: { grupoId: true, grupo: { select: { cicloId: true } } },
     });
-    if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
-    const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
+    const cicloId = alumno ? await this.cicloDelAlumno(tenantId, alumno) : null;
+    if (!alumno || !cicloId) return { periodo: null, cursos: [] };
+    const periodo = await this.periodo(tenantId, cicloId, undefined, ahora);
     const cursos = await this.prisma.curso.findMany({
       // Bloque 3: sus clases son las de sus inscripciones.
-      where: { tenantId, ...cursosDe(alumnoId) },
+      where: { tenantId, ...cursosDe(alumnoId), ...seccionesDelCiclo(alumno.grupoId, cicloId) },
       orderBy: { nombre: 'asc' },
       select: {
         id: true,
@@ -460,17 +476,35 @@ export class LibroService {
     };
   }
 
+  /**
+   * El ciclo del que salen el periodo y las clases de un alumno: el de su grupo o, si no tiene (universitario de
+   * oferta libre, bloque 5), el ciclo vigente del plantel.
+   */
+  private async cicloDelAlumno(
+    tenantId: string,
+    alumno: { grupo: { cicloId: string } | null },
+  ): Promise<string | null> {
+    if (alumno.grupo) return alumno.grupo.cicloId;
+    const vigente = await this.prisma.cicloEscolar.findFirst({
+      where: { tenantId, vigente: true },
+      orderBy: { inicia: 'desc' },
+      select: { id: true },
+    });
+    return vigente?.id ?? null;
+  }
+
   /** El promedio de un alumno en cada uno de sus cursos (para él o su familia). */
   async promediosDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId, activo: true },
       select: { grupoId: true, grupo: { select: { cicloId: true } } },
     });
-    if (!alumno?.grupoId || !alumno.grupo) return { periodo: null, cursos: [] };
-    const periodo = await this.periodo(tenantId, alumno.grupo.cicloId, undefined, ahora);
+    const cicloId = alumno ? await this.cicloDelAlumno(tenantId, alumno) : null;
+    if (!alumno || !cicloId) return { periodo: null, cursos: [] };
+    const periodo = await this.periodo(tenantId, cicloId, undefined, ahora);
     const cursos = await this.prisma.curso.findMany({
       // Bloque 3: sus clases son las de sus inscripciones.
-      where: { tenantId, ...cursosDe(alumnoId) },
+      where: { tenantId, ...cursosDe(alumnoId), ...seccionesDelCiclo(alumno.grupoId, cicloId) },
       orderBy: { nombre: 'asc' },
       select: {
         id: true,
