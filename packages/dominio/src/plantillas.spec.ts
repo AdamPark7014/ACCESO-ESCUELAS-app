@@ -27,7 +27,9 @@ test('Primaria Simulada: preescolar 3 grados y primaria 6, A y B → 18 grupos',
   assert.equal(e.grupos.find((g) => g.nivel === 'PRIMARIA')!.cupo, 35);
   // Los cuatro campos formativos en cada nivel, con el nivel en el nombre porque se repiten.
   assert.equal(e.conteos.materias, 8);
-  assert.ok(e.materias.some((m) => m.nombre === 'Lenguajes (Preescolar)' && m.nivel === 'PREESCOLAR'));
+  assert.ok(
+    e.materias.some((m) => m.nombre === 'Lenguajes (Preescolar)' && m.nivel === 'PREESCOLAR'),
+  );
   const lp = e.materias.find((m) => m.nombre === 'Lenguajes (Primaria)')!;
   assert.deepEqual(lp.grados, [1, 2, 3, 4, 5, 6]);
   const prim = e.niveles.find((n) => n.nivel === 'PRIMARIA')!;
@@ -63,7 +65,8 @@ test('prepa semestral: 6 semestres con base del MCCEMS y periodicidad semestral'
   assert.equal(n.periodicidad, 'SEMESTRAL');
   assert.equal(n.grados, 6);
   assert.equal(e.conteos.grupos, 6);
-  for (let s = 1; s <= 6; s++) assert.ok(n.materiasPorGrado[s]!.length > 0, `semestre ${s} sin materias`);
+  for (let s = 1; s <= 6; s++)
+    assert.ok(n.materiasPorGrado[s]!.length > 0, `semestre ${s} sin materias`);
   assert.equal(e.grupos[0]!.nombre, '1er Semestre A');
 });
 
@@ -93,13 +96,22 @@ test('mixta admite cualquier nivel; sin niveles toma los de la plantilla', () =>
 test('valida límites con mensajes en español', () => {
   assert.equal(error(armarEstructura('OTRA')), 'Elige el tipo de institución.');
   assert.match(error(armarEstructura('SECUNDARIA', [{ nivel: 'PRIMARIA' }])), /no lleva primaria/);
-  assert.match(error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', grados: 7 }])), /de 1 a 6/);
+  assert.match(
+    error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', grados: 7 }])),
+    /de 1 a 6/,
+  );
   assert.match(
     error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', gruposPorGrado: 27 }])),
     /de la A a la Z/,
   );
-  assert.match(error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', cupo: 500 }])), /cupo/);
-  assert.match(error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', cupo: 0 }])), /cupo/);
+  assert.match(
+    error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', cupo: 500 }])),
+    /cupo/,
+  );
+  assert.match(
+    error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA', cupo: 0 }])),
+    /cupo/,
+  );
   assert.match(
     error(armarEstructura('PREESCOLAR_PRIMARIA', [{ nivel: 'PRIMARIA' }, { nivel: 'PRIMARIA' }])),
     /dos veces/,
@@ -112,7 +124,9 @@ test('valida límites con mensajes en español', () => {
 });
 
 test('26 letras es el tope: la última es la Z', () => {
-  const e = ok(armarEstructura('SECUNDARIA', [{ nivel: 'SECUNDARIA', grados: 1, gruposPorGrado: 26 }]));
+  const e = ok(
+    armarEstructura('SECUNDARIA', [{ nivel: 'SECUNDARIA', grados: 1, gruposPorGrado: 26 }]),
+  );
   assert.equal(e.grupos.at(-1)!.letra, 'Z');
 });
 

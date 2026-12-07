@@ -6858,6 +6858,9 @@ export interface DetalleEscuelaConsola {
   sitios: Array<{ id: string; nombre: string }>;
 }
 
+type NivelEscolar = import('@escuela/dominio').NivelEscolar;
+type TipoInstitucion = import('@escuela/dominio').TipoInstitucion;
+
 export interface AltaEscuelaConsola {
   nombre: string;
   slug: string;
@@ -6868,6 +6871,33 @@ export interface AltaEscuelaConsola {
   comisionBps: number;
   ciclo: { nombre: string; inicia: string; termina: string };
   admin: { nombre: string; email: string };
+  /** Alta sin código (07-12-2026): sin plantilla, la escuela nace vacía como antes. */
+  plantilla?: TipoInstitucion | null;
+  niveles?: Array<{ nivel: NivelEscolar; grados?: number; gruposPorGrado?: number; cupo?: number | null }>;
+  alumnosContratados?: number | null;
+  cct?: string | null;
+  controlEscolar?: { nombre: string; email: string } | null;
+}
+
+/** Lo que crearía el alta, sin escribir nada (`POST /consola/escuelas/vista-previa`). */
+export interface VistaPreviaAlta {
+  plantilla: TipoInstitucion | null;
+  alumnosContratados: number | null;
+  cct: string | null;
+  conteos: { niveles: number; grupos: number; materias: number; cuentas: number };
+  niveles: Array<{
+    nivel: NivelEscolar;
+    organizacion: 'GRUPO_FIJO' | 'OFERTA_LIBRE';
+    periodicidad: 'ANUAL' | 'SEMESTRAL' | 'CUATRIMESTRAL';
+    grados: number;
+    gruposPorGrado: number;
+    cupo: number | null;
+    turno: string;
+    grupos: string[];
+    materiasPorGrado: Record<string, string[]>;
+  }>;
+  materias: Array<{ nombre: string; nivel: NivelEscolar; grados: number[] }>;
+  cuentas: Array<{ rol: string; nombre: string | null }>;
 }
 
 export const consola = {
@@ -6880,7 +6910,14 @@ export const consola = {
       slug: string;
       adminId: string;
       invitacion: { enviado: boolean; motivo: string | null };
+      controlEscolar?: { usuarioId: string; invitacion: { enviado: boolean; motivo: string | null } | null };
+      creado?: { niveles: number; grupos: number; materias: number; cuentas: number };
     }>('/consola/escuelas', { method: 'POST', body: JSON.stringify(d) }),
+  vistaPrevia: (d: Partial<AltaEscuelaConsola>) =>
+    pedir<VistaPreviaAlta>('/consola/escuelas/vista-previa', {
+      method: 'POST',
+      body: JSON.stringify(d),
+    }),
   editar: (
     id: string,
     d: Partial<{

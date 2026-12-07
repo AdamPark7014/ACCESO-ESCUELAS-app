@@ -19,6 +19,8 @@ import {
   Switch,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/AddBusinessOutlined';
 import CloseIcon from '@mui/icons-material/Close';
@@ -48,6 +50,14 @@ import {
 } from '../../lib/api';
 import { numero, pesos } from '../../lib/formato';
 import { TablaAdaptable } from '../colegiaturas/_piezas/tabla-adaptable';
+import {
+  SeVaACrear,
+  SeccionPlantilla,
+  cuerpoDePlantilla,
+  cuerpoDeVistaPrevia,
+  faltaEnPlantilla,
+  plantillaInicial,
+} from './_piezas/alta-plantilla';
 
 /* ══════════════════════════════════════════════════════════════════════════
    CONSOLA DE ESCUELAS — quien opera la plataforma maneja todas las escuelas desde aquí
@@ -365,7 +375,12 @@ function DialogoAlta({
     adminNombre: '',
     adminEmail: '',
   });
+  const [plantilla, setPlantilla] = React.useState(() => plantillaInicial());
+  // En el teléfono el alta ocupa toda la pantalla: es un formulario largo.
+  const telefono = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [enviando, setEnviando] = React.useState(false);
+  const deLaPlantilla = cuerpoDePlantilla(plantilla);
+  const falta = faltaEnPlantilla(plantilla);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF((x) => ({
       ...x,
@@ -387,6 +402,7 @@ function DialogoAlta({
         comisionBps: Math.round(Number(f.comision) * 100),
         ciclo: { nombre: f.cicloNombre.trim(), inicia: f.inicia, termina: f.termina },
         admin: { nombre: f.adminNombre.trim(), email: f.adminEmail.trim() },
+        ...deLaPlantilla,
       };
       const r = await consola.alta(cuerpo);
       onCreada(r.tenantId, r.invitacion.enviado);
@@ -398,7 +414,7 @@ function DialogoAlta({
   };
 
   return (
-    <Dialog open onClose={onCerrar} maxWidth="sm" fullWidth>
+    <Dialog open onClose={onCerrar} maxWidth="md" fullWidth fullScreen={telefono}>
       <DialogTitle>Dar de alta una escuela</DialogTitle>
       <DialogContent>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
@@ -426,6 +442,21 @@ function DialogoAlta({
               sx={{ width: { sm: 120 } }}
             />
           </Stack>
+
+          <SeccionPlantilla
+            valor={plantilla}
+            onCambio={setPlantilla}
+            resumen={
+              <SeVaACrear
+                cuerpo={{
+                  ...cuerpoDeVistaPrevia(plantilla),
+                  admin: { nombre: f.adminNombre.trim(), email: '' },
+                }}
+                cicloNombre={f.cicloNombre}
+              />
+            }
+          />
+          {falta && <Alert severity="warning">{falta}</Alert>}
 
           <Typography variant="overline">Lo que cobra la plataforma</Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -506,6 +537,7 @@ function DialogoAlta({
             Le llega un enlace para elegir su contraseña. Desde su cuenta da de alta al resto del
             personal; tú conectas aquí su cobro en línea.
           </Alert>
+
         </Stack>
       </DialogContent>
       <DialogActions>
@@ -513,7 +545,7 @@ function DialogoAlta({
         <Button
           variant="contained"
           onClick={() => void guardar()}
-          disabled={enviando || !f.nombre.trim() || !f.slug || !f.adminEmail.trim()}
+          disabled={enviando || !!falta || !f.nombre.trim() || !f.slug || !f.adminEmail.trim()}
         >
           {enviando ? 'Dando de alta…' : 'Dar de alta'}
         </Button>

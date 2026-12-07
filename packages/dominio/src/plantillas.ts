@@ -132,7 +132,13 @@ export interface PlantillaDeInstitucion {
   nivelesPermitidos: NivelEscolar[];
 }
 
-const TODOS: NivelEscolar[] = ['PREESCOLAR', 'PRIMARIA', 'SECUNDARIA', 'PREPARATORIA', 'UNIVERSIDAD'];
+const TODOS: NivelEscolar[] = [
+  'PREESCOLAR',
+  'PRIMARIA',
+  'SECUNDARIA',
+  'PREPARATORIA',
+  'UNIVERSIDAD',
+];
 
 export const PLANTILLAS: Readonly<Record<TipoInstitucion, PlantillaDeInstitucion>> = Object.freeze({
   PREESCOLAR_PRIMARIA: {
@@ -169,7 +175,10 @@ export const PLANTILLAS: Readonly<Record<TipoInstitucion, PlantillaDeInstitucion
 
 /** Cómo se organiza cada nivel por omisión. Universidad: oferta libre semestral (bloque 5). */
 export const ORGANIZACION_POR_NIVEL: Readonly<
-  Record<NivelEscolar, { organizacion: OrganizacionNivel; periodicidad: Periodicidad; grados: number }>
+  Record<
+    NivelEscolar,
+    { organizacion: OrganizacionNivel; periodicidad: Periodicidad; grados: number }
+  >
 > = Object.freeze({
   PREESCOLAR: { organizacion: 'GRUPO_FIJO', periodicidad: 'ANUAL', grados: 3 },
   PRIMARIA: { organizacion: 'GRUPO_FIJO', periodicidad: 'ANUAL', grados: 6 },
@@ -238,7 +247,8 @@ export interface EstructuraDePlantilla {
   conteos: { niveles: number; grupos: number; materias: number };
 }
 
-export type ResultadoDePlantilla = { ok: true; valor: EstructuraDePlantilla } | { ok: false; mensaje: string };
+export type ResultadoDePlantilla =
+  { ok: true; valor: EstructuraDePlantilla } | { ok: false; mensaje: string };
 
 const NOMBRE_NIVEL: Record<NivelEscolar, string> = {
   PREESCOLAR: 'Preescolar',
@@ -254,11 +264,16 @@ const esEntero = (v: unknown): v is number => typeof v === 'number' && Number.is
  * Arma la estructura de una escuela a partir de su plantilla y los niveles elegidos. Sin niveles, toma los de la
  * plantilla con sus grados completos y un grupo (A) por grado. Los errores salen en español, listos para mostrar.
  */
-export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: NivelElegido[] | null): ResultadoDePlantilla {
+export function armarEstructura(
+  tipo: TipoInstitucion | string,
+  elegidos?: NivelElegido[] | null,
+): ResultadoDePlantilla {
   const plantilla = PLANTILLAS[tipo as TipoInstitucion];
   if (!plantilla) return { ok: false, mensaje: 'Elige el tipo de institución.' };
   const entrada: NivelElegido[] =
-    elegidos && elegidos.length ? elegidos : plantilla.nivelesPorDefecto.map((nivel) => ({ nivel }));
+    elegidos && elegidos.length
+      ? elegidos
+      : plantilla.nivelesPorDefecto.map((nivel) => ({ nivel }));
 
   const vistos = new Set<string>();
   const niveles: NivelDePlantilla[] = [];
@@ -267,20 +282,34 @@ export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: Nivel
     if (!UNIDADES_POR_NIVEL[nivel]) return { ok: false, mensaje: 'Hay un nivel que no existe.' };
     const nombreNivel = NOMBRE_NIVEL[nivel];
     if (!plantilla.nivelesPermitidos.includes(nivel)) {
-      return { ok: false, mensaje: `La plantilla «${plantilla.nombre}» no lleva ${nombreNivel.toLowerCase()}.` };
+      return {
+        ok: false,
+        mensaje: `La plantilla «${plantilla.nombre}» no lleva ${nombreNivel.toLowerCase()}.`,
+      };
     }
     if (vistos.has(nivel)) return { ok: false, mensaje: `${nombreNivel} viene dos veces.` };
     vistos.add(nivel);
 
     const base = ORGANIZACION_POR_NIVEL[nivel];
-    const maxGrados = nivel === 'UNIVERSIDAD' ? LIMITES_PLANTILLA.semestresUniversidadMax : UNIDADES_POR_NIVEL[nivel].max;
+    const maxGrados =
+      nivel === 'UNIVERSIDAD'
+        ? LIMITES_PLANTILLA.semestresUniversidadMax
+        : UNIDADES_POR_NIVEL[nivel].max;
     const grados = e.grados ?? base.grados;
     if (!esEntero(grados) || grados < 1 || grados > maxGrados) {
-      return { ok: false, mensaje: `En ${nombreNivel.toLowerCase()} los grados van de 1 a ${maxGrados}.` };
+      return {
+        ok: false,
+        mensaje: `En ${nombreNivel.toLowerCase()} los grados van de 1 a ${maxGrados}.`,
+      };
     }
     const universidad = nivel === 'UNIVERSIDAD';
     const gruposPorGrado = universidad ? 0 : (e.gruposPorGrado ?? 1);
-    if (!universidad && (!esEntero(gruposPorGrado) || gruposPorGrado < 1 || gruposPorGrado > LIMITES_PLANTILLA.gruposPorGradoMax)) {
+    if (
+      !universidad &&
+      (!esEntero(gruposPorGrado) ||
+        gruposPorGrado < 1 ||
+        gruposPorGrado > LIMITES_PLANTILLA.gruposPorGradoMax)
+    ) {
       return {
         ok: false,
         mensaje: `En ${nombreNivel.toLowerCase()} los grupos por grado van de 1 a ${LIMITES_PLANTILLA.gruposPorGradoMax} (de la A a la Z).`,
@@ -288,7 +317,11 @@ export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: Nivel
     }
     let cupo: number | null = null;
     if (e.cupo !== null && e.cupo !== undefined) {
-      if (!esEntero(e.cupo) || e.cupo < LIMITES_PLANTILLA.cupoMin || e.cupo > LIMITES_PLANTILLA.cupoMax) {
+      if (
+        !esEntero(e.cupo) ||
+        e.cupo < LIMITES_PLANTILLA.cupoMin ||
+        e.cupo > LIMITES_PLANTILLA.cupoMax
+      ) {
         return {
           ok: false,
           mensaje: `El cupo por grupo va de ${LIMITES_PLANTILLA.cupoMin} a ${LIMITES_PLANTILLA.cupoMax} alumnos, o se deja vacío.`,
@@ -296,9 +329,15 @@ export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: Nivel
       }
       cupo = e.cupo;
     }
-    const turno = String(e.turno ?? '').trim().replace(/\s+/g, ' ') || 'Matutino';
+    const turno =
+      String(e.turno ?? '')
+        .trim()
+        .replace(/\s+/g, ' ') || 'Matutino';
     if (turno.length > LIMITES_PLANTILLA.turnoMax) {
-      return { ok: false, mensaje: `El turno va en ${LIMITES_PLANTILLA.turnoMax} letras como máximo.` };
+      return {
+        ok: false,
+        mensaje: `El turno va en ${LIMITES_PLANTILLA.turnoMax} letras como máximo.`,
+      };
     }
 
     const grupos: GrupoDePlantilla[] = [];
@@ -306,7 +345,13 @@ export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: Nivel
     for (let g = 1; g <= grados; g++) {
       for (let i = 0; i < gruposPorGrado; i++) {
         const letra = LETRAS[i]!;
-        grupos.push({ nivel, grado: g, letra, cupo, nombre: nombreDeGrupo({ nivel, grado: g, letra }) });
+        grupos.push({
+          nivel,
+          grado: g,
+          letra,
+          cupo,
+          nombre: nombreDeGrupo({ nivel, grado: g, letra }),
+        });
       }
       const m = materiasSep(nivel, g);
       if (m.length) materiasPorGrado[g] = m;
@@ -324,7 +369,8 @@ export function armarEstructura(tipo: TipoInstitucion | string, elegidos?: Nivel
     return { nivel: n.nivel, mapa };
   });
   const cuantos = new Map<string, number>();
-  for (const { mapa } of porNivel) for (const nombre of mapa.keys()) cuantos.set(nombre, (cuantos.get(nombre) ?? 0) + 1);
+  for (const { mapa } of porNivel)
+    for (const nombre of mapa.keys()) cuantos.set(nombre, (cuantos.get(nombre) ?? 0) + 1);
   const materias: MateriaDePlantilla[] = porNivel.flatMap(({ nivel, mapa }) =>
     [...mapa.entries()].map(([nombre, grados]) => ({
       nombre: (cuantos.get(nombre) ?? 0) > 1 ? `${nombre} (${NOMBRE_NIVEL[nivel]})` : nombre,
