@@ -4,6 +4,7 @@ import type { DestinoAviso, Enviador, MensajeAviso, ResultadoEnvio } from './pue
 import { sanearCuerpoNotificacion } from './sanear-cuerpo';
 
 const RESEND_API = 'https://api.resend.com/emails';
+const BREVO_API = 'https://api.brevo.com/v3/smtp/email';
 
 /**
  * Proveedores soportados.
@@ -35,10 +36,14 @@ const RESEND_API = 'https://api.resend.com/emails';
  * volumen lo pida, se añade `ses` aquí y no se toca nada más. `Enviador` ya
  * aísla al resto del sistema.
  *
+ * `brevo` (07-12-2026) reusa la cuenta de Brevo que Zynora ya tiene para Ágora:
+ * misma API con llave en la cabecera `api-key`, remitente como `{ name, email }`.
+ * Las variables son las mismas (`CORREO_API_KEY` es la llave de Brevo).
+ *
  * `bitacora` no manda nada: escribe en el log y devuelve `skipped`. Es el modo
  * de desarrollo y de demo, para no mandar correo real a 232 tutores de prueba.
  */
-export type ProveedorCorreo = 'resend' | 'bitacora';
+export type ProveedorCorreo = 'resend' | 'brevo' | 'bitacora';
 
 @Injectable()
 export class CorreoEnviador implements Enviador {
@@ -57,6 +62,7 @@ export class CorreoEnviador implements Enviador {
     const declarado = this.leer('CORREO_PROVEEDOR').toLowerCase();
     if (declarado === 'bitacora') return 'bitacora';
     if (declarado === 'resend') return 'resend';
+    if (declarado === 'brevo') return 'brevo';
     if (declarado) return null; // valor desconocido: se trata como mal configurado
     // Sin declarar: si hay llave se asume el proveedor por omisión.
     return this.leer('CORREO_API_KEY') ? 'resend' : null;
@@ -70,7 +76,7 @@ export class CorreoEnviador implements Enviador {
         return {
           ok: false,
           permanente: true,
-          error: `CORREO_PROVEEDOR="${declarado}" no existe. Valores: resend, bitacora.`,
+          error: `CORREO_PROVEEDOR="${declarado}" no existe. Valores: resend, brevo, bitacora.`,
         };
       }
       // El colegio no tiene canal de correo contratado: se prueba otro canal.
@@ -98,7 +104,7 @@ export class CorreoEnviador implements Enviador {
       return { ok: false, permanente: true, error: remitente.error };
     }
 
-    return this.enviarPorResend(para, remitente.valor, asunto, this.cuerpoTexto(dest, msg));
+    return this.enviarPor(proveedor, para, remitente.valor, asunto, this.cuerpoTexto(dest, msg));
   }
 
   /**
@@ -180,7 +186,68 @@ export class CorreoEnviador implements Enviador {
     }
     const remitente = this.remitenteVerificado();
     if ('error' in remitente) return { ok: false, permanente: true, error: remitente.error };
-    return this.enviarPorResend(destino, remitente.valor, limpio, texto);
+    return this.enviarPor(proveedor, destino, remitente.valor, limpio, texto);
+  }
+
+  private enviarPor(
+    proveedor: Exclude<ProveedorCorreo, 'bitacora'>,
+    para: string,
+    remitente: string,
+    asunto: string,
+    texto: string,
+  ): Promise<ResultadoEnvio> {
+    return proveedor === 'brevo'
+      ? this.enviarPorBrevo(para, remitente, asunto, texto)
+      : this.enviarPorResend(para, remitente, asunto, texto);
+  }
+
+  /**
+   * Brevo (API transaccional v3). Mismo contrato que Resend: texto plano, remitente verificado y `replyTo` si hay
+   * `CORREO_RESPONDER_A`. 401 = llave mala, 400 = remitente no validado en Brevo o dirección inválida: no se
+   * arreglan solos (permanente). 429 y 5xx se reintentan.
+   */
+  private async enviarPorBrevo(para: string, remitente: string, asunto: string, texto: string): Promise<ResultadoEnvio> {
+    const llave = this.leer('CORREO_API_KEY');
+    if (!llave) {
+      return { ok: false, permanente: true, error: 'CORREO_PROVEEDOR=brevo pero falta CORREO_API_KEY (la llave de Brevo).' };
+    }
+    const sender = separarRemitente(remitente);
+    const responderA = this.leer('CORREO_RESPONDER_A');
+    const replyTo = responderA ? separarRemitente(responderA) : null;
+    if (responderA && !replyTo?.email.includes('@')) {
+      return { ok: false, permanente: true, error: `CORREO_RESPONDER_A="${responderA}" no trae una dirección válida.` };
+    }
+    try {
+      const res = await this.http(BREVO_API, {
+        method: 'POST',
+        headers: { 'api-key': llave, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: para }],
+          subject: asunto,
+          textContent: texto,
+          ...(replyTo ? { replyTo } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const detalle = await res.text().catch(() => '');
+        const porque =
+          res.status === 401
+            ? ' (la llave de Brevo no vale o está revocada)'
+            : res.status === 400 && /sender/i.test(detalle)
+              ? ' (el remitente no está validado en Brevo)'
+              : '';
+        return {
+          ok: false,
+          permanente: res.status !== 429 && res.status >= 400 && res.status < 500,
+          error: `Correo (Brevo) HTTP ${res.status}${porque}: ${detalle.slice(0, 200)}`,
+        };
+      }
+      return { ok: true };
+    } catch (err) {
+      const t = err instanceof Error ? err.message : 'error de red';
+      return { ok: false, error: `Correo (Brevo): ${t}`.slice(0, 240) };
+    }
   }
 
   private async enviarPorResend(
@@ -230,6 +297,16 @@ export class CorreoEnviador implements Enviador {
       return { ok: false, error: texto.slice(0, 240) };
     }
   }
+}
+
+/** «Colegio <avisos@dominio.mx>» → `{ name, email }`; «avisos@dominio.mx» → `{ email }` (forma de Brevo). */
+export function separarRemitente(valor: string): { name?: string; email: string } {
+  const con = /^\s*(.*?)\s*<\s*([^\s<>]+@[^\s<>]+)\s*>\s*$/.exec(valor);
+  if (con) {
+    const name = con[1]!.replace(/^"|"$/g, '').trim();
+    return name ? { name, email: con[2]! } : { email: con[2]! };
+  }
+  return { email: valor.trim() };
 }
 
 /** Acepta «avisos@dominio.mx» y «Colegio <avisos@dominio.mx>». */
