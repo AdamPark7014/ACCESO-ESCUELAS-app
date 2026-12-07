@@ -119,6 +119,12 @@ export class AuthService implements OnModuleInit {
     return (await alcanceDeLaDireccion(this.prisma, usuario.tenantId, usuario)).tipo;
   }
 
+  /** ¿El plantel tiene algún nivel organizado por oferta libre (universidad: periodos, secciones, citas)? */
+  async tenantConOfertaLibre(tenantId: string): Promise<boolean> {
+    const n = await this.prisma.nivelDeEscuela.count({ where: { tenantId, organizacion: 'OFERTA_LIBRE' } });
+    return n > 0;
+  }
+
   /** El nivel del alumno de una cuenta ALUMNO, o null si ya no está activo. */
   async nivelDelAlumno(alumnoId: string): Promise<string | null> {
     const a = await this.prisma.alumno.findFirst({

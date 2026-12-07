@@ -11,6 +11,7 @@ import {
   dineroDeDireccion,
 } from '@escuela/dominio';
 import { useUsuario } from '../sesion-guard';
+import { segunOfertaLibre } from '../../lib/oferta-libre';
 
 /**
  * La matriz de permisos del panel, en un solo sitio.
@@ -202,6 +203,8 @@ export interface Permisos {
   puedePublicarOferta: boolean;
   puedeGestionarCitas: boolean;
   puedeGestionarBloqueos: boolean;
+  /** El plantel tiene universidad (nivel de oferta libre). Solo lo fija `usePermisos` desde la sesión. */
+  ofertaLibre?: boolean;
   /** Solo el alumno universitario (`alumnoSeInscribeEnLinea`): en K-12 lo inscribe su grupo. */
   puedeInscribirseEnLinea: boolean;
   /** GET /reglas-acceso y el simulador (ADR-0011). */
@@ -337,12 +340,17 @@ export function permisosDeDireccionPorAlcance(p: Permisos, alcance: UsuarioSesio
 
 export function usePermisos(): Permisos {
   const usuario = useUsuario();
+  // `ofertaLibre` llega en GET /auth/yo (bloque 5); el tipo de sesión de lib/api.ts aún no lo nombra.
+  const ofertaLibre = (usuario as (UsuarioSesion & { ofertaLibre?: boolean }) | null | undefined)?.ofertaLibre;
   return React.useMemo(
     () =>
-      permisosDeDireccionPorAlcance(
-        permisosDeAlumnoPorNivel(permisosDe(usuario?.rol), usuario?.nivelAlumno),
-        usuario?.direccionAlcance,
+      segunOfertaLibre(
+        permisosDeDireccionPorAlcance(
+          permisosDeAlumnoPorNivel(permisosDe(usuario?.rol), usuario?.nivelAlumno),
+          usuario?.direccionAlcance,
+        ),
+        ofertaLibre,
       ),
-    [usuario?.rol, usuario?.nivelAlumno, usuario?.direccionAlcance],
+    [usuario?.rol, usuario?.nivelAlumno, usuario?.direccionAlcance, ofertaLibre],
   );
 }

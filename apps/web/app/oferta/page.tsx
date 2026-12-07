@@ -24,6 +24,7 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 
 import { Cargando, EstadoError, EstadoVacio, Pagina, Seccion, useAviso, useConfirmar, usePermisos } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
+import { SinUniversidad } from '../../components/universidad/sin-universidad';
 import { pesos } from '../../lib/formato';
 import { fechaMedia } from '../../lib/reloj';
 import {
@@ -115,6 +116,8 @@ export default function OfertaPage() {
   React.useEffect(() => {
     void cargarSecciones();
   }, [cargarSecciones]);
+
+  if (yo && permisos.ofertaLibre === false) return <SinUniversidad titulo="Oferta académica" />;
 
   if (yo && !permisos.puedeGestionarOferta) {
     return (

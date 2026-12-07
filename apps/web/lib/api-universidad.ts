@@ -4,7 +4,7 @@
  * `apps/api/src/escuela/universidad/*.service.ts`. Las fechas viajan como ISO.
  */
 import { pedir } from './api';
-import { fechaMedia } from './reloj';
+import { fechaCorta, fechaMedia, minutosDelDia } from './reloj';
 
 const raiz = (tenantId: string) => `/tenants/${encodeURIComponent(tenantId)}`;
 const uni = (tenantId: string) => `${raiz(tenantId)}/universidad`;
@@ -325,6 +325,18 @@ export const miInscripcion = {
 
 export const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 
+/** «08:05» → «8:05». La única forma de escribir una hora en las pantallas de universidad: 24 h, sin cero inicial. */
+export function horaSinCero(hhmm: string): string {
+  return hhmm.replace(/^0(\d)/, '$1');
+}
+
+/** «5 dic 2026 · 13:05»: una fecha con hora (la cita) en hora del colegio, en el mismo formato de los horarios. */
+export function fechaYHora24(iso: string): string {
+  const m = minutosDelDia(iso);
+  const hhmm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return `${fechaCorta(iso)} · ${horaSinCero(hhmm)}`;
+}
+
 /** «Lun y Mié 8:00–9:30 · Vie 10:00–11:00». Agrupa los días que comparten horas. */
 export function horarioLegible(bloques: BloqueHorario[]): string {
   if (!bloques.length) return 'Sin horario';
@@ -337,7 +349,8 @@ export function horarioLegible(bloques: BloqueHorario[]): string {
     .map(([horas, dias]) => {
       const nombres = [...new Set(dias)].sort((a, b) => a - b).map((d) => DIAS_CORTOS[d] ?? `Día ${d}`);
       const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0];
-      return `${lista} ${horas.replace(/^0/, '').replace(/–0/, '–')}`;
+      const [ini, fin] = horas.split('–');
+      return `${lista} ${horaSinCero(ini!)}–${horaSinCero(fin!)}`;
     })
     .join(' · ');
 }

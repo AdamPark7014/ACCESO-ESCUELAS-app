@@ -32,6 +32,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 
 import { Cargando, EstadoError, EstadoVacio, Pagina, Seccion, useAviso, useConfirmar, usePermisos } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
+import { SinUniversidad } from '../../components/universidad/sin-universidad';
 import { alcancesDeDireccion, catalogoDeMaterias, type MateriaDelCatalogo } from '../../lib/api';
 import {
   planesDeEstudio,
@@ -108,6 +109,8 @@ export default function PlanesEstudioPage() {
     for (const x of detalle?.materias ?? []) m.set(x.semestre, [...(m.get(x.semestre) ?? []), x]);
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   }, [detalle]);
+
+  if (yo && permisos.ofertaLibre === false) return <SinUniversidad titulo="Planes de estudio" />;
 
   if (yo && !permisos.puedeGestionarProgramas) {
     return (

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { aEntradaLocal, deEntradaLocal, faltanParaPublicar, horarioLegible, rangoDeFechas } from './api-universidad';
+import { aEntradaLocal, deEntradaLocal, faltanParaPublicar, fechaYHora24, horarioLegible, horaSinCero, rangoDeFechas } from './api-universidad';
 
 describe('horarioLegible', () => {
   it('agrupa los días que comparten horas y quita el cero de la hora', () => {
@@ -59,5 +59,18 @@ describe('rangoDeFechas', () => {
       rangoDeFechas('2026-11-28T18:00:00.000Z', '2027-01-12T18:00:00.000Z'),
       '28 de noviembre de 2026 al 12 de enero de 2027',
     );
+  });
+});
+
+describe('horas de universidad en 24 h', () => {
+  it('la cita sale en 24 h y hora del colegio, como los horarios', () => {
+    // 19:05 UTC = 13:05 en la Ciudad de México.
+    assert.equal(fechaYHora24('2026-12-05T19:05:00.000Z'), '5 dic 2026 · 13:05');
+    assert.equal(fechaYHora24('2026-12-05T14:00:00.000Z'), '5 dic 2026 · 8:00');
+  });
+  it('horaSinCero', () => {
+    assert.equal(horaSinCero('08:30'), '8:30');
+    assert.equal(horaSinCero('10:00'), '10:00');
+    assert.equal(horaSinCero('00:15'), '0:15');
   });
 });

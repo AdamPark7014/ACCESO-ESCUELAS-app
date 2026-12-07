@@ -161,9 +161,11 @@ export class AuthController {
     }
     // La dirección lleva su alcance (`TODO`, `RECORTADO` o `SIN_ASIGNAR`): con nivel o carrera lee en Cobranza solo
     // los adeudos de su recorte y no cobra, condona ni ve Colegiaturas; la web decide con él qué le ofrece.
+    // Si el plantel tiene un nivel de oferta libre (universidad): sin él, la web no enseña Oferta, Planes ni Citas.
+    const ofertaLibre = usuario.tenantId ? await this.auth.tenantConOfertaLibre(usuario.tenantId) : false;
     const direccionAlcance = await this.auth.alcanceDeDireccion(usuario);
-    if (direccionAlcance) return { ...usuario, direccionAlcance };
-    return usuario;
+    if (direccionAlcance) return { ...usuario, ofertaLibre, direccionAlcance };
+    return { ...usuario, ofertaLibre };
   }
 
   @Auditar('auth.cambiar-password')

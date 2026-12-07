@@ -203,7 +203,7 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     href: '/planes-estudio', palabras: 'plan de estudios carrera materias creditos semestre prerrequisitos seriacion',
     etiqueta: 'Planes de estudio',
     icono: <AccountTreeIcon />,
-    ve: (p) => p.puedeGestionarProgramas,
+    ve: (p) => p.puedeGestionarProgramas && p.ofertaLibre === true,
     grupo: 'escuela',
     prioridad: 17,
   },

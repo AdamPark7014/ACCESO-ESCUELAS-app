@@ -31,9 +31,9 @@ import SearchIcon from '@mui/icons-material/Search';
 
 import { Cargando, EstadoError, EstadoVacio, Pagina, Seccion, useAviso, useConfirmar, usePermisos } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
+import { SinUniversidad } from '../../components/universidad/sin-universidad';
 import { VistaInscripcion } from '../../components/universidad/vista-inscripcion';
 import { Etiqueta } from '../../components/universidad/etiqueta';
-import { fechaYHora } from '../../lib/reloj';
 import {
   aEntradaLocal,
   citasDeInscripcion,
@@ -45,6 +45,7 @@ import {
   type MotivoBloqueo,
   type PeriodoLectivo,
   type ProyeccionInscripcion,
+  fechaYHora24,
 } from '../../lib/api-universidad';
 
 /**
@@ -120,6 +121,8 @@ export default function CitasInscripcionPage() {
       .sort((x, y) => Number(!!x.a.cita) - Number(!!y.a.cita) || x.i - y.i)
       .map((x) => x.a);
   }, [datos, buscar, vista]);
+
+  if (yo && permisos.ofertaLibre === false) return <SinUniversidad titulo="Citas y bloqueos" />;
 
   if (yo && !puede) {
     return (
@@ -338,7 +341,7 @@ export default function CitasInscripcionPage() {
           dlgCita &&
           correr(async () => {
             await citasDeInscripcion.poner(tenantId, periodo.id, dlgCita.id, abre);
-            aviso.exito(abre ? `Cita de ${dlgCita.nombre}: ${fechaYHora(abre)}.` : `Se quitó la cita de ${dlgCita.nombre}.`);
+            aviso.exito(abre ? `Cita de ${dlgCita.nombre}: ${fechaYHora24(abre)}.` : `Se quitó la cita de ${dlgCita.nombre}.`);
             setDlgCita(null);
             await cargar();
           })
@@ -446,7 +449,7 @@ function FilaAlumno({
                 <Box component="span" sx={{ color: 'var(--ae-texto-suave)', display: { md: 'none' } }}>
                   Cita{' '}
                 </Box>
-                <strong>{fechaYHora(a.cita.abre)}</strong>
+                <strong>{fechaYHora24(a.cita.abre)}</strong>
               </Typography>
             ) : (
               <Stack direction="row" spacing={1} alignItems="center">
@@ -603,7 +606,7 @@ function DialogoLote({
           {vista && (
             <Alert severity={vista.alumnos ? 'info' : 'warning'}>
               {vista.alumnos
-                ? `${vista.alumnos} citas: la primera ${vista.primera ? fechaYHora(vista.primera) : ''} y la última ${vista.ultima ? fechaYHora(vista.ultima) : ''}.`
+                ? `${vista.alumnos} citas: la primera ${vista.primera ? fechaYHora24(vista.primera) : ''} y la última ${vista.ultima ? fechaYHora24(vista.ultima) : ''}.`
                 : 'No hay alumnos sin cita.'}
               {vista.omitidos > 0 && ` ${vista.omitidos} ya tenían cita y se respetan.`}
             </Alert>

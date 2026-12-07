@@ -112,3 +112,35 @@ describe('verificación en dos pasos: las rutas', () => {
     }
   });
 });
+
+describe('GET /auth/yo: oferta libre', () => {
+  const armar = (ofertaLibre: boolean, alcance?: string) => {
+    const auth = {
+      tenantConOfertaLibre: jest.fn().mockResolvedValue(ofertaLibre),
+      alcanceDeDireccion: jest.fn().mockResolvedValue(alcance),
+      nivelDelAlumno: jest.fn(),
+    };
+    return { auth, ctrl: new AuthController(auth as never, {} as never, {} as never, {} as never) };
+  };
+
+  it('la dirección de un plantel con universidad lleva ofertaLibre=true (la web enseña Oferta, Planes y Citas)', async () => {
+    const { auth, ctrl } = armar(true, 'TODO');
+    const r = (await ctrl.yo({ id: 'u1', rol: 'DIRECTOR', tenantId: 't1' } as never)) as { ofertaLibre?: boolean; direccionAlcance?: string };
+    expect(auth.tenantConOfertaLibre).toHaveBeenCalledWith('t1');
+    expect(r.ofertaLibre).toBe(true);
+    expect(r.direccionAlcance).toBe('TODO');
+  });
+
+  it('en un plantel solo K-12 lleva ofertaLibre=false', async () => {
+    const { ctrl } = armar(false);
+    const r = (await ctrl.yo({ id: 'u1', rol: 'ADMIN', tenantId: 't1' } as never)) as { ofertaLibre?: boolean };
+    expect(r.ofertaLibre).toBe(false);
+  });
+
+  it('sin plantel (consola) es false y no consulta', async () => {
+    const { auth, ctrl } = armar(true);
+    const r = (await ctrl.yo({ id: 'u1', rol: 'SUPER_ADMIN', tenantId: null } as never)) as { ofertaLibre?: boolean };
+    expect(r.ofertaLibre).toBe(false);
+    expect(auth.tenantConOfertaLibre).not.toHaveBeenCalled();
+  });
+});
