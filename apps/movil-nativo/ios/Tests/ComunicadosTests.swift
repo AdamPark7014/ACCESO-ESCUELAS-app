@@ -182,6 +182,8 @@ final class ComunicadosTests: XCTestCase {
     func testLasPreferenciasDeAvisoTienenSuNombre() {
         XCTAssertEqual(AvisosDeMensajeria.nombreDelTipo("COMUNICADO"), "Comunicados de la escuela")
         XCTAssertEqual(AvisosDeMensajeria.nombreDelTipo("MENSAJE"), "Mensajes de maestros y familias")
+        XCTAssertEqual(AvisosDeMensajeria.nombreDelTipo("FALTA_A_CLASE"), "Entró pero no está en clase")
+        XCTAssertEqual(AvisosDeMensajeria.nombreDelTipo("RESUMEN_DIARIO"), "Resumen del día (7 pm)")
         XCTAssertNil(AvisosDeMensajeria.nombreDelTipo("COBRO"))
     }
 }

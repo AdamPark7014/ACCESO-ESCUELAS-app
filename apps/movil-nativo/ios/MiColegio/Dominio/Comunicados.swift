@@ -297,6 +297,8 @@ enum AvisosDeMensajeria {
         switch tipo {
         case "COMUNICADO": return "Comunicados de la escuela"
         case "MENSAJE": return "Mensajes de maestros y familias"
+        case "FALTA_A_CLASE": return "Entró pero no está en clase"
+        case "RESUMEN_DIARIO": return "Resumen del día (7 pm)"
         default: return nil
         }
     }
