@@ -592,6 +592,10 @@ function PanelPlantel() {
   ]);
 
   const cargando = datos.resumen.estado === 'cargando';
+  /* Mientras llega cualquier fuente de la primera carga, lo que va debajo de «Requiere atención» (puertas y pie) espera:
+     las alertas llegan en número variable y lo empujaban hacia abajo (capataz: «salto-de-diseno», CLS 0.107 en tablet de
+     820). Algo que aparece abajo no brinca; algo que baja, sí. Solo en la primera carga: al refrescar no se esconde. */
+  const primeraCargaPendiente = Object.values(datos).some((d) => d.estado === 'cargando');
 
   /* ── Datos derivados ────────────────────────────────────────────────── */
 
@@ -1711,7 +1715,7 @@ function PanelPlantel() {
       )}
 
       {/* ══ 4. PUERTAS: SECUNDARIO, A PROPÓSITO ═════════════════════════ */}
-      {puedeAbrirPuertas && (
+      {puedeAbrirPuertas && !primeraCargaPendiente && (
         <Seccion
           titulo="Abrir una puerta a distancia"
           descripcion="Para cuando alguien se queda fuera. El sentido de cada puerta y el inventario se configuran en Acceso."
@@ -1795,17 +1799,19 @@ function PanelPlantel() {
           mudó a `/cuenta`. Lo suyo sería colgarlo del menú del avatar, pero
           ese menú es de `components/navegacion.tsx` y no es de esta oleada:
           mientras tanto, este enlace. */}
-      <Box>
-        <Button
-          component={Link}
-          href="/cuenta"
-          size="small"
-          startIcon={<LockResetIcon />}
-          sx={{ color: 'var(--ae-texto-suave)' }}
-        >
-          Cambiar mi contraseña
-        </Button>
-      </Box>
+      {!primeraCargaPendiente && (
+        <Box>
+          <Button
+            component={Link}
+            href="/cuenta"
+            size="small"
+            startIcon={<LockResetIcon />}
+            sx={{ color: 'var(--ae-texto-suave)' }}
+          >
+            Cambiar mi contraseña
+          </Button>
+        </Box>
+      )}
     </Pagina>
   );
 }

@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-06 ~22:20 México / 2026-12-07 04:20 UTC (claude-code, mismo hilo): bloque 12, segunda parte. La portada ya no brinca en tablet.**
+  - **Capataz** (tras 32736ea): rectoría, dirección ISC y docente sacaron 10 automático. Administración quedó en 9.5 por un solo tachón: la portada `/` brincaba en 820 px (CLS 0.107, intermitente).
+  - **Causa:** las alertas de «Requiere atención» llegan en número variable y empujaban hacia abajo la sección de puertas y el pie.
+  - **Arreglo en `app/page.tsx`:** la sección de puertas y el pie no se pintan hasta que todas las fuentes salen de `cargando` (`primeraCargaPendiente`). Solo pasa en la primera carga, porque al refrescar no se vuelve a `TODO_CARGANDO`.
+  - **Medido:** CLS 0.000 en cuatro corridas a 820, 0.011 a 360 y 0 a 1366 y 1920.
+  - **Corte:** tercer reinicio de Claude en la laptop (~20:20). Se levantaron otra vez la base, la API y la web.
+  - **Verificado:** typecheck y test (2092) en verde.
+  - **En curso:** el capataz de administración y del resto de los grupos (alumnos, caja, prefectura, control escolar, orientación, recepción, operación y acceso).
+  - **Nada desplegado.**
 - **2026-12-06 ~18:45 México / 2026-12-07 00:45 UTC (claude-code, mismo hilo): bloque 12, primera parte. Excepción del Libro de calificaciones, alineación del panel del maestro y calendario sin brinco en tablet.**
   - **Decisión de Adam (tarjeta, 23:21 UTC, «Aprobar como excepción»):** los renglones de 56 px del Libro de calificaciones del maestro en el teléfono quedan como excepción del capataz.
     - Aplica solo a `/aula/libro`. Es la segunda entrada en `capataz.config.json`, con `rutas`.
