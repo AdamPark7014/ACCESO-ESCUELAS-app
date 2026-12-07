@@ -64,6 +64,12 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
   COMUNICADO: ['INAPP', 'CORREO'],
   // «Tienes un mensaje nuevo»: el aviso nunca lleva el contenido del mensaje, así que el correo no lo expone.
   MENSAJE: ['INAPP', 'CORREO'],
+  // Urgente como la inasistencia: el torniquete lo vio entrar y su maestro no lo tiene en clase. WhatsApp sale en
+  // cuanto Meta apruebe la plantilla (`PLANTILLAS_EN_REVISION`); mientras, correo y portal.
+  FALTA_A_CLASE: ['INAPP', 'WHATSAPP', 'CORREO'],
+  // Uno al día por familia: el portal y el correo por omisión. WhatsApp es opción de la familia (o del colegio
+  // que lo pague): un mensaje diario por familia son ~20 al mes, y eso sí se nota en la cuota.
+  RESUMEN_DIARIO: ['INAPP', 'CORREO'],
 };
 
 export type PreferenciaGuardada = { canales: CanalAviso[] } | null | undefined;

@@ -20,6 +20,8 @@ import { DespachadorAvisosService } from './avisos/despachador.service';
 import { GuardarPreferenciaDto } from './avisos/preferencias.dto';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { DigestSemanalService } from './digest-semanal.service';
+import { FaltaAClaseService } from './falta-a-clase.service';
+import { ResumenDiarioService } from './resumen-diario.service';
 import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
 import { AMBITOS } from '@escuela/dominio';
@@ -43,6 +45,8 @@ export class NotificacionesController {
     private readonly despachador: DespachadorAvisosService,
     private readonly avisos: NotificacionesService,
     private readonly digest: DigestSemanalService,
+    private readonly resumenDiario: ResumenDiarioService,
+    private readonly faltaAClase: FaltaAClaseService,
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
@@ -137,6 +141,32 @@ export class NotificacionesController {
   @ApiOperation({ summary: 'Encola el resumen semanal (faltas + califs + entregas) a cada tutor' })
   ejecutarDigest(@Param('tenantId') tenantId: string) {
     return this.digest.ejecutar(tenantId);
+  }
+
+  /**
+   * Encola hoy el resumen de las 7 pm de este plantel. El cron solo corre con `RESUMEN_DIARIO_ACTIVO=true`;
+   * esta ruta es el disparo manual del piloto. Idempotente: un resumen por tutor y día.
+   */
+  @Auditar('avisos.resumen-diario.ejecutar')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @UseGuards(PlantelEnteroGuard)
+  @Post('resumen-diario')
+  @ApiOperation({ summary: 'Encola el resumen del día (entrada, clases, tareas para mañana, calificaciones) a cada tutor' })
+  ejecutarResumenDiario(@Param('tenantId') tenantId: string) {
+    return this.resumenDiario.ejecutar(tenantId);
+  }
+
+  /**
+   * Revisa ya las faltas del pase de lista de hoy contra el torniquete («entró pero no está en clase»).
+   * El cron corre cada 5 minutos solo con `FALTA_A_CLASE_ACTIVO=true`. Idempotente.
+   */
+  @Auditar('avisos.falta-a-clase.ejecutar')
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @UseGuards(PlantelEnteroGuard)
+  @Post('falta-a-clase')
+  @ApiOperation({ summary: 'Cruza las faltas de clase de hoy con la puerta: alerta a prefectura y avisa a la familia' })
+  ejecutarFaltaAClase(@Param('tenantId') tenantId: string) {
+    return this.faltaAClase.ejecutar(tenantId);
   }
 }
 

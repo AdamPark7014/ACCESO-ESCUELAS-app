@@ -116,6 +116,10 @@ export const TIPOS_NOTIFICACION = [
   'COMUNICADO',
   // «Tienes un mensaje nuevo»: nunca lleva el contenido del mensaje.
   'MENSAJE',
+  // «Entró a la escuela, pero no está en una de sus clases» (torniquete × pase de lista).
+  'FALTA_A_CLASE',
+  // El resumen de las 7 pm a la familia.
+  'RESUMEN_DIARIO',
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 export const TipoNotificacion = enumerar(TIPOS_NOTIFICACION);

@@ -1,5 +1,23 @@
 # RELEVO
 
+- **2026-12-07 ~02:30 México (claude-code en la nube, hilo «Construir avisos a familia y pase de lista rápido»): Tanda 1 de la propuesta «QuillSlate a nivel Canvas». Solo API y textos; pantallas nuevas van en boceto.**
+  - **Decisión de Adam (07-12, 01:43 México, al coordinador):** «haz todas las tandas en distintos hilos». Esta es la Tanda 1 (familia y maestro). Propuesta completa: https://claude.ai/artifact/4bXf1upx3iYxbcD9eW484R. Otro hilo hace las Tandas 2 y 3 (unidades con arrastre e IA en tareas) y también toca `schema.prisma` y `escuela.module.ts`.
+  - **«Entró pero no está en clase»** (`falta-a-clase.service.ts`, cron cada 5 min, `FALTA_A_CLASE_ACTIVO`, apagado por omisión):
+    - revisa las `AsistenciaClase` de hoy en FALTA con 10 min de gracia (el maestro corrige un toque);
+    - si el torniquete tenía al alumno dentro en el momento del pase (`estadoEnPuerta`), crea una `AlertaAcceso` (código `FALTA_A_CLASE_CON_ENTRADA`, ATENCION) que ya sale en el panel de alertas de puerta, y encola `FALTA_A_CLASE` a cada tutor;
+    - idempotente: `AlertaAcceso.claveUnica` (columna nueva, única por plantel) y `Notificacion.claveUnica`;
+    - ante la duda no avisa: salió antes del pase, o un paso sin sentido después de otro (`INCIERTO`).
+  - **Resumen de las 7 pm** (`resumen-diario.service.ts`, lun–vie 01:00 UTC, `RESUMEN_DIARIO_ACTIVO`, apagado por omisión): por tutor y día, una línea por hijo: entrada y salida, «asistió a X de Y clases (falta en …)», tareas del siguiente día de clases sin entregar (salta fin de semana y `DiaNoLaborable` del plantel) y calificaciones publicadas hoy (no las en borrador). Se calla si el plantel no tuvo un solo paso ni pase ese día.
+  - **Pase en un toque** (`horario.service.ts` → `pase()`): hoy, cada alumno trae `puerta` (DENTRO, SALIO, SIN_ENTRADA, INCIERTO), `horaEntrada` y `sugerido` (PRESENTE / FALTA / null), más `conPuerta`. Si nadie del grupo pasó la puerta, no sugiere nada. No guarda nada: la pantalla ofrecerá «Todos presentes menos…» (boceto pendiente).
+  - **Dominio puro con pruebas:** `dominio/puerta-y-clase.ts` y `dominio/resumen-diario.ts`.
+  - **Avisos:** `TipoNotificacion` + `FALTA_A_CLASE` y `RESUMEN_DIARIO` (migración `20261207090000_falta_a_clase_y_resumen_diario`, verificada con `migrate deploy` + `migrate diff` = sin diferencias en un Postgres 16 limpio). Canales por omisión: falta a clase como inasistencia (portal, WhatsApp, correo); resumen solo portal y correo (WhatsApp diario cuesta). Etiquetas en web (bandeja y preferencias) y Android.
+  - **WhatsApp:** plantillas `acceso_escuelas_falta_a_clase` y `acceso_escuelas_resumen_diario` en `PLANTILLAS_EN_REVISION`, **no mandadas a Meta**. `tipoTienePlantilla` ahora lee `WHATSAPP_PLANTILLAS_APROBADAS` (antes una plantilla solo en revisión nunca activaba WhatsApp aunque se aprobara). Qué registrar: `docs/OPS-PILOTO-MENSAJERIA.md`, «Tanda 1».
+  - **Rutas nuevas:** `POST /tenants/:id/avisos/falta-a-clase` y `POST /tenants/:id/avisos/resumen-diario` (ADMIN/DIRECTOR, plantel entero, auditadas).
+  - **Verificado:** `npm run typecheck` y `npm run test` en verde (API 131 suites, 2,142 pruebas; +50 nuevas), `paridad:movil` en orden. Sin Android/iOS compilados aquí (el cambio en Kotlin es solo dos etiquetas).
+  - **Relevo:** sin `relevo.ps1` (nube, sin pwsh); se siguió el flujo de AGENTS.md a mano.
+  - **Pendiente:** visto bueno de Adam al boceto de pantallas (botón «Todos presentes menos…» en el pase del maestro, aviso a la familia y fila del resumen en preferencias); alta de las 2 plantillas en Meta (la hace Adam); encender los flags en el piloto.
+  - **Nada desplegado.**
+
 - **2026-12-07 ~00:40 México (claude-code, mismo hilo): bloque 16. «Hoy» del alumno en Android e iOS, según el boceto aprobado.**
   - **La portada del alumno es ahora «Hoy»** (antes abría en «Mis clases»). Pestañas: Hoy, Clases, Notas, Horario (y Pagos si su escuela le cobra a él).
   - **Los avisos pasan a una campana** en la barra de «Hoy», con cuántos van sin leer. En Android abre la pantalla de avisos; en iOS, una hoja.

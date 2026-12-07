@@ -124,6 +124,16 @@ const ASPECTO: Record<TipoNotificacion, { icono: React.ReactNode; que: string; c
     que: 'Mensaje nuevo',
     color: 'var(--ae-info)',
   },
+  FALTA_A_CLASE: {
+    icono: <PersonOffOutlinedIcon fontSize="inherit" />,
+    que: 'No está en su clase',
+    color: 'var(--ae-acceso-denegado)',
+  },
+  RESUMEN_DIARIO: {
+    icono: <SummarizeOutlinedIcon fontSize="inherit" />,
+    que: 'Resumen del día',
+    color: 'var(--ae-primario-texto)',
+  },
 };
 
 /**

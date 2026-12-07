@@ -66,6 +66,8 @@ import { InasistenciaService } from './inasistencia.service';
 import { JustificantesController } from './justificantes.controller';
 import { JustificantesService } from './justificantes.service';
 import { DigestSemanalService } from './digest-semanal.service';
+import { FaltaAClaseService } from './falta-a-clase.service';
+import { ResumenDiarioService } from './resumen-diario.service';
 import { AcumuladoService } from './acumulado.service';
 // S1-AVISOS — cola de avisos: despachador, preferencia de canal y correo.
 import { DespachadorAvisosService } from './avisos/despachador.service';
@@ -176,6 +178,8 @@ import { VinculosMensajeriaService } from './comunicacion/vinculos.service';
     JustificantesService, // S2-INASISTENCIA
     AcumuladoService, // acumulado del portal del tutor
     DigestSemanalService, // digest Bergman/Chan (flag DIGEST_SEMANAL_ACTIVO)
+    FaltaAClaseService, // Tanda 1: «entró pero no está en clase» (flag FALTA_A_CLASE_ACTIVO)
+    ResumenDiarioService, // Tanda 1: resumen de las 7 pm (flag RESUMEN_DIARIO_ACTIVO)
     ExpedienteService, // T1-EXPEDIENTE
     FichaMedicaService,
     IncidenciasService,

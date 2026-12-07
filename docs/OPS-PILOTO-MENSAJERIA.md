@@ -67,6 +67,24 @@ La puerta (torniquete) solo sabe que **no hubo registro de entrada**; la falta l
 
 Cuando Meta la marque **Activa**, en el `.env` de producción: `WHATSAPP_PLANTILLAS_APROBADAS=acceso_escuelas_inasistencia_v2` y reiniciar la API. Sin eso se sigue mandando `acceso_escuelas_inasistencia`, que ya está aprobada; nada se rompe mientras tanto. Código: `PLANTILLAS_EN_REVISION` en `apps/api/src/escuela/mensajeria/plantillas-whatsapp.ts`.
 
+### Tanda 1: falta a clase y resumen diario (pendientes de alta en Meta, 07-12-2026)
+
+Dos plantillas nuevas, mismas reglas (Utilidad, `es_MX`, sin encabezado ni botones):
+
+| Nombre | Cuerpo | Ejemplo de {{3}} |
+|---|---|---|
+| `acceso_escuelas_falta_a_clase` | `Aviso de {{1}}: {{2}} registró su entrada al plantel, pero no está en una de sus clases. {{3}} La prefectura ya está enterada.` | `Sofía entró a la escuela a las 07:21, pero tiene falta en su clase de Matemáticas de hoy. La prefectura ya está enterada.` |
+| `acceso_escuelas_resumen_diario` | `Aviso de {{1}}: resumen del día de {{2}}. {{3}} Consulta el detalle en el portal familia.` | `Sofía: entró 07:21, salió 14:05; asistió a 6 de 6 clases; mañana entrega 3 tareas (Matemáticas, Ciencias, Inglés); nueva calificación: Historia 9.` |
+
+Cuando Meta las marque **Activas**, agregarlas a `WHATSAPP_PLANTILLAS_APROBADAS` (separadas por coma) y reiniciar la API. Mientras tanto la falta a clase sale por correo y portal, y el resumen por portal y correo. El resumen **no** va por WhatsApp por omisión (uno al día por familia ≈ 20 al mes); la familia lo puede pedir en sus preferencias.
+
+| Variable / ruta | Uso |
+|---|---|
+| `FALTA_A_CLASE_ACTIVO=true` (+ `FALTA_A_CLASE_TENANTS`) | Cada 5 min: faltas del pase de lista de hoy con 10 min de gracia × torniquete. Alerta en el panel de alertas de puerta (prefectura) y aviso `FALTA_A_CLASE` a cada tutor. |
+| `RESUMEN_DIARIO_ACTIVO=true` (+ `RESUMEN_DIARIO_TENANTS`) | Lunes a viernes 19:00 CDMX: aviso `RESUMEN_DIARIO` por tutor. Se calla si el plantel no tuvo pasos ni pases ese día. |
+| `POST /tenants/:id/avisos/falta-a-clase` | Disparo manual (ADMIN/DIRECTOR, plantel entero). Idempotente. |
+| `POST /tenants/:id/avisos/resumen-diario` | Disparo manual del resumen de hoy. Idempotente. |
+
 ### Tipos sin plantilla (no van por WhatsApp)
 
 `TAREA`, `CALIFICACION`, `BOLETA` → `null` en el catálogo. La API rechaza guardar preferencia con WhatsApp para esos tipos; la cola marca `FALLIDO` permanente si se intentara.

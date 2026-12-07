@@ -18,7 +18,8 @@ import {
   resumenPorMateria,
   type EstadoClase,
 } from './dominio/horario';
-import { hoyEnZona } from './dominio/zona-escolar';
+import { hoyEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { estadoEnPuerta, horaEnZona, sugerenciaDePase, entradaYSalida, type PasoDelDia } from './dominio/puerta-y-clase';
 import { PortalFamiliaService } from './portal-familia.service';
 import {
   alcanceDeLaDireccion,
@@ -217,14 +218,64 @@ export class HorarioService {
       this.prisma.bloqueHorario.count({ where: { cursoId, dia: diaDeLaSemana(fecha) } }),
     ]);
     const porAlumno = new Map(marcas.map((m) => [m.alumnoId, m.estado]));
+    const puerta = await this.puertaDeHoy(tenantId, fecha, alumnos.map((a) => a.id));
     return {
       curso: { id: curso.id, nombre: curso.materia?.nombre ?? curso.nombre },
       fecha,
       /** Si ese día la materia no está en el horario, la pantalla lo advierte (no lo prohíbe: hay reposiciones). */
       enHorario: bloques > 0,
       tomado: marcas.length > 0,
-      alumnos: alumnos.map((a) => ({ id: a.id, nombre: a.persona.nombre, estado: porAlumno.get(a.id) ?? null })),
+      /**
+       * Pase en un toque (Tanda 1): solo hoy, y solo si el plantel tiene torniquete funcionando (hubo pasos).
+       * Cada alumno trae `puerta` y `sugerido`; la pantalla ofrece «Todos presentes menos…» con los
+       * `sugerido: FALTA` ya marcados. Nunca se guarda nada sin que el maestro lo confirme.
+       */
+      conPuerta: puerta !== null,
+      alumnos: alumnos.map((a) => {
+        const p = puerta?.get(a.id);
+        return {
+          id: a.id,
+          nombre: a.persona.nombre,
+          estado: porAlumno.get(a.id) ?? null,
+          puerta: p?.estado ?? null,
+          horaEntrada: p?.horaEntrada ?? null,
+          sugerido: p ? sugerenciaDePase(p.estado) : null,
+        };
+      }),
     };
+  }
+
+  /**
+   * Lo que dijo el torniquete hoy de cada alumno, hasta este momento. `null` si la fecha no es hoy o si nadie del
+   * grupo pasó la puerta (sin torniquete, o lector caído): entonces no se sugiere nada en vez de sugerir faltas.
+   */
+  private async puertaDeHoy(
+    tenantId: string,
+    fecha: string,
+    alumnoIds: string[],
+  ): Promise<Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null }> | null> {
+    const zona = zonaEscolar();
+    if (alumnoIds.length === 0 || fecha !== hoyEnZona({ zona })) return null;
+    const dia = ventanaDelDia(fecha, zona);
+    const marcajes = await this.prisma.asistenciaMarcaje.findMany({
+      where: { tenantId, alumnoId: { in: alumnoIds }, ocurrioEn: { gte: dia.inicio, lt: dia.fin } },
+      select: { alumnoId: true, ocurrioEn: true, sentido: true, exitoso: true },
+    });
+    if (!marcajes.some((m) => m.exitoso)) return null;
+    const pasos = new Map<string, PasoDelDia[]>();
+    for (const m of marcajes) {
+      const lista = pasos.get(m.alumnoId) ?? [];
+      lista.push({ ocurrioEn: m.ocurrioEn, sentido: m.sentido, exitoso: m.exitoso });
+      pasos.set(m.alumnoId, lista);
+    }
+    const ahora = new Date();
+    const out = new Map<string, { estado: ReturnType<typeof estadoEnPuerta>; horaEntrada: string | null }>();
+    for (const id of alumnoIds) {
+      const lista = pasos.get(id) ?? [];
+      const { entrada } = entradaYSalida(lista);
+      out.set(id, { estado: estadoEnPuerta(lista, ahora), horaEntrada: entrada ? horaEnZona(entrada, zona) : null });
+    }
+    return out;
   }
 
   /** Guarda el pase entero. Idempotente: volver a mandarlo corrige, no duplica. */

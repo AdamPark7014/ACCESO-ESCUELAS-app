@@ -36,6 +36,10 @@ export const CADUCIDAD_MINUTOS: Record<TipoAviso, number> = {
   COMUNICADO: 7 * 24 * 60,
   // Un mensaje pierde sentido pronto: dos días.
   MENSAJE: 2 * 24 * 60,
+  // Tres horas: «no está en su clase de las 10:00» solo sirve dentro de la jornada.
+  FALTA_A_CLASE: 180,
+  // Doce horas: el de hoy deja de servir cuando empieza el día siguiente.
+  RESUMEN_DIARIO: 12 * 60,
 };
 
 /**

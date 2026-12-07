@@ -107,6 +107,9 @@ export const PLANTILLAS_WHATSAPP: Record<TipoAviso, PlantillaWhatsApp | null> = 
     'acceso_escuelas_digest_semanal',
     'Aviso de {{1}}: resumen semanal de {{2}}. {{3}} Consulta el detalle en el portal familia.',
   ),
+  // Nuevos del 07-12-2026: esperan alta y aprobación en Meta (ver `PLANTILLAS_EN_REVISION`).
+  FALTA_A_CLASE: null,
+  RESUMEN_DIARIO: null,
 };
 
 /**
@@ -123,6 +126,15 @@ export const PLANTILLAS_EN_REVISION: Partial<Record<TipoAviso, PlantillaWhatsApp
   INASISTENCIA: plantilla(
     'acceso_escuelas_inasistencia_v2',
     'Aviso de {{1}}: hoy no tenemos registro de entrada de {{2}} al plantel. {{3}} Si ya avisaste a la escuela, puedes ignorar este mensaje.',
+  ),
+  // Tanda 1 (07-12-2026). El {{3}} dice a qué hora entró y en qué clase lo marcaron ausente.
+  FALTA_A_CLASE: plantilla(
+    'acceso_escuelas_falta_a_clase',
+    'Aviso de {{1}}: {{2}} registró su entrada al plantel, pero no está en una de sus clases. {{3}} La prefectura ya está enterada.',
+  ),
+  RESUMEN_DIARIO: plantilla(
+    'acceso_escuelas_resumen_diario',
+    'Aviso de {{1}}: resumen del día de {{2}}. {{3}} Consulta el detalle en el portal familia.',
   ),
 };
 
@@ -144,8 +156,16 @@ export function plantillaPara(tipo: TipoAviso, aprobadas: readonly string[] = []
   return PLANTILLAS_WHATSAPP[tipo] ?? null;
 }
 
-export function tipoTienePlantilla(tipo: TipoAviso): boolean {
-  return plantillaPara(tipo) !== null;
+/**
+ * Un tipo cuya única plantilla está en revisión cuenta como «con plantilla» en cuanto su nombre aparece en
+ * `WHATSAPP_PLANTILLAS_APROBADAS`, igual que la toma el adaptador. Sin eso, aprobarla en Meta no bastaría: la
+ * política de canal seguiría saltándose WhatsApp para ese tipo.
+ */
+export function tipoTienePlantilla(
+  tipo: TipoAviso,
+  aprobadas: readonly string[] = nombresAprobados(process.env.WHATSAPP_PLANTILLAS_APROBADAS),
+): boolean {
+  return plantillaPara(tipo, aprobadas) !== null;
 }
 
 /** Los tipos que sí pueden salir por WhatsApp, para mensajes de error útiles. */

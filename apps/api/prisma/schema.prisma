@@ -1205,6 +1205,10 @@ enum TipoNotificacion {
   COMUNICADO
   /// «Tienes un mensaje nuevo»: nunca lleva el contenido. `Notificacion.conversacionId` abre la conversación.
   MENSAJE
+  /// «Entró a la escuela, pero su maestro lo marcó ausente en una clase»: cruza el torniquete con el pase de lista.
+  FALTA_A_CLASE
+  /// El resumen de las 7 pm: entrada y salida, clases, tareas para mañana y calificaciones nuevas. Un aviso al día.
+  RESUMEN_DIARIO
 }
 
 /// En qué punto de la cola va un aviso. Sin esto, `error` era una columna que
@@ -1983,6 +1987,9 @@ model AlertaAcceso {
   atendidaPorNombre String?
   nota              String?
   creadoEn          DateTime           @default(now())
+  /// Idempotencia de las alertas que no nacen de un paso (p. ej. `falta-clase:<alumno>:<curso>:<fecha>`).
+  /// Las de reglas de puerta la dejan en NULL y se cuidan con `@@unique([eventoAccesoId, reglaId])`.
+  claveUnica        String?
 
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   evento  EventoAcceso? @relation(fields: [eventoAccesoId], references: [id], onDelete: SetNull)
@@ -1991,6 +1998,7 @@ model AlertaAcceso {
 
   /// Idempotencia: el sondeo puede reentregar el evento; una regla alerta una vez por paso.
   @@unique([eventoAccesoId, reglaId])
+  @@unique([tenantId, claveUnica])
   @@index([tenantId, estado, ocurrioEn])
   @@index([personaId, ocurrioEn])
 }

@@ -39,6 +39,8 @@ const ETIQUETA_TIPO: Record<TipoNotificacion, string> = {
   CONDUCTA: 'Reportes de conducta',
   COMUNICADO: 'Comunicados de la escuela',
   MENSAJE: 'Mensajes de los maestros',
+  FALTA_A_CLASE: 'Entró pero no está en clase',
+  RESUMEN_DIARIO: 'Resumen del día (7 pm)',
 };
 
 const ETIQUETA_CANAL: Record<CanalNotificacion, string> = {
