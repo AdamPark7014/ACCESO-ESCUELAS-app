@@ -1,5 +1,27 @@
 # RELEVO
 
+- **2026-12-07 ~15:20 México (claude-code, hilo del alta de escuelas, en la laptop): bloque 5 Universidad, menús solo con oferta libre (`e745046`), Android (`b536d62`) e iOS (`68a5490`). Nada desplegado.**
+  - **Pedido del coordinador (20:16 UTC):** «Los menús Oferta, Planes y Citas solo deben salir si el colegio tiene un NivelDeEscuela con organización OFERTA_LIBRE… Que Citas use el mismo formato de hora que los horarios (24 h)… Luego sigue con Android e iOS.»
+  - **`e745046`:**
+    - `GET /auth/yo` trae `ofertaLibre`; `segunOfertaLibre` apaga esos permisos en K-12.
+    - Las tres pantallas muestran «Esta escuela no tiene universidad» en vez de «Sin acceso».
+    - Citas usa `fechaYHora24` (24 h, la misma `horaSinCero` de los horarios).
+    - Pruebas: auth 169/169 y web 890/890.
+  - **`b536d62`, Android:**
+    - En el horario del alumno, una fila «Inscripción · periodo»; abre la pantalla con fechas, créditos, costo estimado, materias inscritas (baja con confirmación) y materias del plan por semestre.
+    - La API decide todo: cada alta o baja vuelve a pedir la proyección, y se acepta un toque a la vez. Con 403 (K-12) no se enseña nada.
+    - **Arreglo:** el horario tronaba con secciones universitarias, porque `GET /horario` trae `grupo: null`; ahora `grupo` es opcional.
+    - 382 pruebas en verde.
+    - Probado en el emulador contra la API local: alta real de Álgebra, aviso con el costo y aparición del tope de créditos; luego la baja por API para dejar la base igual.
+  - **`68a5490`, iOS:**
+    - El mismo espejo y el mismo arreglo de `grupo`; `ClienteApi.borrar` (DELETE).
+    - Pruebas en `Tests/InscripcionTests.swift`.
+    - **Sin compilar:** Actions sin minutos (`ios-pruebas.yml` falla a los 4 s). Un revisor aparte lo leyó como compilador, contra las firmas reales del módulo: sin errores. Correr `ios-pruebas.yml` en cuanto haya minutos.
+  - **Paridad:** Web hecho · API hecho · Android hecho · iOS hecho, sin compilar (falta la corrida de CI).
+  - **Pendiente:**
+    - Al desplegar, el tenant demo de producción necesita el nivel Universidad (OFERTA_LIBRE) desde la consola; si no, los menús se ocultan ahí. Tiene 57 alumnos universitarios y 0 niveles con oferta libre.
+    - Capturas de tienda: no hacen falta todavía, porque la app no se publica en este bloque.
+
 - **2026-12-07 ~14:20 México (claude-code, hilo del alta de escuelas, en la laptop): bloque 5 Universidad, pantallas web (`34f5665`) y Brevo como proveedor de correo (`143068d`). Nada desplegado.**
   - **Pedido:** «y continua» de Adam (relevo del coordinador, 15:42 UTC). Brevo lo pidió el coordinador a las 19:15 UTC como commit chico aparte: «No lo despliegues ni toques el .env de producción».
   - **`34f5665`, web del bloque 5:**
