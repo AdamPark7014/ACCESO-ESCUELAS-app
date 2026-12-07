@@ -323,7 +323,12 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           // El área de varias líneas: 12 arriba y abajo en vez de los 8.5 / 16.5 de MUI.
           multiline: { paddingTop: 12, paddingBottom: 12 },
           // El hueco del contorno alrededor de la etiqueta: 4 px por lado en vez de 5.
-          notchedOutline: { borderColor: 'var(--ae-borde-control)', '& legend > span': { paddingInline: 4 } },
+          notchedOutline: {
+            borderColor: 'var(--ae-borde-control)',
+            // Solo si hay etiqueta: el campo sin etiqueta lleva un «span.notranslate» vacío y con relleno abría un hueco
+            // en el borde de arriba (revisión a ojo del asistente, 07-12-2026).
+            '& legend > span:not(.notranslate)': { paddingInline: 4 },
+          },
           // En escritorio el campo chico mide lo mismo que el botón (36), no 40.
           ...(densidad === 'media'
             ? { inputSizeSmall: { paddingTop: 6.5, paddingBottom: 6.5 } }

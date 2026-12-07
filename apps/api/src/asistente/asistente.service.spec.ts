@@ -96,6 +96,30 @@ describe('AsistenteService · estructura', () => {
       ],
     });
   });
+  it('la estructura actual trae los grupos del ciclo vigente y los niveles dados de alta sin grupos', async () => {
+    const { prisma, svc } = armar();
+    prisma.grupoEscolar.findMany.mockResolvedValue([
+      { nivel: 'PRIMARIA', grado: 1, letra: 'A', cupo: 28 },
+      { nivel: 'PRIMARIA', grado: 1, letra: 'B', cupo: 30 },
+      { nivel: 'PRIMARIA', grado: 2, letra: 'A', cupo: null },
+    ]);
+    prisma.nivelDeEscuela.findMany.mockResolvedValue([
+      { nivel: 'PRIMARIA', grados: 6, turno: 'Matutino' },
+      { nivel: 'PREESCOLAR', grados: 3, turno: 'Vespertino' },
+    ]);
+    const r = await svc.estructuraActual('t1');
+    expect(r.ciclo).toBe('2026-2027');
+    expect(r.niveles.map((n) => n.nivel)).toEqual(['PREESCOLAR', 'PRIMARIA']);
+    expect(r.niveles[0]).toMatchObject({ grados: 3, gruposPorGrado: 1, turno: 'Vespertino', porGrado: null });
+    expect(r.niveles[1]).toMatchObject({
+      grados: 2,
+      turno: 'Matutino',
+      porGrado: [
+        { grado: 1, gruposPorGrado: 2, cupo: 30 },
+        { grado: 2, gruposPorGrado: 1, cupo: null },
+      ],
+    });
+  });
 });
 
 describe('AsistenteService · materias', () => {

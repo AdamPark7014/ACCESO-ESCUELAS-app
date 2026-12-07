@@ -112,7 +112,22 @@ export interface DatosDelAlta {
   usuarios: UsuarioDelPanel[] | null;
   /** Quién mira: su propia cuenta no cuenta como «personal invitado». */
   yoId: string | null;
+  /**
+   * Lo que mide el asistente de estructura (bloque 2): plan de materias y carga académica. `null`: no se pudo
+   * consultar; sin el campo (pantallas viejas, pruebas anteriores) esos dos pasos no se muestran.
+   */
+  asistente?: MedidaDelAsistente | null;
 }
+
+export interface MedidaDelAsistente {
+  grupos: number;
+  materiasDeGrado: number;
+  carga: { celdas: number; cursos: number; conTitular: number };
+}
+
+/** El asistente vive en una sola pantalla con un paso por pestaña. */
+export const enlaceAsistente = (paso: 'estructura' | 'materias' | 'personal' | 'carga' | 'alumnos') =>
+  `/onboarding/asistente?paso=${paso}`;
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -213,8 +228,16 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
           : gruposDelCiclo.length > 0
             ? `${plural(gruposDelCiclo.length, 'grupo', 'grupos')} en ${vigente.nombre}.`
             : `Todavía no hay grupos en ${vigente.nombre}.`,
-    siguiente: gruposDelCiclo.length > 0 || !vigente ? undefined : 'Crea un grupo por cada salón: nivel, grado y letra.',
-    enlace: vigente ? { href: '/estructura', texto: gruposDelCiclo.length > 0 ? 'Ver los grupos' : 'Crear los grupos' } : undefined,
+    siguiente:
+      gruposDelCiclo.length > 0 || !vigente
+        ? undefined
+        : 'Llena la tabla por nivel (grados, letras y cupo) y se crean todos los grupos de una vez.',
+    enlace: vigente
+      ? {
+          href: enlaceAsistente('estructura'),
+          texto: gruposDelCiclo.length > 0 ? 'Revisar la estructura' : 'Crear los grupos en lote',
+        }
+      : undefined,
     cuenta: true,
     grupo: 'arranque',
   };
@@ -247,9 +270,12 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       d.usuarios !== null && sinEstrenar.length > 0
         ? 'Reenvía la invitación a quien no ha entrado, desde Usuarios.'
         : personal.length === 0 && d.usuarios !== null
-          ? 'Da de alta a cada persona con su correo y su rol: le llega una invitación.'
+          ? 'Sube la plantilla de Excel con nombre, correo y puesto: a cada quien le llega su invitación.'
           : undefined,
-    enlace: { href: '/usuarios', texto: personal.length === 0 ? 'Dar de alta al personal' : 'Ver el personal' },
+    enlace:
+      personal.length === 0
+        ? { href: enlaceAsistente('personal'), texto: 'Subir el personal desde Excel' }
+        : { href: '/usuarios', texto: 'Ver el personal' },
     cuenta: true,
     grupo: 'arranque',
   };
@@ -368,17 +394,13 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       alumnos > 0 && familias > 0
         ? undefined
         : familias === 0
-          ? 'Empieza por las familias: el alumno se da de alta dentro de una.'
+          ? 'Sube la plantilla con cada alumno y su tutor: los hermanos con el mismo correo quedan en una familia.'
           : 'Ya hay familias; ahora da de alta a los hijos de cada una.',
+    // El padrón entero se sube de una vez con la plantilla de Excel (asistente, bloque 2); después, uno por uno.
     enlace:
-      familias === 0
-        ? { href: '/familias', texto: 'Ir a Familias' }
+      alumnos === 0
+        ? { href: enlaceAsistente('alumnos'), texto: 'Subir alumnos y familias desde Excel' }
         : { href: '/alumnos', texto: 'Ir a Alumnos' },
-    // Hoy cada familia se da de alta a mano. Se dice, para que nadie busque un botón que aún no hay.
-    proximamente: {
-      boton: 'Importar familias desde Excel',
-      texto: 'Próximamente: subir la lista del colegio de una vez. Mientras tanto, las familias se dan de alta una por una.',
-    },
     cuenta: true,
     grupo: 'arranque',
   };
@@ -475,7 +497,78 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
   };
 
   // Primero lo que todo colegio necesita; los torniquetes de Hik-Connect, al final y opcionales.
-  return [marca, ciclo, grupos, equipo, paso4, paso5, paso7, paso1, paso2, paso3, paso6];
+  const delAsistente = pasosDelAsistente(d, gruposDelCiclo.length);
+  return [
+    marca,
+    ciclo,
+    grupos,
+    ...delAsistente.slice(0, 1),
+    equipo,
+    ...delAsistente.slice(1),
+    paso4,
+    paso5,
+    paso7,
+    paso1,
+    paso2,
+    paso3,
+    paso6,
+  ];
+}
+
+/** Plan de materias y carga académica, medidos contra el servidor como los demás pasos. */
+function pasosDelAsistente(d: DatosDelAlta, grupos: number): PasoDelAlta[] {
+  if (d.asistente === undefined) return [];
+  const a = d.asistente;
+  const materias: PasoDelAlta = {
+    id: 'materias',
+    titulo: 'Materias por grado',
+    porQue:
+      'El plan dice qué materias lleva cada grado y cuántas horas por semana. Viene precargado con el de la SEP; la escuela apaga las que no da y agrega las suyas.',
+    estado: a === null ? 'desconocido' : a.materiasDeGrado > 0 ? 'listo' : grupos === 0 ? 'bloqueado' : 'pendiente',
+    detalle:
+      a === null
+        ? 'No se pudo consultar el plan de materias.'
+        : a.materiasDeGrado > 0
+          ? `${plural(a.materiasDeGrado, 'materia guardada', 'materias guardadas')} en el plan por grado.`
+          : grupos === 0
+            ? 'Primero los grupos: el plan es por grado.'
+            : 'Todavía no se guarda el plan de materias.',
+    siguiente: a && a.materiasDeGrado === 0 && grupos > 0 ? 'Revisa el plan SEP propuesto y guárdalo.' : undefined,
+    enlace: { href: enlaceAsistente('materias'), texto: a?.materiasDeGrado ? 'Revisar las materias' : 'Armar el plan' },
+    cuenta: true,
+    grupo: 'arranque',
+  };
+  const c = a?.carga;
+  const carga: PasoDelAlta = {
+    id: 'carga',
+    titulo: 'Carga académica',
+    porQue:
+      'Quién da qué materia a qué grupo. Al guardarla se crea cada clase con su maestro titular, y eso es lo que el maestro ve en su Aula.',
+    estado:
+      a === null || !c
+        ? 'desconocido'
+        : a.materiasDeGrado === 0
+          ? 'bloqueado'
+          : c.celdas > 0 && c.conTitular >= c.celdas
+            ? 'listo'
+            : c.conTitular > 0
+              ? 'parcial'
+              : 'pendiente',
+    detalle:
+      a === null || !c
+        ? 'No se pudo consultar la carga académica.'
+        : a.materiasDeGrado === 0
+          ? 'Hace falta el plan de materias del paso anterior.'
+          : `${c.conTitular} de ${plural(c.celdas, 'clase', 'clases')} con maestro titular.`,
+    siguiente:
+      c && a && a.materiasDeGrado > 0 && c.conTitular < c.celdas
+        ? 'Elige al maestro de cada grupo y materia; en primaria, «la titular da todas» llena el renglón.'
+        : undefined,
+    enlace: { href: enlaceAsistente('carga'), texto: c?.conTitular ? 'Revisar la carga' : 'Asignar maestros' },
+    cuenta: true,
+    grupo: 'arranque',
+  };
+  return [materias, carga];
 }
 
 export interface ProgresoDelAlta {

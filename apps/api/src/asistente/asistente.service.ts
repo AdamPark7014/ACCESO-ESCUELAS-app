@@ -109,12 +109,26 @@ export class AsistenteService {
     const porGrado = new Map<string, number>();
     for (const m of materias) porGrado.set(`${m.nivel}|${m.grado}`, (porGrado.get(`${m.nivel}|${m.grado}`) ?? 0) + 1);
     const celdas = grupos.reduce((s, g) => s + (g.grado ? (porGrado.get(`${g.nivel}|${g.grado}`) ?? 0) : 0), 0);
+    const [personal, alumnos] = await Promise.all([
+      this.prisma.usuario.count({
+        where: {
+          tenantId,
+          activo: true,
+          tutorId: null,
+          alumnoId: null,
+          rol: { in: ROLES_DEL_PERSONAL.filter((r) => r !== 'SUPER_ADMIN' && r !== 'ADMIN') },
+        },
+      }),
+      this.prisma.alumno.count({ where: { tenantId, activo: true } }),
+    ]);
     return {
       ciclo,
       niveles: niveles.length,
       grupos: grupos.length,
       materiasDeGrado: materias.length,
       carga: { celdas, cursos, conTitular },
+      personal,
+      alumnos,
     };
   }
 
@@ -198,15 +212,39 @@ export class AsistenteService {
     const vigente = await this.cicloVigente(tenantId);
     const anterior = await this.cicloAnterior(tenantId, vigente);
     if (!anterior) return { ciclo: null, niveles: [] };
-    const grupos = await this.prisma.grupoEscolar.findMany({
-      where: { tenantId, cicloId: anterior.id, grado: { not: null } },
-      select: { nivel: true, grado: true, letra: true, cupo: true },
-    });
-    const turnos = new Map(
-      (await this.prisma.nivelDeEscuela.findMany({ where: { tenantId }, select: { nivel: true, turno: true } })).map(
-        (n) => [n.nivel, n.turno],
-      ),
-    );
+    return { ciclo: anterior.nombre, niveles: await this.estructuraDelCiclo(tenantId, anterior.id) };
+  }
+
+  /**
+   * La tabla del ciclo vigente tal como está hoy, para abrir el paso con lo que ya hay. Un nivel sin grupos todavía
+   * sale con sus grados y una letra.
+   */
+  async estructuraActual(tenantId: string) {
+    const vigente = await this.cicloVigente(tenantId);
+    const niveles = await this.estructuraDelCiclo(tenantId, vigente.id);
+    const sinGrupos = (
+      await this.prisma.nivelDeEscuela.findMany({
+        where: { tenantId },
+        select: { nivel: true, grados: true, turno: true },
+      })
+    ).filter((n) => !niveles.some((x) => x.nivel === n.nivel));
+    for (const n of sinGrupos) {
+      niveles.push({ nivel: n.nivel, grados: n.grados, gruposPorGrado: 1, cupo: null, turno: n.turno, porGrado: null });
+    }
+    niveles.sort((a, b) => NIVELES.indexOf(a.nivel as NivelEscolar) - NIVELES.indexOf(b.nivel as NivelEscolar));
+    return { ciclo: vigente.nombre, niveles };
+  }
+
+  /** Grados, letras y cupo por grado de los grupos de un ciclo, en la forma que entiende `armarEstructura`. */
+  private async estructuraDelCiclo(tenantId: string, cicloId: string): Promise<NivelElegido[]> {
+    const [grupos, delNivel] = await Promise.all([
+      this.prisma.grupoEscolar.findMany({
+        where: { tenantId, cicloId, grado: { not: null }, archivadoEn: null },
+        select: { nivel: true, grado: true, letra: true, cupo: true },
+      }),
+      this.prisma.nivelDeEscuela.findMany({ where: { tenantId }, select: { nivel: true, turno: true } }),
+    ]);
+    const turnos = new Map(delNivel.map((n) => [n.nivel, n.turno]));
     const niveles: NivelElegido[] = [];
     for (const nivel of NIVELES) {
       const suyos = grupos.filter((g) => g.nivel === nivel);
@@ -224,7 +262,7 @@ export class AsistenteService {
       }
       niveles.push({ nivel, grados, gruposPorGrado: 1, cupo: null, turno: turnos.get(nivel) ?? null, porGrado });
     }
-    return { ciclo: anterior.nombre, niveles };
+    return niveles;
   }
 
   /* ── 2. Materias por grado ───────────────────────────────────────────── */

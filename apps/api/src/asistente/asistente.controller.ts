@@ -70,6 +70,14 @@ export class AsistenteController {
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarProgramas)
+  @Get('estructura')
+  @ApiOperation({ summary: 'La tabla del ciclo vigente como está hoy (grados, letras y cupo por grado)' })
+  estructura(@Param('tenantId') tenantId: string) {
+    return this.asistente.estructuraActual(tenantId);
+  }
+
+  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
+  @Ambito(...AMBITO_DE_CAPACIDAD.puedeGestionarProgramas)
   @Get('estructura/ciclo-anterior')
   @ApiOperation({ summary: 'La tabla del ciclo anterior para copiarla (no escribe)' })
   estructuraAnterior(@Param('tenantId') tenantId: string) {

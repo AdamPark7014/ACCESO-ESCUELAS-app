@@ -101,6 +101,26 @@ test('un paso de torniquetes que no se pudo consultar no vuelve dudoso el porcen
   assert.equal(medirProgreso(construirPasos({ ...sano, ciclos: null })).incompleto, true);
 });
 
-test('familias anuncia la importación como próximamente en vez de fingir un botón', () => {
-  assert.match(paso(vacio, 'padron').proximamente?.texto ?? '', /Próximamente/);
+test('familias lleva a subir alumnos y familias desde Excel (asistente, bloque 2)', () => {
+  assert.equal(paso(vacio, 'padron').enlace?.href, '/onboarding/asistente?paso=alumnos');
+});
+
+test('asistente: materias y carga se miden contra el servidor y se encadenan', () => {
+  const med = (materiasDeGrado: number, celdas: number, conTitular: number) => ({
+    grupos: 4,
+    materiasDeGrado,
+    carga: { celdas, cursos: conTitular, conTitular },
+  });
+  const conGrupos = { ...vacio, ciclos: [{ id: 'c1', nombre: '2026-2027', vigente: true }] as never, grupos: [grupo] };
+  // Sin el campo, los pasos no salen (pantallas viejas).
+  assert.equal(construirPasos(conGrupos).some((p) => p.id === 'materias'), false);
+  assert.equal(paso({ ...conGrupos, asistente: med(0, 0, 0) }, 'materias').estado, 'pendiente');
+  assert.equal(paso({ ...conGrupos, asistente: med(0, 0, 0) }, 'carga').estado, 'bloqueado');
+  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 0) }, 'carga').estado, 'pendiente');
+  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 12) }, 'carga').estado, 'parcial');
+  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 40) }, 'carga').estado, 'listo');
+  assert.equal(paso({ ...conGrupos, asistente: null }, 'materias').estado, 'desconocido');
+  const ids = construirPasos({ ...conGrupos, asistente: med(1, 1, 1) }).map((p) => p.id);
+  assert.deepEqual(ids.slice(0, 7), ['marca', 'ciclo', 'grupos', 'materias', 'personal', 'carga', 'padron']);
+  assert.equal(paso({ ...conGrupos, asistente: med(1, 1, 1) }, 'grupos').enlace?.href, '/onboarding/asistente?paso=estructura');
 });

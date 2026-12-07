@@ -51,12 +51,14 @@ import {
   type Conexion,
   type UsuarioDelPanel,
 } from '../../lib/api';
+import { asistente } from '../../lib/api-asistente';
 
 import {
   PINTA_PASO,
   construirPasos,
   medirProgreso,
   type AccionDelPaso,
+  type MedidaDelAsistente,
   type PasoDelAlta,
 } from './_piezas/alta';
 import { DialogoMarca } from './_piezas/dialogo-marca';
@@ -103,12 +105,13 @@ export function PantallaOnboarding() {
   const [usuarios, setUsuarios] = React.useState<UsuarioDelPanel[] | null>(null);
   const [editandoMarca, setEditandoMarca] = React.useState(false);
   const [cargando, setCargando] = React.useState(true);
+  const [medidaAsistente, setMedidaAsistente] = React.useState<MedidaDelAsistente | null>(null);
   const [ocupado, setOcupado] = React.useState<AccionDelPaso | null>(null);
 
   const puede = permisos.puedeHacerOnboarding;
 
   /* ── Medición ──────────────────────────────────────────────────────────
-     Diez consultas, todas con `allSettled`: ninguna puede tumbar el resto.
+     Once consultas, todas con `allSettled`: ninguna puede tumbar el resto.
      Un paso que no se pudo consultar sale como «no se pudo comprobar», que es
      distinto de «vacío» —y esa distinción es justo la que le importa a quien
      está decidiendo si el colegio ya puede arrancar—. */
@@ -116,7 +119,7 @@ export function PantallaOnboarding() {
   const medir = React.useCallback(async () => {
     if (!tenantId) return;
     setCargando(true);
-    const [c, s, n, r, h, f, m, ci, g, u] = await Promise.allSettled([
+    const [c, s, n, r, h, f, m, ci, g, u, a] = await Promise.allSettled([
       gobiernoAlta.conexion(),
       gobiernoAlta.sitios(),
       gobiernoAlta.niveles(tenantId),
@@ -130,6 +133,7 @@ export function PantallaOnboarding() {
       permisos.puedeGestionarUsuarios
         ? gobiernoUsuarios.listar(tenantId)
         : Promise.reject(new Error('Las cuentas las ve solo administración.')),
+      asistente.estado(tenantId),
     ]);
     setConexion(c.status === 'fulfilled' ? c.value : null);
     setConexionIlegible(c.status === 'rejected');
@@ -142,6 +146,7 @@ export function PantallaOnboarding() {
     setCiclos(ci.status === 'fulfilled' ? ci.value : null);
     setGrupos(g.status === 'fulfilled' ? g.value : null);
     setUsuarios(u.status === 'fulfilled' ? u.value : null);
+    setMedidaAsistente(a.status === 'fulfilled' ? a.value : null);
     setCargando(false);
   }, [tenantId, permisos.puedeGestionarUsuarios]);
 
@@ -165,8 +170,23 @@ export function PantallaOnboarding() {
         grupos,
         usuarios,
         yoId: yo?.id ?? null,
+        asistente: medidaAsistente,
       }),
-    [conexion, conexionIlegible, sitios, niveles, resumen, salud, familias, marca, ciclos, grupos, usuarios, yo?.id],
+    [
+      conexion,
+      conexionIlegible,
+      sitios,
+      niveles,
+      resumen,
+      salud,
+      familias,
+      marca,
+      ciclos,
+      grupos,
+      usuarios,
+      yo?.id,
+      medidaAsistente,
+    ],
   );
   const progreso = React.useMemo(() => medirProgreso(pasos), [pasos]);
 
