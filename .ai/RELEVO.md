@@ -27,6 +27,9 @@
     - «Mis notas» deja de salir dos veces.
     - **Android:** tocar una tarea desde «Hoy» abre la entrega sin volver a pedir la lista (`abrirEntregaDesdeHoy`). Se acabó el error viejo detrás del diálogo.
     - **iOS:** la hoja de avisos lleva «Listo»; antes no había cómo cerrarla salvo deslizando. El renglón de la tarea da 2 líneas al detalle («venció el…» se cortaba).
+    - **Maestro y «Mis clases»:** el título ya no repite la materia, que se cortaba («Lenguaje y comunicación: activid…»). Ahora se lee «Actividad 1» y abajo «materia · grupo · N entregas · plazo», en 2 líneas. El ícono va en el color de la materia, así una «Actividad 1» de Matemáticas no se confunde con la de Ética.
+    - **Android:** la franja muerta sobre la barra inferior se debía a que cada pantalla volvía a reservar el borde del sistema. Se quitó con `consumeWindowInsets(relleno)` en `ActividadPrincipal`. Capturas: `m5-calificar.png`, `m5-jornada.png`, `alumno-clases.png`.
+  - **Notado, no tocado:** en «Mis clases» lo urgente se pinta con `Acceso.Retardo` (ámbar del semáforo). Ya estaba así de antes.
   - **Nada desplegado.**
 
 - **2026-12-07 ~00:30 México (claude-code, mismo hilo): bloque 15. «Hoy» de la familia en Android e iOS, según el boceto aprobado.**

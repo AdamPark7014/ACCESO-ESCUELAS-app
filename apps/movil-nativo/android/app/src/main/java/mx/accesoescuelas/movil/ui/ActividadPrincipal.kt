@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -348,7 +349,9 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
                 }
             },
         ) { relleno ->
-            Box(Modifier.padding(bottom = relleno.calculateBottomPadding())) {
+            // La barra inferior ya ocupó el borde del sistema: cada pantalla de adentro no lo vuelve a
+            // reservar (capataz, 07-12-2026: quedaba una franja muerta de ~24 dp sobre la barra).
+            Box(Modifier.padding(bottom = relleno.calculateBottomPadding()).consumeWindowInsets(relleno)) {
                 when {
                     conMensajes && pestana == Pestana.MENSAJES ->
                         PantallaListaDeMensajes(msj, mensajes, esDocente = rol == "DOCENTE", alSalir = { modelo.salir() })

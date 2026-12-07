@@ -223,7 +223,8 @@ private fun RenglonTarea(t: TareaQueSigue, principal: Boolean, abrir: (() -> Uni
     val accion = if (abrir == null) null else MisClases.accion(t)
     val urgente = t.grupo == GrupoTarea.VENCIDA || t.grupo == GrupoTarea.HOY
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(t.titulo, fontWeight = FontWeight.SemiBold)
+        // La materia ya va en la línea de abajo: el título no la repite.
+        Text(mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia.tituloSinMateria(t.titulo, t.curso), fontWeight = FontWeight.SemiBold)
         Text(
             MisClases.detalle(t) { Colegiaturas.fechaCorta(it) },
             style = MaterialTheme.typography.bodySmall,

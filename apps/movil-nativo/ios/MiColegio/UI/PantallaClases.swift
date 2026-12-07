@@ -145,7 +145,8 @@ struct ContenidoDeClases: View {
         let accion = alAbrir == nil ? nil : MisClases.accion(t)
         let urgente = t.grupo == .vencida || t.grupo == .hoy
         return VStack(alignment: .leading, spacing: 4) {
-            Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta)
+            // La materia ya va en la línea de abajo: el título no la repite.
+            Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).fontWeight(.semibold).foregroundColor(Marca.tinta)
             Text(MisClases.detalle(t) { Colegiaturas.fechaCorta($0) })
                 .font(.caption)
                 .foregroundColor(urgente ? Acceso.retardo : .secondary)

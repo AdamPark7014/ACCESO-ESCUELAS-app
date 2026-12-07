@@ -116,15 +116,17 @@ struct ListaPorCalificar: View {
                         Button { alAbrir(t) } label: {
                             HStack(spacing: 12) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 9).fill(Modulo.notas.color.opacity(0.14)).frame(width: 36, height: 36)
-                                    Image(systemName: "doc.text").foregroundColor(Modulo.notas.color)
+                                    // Cada materia con su color: «Actividad 1» de Matemáticas no se confunde con la de Ética.
+                                    RoundedRectangle(cornerRadius: 9).fill(ColoresDeMateria.de(t.curso).opacity(0.14)).frame(width: 36, height: 36)
+                                    Image(systemName: "doc.text").foregroundColor(ColoresDeMateria.de(t.curso))
                                 }
                                 .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.titulo).fontWeight(.semibold).foregroundColor(Marca.tinta).lineLimit(1)
-                                    Text([t.grupo ?? t.curso, t.porCalificar == 1 ? "1 entrega" : "\(t.porCalificar) entregas",
+                                    // La materia va abajo: el título ya no se corta en lo que importa.
+                                    Text(PortadaDeLaFamilia.tituloSinMateria(t.titulo, curso: t.curso)).fontWeight(.semibold).foregroundColor(Marca.tinta).lineLimit(2)
+                                    Text([t.curso, t.grupo, t.porCalificar == 1 ? "1 entrega" : "\(t.porCalificar) entregas",
                                           PortadaDelMaestro.plazo(t.venceEn, hoy: hoy)].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(2)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Color(.tertiaryLabel))

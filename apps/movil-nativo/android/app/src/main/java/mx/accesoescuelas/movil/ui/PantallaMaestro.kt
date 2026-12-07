@@ -589,9 +589,10 @@ private fun ListaPorCalificar(cola: List<TareaPorCalificar>?, hoy: java.time.Loc
             }
         }
         else -> Card(Modifier.fillMaxWidth()) {
-            val c = Modulo.NOTAS.color
             cola.take(maximo).forEachIndexed { i, t ->
                 if (i > 0) HorizontalDivider()
+                // Cada materia con su color: «Actividad 1» de Matemáticas no se confunde con la de Ética.
+                val c = ColoresDeMateria.de(t.curso)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -606,12 +607,20 @@ private fun ListaPorCalificar(cola: List<TareaPorCalificar>?, hoy: java.time.Loc
                     ) { Icon(painterResource(R.drawable.ic_tarea), contentDescription = null, tint = c, modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t.titulo, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // «Lenguaje y comunicación: actividad 1» se cortaba en lo que importa: la materia va abajo.
+                        Text(
+                            mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia.tituloSinMateria(t.titulo, t.curso),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         val plazo = PortadaDelMaestro.plazo(t.venceEn, hoy)
                         Text(
-                            listOfNotNull(t.grupo ?: t.curso, if (t.porCalificar == 1) "1 entrega" else "${t.porCalificar} entregas", plazo).joinToString(" · "),
+                            listOfNotNull(t.curso, t.grupo, if (t.porCalificar == 1) "1 entrega" else "${t.porCalificar} entregas", plazo).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Text(
