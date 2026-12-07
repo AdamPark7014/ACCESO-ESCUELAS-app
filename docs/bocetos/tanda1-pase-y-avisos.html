@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Boceto · Tanda 1: pase en un toque y avisos a la familia</title>
+<style>
+/* Boceto para el visto bueno de Adam (07-12-2026). NO es pantalla construida. La API ya está en main (3240e63).
+   Colores de la identidad QuillSlate de la app (Tema.kt / Tema.swift). Verde/ámbar/rojo solo para el semáforo de acceso. */
+:root{--tinta:#0F4E96;--tinta-suave:#DCE8F7;--tinta-osc:#0A3566;--papel:#F5F4F0;--texto:#1B2530;--tenue:#4F5B66;--borde:#DAD7D0;
+--verde:#1B7F4B;--verde-suave:#E2F2E9;--ambar:#8A5A00;--ambar-suave:#FCEBC2;--rojo:#A3262A;--rojo-suave:#F8E1E1;--mate:#3B6FD8}
+*{box-sizing:border-box}
+body{margin:0;padding:32px;background:#E7E5DF;font-family:Roboto,"Segoe UI",system-ui,sans-serif;color:var(--texto);width:1300px}
+h1{font-size:24px;margin:0 0 4px}
+.nota{color:var(--tenue);font-size:14px;margin:0 0 20px;max-width:1200px;line-height:1.5}
+.fila{display:flex;gap:28px;align-items:flex-start}
+.pieza{display:flex;flex-direction:column;gap:8px;width:370px}
+.pie{font-size:13px;color:var(--tenue);line-height:1.45}.pie b{color:var(--texto)}
+.tel{width:370px;height:780px;border-radius:38px;background:var(--papel);border:10px solid #1d1d1f;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.estado{height:28px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.barra{display:flex;align-items:center;gap:12px;padding:6px 16px 10px;font-size:20px}
+.barra .atras{color:var(--tinta)}
+.cuerpo{flex:1;overflow:hidden;padding:0 14px;display:flex;flex-direction:column;gap:10px}
+.tarjeta{background:#fff;border-radius:14px;padding:12px 14px}
+.k{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:#7D868F;font-weight:600;margin-bottom:6px}
+.puerta{display:flex;gap:8px}
+.puerta div{flex:1;border-radius:10px;padding:8px;text-align:center;font-size:12px;color:var(--tenue)}
+.puerta b{display:block;font-size:20px;color:var(--texto)}
+.cta{height:50px;border-radius:14px;background:var(--tinta);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;font-size:15.5px}
+.sub{font-size:12px;color:var(--tenue);text-align:center;margin-top:-4px}
+.al{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-radius:12px}
+.av{width:34px;height:34px;border-radius:50%;background:#ECEAE4;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;color:var(--tenue);flex:none}
+.al .n{flex:1;font-size:14.5px}.al .n span{display:block;font-size:12px;color:var(--tenue)}
+.p{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:12px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pv{background:var(--verde-suave);color:var(--verde)}.pa{background:var(--ambar-suave);color:var(--ambar)}.pr{background:var(--rojo-suave);color:var(--rojo)}.pg{background:#ECEAE4;color:#5A6672}
+.seg{display:flex;border:1px solid var(--borde);border-radius:9px;overflow:hidden;font-size:12px;font-weight:600;flex:none}
+.seg div{padding:6px 8px;color:var(--tenue)}.seg .on{background:var(--tinta-suave);color:var(--tinta-osc)}
+.seg .of{background:#F6E3E3;color:var(--rojo)}
+.bloqueo{background:linear-gradient(160deg,#2a4f7f,#16283f);flex:1;padding:18px 12px;display:flex;flex-direction:column;gap:10px;color:#fff}
+.hora{font-size:64px;font-weight:300;text-align:center;margin-top:8px}
+.fecha{text-align:center;font-size:15px;opacity:.85;margin-top:-8px}
+.push{background:rgba(255,255,255,.85);color:#1B2530;border-radius:16px;padding:10px 12px;font-size:13.5px;line-height:1.4}
+.push .ap{display:flex;justify-content:space-between;font-size:12px;color:#5A6672;margin-bottom:3px}
+.push b{display:block;font-size:14px}
+.pref{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid #F0EEE8;font-size:14px;gap:10px}
+.pref:last-child{border:0}
+.chips span{display:inline-block;font-size:11.5px;padding:3px 8px;border-radius:10px;background:var(--tinta-suave);color:var(--tinta-osc);margin-left:4px;font-weight:600}
+.chips span.off{background:#ECEAE4;color:#8A939C;font-weight:500}
+.nuevo{font-size:10.5px;font-weight:700;color:var(--tinta);margin-left:6px}
+</style>
+</head>
+<body>
+<h1>Tanda 1 · pase en un toque y avisos a la familia</h1>
+<p class="nota">Boceto para el visto bueno de Adam, 7 de diciembre de 2026. La API ya está en main; estas son las pantallas que faltan en Android, iOS y web. Datos inventados. El verde, ámbar y rojo se usan solo para lo que dice la puerta, como pide la regla de <code>Tema.kt</code>.</p>
+<div class="fila">
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>10:02</span><span>●●● 5G ▮</span></div>
+      <div class="barra"><span class="atras">‹</span><span>Pase · Matemáticas 2.º A</span></div>
+      <div class="cuerpo">
+        <div class="tarjeta"><div class="k">Lo que dice la puerta hoy</div>
+          <div class="puerta"><div style="background:var(--verde-suave)"><b>27</b>dentro</div><div style="background:var(--rojo-suave)"><b>2</b>sin entrada</div><div style="background:#F0EEE8"><b>1</b>salió</div></div></div>
+        <div class="cta">Todos presentes menos 2</div>
+        <div class="sub">Marca falta a quienes no pasaron la puerta. Puedes cambiar a cualquiera antes de guardar.</div>
+        <div class="k" style="margin:4px 2px 0">Revisa estos 3</div>
+        <div class="al"><div class="av">DR</div><div class="n">Diego Ramírez<span>sin entrada hoy</span></div><div class="seg"><div>P</div><div>R</div><div class="of">F</div></div></div>
+        <div class="al"><div class="av">LM</div><div class="n">Lucía Mendoza<span>sin entrada hoy</span></div><div class="seg"><div>P</div><div>R</div><div class="of">F</div></div></div>
+        <div class="al"><div class="av">TA</div><div class="n">Tomás Aguilar<span>salió 9:40 · decide tú</span></div><div class="seg"><div>P</div><div>R</div><div>F</div></div></div>
+        <div class="k" style="margin:4px 2px 0">Dentro del plantel · 27</div>
+        <div class="al"><div class="av">AC</div><div class="n">Ana Castillo<span>entró 7:18</span></div><div class="seg"><div class="on">P</div><div>R</div><div>F</div></div></div>
+        <div class="al"><div class="av">BF</div><div class="n">Bruno Flores<span>entró 7:25</span></div><div class="seg"><div class="on">P</div><div>R</div><div>F</div></div></div>
+      </div>
+    </div>
+    <div class="pie"><b>Maestro:</b> arriba, el resumen de la puerta. Un botón deja a los 27 en presente y a los 2 sin entrada en falta; quien salió queda sin marcar para que el maestro decida. Si el plantel no tiene torniquete o nadie del grupo pasó, la pantalla se ve como hoy, sin sugerencias.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado" style="background:#2a4f7f;color:#fff"><span></span><span>●●● 5G ▮</span></div>
+      <div class="bloqueo">
+        <div class="hora">10:14</div><div class="fecha">lunes, 7 de diciembre</div>
+        <div class="push" style="margin-top:22px"><div class="ap"><span>QuillSlate · Colegio Ejemplo</span><span>ahora</span></div><b>Sofía no está en su clase de Matemáticas</b>Sofía entró a la escuela a las 07:21, pero tiene falta en su clase de Matemáticas de hoy. La prefectura ya está enterada.</div>
+        <div class="push" style="opacity:.8"><div class="ap"><span>QuillSlate · Colegio Ejemplo</span><span>ayer 19:00</span></div><b>El día de Sofía</b>Sofía: entró 07:19, salió 14:05; asistió a 6 de 6 clases; mañana entrega 3 tareas (Matemáticas, Ciencias, Inglés); nueva calificación: Historia 9.</div>
+      </div>
+    </div>
+    <div class="pie"><b>Familia:</b> el aviso urgente llega al momento, 10 minutos después del pase (para que el maestro corrija un toque equivocado), por push y correo; por WhatsApp cuando Meta apruebe la plantilla. El resumen del día llega a las 7 pm. Ninguna pantalla nueva: se abren en Avisos.</div>
+  </div>
+
+  <div class="pieza">
+    <div class="tel">
+      <div class="estado"><span>19:20</span><span>●●● 5G ▮</span></div>
+      <div class="barra"><span class="atras">‹</span><span>Qué avisos recibir</span></div>
+      <div class="cuerpo">
+        <div class="tarjeta">
+          <div class="pref"><span>Inasistencia</span><span class="chips"><span>App</span><span>WhatsApp</span><span class="off">Correo</span></span></div>
+          <div class="pref"><span>Entró pero no está en clase<span class="nuevo">NUEVO</span></span><span class="chips"><span>App</span><span>WhatsApp</span><span>Correo</span></span></div>
+          <div class="pref"><span>Resumen del día (7 pm)<span class="nuevo">NUEVO</span></span><span class="chips"><span>App</span><span class="off">WhatsApp</span><span>Correo</span></span></div>
+          <div class="pref"><span>Resumen semanal</span><span class="chips"><span>App</span><span>WhatsApp</span><span class="off">Correo</span></span></div>
+          <div class="pref"><span>Entrada y salida</span><span class="chips"><span>App</span><span class="off">WhatsApp</span><span class="off">Correo</span></span></div>
+          <div class="pref"><span>Tareas</span><span class="chips"><span>App</span><span class="off">WhatsApp</span><span class="off">Correo</span></span></div>
+        </div>
+        <div class="tarjeta" style="font-size:13px;color:var(--tenue);line-height:1.45">Si recibes el resumen del día, puedes apagar entrada y salida: ya vienen en él.</div>
+      </div>
+    </div>
+    <div class="pie"><b>Preferencias:</b> las dos filas nuevas ya existen en la web y en Android (solo texto); en iOS se agregan cuando exista esta pantalla. Por omisión el resumen no va por WhatsApp porque son ~20 mensajes al mes por familia.</div>
+  </div>
+</div>
+</body>
+</html>

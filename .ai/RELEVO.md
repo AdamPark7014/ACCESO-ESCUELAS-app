@@ -15,7 +15,7 @@
   - **Rutas nuevas:** `POST /tenants/:id/avisos/falta-a-clase` y `POST /tenants/:id/avisos/resumen-diario` (ADMIN/DIRECTOR, plantel entero, auditadas).
   - **Verificado:** `npm run typecheck` y `npm run test` en verde (API 131 suites, 2,142 pruebas; +50 nuevas), `paridad:movil` en orden. Sin Android/iOS compilados aquí (el cambio en Kotlin es solo dos etiquetas).
   - **Relevo:** sin `relevo.ps1` (nube, sin pwsh); se siguió el flujo de AGENTS.md a mano.
-  - **Pendiente:** visto bueno de Adam al boceto de pantallas (botón «Todos presentes menos…» en el pase del maestro, aviso a la familia y fila del resumen en preferencias); alta de las 2 plantillas en Meta (la hace Adam); encender los flags en el piloto.
+  - **Pendiente:** visto bueno de Adam al boceto de pantallas (`docs/bocetos/tanda1-pase-y-avisos.png`: botón «Todos presentes menos…» en el pase del maestro, aviso a la familia y fila del resumen en preferencias); alta de las 2 plantillas en Meta (la hace Adam); encender los flags en el piloto.
   - **Nada desplegado.**
 
 - **2026-12-07 ~00:40 México (claude-code, mismo hilo): bloque 16. «Hoy» del alumno en Android e iOS, según el boceto aprobado.**
