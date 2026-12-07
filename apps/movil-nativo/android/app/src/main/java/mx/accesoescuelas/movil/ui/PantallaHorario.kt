@@ -3,6 +3,7 @@ package mx.accesoescuelas.movil.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -26,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +47,10 @@ import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.ClienteApi
 import mx.accesoescuelas.movil.datos.RepositorioPaseDeClase
+import mx.accesoescuelas.movil.datos.RepositorioInscripcion
 import mx.accesoescuelas.movil.dominio.Horario
+import mx.accesoescuelas.movil.dominio.Inscripcion
+import mx.accesoescuelas.movil.dominio.MiInscripcion
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -90,6 +96,19 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
         return
     }
 
+    // Inscripción del universitario (bloque 5): solo el alumno; si la API dice que no le toca (K-12), no hay fila.
+    val esAlumno = estado.sesion?.rol == "ALUMNO"
+    val inscripcion: ModeloInscripcion = viewModel(
+        factory = ModeloInscripcion.Fabrica(RepositorioInscripcion(ClienteApi.inscripcion { AlmacenSesion(contexto).token() })),
+    )
+    val ins by inscripcion.estado.collectAsState()
+    var enInscripcion by rememberSaveable { mutableStateOf(false) }
+    if (esAlumno && tenant != null) LaunchedEffect(tenant) { inscripcion.cargar(tenant) }
+    if (enInscripcion && esAlumno && tenant != null) {
+        PantallaInscripcion(tenant, inscripcion) { enInscripcion = false }
+        return
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(avisos) },
         topBar = {
@@ -125,6 +144,22 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    (ins.datos as? MiInscripcion.ConPeriodo)?.p?.let { p ->
+                        val (titulo, linea) = Inscripcion.resumen(p)
+                        Card(
+                            onClick = { enInscripcion = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        ) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(linea, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                                Text("Abrir", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
                     when {
                         estado.cargandoHorario && estado.horario == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -151,7 +186,7 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
                                     Text(Horario.rango(b) + if (b.aula.isNotBlank()) " · ${b.aula}" else "", style = MaterialTheme.typography.bodySmall)
                                     Text(b.materia, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        if (esMaestro) b.grupo else b.docentes.joinToString(", ").ifBlank { "Sin maestro asignado" },
+                                        if (esMaestro) b.grupo.ifBlank { "Sin grupo" } else b.docentes.joinToString(", ").ifBlank { "Sin maestro asignado" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                     )

@@ -1,0 +1,317 @@
+{
+  "alumno": {
+    "id": "cmxdn5081005i97tdrsytu0zx",
+    "nombre": "Camila Flores Vega"
+  },
+  "periodo": {
+    "id": "cmxdn505i002g97tdsxxrskfu",
+    "nombre": "Primavera 2027",
+    "clave": "2027-1",
+    "inscripcionAbre": "2026-12-05T19:05:52.006Z",
+    "inscripcionCierra": "2026-12-12T19:05:52.006Z",
+    "altasBajasCierra": "2026-12-17T19:05:52.006Z",
+    "creditosMax": 20
+  },
+  "plan": {
+    "id": "cmxdn503d000q97tdrfr16hoq",
+    "clave": "ISC-2024",
+    "nombre": "Sistemas 2024"
+  },
+  "cita": {
+    "abre": "2026-12-05T20:05:52.006Z",
+    "cierra": null
+  },
+  "ventana": {
+    "abierta": true,
+    "motivo": null,
+    "mensaje": null
+  },
+  "bajasAbiertas": true,
+  "bloqueos": [],
+  "inscritas": [
+    {
+      "cursoId": "cmxdn505n002j97tdgwcf1meg",
+      "nombre": "Cálculo I",
+      "nrc": "1001",
+      "creditos": 8,
+      "docente": "Mtra. Carmen Ochoa",
+      "horario": [
+        {
+          "dia": 1,
+          "inicio": "08:00",
+          "fin": "09:30",
+          "aula": ""
+        },
+        {
+          "dia": 3,
+          "inicio": "08:00",
+          "fin": "09:30",
+          "aula": ""
+        }
+      ]
+    }
+  ],
+  "creditos": 8,
+  "poliza": {
+    "precioCreditoCentavos": 95000,
+    "estimadoCentavos": 760000
+  },
+  "materias": [
+    {
+      "materiaId": "cmxdn5035000897td4fsh1hbe",
+      "nombre": "Cálculo I",
+      "clave": null,
+      "semestre": 1,
+      "creditos": 8,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [],
+      "secciones": [
+        {
+          "id": "cmxdn505n002j97tdgwcf1meg",
+          "nrc": "1001",
+          "nombre": "Cálculo I",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 8,
+          "cupoMax": 3,
+          "inscritos": 3,
+          "lugares": 0,
+          "horario": [
+            {
+              "dia": 1,
+              "inicio": "08:00",
+              "fin": "09:30",
+              "aula": ""
+            },
+            {
+              "dia": 3,
+              "inicio": "08:00",
+              "fin": "09:30",
+              "aula": ""
+            }
+          ],
+          "inscrita": true,
+          "rechazos": [
+            {
+              "motivo": "YA_INSCRITA",
+              "mensaje": "Ya estás en esta sección."
+            },
+            {
+              "motivo": "SIN_CUPO",
+              "mensaje": "Ya no hay lugares en esta sección."
+            }
+          ],
+          "puede": false
+        },
+        {
+          "id": "cmxdn506c003897td67jmze9g",
+          "nrc": "1002",
+          "nombre": "Cálculo I",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 8,
+          "cupoMax": 30,
+          "inscritos": 1,
+          "lugares": 29,
+          "horario": [
+            {
+              "dia": 2,
+              "inicio": "08:00",
+              "fin": "09:30",
+              "aula": ""
+            },
+            {
+              "dia": 4,
+              "inicio": "08:00",
+              "fin": "09:30",
+              "aula": ""
+            }
+          ],
+          "inscrita": false,
+          "rechazos": [
+            {
+              "motivo": "YA_INSCRITA",
+              "mensaje": "Ya llevas esta materia en la sección 1001."
+            }
+          ],
+          "puede": false
+        }
+      ]
+    },
+    {
+      "materiaId": "cmxdn5036000a97tdwyci15wg",
+      "nombre": "Programación I",
+      "clave": null,
+      "semestre": 1,
+      "creditos": 6,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [],
+      "secciones": [
+        {
+          "id": "cmxdn505q002o97tdi61mcd32",
+          "nrc": "1003",
+          "nombre": "Programación I",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 6,
+          "cupoMax": 30,
+          "inscritos": 0,
+          "lugares": 30,
+          "horario": [
+            {
+              "dia": 1,
+              "inicio": "09:00",
+              "fin": "10:30",
+              "aula": ""
+            },
+            {
+              "dia": 3,
+              "inicio": "09:00",
+              "fin": "10:30",
+              "aula": ""
+            }
+          ],
+          "inscrita": false,
+          "rechazos": [
+            {
+              "motivo": "CHOQUE",
+              "mensaje": "Choca con Cálculo I (NRC 1001)."
+            }
+          ],
+          "puede": false
+        }
+      ]
+    },
+    {
+      "materiaId": "cmxdn5037000c97td9dgxe25c",
+      "nombre": "Álgebra",
+      "clave": null,
+      "semestre": 1,
+      "creditos": 6,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [],
+      "secciones": [
+        {
+          "id": "cmxdn506g003f97tdeogw9phg",
+          "nrc": "1004",
+          "nombre": "Álgebra",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 6,
+          "cupoMax": 30,
+          "inscritos": 2,
+          "lugares": 28,
+          "horario": [
+            {
+              "dia": 5,
+              "inicio": "08:00",
+              "fin": "10:00",
+              "aula": ""
+            }
+          ],
+          "inscrita": false,
+          "rechazos": [],
+          "puede": true
+        }
+      ]
+    },
+    {
+      "materiaId": "cmxdn5039000o97td3lyqczn0",
+      "nombre": "Ética",
+      "clave": null,
+      "semestre": 1,
+      "creditos": 4,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [],
+      "secciones": []
+    },
+    {
+      "materiaId": "cmxdn5037000e97tdsbdtd5vl",
+      "nombre": "Cálculo II",
+      "clave": null,
+      "semestre": 2,
+      "creditos": 8,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [
+        {
+          "materiaId": "cmxdn5035000897td4fsh1hbe",
+          "nombre": "Cálculo I",
+          "acreditada": false
+        }
+      ],
+      "secciones": [
+        {
+          "id": "cmxdn506m003l97tdgn1p7im9",
+          "nrc": "1005",
+          "nombre": "Cálculo II",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 8,
+          "cupoMax": 30,
+          "inscritos": 1,
+          "lugares": 29,
+          "horario": [
+            {
+              "dia": 2,
+              "inicio": "12:00",
+              "fin": "13:30",
+              "aula": ""
+            }
+          ],
+          "inscrita": false,
+          "rechazos": [
+            {
+              "motivo": "PRERREQUISITO",
+              "mensaje": "Te falta acreditar su prerrequisito."
+            }
+          ],
+          "puede": false
+        }
+      ]
+    },
+    {
+      "materiaId": "cmxdn5037000g97td2tau84ph",
+      "nombre": "Programación II",
+      "clave": null,
+      "semestre": 2,
+      "creditos": 6,
+      "obligatoria": true,
+      "acreditada": false,
+      "prerrequisitos": [
+        {
+          "materiaId": "cmxdn5036000a97tdwyci15wg",
+          "nombre": "Programación I",
+          "acreditada": false
+        }
+      ],
+      "secciones": [
+        {
+          "id": "cmxdn506r003r97tdx8id8bv7",
+          "nrc": "1006",
+          "nombre": "Programación II",
+          "docente": "Mtra. Carmen Ochoa",
+          "creditos": 6,
+          "cupoMax": 30,
+          "inscritos": 0,
+          "lugares": 30,
+          "horario": [
+            {
+              "dia": 4,
+              "inicio": "12:00",
+              "fin": "13:30",
+              "aula": ""
+            }
+          ],
+          "inscrita": false,
+          "rechazos": [
+            {
+              "motivo": "PRERREQUISITO",
+              "mensaje": "Te falta acreditar su prerrequisito."
+            }
+          ],
+          "puede": false
+        }
+      ]
+    }
+  ]
+}

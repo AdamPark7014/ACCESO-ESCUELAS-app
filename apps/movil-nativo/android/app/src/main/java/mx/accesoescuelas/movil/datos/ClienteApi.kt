@@ -141,6 +141,10 @@ object ClienteApi {
     fun paseDeClase(proveedorDeToken: () -> String?): ApiPaseDeClase =
         armar(proveedorDeToken).create(ApiPaseDeClase::class.java)
 
+    /** Inscripción en línea del universitario (bloque 5). */
+    fun inscripcion(proveedorDeToken: () -> String?): ApiInscripcion =
+        armar(proveedorDeToken).create(ApiInscripcion::class.java)
+
     /** Comunicados de la escuela y mensajes directos maestro-familia (`/conversaciones`, `/comunicados`). */
     fun comunicacion(proveedorDeToken: () -> String?): ApiComunicacion =
         armar(proveedorDeToken).create(ApiComunicacion::class.java)

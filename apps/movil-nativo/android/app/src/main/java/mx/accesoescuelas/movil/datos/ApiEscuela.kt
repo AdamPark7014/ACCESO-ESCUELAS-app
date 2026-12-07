@@ -195,7 +195,8 @@ data class BloqueHorarioDto(
     val fin: String,
     val aula: String = "",
     val curso: NombreDto,
-    val grupo: NombreDto,
+    /** Null en las secciones universitarias (oferta libre): no pertenecen a un grupo. */
+    val grupo: NombreDto? = null,
     val docentes: List<String> = emptyList(),
 )
 
