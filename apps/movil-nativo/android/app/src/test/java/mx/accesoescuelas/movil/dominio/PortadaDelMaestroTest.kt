@@ -30,6 +30,16 @@ class PortadaDelMaestroTest {
     }
 
     @Test
+    fun `antes de la primera clase de hoy la jornada no ha empezado`() {
+        assertTrue(PortadaDelMaestro.jornadaSinEmpezar(horario, LocalDateTime.of(martes, java.time.LocalTime.of(3, 30))))
+        assertTrue(!PortadaDelMaestro.jornadaSinEmpezar(horario, LocalDateTime.of(martes, java.time.LocalTime.of(9, 0))))
+        assertTrue(!PortadaDelMaestro.jornadaSinEmpezar(horario, LocalDateTime.of(martes, java.time.LocalTime.of(13, 0))))
+        // Sin clases ese día (miércoles) o sin horario, se queda como estaba.
+        assertTrue(!PortadaDelMaestro.jornadaSinEmpezar(horario, LocalDateTime.of(martes.plusDays(1), java.time.LocalTime.of(3, 30))))
+        assertTrue(!PortadaDelMaestro.jornadaSinEmpezar(null, LocalDateTime.of(martes, java.time.LocalTime.of(3, 30))))
+    }
+
+    @Test
     fun `entre clases sale la siguiente de hoy`() {
         val c = PortadaDelMaestro.claseClave(horario, LocalDateTime.of(martes, java.time.LocalTime.of(10, 0)))!!
         assertEquals("mar2", c.bloque.id)

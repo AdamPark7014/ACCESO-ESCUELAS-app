@@ -113,6 +113,8 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal, mensajesSinLeer:
     }
     val ahora = LocalDateTime.ofInstant(instante, RelojEscolar.zonaOSuplente(jornada?.zona))
     val finDeSemana = jornada?.finDeSemana == true
+    // Antes de la primera clase de hoy nadie llega tarde todavía: sin alarma.
+    val sinEmpezar = !finDeSemana && PortadaDelMaestro.jornadaSinEmpezar(jornada?.horario, ahora)
 
     Scaffold(
         topBar = {
@@ -288,7 +290,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal, mensajesSinLeer:
                         }
                     } else {
                         Encabezado("Pase de lista de hoy")
-                        if (lector is Lector.SinSenal) {
+                        if (lector is Lector.SinSenal && !sinEmpezar) {
                             Aviso(
                                 "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
                                     "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
@@ -329,7 +331,7 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal, mensajesSinLeer:
                                             a,
                                             a.alumnoId in seleccion,
                                             !estado.marcando && !finDeSemana,
-                                            finDeSemana = finDeSemana,
+                                            finDeSemana = finDeSemana || sinEmpezar,
                                             alAbrirFicha = { modelo.abrirFicha(a.alumnoId) },
                                         ) {
                                             elegidos = if (a.alumnoId in elegidos) elegidos - a.alumnoId else elegidos + a.alumnoId

@@ -126,6 +126,16 @@ enum PortadaDelMaestro {
         return nil
     }
 
+    /// Antes de su primera clase de hoy todavía no se espera a nadie: ni aviso
+    /// del lector ni «Sin registro» en rojo (capataz, 07-12-2026). Sin clases
+    /// hoy o sin horario, `false`: se queda como estaba.
+    static func jornadaSinEmpezar(_ bloques: [BloqueHorario]?, ahora: MomentoEscolar) -> Bool {
+        guard let bloques,
+              let primera = Horario.delDia(bloques, ahora.diaIso).compactMap({ minutos($0.inicio) }).min()
+        else { return false }
+        return ahora.minutos < primera
+    }
+
     /// «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30».
     static func cuando(_ c: ClaseClave) -> String {
         let ini = sinCero(c.bloque.inicio)

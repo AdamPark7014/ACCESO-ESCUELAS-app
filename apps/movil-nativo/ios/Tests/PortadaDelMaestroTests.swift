@@ -22,6 +22,15 @@ final class PortadaDelMaestroTests: XCTestCase {
         XCTAssertEqual(PortadaDelMaestro.cuando(c), "Ahora · hasta 9:50")
     }
 
+    func testAntesDeLaPrimeraClaseDeHoyLaJornadaNoHaEmpezado() {
+        XCTAssertTrue(PortadaDelMaestro.jornadaSinEmpezar(horario, ahora: martes(3, 30)))
+        XCTAssertFalse(PortadaDelMaestro.jornadaSinEmpezar(horario, ahora: martes(9)))
+        XCTAssertFalse(PortadaDelMaestro.jornadaSinEmpezar(horario, ahora: martes(13)))
+        // Sin clases ese día (miércoles) o sin horario, se queda como estaba.
+        XCTAssertFalse(PortadaDelMaestro.jornadaSinEmpezar(horario, ahora: MomentoEscolar(anio: 2026, mes: 12, dia: 9, hora: 3, minuto: 30)))
+        XCTAssertFalse(PortadaDelMaestro.jornadaSinEmpezar(nil, ahora: martes(3, 30)))
+    }
+
     func testEntreClasesSaleLaSiguienteDeHoy() {
         let c = PortadaDelMaestro.claseClave(horario, ahora: martes(10))!
         XCTAssertEqual(c.bloque.id, "mar2")

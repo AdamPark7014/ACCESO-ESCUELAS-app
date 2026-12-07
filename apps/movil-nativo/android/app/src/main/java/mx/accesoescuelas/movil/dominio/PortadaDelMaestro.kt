@@ -69,6 +69,19 @@ object PortadaDelMaestro {
         return null
     }
 
+    /**
+     * Antes de su primera clase de hoy todavía no se espera a nadie: ni aviso
+     * del lector ni «Sin registro» en rojo (capataz, 07-12-2026). Sin clases
+     * hoy o sin horario, `false`: se queda como estaba.
+     */
+    fun jornadaSinEmpezar(bloques: List<BloqueHorario>?, ahora: LocalDateTime): Boolean {
+        val primera = bloques
+            ?.let { Horario.delDia(it, ahora.dayOfWeek.value) }
+            ?.mapNotNull { hora(it.inicio) }
+            ?.minOrNull() ?: return false
+        return ahora.toLocalTime().isBefore(primera)
+    }
+
     /** «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30». */
     fun cuando(c: ClaseClave): String {
         val ini = c.bloque.inicio.removePrefix("0")

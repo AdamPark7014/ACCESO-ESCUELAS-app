@@ -24,6 +24,10 @@ struct PantallaMaestro: View {
         elegidos.intersection(Set((jornada?.grupos ?? []).flatMap { $0.sinPaso }))
     }
     private var lector: Lector { jornada.map { PaseDeLista.lector($0.grupos) } ?? .normal }
+    /// Antes de la primera clase de hoy nadie llega tarde todavía: sin alarma.
+    private var sinEmpezar: Bool {
+        jornada?.finDeSemana != true && PortadaDelMaestro.jornadaSinEmpezar(jornada?.horario, ahora: ahora)
+    }
 
     private func estaCallado(_ g: GrupoDelMaestro) -> Bool {
         if case let .callados(ids) = lector { return ids.contains(g.grupoId) }
@@ -173,7 +177,7 @@ struct PantallaMaestro: View {
             .frame(minHeight: 44)
         } else {
             encabezado("Pase de lista de hoy")
-            if lector == .sinSenal {
+            if lector == .sinSenal && !sinEmpezar {
                 aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de suponer que no vinieron.",
                       color: Acceso.retardo) { EmptyView() }
             }
@@ -276,7 +280,7 @@ struct PantallaMaestro: View {
         VStack(spacing: 0) {
             ForEach(Array(g.alumnos.enumerated()), id: \.element.id) { i, a in
                 if i > 0 { Divider() }
-                renglon(a, activo: !finDeSemana && !modelo.estado.marcando, finDeSemana: finDeSemana)
+                renglon(a, activo: !finDeSemana && !modelo.estado.marcando, finDeSemana: finDeSemana || sinEmpezar)
             }
         }
         .background(Marca.superficie).cornerRadius(12)
