@@ -80,7 +80,7 @@ Crea o completa el colegio `universidad-demo`, siempre con datos ficticios:
 
 - el nivel Universidad con oferta libre y un ciclo vigente;
 - dos carreras con planes y prerrequisitos (Cálculo II pide Cálculo I) y precio por crédito;
-- el periodo «Primavera 2027», con la inscripción abierta, 8 secciones publicadas y 24 alumnos con cita.
+- el periodo «Primavera 2027», con la inscripción abierta, 13 secciones publicadas (cinco materias con dos secciones, para probar la alternativa cuando una choca) y 24 alumnos con cita.
 
 Es idempotente: se puede correr las veces que haga falta y solo agrega lo que falta. No corre con
 `NODE_ENV=production`. Con `SEED_ADMIN_PASSWORD` deja `direccion@universidad-demo.test` (ADMIN) y

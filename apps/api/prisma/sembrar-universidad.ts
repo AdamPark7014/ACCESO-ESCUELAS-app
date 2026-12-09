@@ -7,7 +7,8 @@
  *   - un nivel Universidad con oferta libre (sin él, Oferta, Planes y Citas no salen en el menú);
  *   - un ciclo vigente;
  *   - dos carreras (ISC y ADM) con sus planes, prerrequisitos y precio por crédito;
- *   - el periodo «Primavera 2027», con la inscripción abierta desde hace dos días y 8 secciones publicadas;
+ *   - el periodo «Primavera 2027», con la inscripción abierta desde hace dos días y 13 secciones publicadas: cinco
+ *     materias tienen dos secciones con otro horario y otro maestro, para probar «Mejor la NRC…» cuando una choca;
  *   - 24 alumnos con plan y cita.
  *
  * Es idempotente: cada pieza se busca por su clave natural y solo se crea lo que falta. Correrlo dos veces no
@@ -41,15 +42,22 @@ const PLAN_ISC: Array<[string, number, number, string[]]> = [
 const PLAN_ADM: Array<[string, number, number, string[]]> = [
   ['Contabilidad I', 1, 6, []], ['Economía', 1, 6, []], ['Ética', 1, 4, []], ['Contabilidad II', 2, 6, ['Contabilidad I']],
 ];
-const SECCIONES: Array<[string, string, number, Array<{ dia: number; inicio: string; fin: string }>]> = [
-  ['Cálculo I', '1001', 30, [{ dia: 1, inicio: '08:00', fin: '09:30' }, { dia: 3, inicio: '08:00', fin: '09:30' }]],
-  ['Programación I', '1003', 30, [{ dia: 1, inicio: '09:00', fin: '10:30' }, { dia: 3, inicio: '09:00', fin: '10:30' }]],
-  ['Álgebra', '1004', 30, [{ dia: 5, inicio: '08:00', fin: '10:00' }]],
-  ['Cálculo II', '1005', 30, [{ dia: 2, inicio: '12:00', fin: '13:30' }]],
-  ['Contabilidad I', '2001', 30, [{ dia: 2, inicio: '10:00', fin: '11:30' }]],
-  ['Economía', '2002', 30, [{ dia: 4, inicio: '10:00', fin: '11:30' }]],
-  ['Contabilidad II', '2003', 30, [{ dia: 5, inicio: '12:00', fin: '13:30' }]],
-  ['Ética', '3001', 40, [{ dia: 5, inicio: '16:00', fin: '18:00' }]],
+// [materia, NRC, cupo, horario, maestro (0 = Mtra. Ochoa, 1 = Mtro. Ibarra)]. Programación I 1003 choca con Cálculo I
+// 1001 (lunes y miércoles a las 9:00); la 1006, martes y jueves, es la salida que la app ofrece.
+const SECCIONES: Array<[string, string, number, Array<{ dia: number; inicio: string; fin: string }>, number]> = [
+  ['Cálculo I', '1001', 30, [{ dia: 1, inicio: '08:00', fin: '09:30' }, { dia: 3, inicio: '08:00', fin: '09:30' }], 0],
+  ['Cálculo I', '1002', 30, [{ dia: 2, inicio: '16:00', fin: '17:30' }, { dia: 4, inicio: '16:00', fin: '17:30' }], 1],
+  ['Programación I', '1003', 30, [{ dia: 1, inicio: '09:00', fin: '10:30' }, { dia: 3, inicio: '09:00', fin: '10:30' }], 0],
+  ['Programación I', '1006', 25, [{ dia: 2, inicio: '08:00', fin: '09:30' }, { dia: 4, inicio: '08:00', fin: '09:30' }], 1],
+  ['Álgebra', '1004', 30, [{ dia: 5, inicio: '08:00', fin: '10:00' }], 0],
+  ['Álgebra', '1007', 30, [{ dia: 6, inicio: '09:00', fin: '11:00' }], 1],
+  ['Cálculo II', '1005', 30, [{ dia: 2, inicio: '12:00', fin: '13:30' }], 0],
+  ['Contabilidad I', '2001', 30, [{ dia: 2, inicio: '10:00', fin: '11:30' }], 0],
+  ['Contabilidad I', '2004', 30, [{ dia: 4, inicio: '12:00', fin: '13:30' }], 1],
+  ['Economía', '2002', 30, [{ dia: 4, inicio: '10:00', fin: '11:30' }], 0],
+  ['Contabilidad II', '2003', 30, [{ dia: 5, inicio: '12:00', fin: '13:30' }], 0],
+  ['Ética', '3001', 40, [{ dia: 5, inicio: '16:00', fin: '18:00' }], 0],
+  ['Ética', '3002', 40, [{ dia: 3, inicio: '18:00', fin: '20:00' }], 1],
 ];
 
 async function main() {
@@ -114,15 +122,22 @@ async function main() {
   }
   const periodoId = periodo.id;
 
-  const docente = await prisma.usuario.upsert({
-    where: { email: 'docente@universidad-demo.test' },
-    update: {},
-    // Cuenta sin contraseña usable: solo da nombre a las secciones.
-    create: { email: 'docente@universidad-demo.test', nombre: 'Mtra. Carmen Ochoa', rol: 'DOCENTE', tenantId: t, passwordHash: await bcrypt.hash(randomBytes(24).toString('base64url'), 10) },
-  });
+  // Cuentas sin contraseña usable: solo dan nombre a las secciones.
+  const maestro = async (email: string, nombre: string) =>
+    (
+      await prisma.usuario.upsert({
+        where: { email },
+        update: {},
+        create: { email, nombre, rol: 'DOCENTE', tenantId: t, passwordHash: await bcrypt.hash(randomBytes(24).toString('base64url'), 10) },
+      })
+    ).id;
+  const maestros = [
+    await maestro('docente@universidad-demo.test', 'Mtra. Carmen Ochoa'),
+    await maestro('docente2@universidad-demo.test', 'Mtro. Raúl Ibarra'),
+  ];
   const existentes = new Set((await prisma.curso.findMany({ where: { tenantId: t, periodoId }, select: { nrc: true } })).map((c) => c.nrc));
-  for (const [m, nrc, cupoMax, horario] of SECCIONES) {
-    if (!existentes.has(nrc)) await oferta.crearSeccion(t, periodoId, { materiaId: M[m], nrc, cupoMax, docenteUsuarioId: docente.id, horario });
+  for (const [m, nrc, cupoMax, horario, quien] of SECCIONES) {
+    if (!existentes.has(nrc)) await oferta.crearSeccion(t, periodoId, { materiaId: M[m], nrc, cupoMax, docenteUsuarioId: maestros[quien], horario });
   }
   await oferta.avanzar(t, periodoId, 'APROBADA');
   await oferta.avanzar(t, periodoId, 'PUBLICADA');
