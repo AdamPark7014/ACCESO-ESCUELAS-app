@@ -8,6 +8,8 @@ final class HorasTests: XCTestCase {
         XCTAssertEqual(Horas.sinCero("00:30"), "0:30")
         XCTAssertEqual(Horas.sinCero("13:00"), "13:00")
         XCTAssertEqual(Horas.sinCero("08:00:00"), "8:00:00")
+        // Como `\d` en Kotlin: solo dígitos ASCII cuentan.
+        XCTAssertEqual(Horas.sinCero("0٣:00"), "0٣:00")
     }
 
     func testRangoConRaya() {

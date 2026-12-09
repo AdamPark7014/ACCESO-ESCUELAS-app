@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import mx.accesoescuelas.movil.datos.FuenteDeInscripcion
 import mx.accesoescuelas.movil.datos.errorHttp
+import mx.accesoescuelas.movil.dominio.DeshacerBaja
 import mx.accesoescuelas.movil.dominio.MiInscripcion
+import mx.accesoescuelas.movil.dominio.ProyeccionDeInscripcion
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -21,19 +23,27 @@ class ModeloInscripcionTest {
     private class Servidor : FuenteDeInscripcion {
         var vistas = 0
         var altas = 0
+        val inscritas = mutableListOf<String>()
+        val bajas = mutableListOf<String>()
         var fallaVer: Throwable? = null
         var fallaAlta: Throwable? = null
+        /** Lo que contesta `ver`; por omisión, sin periodo. */
+        var proyeccion: ProyeccionDeInscripcion? = null
         override suspend fun ver(tenantId: String): MiInscripcion {
             vistas++
             fallaVer?.let { throw it }
-            return MiInscripcion.SinPeriodo("v$vistas")
+            return proyeccion?.let { MiInscripcion.ConPeriodo(it) } ?: MiInscripcion.SinPeriodo("v$vistas")
         }
         override suspend fun inscribir(tenantId: String, cursoId: String): Long? {
             altas++
+            inscritas += cursoId
             fallaAlta?.let { throw it }
             return 760000
         }
-        override suspend fun baja(tenantId: String, cursoId: String): Long? = 0
+        override suspend fun baja(tenantId: String, cursoId: String): Long? {
+            bajas += cursoId
+            return 0
+        }
     }
 
     private val servidor = Servidor()
@@ -64,12 +74,14 @@ class ModeloInscripcionTest {
     }
 
     @Test
-    fun `inscribir avisa con el costo y vuelve a pedir la proyeccion`() {
+    fun `inscribir avisa con los creditos y vuelve a pedir la proyeccion`() {
         modelo.cargar("t1")
+        servidor.proyeccion = proyeccion(abierta = true)
         modelo.inscribir("s1", "Álgebra", "1004")
         assertEquals(1, servidor.altas)
         assertEquals(2, servidor.vistas)
-        assertEquals("Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en \$7,600.00.", modelo.estado.value.aviso)
+        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+        assertNull(modelo.estado.value.aviso?.deshacer)
         assertNull(modelo.estado.value.ocupado)
     }
 
@@ -78,6 +90,36 @@ class ModeloInscripcionTest {
         modelo.cargar("t1")
         servidor.fallaAlta = errorHttp(409, "Ya no hay lugares en esta sección.")
         modelo.inscribir("s1", "Álgebra", "1004")
-        assertEquals("Ya no hay lugares en esta sección.", modelo.estado.value.aviso)
+        assertEquals("Ya no hay lugares en esta sección.", modelo.estado.value.aviso?.texto)
     }
+
+    @Test
+    fun `la baja ofrece deshacer, y deshacer vuelve a pedir la misma seccion`() {
+        servidor.proyeccion = proyeccion(abierta = true)
+        modelo.cargar("t1")
+        modelo.baja("c1", "Álgebra", "1004")
+        assertEquals(listOf("c1"), servidor.bajas)
+        val aviso = modelo.estado.value.aviso!!
+        assertEquals("Diste de baja Álgebra. Ahora llevas 2 de 20 créditos.", aviso.texto)
+        assertEquals(DeshacerBaja("c1", "Álgebra", "1004"), aviso.deshacer)
+        modelo.avisoVisto()
+        modelo.deshacer(aviso.deshacer!!)
+        assertEquals(listOf("c1"), servidor.inscritas)
+        assertNull(modelo.estado.value.aviso?.deshacer)
+        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+    }
+
+    @Test
+    fun `sin inscripcion abierta la baja no ofrece deshacer`() {
+        servidor.proyeccion = proyeccion(abierta = false)
+        modelo.cargar("t1")
+        modelo.baja("c1", "Álgebra", "1004")
+        assertEquals("Diste de baja Álgebra. Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+        assertNull(modelo.estado.value.aviso?.deshacer)
+    }
+
+    private fun proyeccion(abierta: Boolean) = ProyeccionDeInscripcion(
+        "Primavera 2027", "2026-12-12T19:05:52Z", "2026-12-17T19:05:52Z", 20, null, null,
+        abierta, null, true, emptyList(), emptyList(), 2, 95000, 190000, emptyList(),
+    )
 }

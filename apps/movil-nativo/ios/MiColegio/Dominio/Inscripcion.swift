@@ -79,7 +79,7 @@ enum Inscripcion {
 
     /// «08:05» → «8:05». 24 h sin cero inicial, como los horarios de la web.
     static func horaSinCero(_ hhmm: String) -> String {
-        hhmm.count == 5 && hhmm.hasPrefix("0") ? String(hhmm.dropFirst()) : hhmm
+        Horas.sinCero(hhmm)
     }
 
     /// «Lun y Mié 8:00–9:30 · Vie 10:00–11:00». Agrupa los días que comparten horas.
@@ -96,7 +96,7 @@ enum Inscripcion {
             let (ini, fin, ds) = porHoras[k]!
             let nombres = Array(Set(ds)).sorted().map { $0 >= 1 && $0 < dias.count ? dias[$0] : "Día \($0)" }
             let lista = nombres.count > 1 ? nombres.dropLast().joined(separator: ", ") + " y " + nombres.last! : nombres[0]
-            return "\(lista) \(horaSinCero(ini))–\(horaSinCero(fin))"
+            return "\(lista) \(Horas.rango(ini, fin))"
         }.joined(separator: " · ")
     }
 
@@ -145,11 +145,79 @@ enum Inscripcion {
 
     static func textoCreditos(_ p: ProyeccionDeInscripcion) -> String { "\(p.creditos) de \(p.creditosMax) créditos" }
 
-    /// «Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en $7,600.00.»
-    static func avisoInscrita(_ materia: String, nrc: String?, totalCentavos: Int64?) -> String {
-        "Quedaste en \(materia)\(nrc.map { " (NRC \($0))" } ?? "")."
-            + (totalCentavos.map { " Tu costo de inscripción va en \(Colegiaturas.pesos($0))." } ?? "")
+    /// El único botón lleno de la pantalla: la primera sección que se puede tomar, en el orden del plan. Las demás
+    /// llevan botón tonal (capataz, 07-12-2026: «un solo botón lleno por pantalla»).
+    static func sugerida(_ p: ProyeccionDeInscripcion) -> String? {
+        for grupo in porSemestre(p.materias) {
+            for m in grupo.materias {
+                if let s = m.secciones.first(where: { sePuede(p, $0) }) { return s.id }
+            }
+        }
+        return nil
     }
 
-    static func avisoBaja(_ materia: String) -> String { "Diste de baja \(materia). Tu costo se ajusta solo." }
+    /// Si la sección choca de horario, otra sección de la misma materia que sí se puede tomar; si no, nil. Se ofrece
+    /// una sola vez por materia (en la primera sección que choca), para no repetir el mismo botón.
+    static func alternativa(_ p: ProyeccionDeInscripcion, _ m: MateriaParaInscribir, _ s: SeccionParaInscribir) -> SeccionParaInscribir? {
+        let primera = m.secciones.first { c in c.rechazos.contains { $0.motivo == "CHOQUE" } }
+        guard primera?.id == s.id else { return nil }
+        return m.secciones.first { $0.id != s.id && sePuede(p, $0) }
+    }
+
+    /// «Arriba está la NRC 1006 (Mar y Jue 8:00–9:30), que sí cabe en tu semana.» La alternativa siempre va arriba, con
+    /// su botón (`seccionesVisibles` pone primero las que se pueden tomar): aquí solo se dice cuál es, sin otro botón.
+    static func textoAlternativa(_ otra: SeccionParaInscribir) -> String {
+        "Arriba está " + (otra.nrc.map { "la NRC \($0)" } ?? otra.nombre) + " (\(horarioLegible(otra.horario))), que sí cabe en tu semana."
+    }
+
+    /// «Deshacer» solo si volver a inscribirse se puede: inscripción abierta y sin bloqueos.
+    static func sePuedeDeshacer(_ p: ProyeccionDeInscripcion?) -> Bool {
+        guard let p = p else { return false }
+        return p.ventanaAbierta && p.bloqueos.isEmpty
+    }
+
+    /// En una materia ya inscrita solo se enseña la sección propia: las otras dirían todas «Ya llevas esta materia». Si
+    /// no, primero las que se pueden tomar (con su botón) y después las que chocan o están llenas, con su porqué.
+    static func seccionesVisibles(_ p: ProyeccionDeInscripcion, _ m: MateriaParaInscribir) -> [SeccionParaInscribir] {
+        let propias = m.secciones.filter { $0.inscrita }
+        if !propias.isEmpty { return propias }
+        // Orden estable: dentro de cada grupo se respeta el orden de la API.
+        return m.secciones.filter { sePuede(p, $0) } + m.secciones.filter { !sePuede(p, $0) }
+    }
+
+    /// Antes de confirmar la baja, las cifras: créditos y costo estimado, de antes y de después. El costo nuevo resta
+    /// solo los créditos de la materia al precio por crédito; la API lo vuelve a calcular al soltarla.
+    static func textoBaja(_ p: ProyeccionDeInscripcion, _ m: MateriaInscrita) -> String {
+        let despues = max(p.estimadoCentavos - Int64(m.creditos) * p.precioCreditoCentavos, 0)
+        let costo = p.precioCreditoCentavos > 0
+            ? " y tu costo estimado baja de \(Colegiaturas.pesos(p.estimadoCentavos)) a \(Colegiaturas.pesos(despues))"
+            : ""
+        return "Pasas de \(p.creditos) a \(max(p.creditos - m.creditos, 0)) créditos\(costo). Si la sección se llena, "
+            + "puede que ya no vuelvas a entrar."
+    }
+
+    /// «Te inscribiste a Álgebra (NRC 1004). Ahora llevas 14 de 20 créditos.» El costo ya está en la barra de abajo.
+    static func avisoInscrita(_ materia: String, nrc: String?, _ p: ProyeccionDeInscripcion?) -> String {
+        "Te inscribiste a \(materia)\(nrc.map { " (NRC \($0))" } ?? "")."
+            + (p.map { " Ahora llevas \(textoCreditos($0))." } ?? "")
+    }
+
+    /// «Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.» Los créditos salen de la proyección ya rehecha.
+    /// «Llevas» y no «te quedan»: «te quedan 0 de 20» se leía como que ya no cabe nada (capataz, 08-12-2026).
+    static func avisoBaja(_ materia: String, _ p: ProyeccionDeInscripcion?) -> String {
+        "Diste de baja \(materia)." + (p.map { " Ahora llevas \(textoCreditos($0))." } ?? "")
+    }
+}
+
+/// Lo que hace falta para volver a inscribir una sección recién soltada («Deshacer»).
+struct DeshacerBaja: Equatable {
+    let cursoId: String
+    let materia: String
+    let nrc: String?
+}
+
+/// Aviso de una sola vez; tras una baja trae «Deshacer».
+struct AvisoDeInscripcion: Equatable {
+    let texto: String
+    var deshacer: DeshacerBaja? = nil
 }

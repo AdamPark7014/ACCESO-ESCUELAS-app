@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import mx.accesoescuelas.movil.datos.FuenteDeInscripcion
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
+import mx.accesoescuelas.movil.dominio.AvisoDeInscripcion
+import mx.accesoescuelas.movil.dominio.DeshacerBaja
 import mx.accesoescuelas.movil.dominio.Inscripcion
 import mx.accesoescuelas.movil.dominio.MiInscripcion
 
@@ -19,8 +21,8 @@ data class EstadoInscripcion(
     val noAplica: Boolean = false,
     /** Id de la sección o curso que se está moviendo: su botón espera y los demás no se pueden pulsar. */
     val ocupado: String? = null,
-    /** Aviso de una sola vez (quedaste inscrito, diste de baja o el porqué del rechazo). */
-    val aviso: String? = null,
+    /** Aviso de una sola vez (te inscribiste, diste de baja con «Deshacer», o el porqué del rechazo). */
+    val aviso: AvisoDeInscripcion? = null,
 )
 
 /**
@@ -52,20 +54,35 @@ class ModeloInscripcion(private val fuente: FuenteDeInscripcion) : ViewModel() {
     }
 
     fun inscribir(seccionId: String, materia: String, nrc: String?) =
-        mover(seccionId) { fuente.inscribir(tenant, seccionId).let { Inscripcion.avisoInscrita(materia, nrc, it) } }
+        mover(seccionId, { fuente.inscribir(tenant, seccionId) }) { _, nuevo ->
+            AvisoDeInscripcion(Inscripcion.avisoInscrita(materia, nrc, (nuevo as? MiInscripcion.ConPeriodo)?.p))
+        }
 
-    fun baja(cursoId: String, materia: String) =
-        mover(cursoId) { fuente.baja(tenant, cursoId); Inscripcion.avisoBaja(materia) }
+    /** La baja avisa cuántos créditos quedan y ofrece «Deshacer», que vuelve a pedir la misma sección. */
+    fun baja(cursoId: String, materia: String, nrc: String?) =
+        mover(cursoId, { fuente.baja(tenant, cursoId) }) { _, nuevo ->
+            val p = (nuevo as? MiInscripcion.ConPeriodo)?.p
+            AvisoDeInscripcion(
+                Inscripcion.avisoBaja(materia, p),
+                DeshacerBaja(cursoId, materia, nrc).takeIf { Inscripcion.sePuedeDeshacer(p) },
+            )
+        }
 
-    private fun mover(id: String, accion: suspend () -> String) {
+    /** «Deshacer» de la barra de aviso: si alguien tomó el lugar mientras tanto, la API lo dice con su texto. */
+    fun deshacer(d: DeshacerBaja) = inscribir(d.cursoId, d.materia, d.nrc)
+
+    private fun mover(id: String, accion: suspend () -> Long?, aviso: (Long?, MiInscripcion?) -> AvisoDeInscripcion) {
         if (_estado.value.ocupado != null || tenant.isEmpty()) return
         _estado.value = _estado.value.copy(ocupado = id, aviso = null)
         viewModelScope.launch {
-            val aviso = runCatching { accion() }
-                .getOrElse { MensajeDelServidor.de(it, "No se pudo completar. Revisa tu conexión e inténtalo otra vez.") }
+            val resultado = runCatching { accion() }
             // Pase lo que pase, la verdad vuelve de la API (otro alumno pudo tomar el último lugar).
             val nuevo = runCatching { fuente.ver(tenant) }.getOrNull()
-            _estado.value = _estado.value.copy(ocupado = null, aviso = aviso, datos = nuevo ?: _estado.value.datos)
+            val texto = resultado.fold(
+                { aviso(it, nuevo) },
+                { AvisoDeInscripcion(MensajeDelServidor.de(it, "No se pudo completar. Revisa tu conexión e inténtalo otra vez.")) },
+            )
+            _estado.value = _estado.value.copy(ocupado = null, aviso = texto, datos = nuevo ?: _estado.value.datos)
         }
     }
 

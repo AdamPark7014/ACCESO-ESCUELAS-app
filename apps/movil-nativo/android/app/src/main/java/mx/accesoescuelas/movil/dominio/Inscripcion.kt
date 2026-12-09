@@ -74,7 +74,7 @@ object Inscripcion {
     private val DIAS = listOf("", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 
     /** «08:05» → «8:05». 24 h sin cero inicial, como los horarios de la web. */
-    fun horaSinCero(hhmm: String): String = hhmm.replace(Regex("^0(\\d)"), "$1")
+    fun horaSinCero(hhmm: String): String = Horas.sinCero(hhmm)
 
     /** «Lun y Mié 8:00–9:30 · Vie 10:00–11:00». Agrupa los días que comparten horas (igual que `horarioLegible`). */
     fun horarioLegible(bloques: List<BloqueDeSeccion>): String {
@@ -84,7 +84,7 @@ object Inscripcion {
         return porHoras.entries.joinToString(" · ") { (horas, dias) ->
             val nombres = dias.distinct().sorted().map { DIAS.getOrElse(it) { "Día $it" } }
             val lista = if (nombres.size > 1) nombres.dropLast(1).joinToString(", ") + " y " + nombres.last() else nombres.first()
-            "$lista ${horaSinCero(horas.first)}–${horaSinCero(horas.second)}"
+            "$lista ${Horas.rango(horas.first, horas.second)}"
         }
     }
 
@@ -124,10 +124,68 @@ object Inscripcion {
 
     fun textoCreditos(p: ProyeccionDeInscripcion): String = "${p.creditos} de ${p.creditosMax} créditos"
 
-    /** «Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en $7,600.00.» */
-    fun avisoInscrita(materia: String, nrc: String?, totalCentavos: Long?): String =
-        "Quedaste en $materia${nrc?.let { " (NRC $it)" } ?: ""}." +
-            (totalCentavos?.let { " Tu costo de inscripción va en ${Colegiaturas.pesos(it)}." } ?: "")
+    /**
+     * El único botón lleno de la pantalla: la primera sección que se puede tomar, en el orden del plan (semestre y
+     * materia). Las demás llevan botón tonal (capataz, 07-12-2026: «un solo botón lleno por pantalla»).
+     */
+    fun sugerida(p: ProyeccionDeInscripcion): String? =
+        porSemestre(p.materias).asSequence().flatMap { it.second.asSequence() }.flatMap { it.secciones.asSequence() }
+            .firstOrNull { sePuede(p, it) }?.id
 
-    fun avisoBaja(materia: String): String = "Diste de baja $materia. Tu costo se ajusta solo."
+    /**
+     * Si la sección choca de horario, otra sección de la misma materia que sí se puede tomar; si no, null. Se ofrece una
+     * sola vez por materia (en la primera sección que choca), para no repetir el mismo botón.
+     */
+    fun alternativa(p: ProyeccionDeInscripcion, m: MateriaParaInscribir, s: SeccionParaInscribir): SeccionParaInscribir? {
+        val chocan = m.secciones.filter { c -> c.rechazos.any { it.motivo == "CHOQUE" } }
+        if (chocan.firstOrNull()?.id != s.id) return null
+        return m.secciones.firstOrNull { it.id != s.id && sePuede(p, it) }
+    }
+
+    /**
+     * «Arriba está la NRC 1006 (Mar y Jue 8:00–9:30), que sí cabe en tu semana.» La alternativa siempre va arriba,
+     * con su botón (`seccionesVisibles` pone primero las que se pueden tomar): aquí solo se dice cuál es, sin otro botón.
+     */
+    fun textoAlternativa(otra: SeccionParaInscribir): String =
+        "Arriba está " + (otra.nrc?.let { "la NRC $it" } ?: otra.nombre) + " (${horarioLegible(otra.horario)}), que sí cabe en tu semana."
+
+    /** «Deshacer» solo si volver a inscribirse se puede: inscripción abierta y sin bloqueos. */
+    fun sePuedeDeshacer(p: ProyeccionDeInscripcion?): Boolean = p != null && p.ventanaAbierta && p.bloqueos.isEmpty()
+
+    /**
+     * En una materia ya inscrita solo se enseña la sección propia: las otras dirían todas «Ya llevas esta materia». Si
+     * no, primero las que se pueden tomar (con su botón) y después las que chocan o están llenas, con su porqué.
+     */
+    fun seccionesVisibles(p: ProyeccionDeInscripcion, m: MateriaParaInscribir): List<SeccionParaInscribir> =
+        m.secciones.filter { it.inscrita }.ifEmpty { m.secciones.sortedBy { if (sePuede(p, it)) 0 else 1 } }
+
+    /**
+     * Antes de confirmar la baja, las cifras: créditos y costo estimado, de antes y de después. El costo nuevo resta solo
+     * los créditos de la materia al precio por crédito; la API lo vuelve a calcular al soltarla.
+     */
+    fun textoBaja(p: ProyeccionDeInscripcion, m: MateriaInscrita): String {
+        val despues = (p.estimadoCentavos - m.creditos * p.precioCreditoCentavos).coerceAtLeast(0)
+        val costo = if (p.precioCreditoCentavos > 0) {
+            " y tu costo estimado baja de ${Colegiaturas.pesos(p.estimadoCentavos)} a ${Colegiaturas.pesos(despues)}"
+        } else ""
+        return "Pasas de ${p.creditos} a ${(p.creditos - m.creditos).coerceAtLeast(0)} créditos$costo. Si la sección se " +
+            "llena, puede que ya no vuelvas a entrar."
+    }
+
+    /** «Te inscribiste a Álgebra (NRC 1004). Ahora llevas 14 de 20 créditos.» El costo ya está en la barra de abajo. */
+    fun avisoInscrita(materia: String, nrc: String?, p: ProyeccionDeInscripcion?): String =
+        "Te inscribiste a $materia${nrc?.let { " (NRC $it)" } ?: ""}." + (p?.let { " Ahora llevas ${textoCreditos(it)}." } ?: "")
+
+    /**
+     * «Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.» Los créditos salen de la proyección ya rehecha. «Llevas»
+     * y no «te quedan»: «te quedan 0 de 20» se leía como que ya no cabe nada (capataz, 08-12-2026).
+     */
+    fun avisoBaja(materia: String, p: ProyeccionDeInscripcion?): String =
+        "Diste de baja $materia." + (p?.let { " Ahora llevas ${textoCreditos(it)}." } ?: "")
 }
+
+/** Lo que hace falta para volver a inscribir una sección recién soltada («Deshacer»). */
+data class DeshacerBaja(val cursoId: String, val materia: String, val nrc: String?)
+
+/** Aviso de una sola vez; tras una baja trae «Deshacer». */
+data class AvisoDeInscripcion(val texto: String, val deshacer: DeshacerBaja? = null)

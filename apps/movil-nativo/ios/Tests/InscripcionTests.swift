@@ -1,19 +1,20 @@
 import XCTest
 @testable import MiColegio
 
+/// La proyección de prueba que comparten las pruebas de dominio y las del modelo (por eso va fuera de las clases).
+fileprivate func proy(abierta: Bool = true, bloqueos: [BloqueoDeInscripcion] = []) -> ProyeccionDeInscripcion {
+    ProyeccionDeInscripcion(periodo: "Primavera 2027", inscripcionCierra: "2026-12-12T19:05:52Z", altasBajasCierra: "2026-12-17T19:05:52Z",
+                            creditosMax: 20, plan: "Sistemas 2024 (ISC-2024)", citaAbre: "2026-12-05T20:05:52Z", ventanaAbierta: abierta,
+                            mensajeVentana: abierta ? nil : "Tu cita abre el 9 dic", bajasAbiertas: true, bloqueos: bloqueos, inscritas: [],
+                            creditos: 8, precioCreditoCentavos: 95000, estimadoCentavos: 760000, materias: [])
+}
+
 /// La inscripción del universitario en iOS: los mismos casos que `InscripcionTest.kt`,
 /// `InscripcionParseoTest.kt` y `ModeloInscripcionTest.kt`.
 final class InscripcionTests: XCTestCase {
     private func sec(_ id: String, inscrita: Bool = false, rechazos: [RechazoDeSeccion] = [], lugares: Int? = 10) -> SeccionParaInscribir {
         SeccionParaInscribir(id: id, nrc: "100\(id)", nombre: "Cálculo I", docente: "Mtra. Ochoa", creditos: 8, lugares: lugares,
                              horario: [BloqueDeSeccion(dia: 1, inicio: "08:00", fin: "09:30")], inscrita: inscrita, rechazos: rechazos)
-    }
-
-    private func proy(abierta: Bool = true, bloqueos: [BloqueoDeInscripcion] = []) -> ProyeccionDeInscripcion {
-        ProyeccionDeInscripcion(periodo: "Primavera 2027", inscripcionCierra: "2026-12-12T19:05:52Z", altasBajasCierra: "2026-12-17T19:05:52Z",
-                                creditosMax: 20, plan: "Sistemas 2024 (ISC-2024)", citaAbre: "2026-12-05T20:05:52Z", ventanaAbierta: abierta,
-                                mensajeVentana: abierta ? nil : "Tu cita abre el 9 dic", bajasAbiertas: true, bloqueos: bloqueos, inscritas: [],
-                                creditos: 8, precioCreditoCentavos: 95000, estimadoCentavos: 760000, materias: [])
     }
 
     func testHorarioAgrupaDiasEn24hSinCero() {
@@ -64,9 +65,58 @@ final class InscripcionTests: XCTestCase {
     }
 
     func testAvisos() {
-        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: "1004", totalCentavos: 760000), "Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en $7,600.00.")
-        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: nil, totalCentavos: nil), "Quedaste en Álgebra.")
-        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra"), "Diste de baja Álgebra. Tu costo se ajusta solo.")
+        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: "1004", proy()), "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: nil, nil), "Te inscribiste a Álgebra.")
+        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", proy()), "Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", nil), "Diste de baja Álgebra.")
+    }
+
+    func testLaBajaDiceLasCifrasAntesDeConfirmar() {
+        let m = MateriaInscrita(cursoId: "c1", nombre: "Álgebra", nrc: "1004", creditos: 6, docente: nil, horario: [])
+        XCTAssertEqual(Inscripcion.textoBaja(proy(), m),
+                       "Pasas de 8 a 2 créditos y tu costo estimado baja de $7,600.00 a $1,900.00. Si la sección se llena, puede que ya no vuelvas a entrar.")
+    }
+
+    private func materia(_ id: String, _ semestre: Int, _ secciones: [SeccionParaInscribir]) -> MateriaParaInscribir {
+        MateriaParaInscribir(materiaId: id, nombre: id, clave: nil, semestre: semestre, creditos: 8, obligatoria: true,
+                             acreditada: false, prerrequisitos: [], secciones: secciones)
+    }
+
+    private let choque = [RechazoDeSeccion(motivo: "CHOQUE", mensaje: "Choca con Programación I (NRC 1003).")]
+
+    private func conMaterias(_ p: ProyeccionDeInscripcion, _ materias: [MateriaParaInscribir]) -> ProyeccionDeInscripcion {
+        ProyeccionDeInscripcion(periodo: p.periodo, inscripcionCierra: p.inscripcionCierra, altasBajasCierra: p.altasBajasCierra,
+                                creditosMax: p.creditosMax, plan: p.plan, citaAbre: p.citaAbre, ventanaAbierta: p.ventanaAbierta,
+                                mensajeVentana: p.mensajeVentana, bajasAbiertas: p.bajasAbiertas, bloqueos: p.bloqueos, inscritas: p.inscritas,
+                                creditos: p.creditos, precioCreditoCentavos: p.precioCreditoCentavos, estimadoCentavos: p.estimadoCentavos,
+                                materias: materias)
+    }
+
+    func testUnSoloBotonLlenoEsLaPrimeraSeccionQueSePuedeTomar() {
+        let materias = [materia("b", 2, [sec("4")]), materia("a", 1, [sec("1", rechazos: choque), sec("2")])]
+        XCTAssertEqual(Inscripcion.sugerida(conMaterias(proy(), materias)), "2")
+        XCTAssertNil(Inscripcion.sugerida(conMaterias(proy(abierta: false), materias)))
+    }
+
+    func testSiChocaSeOfreceOtraSeccionDeLaMismaMateria() {
+        let p = proy()
+        let m = materia("a", 1, [sec("1", rechazos: choque), sec("2", rechazos: choque), sec("3")])
+        XCTAssertEqual(Inscripcion.alternativa(p, m, m.secciones[0])?.id, "3")
+        // Una sola vez por materia: la segunda sección que choca no repite el botón.
+        XCTAssertNil(Inscripcion.alternativa(p, m, m.secciones[1]))
+        XCTAssertNil(Inscripcion.alternativa(p, m, m.secciones[2]))
+        XCTAssertEqual(Inscripcion.textoAlternativa(m.secciones[2]), "Arriba está la NRC 1003 (Lun 8:00–9:30), que sí cabe en tu semana.")
+        let sinSalida = materia("a", 1, [sec("1", rechazos: choque), sec("2", rechazos: choque)])
+        XCTAssertNil(Inscripcion.alternativa(p, sinSalida, sinSalida.secciones[0]))
+        let llena = materia("a", 1, [sec("1", rechazos: [RechazoDeSeccion(motivo: "SIN_CUPO", mensaje: "Ya no hay lugares.")]), sec("2")])
+        XCTAssertNil(Inscripcion.alternativa(p, llena, llena.secciones[0]))
+    }
+
+    func testEnUnaMateriaInscritaSoloSeVeLaSeccionPropia() {
+        XCTAssertEqual(Inscripcion.seccionesVisibles(proy(), materia("a", 1, [sec("1"), sec("2", inscrita: true)])).map(\.id), ["2"])
+        XCTAssertEqual(Inscripcion.seccionesVisibles(proy(), materia("a", 1, [sec("1"), sec("3")])).map(\.id), ["1", "3"])
+        // Primero las que se pueden tomar; las que chocan, después con su porqué.
+        XCTAssertEqual(Inscripcion.seccionesVisibles(proy(), materia("a", 1, [sec("1", rechazos: choque), sec("2")])).map(\.id), ["2", "1"])
     }
 
     // MARK: - JSON de la API (forma real de `GET mi-aula/inscripcion`, datos ficticios)
@@ -110,19 +160,28 @@ final class ModeloInscripcionTests: XCTestCase {
     private final class Servidor: FuenteDeInscripcion {
         var vistas = 0
         var altas = 0
+        var inscritas: [String] = []
+        var bajas: [String] = []
         var fallaVer: Error?
         var fallaAlta: Error?
+        /// Lo que contesta `ver`; por omisión, sin periodo.
+        var proyeccion: ProyeccionDeInscripcion?
         func ver(tenantId: String) async throws -> MiInscripcion {
             vistas += 1
             if let e = fallaVer { throw e }
+            if let p = proyeccion { return .conPeriodo(p) }
             return .sinPeriodo("v\(vistas)")
         }
         func inscribir(tenantId: String, cursoId: String) async throws -> Int64? {
             altas += 1
+            inscritas.append(cursoId)
             if let e = fallaAlta { throw e }
             return 760000
         }
-        func baja(tenantId: String, cursoId: String) async throws -> Int64? { 0 }
+        func baja(tenantId: String, cursoId: String) async throws -> Int64? {
+            bajas.append(cursoId)
+            return 0
+        }
     }
 
     func testUnAlumnoDeK12NoVeLaFilaYNoEsError() async {
@@ -142,15 +201,43 @@ final class ModeloInscripcionTests: XCTestCase {
         XCTAssertEqual(s.vistas, 1)
     }
 
-    func testInscribirAvisaConElCostoYVuelveAPedirLaProyeccion() async {
+    func testInscribirAvisaConLosCreditosYVuelveAPedirLaProyeccion() async {
         let s = Servidor()
+        s.proyeccion = proy()
         let m = ModeloInscripcion(fuente: s)
         await m.cargar(tenantId: "t1")
         await m.inscribir(seccionId: "s1", materia: "Álgebra", nrc: "1004")
         XCTAssertEqual(s.altas, 1)
         XCTAssertEqual(s.vistas, 2)
-        XCTAssertEqual(m.estado.aviso, "Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en $7,600.00.")
+        XCTAssertEqual(m.estado.aviso?.texto, "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
+        XCTAssertNil(m.estado.aviso?.deshacer)
         XCTAssertNil(m.estado.ocupado)
+    }
+
+    func testLaBajaOfreceDeshacerYDeshacerVuelveAPedirLaMismaSeccion() async {
+        let s = Servidor()
+        s.proyeccion = proy()
+        let m = ModeloInscripcion(fuente: s)
+        await m.cargar(tenantId: "t1")
+        await m.baja(cursoId: "c1", materia: "Álgebra", nrc: "1004")
+        XCTAssertEqual(s.bajas, ["c1"])
+        let aviso = m.estado.aviso
+        XCTAssertEqual(aviso?.texto, "Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(aviso?.deshacer, DeshacerBaja(cursoId: "c1", materia: "Álgebra", nrc: "1004"))
+        m.avisoVisto()
+        if let d = aviso?.deshacer { await m.deshacer(d) }
+        XCTAssertEqual(s.inscritas, ["c1"])
+        XCTAssertEqual(m.estado.aviso?.texto, "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
+        XCTAssertNil(m.estado.aviso?.deshacer)
+    }
+
+    func testSinInscripcionAbiertaLaBajaNoOfreceDeshacer() async {
+        let s = Servidor()
+        s.proyeccion = proy(abierta: false)
+        let m = ModeloInscripcion(fuente: s)
+        await m.cargar(tenantId: "t1")
+        await m.baja(cursoId: "c1", materia: "Álgebra", nrc: "1004")
+        XCTAssertNil(m.estado.aviso?.deshacer)
     }
 
     func testUnRechazoDelServidorSeDiceConSuTexto() async {
@@ -159,6 +246,6 @@ final class ModeloInscripcionTests: XCTestCase {
         await m.cargar(tenantId: "t1")
         s.fallaAlta = ErrorApi.http(409, #"{"message":"Ya no hay lugares en esta sección."}"#)
         await m.inscribir(seccionId: "s1", materia: "Álgebra", nrc: "1004")
-        XCTAssertEqual(m.estado.aviso, "Ya no hay lugares en esta sección.")
+        XCTAssertEqual(m.estado.aviso?.texto, "Ya no hay lugares en esta sección.")
     }
 }

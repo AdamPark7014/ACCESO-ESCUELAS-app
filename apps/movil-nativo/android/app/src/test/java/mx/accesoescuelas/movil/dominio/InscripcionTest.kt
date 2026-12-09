@@ -71,8 +71,57 @@ class InscripcionTest {
 
     @Test
     fun `avisos tras inscribir y dar de baja`() {
-        assertEquals("Quedaste en Álgebra (NRC 1004). Tu costo de inscripción va en \$7,600.00.", Inscripcion.avisoInscrita("Álgebra", "1004", 760000))
-        assertEquals("Quedaste en Álgebra.", Inscripcion.avisoInscrita("Álgebra", null, null))
-        assertEquals("Diste de baja Álgebra. Tu costo se ajusta solo.", Inscripcion.avisoBaja("Álgebra"))
+        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.", Inscripcion.avisoInscrita("Álgebra", "1004", proy()))
+        assertEquals("Te inscribiste a Álgebra.", Inscripcion.avisoInscrita("Álgebra", null, null))
+        assertEquals("Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.", Inscripcion.avisoBaja("Álgebra", proy()))
+        assertEquals("Diste de baja Álgebra.", Inscripcion.avisoBaja("Álgebra", null))
+    }
+
+    @Test
+    fun `la baja dice las cifras antes de confirmar`() {
+        val m = MateriaInscrita("c1", "Álgebra", "1004", 6, null, emptyList())
+        assertEquals(
+            "Pasas de 8 a 2 créditos y tu costo estimado baja de \$7,600.00 a \$1,900.00. Si la sección se llena, puede que ya no vuelvas a entrar.",
+            Inscripcion.textoBaja(proy(), m),
+        )
+    }
+
+    private fun materia(id: String, semestre: Int, vararg secciones: SeccionParaInscribir) =
+        MateriaParaInscribir(id, id, null, semestre, 8, true, false, emptyList(), secciones.toList())
+
+    private val choque = listOf(RechazoDeSeccion("CHOQUE", "Choca con Programación I (NRC 1003)."))
+
+    @Test
+    fun `un solo boton lleno - la primera seccion que se puede tomar en el orden del plan`() {
+        val p = proy(materias = listOf(materia("b", 2, sec("4")), materia("a", 1, sec("1", rechazos = choque), sec("2"))))
+        assertEquals("2", Inscripcion.sugerida(p))
+        assertNull(Inscripcion.sugerida(proy(abierta = false, materias = p.materias)))
+    }
+
+    @Test
+    fun `si choca se ofrece otra seccion de la misma materia que si cabe`() {
+        val p = proy()
+        val m = materia("a", 1, sec("1", rechazos = choque), sec("2", rechazos = choque), sec("3"))
+        assertEquals("3", Inscripcion.alternativa(p, m, m.secciones[0])?.id)
+        // Una sola vez por materia: la segunda sección que choca no repite el botón.
+        assertNull(Inscripcion.alternativa(p, m, m.secciones[1]))
+        assertNull(Inscripcion.alternativa(p, m, m.secciones[2]))
+        assertEquals("Arriba está la NRC 1003 (Lun 8:00–9:30), que sí cabe en tu semana.", Inscripcion.textoAlternativa(m.secciones[2]))
+        assertEquals("Arriba está Cálculo I (Lun 8:00–9:30), que sí cabe en tu semana.", Inscripcion.textoAlternativa(m.secciones[2].copy(nrc = null)))
+        val sinSalida = materia("a", 1, sec("1", rechazos = choque), sec("2", rechazos = choque))
+        assertNull(Inscripcion.alternativa(p, sinSalida, sinSalida.secciones[0]))
+        // Sin choque (por ejemplo, sin cupo) no se sugiere nada: el motivo es otro.
+        val llena = materia("a", 1, sec("1", rechazos = listOf(RechazoDeSeccion("SIN_CUPO", "Ya no hay lugares."))), sec("2"))
+        assertNull(Inscripcion.alternativa(p, llena, llena.secciones[0]))
+    }
+
+    @Test
+    fun `en una materia inscrita solo se ve la seccion propia`() {
+        val m = materia("a", 1, sec("1"), sec("2", inscrita = true))
+        assertEquals(listOf("2"), Inscripcion.seccionesVisibles(proy(), m).map { it.id })
+        assertEquals(listOf("1", "3"), Inscripcion.seccionesVisibles(proy(), materia("a", 1, sec("1"), sec("3"))).map { it.id })
+        // Primero las que se pueden tomar; las que chocan, después con su porqué.
+        val conChoque = materia("a", 1, sec("1", rechazos = choque), sec("2"))
+        assertEquals(listOf("2", "1"), Inscripcion.seccionesVisibles(proy(), conChoque).map { it.id })
     }
 }

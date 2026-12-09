@@ -1,5 +1,30 @@
 # RELEVO
 
+- **2026-12-07 ~14:20 México (claude-code, hilo del alta de escuelas, en la laptop): bloque 5 Universidad, pantallas web (`34f5665`) y Brevo como proveedor de correo (`143068d`). Nada desplegado.**
+  - **Pedido:** «y continua» de Adam (relevo del coordinador, 15:42 UTC). Brevo lo pidió el coordinador a las 19:15 UTC como commit chico aparte: «No lo despliegues ni toques el .env de producción».
+  - **`34f5665`, web del bloque 5:**
+    - `/oferta`: periodo con sus fechas, secciones de propuesta a publicada, copiar de otro periodo, cerrar bajo mínimo y precio por crédito por carrera.
+    - `/planes-estudio`: materias por semestre con prerrequisitos.
+    - `/citas-inscripcion`: citas en lote con vista previa, bloqueos, revisar adeudos y ventanilla.
+    - `/mi-aula/inscripcion`: lo que ve el alumno.
+    - Cliente en `apps/web/lib/api-universidad.ts`, que no toca `lib/api.ts` del hilo de exámenes. Estado de solo lectura en `components/universidad/etiqueta.tsx`. API: `GET tenants/:id/catalogo-oferta`.
+  - **Capataz:** 7.7 (dirección) y 9.5 (alumno) en la ronda 1; 10/10 automático en las rondas 2 a 4, en 11 anchos. Configuración en el scratchpad (`capataz-uni.json`, grupos `uni-direccion` erp y `uni-alumno` saas). Informes en `C:\dev\datos\capataz\quillslate-uni-uni-*\2026-12-07_1406|1412`. A ojo, dos rondas de revisores independientes por clase de pantalla; lo que listaron quedó corregido. Quedan de lado:
+    - el formato de fecha con hora de 12 h en Citas, que sale de `fechaYHora` compartida;
+    - el ancho completo en escritorio, que sigue el canon ERP.
+  - **`143068d`, Brevo:**
+    - `CORREO_PROVEEDOR=brevo` con las mismas variables (`CORREO_API_KEY`, `CORREO_REMITENTE`, `CORREO_DOMINIOS_VERIFICADOS`, `CORREO_RESPONDER_A`), reply-to incluido.
+    - Errores claros: 401 llave revocada, 400 remitente sin validar, 4xx permanente, 429/5xx reintenta.
+    - Pruebas con fetch simulado (mensajería 39/39) y `.env.example` al día. Producción sigue en `bitacora`.
+  - **Verificación:** web 885/885 y tsc limpio, también sobre `origin/main` más los archivos nuevos en un árbol aparte. API 2275/2275.
+  - **Pendiente del bloque 5:**
+    - la inscripción del alumno en Android e iOS (siguiente);
+    - los menús de universidad aparecen también a directores de colegios solo K-12, porque la sesión no trae los niveles del colegio.
+  - **Pendiente de Adam:**
+    - llave y dominio de Brevo en el `.env` del servidor;
+    - 2FA del SUPER_ADMIN;
+    - «Releer campos»;
+    - una prueba real de invitación.
+
 - **2026-12-07 ~15:25 México (claude-code, hilo de apps): bloque 19, alumno universitario en Android con capataz §2g de la inscripción. Nada desplegado.**
   - **Pedido del coordinador (21:06 UTC):** «Corre el seed contra TU base desechable local… Revisa en el emulador al alumno universitario, pásale el capataz riguroso (§2g) a la inscripción en Android, corrige lo que no cambie el diseño y dame la nota honesta con capturas en docs/bocetos/capturas-bloque19/».
   - **Datos:** `npm run sembrar:universidad` contra la base local (`127.0.0.1:55477/escuelas_e2e`) con una SEED_ADMIN_PASSWORD generada solo para ella y fuera del repo.
