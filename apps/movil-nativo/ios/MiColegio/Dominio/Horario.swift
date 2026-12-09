@@ -26,9 +26,9 @@ enum Horario {
         bloques.filter { $0.dia == dia }.sorted { $0.inicio < $1.inicio }
     }
 
+    /// «8:00–8:50», igual que la inscripción y la web.
     static func rango(_ b: BloqueHorario) -> String {
-        func sinCero(_ h: String) -> String { h.hasPrefix("0") ? String(h.dropFirst()) : h }
-        return "\(sinCero(b.inicio)) a \(sinCero(b.fin))"
+        Horas.rango(b.inicio, b.fin)
     }
 
     static func diaInicial(_ hoy: Int, _ bloques: [BloqueHorario]) -> Int {

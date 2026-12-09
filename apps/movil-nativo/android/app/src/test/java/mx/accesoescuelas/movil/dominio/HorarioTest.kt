@@ -19,7 +19,7 @@ class HorarioTest {
         assertEquals(listOf("m", "t"), Horario.delDia(listOf(b("t", 1, "10:00"), b("m", 1, "07:00"), b("x", 2, "06:00")), 1).map { it.id })
         assertEquals(1, Horario.diaInicial(7, listOf(b("1", 1, "08:00"))))
         assertEquals(3, Horario.diaInicial(3, emptyList()))
-        assertEquals("8:00 a 9:00", Horario.rango(b("1", 1, "08:00")))
+        assertEquals("8:00–9:00", Horario.rango(b("1", 1, "08:00")))
     }
 
     @Test

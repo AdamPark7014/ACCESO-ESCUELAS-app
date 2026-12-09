@@ -27,8 +27,8 @@ object Horario {
     fun delDia(bloques: List<BloqueHorario>, dia: Int): List<BloqueHorario> =
         bloques.filter { it.dia == dia }.sortedBy { it.inicio }
 
-    /** «8:00 a 8:50». */
-    fun rango(b: BloqueHorario): String = "${b.inicio.removePrefix("0")} a ${b.fin.removePrefix("0")}"
+    /** «8:00–8:50», igual que la inscripción y la web. */
+    fun rango(b: BloqueHorario): String = Horas.rango(b.inicio, b.fin)
 
     /** Día que se abre primero: hoy si tiene pestaña; si no (domingo sin clases), el lunes. */
     fun diaInicial(hoyIso: Int, bloques: List<BloqueHorario>): Int =

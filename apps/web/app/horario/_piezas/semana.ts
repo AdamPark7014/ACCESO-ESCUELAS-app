@@ -1,4 +1,5 @@
 /** El horario en pantalla. Puro, para `tsx --test`. */
+import { rangoDeHoras } from '@escuela/dominio';
 import type { BloqueDelHorario, EstadoClase } from '../../../lib/api';
 
 export const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
@@ -28,8 +29,7 @@ export function hoyDelColegio(zona = 'America/Mexico_City', ahora = new Date()):
   return { fecha, dia: d === 0 ? 7 : d };
 }
 
-/** «8:00 a 8:50». */
+/** «8:00–8:50»: el mismo formato que la inscripción y las apps (`rangoDeHoras` de `@escuela/dominio`). */
 export function rango(b: Pick<BloqueDelHorario, 'inicio' | 'fin'>): string {
-  const sinCero = (h: string) => h.replace(/^0/, '');
-  return `${sinCero(b.inicio)} a ${sinCero(b.fin)}`;
+  return rangoDeHoras(b.inicio, b.fin);
 }

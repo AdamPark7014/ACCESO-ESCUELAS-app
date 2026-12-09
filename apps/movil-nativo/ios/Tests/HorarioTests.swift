@@ -15,7 +15,7 @@ final class HorarioTests: XCTestCase {
     func testClasesPorHoraYDomingoAbreEnLunes() {
         XCTAssertEqual(Horario.delDia([b("t", 1, "10:00"), b("m", 1, "07:00"), b("x", 2, "06:00")], 1).map { $0.id }, ["m", "t"])
         XCTAssertEqual(Horario.diaInicial(7, [b("1", 1, "08:00")]), 1)
-        XCTAssertEqual(Horario.rango(b("1", 1, "08:00")), "8:00 a 9:00")
+        XCTAssertEqual(Horario.rango(b("1", 1, "08:00")), "8:00–9:00")
     }
 
     func testCuentaReportesSinLeer() {

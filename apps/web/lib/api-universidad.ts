@@ -3,6 +3,7 @@
  * inscripción del alumno. Vive aparte para no engordar `lib/api.ts`. Las formas salen de los `return` de
  * `apps/api/src/escuela/universidad/*.service.ts`. Las fechas viajan como ISO.
  */
+import { horaSinCero, rangoDeHoras } from '@escuela/dominio';
 import { pedir } from './api';
 import { fechaCorta, fechaMedia, minutosDelDia } from './reloj';
 
@@ -325,10 +326,8 @@ export const miInscripcion = {
 
 export const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 
-/** «08:05» → «8:05». La única forma de escribir una hora en las pantallas de universidad: 24 h, sin cero inicial. */
-export function horaSinCero(hhmm: string): string {
-  return hhmm.replace(/^0(\d)/, '$1');
-}
+/** «08:05» → «8:05»: la de `@escuela/dominio`, la misma en web y apps. */
+export { horaSinCero };
 
 /** «5 dic 2026 · 13:05»: una fecha con hora (la cita) en hora del colegio, en el mismo formato de los horarios. */
 export function fechaYHora24(iso: string): string {
@@ -350,7 +349,7 @@ export function horarioLegible(bloques: BloqueHorario[]): string {
       const nombres = [...new Set(dias)].sort((a, b) => a - b).map((d) => DIAS_CORTOS[d] ?? `Día ${d}`);
       const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0];
       const [ini, fin] = horas.split('–');
-      return `${lista} ${horaSinCero(ini!)}–${horaSinCero(fin!)}`;
+      return `${lista} ${rangoDeHoras(ini!, fin!)}`;
     })
     .join(' · ');
 }

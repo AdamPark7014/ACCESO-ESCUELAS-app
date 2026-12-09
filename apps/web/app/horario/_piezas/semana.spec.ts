@@ -20,6 +20,6 @@ describe('horario en pantalla', () => {
     assert.deepEqual(hoyDelColegio('America/Mexico_City', new Date('2026-12-03T02:00:00Z')), { fecha: '2026-12-02', dia: 3 });
   });
   it('rango legible', () => {
-    assert.equal(rango({ inicio: '08:00', fin: '08:50' }), '8:00 a 8:50');
+    assert.equal(rango({ inicio: '08:00', fin: '08:50' }), '8:00–8:50');
   });
 });

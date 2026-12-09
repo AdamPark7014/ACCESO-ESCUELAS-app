@@ -67,3 +67,8 @@ export * from './plan-cobro';
  * (bloque 5, 07-12-2026).
  */
 export * from './oferta-libre';
+
+/**
+ * Horas y rangos de horas: «8:00–9:30» en web, Android e iOS (capataz, 07-12-2026).
+ */
+export * from './horas';
