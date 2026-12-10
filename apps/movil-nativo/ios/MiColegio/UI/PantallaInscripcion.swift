@@ -55,12 +55,19 @@ final class ModeloInscripcion: ObservableObject {
 
     @MainActor
     func inscribir(seccionId: String, materia: String, nrc: String?) async {
+        await alta(seccionId: seccionId, materia: materia, nrc: nrc, deshecho: false)
+    }
+
+    @MainActor
+    private func alta(seccionId: String, materia: String, nrc: String?, deshecho: Bool) async {
         await mover(seccionId, { [self] in
             try await fuente.inscribir(tenantId: tenant, cursoId: seccionId)
         }, { _, nuevo in
             var p: ProyeccionDeInscripcion?
             if case let .conPeriodo(x)? = nuevo { p = x }
-            return AvisoDeInscripcion(texto: Inscripcion.avisoInscrita(materia, nrc: nrc, p))
+            return AvisoDeInscripcion(texto: deshecho
+                ? Inscripcion.avisoDeshecho(materia, p)
+                : Inscripcion.avisoInscrita(materia, p))
         })
     }
 
@@ -82,7 +89,7 @@ final class ModeloInscripcion: ObservableObject {
     /// «Deshacer» del aviso: si alguien tomó el lugar mientras tanto, la API lo dice con su texto.
     @MainActor
     func deshacer(_ d: DeshacerBaja) async {
-        await inscribir(seccionId: d.cursoId, materia: d.materia, nrc: d.nrc)
+        await alta(seccionId: d.cursoId, materia: d.materia, nrc: d.nrc, deshecho: true)
     }
 
     @MainActor
@@ -147,6 +154,9 @@ struct PantallaInscripcion: View {
     let tenantId: String
     let token: () -> String?
     @State private var bajaDe: MateriaInscrita?
+    /// «Mis materias inscritas» empieza plegado: lo primero al abrir es elegir (rediseño, 09-12-2026).
+    @State private var inscritasAbiertas = false
+    @Environment(\.verticalSizeClass) private var altura
 
     private var periodo: String? {
         if case let .conPeriodo(p)? = modelo.estado.datos { return p.periodo }
@@ -155,12 +165,14 @@ struct PantallaInscripcion: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 // Con datos ya cargados, un error al recargar no tapa la pantalla (igual que Android).
                 if let error = modelo.estado.error, modelo.estado.datos == nil {
-                    Text(error).foregroundColor(Acceso.denegado)
-                    Button("Reintentar") { Task { await modelo.cargar(tenantId: tenantId, forzar: true, token: token) } }
-                        .frame(minHeight: 44)
+                    // En tono neutro: el rojo es del semáforo de acceso (Tema.swift).
+                    Text(error).foregroundColor(Marca.tinta)
+                    Button { Task { await modelo.cargar(tenantId: tenantId, forzar: true, token: token) } } label: {
+                        Text("Reintentar").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
                 } else if case let .sinPeriodo(mensaje)? = modelo.estado.datos {
                     EstadoVacio(icono: "calendar", color: Modulo.horario.color, titulo: "No hay inscripción abierta", mensaje: mensaje)
                 } else if case let .conPeriodo(p)? = modelo.estado.datos {
@@ -173,12 +185,18 @@ struct PantallaInscripcion: View {
                     .frame(maxWidth: .infinity).padding(.top, 32)
                 }
             }
-            .padding(16)
-            .padding(.bottom, 32)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+            // En horizontal o en iPad la columna no se estira: 640 pt centrados, igual que la barra de abajo.
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(Marca.fondo)
         .navigationTitle("Inscripción")
         .navigationBarTitleDisplayMode(.inline)
+        // Sin la barra de pestañas: solo la de totales abajo y «Atrás» arriba (rediseño aprobado por Adam, 09-12-2026).
+        .toolbar(.hidden, for: .tabBar)
         // El periodo bajo el título, como en Android.
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -197,12 +215,14 @@ struct PantallaInscripcion: View {
             titleVisibility: .visible
         ) {
             if let m = bajaDe {
-                Button("Dar de baja", role: .destructive) { Task { await modelo.baja(cursoId: m.cursoId, materia: m.nombre, nrc: m.nrc) } }
+                // Sin `role: .destructive`: la baja va en tono neutro (Adam, 09-12-2026); se puede deshacer.
+                Button("Dar de baja") { Task { await modelo.baja(cursoId: m.cursoId, materia: m.nombre, nrc: m.nrc) } }
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
+            // Qué sección se suelta y las cifras de antes y después en renglones aparte, para leerlas de un vistazo.
             if let m = bajaDe, case let .conPeriodo(p)? = modelo.estado.datos {
-                Text(Inscripcion.textoBaja(p, m))
+                Text(mensajeDeBaja(p, m))
             } else {
                 Text("Si la sección se llena, puede que ya no vuelvas a entrar.")
             }
@@ -216,24 +236,42 @@ struct PantallaInscripcion: View {
         }
     }
 
+    private func mensajeDeBaja(_ p: ProyeccionDeInscripcion, _ m: MateriaInscrita) -> String {
+        var lineas = [([m.nrc.map { "NRC \($0)" }, Inscripcion.horarioLegible(m.horario)] as [String?])
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")]
+        lineas.append("Créditos: \(p.creditos) → \(max(p.creditos - m.creditos, 0))")
+        if p.precioCreditoCentavos > 0 {
+            lineas.append("Costo estimado: \(Colegiaturas.pesos(p.estimadoCentavos)) → \(Colegiaturas.pesos(Inscripcion.estimadoTrasBaja(p, m)))")
+        }
+        lineas.append("Si la sección se llena, puede que ya no vuelvas a entrar.")
+        return lineas.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// El aviso de una sola vez, como la barra de Android; tras una baja trae «Deshacer» y espera más.
     private func barraDeAviso(_ aviso: AvisoDeInscripcion) -> some View {
         HStack(spacing: 12) {
             Text(aviso.texto).font(.subheadline).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading)
+                // VoiceOver lo lee al aparecer, como la barra de Android.
+                .onAppear { UIAccessibility.post(notification: .announcement, argument: aviso.texto) }
             if let d = aviso.deshacer {
-                Button("Deshacer") {
+                // El área táctil va dentro del botón: el marco por fuera no la agranda (44 pt).
+                Button {
                     modelo.avisoVisto()
                     Task { await modelo.deshacer(d) }
+                } label: {
+                    // En azul claro: distinta del mensaje, no solo por su lugar (capataz, 09-12-2026).
+                    Text("Deshacer").font(.subheadline.weight(.semibold)).foregroundColor(Color(red: 141 / 255, green: 194 / 255, blue: 1))
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.white)
-                .frame(minWidth: 44, minHeight: 44)
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Marca.tinta.opacity(0.94))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .transition(.opacity)
@@ -246,32 +284,68 @@ struct PantallaInscripcion: View {
 
     /// La barra fija de abajo: créditos con su avance y el costo estimado. Se lee, no se pulsa.
     private func barraDeTotales(_ p: ProyeccionDeInscripcion) -> some View {
-        HStack(alignment: .center, spacing: 20) {
+        // En horizontal (poca altura) va en una sola fila, igual que Android: con tres renglones se comía la cuarta parte.
+        // Mientras se guarda una alta, baja o «Deshacer», la barra lo dice y su avance corre (antes no había señal).
+        let bajita = altura == .compact
+        let guardando = modelo.estado.ocupado != nil
+        return HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Inscripcion.textoCreditos(p)).font(.headline).foregroundColor(Marca.tinta)
-                ProgressView(value: Double(min(p.creditos, max(p.creditosMax, 1))), total: Double(max(p.creditosMax, 1)))
-                    .tint(Marca.azul)
+                Text(Inscripcion.textoCreditos(p) + (guardando ? " · guardando…" : "")).font(.headline).foregroundColor(Marca.tinta)
+                if guardando {
+                    // UIProgressView no tiene modo sin fin: una cápsula que corre de lado a lado.
+                    AvanceSinFin()
+                } else {
+                    ProgressView(value: Double(min(p.creditos, max(p.creditosMax, 1))), total: Double(max(p.creditosMax, 1)))
+                        .tint(Marca.azul)
+                }
             }
+            if bajita {
+                HStack(spacing: 4) {
+                    Text("Costo estimado").font(.caption).foregroundColor(.secondary)
+                    Text(Colegiaturas.pesos(p.estimadoCentavos)).font(.headline).foregroundColor(Marca.tinta)
+                    if p.precioCreditoCentavos > 0 {
+                        Text("· \(Colegiaturas.pesos(p.precioCreditoCentavos)) por crédito").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            } else {
             VStack(alignment: .trailing, spacing: 2) {
                 Text("Costo estimado").font(.caption).foregroundColor(.secondary)
                 Text(Colegiaturas.pesos(p.estimadoCentavos)).font(.headline).foregroundColor(Marca.tinta)
                 if p.precioCreditoCentavos > 0 {
-                    Text("\(Colegiaturas.pesos(p.precioCreditoCentavos)) por crédito").font(.caption2).foregroundColor(.secondary)
+                    Text("\(Colegiaturas.pesos(p.precioCreditoCentavos)) por crédito").font(.caption).foregroundColor(.secondary)
                 }
+            }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, bajita ? 8 : 12)
+        .frame(maxWidth: 640)
         .frame(maxWidth: .infinity)
         .background(.bar)
         // Una línea arriba: sin ella la barra y la página se leían como bandas planas (igual que Android).
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .combine)
+        // VoiceOver dice «Guardando…», como la región viva de Android.
+        .onChange(of: guardando) { if $0 { UIAccessibility.post(notification: .announcement, argument: "Guardando…") } }
     }
 
     @ViewBuilder
     private func contenido(_ p: ProyeccionDeInscripcion) -> some View {
+        // La ventana en un solo renglón, sin tarjeta: lo primero al abrir es elegir (rediseño, 09-12-2026).
+        // «Abierta» es el estado y pesa; las fechas van detrás en gris.
+        let linea = Inscripcion.lineaDeVentana(p)
+        Group {
+            if p.ventanaAbierta && linea.hasPrefix("Abierta") {
+                Text("Abierta").fontWeight(.medium).foregroundColor(Marca.tinta)
+                    + Text(linea.dropFirst("Abierta".count)).foregroundColor(.secondary)
+            } else {
+                Text(linea).fontWeight(.semibold).foregroundColor(Marca.tinta)
+            }
+        }
+        .font(.subheadline)
+        .padding(.vertical, 4)
         if !p.bloqueos.isEmpty {
+            // En tono neutro: el rojo, el ámbar y el verde son del semáforo de acceso (Tema.swift).
             VStack(alignment: .leading, spacing: 6) {
                 Text(p.bloqueos.count == 1 ? "Tienes un bloqueo" : "Tienes \(p.bloqueos.count) bloqueos")
                     .font(.subheadline.weight(.bold))
@@ -280,182 +354,223 @@ struct PantallaInscripcion: View {
                         .font(.subheadline)
                 }
             }
-            .foregroundColor(Acceso.denegado)
+            .foregroundColor(Marca.tinta)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Acceso.denegado.opacity(0.08))
+            .background(Marca.tinta.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        tarjetaDeEstado(p)
+        if !p.inscritas.isEmpty { tarjetaDeInscritas(p) }
         VStack(alignment: .leading, spacing: 2) {
-            Text("Mis materias inscritas").font(.headline).accessibilityAddTraits(.isHeader)
-            if p.inscritas.isEmpty {
-                Text("Todavía no tienes materias en \(p.periodo).").font(.subheadline).foregroundColor(.secondary)
-            }
-        }
-        if !p.inscritas.isEmpty {
-            ForEach(p.inscritas, id: \.cursoId) { m in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(m.nombre).font(.headline)
-                    // Horario en un renglón y maestro en otro, como en las secciones del plan (capataz, 07-12-2026).
-                    Text(([m.nrc.map { "NRC \($0)" }, "\(m.creditos) créditos", Inscripcion.horarioLegible(m.horario)] as [String?])
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline).foregroundColor(.secondary)
-                    if let docente = m.docente {
-                        Text(docente).font(.subheadline).foregroundColor(.secondary)
-                    }
-                    if p.bajasAbiertas {
-                        Button(modelo.estado.ocupado == m.cursoId ? "Dando de baja…" : "Dar de baja") { bajaDe = m }
-                            .buttonStyle(.bordered)
-                            .tint(Acceso.denegado)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(modelo.estado.ocupado != nil)
-                            .padding(.top, 8)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Marca.superficie)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-        }
-        VStack(alignment: .leading, spacing: 2) {
-            Text(p.plan == nil ? "Materias" : "Materias de tu plan").font(.headline).accessibilityAddTraits(.isHeader)
+            // Encabezado de bloque un escalón arriba de la materia: antes pesaban igual (capataz, 09-12-2026).
+            Text(p.plan == nil ? "Materias" : "Materias de tu plan").font(.title3.weight(.medium)).accessibilityAddTraits(.isHeader)
             Text(p.plan ?? "No tienes plan de estudios asignado: pide a control escolar que te lo asigne.")
                 .font(.subheadline).foregroundColor(.secondary)
         }
+        .padding(.top, 12)
         let sugerida = Inscripcion.sugerida(p)
         ForEach(Inscripcion.porSemestre(p.materias)) { grupo in
-            Text("SEMESTRE \(grupo.semestre)").font(.footnote.weight(.semibold)).foregroundColor(.secondary).padding(.top, 4)
+            Text("SEMESTRE \(grupo.semestre)").font(.footnote.weight(.semibold)).foregroundColor(.secondary).padding(.top, 8)
+                .accessibilityAddTraits(.isHeader)
             ForEach(grupo.materias, id: \.materiaId) { tarjetaDeMateria($0, p, sugerida: sugerida) }
         }
     }
 
-    private func detalleDeVentana(_ p: ProyeccionDeInscripcion) -> String {
-        guard p.ventanaAbierta else { return p.mensajeVentana ?? "" }
-        let cierra = Colegiaturas.fechaCorta(p.inscripcionCierra)
-        if let cita = p.citaAbre { return "Abrió el \(Colegiaturas.fechaCorta(cita)) y cierra el \(cierra)." }
-        return "Cierra el \(cierra)."
-    }
-
-    private func tarjetaDeEstado(_ p: ProyeccionDeInscripcion) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(p.ventanaAbierta ? "Tu inscripción está abierta" : "Todavía no puedes inscribirte")
-                .font(.headline)
-            // Las fechas de apertura solo con la ventana abierta: si la cita no ha llegado, «Abrió el» mentiría.
-            Text(detalleDeVentana(p)).font(.subheadline).foregroundColor(.secondary)
-            Text("Altas y bajas hasta el \(Colegiaturas.fechaCorta(p.altasBajasCierra)).").font(.subheadline).foregroundColor(.secondary)
+    /// «Mis materias inscritas», plegado en un renglón con lo que lleva; al abrirlo, cada materia en una fila con
+    /// «Dar de baja» en tono neutro a la derecha (Adam, 09-12-2026). La confirmación y «Deshacer» siguen igual.
+    private func tarjetaDeInscritas(_ p: ProyeccionDeInscripcion) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(.easeInOut(duration: 0.2)) { inscritasAbiertas.toggle() } } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mis materias inscritas").font(.title3.weight(.medium)).foregroundColor(Marca.tinta)
+                        Text(Inscripcion.resumenInscritas(p)).font(.subheadline).foregroundColor(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    // Chevron que gira; todo el renglón es el blanco.
+                    Image(systemName: "chevron.down").font(.body.weight(.semibold)).foregroundColor(.secondary)
+                        .rotationEffect(.degrees(inscritasAbiertas ? 180 : 0))
+                        .frame(width: 44, height: 44)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(inscritasAbiertas ? "Desplegada" : "Plegada")
+            .accessibilityHint(inscritasAbiertas ? "Oculta tus materias inscritas" : "Muestra tus materias inscritas")
+            if inscritasAbiertas {
+                ForEach(p.inscritas, id: \.cursoId) { m in
+                    Divider().padding(.leading, 16)
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.nombre).font(.headline).foregroundColor(Marca.tinta)
+                            // Horario en un renglón y «NRC · maestro» en otro: juntos se partían a media cifra.
+                            Text(Inscripcion.horarioLegible(m.horario)).font(.subheadline).foregroundColor(.secondary)
+                            Text(([m.nrc.map { "NRC \($0)" }, m.docente] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                                .font(.subheadline).foregroundColor(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if p.bajasAbiertas {
+                            // Tonal en gris (Adam, 09-12-2026: «baja en tono neutro»): la misma forma que «Inscribirme», sin
+                            // azul ni rojo. Mientras algo se guarda no se apaga; el toque se ignora (como «Inscribirme»).
+                            Button { if modelo.estado.ocupado == nil { bajaDe = m } } label: {
+                                Text(modelo.estado.ocupado == m.cursoId ? "Dando de baja…" : "Dar de baja")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(Marca.tinta)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 16)
+                                    .frame(minWidth: 44, minHeight: 36)
+                                    .background(Capsule().fill(Color(uiColor: .tertiarySystemFill)))
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Dar de baja \(m.nombre)")
+                            .accessibilityRemoveTraits(modelo.estado.ocupado != nil ? .isButton : [])
+                            .accessibilityValue(modelo.estado.ocupado != nil ? "No disponible" : "")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 64)
+                }
+                Text("Para cambiar de sección, da de baja y elige otra.")
+                    .font(.subheadline).foregroundColor(.secondary)
+                    .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, 4)
+            }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        // Orilla fina: blanco sobre papel se perdía (capataz, 09-12-2026).
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(uiColor: .separator), lineWidth: 1))
     }
 
     private func tarjetaDeMateria(_ m: MateriaParaInscribir, _ p: ProyeccionDeInscripcion, sugerida: String?) -> some View {
         let faltan = Inscripcion.faltan(m)
         let visibles = Inscripcion.seccionesVisibles(p, m)
+        let propia = visibles.first { $0.inscrita }
         return VStack(alignment: .leading, spacing: 4) {
-            // Sin etiqueta «Inscrita» aquí: «Tu sección» ya lo dice abajo (capataz, 07-12-2026: una sola etiqueta).
-            Text(m.nombre).font(.headline)
-            Text(([m.clave, "\(m.creditos) créditos", m.obligatoria ? "obligatoria" : "optativa"] as [String?]).compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundColor(.secondary)
-            if !faltan.isEmpty {
-                Label("Antes necesitas acreditar \(faltan.joined(separator: ", ")).", systemImage: "lock")
-                    .font(.subheadline)
-                    .foregroundColor(Acceso.retardo)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Acceso.retardo.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .padding(.top, 6)
-            }
-            if m.secciones.isEmpty {
-                Text("Sin secciones abiertas este periodo.").font(.subheadline).foregroundColor(.secondary).padding(.top, 8)
-            }
-            ForEach(visibles, id: \.id) { s in
-                if s.inscrita {
-                    // Horario y maestro ya están arriba, en «Mis materias inscritas»: aquí solo la marca.
-                    EtiquetaDeInscripcion(texto: "Tu sección: " + (s.nrc.map { "NRC \($0)" } ?? s.nombre)).padding(.top, 8)
-                } else {
-                    filaDeSeccion(s, m, p, sugerida: sugerida)
+            // La materia ya inscrita queda en un renglón: nombre, créditos y «Tu sección».
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    // Un escalón arriba del horario de sus secciones.
+                    Text(m.nombre).font(.title3.weight(.semibold)).foregroundColor(Marca.tinta)
+                    Text(([m.clave, "\(m.creditos) créditos", m.obligatoria ? "obligatoria" : "optativa"] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline).foregroundColor(.secondary)
+                }
+                if let s = propia {
+                    Spacer(minLength: 8)
+                    EtiquetaDeInscripcion(texto: "Inscrita · " + (s.nrc.map { "NRC \($0)" } ?? s.nombre))
                 }
             }
-            if visibles.count < m.secciones.count {
-                Text("Para cambiar de sección, da de baja la tuya.")
-                    .font(.footnote).foregroundColor(.secondary).padding(.top, 8)
+            // Un solo motivo por materia, el primero que detiene: sin el prerrequisito no se listan secciones.
+            if propia != nil {
+                EmptyView()
+            } else if !faltan.isEmpty {
+                AvisoDeInscripcionNeutro(texto: "Antes necesitas acreditar \(faltan.joined(separator: ", ")).").padding(.top, 6).padding(.bottom, 8)
+            } else if m.secciones.isEmpty {
+                AvisoDeInscripcionNeutro(texto: "Sin secciones abiertas este periodo.").padding(.top, 6).padding(.bottom, 8)
+            } else {
+                ForEach(visibles, id: \.id) { s in filaDeSeccion(s, m, p, sugerida: sugerida) }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, propia == nil ? 6 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        // Orilla fina: blanco sobre papel se perdía (capataz, 09-12-2026).
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(uiColor: .separator), lineWidth: 1))
     }
 
+    /// Una sección en una fila compacta: días y horas, «NRC · maestro», lugares y, a la derecha, «Inscribirme» (lleno
+    /// solo en la sugerida). Si no se puede, sin botón y con el porqué debajo (rediseño, 09-12-2026).
     @ViewBuilder
     private func filaDeSeccion(_ s: SeccionParaInscribir, _ m: MateriaParaInscribir, _ p: ProyeccionDeInscripcion, sugerida: String?) -> some View {
-        Divider().padding(.vertical, 8)
-        // Primero lo que el alumno busca (días y horas); el NRC es un código y va con el maestro y los lugares.
-        Text(Inscripcion.horarioLegible(s.horario)).font(.body.weight(.semibold))
-        Text(([s.nrc.map { "NRC \($0)" }, s.docente ?? "Maestro por asignar", Inscripcion.lugares(s.lugares)] as [String?])
-            .compactMap { $0 }.joined(separator: " · "))
-            .font(.subheadline).foregroundColor(.secondary)
-        if let motivo = Inscripcion.motivoVisible(s) {
-            // La misma pastilla que el prerrequisito: el rojo es de la puerta (capataz, 07-12-2026).
-            Label(motivo, systemImage: "exclamationmark.circle")
-                .font(.subheadline)
-                .foregroundColor(Acceso.retardo)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Acceso.retardo.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .padding(.top, 6)
-        }
-        // Si choca, la salida: la otra sección que sí cabe va arriba con su botón y aquí se dice cuál es.
-        if let otra = Inscripcion.alternativa(p, m, s) {
-            Text(Inscripcion.textoAlternativa(otra))
-                // Texto, no enlace: la acción es el botón de esa sección, arriba (capataz, 08-12-2026).
-                .font(.subheadline).foregroundColor(.secondary)
-                .padding(.top, 4)
-        }
-        if Inscripcion.sePuede(p, s) {
-            BotonInscribir(
-                texto: "Inscribirme",
-                esperando: modelo.estado.ocupado == s.id,
-                lleno: s.id == sugerida,
-                activo: modelo.estado.ocupado == nil
-            ) {
-                Task { await modelo.inscribir(seccionId: s.id, materia: m.nombre, nrc: s.nrc) }
+        let sePuede = Inscripcion.sePuede(p, s)
+        Divider().padding(.top, 6)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                // Sin atenuar: la hora es justo lo que explica el choque. Un peso abajo del nombre de la materia.
+                Text(Inscripcion.horarioLegible(s.horario)).font(.body.weight(.medium)).foregroundColor(Marca.tinta)
+                Text(([s.nrc.map { "NRC \($0)" }, s.docente ?? "Maestro por asignar"] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).foregroundColor(.secondary)
+                Text(String(Inscripcion.lugares(s.lugares).prefix(1)).uppercased() + String(Inscripcion.lugares(s.lugares).dropFirst()))
+                    .font(.subheadline).foregroundColor(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if sePuede {
+                BotonInscribir(
+                    esperando: modelo.estado.ocupado == s.id,
+                    lleno: s.id == sugerida,
+                    activo: modelo.estado.ocupado == nil,
+                    descripcion: "Inscribirme a \(m.nombre), " + ([s.nrc.map { "NRC \($0)" }, Inscripcion.horarioLegible(s.horario)] as [String?]).compactMap { $0 }.joined(separator: ", ")
+                ) {
+                    Task { await modelo.inscribir(seccionId: s.id, materia: m.nombre, nrc: s.nrc) }
+                }
+            }
+        }
+        .frame(minHeight: 72)
+        .padding(.vertical, 4)
+        // El porqué no se puede y, si choca, la salida, en un solo aviso: «Choca con… Sí cabe la NRC 1006 (…).»
+        if let motivo = Inscripcion.motivoVisible(s) {
+            AvisoDeInscripcionNeutro(texto: motivo + (Inscripcion.alternativa(p, m, s).map { " " + Inscripcion.textoAlternativa($0) } ?? ""))
+                .padding(.bottom, 8)
         }
     }
 }
 
-/// Un solo botón lleno en la pantalla (la sección sugerida); los demás, tonales. Mientras espera, gira.
+/// «Inscribirme» compacto, a la derecha de su fila, de 44 pt de alto. Un solo botón lleno en la pantalla (la sección
+/// sugerida); los demás, tonales. El que espera conserva su color y gira.
 private struct BotonInscribir: View {
-    let texto: String
     let esperando: Bool
     let lleno: Bool
     let activo: Bool
+    /// Lo que oye VoiceOver: a qué sección, no seis «Inscribirme» iguales.
+    let descripcion: String
     let alPulsar: () -> Void
 
     var body: some View {
-        // El botón que espera conserva su color y su giro (no se apaga a gris); los demás sí se apagan mientras tanto.
-        Button(action: { if !esperando { alPulsar() } }) {
-            HStack(spacing: 8) {
-                if esperando {
-                    ProgressView().tint(lleno ? .white : Marca.azul)
-                    Text("Inscribiendo…")
-                } else {
-                    Text(texto).lineLimit(1).truncationMode(.tail)
-                }
+        // Mientras otra sección espera, los demás conservan su color (no parpadea todo en gris) y el toque se ignora; el
+        // modelo tampoco acepta dos a la vez.
+        Button(action: { if activo && !esperando { alPulsar() } }) {
+            // El texto se queda (transparente) mientras gira: así el botón no cambia de ancho al esperar.
+            ZStack {
+                Text("Inscribirme").lineLimit(1).fixedSize().opacity(esperando ? 0 : 1)
+                if esperando { ProgressView().tint(lleno ? .white : Marca.azul) }
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(minHeight: 32)
         }
         .modifier(EstiloDeBoton(lleno: lleno))
         .tint(Marca.azul)
-        .disabled(!activo && !esperando)
-        .padding(.top, 8)
+        .frame(minHeight: 44)
+        .accessibilityRemoveTraits(!activo && !esperando ? .isButton : [])
+        .accessibilityLabel(descripcion)
+        .accessibilityValue(esperando ? "Inscribiendo" : (!activo ? "No disponible" : ""))
+    }
+}
+
+/// Avance sin fin de 4 pt para «Guardando…»: una cápsula del 30 % que va y viene sobre la pista.
+private struct AvanceSinFin: View {
+    @State private var corre = false
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.25))
+                Capsule().fill(Marca.azul)
+                    .frame(width: g.size.width * 0.3)
+                    .offset(x: corre ? g.size.width * 0.7 : 0)
+            }
+        }
+        .frame(height: 4)
+        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { corre = true } }
+        .accessibilityHidden(true)
     }
 }
 
@@ -468,16 +583,35 @@ private struct EstiloDeBoton: ViewModifier {
     }
 }
 
-/// Un estado que se lee y no se pulsa: tono suave, sin borde (igual que la `Etiqueta` de la web).
+/// Por qué no se puede (prerrequisito, choque, cupo): una sola pastilla, en tono neutro. Ni ámbar ni rojo: son del
+/// semáforo de acceso (Tema.swift).
+private struct AvisoDeInscripcionNeutro: View {
+    let texto: String
+    var body: some View {
+        // Fondo tonal sin orilla y con ícono de información: con orilla parecía un campo o un botón apagado (capataz,
+        // 09-12-2026). El texto en gris, un escalón abajo del horario.
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle").foregroundColor(.secondary).accessibilityHidden(true)
+            Text(texto).font(.subheadline).foregroundColor(.secondary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .tertiarySystemFill))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Un estado que se lee y no se pulsa: palomita azul y texto gris (el azul queda para lo que se toca), sin relleno. Con fondo se confundía con
+/// los botones tonales de «Inscribirme» (capataz, 09-12-2026).
 private struct EtiquetaDeInscripcion: View {
     let texto: String
     var body: some View {
-        Text(texto)
-            .font(.footnote.weight(.semibold))
-            .foregroundColor(Marca.azul)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Marca.azul.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+        Label {
+            Text(texto).foregroundColor(.secondary)
+        } icon: {
+            Image(systemName: "checkmark").foregroundColor(Marca.azul)
+        }
+        .font(.footnote.weight(.semibold))
+        .lineLimit(1)
     }
 }

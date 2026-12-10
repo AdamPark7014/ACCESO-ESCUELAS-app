@@ -2,10 +2,10 @@ import XCTest
 @testable import MiColegio
 
 /// La proyección de prueba que comparten las pruebas de dominio y las del modelo (por eso va fuera de las clases).
-fileprivate func proy(abierta: Bool = true, bloqueos: [BloqueoDeInscripcion] = []) -> ProyeccionDeInscripcion {
+fileprivate func proy(abierta: Bool = true, bloqueos: [BloqueoDeInscripcion] = [], inscritas: [MateriaInscrita] = []) -> ProyeccionDeInscripcion {
     ProyeccionDeInscripcion(periodo: "Primavera 2027", inscripcionCierra: "2026-12-12T19:05:52Z", altasBajasCierra: "2026-12-17T19:05:52Z",
                             creditosMax: 20, plan: "Sistemas 2024 (ISC-2024)", citaAbre: "2026-12-05T20:05:52Z", ventanaAbierta: abierta,
-                            mensajeVentana: abierta ? nil : "Tu cita abre el 9 dic", bajasAbiertas: true, bloqueos: bloqueos, inscritas: [],
+                            mensajeVentana: abierta ? nil : "Tu cita abre el 9 dic", bajasAbiertas: true, bloqueos: bloqueos, inscritas: inscritas,
                             creditos: 8, precioCreditoCentavos: 95000, estimadoCentavos: 760000, materias: [])
 }
 
@@ -24,6 +24,19 @@ final class InscripcionTests: XCTestCase {
             "Lun y Mié 8:00–9:30 · Vie 10:00–11:00")
         XCTAssertEqual(Inscripcion.horarioLegible([5, 1, 3].map { BloqueDeSeccion(dia: $0, inicio: "12:00", fin: "13:00") }), "Lun, Mié y Vie 12:00–13:00")
         XCTAssertEqual(Inscripcion.horarioLegible([]), "Sin horario")
+    }
+
+    func testLaVentanaSeDiceEnUnSoloRenglon() {
+        XCTAssertEqual(Inscripcion.lineaDeVentana(proy()), "Abierta hasta el 12 dic · bajas al 17 dic")
+        XCTAssertEqual(Inscripcion.lineaDeVentana(proy(abierta: false)), "Tu cita abre el 9 dic")
+    }
+
+    func testElResumenDeLoInscritoCabePlegado() {
+        let a = MateriaInscrita(cursoId: "c1", nombre: "Cálculo I", nrc: "1001", creditos: 8, docente: nil, horario: [])
+        let b = MateriaInscrita(cursoId: "c2", nombre: "Álgebra", nrc: "1004", creditos: 6, docente: nil, horario: [])
+        let c = MateriaInscrita(cursoId: "c3", nombre: "Ética", nrc: "3001", creditos: 4, docente: nil, horario: [])
+        XCTAssertEqual(Inscripcion.resumenInscritas(proy(inscritas: [a])), "Cálculo I · 8 créditos")
+        XCTAssertEqual(Inscripcion.resumenInscritas(proy(inscritas: [a, b, c])), "Cálculo I, Álgebra y Ética · 8 créditos")
     }
 
     func testLugaresEnEspanol() {
@@ -65,10 +78,11 @@ final class InscripcionTests: XCTestCase {
     }
 
     func testAvisos() {
-        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: "1004", proy()), "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
-        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nrc: nil, nil), "Te inscribiste a Álgebra.")
-        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", proy()), "Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.")
-        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", nil), "Diste de baja Álgebra.")
+        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", proy()), "Ya llevas Álgebra · 8 de 20 créditos")
+        XCTAssertEqual(Inscripcion.avisoInscrita("Álgebra", nil), "Ya llevas Álgebra")
+        XCTAssertEqual(Inscripcion.avisoDeshecho("Álgebra", proy()), "Volvió Álgebra · 8 de 20 créditos")
+        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", proy()), "Baja de Álgebra · 8 de 20 créditos")
+        XCTAssertEqual(Inscripcion.avisoBaja("Álgebra", nil), "Baja de Álgebra")
     }
 
     func testLaBajaDiceLasCifrasAntesDeConfirmar() {
@@ -105,7 +119,7 @@ final class InscripcionTests: XCTestCase {
         // Una sola vez por materia: la segunda sección que choca no repite el botón.
         XCTAssertNil(Inscripcion.alternativa(p, m, m.secciones[1]))
         XCTAssertNil(Inscripcion.alternativa(p, m, m.secciones[2]))
-        XCTAssertEqual(Inscripcion.textoAlternativa(m.secciones[2]), "Arriba está la NRC 1003 (Lun 8:00–9:30), que sí cabe en tu semana.")
+        XCTAssertEqual(Inscripcion.textoAlternativa(m.secciones[2]), "Sí cabe la NRC 1003 (Lun 8:00–9:30).")
         let sinSalida = materia("a", 1, [sec("1", rechazos: choque), sec("2", rechazos: choque)])
         XCTAssertNil(Inscripcion.alternativa(p, sinSalida, sinSalida.secciones[0]))
         let llena = materia("a", 1, [sec("1", rechazos: [RechazoDeSeccion(motivo: "SIN_CUPO", mensaje: "Ya no hay lugares.")]), sec("2")])
@@ -209,7 +223,7 @@ final class ModeloInscripcionTests: XCTestCase {
         await m.inscribir(seccionId: "s1", materia: "Álgebra", nrc: "1004")
         XCTAssertEqual(s.altas, 1)
         XCTAssertEqual(s.vistas, 2)
-        XCTAssertEqual(m.estado.aviso?.texto, "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(m.estado.aviso?.texto, "Ya llevas Álgebra · 8 de 20 créditos")
         XCTAssertNil(m.estado.aviso?.deshacer)
         XCTAssertNil(m.estado.ocupado)
     }
@@ -222,12 +236,12 @@ final class ModeloInscripcionTests: XCTestCase {
         await m.baja(cursoId: "c1", materia: "Álgebra", nrc: "1004")
         XCTAssertEqual(s.bajas, ["c1"])
         let aviso = m.estado.aviso
-        XCTAssertEqual(aviso?.texto, "Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(aviso?.texto, "Baja de Álgebra · 8 de 20 créditos")
         XCTAssertEqual(aviso?.deshacer, DeshacerBaja(cursoId: "c1", materia: "Álgebra", nrc: "1004"))
         m.avisoVisto()
         if let d = aviso?.deshacer { await m.deshacer(d) }
         XCTAssertEqual(s.inscritas, ["c1"])
-        XCTAssertEqual(m.estado.aviso?.texto, "Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.")
+        XCTAssertEqual(m.estado.aviso?.texto, "Volvió Álgebra · 8 de 20 créditos")
         XCTAssertNil(m.estado.aviso?.deshacer)
     }
 
