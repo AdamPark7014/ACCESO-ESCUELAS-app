@@ -1,5 +1,39 @@
 # RELEVO
 
+- **2026-12-09 ~21:40 México (claude-code, bloque 21, ronda 4 y cierre): pulido de la inscripción universitaria en Android e iOS.** Lo pidió el coordinador del proyecto («Sí, sigue con lo que falta… Después de esta ronda, cierra el tema aunque no llegue a 10»). Sin desplegar.
+  - **Hecho, en las dos apps:**
+    - botones grises («Dar de baja» y su confirmación) con relleno gris cálido y orilla `outline` de 3.5:1 o más contra la tarjeta;
+    - íconos distintos en los avisos: candado si falta un prerrequisito, calendario tachado si choca (`Inscripcion.esChoque`, con prueba) e información para lo demás;
+    - confirmación con las cifras en una rejilla «Antes | Después» con números tabulares (en iOS, hoja propia con `Grid` en vez del `confirmationDialog` del sistema);
+    - barra de totales con créditos y costo sobre la misma línea base, números tabulares y fondo gris cálido sin la elevación tonal azulada;
+    - el aviso de «Deshacer» sobre una banda del color de la página.
+  - **Grises del tema claro en una familia cálida:**
+    - `Tema.kt`: `outline` pasa de 8A8F96 (frío) a 8B887F. Toca a toda la app.
+    - `Tema.swift`: nuevos `Marca.tonal`, `barra`, `orilla`, `orillaSuave` y `textoTenue`. La pantalla deja `.secondary`, `tertiarySystemFill`, `.bar` y `Divider` del sistema; `.secondary` daba 3.4:1.
+  - **iOS, tras dos revisiones en frío:**
+    - hoja con `.sheet(item:)`, `ScrollView` y `[.medium, .large]`;
+    - barra de avance propia;
+    - movimiento reducido respetado;
+    - VoiceOver con la fila «antes/después» completa.
+  - **Capataz, ronda 4 con un revisor frío nuevo: 8.2/10.** Se cierra el tema sin 10.
+    - Los 4 arreglos de la ronda 3 salieron así: «Deshacer» ✅, renglón sin palabra sola ✅, cuenta de créditos al guardar ✅, materia más pesada que el horario ❌ (el horario a 17 sp pesa casi igual).
+    - Lo que dijo que falta:
+      - el aviso empuja la lista y deja media línea cortada arriba (debería flotar con relleno inferior);
+      - mientras guarda, la barra indeterminada se ve gris;
+      - nombre de materia de 20 sp;
+      - «Costo estimado» partido en la confirmación;
+      - la orilla del botón del diálogo en claro, en 3.18:1;
+      - el tonal de «Inscribirme» casi sin contenedor;
+      - el chevron 8 px desalineado.
+  - **Pruebas:**
+    - Android 393/393 en copia limpia de origin/main con estos archivos.
+    - `npm run test` completo en verde: 5, 43, dominio 342, API 2282, 13 y web 890.
+    - iOS sin compilar ni capturar (no hay Mac y Actions no tiene minutos).
+  - **Paridad:**
+    - Web y API: no aplica.
+    - Android: hecho y probado en el emulador; capturas en `docs/bocetos/capturas-bloque21/android/`.
+    - iOS: escrito y revisado en frío, sin compilar.
+  - **Pendiente:** compilar y capturar iOS. Los puntos de arriba, solo si Adam reabre el tema.
 - **2026-12-09 ~21:05 México (claude-code, bloque 21): inscripción universitaria rediseñada en Android e iOS, con la baja en tono neutro.** Adam eligió «Sí, baja en tono neutro». Sin desplegar.
   - **Lo pedido, en las dos apps:**
     - cada sección en una fila compacta con el botón tonal a la derecha (lleno solo en la sugerida);

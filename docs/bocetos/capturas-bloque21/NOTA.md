@@ -26,5 +26,7 @@ Decisión de Adam (09-12-2026): «Sí, baja en tono neutro». Los cuatro cambios
 iOS no se pudo capturar: no hay Mac y los minutos de GitHub Actions están agotados. El código SwiftUI es espejo del de
 Android y pasó una revisión en frío contra las firmas del repo; no se compiló.
 
-Capataz §2g, con un revisor frío distinto en cada ronda: la ronda 1 dio 7/10 y la ronda 2, 7/10. La ronda 3 está en
-`.ai/RELEVO.md`.
+Capataz §2g, con un revisor frío distinto en cada ronda: 7, 7, 8.2 y 8.2/10. La cuarta ronda (pulido pedido el 10-12)
+dejó bien los botones grises con orilla de 3:1 o más, los íconos de choque (calendario) y bloqueo (candado), la rejilla
+«Antes | Después», la línea base y los números tabulares de los totales, una sola familia de grises cálidos y «Deshacer»
+en azul claro. El tema se cerró ahí, sin llegar a 10. Detalle en `.ai/RELEVO.md`.
