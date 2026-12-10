@@ -39,6 +39,20 @@ enum Marca {
     static let superficie = Color.white
     /// 0xFF1B2530
     static let tinta = Color(red: 27.0 / 255.0, green: 37.0 / 255.0, blue: 48.0 / 255.0)
+
+    // Una sola familia de grises cálidos, la del papel (capataz, 09-12-2026). Espejo de `surfaceVariant`,
+    // `surfaceContainerLow`, `outline` y `outlineVariant` de `Tema.kt`. Los grises del sistema (`tertiarySystemFill`,
+    // `.bar`, `.separator`) son fríos y se veían azulados junto al papel.
+    /// 0xFFECEAE4: relleno de botones grises y avisos.
+    static let tonal = Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 228.0 / 255.0)
+    /// 0xFFFAF9F6: barra de totales.
+    static let barra = Color(red: 250.0 / 255.0, green: 249.0 / 255.0, blue: 246.0 / 255.0)
+    /// 0xFF8B887F: orilla de controles, 3.5:1 contra blanco.
+    static let orilla = Color(red: 139.0 / 255.0, green: 136.0 / 255.0, blue: 127.0 / 255.0)
+    /// 0xFF4F5B66: texto secundario (6.9:1 sobre blanco); `.secondary` del sistema quedaba en 3.4:1. Espejo de `TextoTenue`.
+    static let textoTenue = Color(red: 79.0 / 255.0, green: 91.0 / 255.0, blue: 102.0 / 255.0)
+    /// 0xFFDAD7D0: orilla de tarjetas y divisores.
+    static let orillaSuave = Color(red: 218.0 / 255.0, green: 215.0 / 255.0, blue: 208.0 / 255.0)
 }
 
 /// El semáforo. Fuera de la marca a propósito.

@@ -115,6 +115,11 @@ enum Inscripcion {
         s.rechazos.first { $0.motivo != "PRERREQUISITO" }?.mensaje
     }
 
+    /// ¿El motivo visible es un choque de horario? Lleva otro ícono que «lleno» o «tope»: se distingue sin color.
+    static func esChoque(_ s: SeccionParaInscribir) -> Bool {
+        s.rechazos.first { $0.motivo != "PRERREQUISITO" }?.motivo == "CHOQUE"
+    }
+
     /// Se ofrece «Inscribirme» solo sin bloqueo, con la ventana abierta y sin ningún motivo en contra.
     static func sePuede(_ p: ProyeccionDeInscripcion, _ s: SeccionParaInscribir) -> Bool {
         p.ventanaAbierta && p.bloqueos.isEmpty && !s.inscrita && motivo(s) == nil

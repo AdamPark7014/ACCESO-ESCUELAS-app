@@ -59,6 +59,8 @@ final class InscripcionTests: XCTestCase {
         XCTAssertEqual(Inscripcion.motivo(s), "Te falta Cálculo I.")
         XCTAssertEqual(Inscripcion.motivoVisible(s), "Choca con NRC 1001.")
         XCTAssertNil(Inscripcion.motivoVisible(sec("2", rechazos: [RechazoDeSeccion(motivo: "PRERREQUISITO", mensaje: "x")])))
+        XCTAssertTrue(Inscripcion.esChoque(s))
+        XCTAssertFalse(Inscripcion.esChoque(sec("3", rechazos: [RechazoDeSeccion(motivo: "SIN_CUPO", mensaje: "Ya no hay lugares.")])))
     }
 
     func testPorSemestreEnOrdenYSinAcreditadas() {
