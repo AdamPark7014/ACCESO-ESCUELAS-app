@@ -1,25 +1,34 @@
 package mx.accesoescuelas.movil.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,32 +40,47 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.Inscripcion
@@ -91,19 +115,45 @@ fun PantallaInscripcion(tenantId: String, modelo: ModeloInscripcion, alCerrar: (
     var bajaDe by remember { mutableStateOf<MateriaInscrita?>(null) }
     val datos = (e.datos as? MiInscripcion.ConPeriodo)?.p
 
+    // Al bajar, la barra de arriba cambia de tono: sin eso una tarjeta blanca pasaba por debajo sin separación.
+    // En horizontal la barra se esconde al bajar: con ella y la de totales quedaba el 60 % para el plan.
+    val bajita = LocalConfiguration.current.screenHeightDp < 480
+    val conScroll = if (bajita) TopAppBarDefaults.enterAlwaysScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        snackbarHost = { SnackbarHost(avisos) },
+        modifier = Modifier.nestedScroll(conScroll.nestedScrollConnection),
+        snackbarHost = {
+            // «Deshacer» en el azul de la marca, no en el lila de fábrica de Material (capataz, 09-12-2026).
+            // 4 dp + los 12 dp del Snackbar = 16 dp, la misma orilla que la columna; 640 dp como máximo, centrado.
+            SnackbarHost(avisos, Modifier.padding(horizontal = 4.dp).widthIn(max = ANCHO_MAXIMO)) { s ->
+                // Claro: tinta con la acción en azul claro. Oscuro: una losa apenas más clara que la página y la acción en
+                // el azul de la marca (la losa casi blanca era lo más brillante de la pantalla, capataz 09-12-2026).
+                val oscuro = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                Snackbar(
+                    s,
+                    containerColor = if (oscuro) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.onSurface,
+                    contentColor = if (oscuro) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface,
+                    actionColor = AZUL_DE_ACCION, // El mismo azul claro en los dos temas: «Deshacer» no se confunde con el mensaje.
+                )
+            }
+        },
         // Créditos y costo siempre a la vista, aunque se baje por el plan (capataz, 07-12-2026).
-        bottomBar = { datos?.let { BarraDeTotales(it) } },
+        bottomBar = { datos?.let { BarraDeTotales(it, guardando = e.ocupado != null, bajita = bajita) } },
         topBar = {
             TopAppBar(
+                scrollBehavior = conScroll,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
                 navigationIcon = {
-                    IconButton(onClick = alCerrar, enabled = e.ocupado == null) {
+                    // No se apaga mientras espera (se veía todo gris); el toque se ignora hasta que termine.
+                    IconButton(onClick = { if (e.ocupado == null) alCerrar() }) {
                         Icon(painterResource(R.drawable.ic_atras), contentDescription = "Volver al horario")
                     }
                 },
                 title = {
-                    Column {
+                    if (bajita) Text(listOfNotNull("Inscripción", datos?.periodo).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Column {
                         Text("Inscripción", maxLines = 1)
                         datos?.let {
                             Text(it.periodo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,7 +165,7 @@ fun PantallaInscripcion(tenantId: String, modelo: ModeloInscripcion, alCerrar: (
     ) { relleno ->
         when {
             e.error != null && datos == null -> Column(Modifier.padding(relleno).fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(e.error!!, color = MaterialTheme.colorScheme.error)
+                Text(e.error!!, color = MaterialTheme.colorScheme.onSurface) // Neutro: el rojo es del semáforo (Tema.kt).
                 TextButton(onClick = { modelo.cargar(tenantId, forzar = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reintentar") }
             }
             e.datos is MiInscripcion.SinPeriodo -> EstadoVacio(
@@ -142,14 +192,51 @@ fun PantallaInscripcion(tenantId: String, modelo: ModeloInscripcion, alCerrar: (
         AlertDialog(
             onDismissRequest = { bajaDe = null },
             title = { Text("¿Dar de baja ${m.nombre}?") },
-            text = { Text(datos?.let { Inscripcion.textoBaja(it, m) } ?: "Si la sección se llena, puede que ya no vuelvas a entrar.") },
+            text = { CuerpoDeBaja(datos, m) },
             confirmButton = {
-                TextButton(onClick = { bajaDe = null; modelo.baja(m.cursoId, m.nombre, m.nrc) }) {
-                    Text("Dar de baja", color = MaterialTheme.colorScheme.error)
-                }
+                // La acción que confirma se distingue de «Cancelar» por forma, no por rojo (Adam, 09-12-2026: tono neutro).
+                FilledTonalButton(
+                    onClick = { bajaDe = null; modelo.baja(m.cursoId, m.nombre, m.nrc) },
+                    // Tinta al 10 %: se ve sobre el diálogo en claro y en oscuro (surfaceVariant se perdía en oscuro).
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), contentColor = MaterialTheme.colorScheme.onSurface),
+                ) { Text("Dar de baja", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { bajaDe = null }) { Text("Cancelar") } },
         )
+    }
+}
+
+/** Qué sección se suelta y las cifras de antes y después, alineadas para leerlas de un vistazo. */
+@Composable
+private fun CuerpoDeBaja(p: ProyeccionDeInscripcion?, m: MateriaInscrita) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            listOfNotNull(m.nrc?.let { "NRC $it" }, Inscripcion.horarioLegible(m.horario).takeIf { it.isNotBlank() }).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (p != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CifraAntesDespues("Créditos", "${p.creditos}", "${(p.creditos - m.creditos).coerceAtLeast(0)}")
+                if (p.precioCreditoCentavos > 0) {
+                    CifraAntesDespues("Costo estimado", Colegiaturas.pesos(p.estimadoCentavos), Colegiaturas.pesos(Inscripcion.estimadoTrasBaja(p, m)))
+                }
+            }
+        }
+        Text("Si la sección se llena, puede que ya no vuelvas a entrar.", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun CifraAntesDespues(etiqueta: String, antes: String, despues: String) {
+    val tabular = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
+    // La etiqueta arriba y las cifras abajo: en un renglón «Costo estimado» se partía en dos.
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(etiqueta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(antes, style = tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("  →  ", style = tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(despues, style = tabular, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -163,127 +250,227 @@ private fun Contenido(
 ) {
     val semestres = Inscripcion.porSemestre(p.materias)
     val sugerida = Inscripcion.sugerida(p)
-    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (p.bloqueos.isNotEmpty()) item {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (p.bloqueos.size == 1) "Tienes un bloqueo" else "Tienes ${p.bloqueos.size} bloqueos",
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    p.bloqueos.forEach { b ->
-                        Text(
-                            b.descripcion + if (b.automatico) " Se quita solo en cuanto el pago se registra." else " Acude a control escolar para liberarlo.",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
+    // «Mis materias inscritas» empieza plegado: lo primero al abrir es elegir (rediseño aprobado por Adam, 09-12-2026).
+    var inscritasAbiertas by rememberSaveable { mutableStateOf(false) }
+    // En horizontal o en tableta la columna no se estira: 640 dp centrados, como la barra de abajo.
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(
+        Modifier.fillMaxHeight().widthIn(max = ANCHO_MAXIMO),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "ventana") { RenglonDeVentana(p) }
+        if (p.bloqueos.isNotEmpty()) item(key = "bloqueos") { TarjetaDeBloqueos(p) }
+        if (p.inscritas.isNotEmpty()) item(key = "inscritas") {
+            TarjetaDeInscritas(p, ocupado, abiertas = inscritasAbiertas, alAlternar = { inscritasAbiertas = !inscritasAbiertas }, alBaja = alBaja)
         }
-        item { TarjetaDeEstado(p) }
-        item { Titulo("Mis materias inscritas", if (p.inscritas.isEmpty()) "Todavía no tienes materias en ${p.periodo}." else null) }
-        items(p.inscritas, key = { "i-" + it.cursoId }) { m ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = bordeEnOscuro()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(m.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    // Igual que en las secciones del plan: horario en un renglón y maestro en otro. En uno solo el
-                    // nombre se partía («Mtra.» al final y «Carmen Ochoa» abajo) (capataz, 07-12-2026).
-                    Text(
-                        listOfNotNull(m.nrc?.let { "NRC $it" }, "${m.creditos} créditos", Inscripcion.horarioLegible(m.horario)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    m.docente?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (p.bajasAbiertas) {
-                        OutlinedButton(
-                            onClick = { alBaja(m) },
-                            enabled = ocupado == null,
-                            modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(if (ocupado == m.cursoId) "Dando de baja…" else "Dar de baja", color = MaterialTheme.colorScheme.error) }
-                    }
-                }
-            }
+        item(key = "plan") {
+            Titulo(p.plan?.let { "Materias de tu plan" } ?: "Materias", p.plan ?: "No tienes plan de estudios asignado: pide a control escolar que te lo asigne.")
         }
-        item { Titulo(p.plan?.let { "Materias de tu plan" } ?: "Materias", p.plan ?: "No tienes plan de estudios asignado: pide a control escolar que te lo asigne.") }
         semestres.forEach { (semestre, materias) ->
             item(key = "s-$semestre") {
                 Text(
                     "SEMESTRE $semestre",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
                 )
             }
             items(materias, key = { "m-" + it.materiaId }) { m -> TarjetaDeMateria(p, m, ocupado, sugerida, alInscribir) }
         }
     }
+    }
 }
 
-/**
- * En el tema oscuro la tarjeta y la página casi no se distinguen (1.07:1): una orilla fina las separa. En el claro no
- * hace falta (capataz, 08-12-2026).
- */
+/** Azul claro de «Deshacer» sobre el aviso, en claro y en oscuro (≥ 7:1 sobre la tinta y sobre la losa oscura). */
+private val AZUL_DE_ACCION = androidx.compose.ui.graphics.Color(0xFF8DC2FF)
+
+/** Ancho máximo de la columna y de la barra de totales en horizontal y en tableta. */
+private val ANCHO_MAXIMO = 640.dp
+
+/** Una orilla fina en los dos temas: blanco sobre papel también se perdía (1.1:1, capataz 09-12-2026). */
 @Composable
-private fun bordeEnOscuro(): BorderStroke? =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+private fun borde(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun Tarjeta(contenido: @Composable () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = borde(),
+    ) { contenido() }
+}
 
 @Composable
 private fun Titulo(texto: String, sub: String?) {
     // Títulos de sección en titleMedium: el único texto grande es el de la barra de arriba (capataz, 08-12-2026).
+    // Encabezado de bloque un escalón arriba de la materia (20 sp contra 16): antes pesaban igual (capataz, 09-12-2026).
     Column(Modifier.padding(top = 12.dp)) {
-        Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+        Text(texto, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
         sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
+/** El estado de la ventana en un solo renglón, sin tarjeta: «Abierta hasta el 12 dic · bajas al 17 dic». */
 @Composable
-private fun TarjetaDeEstado(p: ProyeccionDeInscripcion) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = bordeEnOscuro()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun RenglonDeVentana(p: ProyeccionDeInscripcion) {
+    // «Abierta» es el estado y pesa; las fechas van detrás en gris.
+    val linea = Inscripcion.lineaDeVentana(p)
+    val tinta = MaterialTheme.colorScheme.onSurface
+    Text(
+        buildAnnotatedString {
+            if (p.ventanaAbierta && linea.startsWith("Abierta")) {
+                withStyle(SpanStyle(color = tinta, fontWeight = FontWeight.Medium)) { append("Abierta") }
+                append(linea.removePrefix("Abierta"))
+            } else withStyle(SpanStyle(color = tinta, fontWeight = FontWeight.SemiBold)) { append(linea) }
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}
+
+/**
+ * Lo que impide inscribirse, en tono neutro: el rojo, el ámbar y el verde son del semáforo de acceso (Tema.kt) y aquí
+ * no se prestan. La salida va en cada renglón.
+ */
+@Composable
+private fun TarjetaDeBloqueos(p: ProyeccionDeInscripcion) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant, shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (p.ventanaAbierta) "Tu inscripción está abierta" else "Todavía no puedes inscribirte",
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                if (p.bloqueos.size == 1) "Tienes un bloqueo" else "Tienes ${p.bloqueos.size} bloqueos",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                if (p.ventanaAbierta) {
-                    (p.citaAbre?.let { "Abrió el ${Colegiaturas.fechaCorta(it)} y cierra" } ?: "Cierra") + " el ${Colegiaturas.fechaCorta(p.inscripcionCierra)}."
-                } else {
-                    p.mensajeVentana ?: ""
-                },
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("Altas y bajas hasta el ${Colegiaturas.fechaCorta(p.altasBajasCierra)}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            p.bloqueos.forEach { b ->
+                Text(
+                    b.descripcion + if (b.automatico) " Se quita solo en cuanto el pago se registra." else " Acude a control escolar para liberarlo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * «Mis materias inscritas», plegado en un renglón de 56 dp con lo que lleva; al abrirlo, cada materia en una fila con
+ * «Dar de baja» en tono neutro a la derecha (Adam, 09-12-2026: «baja en tono neutro»). La confirmación y «Deshacer»
+ * siguen igual.
+ */
+@Composable
+private fun TarjetaDeInscritas(
+    p: ProyeccionDeInscripcion,
+    ocupado: String?,
+    abiertas: Boolean,
+    alAlternar: () -> Unit,
+    alBaja: (MateriaInscrita) -> Unit,
+) {
+    Tarjeta {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clickable(onClickLabel = if (abiertas) "Ocultar materias inscritas" else "Ver materias inscritas", onClick = alAlternar)
+                    .semantics { stateDescription = if (abiertas) "Desplegada" else "Plegada" }
+                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mis materias inscritas", style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
+                    Text(Inscripcion.resumenInscritas(p), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                // Chevron que gira, con la orilla derecha alineada a los botones (16 dp); todo el renglón es el blanco.
+                val giro by animateFloatAsState(if (abiertas) 180f else 0f, label = "giro")
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_desplegar), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(giro))
+                }
+            }
+            AnimatedVisibility(visible = abiertas) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                    p.inscritas.forEach { m ->
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(m.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                // Horario en un renglón y «NRC · maestro» en otro: juntos se partían a media cifra.
+                                Text(Inscripcion.horarioLegible(m.horario), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    listOfNotNull(m.nrc?.let { "NRC $it" }, m.docente).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (p.bajasAbiertas) {
+                                // Tonal en gris (Adam, 09-12-2026: «baja en tono neutro»): la misma forma que «Inscribirme», sin
+                                // azul ni rojo. Mientras algo se guarda no se apaga; el toque se ignora (como «Inscribirme»).
+                                FilledTonalButton(
+                                    onClick = { if (ocupado == null) alBaja(m) },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Dar de baja ${m.nombre}"
+                                        if (ocupado != null) disabled()
+                                    },
+                                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                ) { Text(if (ocupado == m.cursoId) "Dando de baja…" else "Dar de baja", maxLines = 1) }
+                            }
+                        }
+                    }
+                    Text(
+                        "Para cambiar de sección, da de baja y elige otra.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
         }
     }
 }
 
 /** La barra fija de abajo: créditos con su avance y el costo estimado. Se lee, no se pulsa. */
 @Composable
-private fun BarraDeTotales(p: ProyeccionDeInscripcion) {
+private fun BarraDeTotales(p: ProyeccionDeInscripcion, guardando: Boolean, bajita: Boolean) {
+    // En horizontal (poca altura) la barra va en una sola fila: con tres renglones se comía la cuarta parte. Mientras se
+    // guarda una alta, baja o «Deshacer», la barra lo dice y su avance corre (antes no había ninguna señal).
     Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
-      Column {
-        // Una línea arriba: sin ella la barra, la página y la navegación se leían como tres bandas planas.
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Inscripcion.textoCreditos(p), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                LinearProgressIndicator(
-                    progress = { (p.creditos.toFloat() / p.creditosMax.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                    trackColor = MaterialTheme.colorScheme.outlineVariant,
-                    drawStopIndicator = {},
-                )
-            }
-            Spacer(Modifier.width(20.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Costo estimado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Colegiaturas.pesos(p.estimadoCentavos), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (p.precioCreditoCentavos > 0) {
-                    Text("${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.navigationBarsPadding()) {
+            // Una línea arriba: sin ella la barra y la página se leían como bandas planas.
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ANCHO_MAXIMO).fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (bajita) 8.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        // La cuenta se queda; solo se suma «guardando» y el avance corre en azul sobre el mismo carril.
+                        Inscripcion.textoCreditos(p) + if (guardando) " · guardando…" else "",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    // La pista en gris medio: la de antes casi no se veía (1.3:1) y no se leía cuánto falta.
+                    val pista = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    if (guardando) LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp), trackColor = pista)
+                    else LinearProgressIndicator(
+                        progress = { (p.creditos.toFloat() / p.creditosMax.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                        trackColor = pista,
+                        drawStopIndicator = {},
+                    )
+                }
+                Spacer(Modifier.width(20.dp))
+                if (bajita) {
+                    Text("Costo estimado ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Colegiaturas.pesos(p.estimadoCentavos), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (p.precioCreditoCentavos > 0) {
+                        Text(" · ${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else Column(horizontalAlignment = Alignment.End) {
+                    Text("Costo estimado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Colegiaturas.pesos(p.estimadoCentavos), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (p.precioCreditoCentavos > 0) {
+                        Text("${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
-      }
     }
 }
 
@@ -297,98 +484,132 @@ private fun TarjetaDeMateria(
 ) {
     val faltan = Inscripcion.faltan(m)
     val visibles = Inscripcion.seccionesVisibles(p, m)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = bordeEnOscuro()) {
-        Column(Modifier.padding(16.dp)) {
-            // Sin etiqueta «Inscrita» aquí: «Tu sección» ya lo dice abajo (capataz, 07-12-2026: una sola etiqueta).
-            Text(m.nombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                listOfNotNull(m.clave, "${m.creditos} créditos", if (m.obligatoria) "obligatoria" else "optativa").joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (faltan.isNotEmpty()) Aviso("Antes necesitas acreditar ${faltan.joinToString(", ")}.", Modifier.padding(top = 6.dp))
-            if (m.secciones.isEmpty()) {
-                Text("Sin secciones abiertas este periodo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-            }
-            visibles.forEach { s ->
-                if (s.inscrita) {
-                    // Horario y maestro ya están arriba, en «Mis materias inscritas»: aquí solo la marca.
-                    Box(Modifier.padding(top = 10.dp)) { Etiqueta("Tu sección: " + (s.nrc?.let { "NRC $it" } ?: s.nombre)) }
-                    return@forEach
-                }
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                // Primero lo que el alumno busca (días y horas); el NRC es un código y va con el maestro y los lugares.
-                Text(
-                    Inscripcion.horarioLegible(s.horario),
-                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    listOfNotNull(s.nrc?.let { "NRC $it" }, s.docente ?: "Maestro por asignar", Inscripcion.lugares(s.lugares)).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // El porqué no se puede va en la misma pastilla que «Antes necesitas acreditar…»: el rojo es de la
-                // puerta y dos estilos para «no puedes» se leían como dos gravedades distintas (capataz, 07-12-2026).
-                Inscripcion.motivoVisible(s)?.let { Aviso(it, Modifier.padding(top = 8.dp)) }
-                // Si choca, la salida: la otra sección que sí cabe va arriba con su botón y aquí se dice cuál es.
-                Inscripcion.alternativa(p, m, s)?.let {
+    val propia = visibles.firstOrNull { it.inscrita }
+    Tarjeta {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (propia != null) 14.dp else 6.dp)) {
+            // La materia ya inscrita queda en un renglón: nombre, créditos y «Tu sección» (horario y maestro están en
+            // «Mis materias inscritas»).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    // 18 sp: la materia pesa más que el horario de sus secciones (16 sp Medium).
+                    Text(m.nombre, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp), fontWeight = FontWeight.SemiBold)
                     Text(
-                        Inscripcion.textoAlternativa(it),
-                        // Texto, no enlace: la acción es el botón de esa sección, arriba (capataz, 08-12-2026).
+                        listOfNotNull(m.clave, "${m.creditos} créditos", if (m.obligatoria) "obligatoria" else "optativa").joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                if (Inscripcion.sePuede(p, s)) {
-                    BotonInscribir("Inscribirme", ocupado == s.id, lleno = s.id == sugerida, activo = ocupado == null) { alInscribir(s, m) }
-                }
+                propia?.let { Inscrita("Inscrita · " + (it.nrc?.let { n -> "NRC $n" } ?: it.nombre), Modifier.padding(start = 12.dp)) }
             }
-            if (visibles.size < m.secciones.size) {
-                Text(
-                    "Para cambiar de sección, da de baja la tuya.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            // Un solo motivo por materia, el primero que detiene: sin el prerrequisito no se listan secciones (todas dirían
+            // lo mismo, o un tope que ya no importa).
+            when {
+                propia != null -> Unit
+                faltan.isNotEmpty() -> Aviso("Antes necesitas acreditar ${faltan.joinToString(", ")}.", Modifier.padding(top = 10.dp, bottom = 8.dp))
+                m.secciones.isEmpty() -> Aviso("Sin secciones abiertas este periodo.", Modifier.padding(top = 10.dp, bottom = 8.dp))
+                else -> visibles.forEach { s -> FilaDeSeccion(p, m, s, ocupado, sugerida, alInscribir) }
             }
         }
     }
 }
 
-/** Un solo botón lleno en la pantalla (la sección sugerida); los demás, tonales. Mientras espera, gira. */
+/**
+ * Una sección en una fila compacta: días y horas, «NRC · maestro · lugares» y, a la derecha, «Inscribirme» (lleno solo
+ * en la sugerida). Si no se puede, sin botón: el horario se atenúa y el porqué va debajo (rediseño, 09-12-2026).
+ */
 @Composable
-private fun BotonInscribir(texto: String, esperando: Boolean, lleno: Boolean, activo: Boolean, alPulsar: () -> Unit) {
-    val modificador = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp)
-    val contenido: @Composable () -> Unit = {
-        if (esperando) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.5.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("Inscribiendo…")
-        } else {
-            Text(texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun FilaDeSeccion(
+    p: ProyeccionDeInscripcion,
+    m: MateriaParaInscribir,
+    s: SeccionParaInscribir,
+    ocupado: String?,
+    sugerida: String?,
+    alInscribir: (SeccionParaInscribir, MateriaParaInscribir) -> Unit,
+) {
+    val sePuede = Inscripcion.sePuede(p, s)
+    HorizontalDivider(Modifier.padding(top = 6.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                Inscripcion.horarioLegible(s.horario),
+                // Sin atenuar: la hora es justo lo que explica el choque. Un peso abajo del nombre de la materia.
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+            )
+            Text(
+                listOfNotNull(s.nrc?.let { "NRC $it" }, s.docente ?: "Maestro por asignar").joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(Inscripcion.lugares(s.lugares).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (sePuede) {
+            Spacer(Modifier.width(12.dp))
+            BotonInscribir(
+                ocupado == s.id, lleno = s.id == sugerida, activo = ocupado == null,
+                descripcion = "Inscribirme a ${m.nombre}, " + listOfNotNull(s.nrc?.let { "NRC $it" }, Inscripcion.horarioLegible(s.horario)).joinToString(", "),
+            ) { alInscribir(s, m) }
         }
     }
-    // El botón que espera conserva su color y su giro (no se apaga a gris); los demás sí se apagan mientras tanto.
-    val habilitado = activo || esperando
-    val pulsar = { if (!esperando) alPulsar() }
-    if (lleno) Button(onClick = pulsar, enabled = habilitado, modifier = modificador) { contenido() }
-    else FilledTonalButton(onClick = pulsar, enabled = habilitado, modifier = modificador) { contenido() }
+    // El porqué no se puede y, si choca, la salida, en un solo aviso: «Choca con… Sí cabe la NRC 1006 (…).»
+    Inscripcion.motivoVisible(s)?.let { motivo ->
+        val salida = Inscripcion.alternativa(p, m, s)?.let { " " + Inscripcion.textoAlternativa(it) } ?: ""
+        Aviso(motivo + salida, Modifier.padding(bottom = 8.dp))
+    }
 }
 
-/** Por qué no se puede (prerrequisito, choque, cupo): una sola pastilla para todos los motivos. */
+/**
+ * «Inscribirme» compacto, a la derecha de su fila: 40 dp de alto a la vista y 48 dp para el dedo. Un solo botón lleno
+ * en la pantalla (la sección sugerida); los demás, tonales. El que espera conserva su color y gira.
+ */
+@Composable
+private fun BotonInscribir(esperando: Boolean, lleno: Boolean, activo: Boolean, descripcion: String, alPulsar: () -> Unit) {
+    // 40 dp a la vista; Material ya da 48 dp de toque. TalkBack oye a qué sección, no seis «Inscribirme» iguales.
+    val modificador = Modifier.semantics {
+        contentDescription = descripcion
+        if (esperando) stateDescription = "Inscribiendo"
+        if (!activo && !esperando) disabled()
+    }
+    val relleno = PaddingValues(horizontal = 16.dp)
+    // El texto se queda (transparente) mientras gira: así el botón no cambia de ancho al esperar (capataz, 09-12-2026).
+    val contenido: @Composable () -> Unit = {
+        Box(contentAlignment = Alignment.Center) {
+            Text("Inscribirme", maxLines = 1, modifier = Modifier.alpha(if (esperando) 0f else 1f))
+            if (esperando) CircularProgressIndicator(Modifier.size(22.dp), color = LocalContentColor.current, strokeWidth = 3.dp)
+        }
+    }
+    // Mientras otra sección espera, los demás conservan su color (antes toda la pantalla parpadeaba en gris) y el toque
+    // se ignora; el modelo tampoco acepta dos a la vez.
+    val pulsar = { if (activo && !esperando) alPulsar() }
+    if (lleno) Button(onClick = pulsar, modifier = modificador, contentPadding = relleno) { contenido() }
+    else FilledTonalButton(onClick = pulsar, modifier = modificador, contentPadding = relleno) { contenido() }
+}
+
+/**
+ * Por qué no se puede (prerrequisito, choque, cupo): una sola pastilla, en tono neutro. Ni ámbar ni rojo: son del
+ * semáforo de acceso (Tema.kt).
+ */
 @Composable
 private fun Aviso(texto: String, modifier: Modifier = Modifier) {
-    Text(
-        texto,
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
-        modifier = modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-    )
+    // Fondo tonal sin orilla y con ícono de información: con orilla parecía un campo o un botón apagado (capataz,
+    // 09-12-2026). El texto en gris, un escalón abajo del horario.
+    Row(
+        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
-/** Un estado que se lee, no se pulsa: tono suave del primario, sin borde. Igual que `Etiqueta` en la web. */
+/**
+ * Un estado que se lee, no se pulsa: palomita azul y texto gris, sin relleno. Con fondo se confundía con
+ * los botones tonales de «Inscribirme» (capataz, 09-12-2026).
+ */
 @Composable
-private fun Etiqueta(texto: String) {
-    Text(
-        texto,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+private fun Inscrita(texto: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_palomita), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        // El texto en gris: el azul queda para lo que se toca (capataz, 09-12-2026).
+        Text(texto, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
 }

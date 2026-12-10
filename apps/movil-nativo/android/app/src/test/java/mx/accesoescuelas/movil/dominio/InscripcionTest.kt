@@ -70,11 +70,27 @@ class InscripcionTest {
     }
 
     @Test
+    fun `la ventana se dice en un solo renglon`() {
+        assertEquals("Abierta hasta el 12 dic · bajas al 17 dic", Inscripcion.lineaDeVentana(proy()))
+        assertEquals("Tu cita abre el 9 dic", Inscripcion.lineaDeVentana(proy(abierta = false)))
+    }
+
+    @Test
+    fun `el resumen de lo inscrito cabe plegado`() {
+        val a = MateriaInscrita("c1", "Cálculo I", "1001", 8, null, emptyList())
+        val b = MateriaInscrita("c2", "Álgebra", "1004", 6, null, emptyList())
+        val c = MateriaInscrita("c3", "Ética", "3001", 4, null, emptyList())
+        assertEquals("Cálculo I · 8 créditos", Inscripcion.resumenInscritas(proy().copy(inscritas = listOf(a))))
+        assertEquals("Cálculo I, Álgebra y Ética · 8 créditos", Inscripcion.resumenInscritas(proy().copy(inscritas = listOf(a, b, c))))
+    }
+
+    @Test
     fun `avisos tras inscribir y dar de baja`() {
-        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 8 de 20 créditos.", Inscripcion.avisoInscrita("Álgebra", "1004", proy()))
-        assertEquals("Te inscribiste a Álgebra.", Inscripcion.avisoInscrita("Álgebra", null, null))
-        assertEquals("Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.", Inscripcion.avisoBaja("Álgebra", proy()))
-        assertEquals("Diste de baja Álgebra.", Inscripcion.avisoBaja("Álgebra", null))
+        assertEquals("Ya llevas Álgebra · 8 de 20 créditos", Inscripcion.avisoInscrita("Álgebra", proy()))
+        assertEquals("Ya llevas Álgebra", Inscripcion.avisoInscrita("Álgebra", null))
+        assertEquals("Volvió Álgebra · 8 de 20 créditos", Inscripcion.avisoDeshecho("Álgebra", proy()))
+        assertEquals("Baja de Álgebra · 8 de 20 créditos", Inscripcion.avisoBaja("Álgebra", proy()))
+        assertEquals("Baja de Álgebra", Inscripcion.avisoBaja("Álgebra", null))
     }
 
     @Test
@@ -106,8 +122,8 @@ class InscripcionTest {
         // Una sola vez por materia: la segunda sección que choca no repite el botón.
         assertNull(Inscripcion.alternativa(p, m, m.secciones[1]))
         assertNull(Inscripcion.alternativa(p, m, m.secciones[2]))
-        assertEquals("Arriba está la NRC 1003 (Lun 8:00–9:30), que sí cabe en tu semana.", Inscripcion.textoAlternativa(m.secciones[2]))
-        assertEquals("Arriba está Cálculo I (Lun 8:00–9:30), que sí cabe en tu semana.", Inscripcion.textoAlternativa(m.secciones[2].copy(nrc = null)))
+        assertEquals("Sí cabe la NRC 1003 (Lun 8:00–9:30).", Inscripcion.textoAlternativa(m.secciones[2]))
+        assertEquals("Sí cabe Cálculo I (Lun 8:00–9:30).", Inscripcion.textoAlternativa(m.secciones[2].copy(nrc = null)))
         val sinSalida = materia("a", 1, sec("1", rechazos = choque), sec("2", rechazos = choque))
         assertNull(Inscripcion.alternativa(p, sinSalida, sinSalida.secciones[0]))
         // Sin choque (por ejemplo, sin cupo) no se sugiere nada: el motivo es otro.

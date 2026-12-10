@@ -23,6 +23,11 @@ data class EstadoInscripcion(
     val ocupado: String? = null,
     /** Aviso de una sola vez (te inscribiste, diste de baja con «Deshacer», o el porqué del rechazo). */
     val aviso: AvisoDeInscripcion? = null,
+    /**
+     * La pantalla está abierta. Vive aquí y no en el horario para que la actividad la ponga a pantalla completa, sin la
+     * barra de abajo (rediseño aprobado por Adam, 09-12-2026).
+     */
+    val abierta: Boolean = false,
 )
 
 /**
@@ -37,8 +42,10 @@ class ModeloInscripcion(private val fuente: FuenteDeInscripcion) : ViewModel() {
     fun cargar(tenantId: String, forzar: Boolean = false) {
         val e = _estado.value
         if (!forzar && tenant == tenantId && (e.datos != null || e.cargando || e.noAplica)) return
+        // Otra escuela u otra sesión: la pantalla no se queda abierta de la vez anterior.
+        val mismaEscuela = tenant == tenantId
         tenant = tenantId
-        _estado.value = e.copy(cargando = true, error = null)
+        _estado.value = e.copy(cargando = true, error = null, abierta = e.abierta && mismaEscuela)
         viewModelScope.launch {
             runCatching { fuente.ver(tenantId) }
                 .onSuccess { d -> _estado.value = _estado.value.copy(datos = d, cargando = false, noAplica = false) }
@@ -53,9 +60,12 @@ class ModeloInscripcion(private val fuente: FuenteDeInscripcion) : ViewModel() {
         }
     }
 
-    fun inscribir(seccionId: String, materia: String, nrc: String?) =
+    fun inscribir(seccionId: String, materia: String, nrc: String?) = alta(seccionId, materia, nrc, deshecho = false)
+
+    private fun alta(seccionId: String, materia: String, nrc: String?, deshecho: Boolean) =
         mover(seccionId, { fuente.inscribir(tenant, seccionId) }) { _, nuevo ->
-            AvisoDeInscripcion(Inscripcion.avisoInscrita(materia, nrc, (nuevo as? MiInscripcion.ConPeriodo)?.p))
+            val p = (nuevo as? MiInscripcion.ConPeriodo)?.p
+            AvisoDeInscripcion(if (deshecho) Inscripcion.avisoDeshecho(materia, p) else Inscripcion.avisoInscrita(materia, p))
         }
 
     /** La baja avisa cuántos créditos quedan y ofrece «Deshacer», que vuelve a pedir la misma sección. */
@@ -69,7 +79,7 @@ class ModeloInscripcion(private val fuente: FuenteDeInscripcion) : ViewModel() {
         }
 
     /** «Deshacer» de la barra de aviso: si alguien tomó el lugar mientras tanto, la API lo dice con su texto. */
-    fun deshacer(d: DeshacerBaja) = inscribir(d.cursoId, d.materia, d.nrc)
+    fun deshacer(d: DeshacerBaja) = alta(d.cursoId, d.materia, d.nrc, deshecho = true)
 
     private fun mover(id: String, accion: suspend () -> Long?, aviso: (Long?, MiInscripcion?) -> AvisoDeInscripcion) {
         if (_estado.value.ocupado != null || tenant.isEmpty()) return
@@ -84,6 +94,17 @@ class ModeloInscripcion(private val fuente: FuenteDeInscripcion) : ViewModel() {
             )
             _estado.value = _estado.value.copy(ocupado = null, aviso = texto, datos = nuevo ?: _estado.value.datos)
         }
+    }
+
+    fun abrir() {
+        _estado.value = _estado.value.copy(abierta = true)
+    }
+
+    /** No se cierra mientras un alta o una baja está en camino: el horario se pediría antes de tiempo. */
+    fun cerrar(): Boolean {
+        if (_estado.value.ocupado != null) return false
+        _estado.value = _estado.value.copy(abierta = false)
+        return true
     }
 
     fun avisoVisto() {

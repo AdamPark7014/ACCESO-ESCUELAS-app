@@ -93,6 +93,7 @@ import mx.accesoescuelas.movil.datos.AvisosDeSesion
 import mx.accesoescuelas.movil.datos.ClienteApi
 import mx.accesoescuelas.movil.datos.HijoConSuDia
 import mx.accesoescuelas.movil.datos.RepositorioComunicados
+import mx.accesoescuelas.movil.datos.RepositorioInscripcion
 import mx.accesoescuelas.movil.datos.RepositorioMensajes
 import mx.accesoescuelas.movil.datos.RepositorioPortal
 import mx.accesoescuelas.movil.dominio.DestinoDeComunicacion
@@ -270,6 +271,17 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     }
     if (alumno && com.listaVisible) {
         PantallaListaDeComunicados(com, comunicados, alAtras = { comunicados.ocultarLista() }, alSalir = { modelo.salir() })
+        return
+    }
+    // La inscripción del universitario, a pantalla completa y sin la barra de abajo: se abre desde Horario y su «Atrás»
+    // regresa ahí con la semana al día (rediseño aprobado por Adam, 09-12-2026). Mismo modelo que usa el horario.
+    val inscripcion: ModeloInscripcion = viewModel(
+        factory = ModeloInscripcion.Fabrica(RepositorioInscripcion(ClienteApi.inscripcion { AlmacenSesion(contexto).token() })),
+    )
+    val ins by inscripcion.estado.collectAsState()
+    val tenantDeInscripcion = estado.sesion?.tenantId
+    if (alumno && ins.abierta && tenantDeInscripcion != null) {
+        PantallaInscripcion(tenantDeInscripcion, inscripcion) { if (inscripcion.cerrar()) modelo.cargarHorario() }
         return
     }
     guardador.SaveableStateProvider("portal") {

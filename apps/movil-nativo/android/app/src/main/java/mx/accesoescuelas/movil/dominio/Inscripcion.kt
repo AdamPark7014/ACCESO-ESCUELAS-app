@@ -124,6 +124,24 @@ object Inscripcion {
 
     fun textoCreditos(p: ProyeccionDeInscripcion): String = "${p.creditos} de ${p.creditosMax} créditos"
 
+    /** «12 dic 2026» → «12 dic»: en el renglón de la ventana el año sobra. */
+    private fun diaYMes(iso: String): String = Colegiaturas.fechaCorta(iso).replace(Regex(" \\d{4}$"), "")
+
+    /**
+     * El estado de la inscripción en un solo renglón, arriba de todo: «Abierta hasta el 12 dic · bajas al 17 dic», o
+     * por qué todavía no (rediseño aprobado por Adam, 09-12-2026: «el aviso en una sola línea»).
+     */
+    fun lineaDeVentana(p: ProyeccionDeInscripcion): String =
+        if (p.ventanaAbierta) "Abierta hasta el ${diaYMes(p.inscripcionCierra)} · bajas al ${diaYMes(p.altasBajasCierra)}"
+        else p.mensajeVentana ?: "Todavía no puedes inscribirte"
+
+    /** «Cálculo I y Álgebra · 14 créditos»: lo que se lee con «Mis materias inscritas» plegado. */
+    fun resumenInscritas(p: ProyeccionDeInscripcion): String {
+        val nombres = p.inscritas.map { it.nombre }
+        val lista = if (nombres.size > 1) nombres.dropLast(1).joinToString(", ") + " y " + nombres.last() else nombres.firstOrNull().orEmpty()
+        return "$lista · ${p.creditos} créditos"
+    }
+
     /**
      * El único botón lleno de la pantalla: la primera sección que se puede tomar, en el orden del plan (semestre y
      * materia). Las demás llevan botón tonal (capataz, 07-12-2026: «un solo botón lleno por pantalla»).
@@ -147,7 +165,7 @@ object Inscripcion {
      * con su botón (`seccionesVisibles` pone primero las que se pueden tomar): aquí solo se dice cuál es, sin otro botón.
      */
     fun textoAlternativa(otra: SeccionParaInscribir): String =
-        "Arriba está " + (otra.nrc?.let { "la NRC $it" } ?: otra.nombre) + " (${horarioLegible(otra.horario)}), que sí cabe en tu semana."
+        "Sí cabe " + (otra.nrc?.let { "la NRC $it" } ?: otra.nombre) + " (${horarioLegible(otra.horario)})."
 
     /** «Deshacer» solo si volver a inscribirse se puede: inscripción abierta y sin bloqueos. */
     fun sePuedeDeshacer(p: ProyeccionDeInscripcion?): Boolean = p != null && p.ventanaAbierta && p.bloqueos.isEmpty()
@@ -159,12 +177,16 @@ object Inscripcion {
     fun seccionesVisibles(p: ProyeccionDeInscripcion, m: MateriaParaInscribir): List<SeccionParaInscribir> =
         m.secciones.filter { it.inscrita }.ifEmpty { m.secciones.sortedBy { if (sePuede(p, it)) 0 else 1 } }
 
+    /** El costo estimado tras soltar la materia: resta sus créditos al precio por crédito; la API lo recalcula. */
+    fun estimadoTrasBaja(p: ProyeccionDeInscripcion, m: MateriaInscrita): Long =
+        (p.estimadoCentavos - m.creditos * p.precioCreditoCentavos).coerceAtLeast(0)
+
     /**
      * Antes de confirmar la baja, las cifras: créditos y costo estimado, de antes y de después. El costo nuevo resta solo
      * los créditos de la materia al precio por crédito; la API lo vuelve a calcular al soltarla.
      */
     fun textoBaja(p: ProyeccionDeInscripcion, m: MateriaInscrita): String {
-        val despues = (p.estimadoCentavos - m.creditos * p.precioCreditoCentavos).coerceAtLeast(0)
+        val despues = estimadoTrasBaja(p, m)
         val costo = if (p.precioCreditoCentavos > 0) {
             " y tu costo estimado baja de ${Colegiaturas.pesos(p.estimadoCentavos)} a ${Colegiaturas.pesos(despues)}"
         } else ""
@@ -172,16 +194,23 @@ object Inscripcion {
             "llena, puede que ya no vuelvas a entrar."
     }
 
-    /** «Te inscribiste a Álgebra (NRC 1004). Ahora llevas 14 de 20 créditos.» El costo ya está en la barra de abajo. */
-    fun avisoInscrita(materia: String, nrc: String?, p: ProyeccionDeInscripcion?): String =
-        "Te inscribiste a $materia${nrc?.let { " (NRC $it)" } ?: ""}." + (p?.let { " Ahora llevas ${textoCreditos(it)}." } ?: "")
+    /**
+     * «Ya llevas Álgebra · 14 de 20 créditos»: cabe en un renglón del aviso (la NRC ya se ve en la tarjeta). El costo
+     * está en la barra de abajo.
+     */
+    fun avisoInscrita(materia: String, p: ProyeccionDeInscripcion?): String =
+        "Ya llevas $materia" + (p?.let { " · ${textoCreditos(it)}" } ?: "")
 
     /**
-     * «Diste de baja Álgebra. Ahora llevas 8 de 20 créditos.» Los créditos salen de la proyección ya rehecha. «Llevas»
-     * y no «te quedan»: «te quedan 0 de 20» se leía como que ya no cabe nada (capataz, 08-12-2026).
+     * «Baja de Álgebra · 8 de 20 créditos». Los créditos salen de la proyección ya rehecha. Corto para que quepa en un
+     * renglón junto a «Deshacer» (capataz, 09-12-2026).
      */
     fun avisoBaja(materia: String, p: ProyeccionDeInscripcion?): String =
-        "Diste de baja $materia." + (p?.let { " Ahora llevas ${textoCreditos(it)}." } ?: "")
+        "Baja de $materia" + (p?.let { " · ${textoCreditos(it)}" } ?: "")
+
+    /** Tras «Deshacer»: «Volvió Álgebra · 14 de 20 créditos» (no suena a inscripción nueva y cabe en un renglón). */
+    fun avisoDeshecho(materia: String, p: ProyeccionDeInscripcion?): String =
+        "Volvió $materia" + (p?.let { " · ${textoCreditos(it)}" } ?: "")
 }
 
 /** Lo que hace falta para volver a inscribir una sección recién soltada («Deshacer»). */

@@ -102,13 +102,8 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
         factory = ModeloInscripcion.Fabrica(RepositorioInscripcion(ClienteApi.inscripcion { AlmacenSesion(contexto).token() })),
     )
     val ins by inscripcion.estado.collectAsState()
-    var enInscripcion by rememberSaveable { mutableStateOf(false) }
     if (esAlumno && tenant != null) LaunchedEffect(tenant) { inscripcion.cargar(tenant) }
-    if (enInscripcion && esAlumno && tenant != null) {
-        // Al volver, la semana se vuelve a pedir: tras una alta o una baja seguía la de antes (capataz, 07-12-2026).
-        PantallaInscripcion(tenant, inscripcion) { enInscripcion = false; modelo.cargarHorario() }
-        return
-    }
+    // La inscripción abierta la pinta la actividad a pantalla completa, sin la barra de abajo (rediseño, 09-12-2026).
 
     Scaffold(
         snackbarHost = { SnackbarHost(avisos) },
@@ -148,7 +143,7 @@ fun PantallaHorario(estado: EstadoPortal, modelo: ModeloPortal) {
                     (ins.datos as? MiInscripcion.ConPeriodo)?.p?.let { p ->
                         val (titulo, linea) = Inscripcion.resumen(p)
                         Card(
-                            onClick = { enInscripcion = true },
+                            onClick = { inscripcion.abrir() },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         ) {

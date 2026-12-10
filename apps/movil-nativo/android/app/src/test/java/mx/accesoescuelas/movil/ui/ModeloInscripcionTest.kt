@@ -12,6 +12,7 @@ import mx.accesoescuelas.movil.dominio.MiInscripcion
 import mx.accesoescuelas.movil.dominio.ProyeccionDeInscripcion
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -80,7 +81,7 @@ class ModeloInscripcionTest {
         modelo.inscribir("s1", "Álgebra", "1004")
         assertEquals(1, servidor.altas)
         assertEquals(2, servidor.vistas)
-        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+        assertEquals("Ya llevas Álgebra · 2 de 20 créditos", modelo.estado.value.aviso?.texto)
         assertNull(modelo.estado.value.aviso?.deshacer)
         assertNull(modelo.estado.value.ocupado)
     }
@@ -100,13 +101,13 @@ class ModeloInscripcionTest {
         modelo.baja("c1", "Álgebra", "1004")
         assertEquals(listOf("c1"), servidor.bajas)
         val aviso = modelo.estado.value.aviso!!
-        assertEquals("Diste de baja Álgebra. Ahora llevas 2 de 20 créditos.", aviso.texto)
+        assertEquals("Baja de Álgebra · 2 de 20 créditos", aviso.texto)
         assertEquals(DeshacerBaja("c1", "Álgebra", "1004"), aviso.deshacer)
         modelo.avisoVisto()
         modelo.deshacer(aviso.deshacer!!)
         assertEquals(listOf("c1"), servidor.inscritas)
         assertNull(modelo.estado.value.aviso?.deshacer)
-        assertEquals("Te inscribiste a Álgebra (NRC 1004). Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+        assertEquals("Volvió Álgebra · 2 de 20 créditos", modelo.estado.value.aviso?.texto)
     }
 
     @Test
@@ -114,8 +115,20 @@ class ModeloInscripcionTest {
         servidor.proyeccion = proyeccion(abierta = false)
         modelo.cargar("t1")
         modelo.baja("c1", "Álgebra", "1004")
-        assertEquals("Diste de baja Álgebra. Ahora llevas 2 de 20 créditos.", modelo.estado.value.aviso?.texto)
+        assertEquals("Baja de Álgebra · 2 de 20 créditos", modelo.estado.value.aviso?.texto)
         assertNull(modelo.estado.value.aviso?.deshacer)
+    }
+
+    @Test
+    fun `la pantalla se abre y se cierra, y otra escuela no la hereda abierta`() {
+        modelo.cargar("t1")
+        modelo.abrir()
+        assertTrue(modelo.estado.value.abierta)
+        assertTrue(modelo.cerrar())
+        assertFalse(modelo.estado.value.abierta)
+        modelo.abrir()
+        modelo.cargar("t2")
+        assertFalse(modelo.estado.value.abierta)
     }
 
     private fun proyeccion(abierta: Boolean) = ProyeccionDeInscripcion(
