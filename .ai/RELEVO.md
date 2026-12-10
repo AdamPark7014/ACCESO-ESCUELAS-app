@@ -1,5 +1,25 @@
 # RELEVO
 
+- **2026-12-09 ~21:05 México (claude-code, bloque 21): inscripción universitaria rediseñada en Android e iOS, con la baja en tono neutro.** Adam eligió «Sí, baja en tono neutro». Sin desplegar.
+  - **Lo pedido, en las dos apps:**
+    - cada sección en una fila compacta con el botón tonal a la derecha (lleno solo en la sugerida);
+    - la pantalla a pantalla completa, sin la barra inferior: solo la barra fija de totales y la flecha atrás (Android la pinta desde `ActividadPrincipal` con `ModeloInscripcion.abierta`; iOS con `.toolbar(.hidden, for: .tabBar)`);
+    - el estado en una línea (`Inscripcion.lineaDeVentana`) y «Mis materias inscritas» plegada (`resumenInscritas`), para que la primera acción se vea al abrir;
+    - «Dar de baja» gris tonal, igual en claro y oscuro, con la confirmación (NRC, horario, créditos y costo antes → después, `estimadoTrasBaja`) y «Deshacer» (`avisoDeshecho`: «Volvió Álgebra · 14 de 20 créditos»). Avisos sin verde, ámbar ni rojo.
+  - **Capataz:**
+    - 3 rondas con un revisor frío distinto cada vez: 7/10, 7/10 y 8.2/10. Tras la tercera se arreglaron cuatro de sus puntos sin otra revisión: el color de «Deshacer», el texto que dejaba «otra.» sola en un renglón, la materia a 18 sp y la cuenta de créditos que ahora se queda mientras guarda.
+    - Lo que queda abierto: iconos distintos para choque y bloqueo, rejilla «antes | después» en el diálogo, línea base común en la barra de totales, gris cálido frente a frío en el tema claro, contenedores tonales de poco contraste (1.2:1) y la rendija bajo el aviso.
+    - Capturas y nota en `docs/bocetos/capturas-bloque21/`.
+  - **Pruebas:**
+    - Android 393/393 en una copia limpia de origin/main con estos archivos. `npm run test` completo en verde (dominio 342, API 2282, web 890).
+    - iOS sin compilar (no hay Mac y Actions no tiene minutos); revisado en frío dos veces contra las firmas del repo. Se arreglaron todos sus hallazgos: avance sin fin propio (UIProgressView no lo tiene), VoiceOver con la sección y el estado, anuncio de «Guardando…» y del aviso.
+  - **Paridad:**
+    - Web y API: no aplica (sin cambios).
+    - Android: hecho y probado en el emulador.
+    - iOS: escrito y revisado en frío, sin compilar ni capturar.
+  - **Pendiente:**
+    - Compilar y capturar iOS cuando haya Mac o minutos.
+    - Los puntos abiertos del capataz, si Adam quiere llegar a 10 antes de tiendas.
 - **2026-12-07 ~14:20 México (claude-code, hilo del alta de escuelas, en la laptop): bloque 5 Universidad, pantallas web (`34f5665`) y Brevo como proveedor de correo (`143068d`). Nada desplegado.**
   - **Pedido:** «y continua» de Adam (relevo del coordinador, 15:42 UTC). Brevo lo pidió el coordinador a las 19:15 UTC como commit chico aparte: «No lo despliegues ni toques el .env de producción».
   - **`34f5665`, web del bloque 5:**
