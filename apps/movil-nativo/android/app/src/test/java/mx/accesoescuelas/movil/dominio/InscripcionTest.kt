@@ -51,6 +51,8 @@ class InscripcionTest {
         assertEquals("Te falta Cálculo I.", Inscripcion.motivo(s))
         assertEquals("Choca con NRC 1001.", Inscripcion.motivoVisible(s))
         assertNull(Inscripcion.motivoVisible(sec("2", rechazos = listOf(RechazoDeSeccion("PRERREQUISITO", "Te falta Cálculo I.")))))
+        assertTrue(Inscripcion.esChoque(s))
+        assertFalse(Inscripcion.esChoque(sec("3", rechazos = listOf(RechazoDeSeccion("SIN_CUPO", "Ya no hay lugares.")))))
     }
 
     @Test

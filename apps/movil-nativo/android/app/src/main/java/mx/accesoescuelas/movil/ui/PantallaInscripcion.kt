@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -77,6 +78,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -124,7 +126,9 @@ fun PantallaInscripcion(tenantId: String, modelo: ModeloInscripcion, alCerrar: (
         snackbarHost = {
             // «Deshacer» en el azul de la marca, no en el lila de fábrica de Material (capataz, 09-12-2026).
             // 4 dp + los 12 dp del Snackbar = 16 dp, la misma orilla que la columna; 640 dp como máximo, centrado.
-            SnackbarHost(avisos, Modifier.padding(horizontal = 4.dp).widthIn(max = ANCHO_MAXIMO)) { s ->
+            // El anfitrión pinta el fondo de la página de orilla a orilla: entre el aviso y la barra de totales ya no asoma
+            // texto cortado (capataz, 09-12-2026). Vacío no ocupa nada.
+            SnackbarHost(avisos, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).wrapContentWidth(Alignment.CenterHorizontally).padding(horizontal = 4.dp).widthIn(max = ANCHO_MAXIMO)) { s ->
                 // Claro: tinta con la acción en azul claro. Oscuro: una losa apenas más clara que la página y la acción en
                 // el azul de la marca (la losa casi blanca era lo más brillante de la pantalla, capataz 09-12-2026).
                 val oscuro = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -198,7 +202,8 @@ fun PantallaInscripcion(tenantId: String, modelo: ModeloInscripcion, alCerrar: (
                 FilledTonalButton(
                     onClick = { bajaDe = null; modelo.baja(m.cursoId, m.nombre, m.nrc) },
                     // Tinta al 10 %: se ve sobre el diálogo en claro y en oscuro (surfaceVariant se perdía en oscuro).
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), contentColor = MaterialTheme.colorScheme.onSurface),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                    border = orillaGris(),
                 ) { Text("Dar de baja", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { bajaDe = null }) { Text("Cancelar") } },
@@ -215,10 +220,11 @@ private fun CuerpoDeBaja(p: ProyeccionDeInscripcion?, m: MateriaInscrita) {
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (p != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                CifraAntesDespues("Créditos", "${p.creditos}", "${(p.creditos - m.creditos).coerceAtLeast(0)}")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilaDeCifras("", "Antes", "Después", encabezado = true)
+                FilaDeCifras("Créditos", "${p.creditos}", "${(p.creditos - m.creditos).coerceAtLeast(0)}")
                 if (p.precioCreditoCentavos > 0) {
-                    CifraAntesDespues("Costo estimado", Colegiaturas.pesos(p.estimadoCentavos), Colegiaturas.pesos(Inscripcion.estimadoTrasBaja(p, m)))
+                    FilaDeCifras("Costo estimado", Colegiaturas.pesos(p.estimadoCentavos), Colegiaturas.pesos(Inscripcion.estimadoTrasBaja(p, m)))
                 }
             }
         }
@@ -226,17 +232,23 @@ private fun CuerpoDeBaja(p: ProyeccionDeInscripcion?, m: MateriaInscrita) {
     }
 }
 
+/**
+ * Un renglón de la rejilla «Antes | Después»: etiqueta a la izquierda y las dos cifras alineadas a la derecha de su
+ * columna, con números tabulares para que las cifras de un renglón y otro caigan una debajo de otra.
+ */
 @Composable
-private fun CifraAntesDespues(etiqueta: String, antes: String, despues: String) {
-    val tabular = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
-    // La etiqueta arriba y las cifras abajo: en un renglón «Costo estimado» se partía en dos.
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Text(etiqueta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(antes, style = tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("  →  ", style = tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(despues, style = tabular, fontWeight = FontWeight.SemiBold)
-        }
+private fun FilaDeCifras(etiqueta: String, antes: String, despues: String, encabezado: Boolean = false) {
+    val gris = MaterialTheme.colorScheme.onSurfaceVariant
+    val cifra = (if (encabezado) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = "tnum")
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(etiqueta, style = MaterialTheme.typography.bodyMedium, color = gris, modifier = Modifier.weight(1f).alignByBaseline())
+        Text(antes, style = cifra, color = gris, textAlign = TextAlign.End, modifier = Modifier.weight(1f).alignByBaseline())
+        Text(
+            despues, style = cifra, textAlign = TextAlign.End,
+            color = if (encabezado) gris else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (encabezado) FontWeight.Normal else FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+        )
     }
 }
 
@@ -287,6 +299,13 @@ private val AZUL_DE_ACCION = androidx.compose.ui.graphics.Color(0xFF8DC2FF)
 
 /** Ancho máximo de la columna y de la barra de totales en horizontal y en tableta. */
 private val ANCHO_MAXIMO = 640.dp
+
+/**
+ * La orilla de los botones grises: `outline` da 3.5:1 contra la tarjeta en claro y 4.8:1 en oscuro. Solo el relleno
+ * gris se quedaba en 1.2:1 y el botón se leía como etiqueta (capataz, 09-12-2026).
+ */
+@Composable
+private fun orillaGris(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
 /** Una orilla fina en los dos temas: blanco sobre papel también se perdía (1.1:1, capataz 09-12-2026). */
 @Composable
@@ -408,6 +427,7 @@ private fun TarjetaDeInscritas(
                                         if (ocupado != null) disabled()
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                                    border = orillaGris(),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                 ) { Text(if (ocupado == m.cursoId) "Dando de baja…" else "Dar de baja", maxLines = 1) }
                             }
@@ -429,44 +449,54 @@ private fun TarjetaDeInscritas(
 private fun BarraDeTotales(p: ProyeccionDeInscripcion, guardando: Boolean, bajita: Boolean) {
     // En horizontal (poca altura) la barra va en una sola fila: con tres renglones se comía la cuarta parte. Mientras se
     // guarda una alta, baja o «Deshacer», la barra lo dice y su avance corre (antes no había ninguna señal).
-    Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
+    // Fondo `surfaceContainerLow` sin elevación tonal: la elevación le metía el azul de la marca y la barra quedaba fría
+    // junto al papel cálido (capataz, 09-12-2026).
+    val gris = MaterialTheme.colorScheme.onSurfaceVariant
+    val cifra = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold)
+    val nota = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val creditos = Inscripcion.textoCreditos(p) + if (guardando) " · guardando…" else ""
+    val porCredito = if (p.precioCreditoCentavos > 0) "${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito" else null
+    val avance: @Composable (Modifier) -> Unit = { mod ->
+        // La pista en gris medio: la de antes casi no se veía (1.3:1) y no se leía cuánto falta.
+        val pista = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        if (guardando) LinearProgressIndicator(mod.height(6.dp), trackColor = pista)
+        else LinearProgressIndicator(
+            progress = { (p.creditos.toFloat() / p.creditosMax.coerceAtLeast(1)).coerceIn(0f, 1f) },
+            modifier = mod.height(6.dp),
+            trackColor = pista,
+            drawStopIndicator = {},
+        )
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 6.dp) {
         Column(Modifier.navigationBarsPadding()) {
             // Una línea arriba: sin ella la barra y la página se leían como bandas planas.
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ANCHO_MAXIMO).fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (bajita) 8.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        // La cuenta se queda; solo se suma «guardando» y el avance corre en azul sobre el mismo carril.
-                        Inscripcion.textoCreditos(p) + if (guardando) " · guardando…" else "",
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                    // La pista en gris medio: la de antes casi no se veía (1.3:1) y no se leía cuánto falta.
-                    val pista = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    if (guardando) LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp), trackColor = pista)
-                    else LinearProgressIndicator(
-                        progress = { (p.creditos.toFloat() / p.creditosMax.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                        trackColor = pista,
-                        drawStopIndicator = {},
-                    )
+            val ancho = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ANCHO_MAXIMO).fillMaxWidth()
+            if (bajita) {
+                Row(ancho.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(creditos, style = cifra, modifier = Modifier.alignByBaseline().semantics { liveRegion = LiveRegionMode.Polite })
+                    Spacer(Modifier.width(12.dp))
+                    avance(Modifier.weight(1f))
+                    Spacer(Modifier.width(20.dp))
+                    Text("Costo estimado ", style = nota, color = gris, modifier = Modifier.alignByBaseline())
+                    Text(Colegiaturas.pesos(p.estimadoCentavos), style = cifra, modifier = Modifier.alignByBaseline())
+                    porCredito?.let { Text(" · $it", style = nota, color = gris, modifier = Modifier.alignByBaseline()) }
                 }
-                Spacer(Modifier.width(20.dp))
-                if (bajita) {
-                    Text("Costo estimado ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Colegiaturas.pesos(p.estimadoCentavos), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (p.precioCreditoCentavos > 0) {
-                        Text(" · ${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else Column(ancho.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Primer renglón: la cuenta de créditos y el costo sobre la misma línea base (antes 6 dp de diferencia).
+                Row(Modifier.fillMaxWidth()) {
+                    Text(creditos, style = cifra, modifier = Modifier.weight(1f).alignBy(LastBaseline).semantics { liveRegion = LiveRegionMode.Polite })
+                    Column(Modifier.alignBy(LastBaseline), horizontalAlignment = Alignment.End) {
+                        Text("Costo estimado", style = nota, color = gris)
+                        Text(Colegiaturas.pesos(p.estimadoCentavos), style = cifra)
                     }
-                } else Column(horizontalAlignment = Alignment.End) {
-                    Text("Costo estimado", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Colegiaturas.pesos(p.estimadoCentavos), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (p.precioCreditoCentavos > 0) {
-                        Text("${Colegiaturas.pesos(p.precioCreditoCentavos)} por crédito", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                // Segundo renglón: el avance y el precio por crédito, centrados entre sí.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    avance(Modifier.weight(1f))
+                    porCredito?.let {
+                        Spacer(Modifier.width(20.dp))
+                        Text(it, style = nota, color = gris)
                     }
                 }
             }
@@ -504,7 +534,7 @@ private fun TarjetaDeMateria(
             // lo mismo, o un tope que ya no importa).
             when {
                 propia != null -> Unit
-                faltan.isNotEmpty() -> Aviso("Antes necesitas acreditar ${faltan.joinToString(", ")}.", Modifier.padding(top = 10.dp, bottom = 8.dp))
+                faltan.isNotEmpty() -> Aviso("Antes necesitas acreditar ${faltan.joinToString(", ")}.", Modifier.padding(top = 10.dp, bottom = 8.dp), icono = R.drawable.ic_candado)
                 m.secciones.isEmpty() -> Aviso("Sin secciones abiertas este periodo.", Modifier.padding(top = 10.dp, bottom = 8.dp))
                 else -> visibles.forEach { s -> FilaDeSeccion(p, m, s, ocupado, sugerida, alInscribir) }
             }
@@ -551,7 +581,7 @@ private fun FilaDeSeccion(
     // El porqué no se puede y, si choca, la salida, en un solo aviso: «Choca con… Sí cabe la NRC 1006 (…).»
     Inscripcion.motivoVisible(s)?.let { motivo ->
         val salida = Inscripcion.alternativa(p, m, s)?.let { " " + Inscripcion.textoAlternativa(it) } ?: ""
-        Aviso(motivo + salida, Modifier.padding(bottom = 8.dp))
+        Aviso(motivo + salida, Modifier.padding(bottom = 8.dp), icono = if (Inscripcion.esChoque(s)) R.drawable.ic_choque else R.drawable.ic_info)
     }
 }
 
@@ -587,14 +617,15 @@ private fun BotonInscribir(esperando: Boolean, lleno: Boolean, activo: Boolean, 
  * semáforo de acceso (Tema.kt).
  */
 @Composable
-private fun Aviso(texto: String, modifier: Modifier = Modifier) {
+private fun Aviso(texto: String, modifier: Modifier = Modifier, icono: Int = R.drawable.ic_info) {
     // Fondo tonal sin orilla y con ícono de información: con orilla parecía un campo o un botón apagado (capataz,
     // 09-12-2026). El texto en gris, un escalón abajo del horario.
     Row(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        // El ícono distingue sin color: candado (bloqueada), calendario tachado (choca), información (lo demás).
+        Icon(painterResource(icono), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

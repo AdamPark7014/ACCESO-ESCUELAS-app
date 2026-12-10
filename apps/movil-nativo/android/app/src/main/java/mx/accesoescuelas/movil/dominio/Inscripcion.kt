@@ -102,6 +102,9 @@ object Inscripcion {
     /** El prerrequisito ya se dice una vez en la materia: en cada sección solo los demás motivos. */
     fun motivoVisible(s: SeccionParaInscribir): String? = s.rechazos.firstOrNull { it.motivo != "PRERREQUISITO" }?.mensaje
 
+    /** ¿El motivo visible es un choque de horario? Lleva otro ícono que «lleno» o «tope»: se distingue sin color. */
+    fun esChoque(s: SeccionParaInscribir): Boolean = s.rechazos.firstOrNull { it.motivo != "PRERREQUISITO" }?.motivo == "CHOQUE"
+
     /** Se ofrece «Inscribirme» solo sin bloqueo, con la ventana abierta y sin ningún motivo en contra. */
     fun sePuede(p: ProyeccionDeInscripcion, s: SeccionParaInscribir): Boolean =
         p.ventanaAbierta && p.bloqueos.isEmpty() && !s.inscrita && motivo(s) == null

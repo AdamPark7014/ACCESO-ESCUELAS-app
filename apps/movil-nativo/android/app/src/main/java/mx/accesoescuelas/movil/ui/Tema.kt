@@ -78,7 +78,9 @@ private val esquema = lightColorScheme(
     // Las tarjetas de Material usan «Highest»: blancas sobre el papel, como en la web.
     surfaceContainerHigh = Color(0xFFF0EEE9),
     surfaceContainerHighest = Color.White,
-    outline = Color(0xFF8A8F96),
+    // Una sola familia de grises cálidos, la del papel (capataz, 09-12-2026): la orilla era un gris frío (8A8F96) junto a
+    // fondos cálidos. 8B887F da 3.5:1 contra blanco, lo que pide una orilla de control.
+    outline = Color(0xFF8B887F),
     outlineVariant = Color(0xFFDAD7D0),
     error = Acceso.Denegado,
 )
