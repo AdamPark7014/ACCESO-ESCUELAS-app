@@ -1,5 +1,52 @@
 # RELEVO
 
+- **2026-12-10 ~14:45 México / 20:45 UTC (claude-code, en la laptop): despliegue a producción de `8803f5d`, con universidad (bloque 5), exámenes fase 1, el pulido de las apps y Brevo listo pero apagado.**
+  - **Decisión de Adam:** tarjeta del 10-12 20:30 UTC, «Sí, desplegar». Texto de la tarjeta: «Saco respaldo, subo main con universidad, Brevo listo (sin encender) y el pulido de apps, y le agrego el nivel Universidad al colegio demo».
+  - **Commit fijado:** `8803f5d`, la punta de main, con `npm run typecheck` y `npm run test` en verde sobre ese árbol (dominio 342, API 2282, web 890 y tres grupos chicos).
+  - **Qué entró después de `b6ccd6c`:** 26 commits.
+    - Exámenes fase 1: `c718804` (API) y `5c54f62` (web).
+    - Bloque 5 Universidad: API `d146386`, web `34f5665`, menús `e745046`, navegación `7aaf0e2` y contrato de destinos `73611c0`.
+    - Brevo: `143068d`.
+    - Apps (bloques 19 a 21) y `sembrar:universidad`. Este script no corre en producción.
+  - **Revisión antes de desplegar:**
+    - En RELEVO ninguna entrada dice «no desplegar» sobre algo de esto.
+    - La fase 1 de exámenes está completa (API y web del maestro y del alumno). Lo que falta, el modo Bloqueado, lo rechaza la API y la web lo muestra apagado («Llega con la app»).
+    - Las Tandas 2 y 3 ya estaban dentro de `b6ccd6c`.
+  - **Respaldo:** `/root/pre-migracion/quillslate-antes-8803f5d-20261210-2032.dump` (permisos 600, 1.4 MB). `pg_restore -l` lo lee: 90 tablas con datos.
+  - **Despliegue:**
+    - Preparación:
+      - Las imágenes en uso se etiquetaron como `acceso-escuelas-{api,web}:previo-b6ccd6c`, para poder regresar.
+      - Se borraron las de `previo-f68568f`, dos versiones atrás, porque el disco estaba en 6.7 GB libres.
+    - Pasos: `git archive 8803f5d` → `/var/www/quillslate-app` → `VERSION=8803f5d` → `/root/desplegar-quillslate.sh`.
+    - Log en `/root/deploy-quillslate-20261210-8803f5d.log`, de 20:33 a 20:40 UTC, terminó en `QUILLSLATE_LISTO`.
+    - Disco: bajó a 3.4 GB libres durante la construcción y quedó en 6.3 GB (92 %). El próximo despliegue necesita limpieza antes.
+  - **Migraciones:** `20261208010000_examenes_banco` y `20261208020000_universidad_bloque5`, aplicadas. `_prisma_migrations` tiene 49, ninguna a medias.
+  - **Banderas:** no se tocó el `.env`.
+    - `CORREO_PROVEEDOR=bitacora`: Brevo está en el código pero apagado.
+    - `DOS_PASOS_OBLIGATORIO`, `DOS_PASOS_PARA_TODOS` y `WHATSAPP_PLANTILLAS_APROBADAS` siguen sin definir.
+  - **Nivel Universidad en «Colegio Simulado QuillSlate»:**
+    - Se agregó con la vía soportada: `POST tenants/:id/asistente/estructura` con `{niveles:[{nivel:'UNIVERSIDAD'}], confirmar:true}`, entrando como `administracion@sim`, después de la vista previa.
+    - Quedó UNIVERSIDAD / OFERTA_LIBRE / SEMESTRAL / 9. No creó grupos y no se usó SQL a mano.
+  - **Verificado en producción:**
+    - Salud y registros:
+      - `/api/health` da 200, y `app/`, `/oferta`, `/mi-aula/inscripcion` y `/consola` dan 200.
+      - 0 errores en los registros de la API y de la web desde el despliegue.
+    - Inscripciones: esperadas 1,124 = inscritas 1,124, faltan 0, duplicados 0.
+    - Inicios de sesión dentro del contenedor:
+      - entran sin problema el maestro `docente01` (cursos 200), la familia `patricia.flores0` y el alumno K-12 `iker.ruiz.012`;
+      - `administracion` y `direccion.isc` ya ven `oferta`, `planes-estudio` y `citas-inscripcion` en su menú, que antes del nivel no salían.
+    - Alumna universitaria `jimena.guerrero.017`:
+      - su menú trae `mi-inscripcion`;
+      - `GET mi-aula/inscripcion` da 200 con «Todavía no hay periodo de inscripción.», porque el colegio demo aún no tiene periodo ni oferta publicada.
+    - Nota: el login tiene un límite de 10 por minuto; la segunda tanda de alumnos dio 429 y se repitió un minuto después.
+  - **Pendiente:**
+    - Para que el alumno universitario se inscriba de verdad en el demo, la dirección tiene que crear un periodo con oferta en `/oferta` y citas en `/citas-inscripcion`.
+    - Es de Adam:
+      - la llave y el dominio de Brevo en el `.env` del servidor (`CORREO_PROVEEDOR=brevo`);
+      - su 2FA de SUPER_ADMIN;
+      - «Releer campos».
+    - Hace falta liberar disco en el Hetzner antes del próximo despliegue.
+    - Las apps no se publicaron en tiendas; el despliegue fue solo de la API y la web.
 - **2026-12-09 ~21:40 México (claude-code, bloque 21, ronda 4 y cierre): pulido de la inscripción universitaria en Android e iOS.** Lo pidió el coordinador del proyecto («Sí, sigue con lo que falta… Después de esta ronda, cierra el tema aunque no llegue a 10»). Sin desplegar.
   - **Hecho, en las dos apps:**
     - botones grises («Dar de baja» y su confirmación) con relleno gris cálido y orilla `outline` de 3.5:1 o más contra la tarjeta;
