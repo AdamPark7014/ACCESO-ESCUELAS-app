@@ -152,7 +152,68 @@ function servir() {
       }
       const rol = (tokenDe(req) ?? '').replace(/^simulado-/, '');
       const grabada = datos.respuestas[`${rol}|${req.method} ${ruta}`];
+      // SIM_MEDIOS=STRIPE,MERCADOPAGO enciende el pago en línea del estado de cuenta (la grabación lo trae vacío): sirve
+      // para capturar el botón de pago de la app. Sin la variable, la respuesta sale tal cual se grabó.
+      if (grabada && /\/colegiaturas\/estado-de-cuenta$/.test(ruta) && grabada.estado === 200) {
+        // La grabación quedó con fechas de un día concreto: un cargo «que vence hoy» el día de la grabación salía como
+        // vencido (o con una fecha de ayer) al día siguiente. Lo ya vencido se queda como se grabó; lo demás vence en
+        // cuatro días contados desde ahora, que es lo que dice el aviso «vence el 15 de diciembre» de la misma grabación.
+        const vence = new Date(Date.now() + 4 * 86_400_000);
+        vence.setUTCHours(5, 59, 0, 0);
+        const hijos = (grabada.cuerpo.hijos ?? []).map((h) => ({
+          ...h,
+          pendientes: (h.pendientes ?? []).map((c) => (c.vencido ? c : { ...c, venceEn: vence.toISOString() })),
+        }));
+        const medios = process.env.SIM_MEDIOS ? process.env.SIM_MEDIOS.split(',').filter(Boolean) : grabada.cuerpo.mediosEnLinea;
+        return responder(200, { ...grabada.cuerpo, hijos, mediosEnLinea: medios });
+      }
       if (grabada) return responder(grabada.estado, grabada.cuerpo);
+      // La familia, un día entre semana que no se grabó: los pasos de ese día salen de los hijos grabados, así «Hoy»
+      // enseña a uno que ya entró, a otro con retardo y a otro que todavía no (las capturas corren cualquier día).
+      const diaDeFamilia = req.method === 'GET' && rol === 'TUTOR' && ruta.match(/^(.*)\/asistencia\?fecha=(\d{4}-\d{2}-\d{2})$/);
+      if (diaDeFamilia) {
+        const [, base, fecha] = diaDeFamilia;
+        const diaSemana = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+        const hijos = datos.respuestas[`TUTOR|GET ${base}/familia/hijos`]?.cuerpo ?? [];
+        if (diaSemana >= 1 && diaSemana <= 5 && hijos.length) {
+          const paso = (h, i, hora, clasificacion) => ({
+            id: `sim-mc-${fecha}-${i}`, tenantId: h.tenantId, alumnoId: h.id, ocurrioEn: `${fecha}T${hora}:00.000Z`,
+            sentido: 'ENTRADA', clasificacion, origen: 'TORNIQUETE', alumno: null,
+          });
+          const pasos = [];
+          if (hijos[0]) pasos.push(paso(hijos[0], 0, '14:05', 'ENTRADA'));
+          if (hijos[2]) pasos.push(paso(hijos[2], 2, '14:12', 'RETARDO'));
+          return responder(200, pasos);
+        }
+        return responder(200, []);
+      }
+      // El maestro, un día entre semana que no se grabó: los pasos de cada grupo salen de su lista (la grabada), con
+      // el reparto de siempre: unos sin entrada todavía, la mayoría dentro de la ventana y unos con retardo.
+      const delGrupo = req.method === 'GET' && rol === 'DOCENTE'
+        && ruta.match(/^(.*)\/asistencia\?fecha=(\d{4}-\d{2}-\d{2})&grupoId=([\w-]+)$/);
+      if (delGrupo && process.env.SIM_DIA_SIN_PASOS !== '1') {
+        const [, base, fecha, grupo] = delGrupo;
+        const diaSemana = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+        const lista = datos.respuestas[`DOCENTE|GET ${base}/asistencia/roster?grupoId=${grupo}`]?.cuerpo ?? [];
+        if (diaSemana >= 1 && diaSemana <= 5 && lista.length) {
+          const niveles = datos.respuestas[`DOCENTE|GET ${base}/jornada`]?.cuerpo?.niveles ?? [];
+          const jornada = niveles.find((n) => n.nivel === lista[0].nivel) ?? { entradaDesde: '07:30', entradaHasta: '08:00' };
+          const aMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+          const aUtc = (min) => `${fecha}T${String(Math.floor(min / 60) + 6).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00.000Z`;
+          const pasos = [];
+          lista.forEach((a, i) => {
+            const h = (i * 37 + 11) % 100;
+            if (h < 20) return;
+            const retardo = h >= 87;
+            const min = retardo ? aMin(jornada.entradaHasta) + 5 + (h % 15) : aMin(jornada.entradaDesde) + (h % (aMin(jornada.entradaHasta) - aMin(jornada.entradaDesde) + 1));
+            pasos.push({
+              id: `sim-mc-${fecha}-${a.id}`, tenantId: base.split('/').pop(), alumnoId: a.id, ocurrioEn: aUtc(min),
+              sentido: 'ENTRADA', clasificacion: retardo ? 'RETARDO' : 'ENTRADA', origen: 'TORNIQUETE', alumno: null,
+            });
+          });
+          return responder(200, pasos);
+        }
+      }
       // La asistencia se pide por día y las capturas corren cualquier día: un día no grabado es un día sin pasos.
       if (req.method === 'GET' && /\/asistencia\?fecha=\d{4}-\d{2}-\d{2}$/.test(ruta)) return responder(200, []);
       // Con grupo: la del mismo grupo grabada otro día (los pasos de ese día); si no hay, un día sin pasos.
