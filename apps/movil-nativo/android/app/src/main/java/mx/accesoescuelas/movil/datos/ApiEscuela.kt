@@ -2,9 +2,15 @@ package mx.accesoescuelas.movil.datos
 
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import okhttp3.MultipartBody
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -66,6 +72,13 @@ data class PersonaDto(val id: String, val nombre: String)
 @JsonClass(generateAdapter = true)
 data class GrupoDto(val id: String, val nombre: String, val nivel: String? = null)
 
+/** Lo que une a ESTE tutor con el hijo. `puedeConsentir` decide si puede firmar permisos por él. */
+@JsonClass(generateAdapter = true)
+data class TutorDelHijoDto(
+    val parentesco: String? = null,
+    val puedeConsentir: Boolean = false,
+)
+
 /** `GET /familia/hijos`. */
 @JsonClass(generateAdapter = true)
 data class HijoDto(
@@ -74,6 +87,8 @@ data class HijoDto(
     val activo: Boolean,
     val persona: PersonaDto,
     val grupo: GrupoDto? = null,
+    /** Solo el vínculo de este tutor (el servidor filtra); vacío = un servidor viejo que no lo manda. */
+    val tutores: List<TutorDelHijoDto> = emptyList(),
 )
 
 /** Un alumno tal como viaja dentro de un marcaje. */
@@ -279,4 +294,158 @@ interface ApiMaestro {
 
     @GET("tenants/{tenantId}/jornada")
     suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
+}
+
+/* ── Avisos a la familia (portal-familia.controller.ts, notificaciones.controller.ts) ──
+   `GET familia/notificaciones` trae las últimas 100 del tutor, con más campos de los que aquí se leen (`destino`,
+   `intentos`, `error`…): Moshi ignora lo que no se declara. */
+
+@JsonClass(generateAdapter = true)
+data class NotificacionDto(
+    val id: String,
+    val tipo: String,
+    val titulo: String = "",
+    val cuerpo: String = "",
+    val canal: String? = null,
+    val alumnoId: String? = null,
+    val leidaEn: String? = null,
+    val creadoEn: String,
+)
+
+/** Una fila de `GET avisos/preferencias`: los canales de un tipo de aviso, ya resueltos con las omisiones. */
+@JsonClass(generateAdapter = true)
+data class PreferenciaDeAvisoDto(
+    val tipo: String,
+    val canales: List<String> = emptyList(),
+    val origen: String = "omision",
+    val bajaVoluntaria: Boolean = false,
+    val permitidos: List<String> = emptyList(),
+)
+
+/** `PUT avisos/preferencias/:tipo`. Vacío = «no quiero este aviso». */
+@JsonClass(generateAdapter = true)
+data class PeticionPreferencia(val canales: List<String>)
+
+interface ApiAvisos {
+    @GET("tenants/{tenantId}/familia/notificaciones")
+    suspend fun notificaciones(@Path("tenantId") tenantId: String): List<NotificacionDto>
+
+    @PATCH("tenants/{tenantId}/familia/notificaciones/{id}/leer")
+    suspend fun marcarLeida(@Path("tenantId") tenantId: String, @Path("id") id: String)
+
+    @GET("tenants/{tenantId}/avisos/preferencias")
+    suspend fun preferencias(@Path("tenantId") tenantId: String): List<PreferenciaDeAvisoDto>
+
+    @PUT("tenants/{tenantId}/avisos/preferencias/{tipo}")
+    suspend fun guardarPreferencia(
+        @Path("tenantId") tenantId: String,
+        @Path("tipo") tipo: String,
+        @Body cuerpo: PeticionPreferencia,
+    ): PreferenciaDeAvisoDto
+
+    @DELETE("tenants/{tenantId}/avisos/preferencias/{tipo}")
+    suspend fun restablecerPreferencia(
+        @Path("tenantId") tenantId: String,
+        @Path("tipo") tipo: String,
+    ): PreferenciaDeAvisoDto
+}
+
+/* ── Justificantes (justificantes.controller.ts) ──
+   El TUTOR solo ve y toca los de sus hijos. Los topes (1 a 5 días, desde ayer) los pone el servidor con un 400. */
+
+@JsonClass(generateAdapter = true)
+data class ComprobanteDto(
+    val nombre: String = "",
+    val tipo: String = "",
+    val bytes: Long = 0,
+    val version: String = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class JustificanteDto(
+    val id: String,
+    val alumnoId: String,
+    val alumno: String? = null,
+    val desde: String,
+    val hasta: String,
+    val dias: Int = 1,
+    val motivo: String = "",
+    val categoria: String? = null,
+    val notaReservada: String? = null,
+    val registradoPorId: String? = null,
+    val tutor: String? = null,
+    val creadoEn: String = "",
+    val estado: String? = null,
+    val motivoRechazo: String? = null,
+    val comprobante: ComprobanteDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PeticionJustificante(
+    val alumnoId: String,
+    val desde: String,
+    val hasta: String,
+    val categoria: String,
+    val notaReservada: String? = null,
+)
+
+interface ApiJustificantes {
+    @GET("tenants/{tenantId}/justificantes")
+    suspend fun listar(@Path("tenantId") tenantId: String): List<JustificanteDto>
+
+    @POST("tenants/{tenantId}/justificantes")
+    suspend fun registrar(@Path("tenantId") tenantId: String, @Body cuerpo: PeticionJustificante): JustificanteDto
+
+    /** El campo del archivo se llama `archivo`. Solo mientras el justificante está por revisar; 25 MB como máximo. */
+    @Multipart
+    @POST("tenants/{tenantId}/justificantes/{id}/comprobante")
+    suspend fun subirComprobante(
+        @Path("tenantId") tenantId: String,
+        @Path("id") id: String,
+        @Part archivo: MultipartBody.Part,
+    )
+
+    @DELETE("tenants/{tenantId}/justificantes/{id}")
+    suspend fun quitar(@Path("tenantId") tenantId: String, @Path("id") id: String)
+}
+
+/* ── Privacidad y rostro (privacidad.controller.ts, portal-familia.controller.ts) ── */
+
+@JsonClass(generateAdapter = true)
+data class AvisoDePrivacidadDto(
+    val version: String = "",
+    val hash: String = "",
+    val cuerpo: String = "",
+    val publicadoEn: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class ConsentimientoDto(
+    val id: String,
+    val alumnoId: String,
+    val proposito: String,
+    val estado: String,
+    val avisoHash: String? = null,
+    val otorgadoEn: String? = null,
+    val revocadoEn: String? = null,
+)
+
+/** `POST familia/consentimientos`. Sin `medio`, el servidor pone `PORTAL_TUTOR`. */
+@JsonClass(generateAdapter = true)
+data class PeticionConsentimiento(val alumnoId: String, val proposito: String)
+
+interface ApiPrivacidad {
+    /** 404 = el plantel no ha publicado su aviso de privacidad. */
+    @GET("tenants/{tenantId}/privacidad/aviso-vigente")
+    suspend fun avisoVigente(@Path("tenantId") tenantId: String): AvisoDePrivacidadDto
+
+    @GET("tenants/{tenantId}/familia/consentimientos")
+    suspend fun consentimientos(@Path("tenantId") tenantId: String): List<ConsentimientoDto>
+
+    /** La respuesta es la fila nueva; no se lee: la pantalla vuelve a pedir la lista para decir lo que el servidor tiene. */
+    @POST("tenants/{tenantId}/familia/consentimientos")
+    suspend fun otorgar(@Path("tenantId") tenantId: String, @Body cuerpo: PeticionConsentimiento)
+
+    @POST("tenants/{tenantId}/familia/consentimientos/{id}/revocar")
+    suspend fun revocar(@Path("tenantId") tenantId: String, @Path("id") id: String)
 }

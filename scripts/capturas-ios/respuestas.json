@@ -2427,6 +2427,441 @@
   "DOCENTE|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-07&grupoId=cmx78jr07001qayfe822gl0if": {
    "estado": 200,
    "cuerpo": []
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/notificaciones": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-nt-01",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "SALIDA",
+     "titulo": "Salida del plantel",
+     "cuerpo": "Tu hijo/a Diego registró un acceso a las 2:30 p. m.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-10T20:30:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-10T20:30:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-01",
+     "alumnoId": "sim-al-000",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-02",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "ENTRADA",
+     "titulo": "Entrada al plantel",
+     "cuerpo": "Tu hijo/a Héctor registró un acceso a las 8:10 a. m.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-10T14:10:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-10T14:10:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-02",
+     "alumnoId": "sim-al-001",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-03",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "ENTRADA",
+     "titulo": "Entrada al plantel",
+     "cuerpo": "Tu hijo/a Diego registró un acceso a las 8:05 a. m.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-10T14:05:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-10T14:05:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-03",
+     "alumnoId": "sim-al-000",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-04",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "ENTRADA",
+     "titulo": "Entrada al plantel",
+     "cuerpo": "Tu hijo/a Rafael registró un acceso a las 8:12 a. m.",
+     "leidaEn": "2026-12-10T15:00:00.000Z",
+     "enviadaEn": "2026-12-10T14:12:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-10T14:12:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-04",
+     "alumnoId": "sim-al-002",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-05",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "INASISTENCIA",
+     "titulo": "Sin registro de entrada",
+     "cuerpo": "Rafael no registró entrada el 9 de diciembre.",
+     "leidaEn": "2026-12-09T17:00:00.000Z",
+     "enviadaEn": "2026-12-09T16:00:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-09T16:00:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-05",
+     "alumnoId": "sim-al-002",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-06",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "COBRO",
+     "titulo": "Colegiatura por vencer",
+     "cuerpo": "La colegiatura de diciembre vence el 15 de diciembre.",
+     "leidaEn": "2026-12-08T16:00:00.000Z",
+     "enviadaEn": "2026-12-08T15:00:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-08T15:00:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-06",
+     "alumnoId": null,
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    },
+    {
+     "id": "sim-nt-07",
+     "tutorId": "sim-tut-000",
+     "canal": "INAPP",
+     "tipo": "TAREA",
+     "titulo": "Tarea nueva",
+     "cuerpo": "Hay una tarea nueva de Matemáticas.",
+     "leidaEn": null,
+     "enviadaEn": "2026-12-08T18:00:00.000Z",
+     "error": null,
+     "creadoEn": "2026-12-08T18:00:00.000Z",
+     "estado": "ENVIADO",
+     "intentos": 1,
+     "proximoIntentoEn": null,
+     "claveUnica": "sim-nt-07",
+     "alumnoId": "sim-al-000",
+     "comunicadoId": null,
+     "conversacionId": null,
+     "destino": null
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/asistencia?fecha=2026-12-10": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-mc-1",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-000",
+     "ocurrioEn": "2026-12-10T14:05:00.000Z",
+     "sentido": "ENTRADA",
+     "clasificacion": "ENTRADA",
+     "origen": "TORNIQUETE",
+     "alumno": null
+    },
+    {
+     "id": "sim-mc-2",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-000",
+     "ocurrioEn": "2026-12-10T20:30:00.000Z",
+     "sentido": "SALIDA",
+     "clasificacion": null,
+     "origen": "TORNIQUETE",
+     "alumno": null
+    },
+    {
+     "id": "sim-mc-3",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-001",
+     "ocurrioEn": "2026-12-10T14:10:00.000Z",
+     "sentido": "ENTRADA",
+     "clasificacion": "ENTRADA",
+     "origen": "TORNIQUETE",
+     "alumno": null
+    },
+    {
+     "id": "sim-mc-4",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-002",
+     "ocurrioEn": "2026-12-10T14:12:00.000Z",
+     "sentido": "ENTRADA",
+     "clasificacion": "RETARDO",
+     "origen": "TORNIQUETE",
+     "alumno": null
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/justificantes": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-jt-1",
+     "alumnoId": "sim-al-000",
+     "alumno": "Diego Flores Álvarez",
+     "desde": "2026-12-11",
+     "hasta": "2026-12-12",
+     "dias": 2,
+     "motivo": "Enfermedad",
+     "categoria": "ENFERMEDAD",
+     "notaReservada": "Gripa con fiebre",
+     "registradoPorId": "sim-usr-sim-tut-000",
+     "tutorId": "sim-tut-000",
+     "tutor": "Patricia Flores Álvarez",
+     "creadoEn": "2026-12-10T22:00:00.000Z",
+     "estado": "PENDIENTE",
+     "revisadoEn": null,
+     "revisadoPor": null,
+     "motivoRechazo": null,
+     "comprobante": null
+    },
+    {
+     "id": "sim-jt-2",
+     "alumnoId": "sim-al-001",
+     "alumno": "Héctor Flores Álvarez",
+     "desde": "2026-12-04",
+     "hasta": "2026-12-04",
+     "dias": 1,
+     "motivo": "Cita médica",
+     "categoria": "CITA_MEDICA",
+     "notaReservada": null,
+     "registradoPorId": "sim-usr-sim-tut-000",
+     "tutorId": "sim-tut-000",
+     "tutor": "Patricia Flores Álvarez",
+     "creadoEn": "2026-12-10T22:00:00.000Z",
+     "estado": "APROBADO",
+     "revisadoEn": null,
+     "revisadoPor": null,
+     "motivoRechazo": null,
+     "comprobante": {
+      "nombre": "cita-pediatra.pdf",
+      "tipo": "application/pdf",
+      "bytes": 184320,
+      "version": "v1"
+     }
+    },
+    {
+     "id": "sim-jt-3",
+     "alumnoId": "sim-al-002",
+     "alumno": "Rafael Flores Álvarez",
+     "desde": "2026-12-02",
+     "hasta": "2026-12-03",
+     "dias": 2,
+     "motivo": "Otro motivo",
+     "categoria": "OTRO",
+     "notaReservada": "Viaje familiar",
+     "registradoPorId": "sim-usr-sim-tut-000",
+     "tutorId": "sim-tut-000",
+     "tutor": "Patricia Flores Álvarez",
+     "creadoEn": "2026-12-10T22:00:00.000Z",
+     "estado": "RECHAZADO",
+     "revisadoEn": null,
+     "revisadoPor": null,
+     "motivoRechazo": "Un viaje no se justifica desde el portal: habla con la dirección.",
+     "comprobante": null
+    }
+   ]
+  },
+  "TUTOR|POST /tenants/cmx78jqyr0000ayfea8atv2a1/justificantes": {
+   "estado": 201,
+   "cuerpo": {
+    "id": "sim-jt-1",
+    "alumnoId": "sim-al-000",
+    "alumno": "Diego Flores Álvarez",
+    "desde": "2026-12-11",
+    "hasta": "2026-12-12",
+    "dias": 2,
+    "motivo": "Enfermedad",
+    "categoria": "ENFERMEDAD",
+    "notaReservada": "Gripa con fiebre",
+    "registradoPorId": "sim-usr-sim-tut-000",
+    "tutorId": "sim-tut-000",
+    "tutor": "Patricia Flores Álvarez",
+    "creadoEn": "2026-12-10T22:00:00.000Z",
+    "estado": "PENDIENTE",
+    "revisadoEn": null,
+    "revisadoPor": null,
+    "motivoRechazo": null,
+    "comprobante": null
+   }
+  },
+  "TUTOR|POST /tenants/cmx78jqyr0000ayfea8atv2a1/justificantes/sim-jt-1/comprobante": {
+   "estado": 201,
+   "cuerpo": {}
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/privacidad/aviso-vigente": {
+   "estado": 200,
+   "cuerpo": {
+    "version": "2026-1",
+    "hash": "hash-vigente",
+    "cuerpo": "Aviso de privacidad del colegio (texto de demostración).\n\nResponsable: el plantel. Tratamos los datos de tus hijos —nombre, grupo y los registros de entrada y salida— para avisarte cuándo llegan y salen de la escuela.\n\nDatos sensibles: si lo autorizas, el rostro de tu hijo se da de alta en el equipo del torniquete para que pueda entrar con la cara. La aplicación no guarda ninguna foto. Puedes retirar tu autorización cuando quieras y tu hijo pasará a entrar con su credencial.\n\nDerechos ARCO: puedes pedir acceso, rectificación, cancelación u oposición en la dirección del colegio.",
+    "publicadoEn": "2026-11-01T00:00:00.000Z"
+   }
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/familia/consentimientos": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "id": "sim-cs-1",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-000",
+     "tutorId": "sim-tut-000",
+     "avisoId": "sim-av-1",
+     "avisoHash": "hash-vigente",
+     "proposito": "FACIAL_BIOMETRICO",
+     "estado": "OTORGADO",
+     "medio": "PORTAL_TUTOR",
+     "otorgadoEn": "2026-12-01T10:00:00.000Z",
+     "revocadoEn": null,
+     "alumno": {
+      "id": "sim-al-000",
+      "persona": {
+       "nombre": "Diego Flores Álvarez"
+      }
+     },
+     "aviso": {
+      "version": "2026-1",
+      "hash": "hash-vigente"
+     }
+    },
+    {
+     "id": "sim-cs-2",
+     "tenantId": "cmx78jqyr0000ayfea8atv2a1",
+     "alumnoId": "sim-al-001",
+     "tutorId": "sim-tut-000",
+     "avisoId": "sim-av-1",
+     "avisoHash": "hash-viejo",
+     "proposito": "FACIAL_BIOMETRICO",
+     "estado": "OTORGADO",
+     "medio": "PORTAL_TUTOR",
+     "otorgadoEn": "2026-12-01T10:00:00.000Z",
+     "revocadoEn": null,
+     "alumno": {
+      "id": "sim-al-001",
+      "persona": {
+       "nombre": "Héctor Flores Álvarez"
+      }
+     },
+     "aviso": {
+      "version": "2026-1",
+      "hash": "hash-viejo"
+     }
+    }
+   ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/avisos/preferencias": {
+   "estado": 200,
+   "cuerpo": [
+    {
+     "tipo": "ENTRADA",
+     "canales": [
+      "INAPP",
+      "PUSH"
+     ],
+     "origen": "omision",
+     "bajaVoluntaria": false,
+     "permitidos": [
+      "INAPP",
+      "WHATSAPP",
+      "SMS",
+      "CORREO",
+      "PUSH"
+     ]
+    },
+    {
+     "tipo": "SALIDA",
+     "canales": [
+      "INAPP",
+      "PUSH"
+     ],
+     "origen": "omision",
+     "bajaVoluntaria": false,
+     "permitidos": [
+      "INAPP",
+      "WHATSAPP",
+      "SMS",
+      "CORREO",
+      "PUSH"
+     ]
+    },
+    {
+     "tipo": "INASISTENCIA",
+     "canales": [
+      "INAPP",
+      "WHATSAPP"
+     ],
+     "origen": "preferencia",
+     "bajaVoluntaria": false,
+     "permitidos": [
+      "INAPP",
+      "WHATSAPP",
+      "SMS",
+      "CORREO",
+      "PUSH"
+     ]
+    },
+    {
+     "tipo": "COBRO",
+     "canales": [
+      "INAPP",
+      "CORREO"
+     ],
+     "origen": "omision",
+     "bajaVoluntaria": false,
+     "permitidos": [
+      "INAPP",
+      "CORREO",
+      "WHATSAPP"
+     ]
+    },
+    {
+     "tipo": "CONSENTIMIENTO",
+     "canales": [],
+     "origen": "preferencia",
+     "bajaVoluntaria": true,
+     "permitidos": [
+      "INAPP",
+      "CORREO"
+     ]
+    },
+    {
+     "tipo": "TAREA",
+     "canales": [
+      "INAPP"
+     ],
+     "origen": "omision",
+     "bajaVoluntaria": false,
+     "permitidos": [
+      "INAPP"
+     ]
+    }
+   ]
   }
  }
 }

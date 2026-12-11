@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.sp
+import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
 import mx.accesoescuelas.movil.dominio.SegundoPaso
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -139,26 +142,38 @@ private fun Portal(modelo: ModeloPortal) {
     val rol = estado.sesion?.rol
     val alumno = rol == "ALUMNO"
     val docente = rol == "DOCENTE"
+    val familia = rol == "TUTOR"
     // Al alumno se le pregunta en silencio al entrar: la pestaña aparece solo si el servidor le deja pagar
     // (universidad). En los demás niveles paga la familia y la pestaña no existe para él.
     LaunchedEffect(estado.sesion?.token, alumno) {
         if (alumno && estado.cuenta == null && !estado.cargandoCuenta) modelo.cargarCuenta()
     }
-    val conPagos = rol == "TUTOR" ||
+    val conPagos = familia ||
         (alumno && !estado.pagosNoAplican && (estado.cuenta != null || estado.errorCuenta != null))
+    // Las pestañas de la familia que dependen del servidor: un 403 la esconde (nunca una tarjeta de «no tienes
+    // permiso»). Mientras llega la primera respuesta se ven.
+    val conAvisos = familia && estado.avisos.visible
+    val conMas = familia && (estado.justificantes.visible || estado.privacidad.visible || estado.preferencias.visible)
     // Todos empiezan en «Hoy».
     val inicio = Pestana.HOY
     val pestana = when {
         estado.pestana == Pestana.PAGOS && !conPagos -> inicio
+        estado.pestana == Pestana.AVISOS && !conAvisos -> inicio
+        estado.pestana == Pestana.MAS && !conMas -> inicio
         else -> estado.pestana
     }
-    // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
-    BackHandler(enabled = pestana != inicio) { modelo.irA(inicio) }
+    val enRuta = familia && estado.ruta.isNotEmpty()
+    // Atrás cierra la pantalla de arriba; desde otra pestaña vuelve a la de inicio, no cierra la app.
+    BackHandler(enabled = enRuta || pestana != inicio) {
+        if (enRuta) modelo.volver() else modelo.irA(inicio)
+    }
+    val sinLeer = AvisosDeAcceso.sinLeer(estado.avisos.datos.orEmpty())
     Scaffold(
         bottomBar = {
             // Con una sola pestaña (el maestro, o un alumno que no paga) no hay barra: una barra de un solo botón
-            // es una barra muerta.
-            if (conPagos) {
+            // es una barra muerta. Con una pantalla abierta encima (justificante, privacidad…) tampoco: ahí manda
+            // la flecha de regreso y el teclado necesita el espacio.
+            if (conPagos && !enRuta) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = pestana == Pestana.HOY,
@@ -167,6 +182,26 @@ private fun Portal(modelo: ModeloPortal) {
                         label = { Text(if (docente) "Mi jornada" else "Hoy") },
                         colors = coloresDePestana(Modulo.HOY),
                     )
+                    if (conAvisos) {
+                        NavigationBarItem(
+                            selected = pestana == Pestana.AVISOS,
+                            onClick = { modelo.irA(Pestana.AVISOS) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (sinLeer > 0) {
+                                            Badge(
+                                                containerColor = Modulo.AVISOS.color,
+                                                contentColor = MaterialTheme.colorScheme.surface,
+                                            ) { Text(AvisosDeAcceso.cuentaParaInsignia(sinLeer)) }
+                                        }
+                                    },
+                                ) { Icon(painterResource(R.drawable.ic_avisos), contentDescription = null) }
+                            },
+                            label = { Text("Avisos") },
+                            colors = coloresDePestana(Modulo.AVISOS),
+                        )
+                    }
                     NavigationBarItem(
                         selected = pestana == Pestana.PAGOS,
                         onClick = { modelo.irA(Pestana.PAGOS) },
@@ -174,6 +209,15 @@ private fun Portal(modelo: ModeloPortal) {
                         label = { Text("Pagos") },
                         colors = coloresDePestana(Modulo.PAGOS),
                     )
+                    if (conMas) {
+                        NavigationBarItem(
+                            selected = pestana == Pestana.MAS,
+                            onClick = { modelo.irA(Pestana.MAS) },
+                            icon = { Icon(painterResource(R.drawable.ic_mas_horizontal), contentDescription = null) },
+                            label = { Text("Más") },
+                            colors = coloresDePestana(Modulo.MAS),
+                        )
+                    }
                 }
             }
         },
@@ -184,8 +228,16 @@ private fun Portal(modelo: ModeloPortal) {
         // estado, y la hora del sistema quedaba encima del saludo.
         val abajo = relleno.calculateBottomPadding()
         Box(Modifier.padding(bottom = abajo).consumeWindowInsets(PaddingValues(bottom = abajo))) {
+            val encima = if (familia) estado.ruta.lastOrNull() else null
             when {
+                encima is Ruta.DiaDelHijo -> PantallaDiaDelHijo(estado, modelo, encima)
+                encima is Ruta.NuevoJustificante -> PantallaNuevoJustificante(estado, modelo, encima)
+                encima == Ruta.Justificantes -> PantallaJustificantes(estado, modelo)
+                encima == Ruta.Privacidad -> PantallaPrivacidad(estado, modelo)
+                encima == Ruta.Canales -> PantallaCanales(estado, modelo)
                 conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
+                conAvisos && pestana == Pestana.AVISOS -> PantallaAvisos(estado, modelo)
+                conMas && pestana == Pestana.MAS -> PantallaMas(estado, modelo)
                 docente -> PantallaMaestro(estado, modelo)
                 alumno -> PantallaInicioAlumno(estado, modelo)
                 else -> PantallaHoyFamilia(estado, modelo)

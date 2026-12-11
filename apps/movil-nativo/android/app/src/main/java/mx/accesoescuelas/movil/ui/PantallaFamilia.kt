@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +47,9 @@ import kotlinx.coroutines.delay
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.HijoConSuDia
 import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
+import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
 import mx.accesoescuelas.movil.dominio.DiaDelHijo
+import mx.accesoescuelas.movil.dominio.EstadoDelDia
 import mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia
 import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
 import mx.accesoescuelas.movil.dominio.RelojEscolar
@@ -80,6 +83,7 @@ fun PantallaHoyFamilia(
     }
     val ahora = LocalDateTime.ofInstant(instante, zona)
     val hoy = ahora.toLocalDate()
+    val ahoraDelDia = estado.traidoEn ?: instante
     val finDeSemana = hoy.dayOfWeek == DayOfWeek.SATURDAY || hoy.dayOfWeek == DayOfWeek.SUNDAY
     val nombre = estado.sesion?.nombre
 
@@ -113,7 +117,13 @@ fun PantallaHoyFamilia(
                         )
                     }
                 },
-                actions = { AccionesDeCuenta(estado.cargando, { modelo.refrescar() }, { modelo.salir() }) },
+                actions = {
+                    // La campana: cuántos avisos faltan por leer. Solo si el servidor le da los avisos a esta cuenta.
+                    if (estado.avisos.visible && estado.avisos.datos != null) {
+                        CampanaDeAvisos(AvisosDeAcceso.sinLeer(estado.avisos.datos)) { modelo.irA(Pestana.AVISOS) }
+                    }
+                    AccionesDeCuenta(estado.cargando, { modelo.refrescar() }, { modelo.salir() })
+                },
             )
         },
     ) { relleno ->
@@ -176,7 +186,9 @@ fun PantallaHoyFamilia(
                         Card(Modifier.fillMaxWidth()) {
                             dia.hijos.forEachIndexed { i, h ->
                                 if (i > 0) HorizontalDivider()
-                                RenglonDeHijo(h, acumulados?.get(h.alumnoId), cargando = acumulados == null)
+                                RenglonDeHijo(h, acumulados?.get(h.alumnoId), cargando = acumulados == null) {
+                                    modelo.abrir(Ruta.DiaDelHijo(h.alumnoId, RelojEscolar.fechaEscolarDeHoy(zona, ahoraDelDia)))
+                                }
                             }
                         }
                     } else {
@@ -187,6 +199,11 @@ fun PantallaHoyFamilia(
                                 cargando = acumulados == null,
                                 zona = zona,
                                 ahora = estado.traidoEn ?: Instant.now(),
+                                alTocar = { modelo.abrir(Ruta.DiaDelHijo(h.alumnoId, RelojEscolar.fechaEscolarDeHoy(zona, ahoraDelDia))) },
+                                // «Avisar que no va»: solo si todavía no entró y el servidor le deja avisar a esta cuenta.
+                                alAvisar = if (estado.justificantes.visible) {
+                                    { modelo.abrir(Ruta.NuevoJustificante(h.alumnoId)) }
+                                } else null,
                             )
                         }
                     }
@@ -200,7 +217,7 @@ fun PantallaHoyFamilia(
 private val TONOS_DE_HIJO = listOf(Modulo.ENTRADAS, Modulo.SIN_ENTRAR, Modulo.AVISOS, Modulo.PAGOS)
 
 @Composable
-private fun AvatarDelHijo(nombre: String, tamano: Int = 44) {
+internal fun AvatarDelHijo(nombre: String, tamano: Int = 44) {
     val m = TONOS_DE_HIJO[(nombre.hashCode() and 0x7fffffff) % TONOS_DE_HIJO.size]
     Box(
         Modifier.size(tamano.dp).background(m.color.copy(alpha = 0.16f), CircleShape).clearAndSetSemantics { },
@@ -211,7 +228,7 @@ private fun AvatarDelHijo(nombre: String, tamano: Int = 44) {
 }
 
 @Composable
-private fun Pastilla(texto: String, tono: TonoDeEntrada) {
+internal fun Pastilla(texto: String, tono: TonoDeEntrada) {
     val c = when (tono) {
         TonoDeEntrada.PERMITIDO -> Acceso.Permitido
         TonoDeEntrada.RETARDO -> Acceso.Retardo
@@ -242,10 +259,12 @@ private fun TarjetaDelHijo(
     cargando: Boolean,
     zona: ZoneId,
     ahora: Instant,
+    alTocar: () -> Unit,
+    alAvisar: (() -> Unit)?,
 ) {
     val estadoDia = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
     val pastilla = PortadaDeLaFamilia.pastilla(estadoDia)
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ver su día") { alTocar() }) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -270,7 +289,7 @@ private fun TarjetaDelHijo(
             val vacio = if (cargando) "…" else "—"
             Dato(
                 sinEntrada?.toString() ?: vacio,
-                "días sin entrada en el periodo",
+                if (sinEntrada == 1) "día sin entrada en el periodo" else "días sin entrada en el periodo",
                 if (sinEntrada == 1) "día sin registro de entrada en el periodo" else "días sin registro de entrada en el periodo",
                 Modifier.fillMaxWidth(),
             )
@@ -286,6 +305,11 @@ private fun TarjetaDelHijo(
                     Icon(painterResource(R.drawable.ic_reloj), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(lineaDeEntrada, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (alAvisar != null && estadoDia !is EstadoDelDia.Entro && estadoDia !is EstadoDelDia.SoloSalida) {
+                TextButton(onClick = alAvisar, modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto()) {
+                    Text("Avisar que no va")
                 }
             }
         }
@@ -328,11 +352,12 @@ private fun TarjetaDeVencido(titulo: String, detalle: String, alTocar: () -> Uni
 }
 
 @Composable
-private fun RenglonDeHijo(hijo: HijoConSuDia, acumulado: AcumuladoDelHijo?, cargando: Boolean) {
+private fun RenglonDeHijo(hijo: HijoConSuDia, acumulado: AcumuladoDelHijo?, cargando: Boolean, alTocar: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClickLabel = "Ver su día") { alTocar() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

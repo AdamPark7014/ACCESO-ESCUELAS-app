@@ -140,7 +140,9 @@ enum class Modulo(private val claro: Long, private val oscuro: Long) {
     SIN_ENTRAR(0xFF3949AB, 0xFF9FA8F0),
     // Mora, no frambuesa: el magenta anterior rozaba el rojo del semáforo.
     AVISOS(0xFF9C1C6E, 0xFFF0A0CF),
-    PAGOS(0xFF6D4C41, 0xFFD2B4A8);
+    PAGOS(0xFF6D4C41, 0xFFD2B4A8),
+    // Gris azulado: «Más» (justificantes, privacidad, canales) no es un módulo con identidad propia.
+    MAS(0xFF455A64, 0xFFB0BEC5);
 
     val color: Color
         @Composable get() = Color(if (isSystemInDarkTheme()) oscuro else claro)

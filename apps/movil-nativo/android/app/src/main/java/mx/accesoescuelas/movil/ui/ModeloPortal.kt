@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mx.accesoescuelas.movil.datos.AlmacenSesion
+import mx.accesoescuelas.movil.datos.ArchivoPorSubir
+import mx.accesoescuelas.movil.datos.Carga
 import mx.accesoescuelas.movil.datos.DiaDeLaFamilia
 import mx.accesoescuelas.movil.datos.FuenteDelPortal
 import mx.accesoescuelas.movil.datos.Fallos
@@ -18,15 +20,44 @@ import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
+import mx.accesoescuelas.movil.datos.fallo
+import mx.accesoescuelas.movil.datos.llego
+import mx.accesoescuelas.movil.datos.pidiendo
+import mx.accesoescuelas.movil.dominio.AvisoDelPortal
+import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
+import mx.accesoescuelas.movil.dominio.BorradorDeAusencia
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
+import mx.accesoescuelas.movil.dominio.FechasLegibles
+import mx.accesoescuelas.movil.dominio.Justificante
+import mx.accesoescuelas.movil.dominio.MarcajeDelDia
+import mx.accesoescuelas.movil.dominio.NuevaAusencia
+import mx.accesoescuelas.movil.dominio.PreferenciaDeAviso
+import mx.accesoescuelas.movil.dominio.Preferencias
+import mx.accesoescuelas.movil.dominio.Privacidad
+import mx.accesoescuelas.movil.dominio.PrivacidadDeLaFamilia
+import mx.accesoescuelas.movil.dominio.RelojEscolar
 import java.time.Instant
 
 /**
  * Las pestañas de la barra de abajo. QuillSlate «solo accesos» (11-12-2026): «Hoy» (la familia: sus hijos; el maestro:
- * sus grupos; el alumno: su inicio) y «Pagos». Lo académico salió con la API.
+ * sus grupos; el alumno: su inicio) y «Pagos». Lo académico salió con la API. La familia suma «Avisos» (quién entró y
+ * quién salió) y «Más» (justificantes, privacidad y canales de aviso); cada una solo se ve si el servidor se la da.
  */
-enum class Pestana { HOY, PAGOS }
+enum class Pestana { HOY, AVISOS, PAGOS, MAS }
+
+/**
+ * Las pantallas que se abren encima de una pestaña, con flecha de regreso y sin barra de abajo. Una pila: «atrás»
+ * saca la de arriba, y con la pila vacía se ve la pestaña.
+ */
+sealed interface Ruta {
+    /** Los pasos por la puerta de un hijo en un día de calendario del colegio («YYYY-MM-DD»). */
+    data class DiaDelHijo(val alumnoId: String, val fecha: String) : Ruta
+    data object Justificantes : Ruta
+    data class NuevoJustificante(val alumnoId: String?) : Ruta
+    data object Privacidad : Ruta
+    data object Canales : Ruta
+}
 
 /** Lo que hay en pantalla en cada momento. */
 data class EstadoPortal(
@@ -66,6 +97,24 @@ data class EstadoPortal(
     val jornada: JornadaDelMaestro? = null,
     val cargandoJornada: Boolean = false,
     val errorJornada: String? = null,
+    /** Lo que se abrió encima de la pestaña. Vacía = se ve la pestaña. */
+    val ruta: List<Ruta> = emptyList(),
+    /** Todas las notificaciones del tutor (la app enseña solo las de acceso: `AvisosDeAcceso`). */
+    val avisos: Carga<List<AvisoDelPortal>> = Carga(),
+    val preferencias: Carga<List<PreferenciaDeAviso>> = Carga(),
+    val justificantes: Carga<List<Justificante>> = Carga(),
+    val privacidad: Carga<PrivacidadDeLaFamilia> = Carga(),
+    /** Los pasos del día que se está viendo (`Ruta.DiaDelHijo`), de todos los hijos: la pantalla filtra. */
+    val diaAbierto: Carga<List<MarcajeDelDia>> = Carga(),
+    /** Lo que está en vuelo, para que un doble toque no mande dos veces: «leer:id», «quitar:id», «comprobante:id», «canal:TIPO», «rostro:alumnoId». */
+    val ocupados: Set<String> = emptySet(),
+    val enviandoAusencia: Boolean = false,
+    /** El error del formulario de aviso de ausencia, ya redactado. */
+    val errorDeAusencia: String? = null,
+    /** Lo que se dice arriba de la lista de justificantes después de avisar. */
+    val ausenciaEnviada: String? = null,
+    /** Un fallo de una acción suelta (quitar, retirar, guardar un canal…), ya redactado. */
+    val errorDeAccion: String? = null,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -263,6 +312,11 @@ class ModeloPortal(
     private fun cargarComplementosDeLaFamilia(tenant: String) {
         val token = _estado.value.sesion?.token
         cargarCuenta()
+        // Avisos, justificantes y privacidad: cada uno falla solo, y un 403 esconde SU entrada, no las demás.
+        cargarAvisos()
+        cargarJustificantes()
+        cargarPrivacidad()
+        cargarPreferencias()
         viewModelScope.launch {
             runCatching { fuente.acumuladoDeLosHijos(tenant) }
                 .onSuccess { r -> siSigue(token) { it.copy(acumulados = r) } }
@@ -270,11 +324,12 @@ class ModeloPortal(
     }
 
     fun irA(p: Pestana) {
-        _estado.value = _estado.value.copy(pestana = p)
+        _estado.value = _estado.value.copy(pestana = p, ruta = emptyList(), errorDeAccion = null)
         // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos y
         // el botón diría un monto distinto al que cobra la pasarela. Lo anterior
         // se queda a la vista mientras llega lo nuevo.
         if (p == Pestana.PAGOS) cargarCuenta()
+        if (p == Pestana.AVISOS) cargarAvisos()
     }
 
     /** Escribe el resultado solo si la sesión sigue siendo la misma que lo pidió. */
@@ -401,6 +456,8 @@ class ModeloPortal(
         if (pagoId == null || tenant == null) {
             if (antes.pestana == Pestana.PAGOS) cargarCuenta()
             else if (antes.sesion?.rol == "DOCENTE") cargarJornada()
+            // La campana: quien vuelve a la app quiere saber si su hijo ya entró.
+            else if (antes.sesion?.rol == "TUTOR" && antes.dia != null) cargarAvisos()
             return
         }
         _estado.value = antes.copy(pagoEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
@@ -443,6 +500,334 @@ class ModeloPortal(
 
     fun cerrarResultado() {
         _estado.value = _estado.value.copy(resultadoPago = null)
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════
+       AVISOS, JUSTIFICANTES Y PRIVACIDAD (solo la familia)
+
+       Cada pieza se pide sola y falla sola. Un 403 en una de ellas deja su `Carga` en `noDisponible`: la
+       entrada desaparece (nunca una tarjeta de «no tienes permiso») y las demás siguen como si nada.
+       ══════════════════════════════════════════════════════════════════════════ */
+
+    /**
+     * Pide algo al servidor y lo deja en su `Carga`. Si ya hay una petición igual en vuelo no manda otra: un doble
+     * toque o dos eventos seguidos no duplican la consulta.
+     */
+    private fun <T> traer(
+        campo: (EstadoPortal) -> Carga<T>,
+        poner: (EstadoPortal, Carga<T>) -> EstadoPortal,
+        respaldo: String,
+        pedir: suspend (String) -> T,
+    ) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        if (campo(antes).cargando) return
+        _estado.value = poner(antes, campo(antes).pidiendo())
+        viewModelScope.launch {
+            try {
+                val r = pedir(tenant)
+                siSigue(token) { poner(it, campo(it).llego(r)) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                siSigue(token) { poner(it, campo(it).fallo(e, respaldo)) }
+            }
+        }
+    }
+
+    fun cargarAvisos() = traer(
+        { it.avisos }, { e, c -> e.copy(avisos = c) }, "No pudimos traer tus avisos. Revisa tu conexión.",
+    ) { fuente.avisos(it) }
+
+    fun cargarJustificantes() = traer(
+        { it.justificantes }, { e, c -> e.copy(justificantes = c) }, "No pudimos traer tus justificantes. Revisa tu conexión.",
+    ) { fuente.justificantes(it) }
+
+    fun cargarPrivacidad() = traer(
+        { it.privacidad }, { e, c -> e.copy(privacidad = c) }, "No pudimos traer tus permisos. Revisa tu conexión.",
+    ) { fuente.privacidad(it) }
+
+    fun cargarPreferencias() = traer(
+        { it.preferencias }, { e, c -> e.copy(preferencias = c) }, "No pudimos traer tus canales de aviso. Revisa tu conexión.",
+    ) { fuente.preferenciasDeAviso(it) }
+
+    /** Abre una pantalla encima de la pestaña. Abrir dos veces la misma seguida (doble toque) no la apila dos veces. */
+    fun abrir(ruta: Ruta) {
+        val e = _estado.value
+        if (e.ruta.lastOrNull() == ruta) return
+        _estado.value = e.copy(ruta = e.ruta + ruta, errorDeAccion = null, errorDeAusencia = null)
+        when (ruta) {
+            is Ruta.DiaDelHijo -> cargarDia(ruta)
+            Ruta.Justificantes -> cargarJustificantes()
+            Ruta.Privacidad -> cargarPrivacidad()
+            Ruta.Canales -> cargarPreferencias()
+            is Ruta.NuevoJustificante -> Unit
+        }
+    }
+
+    /** Atrás: saca la pantalla de arriba. */
+    fun volver() {
+        val e = _estado.value
+        if (e.ruta.isEmpty()) return
+        val saliendo = e.ruta.last()
+        _estado.value = e.copy(
+            ruta = e.ruta.dropLast(1),
+            errorDeAccion = null,
+            errorDeAusencia = null,
+            ausenciaEnviada = if (saliendo == Ruta.Justificantes) null else e.ausenciaEnviada,
+        )
+    }
+
+    fun cerrarAvisoDeAusencia() {
+        _estado.value = _estado.value.copy(ausenciaEnviada = null)
+    }
+
+    fun cerrarErrorDeAccion() {
+        _estado.value = _estado.value.copy(errorDeAccion = null)
+    }
+
+    /** El día de un hijo: sus pasos por la puerta. Hoy se enseña al instante con lo que ya se trajo y se refresca por debajo. */
+    private fun cargarDia(r: Ruta.DiaDelHijo) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val hoy = antes.dia?.let { RelojEscolar.fechaEscolarDeHoy(it.zona, ahora()) }
+        val sembrado = if (r.fecha == hoy) antes.dia?.hijos?.firstOrNull { it.alumnoId == r.alumnoId }?.marcajes else null
+        _estado.value = antes.copy(diaAbierto = Carga(datos = sembrado, cargando = true))
+        viewModelScope.launch {
+            try {
+                val pasos = fuente.pasosDelDia(tenant, r.fecha)
+                siSigue(token) { if (it.ruta.lastOrNull() == r) it.copy(diaAbierto = Carga(datos = pasos)) else it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                siSigue(token) {
+                    if (it.ruta.lastOrNull() == r) {
+                        it.copy(diaAbierto = it.diaAbierto.fallo(e, "No pudimos traer los pasos de ese día. Revisa tu conexión."))
+                    } else it
+                }
+            }
+        }
+    }
+
+    fun reintentarDia() {
+        (_estado.value.ruta.lastOrNull() as? Ruta.DiaDelHijo)?.let { cargarDia(it) }
+    }
+
+    /** Marca un aviso como leído: se ve leído al instante y, si el servidor no lo pudo guardar, vuelve a verse sin leer. */
+    fun marcarLeido(id: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val lista = antes.avisos.datos ?: return
+        val clave = "leer:$id"
+        if (clave in antes.ocupados || lista.none { it.id == id && it.leidaEn == null }) return
+        _estado.value = antes.copy(
+            avisos = antes.avisos.copy(datos = AvisosDeAcceso.conLeido(lista, id, ahora().toString())),
+            ocupados = antes.ocupados + clave,
+        )
+        viewModelScope.launch {
+            val ok = runCatching { fuente.marcarAvisoLeido(tenant, id) }.isSuccess
+            siSigue(token) { e ->
+                e.copy(
+                    ocupados = e.ocupados - clave,
+                    avisos = if (ok) e.avisos else e.avisos.copy(datos = e.avisos.datos?.let { AvisosDeAcceso.conSinLeer(it, id) }),
+                )
+            }
+        }
+    }
+
+    /**
+     * Avisa que un hijo no vendrá y, si se eligió un comprobante, lo sube. El justificante nace por revisar. Si el
+     * comprobante falla, el justificante YA existe: se dice y se puede agregar el archivo después desde la lista.
+     */
+    fun avisarAusencia(borrador: BorradorDeAusencia, archivo: ArchivoPorSubir?) {
+        val antes = _estado.value
+        if (antes.enviandoAusencia) return // doble toque
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        NuevaAusencia.falta(borrador)?.let {
+            _estado.value = antes.copy(errorDeAusencia = it)
+            return
+        }
+        val alumnoId = borrador.alumnoId ?: return
+        val categoria = borrador.categoria ?: return
+        val nombre = antes.dia?.hijos?.firstOrNull { it.alumnoId == alumnoId }?.nombre
+            ?.let { mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia.nombreDePila(it) }
+        _estado.value = antes.copy(enviandoAusencia = true, errorDeAusencia = null)
+        viewModelScope.launch {
+            val creado = try {
+                fuente.avisarAusencia(
+                    tenant, alumnoId, borrador.desde, borrador.hasta, categoria, NuevaAusencia.notaParaEnviar(borrador),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                siSigue(token) {
+                    it.copy(
+                        enviandoAusencia = false,
+                        errorDeAusencia = Fallos.de(e, "No pudimos mandar el aviso. Inténtalo de nuevo.").mensaje,
+                    )
+                }
+                return@launch
+            }
+            var sinComprobante: String? = null
+            if (archivo != null) {
+                try {
+                    fuente.subirComprobante(tenant, creado.id, archivo)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    sinComprobante = Fallos.de(e, "No pudimos subir el comprobante.").mensaje
+                }
+            }
+            val rango = FechasLegibles.rango(borrador.desde, borrador.hasta)
+            val texto = buildString {
+                append("Listo: avisaste que ${nombre ?: "tu hijo"} no irá (").append(rango).append("). El colegio lo revisará.")
+                if (sinComprobante != null) append(" El comprobante no se subió: ").append(sinComprobante).append(" Agrégalo desde aquí.")
+            }
+            siSigue(token) { e ->
+                val base = e.ruta.dropLast(1)
+                e.copy(
+                    enviandoAusencia = false,
+                    errorDeAusencia = null,
+                    ausenciaEnviada = texto,
+                    ruta = if (base.lastOrNull() == Ruta.Justificantes) base else base + Ruta.Justificantes,
+                )
+            }
+            cargarJustificantes()
+        }
+    }
+
+    /** Agrega (o reemplaza) el comprobante de un justificante que sigue por revisar. */
+    fun agregarComprobante(justificanteId: String, archivo: ArchivoPorSubir) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val clave = "comprobante:$justificanteId"
+        if (clave in antes.ocupados) return
+        _estado.value = antes.copy(ocupados = antes.ocupados + clave, errorDeAccion = null)
+        viewModelScope.launch {
+            val fallo = try {
+                fuente.subirComprobante(tenant, justificanteId, archivo)
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Fallos.de(e, "No pudimos subir el comprobante. Inténtalo de nuevo.").mensaje
+            }
+            siSigue(token) { it.copy(ocupados = it.ocupados - clave, errorDeAccion = fallo) }
+            if (fallo == null) cargarJustificantes()
+        }
+    }
+
+    /** Quita un justificante por revisar (o rechazado). Uno aprobado lo quita el colegio. */
+    fun quitarJustificante(justificanteId: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val clave = "quitar:$justificanteId"
+        if (clave in antes.ocupados) return
+        _estado.value = antes.copy(ocupados = antes.ocupados + clave, errorDeAccion = null)
+        viewModelScope.launch {
+            val fallo = try {
+                fuente.quitarJustificante(tenant, justificanteId)
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Fallos.de(e, "No pudimos quitarlo. Inténtalo de nuevo.").mensaje
+            }
+            siSigue(token) { e ->
+                e.copy(
+                    ocupados = e.ocupados - clave,
+                    errorDeAccion = fallo,
+                    justificantes = if (fallo == null) {
+                        e.justificantes.copy(datos = e.justificantes.datos?.filterNot { it.id == justificanteId })
+                    } else e.justificantes,
+                )
+            }
+            cargarJustificantes()
+        }
+    }
+
+    /** Firma el permiso de cara de un hijo (ya confirmado por la persona en el diálogo). */
+    fun autorizarRostro(alumnoId: String) = cambiarRostro(alumnoId) { tenant ->
+        fuente.autorizarRostro(tenant, alumnoId)
+    }
+
+    /** Retira TODOS los permisos de cara vigentes de ese hijo: dejar uno vivo mantendría su cara dada de alta. */
+    fun retirarRostro(alumnoId: String) {
+        val ids = _estado.value.privacidad.datos?.let { Privacidad.idsPorRetirar(alumnoId, it.permisos) }.orEmpty()
+        if (ids.isEmpty()) return
+        cambiarRostro(alumnoId) { tenant -> fuente.retirarPermisos(tenant, ids) }
+    }
+
+    private fun cambiarRostro(alumnoId: String, accion: suspend (String) -> Unit) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val clave = "rostro:$alumnoId"
+        if (clave in antes.ocupados) return // doble toque
+        _estado.value = antes.copy(ocupados = antes.ocupados + clave, errorDeAccion = null)
+        viewModelScope.launch {
+            val fallo = try {
+                accion(tenant)
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Fallos.de(e, "No pudimos guardar el cambio. Inténtalo de nuevo.").mensaje
+            }
+            siSigue(token) { it.copy(ocupados = it.ocupados - clave, errorDeAccion = fallo) }
+            // Pase lo que pase se vuelve a leer: tras un fallo a medias, la pantalla dice lo que el servidor tiene.
+            cargarPrivacidad()
+        }
+    }
+
+    /** Enciende o apaga un canal de un tipo de aviso. */
+    fun alternarCanal(tipo: String, canal: String, encendido: Boolean) {
+        val pref = _estado.value.preferencias.datos?.firstOrNull { it.tipo == tipo } ?: return
+        guardarCanales(tipo) { tenant -> fuente.guardarPreferencia(tenant, tipo, Preferencias.alternar(pref, canal, encendido)) }
+    }
+
+    /** «No quiero este aviso» (sin ningún canal) o, al volver a encenderlo, los canales por omisión del colegio. */
+    fun recibirAviso(tipo: String, recibir: Boolean) {
+        guardarCanales(tipo) { tenant ->
+            if (recibir) fuente.restablecerPreferencia(tenant, tipo) else fuente.guardarPreferencia(tenant, tipo, emptyList())
+        }
+    }
+
+    private fun guardarCanales(tipo: String, accion: suspend (String) -> PreferenciaDeAviso) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val clave = "canal:$tipo"
+        if (clave in antes.ocupados) return
+        _estado.value = antes.copy(ocupados = antes.ocupados + clave, errorDeAccion = null)
+        viewModelScope.launch {
+            try {
+                val nueva = accion(tenant)
+                siSigue(token) { e ->
+                    e.copy(
+                        ocupados = e.ocupados - clave,
+                        preferencias = e.preferencias.copy(
+                            datos = e.preferencias.datos?.map { if (it.tipo == tipo) nueva else it },
+                        ),
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                siSigue(token) {
+                    it.copy(
+                        ocupados = it.ocupados - clave,
+                        errorDeAccion = Fallos.de(e, "No pudimos guardar tu elección. Inténtalo de nuevo.").mensaje,
+                    )
+                }
+            }
+        }
     }
 
     fun salir() {

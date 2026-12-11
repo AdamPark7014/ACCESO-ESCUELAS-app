@@ -4,7 +4,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
+import mx.accesoescuelas.movil.dominio.AvisoDelPortal
+import mx.accesoescuelas.movil.dominio.AvisoDePrivacidad
+import mx.accesoescuelas.movil.dominio.ComprobanteDeJustificante
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
+import mx.accesoescuelas.movil.dominio.Justificante
+import mx.accesoescuelas.movil.dominio.PermisoFirmado
+import mx.accesoescuelas.movil.dominio.PreferenciaDeAviso
+import mx.accesoescuelas.movil.dominio.Privacidad
+import mx.accesoescuelas.movil.dominio.PrivacidadDeLaFamilia
 import mx.accesoescuelas.movil.dominio.GrupoDelMaestro
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
 import mx.accesoescuelas.movil.dominio.MarcajeDelDia
@@ -12,6 +20,9 @@ import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.dominio.PasoDelAlumno
 import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
 import mx.accesoescuelas.movil.dominio.RelojEscolar
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.Instant
 import java.time.ZoneId
 
@@ -24,6 +35,10 @@ data class HijoConSuDia(
     val marcajes: List<MarcajeDelDia>,
     /** Hora de cierre de entrada de SU nivel, «HH:MM». `null` = sin configurar. */
     val cierre: String?,
+    /** Si ESTE tutor puede firmar permisos por el hijo (`familia/hijos` → `tutores[0].puedeConsentir`). */
+    val puedeConsentir: Boolean = false,
+    /** «madre», «abuela»… */
+    val parentesco: String? = null,
 )
 
 /** Lo que la pantalla necesita para pintar el día entero. */
@@ -74,7 +89,36 @@ interface FuenteDelPortal {
     suspend fun estadoDePago(tenantId: String, pagoId: String): String
     /** Los grupos del maestro con quién ha entrado hoy (solo lectura). */
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
+
+    /** Los pasos por la puerta de un día de calendario del colegio («YYYY-MM-DD»), solo de los hijos de la sesión. */
+    suspend fun pasosDelDia(tenantId: String, fecha: String): List<MarcajeDelDia>
+
+    /* ── Avisos a la familia ── */
+
+    /** Las últimas 100 notificaciones del tutor, tal como salen del servidor (la app filtra las suyas). */
+    suspend fun avisos(tenantId: String): List<AvisoDelPortal>
+    suspend fun marcarAvisoLeido(tenantId: String, avisoId: String)
+    suspend fun preferenciasDeAviso(tenantId: String): List<PreferenciaDeAviso>
+    suspend fun guardarPreferencia(tenantId: String, tipo: String, canales: List<String>): PreferenciaDeAviso
+    suspend fun restablecerPreferencia(tenantId: String, tipo: String): PreferenciaDeAviso
+
+    /* ── Justificantes ── */
+
+    suspend fun justificantes(tenantId: String): List<Justificante>
+    suspend fun avisarAusencia(tenantId: String, alumnoId: String, desde: String, hasta: String, categoria: String, nota: String?): Justificante
+    suspend fun subirComprobante(tenantId: String, justificanteId: String, archivo: ArchivoPorSubir)
+    suspend fun quitarJustificante(tenantId: String, justificanteId: String)
+
+    /* ── Privacidad y rostro ── */
+
+    /** El aviso vigente (`null` si el plantel no ha publicado uno) y los permisos firmados por este tutor. */
+    suspend fun privacidad(tenantId: String): PrivacidadDeLaFamilia
+    suspend fun autorizarRostro(tenantId: String, alumnoId: String)
+    suspend fun retirarPermisos(tenantId: String, permisoIds: List<String>)
 }
+
+/** Un archivo ya leído en memoria, listo para subirse como comprobante. */
+class ArchivoPorSubir(val nombre: String, val tipo: String, val bytes: ByteArray)
 
 data class InicioDePago(val pagoId: String, val url: String)
 
@@ -84,6 +128,9 @@ class RepositorioPortal(
     familia: ApiFamilia? = null,
     colegiaturas: ApiColegiaturas? = null,
     maestro: ApiMaestro? = null,
+    avisos: ApiAvisos? = null,
+    justificantes: ApiJustificantes? = null,
+    privacidad: ApiPrivacidad? = null,
 ) : FuenteDelPortal {
 
     /* El cliente autenticado se arma aquí y no en el valor por omisión del
@@ -96,6 +143,84 @@ class RepositorioPortal(
     private val colegiaturas: ApiColegiaturas =
         colegiaturas ?: ClienteApi.colegiaturas { almacen.token() }
     private val maestro: ApiMaestro = maestro ?: ClienteApi.maestro { almacen.token() }
+    private val avisos: ApiAvisos = avisos ?: ClienteApi.avisos { almacen.token() }
+    private val justificantes: ApiJustificantes = justificantes ?: ClienteApi.justificantes { almacen.token() }
+    private val privacidad: ApiPrivacidad = privacidad ?: ClienteApi.privacidad { almacen.token() }
+
+    override suspend fun pasosDelDia(tenantId: String, fecha: String): List<MarcajeDelDia> =
+        familia.asistenciaDelDia(tenantId, fecha).map {
+            MarcajeDelDia(
+                alumnoId = it.alumnoId,
+                ocurrioEn = it.ocurrioEn,
+                sentido = it.sentido,
+                clasificacion = it.clasificacion,
+                origen = it.origen,
+            )
+        }
+
+    override suspend fun avisos(tenantId: String): List<AvisoDelPortal> =
+        avisos.notificaciones(tenantId).map { it.aDominio() }
+
+    override suspend fun marcarAvisoLeido(tenantId: String, avisoId: String) {
+        avisos.marcarLeida(tenantId, avisoId)
+    }
+
+    override suspend fun preferenciasDeAviso(tenantId: String): List<PreferenciaDeAviso> =
+        avisos.preferencias(tenantId).map { it.aDominio() }
+
+    override suspend fun guardarPreferencia(tenantId: String, tipo: String, canales: List<String>): PreferenciaDeAviso =
+        avisos.guardarPreferencia(tenantId, tipo, PeticionPreferencia(canales)).aDominio()
+
+    override suspend fun restablecerPreferencia(tenantId: String, tipo: String): PreferenciaDeAviso =
+        avisos.restablecerPreferencia(tenantId, tipo).aDominio()
+
+    override suspend fun justificantes(tenantId: String): List<Justificante> =
+        justificantes.listar(tenantId).map { it.aDominio() }
+
+    override suspend fun avisarAusencia(
+        tenantId: String,
+        alumnoId: String,
+        desde: String,
+        hasta: String,
+        categoria: String,
+        nota: String?,
+    ): Justificante =
+        justificantes.registrar(tenantId, PeticionJustificante(alumnoId, desde, hasta, categoria, nota)).aDominio()
+
+    override suspend fun subirComprobante(tenantId: String, justificanteId: String, archivo: ArchivoPorSubir) {
+        val parte = MultipartBody.Part.createFormData(
+            "archivo",
+            archivo.nombre,
+            archivo.bytes.toRequestBody(archivo.tipo.toMediaTypeOrNull()),
+        )
+        justificantes.subirComprobante(tenantId, justificanteId, parte)
+    }
+
+    override suspend fun quitarJustificante(tenantId: String, justificanteId: String) {
+        justificantes.quitar(tenantId, justificanteId)
+    }
+
+    override suspend fun privacidad(tenantId: String): PrivacidadDeLaFamilia = coroutineScope {
+        val permisos = async { privacidad.consentimientos(tenantId).map { it.aDominio() } }
+        // Un 404 no es un fallo: el plantel todavía no publica su aviso y entonces no hay nada que autorizar.
+        val aviso = async {
+            try {
+                privacidad.avisoVigente(tenantId).aDominio()
+            } catch (e: retrofit2.HttpException) {
+                if (e.code() == 404) null else throw e
+            }
+        }
+        PrivacidadDeLaFamilia(aviso = aviso.await(), permisos = permisos.await())
+    }
+
+    override suspend fun autorizarRostro(tenantId: String, alumnoId: String) {
+        privacidad.otorgar(tenantId, PeticionConsentimiento(alumnoId, Privacidad.PROPOSITO_ROSTRO))
+    }
+
+    override suspend fun retirarPermisos(tenantId: String, permisoIds: List<String>) {
+        // Uno por uno: si uno falla, los que ya se retiraron quedan retirados y la pantalla vuelve a leer el estado real.
+        permisoIds.forEach { privacidad.revocar(tenantId, it) }
+    }
 
     override suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro = coroutineScope {
         // El día es el del colegio, no el del teléfono (RelojEscolar).
@@ -225,6 +350,8 @@ class RepositorioPortal(
                         )
                     },
                     cierre = cierrePorNivel[h.nivel],
+                    puedeConsentir = h.tutores.firstOrNull()?.puedeConsentir ?: false,
+                    parentesco = h.tutores.firstOrNull()?.parentesco,
                 )
             },
         )
@@ -257,3 +384,56 @@ internal fun RespuestaAcceso.aResultado(): ResultadoDeEntrada {
     throw IllegalStateException("Respuesta de entrada sin sesión ni desafío.")
 }
 
+
+/* ── De la respuesta del servidor al dominio ── */
+
+internal fun NotificacionDto.aDominio() = AvisoDelPortal(
+    id = id,
+    tipo = tipo,
+    titulo = titulo,
+    cuerpo = cuerpo,
+    canal = canal,
+    alumnoId = alumnoId,
+    leidaEn = leidaEn,
+    creadoEn = creadoEn,
+)
+
+internal fun PreferenciaDeAvisoDto.aDominio() = PreferenciaDeAviso(
+    tipo = tipo,
+    canales = canales,
+    origen = origen,
+    bajaVoluntaria = bajaVoluntaria,
+    permitidos = permitidos,
+)
+
+internal fun JustificanteDto.aDominio() = Justificante(
+    id = id,
+    alumnoId = alumnoId,
+    alumno = alumno,
+    desde = desde,
+    hasta = hasta,
+    dias = dias,
+    motivo = motivo,
+    // Un servidor viejo que no manda la categoría no hace pasar por enfermedad un motivo que no se sabe.
+    categoria = categoria ?: mx.accesoescuelas.movil.dominio.Ausencias.CATEGORIA_OTRO,
+    notaReservada = notaReservada,
+    registradoPorId = registradoPorId,
+    tutor = tutor,
+    creadoEn = creadoEn,
+    // Sin estado, pendiente: nunca se hace parecer justificada una falta.
+    estado = estado ?: "PENDIENTE",
+    motivoRechazo = motivoRechazo,
+    comprobante = comprobante?.let { ComprobanteDeJustificante(it.nombre, it.tipo, it.bytes, it.version) },
+)
+
+internal fun AvisoDePrivacidadDto.aDominio() = AvisoDePrivacidad(version, hash, cuerpo, publicadoEn)
+
+internal fun ConsentimientoDto.aDominio() = PermisoFirmado(
+    id = id,
+    alumnoId = alumnoId,
+    proposito = proposito,
+    estado = estado,
+    avisoHash = avisoHash,
+    otorgadoEn = otorgadoEn,
+    revocadoEn = revocadoEn,
+)

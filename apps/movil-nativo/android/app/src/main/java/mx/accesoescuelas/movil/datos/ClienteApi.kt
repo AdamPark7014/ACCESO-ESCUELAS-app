@@ -131,6 +131,15 @@ object ClienteApi {
     fun familia(proveedorDeToken: () -> String?): ApiFamilia =
         armar(proveedorDeToken).create(ApiFamilia::class.java)
 
+    fun avisos(proveedorDeToken: () -> String?): ApiAvisos =
+        armar(proveedorDeToken).create(ApiAvisos::class.java)
+
+    fun justificantes(proveedorDeToken: () -> String?): ApiJustificantes =
+        armar(proveedorDeToken).create(ApiJustificantes::class.java)
+
+    fun privacidad(proveedorDeToken: () -> String?): ApiPrivacidad =
+        armar(proveedorDeToken).create(ApiPrivacidad::class.java)
+
     fun colegiaturas(proveedorDeToken: () -> String?): ApiColegiaturas =
         armar(proveedorDeToken).create(ApiColegiaturas::class.java)
 
