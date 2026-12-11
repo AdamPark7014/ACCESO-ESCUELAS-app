@@ -19,6 +19,7 @@ import mx.accesoescuelas.movil.dominio.MarcajeDelDia
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.dominio.PasoDelAlumno
 import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
+import mx.accesoescuelas.movil.dominio.ResultadoDelPase
 import mx.accesoescuelas.movil.dominio.RelojEscolar
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -89,6 +90,9 @@ interface FuenteDelPortal {
     suspend fun estadoDePago(tenantId: String, pagoId: String): String
     /** Los grupos del maestro con quién ha entrado hoy (solo lectura). */
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
+
+    /** El pase a mano: marca presente a un alumno que el lector no vio. Con motivo; avisa a la familia de que entró. */
+    suspend fun marcarPresente(tenantId: String, alumnoId: String, motivo: String): ResultadoDelPase
 
     /** Los pasos por la puerta de un día de calendario del colegio («YYYY-MM-DD»), solo de los hijos de la sesión. */
     suspend fun pasosDelDia(tenantId: String, fecha: String): List<MarcajeDelDia>
@@ -220,6 +224,11 @@ class RepositorioPortal(
     override suspend fun retirarPermisos(tenantId: String, permisoIds: List<String>) {
         // Uno por uno: si uno falla, los que ya se retiraron quedan retirados y la pantalla vuelve a leer el estado real.
         permisoIds.forEach { privacidad.revocar(tenantId, it) }
+    }
+
+    override suspend fun marcarPresente(tenantId: String, alumnoId: String, motivo: String): ResultadoDelPase {
+        val r = maestro.marcarPresente(tenantId, PeticionPaseManual(listOf(alumnoId), motivo))
+        return ResultadoDelPase(creados = r.creados, yaTenian = r.yaTenianPaso.size, familiasAvisadas = r.familiasAvisadas)
     }
 
     override suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro = coroutineScope {

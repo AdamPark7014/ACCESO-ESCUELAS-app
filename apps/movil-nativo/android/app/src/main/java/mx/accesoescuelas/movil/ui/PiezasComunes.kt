@@ -147,6 +147,8 @@ internal fun HojaDeConfirmacion(
     alConfirmar: () -> Unit,
     alCancelar: () -> Unit,
     destructivo: Boolean = false,
+    /** Falso mientras falte algo que escribir en `extra` (el motivo): el botón grande no deja confirmar. */
+    confirmarHabilitado: Boolean = true,
     extra: @Composable () -> Unit = {},
 ) {
     ModalBottomSheet(onDismissRequest = alCancelar) {
@@ -160,6 +162,7 @@ internal fun HojaDeConfirmacion(
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = alConfirmar,
+                enabled = confirmarHabilitado,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 colors = if (destructivo) {
                     ButtonDefaults.buttonColors(

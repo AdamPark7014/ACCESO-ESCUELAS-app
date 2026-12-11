@@ -1,10 +1,11 @@
 package mx.accesoescuelas.movil.dominio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** La lista de entradas del maestro (solo lectura): mismas decisiones y textos que `mi-jornada.ts` de la web. */
+/** La lista de entradas del maestro y su pase a mano: mismas decisiones y textos que `jornada-docente.ts` de la web. */
 class PaseDeListaTest {
 
     private fun paso(id: String, clas: String?, origen: String? = null, sentido: String = "ENTRADA") =
@@ -20,7 +21,7 @@ class PaseDeListaTest {
     }
 
     @Test
-    fun `un paso a mano antiguo cuenta como asistencia, nunca como puntualidad`() {
+    fun `un paso a mano cuenta como asistencia, nunca como puntualidad`() {
         val l = PaseDeLista.lista(listOf("a" to "Ana"), listOf(paso("a", null, origen = "MANUAL")))
         assertEquals(EstadoEnLista.MARCADO_A_MANO, l[0].estado)
         assertEquals("Entrada a mano", PaseDeLista.etiqueta(EstadoEnLista.MARCADO_A_MANO))
@@ -63,5 +64,45 @@ class PaseDeListaTest {
     fun `los grupos se ordenan por nombre en español`() {
         val gs = listOf("Beta", "alfa", "Álamo").map { GrupoDelMaestro(it, it, emptyList(), emptyList()) }
         assertEquals(listOf("Álamo", "alfa", "Beta"), PaseDeLista.ordenarPorNombre(gs).map { it.nombre })
+    }
+
+    @Test
+    fun `solo se ofrece marcar presente a quien no tiene paso o a quien el lector descarto`() {
+        assertTrue(PaseDeLista.sePuedeMarcar(EstadoEnLista.FALTA))
+        assertTrue(PaseDeLista.sePuedeMarcar(EstadoEnLista.DESCARTADO))
+        listOf(
+            EstadoEnLista.RETARDO,
+            EstadoEnLista.PRESENTE,
+            EstadoEnLista.SIN_CLASIFICAR,
+            EstadoEnLista.MARCADO_A_MANO,
+            EstadoEnLista.SIN_ENTRADA,
+        ).forEach { assertFalse("$it", PaseDeLista.sePuedeMarcar(it)) }
+    }
+
+    @Test
+    fun `quien ya se marco a mano deja de ofrecerse y cuenta como presente en su grupo`() {
+        val g = GrupoDelMaestro(
+            "g", "3o A", emptyList(),
+            PaseDeLista.lista(listOf("a" to "Ana", "b" to "Beto"), listOf(paso("a", null, origen = "MANUAL"))),
+        )
+        assertEquals(1, g.presentes)
+        assertFalse(PaseDeLista.sePuedeMarcar(g.alumnos.first { it.alumnoId == "a" }.estado))
+        assertTrue(PaseDeLista.sePuedeMarcar(g.alumnos.first { it.alumnoId == "b" }.estado))
+        assertEquals(1, PortadaDelMaestro.sinEntrar(JornadaDelMaestro("2026-12-11", listOf(g))))
+    }
+
+    @Test
+    fun `el motivo pide al menos tres letras sin contar espacios`() {
+        assertFalse(PaseDeLista.motivoValido(""))
+        assertFalse(PaseDeLista.motivoValido("  x "))
+        assertTrue(PaseDeLista.motivoValido("lector"))
+    }
+
+    @Test
+    fun `lo que se le dice al maestro tras marcar a mano`() {
+        assertEquals("Ana quedó presente. Se avisó a su familia.", PaseDeLista.textoDeResultado("Ana", ResultadoDelPase(1, 0, 1)))
+        assertEquals("Ana quedó presente.", PaseDeLista.textoDeResultado("Ana", ResultadoDelPase(1, 0, 0)))
+        assertEquals("Ana ya tenía registro de hoy: no se duplicó.", PaseDeLista.textoDeResultado("Ana", ResultadoDelPase(0, 1, 0)))
+        assertEquals("No se registró a Ana.", PaseDeLista.textoDeResultado("Ana", ResultadoDelPase(0, 0, 0)))
     }
 }

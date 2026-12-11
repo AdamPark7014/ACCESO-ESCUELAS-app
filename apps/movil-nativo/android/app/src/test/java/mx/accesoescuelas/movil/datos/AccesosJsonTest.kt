@@ -176,4 +176,22 @@ class AccesosJsonTest {
         ).map { it.aDominio() }
         assertEquals("Mateo", Avisos.etiquetar(n, hijos).single().hijo)
     }
+
+    @Test
+    fun `la respuesta del pase a mano con todos sus campos y la peticion que sale`() {
+        val r = moshi.adapter(ResultadoPaseManualDto::class.java).fromJson(
+            """{"fecha":"2026-12-11","zona":"America/Mexico_City","sentido":"ENTRADA","origen":"MANUAL","motivo":"El lector no lo registró",
+               "registradoPor":{"id":"u1","email":"d@x.mx"},"ocurrioEn":"2026-12-11T19:42:00.000Z","horaEsConvencion":true,
+               "creados":1,"marcajes":[{"id":"m1","alumnoId":"a1","alumno":"Ana"}],"familiasAvisadas":2,
+               "yaTenianPaso":[{"alumnoId":"a2","alumno":"Beto","origen":"TORNIQUETE","ocurrioEn":"2026-12-11T13:42:00.000Z"}],
+               "bajasOmitidas":[],"advertencia":"x"}""",
+        )!!
+        assertEquals(1, r.creados)
+        assertEquals(2, r.familiasAvisadas)
+        assertEquals(listOf("a2"), r.yaTenianPaso.map { it.alumnoId })
+        // Una respuesta de un servidor sin el campo nuevo no tumba la app: se lee como «no se avisó».
+        assertEquals(0, moshi.adapter(ResultadoPaseManualDto::class.java).fromJson("""{"creados":1}""")!!.familiasAvisadas)
+        val peticion = moshi.adapter(PeticionPaseManual::class.java).toJson(PeticionPaseManual(listOf("a1"), "lector"))
+        assertEquals("""{"alumnoIds":["a1"],"motivo":"lector"}""", peticion)
+    }
 }

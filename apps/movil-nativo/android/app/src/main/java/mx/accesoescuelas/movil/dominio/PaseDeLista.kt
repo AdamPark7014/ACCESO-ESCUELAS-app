@@ -4,18 +4,19 @@ import java.text.Collator
 import java.util.Locale
 
 /**
- * Quién ha entrado hoy de los grupos del maestro, para verlo desde el teléfono (solo lectura).
+ * Quién ha entrado hoy de los grupos del maestro, para verlo desde el teléfono, y marcar presente a mano a quien el
+ * lector no vio.
  *
  * Espejo de `apps/web/app/docente/_piezas/mi-jornada.ts` (`construirPaseDocente`,
  * `ETIQUETA_ESTADO`, `sospechaDeLector`). Mismos estados, mismo orden y mismos textos que la web:
  *
  * - Un **retardo no es una falta**.
- * - Un paso **a mano** (de antes del 11-12-2026, cuando la API aún lo permitía) cuenta como asistencia, nunca como
- *   puntualidad.
+ * - Un paso **a mano** (el pase de lista del maestro) cuenta como asistencia, nunca como puntualidad.
  * - Una entrada del torniquete sin juzgar es «Sin clasificar», no «Presente».
  *
- * Desde el 11-12-2026 (QuillSlate «solo accesos») el maestro ya no marca presentes a mano desde la app: la API quitó
- * `POST /asistencia/manual`. La lista solo informa.
+ * El pase a mano (`POST /asistencia/manual`, vuelve el 11-12-2026): una sola escritura, con confirmación, motivo
+ * obligatorio, autor y origen MANUAL; avisa a la familia de que el niño entró (nunca como falta) y no cuenta como
+ * puntualidad de torniquete. Espejo en iOS: `Dominio/PaseDeLista.swift`.
  */
 
 enum class EstadoEnLista { FALTA, RETARDO, DESCARTADO, SIN_CLASIFICAR, SIN_ENTRADA, MARCADO_A_MANO, PRESENTE }
@@ -61,9 +62,15 @@ sealed class Lector {
     class Callados(val grupos: List<String>) : Lector()
 }
 
+/** Lo que contestó el servidor al marcar presente a mano: cuántos se crearon, cuántos ya tenían paso y a cuántas familias se avisó. */
+data class ResultadoDelPase(val creados: Int, val yaTenian: Int, val familiasAvisadas: Int)
+
 object PaseDeLista {
 
     const val MINIMO_PARA_SOSPECHAR = 5
+
+    /** Letras mínimas del motivo: el servidor exige 3 y la pantalla no debe ir más floja. */
+    const val MINIMO_MOTIVO = 3
 
     private val orden = Collator.getInstance(Locale.forLanguageTag("es-MX")).apply { strength = Collator.PRIMARY }
 
@@ -115,5 +122,21 @@ object PaseDeLista {
         if (callados.isEmpty()) return Lector.Normal
         if (conAlumnos.none(hablo)) return Lector.SinSenal
         return Lector.Callados(callados.map { it.grupoId })
+    }
+
+    /**
+     * ¿Se le ofrece «Marcar presente»? A quien no tiene ningún paso y a quien el lector descartó: ahí el sistema no
+     * sabe si vino y el maestro sí. Quien ya tiene entrada (del torniquete o a mano) no se vuelve a marcar.
+     */
+    fun sePuedeMarcar(e: EstadoEnLista): Boolean = e == EstadoEnLista.FALTA || e == EstadoEnLista.DESCARTADO
+
+    fun motivoValido(motivo: String): Boolean = motivo.trim().length >= MINIMO_MOTIVO
+
+    /** Lo que se le dice al maestro cuando el servidor contestó. Honesto si no se avisó o si ya tenía registro. */
+    fun textoDeResultado(nombre: String, r: ResultadoDelPase): String = when {
+        r.creados == 0 && r.yaTenian > 0 -> "$nombre ya tenía registro de hoy: no se duplicó."
+        r.creados == 0 -> "No se registró a $nombre."
+        r.familiasAvisadas > 0 -> "$nombre quedó presente. Se avisó a su familia."
+        else -> "$nombre quedó presente."
     }
 }

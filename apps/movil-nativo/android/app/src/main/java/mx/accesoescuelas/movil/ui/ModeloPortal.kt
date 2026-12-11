@@ -18,6 +18,7 @@ import mx.accesoescuelas.movil.datos.ResultadoDeEntrada
 import mx.accesoescuelas.movil.dominio.SegundoPaso
 import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
 import mx.accesoescuelas.movil.dominio.JornadaDelMaestro
+import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.datos.MensajeDelServidor
 import mx.accesoescuelas.movil.datos.Sesion
 import mx.accesoescuelas.movil.datos.fallo
@@ -115,6 +116,8 @@ data class EstadoPortal(
     val ausenciaEnviada: String? = null,
     /** Un fallo de una acción suelta (quitar, retirar, guardar un canal…), ya redactado. */
     val errorDeAccion: String? = null,
+    /** Lo que se le dice al maestro tras marcar presente a mano («Ana quedó presente. Se avisó a su familia.»). */
+    val presenteMarcado: String? = null,
 )
 
 enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
@@ -500,6 +503,38 @@ class ModeloPortal(
 
     fun cerrarResultado() {
         _estado.value = _estado.value.copy(resultadoPago = null)
+    }
+
+    /**
+     * «Marcar presente» (pase de lista a mano): el maestro ya confirmó y escribió el motivo. Una sola petición por
+     * alumno aunque se toque dos veces (`ocupados`), y al terminar —bien o mal— se vuelve a leer la jornada para que la
+     * lista diga lo que el servidor tiene, sin que el maestro recargue.
+     */
+    fun marcarPresente(alumnoId: String, nombre: String, motivo: String) {
+        if (!PaseDeLista.motivoValido(motivo)) return
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val clave = "presente:$alumnoId"
+        if (clave in antes.ocupados) return // doble toque
+        _estado.value = antes.copy(ocupados = antes.ocupados + clave, errorDeAccion = null, presenteMarcado = null)
+        viewModelScope.launch {
+            var texto: String? = null
+            val fallo = try {
+                texto = PaseDeLista.textoDeResultado(nombre, fuente.marcarPresente(tenant, alumnoId, motivo.trim()))
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Fallos.de(e, "No pudimos marcarlo presente. Inténtalo de nuevo.").mensaje
+            }
+            siSigue(token) { it.copy(ocupados = it.ocupados - clave, errorDeAccion = fallo, presenteMarcado = texto) }
+            cargarJornada()
+        }
+    }
+
+    fun cerrarAvisoDelPase() {
+        _estado.value = _estado.value.copy(presenteMarcado = null, errorDeAccion = null)
     }
 
     /* ══════════════════════════════════════════════════════════════════════════

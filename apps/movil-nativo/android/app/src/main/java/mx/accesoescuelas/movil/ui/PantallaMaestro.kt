@@ -29,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,10 +70,12 @@ import java.time.Instant
 import java.time.LocalDateTime
 
 /**
- * «Mi jornada» del maestro: quién de sus grupos ha entrado hoy y quién no. Solo consulta.
+ * «Mi jornada» del maestro: quién de sus grupos ha entrado hoy y quién no, y «Marcar presente» para quien el lector no
+ * vio y el maestro sí.
  *
- * QuillSlate «solo accesos» (11-12-2026): ya no hay clase de ahora, calificar, horario ni marcar presentes a mano.
- * La API de aula salió del producto. Espejo de `apps/web/app/docente`; en iOS: `UI/PantallaMaestro.swift`.
+ * QuillSlate «solo accesos» (11-12-2026): ya no hay clase de ahora, calificar ni horario; la API de aula salió del
+ * producto. El pase a mano vuelve con confirmación, motivo obligatorio y aviso a la familia de que entró. Espejo de
+ * `apps/web/app/_panel/portada-docente.tsx`; en iOS: `UI/PantallaMaestro.swift`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +85,9 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     var filtro by rememberSaveable { mutableStateOf(PortadaDelMaestro.Filtro.TODOS) }
     // Los grupos que el maestro abrió (con varios, empiezan plegados: son 100 renglones).
     var abiertos by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // «Marcar presente»: [alumnoId, nombre] mientras la hoja de confirmación está abierta (vacía = cerrada) y el motivo que se escribe.
+    var porMarcar by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var motivo by rememberSaveable { mutableStateOf("") }
     val lector = jornada?.let { PaseDeLista.lector(it.grupos) } ?: Lector.Normal
     // La hora del colegio, al minuto: la alarma del lector se enciende sola al pasar la hora de cierre de entrada.
     val instante by produceState(Instant.now()) {
@@ -146,6 +152,8 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 estado.errorJornada?.let {
                     Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarJornada() })
                 }
+                estado.presenteMarcado?.let { Aviso(it, Acceso.Permitido, alCerrar = { modelo.cerrarAvisoDelPase() }) }
+                estado.errorDeAccion?.let { Aviso(it, MaterialTheme.colorScheme.error, alCerrar = { modelo.cerrarAvisoDelPase() }) }
                 if (jornada != null) {
                     val entraron = PortadaDelMaestro.entraron(jornada)
                     val total = PortadaDelMaestro.totalDeAlumnos(jornada)
@@ -212,6 +220,13 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                                 abierto = abierto,
                                 sinSenal = lector is Lector.Callados && g.grupoId in lector.grupos,
                                 aviso = finDeSemana || sinEmpezar,
+                                // En fin de semana no se espera a nadie: no hay a quién marcar.
+                                puedeMarcar = !finDeSemana,
+                                ocupados = estado.ocupados,
+                                alMarcar = { a ->
+                                    motivo = ""
+                                    porMarcar = listOf(a.alumnoId, a.nombre)
+                                },
                                 alAlternar = {
                                     abiertos = if (g.grupoId in abiertos) abiertos - g.grupoId else abiertos + g.grupoId
                                 },
@@ -221,6 +236,38 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 }
                 Spacer(Modifier.height(20.dp))
             }
+        }
+    }
+
+    if (porMarcar.size == 2) {
+        val (alumnoId, nombre) = porMarcar
+        HojaDeConfirmacion(
+            titulo = "¿Marcar presente a $nombre?",
+            texto = "Se registra su entrada con tu nombre y el motivo, y su familia recibe el aviso de que entró. " +
+                "Una entrada a mano no cuenta como puntualidad del torniquete.",
+            confirmar = "Marcar presente",
+            cancelar = "Cancelar",
+            confirmarHabilitado = PaseDeLista.motivoValido(motivo),
+            alConfirmar = {
+                // Un solo envío: el modelo ignora un segundo toque mientras el primero va en vuelo.
+                modelo.marcarPresente(alumnoId, nombre, motivo)
+                porMarcar = emptyList()
+                motivo = ""
+            },
+            alCancelar = {
+                porMarcar = emptyList()
+                motivo = ""
+            },
+        ) {
+            OutlinedTextField(
+                value = motivo,
+                onValueChange = { if (it.length <= 200) motivo = it },
+                label = { Text("Motivo (por ejemplo: el lector no lo registró)") },
+                supportingText = { Text("Queda registrado con tu nombre. Mínimo ${PaseDeLista.MINIMO_MOTIVO} letras.") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 4,
+            )
         }
     }
 }
@@ -331,6 +378,9 @@ private fun TarjetaDeGrupo(
     abierto: Boolean,
     sinSenal: Boolean,
     aviso: Boolean,
+    puedeMarcar: Boolean,
+    ocupados: Set<String>,
+    alMarcar: (AlumnoEnLista) -> Unit,
     alAlternar: () -> Unit,
 ) {
     val c = Modulo.ENTRADAS.color
@@ -382,7 +432,7 @@ private fun TarjetaDeGrupo(
             if (abierto) {
                 alumnos.forEachIndexed { i, a ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
-                    RenglonAlumno(a, finDeSemana = aviso)
+                    RenglonAlumno(a, finDeSemana = aviso, puedeMarcar = puedeMarcar, enVuelo = "presente:${a.alumnoId}" in ocupados, alMarcar = { alMarcar(a) })
                 }
             }
         }
@@ -390,36 +440,49 @@ private fun TarjetaDeGrupo(
 }
 
 @Composable
-private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean) {
+private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean, puedeMarcar: Boolean, enVuelo: Boolean, alMarcar: () -> Unit) {
     val color = when (a.estado) {
         // En fin de semana no se espera a nadie: «Sin registro» va en gris, no en rojo de alarma.
         EstadoEnLista.FALTA -> if (finDeSemana) Acceso.SinJuzgar else Acceso.Denegado
         EstadoEnLista.DESCARTADO -> Acceso.Denegado
         EstadoEnLista.RETARDO -> Acceso.Retardo
-        EstadoEnLista.PRESENTE -> Acceso.Permitido
+        EstadoEnLista.PRESENTE, EstadoEnLista.MARCADO_A_MANO -> Acceso.Permitido
         else -> Acceso.SinJuzgar
     }
-    val entro = a.estado == EstadoEnLista.PRESENTE || a.estado == EstadoEnLista.RETARDO
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (entro) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-            } else {
-                Box(Modifier.size(10.dp).background(color, CircleShape))
+    val entro = a.estado == EstadoEnLista.PRESENTE || a.estado == EstadoEnLista.RETARDO || a.estado == EstadoEnLista.MARCADO_A_MANO
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                if (entro) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                } else {
+                    Box(Modifier.size(10.dp).background(color, CircleShape))
+                }
             }
+            Spacer(Modifier.width(16.dp))
+            Text(a.nombre, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(8.dp))
+            // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
+            Text(
+                PaseDeLista.etiqueta(a.estado),
+                color = if (a.estado == EstadoEnLista.FALTA) MaterialTheme.colorScheme.onSurfaceVariant else color,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
-        Spacer(Modifier.width(16.dp))
-        Text(a.nombre, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.width(8.dp))
-        // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
-        Text(
-            PaseDeLista.etiqueta(a.estado),
-            color = if (a.estado == EstadoEnLista.FALTA) MaterialTheme.colorScheme.onSurfaceVariant else color,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        // «Marcar presente»: a quien no tiene paso o el lector descartó. Texto y no botón lleno: una lista de quince no se vuelve una pared.
+        if (puedeMarcar && PaseDeLista.sePuedeMarcar(a.estado)) {
+            TextButton(
+                onClick = alMarcar,
+                enabled = !enVuelo,
+                modifier = Modifier
+                    .padding(start = 44.dp)
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = "Marcar presente a ${a.nombre}" },
+            ) { Text(if (enVuelo) "Marcando…" else "Marcar presente") }
+        }
     }
 }

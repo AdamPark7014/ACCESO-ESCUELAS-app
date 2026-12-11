@@ -278,6 +278,21 @@ data class AlumnoDelRosterDto(
     val persona: PersonaDto,
 )
 
+/** `POST /asistencia/manual`: el pase de lista a mano. El motivo es obligatorio (mínimo 3 letras). */
+@JsonClass(generateAdapter = true)
+data class PeticionPaseManual(val alumnoIds: List<String>, val motivo: String)
+
+@JsonClass(generateAdapter = true)
+data class YaTeniaPasoDto(val alumnoId: String = "")
+
+/** Lo que importa de la respuesta: Moshi ignora el resto (`marcajes`, `bajasOmitidas`, la hora convenida…). */
+@JsonClass(generateAdapter = true)
+data class ResultadoPaseManualDto(
+    val creados: Int = 0,
+    val yaTenianPaso: List<YaTeniaPasoDto> = emptyList(),
+    val familiasAvisadas: Int = 0,
+)
+
 interface ApiMaestro {
     @GET("tenants/{tenantId}/docentes/mis-cursos")
     suspend fun misCursos(@Path("tenantId") tenantId: String): MisCursosDto
@@ -294,6 +309,9 @@ interface ApiMaestro {
 
     @GET("tenants/{tenantId}/jornada")
     suspend fun jornada(@Path("tenantId") tenantId: String): JornadaDto
+
+    @POST("tenants/{tenantId}/asistencia/manual")
+    suspend fun marcarPresente(@Path("tenantId") tenantId: String, @Body cuerpo: PeticionPaseManual): ResultadoPaseManualDto
 }
 
 /* ── Avisos a la familia (portal-familia.controller.ts, notificaciones.controller.ts) ──
