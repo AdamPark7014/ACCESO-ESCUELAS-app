@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-10 ~22:40 México / 04:40 UTC 11-12 (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): spec de calendarios separados. Solo documento, sin código ni despliegue.**
+  - **Decisión de Adam que lo origina:** tarjeta del 05-12 22:09 UTC, «Cada calendario por separado» (básica y prepa con ciclo SEP anual; universidad por semestre o cuatrimestre; cada uno con fechas, periodos, cierre, boletas y cargos; que sirva para guardería).
+  - **Hallazgo:** el bloque 5 dejó `PeriodoLectivo` dentro del ciclo único del plantel, que es la opción que Adam no eligió. Un cuatrimestre mayo–agosto no cabe y la boleta universitaria comparte periodos con básica.
+  - **Nuevo:** `docs/SPEC-CALENDARIOS.md` con el enum `Calendario` (ESCOLAR_SEP, SUPERIOR, GUARDERIA), un ciclo vigente por plantel y calendario, `cicloVigente(tenantId, nivel)` en lugar de los 23 `vigente: true`, y la migración con respaldo y conteos.
+  - **Pendiente:** visto bueno de Adam al spec; construir (esquema, migración, refactor, pantallas, pruebas) en la laptop; después el spec de guardería. Liberar disco del Hetzner (92 %) antes de desplegar.
+
 - **2026-12-10 ~14:45 México / 20:45 UTC (claude-code, en la laptop): despliegue a producción de `8803f5d`, con universidad (bloque 5), exámenes fase 1, el pulido de las apps y Brevo listo pero apagado.**
   - **Decisión de Adam:** tarjeta del 10-12 20:30 UTC, «Sí, desplegar». Texto de la tarjeta: «Saco respaldo, subo main con universidad, Brevo listo (sin encender) y el pulido de apps, y le agrego el nivel Universidad al colegio demo».
   - **Commit fijado:** `8803f5d`, la punta de main, con `npm run typecheck` y `npm run test` en verde sobre ese árbol (dominio 342, API 2282, web 890 y tres grupos chicos).
