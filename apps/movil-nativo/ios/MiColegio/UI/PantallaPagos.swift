@@ -16,6 +16,8 @@ struct PantallaPagos: View {
     private var hayPendientes: Bool {
         cuenta?.hijos.contains { !$0.pendientes.isEmpty } ?? false
     }
+    /// Sin medio de pago en línea no hay nada que cobrar desde aquí: la barra solo diría «1 cargo $3,360» sin botón.
+    private var conMedios: Bool { !(cuenta?.mediosEnLinea.isEmpty ?? true) }
 
     var body: some View {
         NavigationStack {
@@ -25,27 +27,25 @@ struct PantallaPagos: View {
                     if cuenta == nil && modelo.estado.cargandoCuenta {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                     }
-                    // Con la barra de pago a la vista el error va junto al botón.
-                    if let error = modelo.estado.errorCuenta, !hayPendientes {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(error).foregroundColor(Acceso.denegado)
-                            Button("Reintentar") { modelo.cargarCuenta() }
+                    // Con la barra de pago a la vista el error va junto al botón; aquí solo cuando no hay barra.
+                    if let error = modelo.estado.errorCuenta, !(hayPendientes && conMedios) {
+                        if cuenta == nil {
+                            EstadoDeError(texto: error) { modelo.cargarCuenta() }
+                        } else {
+                            AvisoEnLinea(texto: error, color: Acceso.denegado, alReintentar: { modelo.cargarCuenta() })
                         }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Marca.superficie)
-                        .cornerRadius(12)
                     }
                     if let cuenta = cuenta {
-                        resumen(cuenta)
+                        // Lo que antes era una frase suelta debajo: ahora vive dentro del resumen, con su ícono.
+                        resumen(
+                            cuenta,
+                            nota: (cuenta.mediosEnLinea.isEmpty && hayPendientes)
+                                ? "El colegio todavía no recibe pagos en línea. Paga en caja." : nil
+                        )
                         if cuenta.hijos.isEmpty {
                             Text("No hay alumnos con colegiaturas en tu cuenta.")
                         }
-                        if cuenta.mediosEnLinea.isEmpty && hayPendientes {
-                            Text("El colegio todavía no recibe pagos en línea: paga en caja.")
-                                .font(.subheadline)
-                        }
-                        ForEach(cuenta.hijos) { h in tarjeta(h) }
+                        ForEach(cuenta.hijos) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty) }
                     }
                 }
                 .padding(16)
@@ -63,100 +63,135 @@ struct PantallaPagos: View {
             }
             .refreshable { modelo.cargarCuenta() }
             .safeAreaInset(edge: .bottom) {
-                if hayPendientes, let cuenta = cuenta { barraDePago(cuenta) }
+                if hayPendientes && conMedios, let cuenta = cuenta { barraDePago(cuenta) }
             }
         }
     }
 
-    private func resumen(_ c: CuentaDeLaFamilia) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Por pagar hoy").font(.subheadline).foregroundColor(Marca.tinta)
-            Text(Colegiaturas.pesos(c.totalHoyCentavos))
-                .font(.title.weight(.semibold))
-                .monospacedDigit()
-                .foregroundColor(Marca.tinta)
+    private func resumen(_ c: CuentaDeLaFamilia, nota: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                IconoDeModulo(simbolo: "doc.text", modulo: .pagos, tamano: 40)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Por pagar hoy").font(.subheadline).foregroundColor(Marca.textoTenue)
+                    Text(Colegiaturas.pesos(c.totalHoyCentavos))
+                        .font(.title.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundColor(c.totalHoyCentavos == 0 ? Marca.tinta : Modulo.pagos.color)
+                }
+                Spacer(minLength: 8)
+                if c.totalHoyCentavos == 0 { Pastilla(texto: "Al corriente", tono: .permitido) }
+            }
             if c.vencidoCentavos > 0 {
                 Text("\(Colegiaturas.pesos(c.vencidoCentavos)) ya vencieron")
                     .font(.subheadline)
                     .foregroundColor(Acceso.denegado)
-            } else if c.totalHoyCentavos == 0 {
-                Text("Estás al corriente.").font(.subheadline).foregroundColor(Marca.tinta)
+            }
+            if let nota = nota {
+                HStack(spacing: 10) {
+                    Image(systemName: "info.circle").foregroundColor(Marca.textoTenue).accessibilityHidden(true)
+                    Text(nota).font(.subheadline).foregroundColor(Marca.tinta)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(Marca.tonal.opacity(0.6)).cornerRadius(10)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .cornerRadius(12)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func tarjeta(_ h: HijoConCuenta) -> some View {
+    private func tarjeta(_ h: HijoConCuenta, indice: Int, seleccionable: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(h.nombre).font(.headline).foregroundColor(Marca.tinta)
-                if let g = h.grupo { Text(g).font(.caption).foregroundColor(.secondary) }
+            HStack(spacing: 12) {
+                AvatarDelHijo(nombre: h.nombre, tamano: 36, indice: indice)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.nombre).font(.headline).foregroundColor(Marca.tinta)
+                    if let g = h.grupo { Text(g).font(.caption).foregroundColor(Marca.textoTenue) }
+                }
             }
-            .padding(16)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             if h.pendientes.isEmpty {
-                Text("Sin pagos pendientes.")
-                    .font(.subheadline)
-                    .foregroundColor(Marca.tinta)
-                    .padding([.horizontal, .bottom], 16)
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundColor(Acceso.permitido).accessibilityHidden(true)
+                    Text("Sin pagos pendientes").font(.subheadline).foregroundColor(Marca.tinta)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
             }
             ForEach(h.pendientes) { c in
                 Divider()
-                renglon(c)
+                renglon(c, seleccionable: seleccionable)
             }
             if !h.pagados.isEmpty {
                 Divider()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pagado").font(.caption.weight(.semibold)).foregroundColor(Marca.tinta)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Pagado").font(.footnote.weight(.semibold)).foregroundColor(Marca.textoTenue)
                     ForEach(Array(h.pagados.prefix(3))) { p in
-                        Text("\(p.descripcion) · \(Colegiaturas.pesos(p.montoCentavos))"
-                             + (p.pagadoEn.map { " · \(Colegiaturas.fechaCorta($0))" } ?? ""))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        // Concepto y fecha a la izquierda, monto alineado a la derecha: se lee como un recibo.
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(p.descripcion).font(.subheadline).foregroundColor(Marca.tinta)
+                                if let f = p.pagadoEn {
+                                    Text("Pagado el \(Colegiaturas.fechaCorta(f))").font(.caption).foregroundColor(Marca.textoTenue)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Text(Colegiaturas.pesos(p.montoCentavos)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                .foregroundColor(Marca.tinta)
+                        }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16).padding(.vertical, 10)
             }
         }
+        .padding(.vertical, 4)
         .background(Marca.superficie)
-        .cornerRadius(12)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func renglon(_ c: CargoPorPagar) -> some View {
+    @ViewBuilder
+    private func renglon(_ c: CargoPorPagar, seleccionable: Bool) -> some View {
         let elegido = modelo.estado.elegidos.contains(c.id)
-        var detalle = [c.vencido ? "Venció el \(Colegiaturas.fechaCorta(c.venceEn))" : "Vence el \(Colegiaturas.fechaCorta(c.venceEn))"]
-        if c.descuentoCentavos > 0 { detalle.append("beca −\(Colegiaturas.pesos(c.descuentoCentavos))") }
-        if c.recargoCentavos > 0 { detalle.append("recargo \(Colegiaturas.pesos(c.recargoCentavos))") }
-        return Button {
-            modelo.alternar(c.id)
-        } label: {
-            HStack(spacing: 12) {
+        let detalle: String = {
+            var d = [c.vencido ? "Venció el \(Colegiaturas.fechaCorta(c.venceEn))" : "Vence el \(Colegiaturas.fechaCorta(c.venceEn))"]
+            if c.descuentoCentavos > 0 { d.append("beca −\(Colegiaturas.pesos(c.descuentoCentavos))") }
+            if c.recargoCentavos > 0 { d.append("recargo \(Colegiaturas.pesos(c.recargoCentavos))") }
+            return d.joined(separator: " · ")
+        }()
+        let cuerpo = HStack(spacing: 12) {
+            // Sin pago en línea no hay qué marcar: sin casilla.
+            if seleccionable {
                 Image(systemName: elegido ? "checkmark.square.fill" : "square")
                     .font(.title3)
-                    .foregroundColor(elegido ? Marca.azul : .secondary)
+                    .foregroundColor(elegido ? Marca.azul : Marca.textoTenue)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(c.descripcion).foregroundColor(Marca.tinta)
-                    Text(detalle.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundColor(c.vencido ? Acceso.denegado : .secondary)
-                }
-                Spacer(minLength: 8)
-                Text(Colegiaturas.pesos(c.totalCentavos))
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .foregroundColor(Marca.tinta)
             }
-            // Toda la fila es el objetivo táctil (≥ 44 pt), no solo la casilla.
-            .frame(minHeight: 56)
-            .padding(.horizontal, 16)
-            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.descripcion).foregroundColor(Marca.tinta)
+                Text(detalle)
+                    .font(.caption)
+                    .foregroundColor(c.vencido ? Acceso.denegado : Marca.textoTenue)
+            }
+            Spacer(minLength: 8)
+            Text(Colegiaturas.pesos(c.totalCentavos))
+                .fontWeight(.bold)
+                .monospacedDigit()
+                .foregroundColor(c.vencido ? Acceso.denegado : Marca.tinta)
         }
-        .buttonStyle(.plain)
-        .disabled(modelo.estado.pagando)
-        .accessibilityAddTraits(elegido ? .isSelected : [])
+        // Toda la fila es el objetivo táctil (≥ 44 pt), no solo la casilla.
+        .frame(minHeight: 56)
+        .padding(.horizontal, 16)
+        .contentShape(Rectangle())
+        if seleccionable {
+            Button { modelo.alternar(c.id) } label: { cuerpo }
+                .buttonStyle(.plain)
+                .disabled(modelo.estado.pagando)
+                .accessibilityAddTraits(elegido ? .isSelected : [])
+        } else {
+            cuerpo.accessibilityElement(children: .combine)
+        }
     }
 
     private func barraDePago(_ c: CuentaDeLaFamilia) -> some View {

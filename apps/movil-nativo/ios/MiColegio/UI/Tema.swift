@@ -51,6 +51,10 @@ enum Marca {
     static let orilla = Color(red: 139.0 / 255.0, green: 136.0 / 255.0, blue: 127.0 / 255.0)
     /// 0xFF4F5B66: texto secundario (6.9:1 sobre blanco); `.secondary` del sistema quedaba en 3.4:1. Espejo de `TextoTenue`.
     static let textoTenue = Color(red: 79.0 / 255.0, green: 91.0 / 255.0, blue: 102.0 / 255.0)
+    /// 0xFFDCE8F7: relleno suave de la marca (ficha elegida, botón tonal). Espejo de `secondaryContainer`.
+    static let contenedor = Color(red: 220.0 / 255.0, green: 232.0 / 255.0, blue: 247.0 / 255.0)
+    /// 0xFF0A3566: tinta sobre ese relleno. Espejo de `onSecondaryContainer`.
+    static let sobreContenedor = Color(red: 10.0 / 255.0, green: 53.0 / 255.0, blue: 102.0 / 255.0)
     /// 0xFFDAD7D0: orilla de tarjetas y divisores.
     static let orillaSuave = Color(red: 218.0 / 255.0, green: 215.0 / 255.0, blue: 208.0 / 255.0)
 }

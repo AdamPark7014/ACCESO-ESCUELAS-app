@@ -20,7 +20,11 @@ struct PantallaCanales: View {
                         AvisoEnLinea(texto: texto, color: Acceso.denegado, alCerrar: { modelo.cerrarErrorDeAccion() })
                     }
                     if let texto = carga.error {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarPreferencias() })
+                        if carga.datos == nil {
+                            EstadoDeError(texto: texto) { modelo.cargarPreferencias() }
+                        } else {
+                            AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarPreferencias() })
+                        }
                     }
                     if carga.datos == nil && carga.cargando { IndicadorDeCarga() }
                     if carga.datos != nil && filas.isEmpty && carga.error == nil {
@@ -50,8 +54,10 @@ private struct TarjetaDeCanal: View {
 
     var body: some View {
         let recibe = !p.bajaVoluntaria
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
+        let info = moduloDeAviso(p.tipo)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                IconoDeModulo(simbolo: info.simbolo, modulo: info.modulo, tamano: 40)
                 Toggle(isOn: Binding(get: { recibe }, set: { modelo.recibirAviso(p.tipo, recibir: $0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Preferencias.nombreDelTipo(p.tipo)).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
@@ -63,35 +69,28 @@ private struct TarjetaDeCanal: View {
                 if ocupado { ProgressView() }
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 56)
+            .padding(.vertical, 8)
+            .frame(minHeight: 68)
 
+            // Los canales como fichas en un par de líneas, no cinco renglones de casillas por cada tipo de aviso.
             if recibe && !p.permitidos.isEmpty {
-                Divider().padding(.horizontal, 16)
-                ForEach(p.permitidos, id: \.self) { canal in
-                    let encendido = p.canales.contains(canal)
-                    Button {
-                        modelo.alternarCanal(p.tipo, canal: canal, encendido: !encendido)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: encendido ? "checkmark.square.fill" : "square")
-                                .font(.title3)
-                                .foregroundColor(encendido ? Marca.azul : Marca.orilla)
-                                .accessibilityHidden(true)
-                            Text(Preferencias.nombreDelCanal(canal)).font(.body).foregroundColor(Marca.tinta)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 48)
-                        .contentShape(Rectangle())
+                FlujoDeFichas(separacion: 8) {
+                    ForEach(p.permitidos, id: \.self) { canal in
+                        let encendido = p.canales.contains(canal)
+                        FichaElegible(
+                            texto: Preferencias.nombreDelCanal(canal),
+                            elegida: encendido,
+                            conPalomita: true,
+                            habilitada: !ocupado
+                        ) { modelo.alternarCanal(p.tipo, canal: canal, encendido: !encendido) }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(ocupado)
-                    .accessibilityValue(encendido ? "Activado" : "Desactivado")
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
         }
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }

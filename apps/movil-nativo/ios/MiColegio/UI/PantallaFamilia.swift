@@ -20,22 +20,15 @@ struct ContenidoDeHoy: View {
     var body: some View {
         let e = modelo.estado
         Group {
-            Text("\(PortadaDelMaestro.fechaLarga(ahora)) · \(PortadaDelMaestro.saludo(ahora, nombre: e.sesion?.nombre, finDeSemana: finDeSemana))")
-                .font(.subheadline).foregroundColor(.secondary)
-                .padding(.bottom, 2)
-
             if e.dia == nil && e.cargando {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
             }
             if let error = e.error {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(error).foregroundColor(Acceso.denegado)
-                    Button(Textos.hijosReintentar) { modelo.refrescar() }.frame(minHeight: 44)
+                if e.dia == nil {
+                    EstadoDeError(texto: error) { modelo.refrescar() }
+                } else {
+                    AvisoEnLinea(texto: error, color: Acceso.denegado, alReintentar: { modelo.refrescar() })
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Marca.superficie)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             if let dia = e.dia {
                 if dia.hijos.isEmpty {
@@ -55,18 +48,11 @@ struct ContenidoDeHoy: View {
         let estadosDeHoy = dia.hijos.map { DiaDelHijo.estado(marcajes: $0.marcajes, cierreHhMm: $0.cierre, zona: zona, ahora: traidoEn) }
         let entraron = PortadaDeLaFamilia.entraron(estadosDeHoy)
 
-        HStack(alignment: .top, spacing: 8) {
-            // En fin de semana no se espera a nadie: sin «entraron hoy».
-            if !finDeSemana {
-                Mosaico(cifra: PortadaDeLaFamilia.entraronDeTodos(entraron, dia.hijos.count),
-                        etiqueta: dia.hijos.count == 1 ? "hijo entró hoy" : "hijos entraron hoy",
-                        icono: "person.2", color: Modulo.entradas.color)
-            }
-            Mosaico(cifra: deuda.map { PortadaDeLaFamilia.pesosCortos($0.totalCentavos) } ?? "—",
-                    etiqueta: deuda.map { PortadaDeLaFamilia.textoDeuda($0) } ?? "por pagar",
-                    icono: "doc.text", color: Modulo.pagos.color, alTocar: { modelo.irA(.pagos) })
-        }
-        .fixedSize(horizontal: false, vertical: true)
+        // En fin de semana no se espera a nadie: sin «entraron hoy».
+        ResumenDeHoy(
+            entraron: entraron, total: dia.hijos.count, mostrarEntradas: !finDeSemana, deuda: deuda,
+            alPagar: { modelo.irA(.pagos) }
+        )
 
         if finDeSemana {
             if let viejo = deuda?.masViejo {
@@ -80,16 +66,16 @@ struct ContenidoDeHoy: View {
             VStack(spacing: 0) {
                 ForEach(Array(dia.hijos.enumerated()), id: \.element.alumnoId) { i, h in
                     if i > 0 { Divider().padding(.leading, 68) }
-                    RenglonDeHijo(hijo: h, acumulado: acumulados?[h.alumnoId], cargando: acumulados == nil) {
+                    RenglonDeHijo(hijo: h, indice: i, acumulado: acumulados?[h.alumnoId], cargando: acumulados == nil) {
                         modelo.abrir(.diaDelHijo(alumnoId: h.alumnoId, fecha: RelojEscolar.fechaEscolarDeHoy(zona: zona, ahora: traidoEn)))
                     }
                 }
             }
             .background(Marca.superficie).cornerRadius(12)
         } else {
-            ForEach(dia.hijos, id: \.alumnoId) { h in
+            ForEach(Array(dia.hijos.enumerated()), id: \.element.alumnoId) { i, h in
                 TarjetaDelHijo(
-                    hijo: h, acumulado: acumulados?[h.alumnoId], cargando: acumulados == nil,
+                    hijo: h, indice: i, acumulado: acumulados?[h.alumnoId], cargando: acumulados == nil,
                     zona: zona, ahora: traidoEn,
                     alTocar: {
                         modelo.abrir(.diaDelHijo(alumnoId: h.alumnoId, fecha: RelojEscolar.fechaEscolarDeHoy(zona: zona, ahora: traidoEn)))
@@ -97,6 +83,10 @@ struct ContenidoDeHoy: View {
                     // «Avisar que no va»: solo si todavía no entró y el servidor le deja avisar a esta cuenta.
                     alAvisar: modelo.estado.justificantes.visible
                         ? { modelo.abrir(.nuevoJustificante(alumnoId: h.alumnoId)) }
+                        : nil,
+                    // Los días sin entrada llevan a donde se justifican, no a ninguna parte.
+                    alVerJustificantes: modelo.estado.justificantes.visible
+                        ? { modelo.abrir(.justificantes) }
                         : nil
                 )
             }
@@ -112,28 +102,41 @@ private struct Encabezado: View {
     }
 }
 
-private let tonosDeHijo: [Modulo] = [.entradas, .sinEntrar, .avisos, .pagos]
+// Sin el café de Pagos: el dinero tiene su color y un hijo no debe parecer un cobro. Espejo de `TONOS_DE_HIJO`.
+private let tonosDeHijo: [Modulo] = [.entradas, .hoy, .avisos, .sinEntrar, .mas]
 
+/// La inicial del hijo sobre su color. Con `indice` (su lugar en la lista de hijos) dos hermanos nunca comparten color;
+/// sin él, el color sale del nombre.
 struct AvatarDelHijo: View {
     let nombre: String
     var tamano: CGFloat = 44
+    var indice: Int = -1
 
     var body: some View {
         // La suma de los escalares y no `hashValue`: el hash de Swift cambia en cada arranque.
         let suma = nombre.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-        let color = tonosDeHijo[abs(suma) % tonosDeHijo.count].color
-        let letras = nombre.split(whereSeparator: { $0.isWhitespace }).prefix(2).compactMap { $0.first }.map { String($0).uppercased() }.joined()
+        let lugar = indice >= 0 ? indice : abs(suma)
+        let color = tonosDeHijo[lugar % tonosDeHijo.count].color
         ZStack {
             Circle().fill(color.opacity(0.16)).frame(width: tamano, height: tamano)
-            Text(letras.isEmpty ? "?" : letras).font(.headline).foregroundColor(color)
+            Text(inicialesDe(nombre)).font(.headline).foregroundColor(color)
         }
         .accessibilityHidden(true)
+    }
+}
+
+extension EstadoPortal {
+    /// El lugar de un hijo en la lista de la cuenta: con él, cada hijo tiene el mismo color en Hoy, Pagos,
+    /// Justificantes y Privacidad. Espejo de `EstadoPortal.indiceDeHijo`.
+    func indiceDeHijo(_ alumnoId: String?) -> Int {
+        dia?.hijos.firstIndex(where: { $0.alumnoId == alumnoId }) ?? -1
     }
 }
 
 struct Pastilla: View {
     let texto: String
     let tono: TonoDeEntrada
+
     var body: some View {
         let c: Color = {
             switch tono {
@@ -143,6 +146,8 @@ struct Pastilla: View {
             case .neutro: return Acceso.sinJuzgar
             }
         }()
+        // Sin variante oscura: iOS fuerza el tema claro (`MiColegioApp`), así que el aclarado del texto que lleva
+        // Android en oscuro no aplica aquí.
         Text(texto).font(.caption.weight(.semibold)).foregroundColor(c).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(c.opacity(0.12)).clipShape(Capsule())
@@ -163,33 +168,42 @@ private func nivelLegible(_ nivel: String) -> String? {
 
 private struct TarjetaDelHijo: View {
     let hijo: HijoConSuDia
+    let indice: Int
     let acumulado: AcumuladoDelHijo?
     let cargando: Bool
     let zona: TimeZone
     let ahora: Date
     let alTocar: () -> Void
     let alAvisar: (() -> Void)?
+    let alVerJustificantes: (() -> Void)?
 
     var body: some View {
         let estado = DiaDelHijo.estado(marcajes: hijo.marcajes, cierreHhMm: hijo.cierre, zona: zona, ahora: ahora)
         let pastilla = PortadaDeLaFamilia.pastilla(estado)
-        let sinEntrada = PortadaDeLaFamilia.diasSinEntrada(acumulado)
-        let vacio = cargando ? "…" : "—"
-        VStack(alignment: .leading, spacing: 4) {
-            // Lo que abre el día del hijo. «Avisar que no va» queda fuera: es otro botón, no uno dentro de este.
-            Button(action: alTocar) { cuerpo(estado: estado, pastilla: pastilla, sinEntrada: sinEntrada, vacio: vacio) }
+        let sinEntrada = PortadaDeLaFamilia.diasSinEntrada(acumulado) ?? 0
+        VStack(alignment: .leading, spacing: 12) {
+            // Lo que abre el día del hijo. Lo demás son botones aparte, no uno dentro de este.
+            Button(action: alTocar) { cuerpo(estado: estado, pastilla: pastilla) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ver su día")
+            // Solo si hay algo que decir: «0 días sin entrada» en cada tarjeta era ruido. Con días, lleva a justificarlos.
+            if sinEntrada > 0 { DiasSinEntrada(dias: sinEntrada, alTocar: alVerJustificantes) }
             if let alAvisar = alAvisar, puedeAvisar(estado) {
-                Button("Avisar que no va", action: alAvisar)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44, alignment: .leading)
+                Button(action: alAvisar) {
+                    Text("Avisar que no va")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(Marca.sobreContenedor)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(Marca.contenedor)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private func puedeAvisar(_ e: EstadoDelDia) -> Bool {
@@ -200,50 +214,111 @@ private struct TarjetaDelHijo: View {
     }
 
     @ViewBuilder
-    private func cuerpo(
-        estado: EstadoDelDia, pastilla: (texto: String, tono: TonoDeEntrada)?, sinEntrada: Int?, vacio: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func cuerpo(estado: EstadoDelDia, pastilla: (texto: String, tono: TonoDeEntrada)?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                AvatarDelHijo(nombre: hijo.nombre)
+                AvatarDelHijo(nombre: hijo.nombre, indice: indice)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(PortadaDeLaFamilia.nombreDePila(hijo.nombre)).font(.headline).foregroundColor(Marca.tinta)
-                    Text([hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundColor(.secondary)
+                    Text(PortadaDeLaFamilia.nombreDePila(hijo.nombre)).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
+                    let grupo = [hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }.joined(separator: " · ")
+                    Text(grupo.isEmpty ? "Sin grupo" : grupo)
+                        .font(.caption).foregroundColor(Marca.textoTenue)
                 }
                 Spacer(minLength: 8)
                 if let p = pastilla { Pastilla(texto: p.texto, tono: p.tono) }
             }
-            Divider()
-            Dato(cifra: sinEntrada.map(String.init) ?? vacio,
-                 etiqueta: sinEntrada == 1 ? "día sin entrada en el periodo" : "días sin entrada en el periodo",
-                 completa: sinEntrada == 1 ? "día sin registro de entrada en el periodo" : "días sin registro de entrada en el periodo")
             if let linea = PortadaDeLaFamilia.lineaDeEntrada(estado) {
                 HStack(spacing: 10) {
-                    Image(systemName: "clock").foregroundColor(.secondary).accessibilityHidden(true)
+                    Image(systemName: "clock").foregroundColor(Marca.textoTenue).accessibilityHidden(true)
                     Text(linea).font(.subheadline).foregroundColor(Marca.tinta).lineLimit(2)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(Marca.fondo).cornerRadius(10)
+                .background(Marca.tonal.opacity(0.6)).cornerRadius(10)
             }
         }
     }
 }
 
-private struct Dato: View {
-    let cifra: String
-    let etiqueta: String
-    let completa: String
+/// «3 días sin entrada este periodo · Justificar ›»: se toca para ver y justificar. Sin justificantes en la cuenta, es
+/// solo el dato. Espejo de `DiasSinEntrada`.
+private struct DiasSinEntrada: View {
+    let dias: Int
+    let alTocar: (() -> Void)?
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text(cifra).font(.headline).monospacedDigit().foregroundColor(Marca.tinta)
-            Text(etiqueta).font(.caption).foregroundColor(.secondary)
+        let texto = dias == 1 ? "1 día sin entrada este periodo" : "\(dias) días sin entrada este periodo"
+        if let alTocar = alTocar {
+            Button(action: alTocar) { fila(texto, conAccion: true) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Ver justificantes")
+        } else {
+            fila(texto, conAccion: false)
+        }
+    }
+
+    private func fila(_ texto: String, conAccion: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(texto).font(.subheadline).foregroundColor(Marca.tinta).frame(maxWidth: .infinity, alignment: .leading)
+            if conAccion {
+                Text("Justificar").font(.subheadline.weight(.semibold)).foregroundColor(Marca.azul)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Marca.azul)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(minHeight: 48)
+        .background(Acceso.retardo.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+    }
+}
+
+/// Lo primero que contesta «Hoy»: cuántos de mis hijos ya entraron y cuánto debo, en un solo bloque bajo (antes eran
+/// dos mosaicos altos). Lo de pagar se toca y lleva a Pagos; lo de las entradas es un dato, no un botón. Espejo de
+/// `ResumenDeHoy`.
+private struct ResumenDeHoy: View {
+    let entraron: Int
+    let total: Int
+    let mostrarEntradas: Bool
+    let deuda: Deuda?
+    let alPagar: () -> Void
+
+    var body: some View {
+        let hayDeuda = (deuda?.totalCentavos ?? 0) > 0
+        if mostrarEntradas || hayDeuda {
+            VStack(spacing: 0) {
+                if mostrarEntradas { entradas }
+                if mostrarEntradas && hayDeuda { Divider().padding(.leading, 70) }
+                if hayDeuda, let d = deuda {
+                    FilaNavegable(
+                        simbolo: "doc.text", modulo: .pagos,
+                        titulo: "\(PortadaDeLaFamilia.pesosCortos(d.totalCentavos)) \(PortadaDeLaFamilia.textoDeuda(d))",
+                        detalle: "Toca para pagar", alTocar: alPagar
+                    )
+                }
+            }
+            .background(Marca.superficie)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    private var entradas: some View {
+        let todos = entraron == total && total > 0
+        let frase = PortadaDeLaFamilia.entraronDeTodos(entraron, total) + (total == 1 ? " hijo ya entró" : " hijos ya entraron")
+        return HStack(spacing: 14) {
+            IconoDeModulo(simbolo: todos ? "checkmark.circle" : "person.2", modulo: .entradas, tamano: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(frase).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+                Text(todos ? "Todos llegaron a la escuela" : "Los demás todavía no cruzan la puerta")
+                    .font(.caption).foregroundColor(Marca.textoTenue)
+            }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 64)
+        .padding(.horizontal, 16).padding(.vertical, 10)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(cifra) \(completa)")
+        .accessibilityLabel(frase)
     }
 }
 
@@ -262,7 +337,7 @@ private struct TarjetaDeVencido: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(titulo).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
-                    Text(detalle).font(.caption).foregroundColor(.secondary)
+                    Text(detalle).font(.caption).foregroundColor(Marca.textoTenue)
                 }
                 Spacer(minLength: 0)
             }
@@ -277,6 +352,7 @@ private struct TarjetaDeVencido: View {
 
 private struct RenglonDeHijo: View {
     let hijo: HijoConSuDia
+    let indice: Int
     let acumulado: AcumuladoDelHijo?
     let cargando: Bool
     let alTocar: () -> Void
@@ -289,12 +365,12 @@ private struct RenglonDeHijo: View {
 
     private var contenido: some View {
         HStack(spacing: 12) {
-            AvatarDelHijo(nombre: hijo.nombre, tamano: 40)
+            AvatarDelHijo(nombre: hijo.nombre, tamano: 40, indice: indice)
             VStack(alignment: .leading, spacing: 2) {
                 Text([PortadaDeLaFamilia.nombreDePila(hijo.nombre), hijo.grupo].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
                 Text((cargando && acumulado == nil) ? "Consultando…" : PortadaDeLaFamilia.renglonCompacto(acumulado))
-                    .font(.caption).foregroundColor(.secondary)
+                    .font(.caption).foregroundColor(Marca.textoTenue)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Marca.textoTenue)

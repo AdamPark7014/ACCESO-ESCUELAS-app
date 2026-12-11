@@ -121,4 +121,29 @@ enum PortadaDelMaestro {
 
     /// Todos los alumnos activos de sus grupos.
     static func totalDeAlumnos(_ j: JornadaDelMaestro) -> Int { j.grupos.reduce(0) { $0 + $1.alumnos.count } }
+
+    /// Alumnos de sus grupos que entraron tarde hoy. Un retardo no es una falta: cuenta aparte de `sinEntrar`.
+    static func conRetardo(_ j: JornadaDelMaestro) -> Int { j.grupos.reduce(0) { $0 + $1.alumnos.filter { $0.estado == .retardo }.count } }
+
+    /// Los filtros de la lista de alumnos: todos, quien no ha entrado o quien entró tarde.
+    enum Filtro: Equatable { case todos, sinEntrar, conRetardo }
+
+    /// La lista de un grupo bajo un filtro, en el mismo orden que ya traía (primero quien falta).
+    static func filtrar(_ alumnos: [AlumnoEnLista], _ filtro: Filtro) -> [AlumnoEnLista] {
+        switch filtro {
+        case .todos: return alumnos
+        case .sinEntrar: return alumnos.filter { $0.estado == .falta }
+        case .conRetardo: return alumnos.filter { $0.estado == .retardo }
+        }
+    }
+
+    /// Qué fracción del grupo ya tiene entrada, de 0 a 1. Un grupo sin alumnos es 0, no una división entre cero.
+    static func avance(_ g: GrupoDelMaestro) -> Double { g.alumnos.isEmpty ? 0 : Double(g.presentes) / Double(g.alumnos.count) }
+
+    /// La línea bajo el nombre de un grupo: «12 de 15 con entrada» y, si alguien llegó tarde, « · 2 con retardo».
+    /// Sin materias: eso es de lo académico y el nombre del grupo ya es único. Espejo de `subtituloDelGrupo`.
+    static func subtituloDelGrupo(_ g: GrupoDelMaestro) -> String {
+        let tarde = g.alumnos.filter { $0.estado == .retardo }.count
+        return "\(g.presentes) de \(g.alumnos.count) con entrada" + (tarde > 0 ? " · \(tarde) con retardo" : "")
+    }
 }

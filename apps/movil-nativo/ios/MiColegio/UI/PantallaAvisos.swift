@@ -25,7 +25,11 @@ struct PantallaAvisos: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let texto = carga.error {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarAvisos() })
+                        if carga.datos == nil {
+                            EstadoDeError(texto: texto) { modelo.cargarAvisos() }
+                        } else {
+                            AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarAvisos() })
+                        }
                     }
                     if carga.datos == nil && carga.cargando { IndicadorDeCarga() }
                     if hijos.count > 1 && !conteo.isEmpty && carga.datos != nil {
@@ -38,20 +42,23 @@ struct PantallaAvisos: View {
                             texto: "Aquí verás cuándo entra y sale tu hijo de la escuela."
                         )
                     }
-                    if !renglones.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(renglones.enumerated()), id: \.element.id) { i, r in
-                                if i > 0 { Divider().padding(.leading, 74) }
-                                RenglonDeAvisoVista(renglon: r, navega: navega(r, e)) { alTocar(r) }
+                    // Por día, como una conversación: «Hoy», «Ayer», «5 dic». Dentro, solo la hora.
+                    ForEach(porDia(renglones)) { grupo in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(grupo.dia)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(Marca.textoTenue)
+                                .padding(.leading, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(Array(grupo.renglones.enumerated()), id: \.element.id) { i, r in
+                                    if i > 0 { Divider().padding(.leading, 76) }
+                                    RenglonDeAvisoVista(renglon: r, navega: navega(r, e)) { alTocar(r) }
+                                }
                             }
+                            .background(Marca.superficie)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
-                        .background(Marca.superficie)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    if e.preferencias.visible && carga.datos != nil {
-                        Button("Elegir cómo te avisamos") { modelo.abrir(.canales) }
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -60,7 +67,16 @@ struct PantallaAvisos: View {
             .background(Marca.fondo)
             .navigationTitle("Avisos")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    // «Cómo te avisamos» vive en la barra: antes era un enlace suelto debajo de la lista.
+                    if e.preferencias.visible {
+                        Button { modelo.abrir(.canales) } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .foregroundColor(Marca.textoTenue)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Elegir cómo te avisamos")
+                    }
                     MenuDeCuenta(
                         actualizando: carga.cargando,
                         alActualizar: { modelo.cargarAvisos() },
@@ -88,6 +104,18 @@ struct PantallaAvisos: View {
         }
     }
 
+    /// Los renglones por día, en el orden en que llegan. El día es lo que va antes de « · » en `cuando`.
+    private func porDia(_ renglones: [RenglonDeAviso]) -> [GrupoDeDia] {
+        var orden: [String] = []
+        var mapa: [String: [RenglonDeAviso]] = [:]
+        for r in renglones {
+            let d = diaDe(r.cuando)
+            if mapa[d] == nil { orden.append(d) }
+            mapa[d, default: []].append(r)
+        }
+        return orden.map { GrupoDeDia(dia: $0, renglones: mapa[$0] ?? []) }
+    }
+
     private func navega(_ r: RenglonDeAviso, _ e: EstadoPortal) -> Bool {
         switch r.destino {
         case .diaDelHijo, .pagos: return true
@@ -111,10 +139,28 @@ struct PantallaAvisos: View {
     }
 }
 
-/// El ícono y el color de cada tipo de aviso.
-private func moduloDeAviso(_ tipo: String) -> (modulo: Modulo, simbolo: String) {
+/// Los avisos de un mismo día.
+private struct GrupoDeDia: Identifiable {
+    let dia: String
+    let renglones: [RenglonDeAviso]
+    var id: String { dia }
+}
+
+/// «Ayer · 8:05 a.m.» → «Ayer»; sin separador, el texto entero.
+private func diaDe(_ cuando: String) -> String { cuando.components(separatedBy: " · ").first ?? cuando }
+
+/// «Ayer · 8:05 a.m.» → «8:05 a.m.»; sin separador, el texto entero.
+private func horaDe(_ cuando: String) -> String {
+    guard let r = cuando.range(of: " · ") else { return cuando }
+    return String(cuando[r.upperBound...])
+}
+
+/// El ícono y el color de cada tipo de aviso. Espejo de `moduloDeAviso`.
+func moduloDeAviso(_ tipo: String) -> (modulo: Modulo, simbolo: String) {
     switch tipo {
-    case "ENTRADA", "SALIDA": return (.entradas, "clock")
+    // La flecha dice el sentido: entrar y salir ya no son el mismo reloj.
+    case "ENTRADA": return (.entradas, "arrow.right.to.line")
+    case "SALIDA": return (.sinEntrar, "rectangle.portrait.and.arrow.right")
     case "INASISTENCIA": return (.sinEntrar, "person.2")
     case "COBRO": return (.pagos, "doc.text")
     default: return (.mas, "lock")
@@ -146,7 +192,8 @@ private struct RenglonDeAvisoVista: View {
                         Text(detalle).font(.caption).foregroundColor(Marca.textoTenue).lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
-                    Text(renglon.cuando).font(.caption).foregroundColor(Marca.textoTenue)
+                    // El día ya está en el encabezado del grupo: aquí solo la hora.
+                    Text(horaDe(renglon.cuando)).font(.caption).foregroundColor(Marca.textoTenue)
                 }
                 Spacer(minLength: 0)
                 if navega {

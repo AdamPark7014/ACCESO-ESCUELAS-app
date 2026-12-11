@@ -19,12 +19,23 @@ struct PantallaDiaDelHijo: View {
         let nombre = hijo.map { PortadaDeLaFamilia.nombreDePila($0.nombre) } ?? "Tu hijo"
         let cuando = FechasLegibles.diaEnPalabras(fecha, hoy: hoy)
 
-        PantallaDeRuta(titulo: "\(nombre) · \(cuando.lowercased())", alVolver: { modelo.volver() }) {
+        PantallaDeRuta(titulo: "Entradas y salidas", alVolver: { modelo.volver() }) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(DiaConsultado.fechaLarga(fecha)).font(.subheadline).foregroundColor(Marca.textoTenue)
+                    // «‹ Hoy · viernes 11 de diciembre ›»: ayer y mañana a un toque, sin salir de la pantalla del hijo.
+                    SelectorDeDia(
+                        etiqueta: cuando,
+                        fecha: DiaConsultado.fechaLarga(fecha),
+                        anterior: DiaConsultado.vecino(fecha, delta: -1, hoy: hoy),
+                        siguiente: DiaConsultado.vecino(fecha, delta: 1, hoy: hoy),
+                        alElegir: { modelo.cambiarDia($0) }
+                    )
                     if let texto = carga.error {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.reintentarDia() })
+                        if carga.datos == nil {
+                            EstadoDeError(texto: texto) { modelo.reintentarDia() }
+                        } else {
+                            AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.reintentarDia() })
+                        }
                     }
                     if carga.datos == nil && carga.cargando { IndicadorDeCarga() }
                     if let pasos = carga.datos {
@@ -56,10 +67,11 @@ struct PantallaDiaDelHijo: View {
         )
         let pastilla = PortadaDeLaFamilia.pastilla(estadoDelDia)
         let lista = DiaConsultado.pasos(pasos, alumnoId: hijo.alumnoId, zona: zona)
+        let esHoy = fecha == hoy
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                AvatarDelHijo(nombre: hijo.nombre)
+                AvatarDelHijo(nombre: hijo.nombre, indice: modelo.estado.indiceDeHijo(hijo.alumnoId))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(nombre).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
                     Text(hijo.grupo ?? "Sin grupo").font(.caption).foregroundColor(Marca.textoTenue)
@@ -67,37 +79,47 @@ struct PantallaDiaDelHijo: View {
                 Spacer(minLength: 8)
                 if let p = pastilla { Pastilla(texto: p.texto, tono: p.tono) }
             }
-            Text(resumenDelDia(estadoDelDia)).font(.body).foregroundColor(Marca.tinta)
+            // Con pasos, la línea de tiempo de abajo ya lo dice todo: la frase solo explica un día sin pasos.
+            if lista.isEmpty {
+                HStack(spacing: 12) {
+                    IconoDeModulo(simbolo: "clock", modulo: .entradas, tamano: 36)
+                    Text(resumenDelDia(estadoDelDia, esHoy: esHoy)).font(.body).foregroundColor(Marca.tinta)
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
 
         if !lista.isEmpty {
-            Text("Pasos por la puerta").font(.headline).foregroundColor(Marca.tinta).padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(Array(lista.enumerated()), id: \.offset) { i, p in
-                    if i > 0 { Divider() }
-                    HStack(spacing: 8) {
+                    if i > 0 { Divider().padding(.leading, 72) }
+                    HStack(spacing: 14) {
+                        IconoDeModulo(
+                            simbolo: p.esEntrada ? "arrow.right.to.line" : "rectangle.portrait.and.arrow.right",
+                            modulo: p.esEntrada ? .entradas : .sinEntrar,
+                            tamano: 40
+                        )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.etiqueta).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
                             if let nota = p.nota { Text(nota).font(.caption).foregroundColor(Marca.textoTenue) }
                         }
                         Spacer(minLength: 0)
-                        Text(p.hora ?? "—").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundColor(Marca.tinta)
+                        Text(p.hora ?? "—").font(.headline).monospacedDigit().foregroundColor(Marca.tinta)
                     }
-                    .frame(minHeight: 56)
+                    .frame(minHeight: 64)
                     .padding(.horizontal, 16)
                     .accessibilityElement(children: .combine)
                 }
             }
             .background(Marca.superficie)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
         }
 
-        if fecha == hoy && hayJustificantes && !esEntro(estadoDelDia) {
+        if esHoy && hayJustificantes && !esEntro(estadoDelDia) {
             BotonPrincipal(texto: "Avisar que \(nombre) no va") {
                 modelo.abrir(.nuevoJustificante(alumnoId: hijo.alumnoId))
             }
@@ -110,14 +132,14 @@ struct PantallaDiaDelHijo: View {
     }
 
     /// Una frase que contesta «¿entró?» sin tener que leer la pastilla.
-    private func resumenDelDia(_ e: EstadoDelDia) -> String {
+    private func resumenDelDia(_ e: EstadoDelDia, esHoy: Bool) -> String {
         switch e {
         case .finDeSemana:
             return "Fin de semana: no se espera a nadie en la escuela."
         case let .esperando(cierraALas):
             return cierraALas.map { Textos.cerrada("Todavía no entra. Su entrada es a las \($0)") } ?? "Todavía no entra."
         case .sinEntrada:
-            return "No hay registro de entrada ese día."
+            return esHoy ? "Todavía no registra entrada hoy." : "No hay registro de entrada ese día."
         case let .soloSalida(hora):
             return hora.map { Textos.cerrada("Hay registro de salida a las \($0), pero no de entrada") }
                 ?? "Hay registro de salida, pero no de entrada."
@@ -128,5 +150,39 @@ struct PantallaDiaDelHijo: View {
             if let s = salida { texto += " " + Textos.cerrada("Salió a las \(s)") }
             return texto
         }
+    }
+}
+
+/// Las flechas de ayer y mañana con el día en medio. Una flecha sin día al que ir se apaga, no desaparece. Espejo de
+/// `SelectorDeDia`.
+private struct SelectorDeDia: View {
+    let etiqueta: String
+    let fecha: String
+    let anterior: String?
+    let siguiente: String?
+    let alElegir: (String) -> Void
+
+    var body: some View {
+        HStack {
+            // Una flecha de regreso ya está arriba a la izquierda: aquí, chevrones, para no confundir «atrás» con «ayer».
+            Button { if let a = anterior { alElegir(a) } } label: {
+                Image(systemName: "chevron.left").font(.body.weight(.semibold)).frame(width: 48, height: 48).contentShape(Rectangle())
+            }
+            .disabled(anterior == nil)
+            .accessibilityLabel("Día anterior")
+            Spacer(minLength: 0)
+            VStack(spacing: 2) {
+                Text(etiqueta).font(.headline).foregroundColor(Marca.tinta)
+                Text(fecha).font(.caption).foregroundColor(Marca.textoTenue)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button { if let s = siguiente { alElegir(s) } } label: {
+                Image(systemName: "chevron.right").font(.body.weight(.semibold)).frame(width: 48, height: 48).contentShape(Rectangle())
+            }
+            .disabled(siguiente == nil)
+            .accessibilityLabel("Día siguiente")
+        }
+        .foregroundColor(Marca.azul)
     }
 }

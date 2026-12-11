@@ -41,3 +41,47 @@ struct Mosaico: View {
         .cornerRadius(12)
     }
 }
+
+/// Una barra de avance de la altura que se pida: la pista con el color suave y el relleno encima. Espejo del
+/// `LinearProgressIndicator` de Compose (sin marca de tope ni hueco).
+struct BarraDeAvance: View {
+    let valor: Double
+    let color: Color
+    var alto: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { caja in
+            ZStack(alignment: .leading) {
+                Capsule().fill(color.opacity(0.16))
+                Capsule().fill(color).frame(width: caja.size.width * CGFloat(min(max(valor, 0), 1)))
+            }
+        }
+        .frame(height: alto)
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// El encabezado de las portadas del maestro y del alumno: fecha pequeña y saludo grande al centro de la barra, y
+    /// las iniciales de la cuenta a la izquierda. Espejo de la `TopAppBar` de `PantallaMaestro.kt`.
+    func encabezadoDePortada(fecha: String, saludo: String, nombre: String?) -> some View {
+        self
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    ZStack {
+                        Circle().fill(Marca.azul).frame(width: 36, height: 36)
+                        Text(inicialesDe(nombre)).font(.subheadline.weight(.bold)).foregroundColor(.white)
+                    }
+                    .accessibilityHidden(true)
+                }
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(fecha).font(.caption).foregroundColor(Marca.textoTenue)
+                        Text(saludo).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+    }
+}

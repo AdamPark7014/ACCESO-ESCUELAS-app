@@ -13,6 +13,7 @@ enum Textos {
     static let nombreApp = "QuillSlate"
 
     // Acceso
+    static let accesoValor = "Entradas, salidas, avisos y pagos de tu escuela, en tu teléfono."
     static let accesoTitulo = "Entra con tu cuenta"
     static let accesoSubtitulo = "La misma que usas en el portal del colegio."
     static let accesoCorreo = "Correo"

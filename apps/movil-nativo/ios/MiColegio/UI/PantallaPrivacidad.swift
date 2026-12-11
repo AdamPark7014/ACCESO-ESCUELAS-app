@@ -24,15 +24,24 @@ struct PantallaPrivacidad: View {
                         AvisoEnLinea(texto: texto, color: Acceso.denegado, alCerrar: { modelo.cerrarErrorDeAccion() })
                     }
                     if let texto = carga.error {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarPrivacidad() })
+                        if carga.datos == nil {
+                            EstadoDeError(texto: texto) { modelo.cargarPrivacidad() }
+                        } else {
+                            AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarPrivacidad() })
+                        }
                     }
                     if carga.datos == nil && carga.cargando { IndicadorDeCarga() }
                     if let datos = carga.datos {
                         tarjetaDelAviso(datos)
                         if hijos.isEmpty { Text("No hay hijos en tu cuenta.").font(.subheadline).foregroundColor(Marca.tinta) }
-                        ForEach(hijos, id: \.alumnoId) { h in
+                        if !hijos.isEmpty {
+                            Text("Entrar con la cara").font(.headline).foregroundColor(Marca.tinta).padding(.top, 4)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(Array(hijos.enumerated()), id: \.element.alumnoId) { i, h in
                             TarjetaDeRostro(
                                 hijo: h,
+                                indice: i,
                                 estado: Privacidad.estadoDelRostro(
                                     alumnoId: h.alumnoId, puedeConsentir: h.puedeConsentir,
                                     permisos: datos.permisos, avisoVigenteHash: datos.aviso?.hash
@@ -53,15 +62,17 @@ struct PantallaPrivacidad: View {
         .sheet(isPresented: $leyendo) {
             if let aviso = carga.datos?.aviso { TextoDelAviso(aviso: aviso) }
         }
-        .alert(
+        // Autorizar y retirar suben desde abajo, como hojas, no como alertas al centro.
+        .confirmationDialog(
             Privacidad.preguntaDeAutorizar(nombre(autorizando, hijos)),
             isPresented: Binding(get: { autorizando != nil }, set: { if !$0 { autorizando = nil } }),
+            titleVisibility: .visible,
             presenting: autorizando
         ) { id in
             Button("Sí, autorizo") { modelo.autorizarRostro(id) }
             if carga.datos?.aviso != nil {
-                // La alerta todavía se está cerrando: la hoja con el aviso espera un instante para poder abrirse.
-                Button("Leer el aviso") {
+                // La hoja todavía se está cerrando: la del aviso espera un instante para poder abrirse.
+                Button("Leer el aviso de privacidad") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { leyendo = true }
                 }
             }
@@ -75,7 +86,7 @@ struct PantallaPrivacidad: View {
             titleVisibility: .visible,
             presenting: retirando
         ) { id in
-            Button("Retirar", role: .destructive) { modelo.retirarRostro(id) }
+            Button("Retirar permiso", role: .destructive) { modelo.retirarRostro(id) }
             Button("Dejarlo como está", role: .cancel) {}
         } message: { id in
             Text(Privacidad.explicacionDeRetirar(nombre(id, hijos)))
@@ -88,25 +99,29 @@ struct PantallaPrivacidad: View {
     }
 
     private func tarjetaDelAviso(_ datos: PrivacidadDeLaFamilia) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                IconoDeModulo(simbolo: "lock", modulo: .mas, tamano: 36)
-                Text("Aviso de privacidad").font(.headline).foregroundColor(Marca.tinta)
-            }
-            Text(Privacidad.notaSinFotos).font(.subheadline).foregroundColor(Marca.tinta)
-            if datos.aviso != nil {
-                Button("Leer el aviso de privacidad") { leyendo = true }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
+        VStack(alignment: .leading, spacing: 0) {
+            if let aviso = datos.aviso {
+                FilaNavegable(
+                    simbolo: "lock", modulo: .entradas,
+                    titulo: "Aviso de privacidad",
+                    detalle: aviso.version.isEmpty ? "Toca para leerlo" : "Versión \(aviso.version) · toca para leerlo"
+                ) { leyendo = true }
             } else {
-                Text("El colegio todavía no publica su aviso de privacidad.")
-                    .font(.subheadline).foregroundColor(Marca.textoTenue)
+                HStack(spacing: 14) {
+                    IconoDeModulo(simbolo: "lock", modulo: .entradas, tamano: 40)
+                    Text("El colegio todavía no publica su aviso de privacidad.")
+                        .font(.subheadline).foregroundColor(Marca.textoTenue)
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
             }
+            Text(Privacidad.notaSinFotos)
+                .font(.caption).foregroundColor(Marca.textoTenue)
+                .padding(.leading, 70).padding(.trailing, 16).padding(.bottom, 14)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -141,6 +156,7 @@ private struct TextoDelAviso: View {
 
 private struct TarjetaDeRostro: View {
     let hijo: HijoConSuDia
+    let indice: Int
     let estado: EstadoDelRostro
     let ocupado: Bool
     let alAutorizar: () -> Void
@@ -157,7 +173,7 @@ private struct TarjetaDeRostro: View {
     private var textoDeLaPastilla: String {
         switch estado {
         case .autorizado: return "Autorizado"
-        case .versionAnterior: return "Vuelve a autorizar"
+        case .versionAnterior: return "Aviso nuevo"
         case .retirado: return "Retirado"
         case .sinAutorizar: return "Sin autorizar"
         case .noTeCorresponde: return "Sin permiso de firma"
@@ -169,15 +185,15 @@ private struct TarjetaDeRostro: View {
         let nombre = PortadaDeLaFamilia.nombreDePila(hijo.nombre)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                AvatarDelHijo(nombre: hijo.nombre)
+                AvatarDelHijo(nombre: hijo.nombre, indice: indice)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(nombre).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
-                    Text("Entrar con la cara").font(.caption).foregroundColor(Marca.textoTenue)
+                    Text(hijo.grupo ?? "Sin grupo").font(.caption).foregroundColor(Marca.textoTenue)
                 }
                 Spacer(minLength: 8)
                 Pastilla(texto: textoDeLaPastilla, tono: tono)
             }
-            Text(Privacidad.titulo(estado)).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+            // Una sola frase: la pastilla ya dice el estado y el botón dice qué hacer; el título repetía las dos cosas.
             Text(Privacidad.detalle(estado, nombre: nombre)).font(.subheadline).foregroundColor(Marca.textoTenue)
             if ocupado {
                 HStack(spacing: 10) {
@@ -189,11 +205,12 @@ private struct TarjetaDeRostro: View {
                 if Privacidad.puedeAutorizar(estado) {
                     BotonPrincipal(texto: estado == .versionAnterior ? "Volver a autorizar" : "Autorizar", alTocar: alAutorizar)
                 }
+                // Retirar es raro y serio: un texto tranquilo en rojo, no un botón grande que compita con el principal.
                 if Privacidad.puedeRetirar(estado) {
                     Button(action: alRetirar) {
                         Text("Retirar permiso").font(.body.weight(.semibold)).foregroundColor(Acceso.denegado)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Marca.orilla, lineWidth: 1))
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -202,6 +219,6 @@ private struct TarjetaDeRostro: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }

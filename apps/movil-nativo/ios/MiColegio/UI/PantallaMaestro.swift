@@ -7,6 +7,9 @@ import SwiftUI
 struct PantallaMaestro: View {
     @ObservedObject var modelo: ModeloPortal
     @State private var verGruposEnFinDeSemana = false
+    @State private var filtro: PortadaDelMaestro.Filtro = .todos
+    /// Los grupos que el maestro abrió (con varios, empiezan plegados: son 100 renglones).
+    @State private var abiertos: Set<String> = []
     /// La hora del colegio, al minuto: la alarma del lector se enciende sola al pasar la hora de cierre de entrada.
     @State private var instante = Date()
     private let reloj = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -26,10 +29,16 @@ struct PantallaMaestro: View {
     }
 
     var body: some View {
+        let finDeSemana = jornada?.finDeSemana == true
         NavigationStack {
             contenido
                 .background(Marca.fondo)
-                .navigationTitle("Mi jornada")
+                .navigationTitle(PortadaDelMaestro.saludo(ahora, nombre: modelo.estado.sesion?.nombre, finDeSemana: finDeSemana))
+                .encabezadoDePortada(
+                    fecha: PortadaDelMaestro.fechaLarga(ahora),
+                    saludo: PortadaDelMaestro.saludo(ahora, nombre: modelo.estado.sesion?.nombre, finDeSemana: finDeSemana),
+                    nombre: modelo.estado.sesion?.nombre
+                )
                 .onReceive(reloj) { instante = $0 }
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
@@ -47,15 +56,15 @@ struct PantallaMaestro: View {
     /// Por partes: todo el `body` junto rebasaba el tiempo del verificador de tipos de Swift.
     private var contenido: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(PortadaDelMaestro.fechaLarga(ahora) + " · " + PortadaDelMaestro.saludo(ahora, nombre: modelo.estado.sesion?.nombre, finDeSemana: jornada?.finDeSemana == true))
-                    .font(.subheadline).foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 12) {
                 if jornada == nil && modelo.estado.cargandoJornada {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                 }
                 if let error = modelo.estado.errorJornada {
-                    aviso(error, color: Acceso.denegado) {
-                        Button("Reintentar") { modelo.cargarJornada() }.frame(minHeight: 44)
+                    if jornada == nil {
+                        EstadoDeError(texto: error) { modelo.cargarJornada() }
+                    } else {
+                        AvisoEnLinea(texto: error, color: Acceso.denegado, alReintentar: { modelo.cargarJornada() })
                     }
                 }
                 if let j = jornada {
@@ -63,100 +72,178 @@ struct PantallaMaestro: View {
                     lista(j)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
     }
 
+    /// Cuántos entraron de cuántos, con barra de avance; y quién falta. Antes eran dos mosaicos que repetían el mismo
+    /// dato. Espejo de `ResumenDeJornada`.
     @ViewBuilder
     private func portada(_ j: JornadaDelMaestro) -> some View {
         let entraron = PortadaDelMaestro.entraron(j)
         let total = PortadaDelMaestro.totalDeAlumnos(j)
-        HStack(spacing: 8) {
-            Mosaico(
-                cifra: "\(entraron) de \(total)",
-                etiqueta: j.finDeSemana ? "alumnos con entrada hoy" : (entraron == 1 ? "alumno entró hoy" : "alumnos entraron hoy"),
-                icono: "person.2", color: Modulo.entradas.color
-            )
-            // En fin de semana no se espera a nadie: sin «sin entrar».
-            if !j.finDeSemana {
-                let faltan = PortadaDelMaestro.sinEntrar(j)
-                Mosaico(
-                    cifra: "\(faltan)", etiqueta: faltan == 1 ? "alumno sin entrar" : "alumnos sin entrar",
-                    icono: "clock", color: Modulo.sinEntrar.color
-                )
+        let faltan = PortadaDelMaestro.sinEntrar(j)
+        let sinSenal = lector == .sinSenal && !sinEmpezar
+        let frase = j.finDeSemana
+            ? "\(entraron) de \(total) alumnos con entrada hoy"
+            : (entraron == 1 ? "\(entraron) de \(total) alumno entró hoy" : "\(entraron) de \(total) alumnos entraron hoy")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                IconoDeModulo(simbolo: "person.2", modulo: .entradas, tamano: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(frase).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+                    if !j.finDeSemana {
+                        // Sin ninguna entrada en todo el plantel no se dice «faltan 103»: probablemente es el lector, no los alumnos.
+                        Text(sinSenal ? "Todavía no hay registros hoy"
+                             : (faltan == 0 ? "Nadie falta por entrar" : (faltan == 1 ? "Falta 1 por entrar" : "Faltan \(faltan) por entrar")))
+                            .font(.caption).foregroundColor(Marca.textoTenue)
+                    }
+                }
+                Spacer(minLength: 0)
             }
+            BarraDeAvance(valor: total == 0 ? 0 : Double(entraron) / Double(total), color: Modulo.entradas.color, alto: 6)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Marca.superficie)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(frase)
     }
 
     @ViewBuilder
     private func lista(_ j: JornadaDelMaestro) -> some View {
         if j.finDeSemana {
-            Button(verGruposEnFinDeSemana ? "Ocultar mis grupos" : "Ver mis grupos (solo consulta)") {
-                verGruposEnFinDeSemana.toggle()
+            // En fin de semana es solo consulta y va plegada.
+            Button { verGruposEnFinDeSemana.toggle() } label: {
+                Text(verGruposEnFinDeSemana ? "Ocultar mis grupos" : "Ver mis grupos (solo consulta)")
+                    .font(.body.weight(.semibold))
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
         } else {
-            encabezado("Entradas de hoy")
             if lector == .sinSenal && !sinEmpezar {
-                aviso("No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté funcionando. Pregunta en dirección antes de suponer que no vinieron.",
-                      color: Acceso.retardo) { EmptyView() }
+                AvisoEnLinea(
+                    texto: "Sin entradas hoy. ¿Día sin clases o lector sin señal? Pregunta en dirección antes de suponer que faltan.",
+                    color: Acceso.retardo
+                )
             }
+            filtros(j)
         }
         if !j.finDeSemana || verGruposEnFinDeSemana {
             if j.grupos.isEmpty {
-                Text("Todavía no tienes grupos asignados. Pídeselo a dirección.").foregroundColor(Marca.tinta)
+                EstadoVacio(
+                    simbolo: "person.2", modulo: .entradas,
+                    titulo: "Todavía no tienes grupos",
+                    texto: "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día."
+                )
             }
-            ForEach(j.grupos) { g in
-                grupo(g, finDeSemana: j.finDeSemana)
+            let mostrando = j.grupos
+                .map { GrupoFiltrado(grupo: $0, alumnos: PortadaDelMaestro.filtrar($0.alumnos, filtro)) }
+                .filter { filtro == .todos || !$0.alumnos.isEmpty }
+            if !j.grupos.isEmpty && mostrando.isEmpty {
+                EstadoVacio(
+                    simbolo: "checkmark.circle", modulo: .entradas,
+                    titulo: filtro == .sinEntrar ? "Todos entraron" : "Nadie entró tarde",
+                    texto: "No hay nadie en esta lista."
+                )
+            }
+            ForEach(mostrando) { par in
+                let g = par.grupo
+                TarjetaDeGrupo(
+                    grupo: g,
+                    alumnos: par.alumnos,
+                    abierto: filtro != .todos || j.grupos.count == 1 || abiertos.contains(g.grupoId),
+                    sinSenal: estaCallado(g),
+                    aviso: j.finDeSemana || sinEmpezar,
+                    alAlternar: {
+                        if abiertos.contains(g.grupoId) { abiertos.remove(g.grupoId) } else { abiertos.insert(g.grupoId) }
+                    }
+                )
             }
         }
     }
 
-    private func encabezado(_ titulo: String) -> some View {
-        HStack {
-            Text(titulo).font(.title3.weight(.bold)).foregroundColor(Marca.tinta).accessibilityAddTraits(.isHeader)
-            Spacer()
+    /// Con 100 alumnos la pregunta es «¿quién falta?», no recorrer la lista entera.
+    private func filtros(_ j: JornadaDelMaestro) -> some View {
+        let total = PortadaDelMaestro.totalDeAlumnos(j)
+        let faltan = PortadaDelMaestro.sinEntrar(j)
+        let tarde = PortadaDelMaestro.conRetardo(j)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                FichaElegible(texto: "Todos (\(total))", elegida: filtro == .todos) { filtro = .todos }
+                FichaElegible(texto: "Sin entrar (\(faltan))", elegida: filtro == .sinEntrar) { filtro = .sinEntrar }
+                FichaElegible(texto: "Con retardo (\(tarde))", elegida: filtro == .conRetardo) { filtro = .conRetardo }
+            }
         }
-        .padding(.top, 6)
     }
+}
 
-    private func aviso<A: View>(_ texto: String, color: Color, @ViewBuilder accion: () -> A) -> some View {
-        HStack {
-            Text(texto).foregroundColor(color)
-            Spacer(minLength: 8)
-            accion()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Marca.superficie)
-        .cornerRadius(12)
-    }
+/// Un grupo con los alumnos que pasan el filtro de la lista.
+private struct GrupoFiltrado: Identifiable {
+    let grupo: GrupoDelMaestro
+    let alumnos: [AlumnoEnLista]
+    var id: String { grupo.grupoId }
+}
 
-    @ViewBuilder
-    private func grupo(_ g: GrupoDelMaestro, finDeSemana: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(g.nombre) · \(g.presentes) de \(g.alumnos.count) con entrada")
-                .font(.headline).foregroundColor(Marca.tinta)
-                .accessibilityAddTraits(.isHeader)
-            Text(g.materias.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
-            if estaCallado(g) {
+/// Un grupo: nombre, cuántos entraron y su barra; se toca para abrir su lista. Espejo de `TarjetaDeGrupo`.
+private struct TarjetaDeGrupo: View {
+    let grupo: GrupoDelMaestro
+    let alumnos: [AlumnoEnLista]
+    let abierto: Bool
+    let sinSenal: Bool
+    let aviso: Bool
+    let alAlternar: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: alAlternar) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(grupo.nombre).font(.headline).foregroundColor(Marca.tinta)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(PortadaDelMaestro.subtituloDelGrupo(grupo))
+                                .font(.caption).foregroundColor(Marca.textoTenue).multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(Marca.textoTenue)
+                            .rotationEffect(.degrees(abierto ? 180 : 0)).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 48)
+                    BarraDeAvance(valor: PortadaDelMaestro.avance(grupo), color: Modulo.entradas.color, alto: 4)
+                }
+                .padding(.leading, 16).padding(.trailing, 16).padding(.top, 8).padding(.bottom, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(abierto ? "Abierto" : "Plegado")
+            if sinSenal {
                 Text("Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.")
-                    .font(.caption).foregroundColor(Acceso.retardo)
+                    .font(.caption).foregroundColor(Marca.tinta)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(Acceso.retardo.opacity(0.12))
+            }
+            if abierto {
+                ForEach(Array(alumnos.enumerated()), id: \.element.id) { i, a in
+                    if i > 0 { Divider().padding(.leading, 56) }
+                    RenglonAlumno(a: a, finDeSemana: aviso)
+                }
             }
         }
-        .padding(.top, 4)
-        VStack(spacing: 0) {
-            ForEach(Array(g.alumnos.enumerated()), id: \.element.id) { i, a in
-                if i > 0 { Divider() }
-                renglon(a, finDeSemana: finDeSemana || sinEmpezar)
-            }
-        }
-        .background(Marca.superficie).cornerRadius(12)
+        .background(Marca.superficie)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
+}
 
-    @ViewBuilder
-    private func renglon(_ a: AlumnoEnLista, finDeSemana: Bool) -> some View {
+private struct RenglonAlumno: View {
+    let a: AlumnoEnLista
+    let finDeSemana: Bool
+
+    var body: some View {
         let color: Color = {
             switch a.estado {
             // En fin de semana no se espera a nadie: «Sin registro» va en gris, no en rojo de alarma.
@@ -167,11 +254,23 @@ struct PantallaMaestro: View {
             default: return Acceso.sinJuzgar
             }
         }()
-        HStack(spacing: 12) {
-            Text(a.nombre).foregroundColor(Marca.tinta)
+        let entro = a.estado == .presente || a.estado == .retardo
+        HStack(spacing: 16) {
+            // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
+            ZStack {
+                if entro {
+                    Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundColor(color)
+                } else {
+                    Circle().fill(color).frame(width: 10, height: 10)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+            Text(a.nombre).foregroundColor(Marca.tinta).lineLimit(2)
             Spacer(minLength: 8)
-            // Estado con palabra, no solo color.
-            Text(PaseDeLista.etiqueta(a.estado)).font(.caption).foregroundColor(color)
+            // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
+            Text(PaseDeLista.etiqueta(a.estado)).font(.caption)
+                .foregroundColor(a.estado == .falta ? Marca.textoTenue : color)
         }
         .frame(minHeight: 52)
         .padding(.horizontal, 16)

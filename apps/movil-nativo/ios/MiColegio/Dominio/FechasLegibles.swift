@@ -21,12 +21,12 @@ enum FechasLegibles {
         return base
     }
 
-    /// «8 dic», «8 → 10 dic» (mismo mes) o «30 nov → 2 dic».
+    /// «8 dic», «8 al 10 dic» (mismo mes) o «30 nov al 2 dic». Con «al» y no con una flecha: se lee igual con VoiceOver.
     static func rango(_ desde: String, _ hasta: String, hoy: String? = nil) -> String {
-        guard let a = MomentoEscolar.deIso(desde), let b = MomentoEscolar.deIso(hasta) else { return "\(desde) → \(hasta)" }
+        guard let a = MomentoEscolar.deIso(desde), let b = MomentoEscolar.deIso(hasta) else { return "\(desde) al \(hasta)" }
         if a.anio == b.anio && a.mes == b.mes && a.dia == b.dia { return corta(desde, hoy: hoy) }
-        if a.anio == b.anio && a.mes == b.mes { return "\(a.dia) → \(corta(hasta, hoy: hoy))" }
-        return "\(corta(desde, hoy: hoy)) → \(corta(hasta, hoy: hoy))"
+        if a.anio == b.anio && a.mes == b.mes { return "\(a.dia) al \(corta(hasta, hoy: hoy))" }
+        return "\(corta(desde, hoy: hoy)) al \(corta(hasta, hoy: hoy))"
     }
 
     /// El día de calendario del colegio al que pertenece un instante: «2026-12-08». `nil` si la marca no se entiende.

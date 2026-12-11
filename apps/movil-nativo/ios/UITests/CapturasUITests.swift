@@ -24,7 +24,7 @@ final class CapturasUITests: XCTestCase {
         app.swipeUp()
         capturar("familia-1b-hoy-abajo")
         app.swipeDown()
-        // El mosaico «por pagar» y la pestaña llevan a lo mismo: el estado de cuenta.
+        // La fila «por pagar» de Hoy y la pestaña llevan a lo mismo: el estado de cuenta.
         tocarPestana("Pagos")
         capturar("familia-2-pagos")
         salir()
@@ -42,6 +42,14 @@ final class CapturasUITests: XCTestCase {
         capturar("maestro-1-jornada")
         app.swipeUp()
         capturar("maestro-1b-jornada-abajo")
+        app.swipeDown()
+        // El encabezado de un grupo dice «N de M con entrada»: tocarlo abre su lista de alumnos.
+        let grupo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "con entrada")).firstMatch
+        if grupo.waitForExistence(timeout: 5) {
+            tocar(grupo)
+            esperarCalma()
+            capturar("maestro-2-grupo-abierto")
+        }
         salir()
     }
 
@@ -63,6 +71,27 @@ final class CapturasUITests: XCTestCase {
         capturar("familia-7-canales")
         volver()
         tocarPestana("Hoy")
+        salir()
+    }
+
+    /// El día de un hijo (con su selector de día) y el formulario de «Avisar que no va», las dos pantallas que más se
+    /// usan después de «Hoy». Termina en «Hoy» para que `salir()` encuentre el menú de la cuenta.
+    func test5FamiliaDiaYAusencia() {
+        entrar("patricia.flores0@familia.sim.quillslate.com")
+        let tarjeta = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Diego")).firstMatch
+        if tarjeta.waitForExistence(timeout: 10) {
+            tocar(tarjeta)
+            esperarCalma()
+            capturar("familia-8-dia-del-hijo")
+            volver()
+        }
+        let avisar = app.buttons["Avisar que no va"].firstMatch
+        if avisar.waitForExistence(timeout: 5) {
+            tocar(avisar)
+            esperarCalma()
+            capturar("familia-9-avisar-que-no-va")
+            volver()
+        }
         salir()
     }
 

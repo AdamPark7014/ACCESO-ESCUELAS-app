@@ -131,53 +131,145 @@ struct PantallaDeRuta<Contenido: View>: View {
     }
 }
 
-/// La campana de «Hoy»: cuántos avisos faltan por leer. Lleva a la pestaña de avisos.
-struct CampanaDeAvisos: View {
-    let sinLeer: Int
-    let alTocar: () -> Void
-
-    var body: some View {
-        Button(action: alTocar) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "bell")
-                    .frame(minWidth: 44, minHeight: 44)
-                if sinLeer > 0 {
-                    Text(AvisosDeAcceso.cuentaParaInsignia(sinLeer))
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 5)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(Modulo.avisos.color)
-                        .clipShape(Capsule())
-                        .offset(x: -2, y: 4)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(sinLeer > 0 ? "Avisos, \(sinLeer) sin leer" : "Avisos")
-    }
-}
-
-/// Una ficha para elegir una opción entre pocas (un hijo, un filtro). Mide 44 pt de alto.
+/// Una ficha para elegir una opción entre pocas (un hijo, un filtro, un canal). Mide 44 pt de alto. Espejo de
+/// `FichaDeFiltro`: elegida es un relleno suave de la marca con tinta oscura y, si se pide, una palomita; sin elegir,
+/// una orilla fina. Antes la elegida era un azul pleno que pesaba más que el botón de la pantalla.
 struct FichaElegible: View {
     let texto: String
     let elegida: Bool
+    var conPalomita: Bool = false
+    var habilitada: Bool = true
     let alTocar: () -> Void
 
     var body: some View {
         Button(action: alTocar) {
-            Text(texto)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(elegida ? .white : Marca.tinta)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(elegida ? Marca.azul : Marca.superficie)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(elegida ? Marca.azul : Marca.orillaSuave, lineWidth: 1))
+            HStack(spacing: 6) {
+                if conPalomita && elegida {
+                    Image(systemName: "checkmark.circle.fill").font(.subheadline).accessibilityHidden(true)
+                }
+                Text(texto).font(.subheadline.weight(.semibold))
+            }
+            .foregroundColor(elegida ? Marca.sobreContenedor : Marca.textoTenue)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(elegida ? Marca.contenedor : Marca.superficie)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(elegida ? Color.clear : Marca.orillaSuave, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .disabled(!habilitada)
         .accessibilityAddTraits(elegida ? .isSelected : [])
+    }
+}
+
+/// Un renglón que lleva a otra pantalla: ícono del módulo, título, detalle y flecha. Mide 64 pt de alto. Espejo de
+/// `FilaNavegable`.
+struct FilaNavegable: View {
+    let simbolo: String
+    let modulo: Modulo
+    let titulo: String
+    var detalle: String? = nil
+    let alTocar: () -> Void
+
+    var body: some View {
+        Button(action: alTocar) {
+            HStack(spacing: 14) {
+                IconoDeModulo(simbolo: simbolo, modulo: modulo, tamano: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(titulo).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+                    if let d = detalle { Text(d).font(.caption).foregroundColor(Marca.textoTenue) }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Marca.textoTenue)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 64)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Cuando no hay nada que mostrar porque falló la carga (sin señal, servidor caído): ícono, el mensaje y un solo
+/// botón. Antes era una pantalla en blanco con una barra roja arriba. Con datos viejos a la vista se sigue usando
+/// `AvisoEnLinea`. Espejo de `EstadoDeError`.
+struct EstadoDeError: View {
+    let texto: String
+    let alReintentar: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            IconoDeModulo(simbolo: "wifi.slash", modulo: .mas, tamano: 64)
+            Text(texto).font(.headline).foregroundColor(Marca.tinta).multilineTextAlignment(.center).padding(.top, 4)
+            Button(action: alReintentar) {
+                Text(Textos.hijosReintentar).font(.body.weight(.semibold)).padding(.horizontal, 20).frame(minHeight: 48)
+            }
+            .foregroundColor(Marca.sobreContenedor)
+            .background(Marca.contenedor)
+            .clipShape(Capsule())
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 48)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Fichas una tras otra que saltan de renglón cuando ya no caben (el `FlowRow` de Compose). iOS 16 trae el protocolo
+/// `Layout`, que es el piso de este proyecto.
+struct FlujoDeFichas: Layout {
+    var separacion: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        medir(ancho: proposal.width ?? .infinity, subviews: subviews).tamano
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let m = medir(ancho: bounds.width, subviews: subviews)
+        for (i, punto) in m.puntos.enumerated() {
+            subviews[i].place(at: CGPoint(x: bounds.minX + punto.x, y: bounds.minY + punto.y), proposal: .unspecified)
+        }
+    }
+
+    private func medir(ancho: CGFloat, subviews: Subviews) -> (tamano: CGSize, puntos: [CGPoint]) {
+        var puntos: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, altoDeRenglon: CGFloat = 0, maximoX: CGFloat = 0
+        for sub in subviews {
+            let t = sub.sizeThatFits(.unspecified)
+            if x > 0 && x + t.width > ancho {
+                x = 0
+                y += altoDeRenglon + separacion
+                altoDeRenglon = 0
+            }
+            puntos.append(CGPoint(x: x, y: y))
+            x += t.width + separacion
+            altoDeRenglon = max(altoDeRenglon, t.height)
+            maximoX = max(maximoX, x - separacion)
+        }
+        return (CGSize(width: maximoX, height: y + altoDeRenglon), puntos)
+    }
+}
+
+extension View {
+    /// La confirmación de algo que no se deshace o que cambia un permiso: una hoja que sube desde abajo (el
+    /// `confirmationDialog` de iOS), no una alerta al centro. Espejo de `HojaDeConfirmacion` de Android.
+    func hojaDeConfirmacion(
+        presentada: Binding<Bool>,
+        titulo: String,
+        texto: String,
+        confirmar: String,
+        cancelar: String,
+        destructivo: Bool = false,
+        alConfirmar: @escaping () -> Void
+    ) -> some View {
+        confirmationDialog(titulo, isPresented: presentada, titleVisibility: .visible) {
+            Button(confirmar, role: destructivo ? .destructive : nil, action: alConfirmar)
+            Button(cancelar, role: .cancel) {}
+        } message: {
+            Text(texto)
+        }
     }
 }
 

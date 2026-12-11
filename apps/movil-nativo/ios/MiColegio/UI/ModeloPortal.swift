@@ -585,6 +585,15 @@ final class ModeloPortal: ObservableObject {
         }
     }
 
+    /// Cambia el día que se está viendo (ayer, mañana) sin apilar otra pantalla: la ruta de arriba se reemplaza y
+    /// «atrás» sigue sacando de un solo golpe la pantalla del hijo. Espejo de `ModeloPortal.cambiarDia`.
+    func cambiarDia(_ fecha: String) {
+        guard let actual = estado.ruta.last, case let .diaDelHijo(alumnoId, fechaActual) = actual, fechaActual != fecha else { return }
+        let nueva = Ruta.diaDelHijo(alumnoId: alumnoId, fecha: fecha)
+        publicar { var e = $0; if !e.ruta.isEmpty { e.ruta[e.ruta.count - 1] = nueva }; return e }
+        cargarDia(nueva)
+    }
+
     func reintentarDia() {
         if let r = estado.ruta.last, case .diaDelHijo = r { cargarDia(r) }
     }

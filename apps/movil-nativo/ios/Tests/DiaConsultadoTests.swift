@@ -83,4 +83,22 @@ final class DiaConsultadoTests: XCTestCase {
         XCTAssertEqual(DiaConsultado.fechaLarga("2026-12-11"), "Viernes 11 de diciembre")
         XCTAssertEqual(DiaConsultado.fechaLarga("pronto"), "pronto")
     }
+
+    func testElDiaVecinoVaUnDiaAtrasOAdelanteYNuncaAlFuturo() {
+        XCTAssertEqual(DiaConsultado.vecino("2026-12-11", delta: -1, hoy: "2026-12-11"), "2026-12-10")
+        XCTAssertEqual(DiaConsultado.vecino("2026-12-10", delta: 1, hoy: "2026-12-11"), "2026-12-11")
+        // Mañana no existe todavía: el botón de «siguiente» se apaga.
+        XCTAssertNil(DiaConsultado.vecino("2026-12-11", delta: 1, hoy: "2026-12-11"))
+    }
+
+    func testElDiaVecinoSeDetieneALosSesentaDiasYNoInventaFechas() {
+        // 60 días atrás todavía se puede ver; 61 ya no.
+        XCTAssertEqual(DiaConsultado.vecino("2026-10-13", delta: -1, hoy: "2026-12-11"), "2026-10-12")
+        XCTAssertNil(DiaConsultado.vecino("2026-10-12", delta: -1, hoy: "2026-12-11"))
+        XCTAssertNil(DiaConsultado.vecino("pronto", delta: -1, hoy: "2026-12-11"))
+        XCTAssertNil(DiaConsultado.vecino("2026-12-10", delta: -1, hoy: "hoy"))
+        // Cruza el cambio de mes y de año sin tropezar.
+        XCTAssertEqual(DiaConsultado.vecino("2026-12-01", delta: -1, hoy: "2026-12-11"), "2026-11-30")
+        XCTAssertEqual(DiaConsultado.vecino("2026-12-31", delta: 1, hoy: "2027-01-05"), "2027-01-01")
+    }
 }

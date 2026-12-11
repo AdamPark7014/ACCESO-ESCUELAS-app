@@ -62,4 +62,33 @@ final class PortadaDelMaestroTests: XCTestCase {
         XCTAssertEqual(m.iso, "2026-12-06")
         XCTAssertEqual(m.diaIso, 7)
     }
+
+    func testLosRetardosSeCuentanAparteDeLosQueNoHanEntrado() {
+        let j = jornada()
+        XCTAssertEqual(PortadaDelMaestro.conRetardo(j), 1)
+        XCTAssertEqual(PortadaDelMaestro.sinEntrar(j), 1)
+    }
+
+    func testCadaFiltroDejaSoloLoSuyoYRespetaElOrden() {
+        let alumnos = jornada().grupos[0].alumnos
+        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .todos), alumnos)
+        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .sinEntrar).map { $0.nombre }, ["Ana"])
+        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .conRetardo).map { $0.nombre }, ["Caro"])
+        XCTAssertTrue(PortadaDelMaestro.filtrar([], .sinEntrar).isEmpty)
+    }
+
+    func testElAvanceDeUnGrupoEsLaFraccionConEntradaYUnGrupoVacioEsCero() {
+        // Beto y Caro entraron; Dani está descartado y Ana falta: 2 de 4.
+        XCTAssertEqual(PortadaDelMaestro.avance(jornada().grupos[0]), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(PortadaDelMaestro.avance(GrupoDelMaestro(grupoId: "v", nombre: "vacío", materias: [], alumnos: [])), 0)
+    }
+
+    func testElSubtituloDeUnGrupoDiceCuantosEntraronYLosRetardosSinMaterias() {
+        let g = jornada().grupos[0]
+        // 2 de 4 con entrada y Caro llegó tarde; la materia del grupo no aparece.
+        XCTAssertEqual(PortadaDelMaestro.subtituloDelGrupo(g), "2 de 4 con entrada · 1 con retardo")
+        let sinTarde = GrupoDelMaestro(grupoId: "g", nombre: "2-B", materias: ["Mate"], alumnos: g.alumnos.filter { $0.estado != .retardo })
+        XCTAssertEqual(PortadaDelMaestro.subtituloDelGrupo(sinTarde), "1 de 3 con entrada")
+        XCTAssertEqual(PortadaDelMaestro.subtituloDelGrupo(GrupoDelMaestro(grupoId: "v", nombre: "vacío", materias: ["Mate"], alumnos: [])), "0 de 0 con entrada")
+    }
 }

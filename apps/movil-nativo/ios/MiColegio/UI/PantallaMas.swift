@@ -10,18 +10,23 @@ struct PantallaMas: View {
     var body: some View {
         let e = modelo.estado
         let porRevisar = (e.justificantes.datos ?? []).filter { $0.estado == "PENDIENTE" }.count
+        let hijos = (e.dia?.hijos ?? []).map { PortadaDeLaFamilia.nombreDePila($0.nombre) }
 
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
+                    // El perfil dice a quién pertenece la cuenta y de quiénes es tutor, no solo un correo crudo.
+                    HStack(spacing: 16) {
                         ZStack {
-                            Circle().fill(Marca.azul).frame(width: 44, height: 44)
-                            Text(inicialesDe(e.sesion?.nombre)).font(.headline).foregroundColor(.white)
+                            Circle().fill(Marca.azul).frame(width: 56, height: 56)
+                            Text(inicialesDe(e.sesion?.nombre)).font(.title2.weight(.bold)).foregroundColor(.white)
                         }
                         .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(e.sesion?.nombre ?? "").font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
+                            Text(e.sesion?.nombre ?? "").font(.headline).foregroundColor(Marca.tinta).lineLimit(2)
+                            if !hijos.isEmpty {
+                                Text("Tutor de " + unidos(hijos)).font(.subheadline).foregroundColor(Marca.textoTenue).lineLimit(2)
+                            }
                             Text(e.sesion?.correo ?? "").font(.caption).foregroundColor(Marca.textoTenue).lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -29,14 +34,14 @@ struct PantallaMas: View {
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Marca.superficie)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
                     .accessibilityElement(children: .combine)
 
                     let hayFilas = e.justificantes.visible || e.privacidad.visible || e.preferencias.visible
                     if hayFilas {
                         VStack(spacing: 0) {
                             if e.justificantes.visible {
-                                FilaDeMas(
+                                FilaNavegable(
                                     simbolo: "calendar", modulo: .sinEntrar,
                                     titulo: "Justificantes",
                                     detalle: porRevisar > 0 ? "\(porRevisar) por revisar" : "Avisa que tu hijo no vendrá"
@@ -44,7 +49,7 @@ struct PantallaMas: View {
                             }
                             if e.privacidad.visible {
                                 if e.justificantes.visible { Divider().padding(.leading, 68) }
-                                FilaDeMas(
+                                FilaNavegable(
                                     simbolo: "faceid", modulo: .entradas,
                                     titulo: "Privacidad y rostro",
                                     detalle: "Entrar con la cara y aviso de privacidad"
@@ -52,7 +57,7 @@ struct PantallaMas: View {
                             }
                             if e.preferencias.visible {
                                 if e.justificantes.visible || e.privacidad.visible { Divider().padding(.leading, 68) }
-                                FilaDeMas(
+                                FilaNavegable(
                                     simbolo: "slider.horizontal.3", modulo: .avisos,
                                     titulo: "Cómo te avisamos",
                                     detalle: "Por dónde te llegan los avisos"
@@ -60,17 +65,22 @@ struct PantallaMas: View {
                             }
                         }
                         .background(Marca.superficie)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
 
+                    // Salir es raro y destructivo: una fila tranquila al final, no un botón grande que compita con lo de uso diario.
                     Button { confirmarSalida = true } label: {
-                        Text("Cerrar sesión")
-                            .font(.body.weight(.semibold))
-                            .foregroundColor(Acceso.denegado)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Marca.superficie)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Marca.orillaSuave, lineWidth: 1))
+                        HStack(spacing: 16) {
+                            Image(systemName: "rectangle.portrait.and.arrow.right").font(.title3).accessibilityHidden(true)
+                            Text("Cerrar sesión").font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundColor(Acceso.denegado)
+                        .frame(minHeight: 56)
+                        .padding(.horizontal, 16)
+                        .background(Marca.superficie)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -79,41 +89,20 @@ struct PantallaMas: View {
             }
             .background(Marca.fondo)
             .navigationTitle("Más")
-            .confirmationDialog("¿Cerrar sesión?", isPresented: $confirmarSalida, titleVisibility: .visible) {
-                Button("Cerrar sesión", role: .destructive) { modelo.salir() }
-                Button("Cancelar", role: .cancel) {}
-            } message: {
-                Text("Tendrás que volver a escribir tu correo y contraseña.")
-            }
+            .hojaDeConfirmacion(
+                presentada: $confirmarSalida,
+                titulo: "¿Cerrar sesión?",
+                texto: "Tendrás que volver a escribir tu correo y contraseña.",
+                confirmar: "Cerrar sesión",
+                cancelar: "Cancelar",
+                destructivo: true
+            ) { modelo.salir() }
         }
     }
-}
 
-private struct FilaDeMas: View {
-    let simbolo: String
-    let modulo: Modulo
-    let titulo: String
-    let detalle: String
-    let alTocar: () -> Void
-
-    var body: some View {
-        Button(action: alTocar) {
-            HStack(spacing: 12) {
-                IconoDeModulo(simbolo: simbolo, modulo: modulo, tamano: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(titulo).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
-                    Text(detalle).font(.caption).foregroundColor(Marca.textoTenue).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Marca.textoTenue)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: 64)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+    /// «Diego, Héctor y Rafael»: los nombres con coma y una «y» antes del último.
+    private func unidos(_ nombres: [String]) -> String {
+        if nombres.count <= 1 { return nombres.first ?? "" }
+        return nombres.dropLast().joined(separator: ", ") + " y " + (nombres.last ?? "")
     }
 }

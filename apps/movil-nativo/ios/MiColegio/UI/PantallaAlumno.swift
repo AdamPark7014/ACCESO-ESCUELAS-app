@@ -16,42 +16,52 @@ struct PantallaInicioAlumno: View {
     var body: some View {
         let e = modelo.estado
         let deuda = PortadaDeLaFamilia.deuda(e.cuenta)
+        let conPagos = deuda != nil && !e.pagosNoAplican
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(PortadaDelMaestro.fechaLarga(ahora) + " · " + PortadaDelMaestro.saludo(ahora, nombre: e.sesion?.nombre, finDeSemana: finDeSemana))
-                        .font(.subheadline).foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
                     if e.cuenta == nil && e.cargandoCuenta {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                     }
                     if let error = e.errorCuenta {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(error).foregroundColor(Acceso.denegado)
-                            Button("Reintentar") { modelo.cargarCuenta() }.frame(minHeight: 44)
+                        if e.cuenta == nil {
+                            EstadoDeError(texto: error) { modelo.cargarCuenta() }
+                        } else {
+                            AvisoEnLinea(texto: error, color: Acceso.denegado, alReintentar: { modelo.cargarCuenta() })
                         }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Marca.superficie)
-                        .cornerRadius(12)
                     }
-                    if let d = deuda, !e.pagosNoAplican {
-                        HStack(alignment: .top, spacing: 8) {
-                            Mosaico(
-                                cifra: PortadaDeLaFamilia.pesosCortos(d.totalCentavos),
-                                etiqueta: PortadaDeLaFamilia.textoDeuda(d),
-                                icono: "doc.text", color: Modulo.pagos.color, alTocar: { modelo.irA(.pagos) }
-                            )
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let d = deuda, !e.pagosNoAplican, d.totalCentavos > 0 {
+                        FilaNavegable(
+                            simbolo: "doc.text", modulo: .pagos,
+                            titulo: "\(PortadaDeLaFamilia.pesosCortos(d.totalCentavos)) \(PortadaDeLaFamilia.textoDeuda(d))",
+                            detalle: "Toca para pagar"
+                        ) { modelo.irA(.pagos) }
+                            .background(Marca.superficie)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
                     if !e.cargandoCuenta || e.cuenta != nil || e.pagosNoAplican {
-                        nota(conPagos: deuda != nil && !e.pagosNoAplican)
+                        // Una pantalla compuesta, no una nota arriba y el resto vacío: dice qué pasa con sus entradas y por qué.
+                        EstadoVacio(
+                            simbolo: "person.2", modulo: .entradas,
+                            titulo: "Tu familia ve tus entradas y salidas",
+                            texto: conPagos
+                                ? "Cuando cruzas la puerta del plantel, tu familia recibe el aviso. Aquí revisas y pagas tus colegiaturas."
+                                : "Cuando cruzas la puerta del plantel, tu familia recibe el aviso. Los pagos de tu nivel los hace tu familia."
+                        )
+                        .padding(.top, 32)
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .background(Marca.fondo)
-            .navigationTitle("Hoy")
+            .navigationTitle(PortadaDelMaestro.saludo(ahora, nombre: e.sesion?.nombre, finDeSemana: finDeSemana))
+            .encabezadoDePortada(
+                fecha: PortadaDelMaestro.fechaLarga(ahora),
+                saludo: PortadaDelMaestro.saludo(ahora, nombre: e.sesion?.nombre, finDeSemana: finDeSemana),
+                nombre: e.sesion?.nombre
+            )
             .onReceive(reloj) { instante = $0 }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -64,20 +74,5 @@ struct PantallaInicioAlumno: View {
             }
             .refreshable { modelo.cargarCuenta() }
         }
-    }
-
-    private func nota(conPagos: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "info.circle").foregroundColor(.secondary).accessibilityHidden(true)
-            Text(conPagos
-                 ? "Tus entradas y salidas del plantel las consulta tu familia desde su cuenta. Aquí ves y pagas tus colegiaturas."
-                 : "Tus entradas y salidas del plantel las consulta tu familia desde su cuenta. Los pagos de tu nivel los hace tu familia.")
-                .font(.subheadline).foregroundColor(Marca.tinta)
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Marca.superficie)
-        .cornerRadius(12)
     }
 }

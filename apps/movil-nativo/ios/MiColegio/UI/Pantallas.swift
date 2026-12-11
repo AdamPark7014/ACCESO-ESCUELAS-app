@@ -10,6 +10,7 @@ struct PantallaAcceso: View {
     @ObservedObject var modelo: ModeloPortal
     @State private var correo = ""
     @State private var contrasena = ""
+    @State private var verContrasena = false
 
     var body: some View {
         ZStack {
@@ -29,6 +30,14 @@ struct PantallaAcceso: View {
 
     private var entrada: some View {
         VStack(spacing: 0) {
+            // La promesa del producto en una línea, antes de pedir nada. Espejo de `acceso_valor` de Android.
+            Text("QuillSlate").font(.headline).foregroundColor(Marca.azul)
+            Text(Textos.accesoValor)
+                .font(.subheadline)
+                .foregroundColor(Marca.textoTenue)
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
             Text(Textos.accesoTitulo)
                 .font(.title2.weight(.semibold))
             Text(Textos.accesoSubtitulo)
@@ -45,10 +54,27 @@ struct PantallaAcceso: View {
                 .modifier(CampoDeAcceso())
                 .padding(.top, 24)
 
-            SecureField(Textos.accesoContrasena, text: $contrasena)
-                .textContentType(.password)
-                .modifier(CampoDeAcceso())
-                .padding(.top, 12)
+            HStack(spacing: 0) {
+                if verContrasena {
+                    TextField(Textos.accesoContrasena, text: $contrasena)
+                        .textContentType(.password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                } else {
+                    SecureField(Textos.accesoContrasena, text: $contrasena)
+                        .textContentType(.password)
+                }
+                // El ojo: quien teclea con una mano en el camión necesita ver lo que escribió. 44 pt de toque.
+                Button { verContrasena.toggle() } label: {
+                    Image(systemName: verContrasena ? "eye.slash" : "eye")
+                        .foregroundColor(Marca.textoTenue)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(verContrasena ? "Ocultar contraseña" : "Mostrar contraseña")
+            }
+            .modifier(CampoDeAcceso())
+            .padding(.top, 12)
 
             TextoDeErrorDeEntrada(error: modelo.estado.error)
 
@@ -210,24 +236,34 @@ private struct BotonDeEntrada: View {
 /// «Hoy» de la familia. Las piezas viven en `PantallaFamilia.swift`.
 struct PantallaHoy: View {
     @ObservedObject var modelo: ModeloPortal
+    /// La hora del colegio, al minuto: el saludo cambia solo de «Buenos días» a «Buenas tardes».
+    @State private var instante = Date()
+    private let reloj = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        let zona = modelo.estado.dia?.zona ?? RelojEscolar.zonaPorOmision
+        let ahora = MomentoEscolar(instante, zona: zona)
+        let nombre = modelo.estado.sesion?.nombre
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ContenidoDeHoy(modelo: modelo)
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 8)
                 .padding(.bottom, 32)
             }
             .background(Marca.fondo)
             .navigationTitle(Textos.hijosTitulo)
+            .encabezadoDePortada(
+                fecha: PortadaDelMaestro.fechaLarga(ahora),
+                // Sin campana: la pestaña «Avisos» de abajo ya lleva la cuenta de lo no leído (antes salía dos veces).
+                saludo: PortadaDelMaestro.saludo(ahora, nombre: nombre, finDeSemana: ahora.diaIso >= 6),
+                nombre: nombre
+            )
+            .onReceive(reloj) { instante = $0 }
             .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    // La campana: cuántos avisos faltan por leer. Solo si el servidor le da los avisos a esta cuenta.
-                    if modelo.estado.avisos.visible, let avisos = modelo.estado.avisos.datos {
-                        CampanaDeAvisos(sinLeer: AvisosDeAcceso.sinLeer(avisos)) { modelo.irA(.avisos) }
-                    }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     MenuDeCuenta(
                         actualizando: modelo.estado.cargando,
                         alActualizar: { modelo.refrescar() },

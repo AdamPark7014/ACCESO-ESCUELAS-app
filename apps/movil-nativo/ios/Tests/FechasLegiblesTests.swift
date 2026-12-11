@@ -23,9 +23,9 @@ final class FechasLegiblesTests: XCTestCase {
 
     func testLosRangosSeAcortanCuandoComparteMes() {
         XCTAssertEqual(FechasLegibles.rango("2026-12-08", "2026-12-08"), "8 dic")
-        XCTAssertEqual(FechasLegibles.rango("2026-12-08", "2026-12-10"), "8 → 10 dic")
-        XCTAssertEqual(FechasLegibles.rango("2026-11-30", "2026-12-02"), "30 nov → 2 dic")
-        XCTAssertEqual(FechasLegibles.rango("a", "b"), "a → b")
+        XCTAssertEqual(FechasLegibles.rango("2026-12-08", "2026-12-10"), "8 al 10 dic")
+        XCTAssertEqual(FechasLegibles.rango("2026-11-30", "2026-12-02"), "30 nov al 2 dic")
+        XCTAssertEqual(FechasLegibles.rango("a", "b"), "a al b")
     }
 
     func testElDiaDelColegioNoEsElDiaEnUTC() {

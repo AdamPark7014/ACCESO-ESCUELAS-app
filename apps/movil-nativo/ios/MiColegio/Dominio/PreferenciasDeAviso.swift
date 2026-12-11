@@ -36,8 +36,8 @@ enum Preferencias {
 
     /// Qué se le dice a la familia sobre de dónde sale esta elección.
     static func procedencia(_ pref: PreferenciaDeAviso) -> String {
-        if pref.bajaVoluntaria { return "Baja voluntaria — no te llegará nada de esto" }
-        if pref.origen == "omision" { return "Por omisión del colegio" }
+        if pref.bajaVoluntaria { return "No te llegará nada de esto" }
+        if pref.origen == "omision" { return "Lo decide el colegio" }
         return "Tu elección"
     }
 
@@ -67,7 +67,7 @@ enum Preferencias {
     /// Cómo se nombra cada canal. «En el teléfono» y no «Push»: una madre no tiene por qué saber esa palabra.
     static func nombreDelCanal(_ canal: String) -> String {
         switch canal {
-        case "INAPP": return "En el portal"
+        case "INAPP": return "En la app"
         case "WHATSAPP": return "WhatsApp"
         case "SMS": return "SMS"
         case "CORREO": return "Correo"

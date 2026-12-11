@@ -73,6 +73,19 @@ enum DiaConsultado {
             }
     }
 
+    /// Cuántos días hacia atrás se deja navegar desde la pantalla del día (mismo tope que `DiaConsultado.kt`).
+    static let diasAtras = 60
+
+    /// El día vecino de uno que se está viendo: `delta` -1 es el anterior y +1 el siguiente. `nil` cuando quedaría en el
+    /// futuro (no hay nada que ver mañana), más allá de `diasAtras` o si la fecha no se entiende.
+    static func vecino(_ fecha: String, delta: Int, hoy: String) -> String? {
+        guard let f = MomentoEscolar.deIso(fecha), let h = MomentoEscolar.deIso(hoy) else { return nil }
+        let nuevo = f.masDias(delta)
+        let atras = nuevo.diasHasta(h)
+        if atras < 0 || atras > diasAtras { return nil }
+        return nuevo.iso
+    }
+
     /// «Sábado 6 de diciembre» de «2026-12-06»; el texto crudo si no se entiende.
     static func fechaLarga(_ fecha: String) -> String {
         guard let d = MomentoEscolar.deIso(fecha) else { return fecha }

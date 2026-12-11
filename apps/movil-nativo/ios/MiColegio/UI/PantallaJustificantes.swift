@@ -32,7 +32,11 @@ struct PantallaJustificantes: View {
                         })
                     }
                     if let texto = carga.error {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarJustificantes() })
+                        if carga.datos == nil {
+                            EstadoDeError(texto: texto) { modelo.cargarJustificantes() }
+                        } else {
+                            AvisoEnLinea(texto: texto, color: Acceso.denegado, alReintentar: { modelo.cargarJustificantes() })
+                        }
                     }
                     if carga.datos == nil && carga.cargando { IndicadorDeCarga() }
                     if carga.datos != nil && lista.isEmpty {
@@ -45,6 +49,7 @@ struct PantallaJustificantes: View {
                     ForEach(lista, id: \.id) { j in
                         TarjetaDeJustificante(
                             j: j,
+                            indiceDeHijo: e.indiceDeHijo(j.alumnoId),
                             hoy: hoy,
                             puedeQuitar: Ausencias.puedeQuitar(j, usuarioId: e.sesion?.usuarioId),
                             puedeAgregarComprobante: j.estado == "PENDIENTE" && j.registradoPorId == e.sesion?.usuarioId,
@@ -90,13 +95,14 @@ struct PantallaJustificantes: View {
                 }
             }
         }
+        // Quitar sube desde abajo, como hoja, no como alerta al centro; el `presenting` guarda el id aunque la hoja ya se cierre.
         .confirmationDialog(
             "¿Quitar este aviso?",
             isPresented: Binding(get: { porQuitar != nil }, set: { if !$0 { porQuitar = nil } }),
             titleVisibility: .visible,
             presenting: porQuitar
         ) { id in
-            Button("Quitar", role: .destructive) { modelo.quitarJustificante(id) }
+            Button("Quitar aviso", role: .destructive) { modelo.quitarJustificante(id) }
             Button("Dejarlo", role: .cancel) {}
         } message: { _ in
             Text("El colegio dejará de verlo. Si tu hijo no va a ir, tendrás que avisarlo de nuevo.")
@@ -163,6 +169,7 @@ private func tonoDeEstado(_ j: Justificante) -> TonoDeEntrada {
 
 private struct TarjetaDeJustificante: View {
     let j: Justificante
+    let indiceDeHijo: Int
     let hoy: String
     let puedeQuitar: Bool
     let puedeAgregarComprobante: Bool
@@ -171,8 +178,11 @@ private struct TarjetaDeJustificante: View {
     let alAgregarComprobante: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 8) {
+        // Los botones de texto ya traen su propio aire (48 pt): con ellos abajo el borde inferior se acorta.
+        let conBotones = puedeQuitar || puedeAgregarComprobante
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                AvatarDelHijo(nombre: j.alumno ?? "Hijo", tamano: 40, indice: indiceDeHijo)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(j.alumno.map { PortadaDeLaFamilia.nombreDePila($0) } ?? "Tu hijo")
                         .font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
@@ -187,9 +197,18 @@ private struct TarjetaDeJustificante: View {
                 Text(nota).font(.caption).foregroundColor(Marca.tinta).lineLimit(3)
             }
             if j.estado == "RECHAZADO" {
+                // El motivo del colegio en su propio recuadro: antes era un párrafo rojo pegado a la tarjeta.
                 let razon = (j.motivoRechazo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                Text("El colegio lo rechazó" + (razon.isEmpty ? "." : ": \(razon)"))
-                    .font(.subheadline).foregroundColor(Acceso.denegado)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("El colegio lo rechazó").font(.footnote.weight(.semibold)).foregroundColor(Acceso.denegado)
+                    if !razon.isEmpty {
+                        Text(razon.prefix(1).uppercased() + razon.dropFirst()).font(.subheadline).foregroundColor(Marca.tinta)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(Acceso.denegado.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             if let c = j.comprobante {
                 HStack(spacing: 6) {
@@ -203,27 +222,35 @@ private struct TarjetaDeJustificante: View {
                     ProgressView()
                     Text("Un momento…").font(.caption).foregroundColor(Marca.textoTenue)
                 }
-                .frame(minHeight: 44)
-            } else if puedeQuitar || puedeAgregarComprobante {
+                .frame(minHeight: 48)
+            } else if conBotones {
+                // Una acción a cada lado: «agregar» y «quitar» juntos se confundían de un toque.
                 HStack(spacing: 8) {
                     if puedeAgregarComprobante {
-                        Button(j.comprobante == nil ? "Agregar comprobante" : "Cambiar comprobante", action: alAgregarComprobante)
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
+                        Button(action: alAgregarComprobante) {
+                            Text(j.comprobante == nil ? "Agregar comprobante" : "Cambiar comprobante")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 48)
+                                .contentShape(Rectangle())
+                        }
                     }
+                    Spacer(minLength: 0)
                     if puedeQuitar {
                         Button(action: alQuitar) {
                             Text("Quitar").font(.subheadline.weight(.semibold)).foregroundColor(Acceso.denegado)
-                                .frame(minHeight: 44)
+                                .frame(minWidth: 48, minHeight: 48)
+                                .contentShape(Rectangle())
                         }
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, conBotones ? 4 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Marca.superficie)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -276,6 +303,9 @@ struct PantallaNuevoJustificante: View {
                     cuando(guia)
                     porQue()
                     comprobante()
+                    if let texto = errorLocal ?? e.errorDeAusencia {
+                        AvisoEnLinea(texto: texto, color: Acceso.denegado)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -283,10 +313,16 @@ struct PantallaNuevoJustificante: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 BarraInferior {
-                    if let texto = errorLocal ?? e.errorDeAusencia {
-                        AvisoEnLinea(texto: texto, color: Acceso.denegado)
+                    // Lo que falta, a la vista: antes el botón parecía listo y el motivo salía hasta apretarlo.
+                    let pendiente = NuevaAusencia.falta(borrador)
+                    if let pendiente = pendiente, !ocupado {
+                        Text(pendiente).font(.caption).foregroundColor(Marca.textoTenue)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    BotonPrincipal(texto: "Avisar al colegio", ocupado: ocupado, textoOcupado: "Avisando…") { enviar() }
+                    BotonPrincipal(
+                        texto: "Avisar al colegio", ocupado: ocupado, textoOcupado: "Avisando…",
+                        habilitado: pendiente == nil
+                    ) { enviar() }
                 }
             }
         }
@@ -331,12 +367,11 @@ struct PantallaNuevoJustificante: View {
         if hijos.count > 1 {
             VStack(alignment: .leading, spacing: 8) {
                 Text("¿Quién no va?").font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(hijos, id: \.alumnoId) { h in
-                            FichaElegible(texto: PortadaDeLaFamilia.nombreDePila(h.nombre), elegida: alumnoId == h.alumnoId) {
-                                alumnoId = h.alumnoId
-                            }
+                    .accessibilityAddTraits(.isHeader)
+                FlujoDeFichas(separacion: 8) {
+                    ForEach(hijos, id: \.alumnoId) { h in
+                        FichaElegible(texto: PortadaDeLaFamilia.nombreDePila(h.nombre), elegida: alumnoId == h.alumnoId) {
+                            alumnoId = h.alumnoId
                         }
                     }
                 }
@@ -350,9 +385,10 @@ struct PantallaNuevoJustificante: View {
     @ViewBuilder private func cuando(_ guia: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("¿Cuándo?").font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
-                BotonDeFecha(texto: "Desde \(FechasLegibles.corta(desde, hoy: hoy))") { eligiendoFecha = .desde }
-                BotonDeFecha(texto: "Hasta \(FechasLegibles.corta(hasta, hoy: hoy))") { eligiendoFecha = .hasta }
+                BotonDeFecha(etiqueta: "Desde", valor: FechasLegibles.corta(desde, hoy: hoy)) { eligiendoFecha = .desde }
+                BotonDeFecha(etiqueta: "Hasta", valor: FechasLegibles.corta(hasta, hoy: hoy)) { eligiendoFecha = .hasta }
             }
             Text(NuevaAusencia.diasEnPalabras(borrador)).font(.caption).foregroundColor(Marca.textoTenue)
             if let guia = guia { AvisoEnLinea(texto: guia, color: Acceso.retardo) }
@@ -362,7 +398,12 @@ struct PantallaNuevoJustificante: View {
     /// ¿Por qué?
     @ViewBuilder private func porQue() -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("¿Por qué?").font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta).padding(.bottom, 4)
+            HStack(spacing: 8) {
+                Text("¿Por qué?").font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Obligatorio").font(.caption2).foregroundColor(Marca.textoTenue)
+            }
+            .padding(.bottom, 4)
             ForEach(Ausencias.categorias, id: \.self) { c in
                 Button { categoria = c } label: {
                     HStack(spacing: 12) {
@@ -391,7 +432,10 @@ struct PantallaNuevoJustificante: View {
                     if n.count > Ausencias.notaMaxima { nota = String(n.prefix(Ausencias.notaMaxima)) }
                 }
                 .accessibilityLabel(categoria == Ausencias.categoriaOtro ? "Cuenta qué pasó, obligatorio" : "Nota, opcional")
-            Text("\(nota.count)/\(Ausencias.notaMaxima) · La lee solo quien revisa en el colegio")
+            // El contador solo molesta cuando se acerca al tope.
+            Text(nota.count >= Ausencias.notaMaxima - 60
+                 ? "\(nota.count)/\(Ausencias.notaMaxima) · La lee solo quien revisa en el colegio"
+                 : "La lee solo quien revisa en el colegio")
                 .font(.caption).foregroundColor(Marca.textoTenue).padding(.top, 4)
         }
     }
@@ -434,21 +478,27 @@ struct PantallaNuevoJustificante: View {
     }
 }
 
+/// Un campo de fecha con la misma forma (12 pt) que las fichas y el campo de nota: se ve la etiqueta y el día elegido.
 private struct BotonDeFecha: View {
-    let texto: String
+    let etiqueta: String
+    let valor: String
     let alTocar: () -> Void
 
     var body: some View {
         Button(action: alTocar) {
-            Text(texto)
-                .font(.body.weight(.semibold))
-                .foregroundColor(Marca.azul)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Marca.superficie)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Marca.orilla, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(etiqueta).font(.caption2).foregroundColor(Marca.textoTenue)
+                Text(valor).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 14)
+            .background(Marca.superficie)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Marca.orilla, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 
