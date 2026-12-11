@@ -13,16 +13,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.AvisoDePrivacidad
@@ -74,34 +76,43 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
 
                 if (datos != null) {
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconoDeModulo(R.drawable.ic_candado, Modulo.MAS, 36.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Aviso de privacidad", style = MaterialTheme.typography.titleMedium)
-                            }
-                            Text(Privacidad.NOTA_SIN_FOTOS, style = MaterialTheme.typography.bodyMedium)
+                        Column {
                             if (datos.aviso != null) {
-                                TextButton(onClick = { leyendo = true }, modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto()) {
-                                    Text("Leer el aviso de privacidad")
-                                }
+                                FilaNavegable(
+                                    icono = R.drawable.ic_candado,
+                                    modulo = Modulo.ENTRADAS,
+                                    titulo = "Aviso de privacidad",
+                                    detalle = if (datos.aviso.version.isNotBlank()) "Versión ${datos.aviso.version} · toca para leerlo" else "Toca para leerlo",
+                                ) { leyendo = true }
                             } else {
-                                Text(
-                                    "El colegio todavía no publica su aviso de privacidad.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    IconoDeModulo(R.drawable.ic_candado, Modulo.ENTRADAS, 40.dp)
+                                    Spacer(Modifier.width(14.dp))
+                                    Text(
+                                        "El colegio todavía no publica su aviso de privacidad.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                            Text(
+                                Privacidad.NOTA_SIN_FOTOS,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 70.dp, end = 16.dp, bottom = 14.dp),
+                            )
                         }
                     }
 
                     if (hijos.isEmpty()) {
                         Text("No hay hijos en tu cuenta.", style = MaterialTheme.typography.bodyMedium)
                     }
-                    hijos.forEach { h ->
+                    if (hijos.isNotEmpty()) Encabezado("Entrar con la cara")
+                    hijos.forEachIndexed { indice, h ->
                         val e = Privacidad.estadoDelRostro(h, datos.permisos, datos.aviso?.hash)
                         TarjetaDeRostro(
                             hijo = h,
+                            indice = indice,
                             estado = e,
                             ocupado = "rostro:${h.id}" in estado.ocupados,
                             alAutorizar = { autorizando = h.id },
@@ -119,26 +130,23 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
         if (h == null) {
             autorizando = null
         } else {
-            AlertDialog(
-                onDismissRequest = { autorizando = null },
-                title = { Text(Privacidad.preguntaDeAutorizar(h.nombreDePila)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(Privacidad.explicacionDeAutorizar(h.nombreDePila))
-                        if (datosDelAviso(estado) != null) {
-                            TextButton(onClick = { leyendo = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Leer el aviso de privacidad")
-                            }
+            HojaDeConfirmacion(
+                titulo = Privacidad.preguntaDeAutorizar(h.nombreDePila),
+                texto = Privacidad.explicacionDeAutorizar(h.nombreDePila),
+                confirmar = "Sí, autorizo",
+                cancelar = "Ahora no",
+                alConfirmar = {
+                    autorizando = null
+                    modelo.autorizarRostro(id)
+                },
+                alCancelar = { autorizando = null },
+                extra = {
+                    if (datosDelAviso(estado) != null) {
+                        TextButton(onClick = { leyendo = true }, modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto()) {
+                            Text("Leer el aviso de privacidad")
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        autorizando = null
-                        modelo.autorizarRostro(id)
-                    }) { Text("Sí, autorizo") }
-                },
-                dismissButton = { TextButton(onClick = { autorizando = null }) { Text("Ahora no") } },
             )
         }
     }
@@ -148,17 +156,17 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
         if (h == null) {
             retirando = null
         } else {
-            AlertDialog(
-                onDismissRequest = { retirando = null },
-                title = { Text(Privacidad.preguntaDeRetirar(h.nombreDePila)) },
-                text = { Text(Privacidad.explicacionDeRetirar(h.nombreDePila)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        retirando = null
-                        modelo.retirarRostro(id)
-                    }) { Text("Retirar", color = MaterialTheme.colorScheme.error) }
+            HojaDeConfirmacion(
+                titulo = Privacidad.preguntaDeRetirar(h.nombreDePila),
+                texto = Privacidad.explicacionDeRetirar(h.nombreDePila),
+                confirmar = "Retirar permiso",
+                cancelar = "Dejarlo como está",
+                destructivo = true,
+                alConfirmar = {
+                    retirando = null
+                    modelo.retirarRostro(id)
                 },
-                dismissButton = { TextButton(onClick = { retirando = null }) { Text("Dejarlo como está") } },
+                alCancelar = { retirando = null },
             )
         }
     }
@@ -168,38 +176,41 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
         if (aviso == null) {
             leyendo = false
         } else {
-            DialogoDelAviso(aviso) { leyendo = false }
+            HojaDelAviso(aviso) { leyendo = false }
         }
     }
 }
 
 private fun datosDelAviso(estado: EstadoPortal): AvisoDePrivacidad? = estado.privacidad.datos?.aviso
 
+/** El aviso completo en una hoja a pantalla casi completa: se lee largo, con la mano, y se cierra deslizando. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialogoDelAviso(aviso: AvisoDePrivacidad, alCerrar: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text("Aviso de privacidad") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (aviso.version.isNotBlank()) {
-                    Text(
-                        "Versión ${aviso.version}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
+private fun HojaDelAviso(aviso: AvisoDePrivacidad, alCerrar: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Text("Aviso de privacidad", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            if (aviso.version.isNotBlank()) {
+                Text(
+                    "Versión ${aviso.version}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Text(aviso.cuerpo, style = MaterialTheme.typography.bodyMedium)
             }
-        },
-        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
-    )
+            TextButton(onClick = alCerrar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cerrar") }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
 }
 
 @Composable
 private fun TarjetaDeRostro(
     hijo: HijoDelPortal,
+    indice: Int,
     estado: EstadoDelRostro,
     ocupado: Boolean,
     alAutorizar: () -> Unit,
@@ -214,12 +225,12 @@ private fun TarjetaDeRostro(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarDelHijo(hijo.nombre)
+                AvatarDelHijo(hijo.nombre, indice = indice)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(nombre, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     Text(
-                        "Entrar con la cara",
+                        hijo.grupoNombre ?: "Sin grupo",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -227,7 +238,7 @@ private fun TarjetaDeRostro(
                 Pastilla(
                     when (estado) {
                         EstadoDelRostro.AUTORIZADO -> "Autorizado"
-                        EstadoDelRostro.VERSION_ANTERIOR -> "Vuelve a autorizar"
+                        EstadoDelRostro.VERSION_ANTERIOR -> "Aviso nuevo"
                         EstadoDelRostro.RETIRADO -> "Retirado"
                         EstadoDelRostro.SIN_AUTORIZAR -> "Sin autorizar"
                         EstadoDelRostro.NO_TE_CORRESPONDE -> "Sin permiso de firma"
@@ -236,7 +247,7 @@ private fun TarjetaDeRostro(
                     tono,
                 )
             }
-            Text(Privacidad.titulo(estado), style = MaterialTheme.typography.titleSmall)
+            // Una sola frase: la pastilla ya dice el estado y el botón dice qué hacer; el título repetía las dos cosas.
             Text(
                 Privacidad.detalle(estado, nombre),
                 style = MaterialTheme.typography.bodyMedium,
@@ -254,8 +265,9 @@ private fun TarjetaDeRostro(
                         Text(if (estado == EstadoDelRostro.VERSION_ANTERIOR) "Volver a autorizar" else "Autorizar")
                     }
                 }
+                // Retirar es raro y serio: un texto tranquilo en rojo, no un botón grande que compita con el principal.
                 if (Privacidad.puedeRetirar(estado)) {
-                    OutlinedButton(onClick = alRetirar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    TextButton(onClick = alRetirar, modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto()) {
                         Text("Retirar permiso", color = MaterialTheme.colorScheme.error)
                     }
                 }

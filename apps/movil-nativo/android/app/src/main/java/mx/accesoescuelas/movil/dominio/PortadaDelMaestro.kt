@@ -58,4 +58,29 @@ object PortadaDelMaestro {
 
     /** Todos los alumnos activos de sus grupos. */
     fun totalDeAlumnos(j: JornadaDelMaestro): Int = j.grupos.sumOf { it.alumnos.size }
+
+    /** Alumnos de sus grupos que entraron tarde hoy. Un retardo no es una falta: cuenta aparte de [sinEntrar]. */
+    fun conRetardo(j: JornadaDelMaestro): Int = j.grupos.sumOf { g -> g.alumnos.count { it.estado == EstadoEnLista.RETARDO } }
+
+    /** Los filtros de la lista de alumnos: todos, quien no ha entrado o quien entró tarde. */
+    enum class Filtro { TODOS, SIN_ENTRAR, CON_RETARDO }
+
+    /** La lista de un grupo bajo un filtro, en el mismo orden que ya traía (primero quien falta). */
+    fun filtrar(alumnos: List<AlumnoEnLista>, filtro: Filtro): List<AlumnoEnLista> = when (filtro) {
+        Filtro.TODOS -> alumnos
+        Filtro.SIN_ENTRAR -> alumnos.filter { it.estado == EstadoEnLista.FALTA }
+        Filtro.CON_RETARDO -> alumnos.filter { it.estado == EstadoEnLista.RETARDO }
+    }
+
+    /** Qué fracción del grupo ya tiene entrada, de 0 a 1. Un grupo sin alumnos es 0, no una división entre cero. */
+    fun avance(g: GrupoDelMaestro): Float = if (g.alumnos.isEmpty()) 0f else g.presentes.toFloat() / g.alumnos.size
+
+    /**
+     * La línea bajo el nombre de un grupo: «12 de 15 con entrada» y, si alguien llegó tarde, « · 2 con retardo».
+     * Sin materias: eso es de lo académico y el nombre del grupo ya es único.
+     */
+    fun subtituloDelGrupo(g: GrupoDelMaestro): String {
+        val tarde = g.alumnos.count { it.estado == EstadoEnLista.RETARDO }
+        return "${g.presentes} de ${g.alumnos.size} con entrada" + if (tarde > 0) " · $tarde con retardo" else ""
+    }
 }

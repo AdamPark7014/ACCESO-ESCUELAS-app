@@ -10,6 +10,7 @@
     <string name="nombre_app">QuillSlate</string>
 
     <!-- Acceso -->
+    <string name="acceso_valor">Entradas, salidas, avisos y pagos de tu escuela, en tu teléfono.</string>
     <string name="acceso_titulo">Entra con tu cuenta</string>
     <string name="acceso_subtitulo">La misma que usas en el portal del colegio.</string>
     <string name="acceso_correo">Correo</string>

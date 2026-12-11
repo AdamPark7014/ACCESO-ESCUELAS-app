@@ -19,19 +19,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -86,10 +82,19 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Avisos") },
-                actions = { AccionesDeCuenta(carga.cargando, { modelo.cargarAvisos() }, { modelo.salir() }) },
-            )
+            BarraDePestana("Avisos") {
+                // «Cómo te avisamos» vive en la barra: antes era un enlace suelto debajo de la lista.
+                if (estado.preferencias.visible) {
+                    IconButton(onClick = { modelo.abrir(Ruta.Canales) }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_canales),
+                            contentDescription = "Elegir cómo te avisamos",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                AccionesDeCuenta(carga.cargando, { modelo.cargarAvisos() }, { modelo.salir() })
+            }
         },
     ) { relleno ->
         ZonaDeslizable(carga.cargando, { modelo.cargarAvisos() }, Modifier.padding(relleno)) {
@@ -99,7 +104,10 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 carga.error?.let { texto ->
-                    item { Aviso(texto, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarAvisos() }) }
+                    item {
+                        if (carga.datos == null) EstadoDeError(texto, { modelo.cargarAvisos() })
+                        else Aviso(texto, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarAvisos() })
+                    }
                 }
                 if (carga.datos == null && carga.cargando) {
                     item { Cargando() }
@@ -110,16 +118,12 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilterChip(
-                                selected = hijoElegido == null,
-                                onClick = { hijoElegido = null },
-                                label = { Text("Todos") },
-                            )
+                            FichaDeFiltro(hijoElegido == null, { hijoElegido = null }, "Todos")
                             conteo.forEach { c ->
-                                FilterChip(
-                                    selected = hijoElegido == c.hijoId,
-                                    onClick = { hijoElegido = c.hijoId },
-                                    label = { Text(if (c.sinLeer > 0) "${c.hijo} (${c.sinLeer})" else c.hijo) },
+                                FichaDeFiltro(
+                                    hijoElegido == c.hijoId,
+                                    { hijoElegido = c.hijoId },
+                                    if (c.sinLeer > 0) "${c.hijo} (${c.sinLeer})" else c.hijo,
                                 )
                             }
                         }
@@ -135,29 +139,31 @@ fun PantallaAvisos(estado: EstadoPortal, modelo: ModeloPortal) {
                         )
                     }
                 }
-                if (renglones.isNotEmpty()) {
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column {
-                                renglones.forEachIndexed { i, r ->
-                                    if (i > 0) HorizontalDivider()
-                                    val navega = when (r.destino) {
-                                        DestinoDeAviso.DIA_DEL_HIJO, DestinoDeAviso.PAGOS -> true
-                                        DestinoDeAviso.PRIVACIDAD -> estado.privacidad.visible
-                                        DestinoDeAviso.NINGUNO -> false
+                // Por día, como una conversación: «Hoy», «Ayer», «5 dic». Dentro, solo la hora.
+                val porDia = renglones.groupBy { it.cuando.substringBefore(" · ") }
+                porDia.forEach { (dia, delDia) ->
+                    item(key = "dia-$dia") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                dia,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp).semantics { heading() },
+                            )
+                            Card(Modifier.fillMaxWidth()) {
+                                Column {
+                                    delDia.forEachIndexed { i, r ->
+                                        if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp))
+                                        val navega = when (r.destino) {
+                                            DestinoDeAviso.DIA_DEL_HIJO, DestinoDeAviso.PAGOS -> true
+                                            DestinoDeAviso.PRIVACIDAD -> estado.privacidad.visible
+                                            DestinoDeAviso.NINGUNO -> false
+                                        }
+                                        RenglonDeAvisoUi(r, navega) { alTocarAviso(r, modelo, estado) }
                                     }
-                                    RenglonDeAvisoUi(r, navega) { alTocarAviso(r, modelo, estado) }
                                 }
                             }
                         }
-                    }
-                }
-                if (estado.preferencias.visible && carga.datos != null) {
-                    item {
-                        TextButton(
-                            onClick = { modelo.abrir(Ruta.Canales) },
-                            modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto(),
-                        ) { Text("Elegir cómo te avisamos") }
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
@@ -180,8 +186,10 @@ private fun alTocarAviso(r: RenglonDeAviso, modelo: ModeloPortal, estado: Estado
     }
 }
 
-private fun moduloDeAviso(tipo: String): Pair<Modulo, Int> = when (tipo) {
-    "ENTRADA", "SALIDA" -> Modulo.ENTRADAS to R.drawable.ic_reloj
+internal fun moduloDeAviso(tipo: String): Pair<Modulo, Int> = when (tipo) {
+    // La flecha dice el sentido: entrar y salir ya no son el mismo reloj.
+    "ENTRADA" -> Modulo.ENTRADAS to R.drawable.ic_entrada
+    "SALIDA" -> Modulo.SIN_ENTRAR to R.drawable.ic_salida
     "INASISTENCIA" -> Modulo.SIN_ENTRAR to R.drawable.ic_gente
     "COBRO" -> Modulo.PAGOS to R.drawable.ic_pagos
     else -> Modulo.MAS to R.drawable.ic_candado
@@ -225,7 +233,12 @@ private fun RenglonDeAvisoUi(r: RenglonDeAviso, navega: Boolean, alTocar: () -> 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(r.cuando, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // El día ya está en el encabezado del grupo: aquí solo la hora.
+            Text(
+                r.cuando.substringAfter(" · ", r.cuando),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (navega) {
             Icon(
@@ -233,30 +246,6 @@ private fun RenglonDeAvisoUi(r: RenglonDeAviso, navega: Boolean, alTocar: () -> 
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
-            )
-        }
-    }
-}
-
-/** La campana de «Hoy»: cuántos avisos faltan por leer. Lleva a la pestaña de avisos. */
-@Composable
-internal fun CampanaDeAvisos(sinLeer: Int, alTocar: () -> Unit) {
-    IconButton(onClick = alTocar, modifier = Modifier.size(48.dp)) {
-        BadgedBox(
-            badge = {
-                if (sinLeer > 0) {
-                    Badge(
-                        containerColor = Modulo.AVISOS.color,
-                        contentColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    ) { Text(AvisosDeAcceso.cuentaParaInsignia(sinLeer)) }
-                }
-            },
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_avisos),
-                contentDescription = if (sinLeer > 0) "Avisos, $sinLeer sin leer" else "Avisos",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

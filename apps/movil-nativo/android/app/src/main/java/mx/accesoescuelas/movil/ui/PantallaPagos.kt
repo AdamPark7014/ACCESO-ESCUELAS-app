@@ -1,6 +1,8 @@
 package mx.accesoescuelas.movil.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -21,25 +23,28 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.CargoPorPagar
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.HijoConCuenta
+import mx.accesoescuelas.movil.dominio.TonoDeEntrada
 
 /**
  * Pagos de colegiaturas, para la familia, con una mano y mala señal.
@@ -58,13 +63,13 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Pagos") },
-                actions = { AccionesDeCuenta(estado.cargandoCuenta, { modelo.cargarCuenta() }, { modelo.salir() }) },
-            )
+            BarraDePestana("Pagos") {
+                AccionesDeCuenta(estado.cargandoCuenta, { modelo.cargarCuenta() }, { modelo.salir() })
+            }
         },
         bottomBar = {
-            if (cuenta != null && cuenta.hijos.any { it.pendientes.isNotEmpty() }) {
+            // Sin medio de pago en línea no hay nada que cobrar desde aquí: la barra solo diría «1 cargo $3,360» sin botón.
+            if (cuenta != null && medios.isNotEmpty() && cuenta.hijos.any { it.pendientes.isNotEmpty() }) {
                 BarraDePago(
                     total = total,
                     elegidos = estado.elegidos.size,
@@ -96,31 +101,25 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
                 // Con la barra de pago a la vista el error va junto al botón; aquí
                 // solo cuando no hay barra (sin cuenta o sin pendientes).
                 estado.errorCuenta?.takeIf { cuenta == null || cuenta.hijos.none { h -> h.pendientes.isNotEmpty() } }?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(it, color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = { modelo.cargarCuenta() }) { Text("Reintentar") }
-                        }
-                    }
+                    if (cuenta == null) EstadoDeError(it, { modelo.cargarCuenta() })
+                    else Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarCuenta() })
                 }
                 if (cuenta != null) {
                     Spacer(Modifier.height(12.dp))
-                    Resumen(cuenta.totalHoyCentavos, cuenta.vencidoCentavos)
+                    val hayPendientes = cuenta.hijos.any { it.pendientes.isNotEmpty() }
+                    Resumen(
+                        hoy = cuenta.totalHoyCentavos,
+                        vencido = cuenta.vencidoCentavos,
+                        // Lo que antes era una frase suelta debajo: ahora vive dentro del resumen, con su ícono.
+                        nota = if (medios.isEmpty() && hayPendientes) "El colegio todavía no recibe pagos en línea. Paga en caja." else null,
+                    )
                     if (cuenta.hijos.isEmpty()) {
                         Spacer(Modifier.height(24.dp))
                         Text("No hay alumnos con colegiaturas en tu cuenta.")
                     }
-                    if (medios.isEmpty() && cuenta.hijos.any { it.pendientes.isNotEmpty() }) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "El colegio todavía no recibe pagos en línea: paga en caja.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
                     cuenta.hijos.forEach { h ->
                         Spacer(Modifier.height(16.dp))
-                        TarjetaDeHijo(h, estado.elegidos, enabled = !estado.pagando) { modelo.alternar(it) }
+                        TarjetaDeHijo(h, estado.indiceDeHijo(h.alumnoId), estado.elegidos, enabled = !estado.pagando, seleccionable = medios.isNotEmpty()) { modelo.alternar(it) }
                     }
                 }
                 Spacer(Modifier.height(32.dp))
@@ -130,23 +129,48 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
 }
 
 @Composable
-private fun Resumen(hoy: Long, vencido: Long) {
+private fun Resumen(hoy: Long, vencido: Long, nota: String?) {
+    val c = Modulo.PAGOS.color
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Por pagar hoy", style = MaterialTheme.typography.bodyMedium)
-            Text(
-                Colegiaturas.pesos(hoy),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconoDeModulo(R.drawable.ic_pagos, Modulo.PAGOS, 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Por pagar hoy", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        Colegiaturas.pesos(hoy),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hoy == 0L) MaterialTheme.colorScheme.onSurface else c,
+                    )
+                }
+                if (hoy == 0L) Pastilla("Al corriente", TonoDeEntrada.PERMITIDO)
+            }
             if (vencido > 0) {
                 Text(
                     "${Colegiaturas.pesos(vencido)} ya vencieron",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else if (hoy == 0L) {
-                Text("Estás al corriente.", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (nota != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_info),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(nota, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -155,39 +179,55 @@ private fun Resumen(hoy: Long, vencido: Long) {
 @Composable
 private fun TarjetaDeHijo(
     h: HijoConCuenta,
+    indice: Int,
     elegidos: Set<String>,
     enabled: Boolean,
+    seleccionable: Boolean,
     alternar: (String) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(h.nombre, style = MaterialTheme.typography.titleMedium)
-                h.grupo?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AvatarDelHijo(h.nombre, 36, indice)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(h.nombre, style = MaterialTheme.typography.titleMedium)
+                    h.grupo?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             if (h.pendientes.isEmpty()) {
-                Text(
-                    "Sin pagos pendientes.",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Acceso.Permitido, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sin pagos pendientes", style = MaterialTheme.typography.bodyMedium)
+                }
             }
             h.pendientes.forEach { c ->
                 HorizontalDivider()
-                RenglonCargo(c, c.id in elegidos, enabled) { alternar(c.id) }
+                RenglonCargo(c, c.id in elegidos, enabled, seleccionable) { alternar(c.id) }
             }
             if (h.pagados.isNotEmpty()) {
                 HorizontalDivider()
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Text("Pagado", style = MaterialTheme.typography.labelMedium)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Pagado", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     h.pagados.take(3).forEach {
-                        Text(
-                            "${it.descripcion} · ${Colegiaturas.pesos(it.montoCentavos)}" +
-                                (it.pagadoEn?.let { f -> " · ${Colegiaturas.fechaCorta(f)}" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        // Concepto y fecha a la izquierda, monto alineado a la derecha: se lee como un recibo.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(it.descripcion, style = MaterialTheme.typography.bodyMedium)
+                                it.pagadoEn?.let { f ->
+                                    Text(
+                                        "Pagado el ${Colegiaturas.fechaCorta(f)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(Colegiaturas.pesos(it.montoCentavos), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -196,20 +236,25 @@ private fun TarjetaDeHijo(
 }
 
 @Composable
-private fun RenglonCargo(c: CargoPorPagar, elegido: Boolean, enabled: Boolean, alternar: () -> Unit) {
+private fun RenglonCargo(c: CargoPorPagar, elegido: Boolean, enabled: Boolean, seleccionable: Boolean, alternar: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             // Toda la fila es el objetivo táctil, no solo la casilla.
             // `toggleable` y no `clickable`: así TalkBack dice «marcada» o no.
-            .toggleable(value = elegido, enabled = enabled, role = Role.Checkbox, onValueChange = { alternar() })
-            .padding(start = 4.dp, end = 16.dp),
+            .then(
+                if (seleccionable) Modifier.toggleable(value = elegido, enabled = enabled, role = Role.Checkbox, onValueChange = { alternar() })
+                else Modifier,
+            )
+            .padding(start = if (seleccionable) 4.dp else 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // La casilla con su aire de 48 dp: sin él se veía pegada al texto y diminuta.
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Checkbox(checked = elegido, onCheckedChange = null, enabled = enabled)
+        // La casilla con su aire de 48 dp: sin él se veía pegada al texto y diminuta. Sin pago en línea no hay qué marcar.
+        if (seleccionable) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Checkbox(checked = elegido, onCheckedChange = null, enabled = enabled)
+            }
         }
         Column(Modifier.weight(1f)) {
             Text(c.descripcion, style = MaterialTheme.typography.bodyLarge)
@@ -226,7 +271,11 @@ private fun RenglonCargo(c: CargoPorPagar, elegido: Boolean, enabled: Boolean, a
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(Colegiaturas.pesos(c.totalCentavos), fontWeight = FontWeight.SemiBold)
+        Text(
+            Colegiaturas.pesos(c.totalCentavos),
+            fontWeight = FontWeight.Bold,
+            color = if (c.vencido) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

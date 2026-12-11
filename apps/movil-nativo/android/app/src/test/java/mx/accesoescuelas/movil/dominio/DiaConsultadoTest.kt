@@ -86,4 +86,24 @@ class DiaConsultadoTest {
         assertEquals("Viernes 11 de diciembre", DiaConsultado.fechaLarga("2026-12-11"))
         assertEquals("pronto", DiaConsultado.fechaLarga("pronto"))
     }
+
+    @Test
+    fun `el dia vecino va un dia atras o adelante y nunca al futuro`() {
+        assertEquals("2026-12-10", DiaConsultado.vecino("2026-12-11", -1, "2026-12-11"))
+        assertEquals("2026-12-11", DiaConsultado.vecino("2026-12-10", 1, "2026-12-11"))
+        // Mañana no existe todavía: el botón de «siguiente» se apaga.
+        assertNull(DiaConsultado.vecino("2026-12-11", 1, "2026-12-11"))
+    }
+
+    @Test
+    fun `el dia vecino se detiene a los sesenta dias y no inventa fechas`() {
+        // 60 días atrás todavía se puede ver; 61 ya no.
+        assertEquals("2026-10-12", DiaConsultado.vecino("2026-10-13", -1, "2026-12-11"))
+        assertNull(DiaConsultado.vecino("2026-10-12", -1, "2026-12-11"))
+        assertNull(DiaConsultado.vecino("pronto", -1, "2026-12-11"))
+        assertNull(DiaConsultado.vecino("2026-12-10", -1, "hoy"))
+        // Cruza el cambio de mes y de año sin tropezar.
+        assertEquals("2026-11-30", DiaConsultado.vecino("2026-12-01", -1, "2026-12-11"))
+        assertEquals("2027-01-01", DiaConsultado.vecino("2026-12-31", 1, "2027-01-05"))
+    }
 }

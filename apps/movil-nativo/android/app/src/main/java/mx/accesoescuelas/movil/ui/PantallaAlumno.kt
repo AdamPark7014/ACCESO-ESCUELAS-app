@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -113,37 +110,30 @@ fun PantallaInicioAlumno(estado: EstadoPortal, modelo: ModeloPortal) {
                     Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 estado.errorCuenta?.let { Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarCuenta() }) }
-                if (deuda != null && !estado.pagosNoAplican) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Mosaico(
-                            cifra = PortadaDeLaFamilia.pesosCortos(deuda.totalCentavos),
-                            etiqueta = PortadaDeLaFamilia.textoDeuda(deuda),
+                if (deuda != null && !estado.pagosNoAplican && deuda.totalCentavos > 0) {
+                    Card(Modifier.fillMaxWidth()) {
+                        FilaNavegable(
                             icono = R.drawable.ic_pagos,
                             modulo = Modulo.PAGOS,
-                            modifier = Modifier.weight(1f),
-                        ) { modelo.irA(Pestana.PAGOS) }
+                            titulo = "${PortadaDeLaFamilia.pesosCortos(deuda.totalCentavos)} ${PortadaDeLaFamilia.textoDeuda(deuda)}",
+                            detalle = "Toca para pagar",
+                            alTocar = { modelo.irA(Pestana.PAGOS) },
+                        )
                     }
                 }
                 if (!estado.cargandoCuenta || estado.cuenta != null || estado.pagosNoAplican) {
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                            Icon(
-                                painterResource(R.drawable.ic_info),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                if (conPagos) {
-                                    "Tus entradas y salidas del plantel las consulta tu familia desde su cuenta. Aquí ves y pagas tus colegiaturas."
-                                } else {
-                                    "Tus entradas y salidas del plantel las consulta tu familia desde su cuenta. Los pagos de tu nivel los hace tu familia."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
+                    // Una pantalla compuesta, no una nota arriba y el resto vacío: dice qué pasa con sus entradas y por qué.
+                    EstadoVacio(
+                        icono = R.drawable.ic_gente,
+                        modulo = Modulo.ENTRADAS,
+                        titulo = "Tu familia ve tus entradas y salidas",
+                        texto = if (conPagos) {
+                            "Cuando cruzas la puerta del plantel, tu familia recibe el aviso. Aquí revisas y pagas tus colegiaturas."
+                        } else {
+                            "Cuando cruzas la puerta del plantel, tu familia recibe el aviso. Los pagos de tu nivel los hace tu familia."
+                        },
+                        modifier = Modifier.padding(top = 32.dp),
+                    )
                 }
                 Spacer(Modifier.height(20.dp))
             }

@@ -3,7 +3,7 @@ package mx.accesoescuelas.movil.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,14 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,6 +149,7 @@ fun PantallaJustificantes(estado: EstadoPortal, modelo: ModeloPortal) {
                 items(lista, key = { it.id }) { j ->
                     TarjetaDeJustificante(
                         j = j,
+                        indiceDeHijo = estado.indiceDeHijo(j.alumnoId),
                         hoy = hoy,
                         puedeQuitar = Ausencias.puedeQuitar(j, estado.sesion?.usuarioId),
                         puedeAgregarComprobante = j.estado == "PENDIENTE" && j.registradoPorId == estado.sesion?.usuarioId,
@@ -167,17 +168,17 @@ fun PantallaJustificantes(estado: EstadoPortal, modelo: ModeloPortal) {
     }
 
     porQuitar?.let { id ->
-        AlertDialog(
-            onDismissRequest = { porQuitar = null },
-            title = { Text("¿Quitar este aviso?") },
-            text = { Text("El colegio dejará de verlo. Si tu hijo no va a ir, tendrás que avisarlo de nuevo.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    porQuitar = null
-                    modelo.quitarJustificante(id)
-                }) { Text("Quitar", color = MaterialTheme.colorScheme.error) }
+        HojaDeConfirmacion(
+            titulo = "¿Quitar este aviso?",
+            texto = "El colegio dejará de verlo. Si tu hijo no va a ir, tendrás que avisarlo de nuevo.",
+            confirmar = "Quitar aviso",
+            cancelar = "Dejarlo",
+            destructivo = true,
+            alConfirmar = {
+                porQuitar = null
+                modelo.quitarJustificante(id)
             },
-            dismissButton = { TextButton(onClick = { porQuitar = null }) { Text("Dejarlo") } },
+            alCancelar = { porQuitar = null },
         )
     }
 }
@@ -191,6 +192,7 @@ private fun tonoDeEstado(j: Justificante): TonoDeEntrada = when (j.estado) {
 @Composable
 private fun TarjetaDeJustificante(
     j: Justificante,
+    indiceDeHijo: Int,
     hoy: String,
     puedeQuitar: Boolean,
     puedeAgregarComprobante: Boolean,
@@ -199,8 +201,15 @@ private fun TarjetaDeJustificante(
     alAgregarComprobante: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Los botones de texto ya traen su propio aire (48 dp): con ellos abajo el borde inferior se acorta.
+        val conBotones = puedeQuitar || puedeAgregarComprobante
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (conBotones) 4.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarDelHijo(j.alumno ?: "Hijo", 40, indiceDeHijo)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         j.alumno?.let { PortadaDeLaFamilia.nombreDePila(it) } ?: "Tu hijo",
@@ -224,11 +233,18 @@ private fun TarjetaDeJustificante(
                 Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             if (j.estado == "RECHAZADO") {
-                Text(
-                    "El colegio lo rechazó" + (j.motivoRechazo?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "."),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                // El motivo del colegio en su propio recuadro: antes era un párrafo rojo pegado a la tarjeta.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Acceso.Denegado.copy(alpha = 0.10f), MaterialTheme.shapes.small)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text("El colegio lo rechazó", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                    j.motivoRechazo?.takeIf { it.isNotBlank() }?.let {
+                        Text(it.replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
             j.comprobante?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,12 +271,14 @@ private fun TarjetaDeJustificante(
                     Text("Un momento…", style = MaterialTheme.typography.bodySmall)
                 }
             } else if (puedeQuitar || puedeAgregarComprobante) {
-                Row(Modifier.alineadoAlTexto(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Una acción a cada lado: «agregar» y «quitar» juntos se confundían de un toque.
+                Row(Modifier.fillMaxWidth().alineadoAlTexto(), verticalAlignment = Alignment.CenterVertically) {
                     if (puedeAgregarComprobante) {
                         TextButton(onClick = alAgregarComprobante, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(if (j.comprobante == null) "Agregar comprobante" else "Cambiar comprobante")
                         }
                     }
+                    Spacer(Modifier.weight(1f))
                     if (puedeQuitar) {
                         TextButton(onClick = alQuitar, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("Quitar", color = MaterialTheme.colorScheme.error)
@@ -326,17 +344,24 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
         topBar = { BarraDePantalla("Avisar que no va", { modelo.volver() }) },
         bottomBar = {
             Surface(tonalElevation = 3.dp, modifier = Modifier.imePadding()) {
-                Button(
-                    onClick = { enviar() },
-                    enabled = !ocupado,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
-                ) {
-                    if (ocupado) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Avisando…")
-                    } else {
-                        Text("Avisar al colegio")
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Lo que falta, a la vista: antes el botón parecía listo y el motivo salía hasta apretarlo.
+                    val pendiente = NuevaAusencia.falta(borrador)
+                    if (pendiente != null && !ocupado) {
+                        Text(pendiente, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(
+                        onClick = { enviar() },
+                        enabled = !ocupado && pendiente == null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) {
+                        if (ocupado) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Avisando…")
+                        } else {
+                            Text("Avisar al colegio")
+                        }
                     }
                 }
             }
@@ -353,16 +378,12 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
             // ¿Quién? Con un solo hijo no se pregunta.
             if (hijos.size > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("¿Quién no va?", style = MaterialTheme.typography.titleSmall)
+                    Text("¿Quién no va?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         hijos.forEach { h ->
-                            FilterChip(
-                                selected = alumnoId == h.id,
-                                onClick = { alumnoId = h.id },
-                                label = { Text(h.nombreDePila) },
-                            )
+                            FichaDeFiltro(alumnoId == h.id, { alumnoId = h.id }, h.nombreDePila)
                         }
                     }
                 }
@@ -374,16 +395,10 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
 
             // ¿Cuándo?
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("¿Cuándo?", style = MaterialTheme.typography.titleSmall)
+                Text("¿Cuándo?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = { eligiendoFecha = "desde" },
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    ) { Text("Desde ${FechasLegibles.corta(desde, hoy)}") }
-                    OutlinedButton(
-                        onClick = { eligiendoFecha = "hasta" },
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    ) { Text("Hasta ${FechasLegibles.corta(hasta, hoy)}") }
+                    CampoDeFecha("Desde", FechasLegibles.corta(desde, hoy), Modifier.weight(1f)) { eligiendoFecha = "desde" }
+                    CampoDeFecha("Hasta", FechasLegibles.corta(hasta, hoy), Modifier.weight(1f)) { eligiendoFecha = "hasta" }
                 }
                 Text(
                     NuevaAusencia.diasEnPalabras(borrador),
@@ -395,7 +410,11 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
 
             // ¿Por qué?
             Column {
-                Text("¿Por qué?", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("¿Por qué?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    Spacer(Modifier.width(8.dp))
+                    Text("Obligatorio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Ausencias.CATEGORIAS.forEach { c ->
                     Row(
                         Modifier
@@ -415,7 +434,13 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
                     label = {
                         Text(if (categoria == Ausencias.CATEGORIA_OTRO) "Cuenta qué pasó (obligatorio)" else "Nota (opcional)")
                     },
-                    supportingText = { Text("${nota.length}/${Ausencias.NOTA_MAXIMA} · La lee solo quien revisa en el colegio") },
+                    supportingText = {
+                        // El contador solo molesta cuando se acerca al tope.
+                        Text(
+                            if (nota.length >= Ausencias.NOTA_MAXIMA - 60) "${nota.length}/${Ausencias.NOTA_MAXIMA} · La lee solo quien revisa en el colegio"
+                            else "La lee solo quien revisa en el colegio",
+                        )
+                    },
                     minLines = 2,
                     maxLines = 5,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -484,6 +509,21 @@ fun PantallaNuevoJustificante(estado: EstadoPortal, modelo: ModeloPortal, ruta: 
             },
             dismissButton = { TextButton(onClick = { eligiendoFecha = null }) { Text("Cancelar") } },
         ) { DatePicker(state = selector) }
+    }
+}
+
+/** Un campo de fecha con la misma forma (12 dp) que las fichas y el campo de nota: se ve la etiqueta y el día elegido. */
+@Composable
+private fun CampoDeFecha(etiqueta: String, valor: String, modifier: Modifier, alTocar: () -> Unit) {
+    OutlinedButton(
+        onClick = alTocar,
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Column(horizontalAlignment = Alignment.Start, modifier = Modifier.fillMaxWidth()) {
+            Text(etiqueta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(valor, style = MaterialTheme.typography.titleSmall)
+        }
     }
 }
 

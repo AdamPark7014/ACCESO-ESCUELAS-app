@@ -29,14 +29,14 @@ object FechasLegibles {
         return if (anioDeHoy != null && anioDeHoy != f.year) "$base ${f.year}" else base
     }
 
-    /** «8 dic», «8 → 10 dic» (mismo mes) o «30 nov → 2 dic». */
+    /** «8 dic», «8 al 10 dic» (mismo mes) o «30 nov al 2 dic». Con «al» y no con una flecha: se lee igual con el lector de pantalla. */
     fun rango(desde: String, hasta: String, hoy: String? = null): String {
         val a = dia(desde)
         val b = dia(hasta)
-        if (a == null || b == null) return "$desde → $hasta"
+        if (a == null || b == null) return "$desde al $hasta"
         if (a == b) return corta(desde, hoy)
         val mismoMes = a.year == b.year && a.monthValue == b.monthValue
-        return if (mismoMes) "${a.dayOfMonth} → ${corta(hasta, hoy)}" else "${corta(desde, hoy)} → ${corta(hasta, hoy)}"
+        return if (mismoMes) "${a.dayOfMonth} al ${corta(hasta, hoy)}" else "${corta(desde, hoy)} al ${corta(hasta, hoy)}"
     }
 
     /** El día de calendario del colegio al que pertenece un instante: «2026-12-08». `null` si la marca no se entiende. */

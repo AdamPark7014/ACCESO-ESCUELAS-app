@@ -57,6 +57,21 @@ object DiaConsultado {
                 )
             }
 
+    /** Cuántos días hacia atrás deja mirar la flecha del día: lo que el colegio guarda a la mano. */
+    const val DIAS_ATRAS = 60L
+
+    /**
+     * El día vecino de uno que se está viendo: `delta` -1 es el anterior y +1 el siguiente. `null` cuando quedaría en el
+     * futuro (no hay nada que ver mañana), más allá de [DIAS_ATRAS] o si la fecha no se entiende.
+     */
+    fun vecino(fecha: String, delta: Long, hoy: String): String? {
+        val f = runCatching { LocalDate.parse(fecha) }.getOrNull() ?: return null
+        val h = runCatching { LocalDate.parse(hoy) }.getOrNull() ?: return null
+        val nuevo = f.plusDays(delta)
+        if (nuevo.isAfter(h) || nuevo.isBefore(h.minusDays(DIAS_ATRAS))) return null
+        return nuevo.toString()
+    }
+
     /** «Sábado 6 de diciembre» de «2026-12-06»; el texto crudo si no se entiende. */
     fun fechaLarga(fecha: String): String =
         runCatching { PortadaDelMaestro.fechaLarga(LocalDate.parse(fecha)) }.getOrDefault(fecha)

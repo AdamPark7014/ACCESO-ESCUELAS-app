@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,17 +68,17 @@ fun AccionesDeCuenta(actualizando: Boolean, alActualizar: () -> Unit, alSalir: (
         }
     }
     if (confirmar) {
-        AlertDialog(
-            onDismissRequest = { confirmar = false },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Tendrás que volver a escribir tu correo y contraseña.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmar = false
-                    alSalir()
-                }) { Text("Cerrar sesión") }
+        HojaDeConfirmacion(
+            titulo = "¿Cerrar sesión?",
+            texto = "Tendrás que volver a escribir tu correo y contraseña.",
+            confirmar = "Cerrar sesión",
+            cancelar = "Cancelar",
+            destructivo = true,
+            alConfirmar = {
+                confirmar = false
+                alSalir()
             },
-            dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Cancelar") } },
+            alCancelar = { confirmar = false },
         )
     }
 }

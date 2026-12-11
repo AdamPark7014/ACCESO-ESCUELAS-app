@@ -3,13 +3,16 @@ package mx.accesoescuelas.movil.ui
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationBarItemColors
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -120,10 +123,26 @@ private val tipografia = Typography().let { base ->
     )
 }
 
+/**
+ * Una sola familia de esquinas: las fichas (8 dp) y los campos de texto (4 dp) de fábrica no se parecían entre sí ni a
+ * las tarjetas. Ahora fichas, campos y fechas miden 12 dp y las tarjetas 16 dp.
+ */
+private val formas = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+)
+
 @Composable
 fun TemaColegio(contenido: @Composable () -> Unit) {
     val oscuro = isSystemInDarkTheme()
-    MaterialTheme(colorScheme = if (oscuro) esquemaOscuro else esquema, typography = tipografia, content = contenido)
+    MaterialTheme(
+        colorScheme = if (oscuro) esquemaOscuro else esquema,
+        typography = tipografia,
+        shapes = formas,
+        content = contenido,
+    )
 }
 
 /*

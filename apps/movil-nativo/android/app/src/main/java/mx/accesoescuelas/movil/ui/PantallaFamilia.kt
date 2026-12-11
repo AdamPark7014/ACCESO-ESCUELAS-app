@@ -2,6 +2,7 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +24,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,7 +50,7 @@ import kotlinx.coroutines.delay
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.HijoConSuDia
 import mx.accesoescuelas.movil.dominio.AcumuladoDelHijo
-import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
+import mx.accesoescuelas.movil.dominio.Deuda
 import mx.accesoescuelas.movil.dominio.DiaDelHijo
 import mx.accesoescuelas.movil.dominio.EstadoDelDia
 import mx.accesoescuelas.movil.dominio.PortadaDeLaFamilia
@@ -118,10 +121,7 @@ fun PantallaHoyFamilia(
                     }
                 },
                 actions = {
-                    // La campana: cuántos avisos faltan por leer. Solo si el servidor le da los avisos a esta cuenta.
-                    if (estado.avisos.visible && estado.avisos.datos != null) {
-                        CampanaDeAvisos(AvisosDeAcceso.sinLeer(estado.avisos.datos)) { modelo.irA(Pestana.AVISOS) }
-                    }
+                    // Sin campana: la pestaña «Avisos» de abajo ya lleva la cuenta de lo no leído (antes salía dos veces).
                     AccionesDeCuenta(estado.cargando, { modelo.refrescar() }, { modelo.salir() })
                 },
             )
@@ -139,7 +139,10 @@ fun PantallaHoyFamilia(
                 if (dia == null && estado.cargando) {
                     Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
-                estado.error?.let { Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.refrescar() }) }
+                estado.error?.let {
+                    if (dia == null) EstadoDeError(it, { modelo.refrescar() })
+                    else Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.refrescar() })
+                }
                 if (dia != null && dia.hijos.isEmpty()) {
                     Text(androidx.compose.ui.res.stringResource(R.string.hijos_sin_hijos))
                 }
@@ -150,25 +153,14 @@ fun PantallaHoyFamilia(
                     val estadosDeHoy = dia.hijos.map { DiaDelHijo.estado(it.marcajes, it.cierre, zona, estado.traidoEn ?: Instant.now()) }
                     val entraron = PortadaDeLaFamilia.entraron(estadosDeHoy)
 
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ResumenDeHoy(
+                        entraron = entraron,
+                        total = dia.hijos.size,
                         // En fin de semana no se espera a nadie: sin «entraron hoy».
-                        if (!finDeSemana) {
-                            Mosaico(
-                                cifra = PortadaDeLaFamilia.entraronDeTodos(entraron, dia.hijos.size),
-                                etiqueta = if (dia.hijos.size == 1) "hijo entró hoy" else "hijos entraron hoy",
-                                icono = R.drawable.ic_gente,
-                                modulo = Modulo.ENTRADAS,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Mosaico(
-                            cifra = deuda?.let { PortadaDeLaFamilia.pesosCortos(it.totalCentavos) } ?: "—",
-                            etiqueta = deuda?.let { PortadaDeLaFamilia.textoDeuda(it) } ?: "por pagar",
-                            icono = R.drawable.ic_pagos,
-                            modulo = Modulo.PAGOS,
-                            modifier = Modifier.weight(1f),
-                        ) { modelo.irA(Pestana.PAGOS) }
-                    }
+                        mostrarEntradas = !finDeSemana,
+                        deuda = deuda,
+                        alPagar = { modelo.irA(Pestana.PAGOS) },
+                    )
 
                     if (finDeSemana) {
                         val viejo = deuda?.masViejo
@@ -186,15 +178,16 @@ fun PantallaHoyFamilia(
                         Card(Modifier.fillMaxWidth()) {
                             dia.hijos.forEachIndexed { i, h ->
                                 if (i > 0) HorizontalDivider()
-                                RenglonDeHijo(h, acumulados?.get(h.alumnoId), cargando = acumulados == null) {
+                                RenglonDeHijo(h, i, acumulados?.get(h.alumnoId), cargando = acumulados == null) {
                                     modelo.abrir(Ruta.DiaDelHijo(h.alumnoId, RelojEscolar.fechaEscolarDeHoy(zona, ahoraDelDia)))
                                 }
                             }
                         }
                     } else {
-                        dia.hijos.forEach { h ->
+                        dia.hijos.forEachIndexed { indice, h ->
                             TarjetaDelHijo(
                                 hijo = h,
+                                indice = indice,
                                 acumulado = acumulados?.get(h.alumnoId),
                                 cargando = acumulados == null,
                                 zona = zona,
@@ -203,6 +196,10 @@ fun PantallaHoyFamilia(
                                 // «Avisar que no va»: solo si todavía no entró y el servidor le deja avisar a esta cuenta.
                                 alAvisar = if (estado.justificantes.visible) {
                                     { modelo.abrir(Ruta.NuevoJustificante(h.alumnoId)) }
+                                } else null,
+                                // Los días sin entrada llevan a donde se justifican, no a ninguna parte.
+                                alVerJustificantes = if (estado.justificantes.visible) {
+                                    { modelo.abrir(Ruta.Justificantes) }
                                 } else null,
                             )
                         }
@@ -214,11 +211,16 @@ fun PantallaHoyFamilia(
     }
 }
 
-private val TONOS_DE_HIJO = listOf(Modulo.ENTRADAS, Modulo.SIN_ENTRAR, Modulo.AVISOS, Modulo.PAGOS)
+// Sin el café de Pagos: el dinero tiene su color y un hijo no debe parecer un cobro.
+private val TONOS_DE_HIJO = listOf(Modulo.ENTRADAS, Modulo.HOY, Modulo.AVISOS, Modulo.SIN_ENTRAR, Modulo.MAS)
 
+/**
+ * La inicial del hijo sobre su color. Con `indice` (su lugar en la lista de hijos) dos hermanos nunca comparten color;
+ * sin él, el color sale del nombre.
+ */
 @Composable
-internal fun AvatarDelHijo(nombre: String, tamano: Int = 44) {
-    val m = TONOS_DE_HIJO[(nombre.hashCode() and 0x7fffffff) % TONOS_DE_HIJO.size]
+internal fun AvatarDelHijo(nombre: String, tamano: Int = 44, indice: Int = -1) {
+    val m = TONOS_DE_HIJO[(if (indice >= 0) indice else (nombre.hashCode() and 0x7fffffff)) % TONOS_DE_HIJO.size]
     Box(
         Modifier.size(tamano.dp).background(m.color.copy(alpha = 0.16f), CircleShape).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
@@ -235,10 +237,13 @@ internal fun Pastilla(texto: String, tono: TonoDeEntrada) {
         TonoDeEntrada.DENEGADO -> Acceso.Denegado
         TonoDeEntrada.NEUTRO -> Acceso.SinJuzgar
     }
+    // En oscuro el semáforo se aclara para el texto: rojo sobre rojo oscuro daba menos de 3:1.
+    val oscuro = isSystemInDarkTheme()
+    val tinta = if (oscuro) lerp(c, Color.White, 0.55f) else c
     Box(
-        Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.background(c.copy(alpha = if (oscuro) 0.22f else 0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(texto, color = c, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(texto, color = tinta, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -255,12 +260,14 @@ private fun nivelLegible(nivel: String?): String? = when (nivel) {
 @Composable
 private fun TarjetaDelHijo(
     hijo: HijoConSuDia,
+    indice: Int,
     acumulado: AcumuladoDelHijo?,
     cargando: Boolean,
     zona: ZoneId,
     ahora: Instant,
     alTocar: () -> Unit,
     alAvisar: (() -> Unit)?,
+    alVerJustificantes: (() -> Unit)?,
 ) {
     val estadoDia = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
     val pastilla = PortadaDeLaFamilia.pastilla(estadoDia)
@@ -269,10 +276,10 @@ private fun TarjetaDelHijo(
             Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarDelHijo(hijo.nombre)
+                AvatarDelHijo(hijo.nombre, indice = indice)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(PortadaDeLaFamilia.nombreDePila(hijo.nombre), style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -284,15 +291,6 @@ private fun TarjetaDelHijo(
                 }
                 if (pastilla != null) Pastilla(pastilla.first, pastilla.second)
             }
-            HorizontalDivider()
-            val sinEntrada = PortadaDeLaFamilia.diasSinEntrada(acumulado)
-            val vacio = if (cargando) "…" else "—"
-            Dato(
-                sinEntrada?.toString() ?: vacio,
-                if (sinEntrada == 1) "día sin entrada en el periodo" else "días sin entrada en el periodo",
-                if (sinEntrada == 1) "día sin registro de entrada en el periodo" else "días sin registro de entrada en el periodo",
-                Modifier.fillMaxWidth(),
-            )
             val lineaDeEntrada = PortadaDeLaFamilia.lineaDeEntrada(estadoDia)
             if (lineaDeEntrada != null) {
                 Row(
@@ -307,8 +305,13 @@ private fun TarjetaDelHijo(
                     Text(lineaDeEntrada, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
+            // Solo si hay algo que decir: «0 días sin entrada» en cada tarjeta era ruido. Con días, lleva a justificarlos.
+            val sinEntrada = PortadaDeLaFamilia.diasSinEntrada(acumulado)
+            if (sinEntrada != null && sinEntrada > 0) {
+                DiasSinEntrada(sinEntrada, alVerJustificantes)
+            }
             if (alAvisar != null && estadoDia !is EstadoDelDia.Entro && estadoDia !is EstadoDelDia.SoloSalida) {
-                TextButton(onClick = alAvisar, modifier = Modifier.heightIn(min = 48.dp).alineadoAlTexto()) {
+                FilledTonalButton(onClick = alAvisar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Avisar que no va")
                 }
             }
@@ -316,12 +319,73 @@ private fun TarjetaDelHijo(
     }
 }
 
+/** «3 días sin entrada este periodo · Justificar ›»: se toca para ver y justificar. Sin justificantes en la cuenta, es solo el dato. */
 @Composable
-private fun Dato(cifra: String, etiqueta: String, completa: String, modifier: Modifier) {
-    Row(modifier.clearAndSetSemantics { contentDescription = "$cifra $completa" }, verticalAlignment = Alignment.CenterVertically) {
-        Text(cifra, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        Text(etiqueta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun DiasSinEntrada(dias: Int, alTocar: (() -> Unit)?) {
+    val texto = if (dias == 1) "1 día sin entrada este periodo" else "$dias días sin entrada este periodo"
+    val c = Acceso.Retardo
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(c.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+            .then(if (alTocar != null) Modifier.clickable(role = Role.Button, onClickLabel = "Ver justificantes") { alTocar() } else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(texto, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (alTocar != null) {
+            Text("Justificar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Icon(painterResource(R.drawable.ic_siguiente), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Lo primero que contesta «Hoy»: cuántos de mis hijos ya entraron y cuánto debo, en un solo bloque bajo (antes eran dos
+ * mosaicos de 150 dp). Lo de pagar se toca y lleva a Pagos; lo de las entradas es un dato, no un botón.
+ */
+@Composable
+private fun ResumenDeHoy(entraron: Int, total: Int, mostrarEntradas: Boolean, deuda: Deuda?, alPagar: () -> Unit) {
+    val hayDeuda = deuda != null && deuda.totalCentavos > 0
+    if (!mostrarEntradas && !hayDeuda) return
+    Card(Modifier.fillMaxWidth()) {
+        Column {
+            if (mostrarEntradas) {
+                val todos = entraron == total && total > 0
+                val frase = PortadaDeLaFamilia.entraronDeTodos(entraron, total) +
+                    if (total == 1) " hijo ya entró" else " hijos ya entraron"
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = frase },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconoDeModulo(if (todos) R.drawable.ic_check else R.drawable.ic_gente, Modulo.ENTRADAS, 40.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(frase, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (todos) "Todos llegaron a la escuela" else "Los demás todavía no cruzan la puerta",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (mostrarEntradas && hayDeuda) HorizontalDivider(Modifier.padding(start = 70.dp))
+            if (hayDeuda) {
+                FilaNavegable(
+                    icono = R.drawable.ic_pagos,
+                    modulo = Modulo.PAGOS,
+                    titulo = "${PortadaDeLaFamilia.pesosCortos(deuda.totalCentavos)} ${PortadaDeLaFamilia.textoDeuda(deuda)}",
+                    detalle = "Toca para pagar",
+                    alTocar = alPagar,
+                )
+            }
+        }
     }
 }
 
@@ -352,7 +416,7 @@ private fun TarjetaDeVencido(titulo: String, detalle: String, alTocar: () -> Uni
 }
 
 @Composable
-private fun RenglonDeHijo(hijo: HijoConSuDia, acumulado: AcumuladoDelHijo?, cargando: Boolean, alTocar: () -> Unit) {
+private fun RenglonDeHijo(hijo: HijoConSuDia, indice: Int, acumulado: AcumuladoDelHijo?, cargando: Boolean, alTocar: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -361,7 +425,7 @@ private fun RenglonDeHijo(hijo: HijoConSuDia, acumulado: AcumuladoDelHijo?, carg
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarDelHijo(hijo.nombre, 40)
+        AvatarDelHijo(hijo.nombre, 40, indice)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

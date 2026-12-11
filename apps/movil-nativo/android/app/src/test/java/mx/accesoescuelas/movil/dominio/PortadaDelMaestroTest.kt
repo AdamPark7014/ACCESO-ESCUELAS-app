@@ -70,4 +70,38 @@ class PortadaDelMaestroTest {
         assertNull(PortadaDelMaestro.cierreMasTemprano(emptyList()))
         assertNull(PortadaDelMaestro.cierreMasTemprano(listOf("nada")))
     }
+
+    @Test
+    fun `los retardos se cuentan aparte de los que no han entrado`() {
+        val j = jornada()
+        assertEquals(1, PortadaDelMaestro.conRetardo(j))
+        assertEquals(1, PortadaDelMaestro.sinEntrar(j))
+    }
+
+    @Test
+    fun `cada filtro deja solo lo suyo y respeta el orden`() {
+        val alumnos = jornada().grupos.single().alumnos
+        assertEquals(alumnos, PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.TODOS))
+        assertEquals(listOf("Ana"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.SIN_ENTRAR).map { it.nombre })
+        assertEquals(listOf("Caro"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.CON_RETARDO).map { it.nombre })
+        assertTrue(PortadaDelMaestro.filtrar(emptyList(), PortadaDelMaestro.Filtro.SIN_ENTRAR).isEmpty())
+    }
+
+    @Test
+    fun `el avance de un grupo es la fraccion con entrada y un grupo vacio es cero`() {
+        val g = jornada().grupos.single()
+        // Beto y Caro entraron; Dani está descartado y Ana falta: 2 de 4.
+        assertEquals(0.5f, PortadaDelMaestro.avance(g), 0.0001f)
+        assertEquals(0f, PortadaDelMaestro.avance(GrupoDelMaestro("v", "vacío", emptyList(), emptyList())), 0f)
+    }
+
+    @Test
+    fun `el subtitulo de un grupo dice cuantos entraron y los retardos, sin materias`() {
+        val g = jornada().grupos.single()
+        // 2 de 4 con entrada y Caro llegó tarde; la materia del grupo no aparece.
+        assertEquals("2 de 4 con entrada · 1 con retardo", PortadaDelMaestro.subtituloDelGrupo(g))
+        val sinTarde = g.copy(alumnos = g.alumnos.filter { it.estado != EstadoEnLista.RETARDO })
+        assertEquals("1 de 3 con entrada", PortadaDelMaestro.subtituloDelGrupo(sinTarde))
+        assertEquals("0 de 0 con entrada", PortadaDelMaestro.subtituloDelGrupo(GrupoDelMaestro("v", "vacío", listOf("Mate"), emptyList())))
+    }
 }

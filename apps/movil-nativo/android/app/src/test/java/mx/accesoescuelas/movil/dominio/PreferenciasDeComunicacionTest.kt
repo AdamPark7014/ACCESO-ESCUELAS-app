@@ -15,4 +15,24 @@ class PreferenciasDeComunicacionTest {
     fun `un tipo que aun no se conoce se enseña tal cual`() {
         assertEquals("OTRO_NUEVO", Preferencias.nombreDelTipo("OTRO_NUEVO"))
     }
+
+    private fun pref(origen: String, baja: Boolean = false) = PreferenciaDeAviso(
+        tipo = "ENTRADA",
+        canales = listOf("INAPP"),
+        origen = origen,
+        bajaVoluntaria = baja,
+        permitidos = listOf("INAPP", "EMAIL"),
+    )
+
+    @Test
+    fun `de donde sale la eleccion se dice en habla de familia`() {
+        assertEquals("Tu elección", Preferencias.procedencia(pref("preferencia")))
+        assertEquals("Lo decide el colegio", Preferencias.procedencia(pref("omision")))
+        assertEquals("No te llegará nada de esto", Preferencias.procedencia(pref("preferencia", baja = true)))
+    }
+
+    @Test
+    fun `el canal de la app se llama En la app`() {
+        assertEquals("En la app", Preferencias.nombreDelCanal("INAPP"))
+    }
 }

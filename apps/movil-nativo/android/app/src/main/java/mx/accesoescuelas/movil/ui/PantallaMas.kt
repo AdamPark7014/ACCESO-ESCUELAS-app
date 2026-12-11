@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,17 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,26 +52,44 @@ fun PantallaMas(estado: EstadoPortal, modelo: ModeloPortal) {
     val porRevisar = estado.justificantes.datos.orEmpty().count { it.estado == "PENDIENTE" }
     val sesion = estado.sesion
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Más") }) }) { relleno ->
+    val hijos = estado.hijosDelPortal().map { it.nombreDePila }
+
+    Scaffold(topBar = { BarraDePestana("Más") }) { relleno ->
         Column(
             Modifier
                 .padding(relleno)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // El perfil dice a quién pertenece la cuenta y de quiénes es tutor, no solo un correo crudo.
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape).clearAndSetSemantics { },
+                        Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, CircleShape).clearAndSetSemantics { },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(iniciales(sesion?.nombre), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                        Text(
+                            iniciales(sesion?.nombre),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(sesion?.nombre.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Text(sesion?.nombre.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                        if (hijos.isNotEmpty()) {
+                            Text(
+                                "Tutor de " + hijos.joinToString(", ").let { t ->
+                                    if (hijos.size > 1) t.substringBeforeLast(", ") + " y " + hijos.last() else t
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
                         Text(
                             sesion?.correo.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
@@ -87,7 +102,7 @@ fun PantallaMas(estado: EstadoPortal, modelo: ModeloPortal) {
 
             val filas = buildList<@Composable () -> Unit> {
                 if (estado.justificantes.visible) add {
-                    FilaDeMas(
+                    FilaNavegable(
                         icono = R.drawable.ic_justificante,
                         modulo = Modulo.SIN_ENTRAR,
                         titulo = "Justificantes",
@@ -95,7 +110,7 @@ fun PantallaMas(estado: EstadoPortal, modelo: ModeloPortal) {
                     ) { modelo.abrir(Ruta.Justificantes) }
                 }
                 if (estado.privacidad.visible) add {
-                    FilaDeMas(
+                    FilaNavegable(
                         icono = R.drawable.ic_rostro,
                         modulo = Modulo.ENTRADAS,
                         titulo = "Privacidad y rostro",
@@ -103,7 +118,7 @@ fun PantallaMas(estado: EstadoPortal, modelo: ModeloPortal) {
                     ) { modelo.abrir(Ruta.Privacidad) }
                 }
                 if (estado.preferencias.visible) add {
-                    FilaDeMas(
+                    FilaNavegable(
                         icono = R.drawable.ic_canales,
                         modulo = Modulo.AVISOS,
                         titulo = "Cómo te avisamos",
@@ -115,57 +130,49 @@ fun PantallaMas(estado: EstadoPortal, modelo: ModeloPortal) {
                 Card(Modifier.fillMaxWidth()) {
                     Column {
                         filas.forEachIndexed { i, fila ->
-                            if (i > 0) HorizontalDivider()
+                            if (i > 0) HorizontalDivider(Modifier.padding(start = 70.dp))
                             fila()
                         }
                     }
                 }
             }
 
-            OutlinedButton(
-                onClick = { confirmarSalida = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("Cerrar sesión", color = MaterialTheme.colorScheme.error) }
+            // Salir es raro y destructivo: una fila tranquila al final, no un botón grande que compita con lo de uso diario.
+            Card(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Cerrar sesión") { confirmarSalida = true }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_salida),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text("Cerrar sesión", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 
     if (confirmarSalida) {
-        AlertDialog(
-            onDismissRequest = { confirmarSalida = false },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Tendrás que volver a escribir tu correo y contraseña.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarSalida = false
-                    modelo.salir()
-                }) { Text("Cerrar sesión") }
+        HojaDeConfirmacion(
+            titulo = "¿Cerrar sesión?",
+            texto = "Tendrás que volver a escribir tu correo y contraseña.",
+            confirmar = "Cerrar sesión",
+            cancelar = "Cancelar",
+            destructivo = true,
+            alConfirmar = {
+                confirmarSalida = false
+                modelo.salir()
             },
-            dismissButton = { TextButton(onClick = { confirmarSalida = false }) { Text("Cancelar") } },
-        )
-    }
-}
-
-@Composable
-private fun FilaDeMas(icono: Int, modulo: Modulo, titulo: String, detalle: String, alTocar: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(role = Role.Button) { alTocar() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconoDeModulo(icono, modulo, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(titulo, style = MaterialTheme.typography.titleSmall)
-            Text(detalle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(
-            painterResource(R.drawable.ic_siguiente),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            alCancelar = { confirmarSalida = false },
         )
     }
 }

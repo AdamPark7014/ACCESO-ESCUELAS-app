@@ -611,6 +611,19 @@ class ModeloPortal(
         }
     }
 
+    /**
+     * Cambia el día que se está viendo sin apilar otra pantalla: la flecha de «ayer» y «mañana». Reemplaza la ruta de
+     * arriba; «atrás» sigue sacando de un solo golpe la pantalla del hijo.
+     */
+    fun cambiarDia(fecha: String) {
+        val e = _estado.value
+        val actual = e.ruta.lastOrNull() as? Ruta.DiaDelHijo ?: return
+        if (actual.fecha == fecha) return
+        val nueva = actual.copy(fecha = fecha)
+        _estado.value = e.copy(ruta = e.ruta.dropLast(1) + nueva)
+        cargarDia(nueva)
+    }
+
     fun reintentarDia() {
         (_estado.value.ruta.lastOrNull() as? Ruta.DiaDelHijo)?.let { cargarDia(it) }
     }

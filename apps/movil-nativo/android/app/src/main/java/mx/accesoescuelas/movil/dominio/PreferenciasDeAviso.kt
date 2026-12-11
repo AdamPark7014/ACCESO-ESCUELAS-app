@@ -45,8 +45,8 @@ object Preferencias {
 
     /** Qué se le dice a la familia sobre de dónde sale esta elección. */
     fun procedencia(pref: PreferenciaDeAviso): String = when {
-        pref.bajaVoluntaria -> "Baja voluntaria — no te llegará nada de esto"
-        pref.origen == "omision" -> "Por omisión del colegio"
+        pref.bajaVoluntaria -> "No te llegará nada de esto"
+        pref.origen == "omision" -> "Lo decide el colegio"
         else -> "Tu elección"
     }
 
@@ -80,11 +80,12 @@ object Preferencias {
      * Cómo se nombra cada canal.
      *
      * «En el teléfono» y no «Push»: una madre no tiene por qué saber esa
-     * palabra, y «En el portal» ya está tomado por el aviso que se lee entrando
-     * aquí. La distinción que importa para quien elige es dónde le va a sonar.
+     * palabra. En el teléfono, el aviso que se lee entrando a la app es «En la app»
+     * (no «en el portal»: eso es la página web). La distinción que importa para
+     * quien elige es dónde le va a sonar.
      */
     fun nombreDelCanal(canal: String): String = when (canal) {
-        "INAPP" -> "En el portal"
+        "INAPP" -> "En la app"
         "WHATSAPP" -> "WhatsApp"
         "SMS" -> "SMS"
         "CORREO" -> "Correo"

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -39,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +60,7 @@ import kotlinx.coroutines.delay
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.AlumnoEnLista
 import mx.accesoescuelas.movil.dominio.EstadoEnLista
+import mx.accesoescuelas.movil.dominio.GrupoDelMaestro
 import mx.accesoescuelas.movil.dominio.Lector
 import mx.accesoescuelas.movil.dominio.PaseDeLista
 import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
@@ -73,6 +79,9 @@ import java.time.LocalDateTime
 fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
     val jornada = estado.jornada
     var verGruposEnFinDeSemana by rememberSaveable { mutableStateOf(false) }
+    var filtro by rememberSaveable { mutableStateOf(PortadaDelMaestro.Filtro.TODOS) }
+    // Los grupos que el maestro abrió (con varios, empiezan plegados: son 100 renglones).
+    var abiertos by rememberSaveable { mutableStateOf(listOf<String>()) }
     val lector = jornada?.let { PaseDeLista.lector(it.grupos) } ?: Lector.Normal
     // La hora del colegio, al minuto: la alarma del lector se enciende sola al pasar la hora de cierre de entrada.
     val instante by produceState(Instant.now()) {
@@ -140,29 +149,12 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 if (jornada != null) {
                     val entraron = PortadaDelMaestro.entraron(jornada)
                     val total = PortadaDelMaestro.totalDeAlumnos(jornada)
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Mosaico(
-                            cifra = "$entraron de $total",
-                            etiqueta = if (finDeSemana) "alumnos con entrada hoy" else if (entraron == 1) "alumno entró hoy" else "alumnos entraron hoy",
-                            icono = R.drawable.ic_gente,
-                            modulo = Modulo.ENTRADAS,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // En fin de semana no se espera a nadie: sin «sin entrar».
-                        if (!finDeSemana) {
-                            val faltan = PortadaDelMaestro.sinEntrar(jornada)
-                            Mosaico(
-                                cifra = "$faltan",
-                                etiqueta = if (faltan == 1) "alumno sin entrar" else "alumnos sin entrar",
-                                icono = R.drawable.ic_reloj,
-                                modulo = Modulo.SIN_ENTRAR,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                    val faltan = PortadaDelMaestro.sinEntrar(jornada)
+                    val tarde = PortadaDelMaestro.conRetardo(jornada)
+                    ResumenDeJornada(entraron, total, faltan, finDeSemana, sinSenal = lector is Lector.SinSenal && !sinEmpezar)
 
-                    // La lista. En fin de semana es solo consulta y va plegada.
                     if (finDeSemana) {
+                        // En fin de semana es solo consulta y va plegada.
                         TextButton(
                             onClick = { verGruposEnFinDeSemana = !verGruposEnFinDeSemana },
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -170,42 +162,60 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                             Text(if (verGruposEnFinDeSemana) "Ocultar mis grupos" else "Ver mis grupos (solo consulta)")
                         }
                     } else {
-                        Encabezado("Entradas de hoy")
                         if (lector is Lector.SinSenal && !sinEmpezar) {
                             Aviso(
-                                "No hay ningún paso en ninguno de tus grupos. Puede ser un día sin clases o que el lector no esté " +
-                                    "funcionando. Pregunta en dirección antes de suponer que no vinieron.",
+                                "Sin entradas hoy. ¿Día sin clases o lector sin señal? " +
+                                    "Pregunta en dirección antes de suponer que faltan.",
                                 Acceso.Retardo,
+                            )
+                        }
+                        // Con 100 alumnos la pregunta es «¿quién falta?», no recorrer la lista entera.
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FichaDeFiltro(filtro == PortadaDelMaestro.Filtro.TODOS, { filtro = PortadaDelMaestro.Filtro.TODOS }, "Todos ($total)")
+                            FichaDeFiltro(
+                                filtro == PortadaDelMaestro.Filtro.SIN_ENTRAR,
+                                { filtro = PortadaDelMaestro.Filtro.SIN_ENTRAR },
+                                "Sin entrar ($faltan)",
+                            )
+                            FichaDeFiltro(
+                                filtro == PortadaDelMaestro.Filtro.CON_RETARDO,
+                                { filtro = PortadaDelMaestro.Filtro.CON_RETARDO },
+                                "Con retardo ($tarde)",
                             )
                         }
                     }
                     if (!finDeSemana || verGruposEnFinDeSemana) {
                         if (jornada.grupos.isEmpty()) {
-                            Text("Todavía no tienes grupos asignados. Pídeselo a dirección.")
+                            EstadoVacio(
+                                icono = R.drawable.ic_gente,
+                                modulo = Modulo.ENTRADAS,
+                                titulo = "Todavía no tienes grupos",
+                                texto = "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día.",
+                            )
                         }
-                        jornada.grupos.forEach { g ->
-                            Column {
-                                Text(
-                                    "${g.nombre} · ${g.presentes} de ${g.alumnos.size} con entrada",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                                Text(g.materias.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                if (lector is Lector.Callados && g.grupoId in lector.grupos) {
-                                    Text(
-                                        "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
-                                        color = Acceso.Retardo,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Card(Modifier.fillMaxWidth()) {
-                                    g.alumnos.forEachIndexed { i, a ->
-                                        if (i > 0) HorizontalDivider()
-                                        RenglonAlumno(a, finDeSemana = finDeSemana || sinEmpezar)
-                                    }
-                                }
-                            }
+                        val mostrando = jornada.grupos
+                            .map { it to PortadaDelMaestro.filtrar(it.alumnos, filtro) }
+                            .filter { filtro == PortadaDelMaestro.Filtro.TODOS || it.second.isNotEmpty() }
+                        if (jornada.grupos.isNotEmpty() && mostrando.isEmpty()) {
+                            EstadoVacio(
+                                icono = R.drawable.ic_check,
+                                modulo = Modulo.ENTRADAS,
+                                titulo = if (filtro == PortadaDelMaestro.Filtro.SIN_ENTRAR) "Todos entraron" else "Nadie entró tarde",
+                                texto = "No hay nadie en esta lista.",
+                            )
+                        }
+                        mostrando.forEach { (g, alumnos) ->
+                            val abierto = filtro != PortadaDelMaestro.Filtro.TODOS || jornada.grupos.size == 1 || g.grupoId in abiertos
+                            TarjetaDeGrupo(
+                                grupo = g,
+                                alumnos = alumnos,
+                                abierto = abierto,
+                                sinSenal = lector is Lector.Callados && g.grupoId in lector.grupos,
+                                aviso = finDeSemana || sinEmpezar,
+                                alAlternar = {
+                                    abiertos = if (g.grupoId in abiertos) abiertos - g.grupoId else abiertos + g.grupoId
+                                },
+                            )
                         }
                     }
                 }
@@ -278,6 +288,107 @@ internal fun Aviso(
     }
 }
 
+/** Cuántos entraron de cuántos, con barra de avance; y quién falta. Antes eran dos mosaicos que repetían el mismo dato. */
+@Composable
+private fun ResumenDeJornada(entraron: Int, total: Int, faltan: Int, finDeSemana: Boolean, sinSenal: Boolean = false) {
+    val frase = if (finDeSemana) "$entraron de $total alumnos con entrada hoy"
+    else if (entraron == 1) "$entraron de $total alumno entró hoy" else "$entraron de $total alumnos entraron hoy"
+    val c = Modulo.ENTRADAS.color
+    Card(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = frase }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconoDeModulo(R.drawable.ic_gente, Modulo.ENTRADAS, 40.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(frase, style = MaterialTheme.typography.titleSmall)
+                    if (!finDeSemana) {
+                        Text(
+                            // Sin ninguna entrada en todo el plantel no se dice «faltan 103»: probablemente es el lector, no los alumnos.
+                            if (sinSenal) "Todavía no hay registros hoy" else if (faltan == 0) "Nadie falta por entrar" else if (faltan == 1) "Falta 1 por entrar" else "Faltan $faltan por entrar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            LinearProgressIndicator(
+                progress = { if (total == 0) 0f else entraron.toFloat() / total },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = c,
+                trackColor = c.copy(alpha = 0.16f),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+            )
+        }
+    }
+}
+
+/** Un grupo: nombre, cuántos entraron y su barra; se toca para abrir su lista. */
+@Composable
+private fun TarjetaDeGrupo(
+    grupo: GrupoDelMaestro,
+    alumnos: List<AlumnoEnLista>,
+    abierto: Boolean,
+    sinSenal: Boolean,
+    aviso: Boolean,
+    alAlternar: () -> Unit,
+) {
+    val c = Modulo.ENTRADAS.color
+    Card(Modifier.fillMaxWidth()) {
+        Column {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = if (abierto) "Plegar" else "Abrir", onClick = alAlternar)
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)
+                    .semantics(mergeDescendants = true) { stateDescription = if (abierto) "Abierto" else "Plegado" },
+            ) {
+                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(grupo.nombre, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        Text(
+                            PortadaDelMaestro.subtituloDelGrupo(grupo),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_desplegar),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp).rotate(if (abierto) 180f else 0f),
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { PortadaDelMaestro.avance(grupo) },
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = c,
+                    trackColor = c.copy(alpha = 0.14f),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            }
+            if (sinSenal) {
+                Text(
+                    "Nadie de este grupo pasó por el lector y en los otros sí: revisa la puerta antes de suponer que no vinieron.",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Acceso.Retardo.copy(alpha = 0.12f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (abierto) {
+                alumnos.forEachIndexed { i, a ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp))
+                    RenglonAlumno(a, finDeSemana = aviso)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean) {
     val color = when (a.estado) {
@@ -288,12 +399,27 @@ private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean) {
         EstadoEnLista.PRESENTE -> Acceso.Permitido
         else -> Acceso.SinJuzgar
     }
+    val entro = a.estado == EstadoEnLista.PRESENTE || a.estado == EstadoEnLista.RETARDO
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(a.nombre, modifier = Modifier.weight(1f))
-        // Estado con palabra, no solo color.
-        Text(PaseDeLista.etiqueta(a.estado), color = color, style = MaterialTheme.typography.bodySmall)
+        // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (entro) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+            } else {
+                Box(Modifier.size(10.dp).background(color, CircleShape))
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(a.nombre, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
+        // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
+        Text(
+            PaseDeLista.etiqueta(a.estado),
+            color = if (a.estado == EstadoEnLista.FALTA) MaterialTheme.colorScheme.onSurfaceVariant else color,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }

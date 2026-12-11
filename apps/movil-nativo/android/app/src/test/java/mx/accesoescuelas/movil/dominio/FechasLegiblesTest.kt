@@ -29,9 +29,9 @@ class FechasLegiblesTest {
     @Test
     fun `los rangos se acortan cuando comparten mes`() {
         assertEquals("8 dic", FechasLegibles.rango("2026-12-08", "2026-12-08"))
-        assertEquals("8 → 10 dic", FechasLegibles.rango("2026-12-08", "2026-12-10"))
-        assertEquals("30 nov → 2 dic", FechasLegibles.rango("2026-11-30", "2026-12-02"))
-        assertEquals("a → b", FechasLegibles.rango("a", "b"))
+        assertEquals("8 al 10 dic", FechasLegibles.rango("2026-12-08", "2026-12-10"))
+        assertEquals("30 nov al 2 dic", FechasLegibles.rango("2026-11-30", "2026-12-02"))
+        assertEquals("a al b", FechasLegibles.rango("a", "b"))
     }
 
     @Test

@@ -2,6 +2,7 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -59,7 +58,10 @@ fun PantallaCanales(estado: EstadoPortal, modelo: ModeloPortal) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 estado.errorDeAccion?.let { Aviso(it, MaterialTheme.colorScheme.error, alCerrar = { modelo.cerrarErrorDeAccion() }) }
-                carga.error?.let { Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarPreferencias() }) }
+                carga.error?.let {
+                    if (carga.datos == null) EstadoDeError(it, { modelo.cargarPreferencias() })
+                    else Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.cargarPreferencias() })
+                }
                 if (carga.datos == null && carga.cargando) Cargando()
                 if (carga.datos != null && filas.isEmpty() && carga.error == null) {
                     EstadoVacio(
@@ -77,19 +79,23 @@ fun PantallaCanales(estado: EstadoPortal, modelo: ModeloPortal) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TarjetaDeCanal(p: PreferenciaDeAviso, ocupado: Boolean, modelo: ModeloPortal) {
     val recibe = !p.bajaVoluntaria
+    val (modulo, icono) = moduloDeAviso(p.tipo)
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
+        Column(Modifier.padding(bottom = if (recibe && p.permitidos.isNotEmpty()) 12.dp else 0.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 68.dp)
                     .toggleable(value = recibe, enabled = !ocupado, role = Role.Switch) { modelo.recibirAviso(p.tipo, it) }
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconoDeModulo(icono, modulo, 40.dp)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(Preferencias.nombreDelTipo(p.tipo), style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -104,23 +110,21 @@ private fun TarjetaDeCanal(p: PreferenciaDeAviso, ocupado: Boolean, modelo: Mode
                     Switch(checked = recibe, onCheckedChange = null)
                 }
             }
+            // Los canales como fichas en un par de líneas, no cinco renglones de casillas por cada tipo de aviso.
             if (recibe && p.permitidos.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                p.permitidos.forEach { canal ->
-                    val encendido = canal in p.canales
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(value = encendido, enabled = !ocupado, role = Role.Checkbox) {
-                                modelo.alternarCanal(p.tipo, canal, it)
-                            }
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = encendido, onCheckedChange = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(Preferencias.nombreDelCanal(canal), style = MaterialTheme.typography.bodyLarge)
+                FlowRow(
+                    Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    p.permitidos.forEach { canal ->
+                        val encendido = canal in p.canales
+                        FichaDeFiltro(
+                            seleccionada = encendido,
+                            alTocar = { modelo.alternarCanal(p.tipo, canal, !encendido) },
+                            texto = Preferencias.nombreDelCanal(canal),
+                            conPalomita = true,
+                            enabled = !ocupado,
+                        )
                     }
                 }
             }

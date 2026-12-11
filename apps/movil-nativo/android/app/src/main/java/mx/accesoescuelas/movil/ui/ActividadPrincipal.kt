@@ -34,6 +34,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -250,6 +252,7 @@ private fun Portal(modelo: ModeloPortal) {
 private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
+    var verContrasena by rememberSaveable { mutableStateOf(false) }
 
     // Con el teclado abierto la contraseña y «Entrar» quedaban debajo de él
     // (capataz de apps, 04-12-2026): el contenido se recorre sobre el teclado
@@ -280,6 +283,14 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
                 "QuillSlate",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(4.dp))
+            // Qué hace la app, en una línea: la entrada ya no es un formulario sin contexto.
+            Text(
+                stringRes(R.string.acceso_valor),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
             when {
@@ -313,7 +324,15 @@ private fun PantallaAcceso(estado: EstadoPortal, modelo: ModeloPortal) {
                         onValueChange = { contrasena = it },
                         label = { Text(stringRes(R.string.acceso_contrasena)) },
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (verContrasena) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { verContrasena = !verContrasena }, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    painterResource(if (verContrasena) R.drawable.ic_ojo_cerrado else R.drawable.ic_ojo),
+                                    contentDescription = if (verContrasena) "Ocultar contraseña" else "Mostrar contraseña",
+                                )
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         // «Listo» en el teclado entra directo: un toque menos.
                         keyboardActions = KeyboardActions(onDone = { if (!estado.cargando) modelo.entrar(correo, contrasena) }),
