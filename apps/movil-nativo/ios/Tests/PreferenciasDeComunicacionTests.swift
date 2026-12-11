@@ -18,7 +18,7 @@ final class PreferenciasDeComunicacionTests: XCTestCase {
 
     func testDeDondeSaleLaEleccionSeDiceEnHablaDeFamilia() {
         XCTAssertEqual(Preferencias.procedencia(pref(origen: "preferencia")), "Tu elección")
-        XCTAssertEqual(Preferencias.procedencia(pref(origen: "omision")), "Lo decide el colegio")
+        XCTAssertEqual(Preferencias.procedencia(pref(origen: "omision")), "Como lo dejó el colegio")
         XCTAssertEqual(Preferencias.procedencia(pref(origen: "preferencia", baja: true)), "No te llegará nada de esto")
     }
 

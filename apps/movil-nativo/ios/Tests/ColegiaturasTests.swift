@@ -29,6 +29,15 @@ final class ColegiaturasTests: XCTestCase {
         XCTAssertEqual(Colegiaturas.seleccionInicial(cuenta), ["c1", "c3"])
     }
 
+    func testLosHijosConCargosPendientesVanAntesQueLosQueNoDebenNadaYRespetanSuOrden() {
+        let sinDeuda = HijoConCuenta(alumnoId: "a0", nombre: "Diego Flores", grupo: "1-A", pendientes: [],
+                                     pagados: [PagoHecho(id: "p1", descripcion: "Colegiatura", pagadoEn: "2026-12-01T12:00:00Z", montoCentavos: 320_000)])
+        let otroSinDeuda = HijoConCuenta(alumnoId: "a9", nombre: "Eva Ruiz", grupo: "2-A", pendientes: [], pagados: [])
+        let ordenados = Colegiaturas.conPendientesPrimero([sinDeuda, cuenta.hijos[0], otroSinDeuda, cuenta.hijos[1]])
+        XCTAssertEqual(ordenados.map { $0.alumnoId }, ["a1", "a2", "a0", "a9"])
+        XCTAssertEqual(Colegiaturas.conPendientesPrimero([]), [])
+    }
+
     func testElTotalSeSumaEnCentavosSinDescuadre() {
         XCTAssertEqual(Colegiaturas.totalElegido(cuenta, ["c1", "c3"]), 1_047_050)
         XCTAssertEqual(Colegiaturas.pesos(1_047_050), "$10,470.50")

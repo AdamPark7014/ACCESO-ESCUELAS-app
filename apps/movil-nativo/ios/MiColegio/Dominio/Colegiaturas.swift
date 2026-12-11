@@ -57,6 +57,12 @@ enum Colegiaturas {
         Set(cuenta.hijos.flatMap { h in h.pendientes.filter { $0.vencido }.map { $0.id } })
     }
 
+    /// Los hijos con cargos pendientes primero y, entre iguales, en el orden que ya traían: lo que hay que pagar va
+    /// antes que un historial de «Sin pagos pendientes». Se ordena a mano porque `sorted` de Swift no es estable.
+    static func conPendientesPrimero(_ hijos: [HijoConCuenta]) -> [HijoConCuenta] {
+        hijos.filter { !$0.pendientes.isEmpty } + hijos.filter { $0.pendientes.isEmpty }
+    }
+
     static func totalElegido(_ cuenta: CuentaDeLaFamilia, _ elegidos: Set<String>) -> Int64 {
         cuenta.hijos.reduce(0) { suma, h in
             suma + h.pendientes.filter { elegidos.contains($0.id) }.reduce(0) { $0 + $1.totalCentavos }

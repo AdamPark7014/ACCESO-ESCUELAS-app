@@ -45,7 +45,8 @@ struct PantallaPagos: View {
                         if cuenta.hijos.isEmpty {
                             Text("No hay alumnos con colegiaturas en tu cuenta.")
                         }
-                        ForEach(cuenta.hijos) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty) }
+                        // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
+                        ForEach(Colegiaturas.conPendientesPrimero(cuenta.hijos)) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty) }
                     }
                 }
                 .padding(16)

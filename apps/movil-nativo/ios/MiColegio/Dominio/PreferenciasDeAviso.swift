@@ -37,7 +37,7 @@ enum Preferencias {
     /// Qué se le dice a la familia sobre de dónde sale esta elección.
     static func procedencia(_ pref: PreferenciaDeAviso) -> String {
         if pref.bajaVoluntaria { return "No te llegará nada de esto" }
-        if pref.origen == "omision" { return "Lo decide el colegio" }
+        if pref.origen == "omision" { return "Como lo dejó el colegio" }
         return "Tu elección"
     }
 
