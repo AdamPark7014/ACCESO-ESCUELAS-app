@@ -207,19 +207,15 @@ private struct BotonDeEntrada: View {
     }
 }
 
-/// «Hoy» de la familia (boceto aprobado por Adam el 06-12-2026). Las piezas viven en `PantallaFamilia.swift`.
+/// «Hoy» de la familia. Las piezas viven en `PantallaFamilia.swift`.
 struct PantallaHoy: View {
     @ObservedObject var modelo: ModeloPortal
-    var comunicadosSinLeer: Int = 0
-    var comunicadosPorConfirmar: Int = 0
-    var alComunicados: () -> Void = {}
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ContenidoDeHoy(modelo: modelo, comunicadosSinLeer: comunicadosSinLeer,
-                                   comunicadosPorConfirmar: comunicadosPorConfirmar, alComunicados: alComunicados)
+                    ContenidoDeHoy(modelo: modelo)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -236,35 +232,6 @@ struct PantallaHoy: View {
                 }
             }
             .refreshable { modelo.refrescar() }
-            // Tareas, calificaciones y boleta de un hijo: pantalla completa con su «Atrás» a Hoy.
-            .fullScreenCover(isPresented: Binding(
-                get: { modelo.estado.hijoAbierto != nil },
-                set: { if !$0 { modelo.cerrarHijo() } }
-            )) {
-                PantallaDelHijo(modelo: modelo)
-            }
-            .sheet(isPresented: Binding(
-                get: { modelo.estado.reportesAbiertos },
-                set: { if !$0 { modelo.cerrarReportes() } }
-            )) {
-                HojaReportes(modelo: modelo)
-            }
-            .sheet(isPresented: Binding(
-                get: { modelo.estado.fichaAbierta != nil },
-                set: { if !$0 { modelo.cerrarFicha() } }
-            )) {
-                let abierta = modelo.estado.fichaAbierta
-                let nombre = modelo.estado.dia?.hijos.first { $0.alumnoId == abierta }?.nombre
-                    .split(separator: " ").first.map(String.init) ?? "tu hijo"
-                HojaFichaMedica(
-                    nombre: nombre,
-                    ficha: modelo.estado.ficha,
-                    cargando: modelo.estado.cargandoFicha,
-                    error: modelo.estado.errorFicha,
-                    reintentar: { if let a = abierta { modelo.abrirFicha(a) } },
-                    cerrar: { modelo.cerrarFicha() }
-                )
-            }
         }
     }
 }

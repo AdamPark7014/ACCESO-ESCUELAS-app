@@ -1,10 +1,10 @@
 import Foundation
 
-/// Lo que el maestro ve al abrir «Mi jornada» (boceto aprobado por Adam el
-/// 06-12-2026, `docs/bocetos/app-mi-jornada-maestro.png`): su clase de ahora o
-/// la siguiente, cuánto le falta calificar, qué cierra en la semana, quién no
-/// ha entrado y, en fin de semana, cómo viene su semana. Puro: la fecha y la
-/// hora llegan de fuera, ya en la zona del colegio. Espejo de `PortadaDelMaestro.kt`.
+/// Lo que el maestro ve al abrir «Mi jornada»: quién de sus grupos ha entrado hoy y quién no. Puro: la fecha y la hora
+/// llegan de fuera, ya en la zona del colegio. Espejo de `PortadaDelMaestro.kt`.
+///
+/// Desde el 11-12-2026 (QuillSlate «solo accesos») la portada ya no trae clase de ahora, calificar ni horario: la API
+/// de aula, tareas y horario salió del producto.
 
 /// Un día de calendario con su hora local, sin zona: lo que el colegio ve en la pared.
 struct MomentoEscolar: Equatable {
@@ -67,100 +67,30 @@ struct MomentoEscolar: Equatable {
     }
 }
 
-struct ClaseClave: Equatable {
-    let bloque: BloqueHorario
-    /// Está pasando en este momento.
-    let ahora: Bool
-    /// Días desde hoy (0 = hoy).
-    let enDias: Int
-    let fecha: MomentoEscolar
-}
-
-struct DiaDeSemana: Equatable, Identifiable {
-    let fecha: MomentoEscolar
-    let clases: Int
-    let primera: String?
-    let grupos: [String]
-    /// Tareas con entregas sin calificar cuyo plazo cae ese día.
-    let vencen: [TareaPorCalificar]
-    var id: String { fecha.iso }
-}
-
 enum PortadaDelMaestro {
-    /// Igual que la web (`DIAS_DE_VENCIMIENTO`).
-    static let diasDeVencimiento = 7
-    static let primerasPorCalificar = 3
-
     private static let nombresDia = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
     private static let meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
                                 "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
     private static func mayuscula(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
-    private static func sinCero(_ h: String) -> String { h.hasPrefix("0") ? String(h.dropFirst()) : h }
 
-    /// «07:30» → 450; `nil` si no se puede leer.
+    /// «07:30» o «7:30» → 450; `nil` si no se puede leer.
     private static func minutos(_ h: String) -> Int? {
         let p = h.split(separator: ":").compactMap { Int($0) }
         guard p.count == 2 else { return nil }
         return p[0] * 60 + p[1]
     }
 
-    /// La que está pasando; si no, la siguiente de hoy; si ya no quedan, la
-    /// primera del siguiente día con clases (hasta una semana). `nil` sin horario.
-    static func claseClave(_ bloques: [BloqueHorario], ahora: MomentoEscolar) -> ClaseClave? {
-        if bloques.isEmpty { return nil }
-        let t = ahora.minutos
-        for d in 0...7 {
-            let fecha = ahora.masDias(d)
-            for b in Horario.delDia(bloques, fecha.diaIso) {
-                guard let ini = minutos(b.inicio) else { continue }
-                let fin = minutos(b.fin) ?? ini
-                if d == 0 {
-                    if t >= ini && t < fin { return ClaseClave(bloque: b, ahora: true, enDias: 0, fecha: fecha) }
-                    if t < ini { return ClaseClave(bloque: b, ahora: false, enDias: 0, fecha: fecha) }
-                } else {
-                    return ClaseClave(bloque: b, ahora: false, enDias: d, fecha: fecha)
-                }
-            }
-        }
-        return nil
+    /// Antes de la hora de cierre de entrada del colegio todavía no se espera a nadie: ni aviso del lector ni «Sin
+    /// registro» en rojo. Sin hora configurada, `false`: se queda como estaba.
+    static func jornadaSinEmpezar(cierreDeEntrada: String?, ahora: MomentoEscolar) -> Bool {
+        guard let cierre = cierreDeEntrada.flatMap(minutos) else { return false }
+        return ahora.minutos < cierre
     }
 
-    /// Antes de su primera clase de hoy todavía no se espera a nadie: ni aviso
-    /// del lector ni «Sin registro» en rojo (capataz, 07-12-2026). Sin clases
-    /// hoy o sin horario, `false`: se queda como estaba.
-    static func jornadaSinEmpezar(_ bloques: [BloqueHorario]?, ahora: MomentoEscolar) -> Bool {
-        guard let bloques,
-              let primera = Horario.delDia(bloques, ahora.diaIso).compactMap({ minutos($0.inicio) }).min()
-        else { return false }
-        return ahora.minutos < primera
-    }
-
-    /// El pase de lista empieza por el grupo de la clase de hoy que enseña la
-    /// tarjeta de arriba, no por el primero del abecedario (capataz, 07-12-2026).
-    static func gruposEnOrden(_ grupos: [GrupoDelMaestro], clave: ClaseClave?) -> [GrupoDelMaestro] {
-        guard let c = clave, c.enDias == 0 else { return grupos }
-        return grupos.filter { $0.nombre == c.bloque.grupo } + grupos.filter { $0.nombre != c.bloque.grupo }
-    }
-
-    /// Los grupos de la bandeja «Calificar», sin repetir y en orden: los filtros de arriba.
-    static func gruposDeLaCola(_ cola: [TareaPorCalificar]) -> [String] {
-        Array(Set(cola.compactMap { g in g.grupo.flatMap { $0.isEmpty ? nil : $0 } })).sorted()
-    }
-
-    /// La bandeja de un solo grupo; `nil` = todos.
-    static func colaDelGrupo(_ cola: [TareaPorCalificar], grupo: String?) -> [TareaPorCalificar] {
-        guard let grupo else { return cola }
-        return cola.filter { $0.grupo == grupo }
-    }
-
-    /// «Ahora · hasta 9:50», «Hoy · 11:00», «Mañana · 7:30», «Lunes 8 · 7:30».
-    static func cuando(_ c: ClaseClave) -> String {
-        let ini = sinCero(c.bloque.inicio)
-        if c.ahora { return "Ahora · hasta \(sinCero(c.bloque.fin))" }
-        if c.enDias == 0 { return "Hoy · \(ini)" }
-        if c.enDias == 1 { return "Mañana · \(ini)" }
-        return "\(mayuscula(nombresDia[c.fecha.diaIso - 1])) \(c.fecha.dia) · \(ini)"
+    /// La más temprana de varias horas «HH:MM» de cierre; `nil` si no hay ninguna que se pueda leer.
+    static func cierreMasTemprano(_ horas: [String]) -> String? {
+        horas.compactMap { h in minutos(h).map { (h, $0) } }.min { $0.1 < $1.1 }?.0
     }
 
     /// «Sábado 6 de diciembre».
@@ -181,74 +111,14 @@ enum PortadaDelMaestro {
         return base
     }
 
-    /// Entregas por calificar en total. `nil` si no se pudo saber.
-    static func totalPorCalificar(_ cola: [TareaPorCalificar]?) -> Int? {
-        cola.map { $0.reduce(0) { $0 + $1.porCalificar } }
-    }
-
-    /// Plazo de hoy a 7 días; lo vencido ya está arriba en «por calificar».
-    static func vencenPronto(_ cola: [TareaPorCalificar]?, hoy: MomentoEscolar) -> [TareaPorCalificar]? {
-        cola.map { lista in
-            lista.filter { t in
-                guard let d = MomentoEscolar.deIso(t.venceEn) else { return false }
-                let dias = hoy.diasHasta(d)
-                return dias >= 0 && dias <= diasDeVencimiento
-            }
-            .sorted { ($0.venceEn ?? "") < ($1.venceEn ?? "") }
-        }
-    }
-
     /// Alumnos sin paso hoy. En fin de semana no se espera a nadie: 0.
     static func sinEntrar(_ j: JornadaDelMaestro) -> Int {
         j.finDeSemana ? 0 : j.grupos.reduce(0) { $0 + $1.alumnos.filter { $0.estado == .falta }.count }
     }
 
-    /// Cuántos entraron hoy del grupo de la clase clave (solo si es hoy).
-    static func entradaDelGrupo(_ j: JornadaDelMaestro, _ c: ClaseClave) -> (presentes: Int, total: Int)? {
-        if c.enDias != 0 || j.finDeSemana { return nil }
-        guard let g = j.grupos.first(where: { $0.nombre == c.bloque.grupo }) else { return nil }
-        return (g.presentes, g.alumnos.count)
-    }
+    /// Alumnos de sus grupos que ya tienen entrada hoy (cuenta lo mismo que `GrupoDelMaestro.presentes`).
+    static func entraron(_ j: JornadaDelMaestro) -> Int { j.grupos.reduce(0) { $0 + $1.presentes } }
 
-    /// La semana que empieza el siguiente lunes, día por día.
-    static func proximaSemana(_ bloques: [BloqueHorario], cola: [TareaPorCalificar]?, hoy: MomentoEscolar) -> [DiaDeSemana] {
-        let lunes = hoy.masDias(8 - hoy.diaIso)
-        return Horario.diasVisibles(bloques).map { dia -> DiaDeSemana in
-            let fecha = lunes.masDias(dia - 1)
-            let delDia = Horario.delDia(bloques, dia)
-            var grupos: [String] = []
-            for b in delDia where !grupos.contains(b.grupo) { grupos.append(b.grupo) }
-            return DiaDeSemana(
-                fecha: fecha,
-                clases: delDia.count,
-                primera: delDia.first.map { sinCero($0.inicio) },
-                grupos: grupos,
-                vencen: (cola ?? []).filter { ($0.venceEn ?? "").prefix(10) == fecha.iso }
-            )
-        }
-        .filter { $0.clases > 0 || !$0.vencen.isEmpty }
-    }
-
-    /// «4 clases · 2.° A y 2.° B».
-    static func resumenDelDia(_ d: DiaDeSemana) -> String {
-        let clases = d.clases == 0 ? "Sin clases" : d.clases == 1 ? "1 clase" : "\(d.clases) clases"
-        if d.grupos.isEmpty { return clases }
-        let grupos = d.grupos.count <= 2 ? d.grupos.joined(separator: " y ") : "\(d.grupos.count) grupos"
-        return "\(clases) · \(grupos)"
-    }
-
-    /// «Lun», «Mar»…
-    static func diaCorto(_ d: MomentoEscolar) -> String { mayuscula(String(nombresDia[d.diaIso - 1].prefix(3))) }
-
-    /// «cerró ayer», «cierra hoy», «cierra el viernes», «cerró hace 5 días».
-    static func plazo(_ venceEn: String?, hoy: MomentoEscolar) -> String? {
-        guard let d = MomentoEscolar.deIso(venceEn) else { return nil }
-        let dias = hoy.diasHasta(d)
-        if dias < -1 { return "cerró hace \(-dias) días" }
-        if dias == -1 { return "cerró ayer" }
-        if dias == 0 { return "cierra hoy" }
-        if dias == 1 { return "cierra mañana" }
-        if dias < 7 { return "cierra el \(nombresDia[d.diaIso - 1])" }
-        return "cierra el \(d.dia) de \(meses[d.mes - 1])"
-    }
+    /// Todos los alumnos activos de sus grupos.
+    static func totalDeAlumnos(_ j: JornadaDelMaestro) -> Int { j.grupos.reduce(0) { $0 + $1.alumnos.count } }
 }

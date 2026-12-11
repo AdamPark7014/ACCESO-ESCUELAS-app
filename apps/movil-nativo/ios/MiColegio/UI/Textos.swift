@@ -50,6 +50,8 @@ enum Textos {
     static let accesoRecuperarFalta = "Escribe el correo con el que entras."
     static let accesoRecuperarFallo = "No pudimos mandar el enlace. Inténtalo de nuevo."
     static let accesoVolverEntrar = "Volver a entrar"
+    /// Sin señal al entrar o al comprobar el código (antes vivía en el texto de mensajes, ya fuera del producto).
+    static let sinConexion = "Sin conexión. Revisa tu señal e inténtalo de nuevo."
 
     /// Cuando el paquete salió sin `API_BASE_URL`. Ver `Configuracion`.
     ///

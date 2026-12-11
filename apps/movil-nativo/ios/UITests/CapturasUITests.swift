@@ -3,7 +3,8 @@ import XCTest
 /// Capturas de la app de iOS contra el servidor simulado (06-12-2026).
 ///
 /// No es una prueba de comportamiento: recorre las pantallas de la familia, del alumno y del maestro y guarda una
-/// captura de cada una, para revisarlas a ojo igual que las del emulador de Android. Las respuestas salen de
+/// captura de cada una, para revisarlas a ojo igual que las del emulador de Android. QuillSlate «solo accesos»
+/// (11-12-2026): quedan entradas, jornada y pagos. Las respuestas salen de
 /// `scripts/capturas-ios/respuestas.json` (datos de simulación, ficticios) que sirve el flujo `ios-capturas.yml`.
 ///
 /// Cada rol entra, recorre y cierra sesión, así el siguiente empieza en la pantalla de acceso. Las capturas van como
@@ -20,105 +21,19 @@ final class CapturasUITests: XCTestCase {
     func test1Familia() {
         entrar("patricia.flores0@familia.sim.quillslate.com")
         capturar("familia-1-hoy")
-        // Un toque del mosaico al permiso que espera «Enterado» (07-12-2026).
-        let porConfirmar = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "por confirmar")).firstMatch
-        if porConfirmar.waitForExistence(timeout: 5) {
-            tocar(porConfirmar)
-            esperarCalma()
-            capturar("familia-1c-permiso")
-            let volver = app.navigationBars.buttons.firstMatch
-            if volver.exists { tocar(volver); esperarCalma() }
-            tocarPestana("Hoy")
-        }
         app.swipeUp()
         capturar("familia-1b-hoy-abajo")
         app.swipeDown()
-        // Entre semana la tarjeta trae el botón; en fin de semana se abre el renglón del hijo.
-        if app.buttons["Tareas y calificaciones"].firstMatch.waitForExistence(timeout: 5) {
-            tocarBoton("Tareas y calificaciones")
-        } else {
-            let mosaico = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "por entregar")).firstMatch
-            XCTAssertTrue(mosaico.waitForExistence(timeout: 10), "Falta el mosaico de tareas por entregar")
-            if mosaico.exists { tocar(mosaico) }
-            esperarCalma()
-        }
-        capturar("familia-2-hijo-tareas")
-        tocarBoton("Calificaciones")
-        capturar("familia-3-hijo-calificaciones")
-        tocarBoton("Boleta")
-        capturar("familia-4-hijo-boleta")
-        tocarBoton("Volver a Hoy")
-        tocarPestana("Mensajes")
-        capturar("familia-5-mensajes")
-        tocarPestana("Avisos")
-        capturar("familia-6-avisos")
-        tocarPestana("Horario")
-        capturar("familia-7-horario")
+        // El mosaico «por pagar» y la pestaña llevan a lo mismo: el estado de cuenta.
         tocarPestana("Pagos")
-        capturar("familia-8-pagos")
+        capturar("familia-2-pagos")
         salir()
     }
 
+    /// El servidor simulado le contesta 403 en Pagos a este alumno (su familia paga): una sola pantalla y sin barra.
     func test2Alumno() {
         entrar("iker.ruiz.012@alumnos.sim.quillslate.com")
         capturar("alumno-1-hoy")
-        app.swipeUp()
-        capturar("alumno-1b-hoy-abajo")
-        app.swipeDown()
-        // La tarea a pantalla completa y su hoja de entrega (boceto aprobado el 07-12-2026).
-        let tarea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Actividad'")).firstMatch
-        if tarea.waitForExistence(timeout: 10) {
-            tocar(tarea)
-            esperarCalma()
-            capturar("alumno-5-tarea")
-            app.swipeUp()
-            capturar("alumno-5b-tarea-abajo")
-            let entregar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Entregar'")).firstMatch
-            if entregar.waitForExistence(timeout: 5) {
-                tocar(entregar)
-                esperarCalma()
-                capturar("alumno-6-hoja")
-                // Una respuesta escrita y su recibo (la respuesta del envío está grabada en `respuestas.json`).
-                let escribir = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Escribir")).firstMatch
-                if escribir.waitForExistence(timeout: 5) {
-                    tocar(escribir)
-                    let campo = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Tu respuesta")).firstMatch
-                    if campo.waitForExistence(timeout: 5) {
-                        campo.tap()
-                        campo.typeText("Resolví las páginas 12 a 15.")
-                        capturar("alumno-6b-hoja-escrita")
-                        let enviar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Entregar tu")).firstMatch
-                        if enviar.waitForExistence(timeout: 5) {
-                            tocar(enviar)
-                            if app.buttons["Listo"].firstMatch.waitForExistence(timeout: 10) {
-                                esperarCalma()
-                                capturar("alumno-7-recibo")
-                                tocarBoton("Listo")
-                            }
-                        }
-                    }
-                }
-                if app.buttons["Cancelar"].firstMatch.exists { tocarBoton("Cancelar") }
-            }
-            let atras = app.navigationBars.buttons.firstMatch
-            if atras.waitForExistence(timeout: 5) { tocar(atras) }
-            esperarCalma()
-        }
-        // Los avisos van en la campana de «Hoy» (su etiqueta empieza con «Avisos»).
-        let campana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Avisos'")).firstMatch
-        if campana.waitForExistence(timeout: 10) {
-            tocar(campana)
-            esperarCalma()
-            capturar("alumno-3-avisos")
-            tocarBoton("Listo")
-            esperarCalma()
-        }
-        tocarPestana("Clases")
-        capturar("alumno-1c-clases")
-        tocarPestana("Notas")
-        capturar("alumno-2-notas")
-        tocarPestana("Horario")
-        capturar("alumno-4-horario")
         salir()
     }
 
@@ -127,19 +42,6 @@ final class CapturasUITests: XCTestCase {
         capturar("maestro-1-jornada")
         app.swipeUp()
         capturar("maestro-1b-jornada-abajo")
-        tocarPestana("Calificar")
-        capturar("maestro-2-calificar")
-        // Filtro por grupo (07-12-2026).
-        let grupo = app.buttons["2o Primaria A"].firstMatch
-        if grupo.waitForExistence(timeout: 5) {
-            tocar(grupo)
-            esperarCalma()
-            capturar("maestro-2b-calificar-filtro")
-        }
-        tocarPestana("Mensajes")
-        capturar("maestro-3-mensajes")
-        tocarPestana("Horario")
-        capturar("maestro-4-horario")
         salir()
     }
 
@@ -160,7 +62,8 @@ final class CapturasUITests: XCTestCase {
         // El servidor simulado no mira la contraseña: no hace falta ninguna real.
         clave.typeText("simulada")
         app.buttons["Entrar"].firstMatch.tap()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20), "No entró: sigue en acceso")
+        // El maestro y el alumno sin pagos no traen barra de pestañas: «Más opciones» está en la portada de los tres.
+        XCTAssertTrue(app.buttons["Más opciones"].firstMatch.waitForExistence(timeout: 20), "No entró: sigue en acceso")
         esperarCalma()
     }
 
@@ -183,13 +86,6 @@ final class CapturasUITests: XCTestCase {
         let b = app.tabBars.buttons[nombre].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta la pestaña \(nombre)")
         tocar(b)
-        esperarCalma()
-    }
-
-    private func tocarBoton(_ nombre: String) {
-        let b = app.buttons[nombre].firstMatch
-        XCTAssertTrue(b.waitForExistence(timeout: 10), "Falta el botón \(nombre)")
-        if b.exists { tocar(b) }
         esperarCalma()
     }
 

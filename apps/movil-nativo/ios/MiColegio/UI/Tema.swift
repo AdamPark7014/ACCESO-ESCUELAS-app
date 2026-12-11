@@ -110,100 +110,17 @@ struct TemaColegio<Contenido: View>: View {
 /// En iOS la barra de pestañas lleva un solo acento (HIG); el color del módulo
 /// vive en su ilustración de vacío y en sus renglones.
 enum Modulo {
-    case hoy, clases, notas, avisos, mensajes, horario, pagos
+    case hoy, entradas, sinEntrar, avisos, pagos
 
     var color: Color {
         switch self {
         case .hoy: return Marca.azul
-        case .clases: return Color(red: 69.0 / 255.0, green: 39.0 / 255.0, blue: 160.0 / 255.0)       // 0xFF4527A0 (el verde azulado se leía verde)
-        case .notas: return Color(red: 142.0 / 255.0, green: 36.0 / 255.0, blue: 170.0 / 255.0)      // 0xFF8E24AA
+        // Violeta: el verde azulado anterior se leía verde (capataz, 07-12-2026). Es el de «entraron hoy».
+        case .entradas: return Color(red: 69.0 / 255.0, green: 39.0 / 255.0, blue: 160.0 / 255.0)       // 0xFF4527A0
+        // Índigo: «sin entrar» y los renglones de hijos.
+        case .sinEntrar: return Color(red: 57.0 / 255.0, green: 73.0 / 255.0, blue: 171.0 / 255.0)      // 0xFF3949AB
         case .avisos: return Color(red: 156.0 / 255.0, green: 28.0 / 255.0, blue: 110.0 / 255.0)     // 0xFF9C1C6E (mora, lejos del rojo)
-        case .mensajes: return Color(red: 2.0 / 255.0, green: 119.0 / 255.0, blue: 189.0 / 255.0)    // 0xFF0277BD
-        case .horario: return Color(red: 57.0 / 255.0, green: 73.0 / 255.0, blue: 171.0 / 255.0)     // 0xFF3949AB
         case .pagos: return Color(red: 109.0 / 255.0, green: 76.0 / 255.0, blue: 65.0 / 255.0)       // 0xFF6D4C41
         }
-    }
-}
-
-/// El color de identidad de cada materia (boceto del alumno aprobado el 06-12-2026).
-/// Ocho tonos, ninguno verde, ámbar ni rojo. Espejo de `ColoresDeMateria` en `Tema.kt`.
-enum ColoresDeMateria {
-    // 07-12-2026: verde azulado → café, magenta → mora, cian → azul profundo (capataz).
-    private static let tonos: [UInt32] = [0x3949AB, 0x5D4037, 0x8E24AA, 0x0277BD, 0x9C1C6E, 0x5E35B1, 0x01579B, 0x283593]
-
-    static func de(_ curso: String) -> Color {
-        let v = tonos[PortadaDelAlumno.indiceDeMateria(curso)]
-        return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
-    }
-}
-
-/// Dos círculos del color del módulo con su ícono al centro. Espejo de `IlustracionDeVacio`.
-struct IlustracionDeVacio: View {
-    let icono: String
-    let color: Color
-
-    var body: some View {
-        ZStack {
-            Circle().fill(color.opacity(0.12)).frame(width: 112, height: 112)
-            Circle().fill(color.opacity(0.18)).frame(width: 72, height: 72)
-            Image(systemName: icono).font(.system(size: 34, weight: .medium)).foregroundColor(color)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// Un vacío que explica qué va a aparecer aquí, con su ilustración. Espejo de `EstadoVacio`.
-struct EstadoVacio: View {
-    let icono: String
-    let color: Color
-    let titulo: String
-    var mensaje: String? = nil
-
-    var body: some View {
-        VStack(spacing: 12) {
-            IlustracionDeVacio(icono: icono, color: color)
-            Text(titulo).font(.headline).foregroundColor(Marca.tinta).multilineTextAlignment(.center)
-            if let m = mensaje {
-                Text(m).font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
-            }
-        }
-        .padding(.vertical, 32).padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Un renglón que abre otra cosa: ícono del módulo, título, detalle y flecha. Espejo de `FilaQueAbre`.
-struct FilaQueAbre: View {
-    let icono: String
-    let color: Color
-    let titulo: String
-    var detalle: String? = nil
-    let alTocar: () -> Void
-
-    var body: some View {
-        Button(action: alTocar) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().fill(color.opacity(0.14)).frame(width: 40, height: 40)
-                    Image(systemName: icono).foregroundColor(color)
-                }
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(titulo).font(.headline).foregroundColor(Marca.tinta)
-                    if let d = detalle {
-                        Text(d).font(.caption).foregroundColor(.secondary)
-                    }
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(.secondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(Marca.superficie)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
     }
 }

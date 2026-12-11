@@ -1,7 +1,7 @@
 import XCTest
 @testable import MiColegio
 
-/// El pase de lista del maestro en iOS: los mismos casos que `PaseDeListaTest.kt`.
+/// La lista de entradas del maestro (solo lectura) en iOS: los mismos casos que `PaseDeListaTest.kt`.
 final class PaseDeListaTests: XCTestCase {
 
     private func paso(_ id: String, _ clas: String?, origen: String? = nil, sentido: String = "ENTRADA") -> PasoDelAlumno {
@@ -15,23 +15,29 @@ final class PaseDeListaTests: XCTestCase {
         XCTAssertEqual(PaseDeLista.etiqueta(.falta), "Sin registro")
     }
 
-    func testUnPasoAManoNoSeVuelveAMarcar() {
+    func testUnPasoAManoAntiguoCuentaComoAsistenciaNuncaComoPuntualidad() {
         let l = PaseDeLista.lista([(id: "a", nombre: "Ana")], [paso("a", nil, origen: "MANUAL")])
         XCTAssertEqual(l[0].estado, .marcadoAMano)
-        XCTAssertFalse(l[0].marcable)
+        XCTAssertEqual(PaseDeLista.etiqueta(.marcadoAMano), "Entrada a mano")
+        XCTAssertEqual(PaseDeLista.etiqueta(.retardo), "Entró tarde")
     }
 
-    func testSoloSeOfreceMarcarAQuienFaltaOElLectorDescarto() {
+    func testQuienFaltaVaPrimeroYUnaSalidaSinEntradaSeDice() {
         let l = PaseDeLista.lista(
             [(id: "a", nombre: "Ana"), (id: "b", nombre: "Beto"), (id: "c", nombre: "Carla"), (id: "d", nombre: "Dani")],
             [paso("b", "ENTRADA"), paso("c", "NINGUNA"), paso("d", nil, sentido: "SALIDA")]
         )
         let porId = Dictionary(uniqueKeysWithValues: l.map { ($0.alumnoId, $0) })
-        XCTAssertTrue(porId["a"]!.marcable)
-        XCTAssertFalse(porId["b"]!.marcable)
-        XCTAssertTrue(porId["c"]!.marcable)
+        XCTAssertEqual(porId["a"]!.estado, .falta)
+        XCTAssertEqual(porId["b"]!.estado, .presente)
+        XCTAssertEqual(porId["c"]!.estado, .descartado)
         XCTAssertEqual(porId["d"]!.estado, .sinEntrada)
         XCTAssertEqual(l.first?.alumnoId, "a")
+    }
+
+    func testLosNombresSeOrdenanEnEspanol() {
+        let l = PaseDeLista.lista([(id: "z", nombre: "Zoe"), (id: "a", nombre: "Álvaro"), (id: "o", nombre: "óscar")], [])
+        XCTAssertEqual(l.map { $0.nombre }, ["Álvaro", "óscar", "Zoe"])
     }
 
     func testUnGrupoCalladoNoEsLoMismoQueCeroPresentes() {
@@ -45,19 +51,8 @@ final class PaseDeListaTests: XCTestCase {
                        .callados(["A"]))
     }
 
-    func testLoMasAtrasadoPrimeroYTextosEnSingular() {
-        let c = PaseDeLista.colaPorCalificar([
-            TareaPorCalificar(tareaId: "1", titulo: "B", curso: "M", grupo: nil, porCalificar: 2, venceEn: "2026-12-05T00:00:00Z"),
-            TareaPorCalificar(tareaId: "2", titulo: "A", curso: "M", grupo: nil, porCalificar: 1, venceEn: "2026-11-20T00:00:00Z"),
-            TareaPorCalificar(tareaId: "3", titulo: "C", curso: "M", grupo: nil, porCalificar: 3, venceEn: nil),
-            TareaPorCalificar(tareaId: "4", titulo: "D", curso: "M", grupo: nil, porCalificar: 0, venceEn: "2026-11-01T00:00:00Z"),
-        ])
-        XCTAssertEqual(c.map { $0.tareaId }, ["2", "1", "3"])
-        XCTAssertEqual(PaseDeLista.textoResultado(creados: 1, yaTenian: 0), "Entrada registrada a 1 alumno.")
-    }
-
-    func testElMotivoPideAlMenosTresLetras() {
-        XCTAssertFalse(PaseDeLista.motivoValido("  ok "))
-        XCTAssertTrue(PaseDeLista.motivoValido("Lector apagado"))
+    func testLosGruposSeOrdenanPorNombre() {
+        let gs = ["Beta", "alfa", "Álamo"].map { GrupoDelMaestro(grupoId: $0, nombre: $0, materias: [], alumnos: []) }
+        XCTAssertEqual(PaseDeLista.ordenarPorNombre(gs).map { $0.nombre }, ["Álamo", "alfa", "Beta"])
     }
 }

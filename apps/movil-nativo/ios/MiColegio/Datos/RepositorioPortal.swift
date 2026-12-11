@@ -9,8 +9,6 @@ struct HijoConSuDia: Equatable {
     let marcajes: [MarcajeDelDia]
     /// Hora de cierre de entrada de SU nivel, «HH:MM». `nil` = sin configurar.
     let cierre: String?
-    /// Id del grupo (para cruzar sus tareas). Espejo de `HijoDelPortal.grupoId` de Android.
-    var grupoId: String? = nil
 }
 
 /// Lo que la pantalla necesita para pintar el día entero.
@@ -19,14 +17,6 @@ struct DiaDeLaFamilia: Equatable {
     let hijos: [HijoConSuDia]
 }
 
-/// De dónde salen los datos del portal.
-///
-/// Se inyecta por constructor —no se construye desde dentro del modelo de
-/// estado— para que ese modelo se pueda probar sin red y sin llavero. En NEXARA
-/// los repositorios son singletons (`ApiClient.shared`) que las vistas usan
-/// directamente, y el resultado son ~45 000 líneas de Swift sin una sola
-/// prueba; aquí se paga la ceremonia de un protocolo a cambio de poder probar
-/// la decisión.
 /// Lo que contesta el servidor al correo y la contraseña.
 enum ResultadoDeEntrada: Equatable {
     case entro(Sesion)
@@ -44,63 +34,15 @@ protocol FuenteDelPortal {
     /// Pide el enlace para crear una contraseña nueva (`POST /auth/recuperar`).
     func recuperar(correo: String) async throws
     func diaDeLaFamilia(tenantId: String, ahora: Date) async throws -> DiaDeLaFamilia
-    /// Lo escolar de cada hijo para la portada: lo que sigue, promedios y días sin entrada. Cada parte falla sola.
-    func resumenDeLosHijos(tenantId: String, hijos: [HijoConSuDia]) async -> [String: ResumenDelHijo]
-    /// La ficha médica de un hijo (se pide al abrirla).
-    func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo
-    func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario]
-    func reportes(tenantId: String) async throws -> [ReporteDelHijo]
-    func enterado(tenantId: String, id: String) async throws
+    /// Los días sin entrada del periodo de cada hijo (`familia/acumulado`). Vacío si no se pudo saber: nunca ceros inventados.
+    func acumuladoDeLosHijos(tenantId: String) async -> [String: AcumuladoDelHijo]
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia
     /// Crea la sesión de cobro; la app abre la dirección en el navegador.
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
     /// `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`…
     func estadoDePago(tenantId: String, pagoId: String) async throws -> String
-    /// Lo que sigue, calificaciones nuevas y promedios del alumno con cuenta propia.
-    func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno
-    /// «Mis calificaciones»: cada tarea del periodo con lo publicado y el promedio en vivo (A-03).
-    func calificacionesDelAlumno(tenantId: String) async throws -> MisCalificaciones
-    /// «Mis avisos»: los de la cuenta del alumno, no los de su familia (A-01).
-    func avisosDelAlumno(tenantId: String) async throws -> [AvisoDelPortal]
-    func marcarAvisoLeido(tenantId: String, avisoId: String) async throws
-    /// «Mi boleta»: sus boletas publicadas, de cualquier nivel (decisión del 05-12-2026 19:59 UTC).
-    func boletasDelAlumno(tenantId: String) async throws -> [BoletaPropia]
-    /// Lo mismo de un hijo, para su familia: lo que sigue, calificaciones y boletas publicadas.
-    func clasesDeHijo(tenantId: String, alumnoId: String) async throws -> ClasesDelAlumno
-    func calificacionesDeHijo(tenantId: String, alumnoId: String) async throws -> MisCalificaciones
-    func boletasDeHijo(tenantId: String, alumnoId: String) async throws -> [BoletaPropia]
-    /// Manda un intento; devuelve el recibo y si llegó tarde.
-    func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega
-    /// La tarea a pantalla completa: instrucciones, puntos, material y lo hablado con el maestro.
-    func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea
-    /// Devuelve toda la conversación de esa tarea, ya con el mensaje nuevo (así contesta el servidor).
-    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> [ComentarioDeTarea]
-    /// Baja el archivo de un material a la carpeta temporal de la app, listo para QuickLook.
-    func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado
-    /// Los grupos del maestro con el pase de hoy y lo que falta calificar.
+    /// Los grupos del maestro con quién ha entrado hoy (solo lectura).
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
-    /// Marca presentes a mano (con motivo); devuelve cuántos se crearon y cuántos ya tenían paso.
-    func marcarPresentes(tenantId: String, fecha: String, alumnoIds: [String], motivo: String) async throws -> (creados: Int, yaTenian: Int)
-    /// Quién entregó una tarea y quién no, con su nota, para calificar desde el teléfono.
-    func entregasDeLaTarea(tenantId: String, tareaId: String) async throws -> EntregasParaCalificar
-    /// Pone la nota y/o la retroalimentación de un alumno. Sabe si va a la entrega
-    /// o al intento; devuelve lo que el servidor dejó guardado.
-    func calificar(tenantId: String, tareaId: String, fila: FilaParaCalificar, cambios: PorGuardar) async throws -> CalificacionGuardada
-}
-
-/// La entrega no tiene nada que calificar desde aquí (sin entrega o sin intentos).
-enum ErrorCalificar: Error { case sinNada }
-
-/// Un archivo ya leído del teléfono, listo para subir.
-struct ArchivoParaSubir: Equatable {
-    let nombre: String
-    let tipo: String
-    let datos: Data
-}
-
-struct ReciboDeEntrega: Equatable {
-    let recibo: String
-    let tarde: Bool
 }
 
 struct InicioDePago: Equatable {
@@ -114,7 +56,6 @@ final class RepositorioPortal: FuenteDelPortal {
     private let acceso: ApiAcceso
     private let familia: ApiFamilia
     private let colegiaturas: ApiColegiaturas
-    private let miAula: ApiMiAula
     private let maestro: ApiMaestro
 
     init(
@@ -137,52 +78,13 @@ final class RepositorioPortal: FuenteDelPortal {
         self.colegiaturas = colegiaturas ?? ApiColegiaturas(
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
-        self.miAula = ApiMiAula(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
-    }
-
-    func horario(tenantId: String, mio: Bool) async throws -> [BloqueHorario] {
-        try await familia.horario(tenantId: tenantId, mio: mio).map {
-            BloqueHorario(id: $0.id, dia: $0.dia, inicio: $0.inicio, fin: $0.fin, aula: $0.aula ?? "",
-                          materia: $0.curso.nombre, grupo: $0.grupo?.nombre ?? "", docentes: $0.docentes ?? [], cursoId: $0.curso.id ?? "")
-        }
-    }
-
-    func reportes(tenantId: String) async throws -> [ReporteDelHijo] {
-        try await familia.incidencias(tenantId: tenantId).map {
-            ReporteDelHijo(id: $0.id, alumno: $0.alumno.nombre, tipo: $0.tipo, gravedad: $0.gravedad, ocurrioEn: $0.ocurrioEn,
-                           descripcion: $0.descripcion ?? "", medidas: $0.medidas ?? "", estado: $0.estado,
-                           cierre: $0.cierre ?? "", enterado: $0.enteradoEn != nil)
-        }
-    }
-
-    func enterado(tenantId: String, id: String) async throws {
-        try await familia.enterado(tenantId: tenantId, id: id)
-    }
-
-    func fichaMedica(tenantId: String, alumnoId: String) async throws -> FichaDelHijo {
-        let f = try await familia.fichaMedica(tenantId: tenantId, alumnoId: alumnoId)
-        return FichaDelHijo(
-            alumnoId: f.alumnoId,
-            tipoSangre: f.tipoSangre,
-            alergias: (f.alergias ?? []).map { AlergiaDelHijo(sustancia: $0.sustancia, reaccion: $0.reaccion ?? "", gravedad: $0.gravedad ?? "LEVE") },
-            padecimientos: f.padecimientos ?? "",
-            medicamentos: (f.medicamentos ?? []).map { MedicamentoDelHijo(nombre: $0.nombre, dosis: $0.dosis ?? "", horario: $0.horario ?? "") },
-            indicaciones: f.indicaciones ?? "",
-            contactos: (f.contactos ?? []).map {
-                ContactoDeEmergencia(nombre: $0.nombre, parentesco: $0.parentesco ?? "", telefono: $0.telefono, puedeRecoger: $0.puedeRecoger ?? false)
-            },
-            seguroAseguradora: f.seguroAseguradora,
-            seguroPoliza: f.seguroPoliza,
-            medicoNombre: f.medicoNombre,
-            medicoTelefono: f.medicoTelefono,
-            actualizadaEn: f.actualizadaEn
-        )
     }
 
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro {
         // El día es el del colegio, no el del teléfono.
-        let zona = RelojEscolar.zonaOSuplente((try? await maestro.jornada(tenantId: tenantId))?.zona)
+        let jornada = try? await maestro.jornada(tenantId: tenantId)
+        let zona = RelojEscolar.zonaOSuplente(jornada?.zona)
         let fecha = RelojEscolar.fechaEscolarDeHoy(zona: zona, ahora: ahora)
         let cursos = try await maestro.misCursos(tenantId: tenantId)
         let porGrupo = Dictionary(grouping: cursos, by: { $0.grupoId })
@@ -195,7 +97,6 @@ final class RepositorioPortal: FuenteDelPortal {
                     async let pasos = self.maestro.asistencia(tenantId: tenantId, fecha: fecha, grupoId: gid)
                     let activos = try await roster.filter { $0.activo ?? true }
                     let alumnos = activos.map { (id: $0.id, nombre: $0.persona.nombre) }
-                    let conAlerta = Set(activos.filter { $0.alertaMedica ?? false }.map { $0.id })
                     let marcajes = try await pasos.map {
                         PasoDelAlumno(alumnoId: $0.alumnoId, ocurrioEn: $0.ocurrioEn, sentido: $0.sentido,
                                       clasificacion: $0.clasificacion, origen: $0.origen)
@@ -209,195 +110,25 @@ final class RepositorioPortal: FuenteDelPortal {
                         grupoId: gid,
                         nombre: cs.first?.grupo?.nombre ?? "Sin grupo",
                         materias: materias,
-                        alumnos: PaseDeLista.lista(alumnos, marcajes, conAlertaMedica: conAlerta)
+                        alumnos: PaseDeLista.lista(alumnos, marcajes)
                     )
                 }
             }
             for try await g in grupo { grupos.append(g) }
         }
-        // Si falla, `nil`: no es lo mismo que «nada por calificar».
-        let bandeja = try? await maestro.miBandeja(tenantId: tenantId)
-        // Su horario para «ahora / siguiente clase» y la semana; si falla, la portada lo dice y sigue.
-        let horario = try? await self.horario(tenantId: tenantId, mio: true)
+        let cierres = (jornada?.niveles ?? []).compactMap { $0.entradaHasta }
         return JornadaDelMaestro(
             fecha: fecha,
             grupos: PaseDeLista.ordenarPorNombre(grupos),
-            porCalificar: bandeja.map { lista in
-                PaseDeLista.colaPorCalificar(lista.map {
-                    TareaPorCalificar(tareaId: $0.id, titulo: $0.titulo, curso: $0.curso, grupo: $0.grupo,
-                                      porCalificar: $0.porCalificar ?? 0, venceEn: $0.venceEn)
-                })
-            },
             finDeSemana: RelojEscolar.esFinDeSemana(zona: zona, ahora: ahora),
-            horario: horario,
-            zona: zona.identifier
+            zona: zona.identifier,
+            cierreDeEntrada: PortadaDelMaestro.cierreMasTemprano(cierres)
         )
     }
 
-    func entregasDeLaTarea(tenantId: String, tareaId: String) async throws -> EntregasParaCalificar {
-        // La zona del colegio decide qué día fue «entregó el 3 de dic»; si falla, la de respaldo.
-        async let jornada = try? self.maestro.jornada(tenantId: tenantId)
-        let r = try await maestro.entregasDeTarea(tenantId: tenantId, tareaId: tareaId)
-        let zona = RelojEscolar.zonaOSuplente((await jornada)?.zona)
-        return EntregasParaCalificar(
-            tareaId: r.tareaId,
-            titulo: r.titulo,
-            curso: r.curso?.nombre ?? "",
-            grupo: r.curso?.grupo?.nombre,
-            venceEn: r.venceEn,
-            conRubrica: r.rubrica != nil,
-            zona: zona,
-            filas: (r.filas ?? []).map {
-                FilaParaCalificar(
-                    alumnoId: $0.alumnoId, nombre: $0.nombre, enElGrupo: $0.enElGrupo ?? true,
-                    entregaId: $0.entregaId, entrego: $0.entrego ?? false, enviadaEn: $0.enviadaEn,
-                    fueraDePlazo: $0.fueraDePlazo == true,
-                    calificacion: $0.calificacion, calificacionBorrador: $0.calificacionBorrador,
-                    observacion: $0.observacion, observacionBorrador: $0.observacionBorrador,
-                    conIntentos: $0.conIntentos ?? false, devuelta: $0.devuelta ?? false
-                )
-            }
-        )
-    }
-
-    func calificar(tenantId: String, tareaId: String, fila: FilaParaCalificar, cambios: PorGuardar) async throws -> CalificacionGuardada {
-        let cuerpo = PeticionCalificacion(calificacion: cambios.calificacion, observacion: cambios.observacion)
-        let g: CalificacionGuardadaDto
-        switch Calificar.destino(fila) {
-        case .ultimoIntento:
-            let r = try await maestro.intentosDelAlumno(tenantId: tenantId, tareaId: tareaId, alumnoId: fila.alumnoId)
-            let intentos = (r.intentos ?? []).map { (id: $0.id, numero: $0.numero ?? 1) }
-            guard let ultimo = Calificar.ultimoIntento(intentos) else { throw ErrorCalificar.sinNada }
-            g = try await maestro.calificarIntento(tenantId: tenantId, intentoId: ultimo, cuerpo)
-        case .entrega:
-            guard let entregaId = fila.entregaId else { throw ErrorCalificar.sinNada }
-            g = try await maestro.calificarEntrega(tenantId: tenantId, tareaId: tareaId, entregaId: entregaId, cuerpo)
-        case .ninguno:
-            throw ErrorCalificar.sinNada
-        }
-        return CalificacionGuardada(
-            calificacion: g.calificacion, calificacionBorrador: g.calificacionBorrador,
-            observacion: g.observacion, observacionBorrador: g.observacionBorrador
-        )
-    }
-
-    func marcarPresentes(tenantId: String, fecha: String, alumnoIds: [String], motivo: String) async throws -> (creados: Int, yaTenian: Int) {
-        let r = try await maestro.paseManual(
-            tenantId: tenantId,
-            PeticionPaseManual(alumnoIds: alumnoIds, fecha: fecha, sentido: "ENTRADA",
-                               motivo: motivo.trimmingCharacters(in: .whitespacesAndNewlines))
-        )
-        return (r.creados ?? 0, r.yaTenianPaso?.count ?? 0)
-    }
-
-    func clasesDelAlumno(tenantId: String) async throws -> ClasesDelAlumno {
-        // Los promedios pueden fallar sin tumbar lo urgente (lo que sigue).
-        let sigue = try await miAula.loQueSigue(tenantId: tenantId)
-        let promedios = try? await miAula.promedios(tenantId: tenantId)
-        return sigue.aDominio(promedios: promedios)
-    }
-
-    func calificacionesDelAlumno(tenantId: String) async throws -> MisCalificaciones {
-        try await miAula.calificaciones(tenantId: tenantId).aDominio()
-    }
-
-    func avisosDelAlumno(tenantId: String) async throws -> [AvisoDelPortal] {
-        try await miAula.avisos(tenantId: tenantId).map { $0.aDominio() }
-    }
-
-    func boletasDelAlumno(tenantId: String) async throws -> [BoletaPropia] {
-        try await miAula.boletas(tenantId: tenantId).map { $0.aDominio() }
-    }
-
-    func resumenDeLosHijos(tenantId: String, hijos: [HijoConSuDia]) async -> [String: ResumenDelHijo] {
-        async let acumulado = try? await self.familia.acumulado(tenantId: tenantId)
-        // En universidad el alumno decide quién ve sus datos: ni se pregunta.
-        var clases: [String: ClasesDelAlumno] = [:]
-        await withTaskGroup(of: (String, ClasesDelAlumno?).self) { grupo in
-            for h in hijos where h.nivel != "UNIVERSIDAD" {
-                grupo.addTask { (h.alumnoId, try? await self.clasesDeHijo(tenantId: tenantId, alumnoId: h.alumnoId)) }
-            }
-            for await (id, c) in grupo { clases[id] = c }
-        }
-        let porAlumno = Dictionary((await acumulado ?? []).map { ($0.alumnoId, $0.aDominio()) }, uniquingKeysWith: { a, _ in a })
-        var r: [String: ResumenDelHijo] = [:]
-        for h in hijos { r[h.alumnoId] = ResumenDelHijo(clases: clases[h.alumnoId], acumulado: porAlumno[h.alumnoId]) }
-        return r
-    }
-
-    func clasesDeHijo(tenantId: String, alumnoId: String) async throws -> ClasesDelAlumno {
-        let sigue = try await miAula.loQueSigueDeHijo(tenantId: tenantId, alumnoId: alumnoId)
-        let promedios = try? await miAula.promediosDeHijo(tenantId: tenantId, alumnoId: alumnoId)
-        return sigue.aDominio(promedios: promedios)
-    }
-
-    func calificacionesDeHijo(tenantId: String, alumnoId: String) async throws -> MisCalificaciones {
-        try await miAula.calificacionesDeHijo(tenantId: tenantId, alumnoId: alumnoId).aDominio()
-    }
-
-    func boletasDeHijo(tenantId: String, alumnoId: String) async throws -> [BoletaPropia] {
-        try await miAula.boletasDeHijo(tenantId: tenantId, alumnoId: alumnoId).map { $0.aDominio() }
-    }
-
-    func marcarAvisoLeido(tenantId: String, avisoId: String) async throws {
-        try await miAula.marcarAvisoLeido(tenantId: tenantId, avisoId: avisoId)
-    }
-
-    func entregar(tenantId: String, tareaId: String, archivos: [ArchivoParaSubir], texto: String?) async throws -> ReciboDeEntrega {
-        let partes = archivos.map {
-            ClienteApi.ParteArchivo(campo: "archivos", nombre: $0.nombre, tipo: $0.tipo, datos: $0.datos)
-        }
-        let r = try await miAula.entregar(tenantId: tenantId, tareaId: tareaId, archivos: partes, texto: texto)
-        return ReciboDeEntrega(recibo: r.recibo, tarde: r.tarde ?? false)
-    }
-
-    func detalleDeTarea(tenantId: String, cursoId: String?, tareaId: String) async throws -> DetalleDeTarea {
-        // Lo hablado puede fallar sin tumbar las instrucciones, y al revés no: sin curso no hay tarea que enseñar.
-        async let hablado: [PrivadoDto]? = try? miAula.privados(tenantId: tenantId, tareaId: tareaId)
-        let curso: CursoDeTareaDto? = try await cursoId.asyncMap { try await miAula.cursoDeTarea(tenantId: tenantId, cursoId: $0) }
-        let tarea = curso?.tareas?.first { $0.id == tareaId }
-        let vigentes = (curso?.docentes ?? []).filter { $0.hasta == nil }
-        let titular = vigentes.first { $0.papel == "TITULAR" } ?? vigentes.first
-        let descripcion = tarea?.descripcion?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return DetalleDeTarea(
-            tareaId: tareaId,
-            docente: titular?.usuario?.nombre,
-            descripcion: descripcion?.isEmpty == false ? descripcion : nil,
-            puntos: tarea?.puntos,
-            intentosMax: tarea?.intentosMax,
-            materiales: (curso?.materiales ?? [])
-                .filter { $0.tareaId == nil || $0.tareaId == tareaId }
-                .map { m in
-                    let titulo = (m.titulo ?? "").trimmingCharacters(in: .whitespaces)
-                    return MaterialDeTarea(id: m.id, titulo: titulo.isEmpty ? (m.nombreArchivo ?? "Material") : titulo, url: m.url,
-                                           nombreArchivo: m.nombreArchivo, tipoArchivo: m.tipoArchivo, bytes: m.bytes,
-                                           deLaTarea: m.tareaId == tareaId)
-                },
-            comentarios: (await hablado ?? []).map { $0.aComentario() },
-            comentariosFallaron: await hablado == nil
-        )
-    }
-
-    func escribirAlMaestro(tenantId: String, tareaId: String, cuerpo: String) async throws -> [ComentarioDeTarea] {
-        try await miAula.escribirPrivado(tenantId: tenantId, tareaId: tareaId, cuerpo: cuerpo).map { $0.aComentario() }
-    }
-
-    func bajarMaterial(tenantId: String, material: MaterialDeTarea) async throws -> ArchivoDescargado {
-        let datos = try await miAula.archivoDeMaterial(tenantId: tenantId, materialId: material.id)
-        let nombre = Comunicados.nombreParaGuardar(nombre: material.nombreArchivo ?? material.titulo, tipo: material.tipoArchivo ?? "")
-        // Una carpeta por descarga, como los adjuntos de comunicados: borrarla borra el archivo y nada más.
-        let carpeta = FileManager.default.temporaryDirectory
-            .appendingPathComponent("materiales", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
-            let destino = carpeta.appendingPathComponent(nombre, isDirectory: false)
-            try datos.write(to: destino, options: [.atomic, .completeFileProtection])
-            return ArchivoDescargado(url: destino, nombre: nombre)
-        } catch {
-            try? FileManager.default.removeItem(at: carpeta)
-            throw ErrorApi.transporte(error)
-        }
+    func acumuladoDeLosHijos(tenantId: String) async -> [String: AcumuladoDelHijo] {
+        let filas = (try? await familia.acumulado(tenantId: tenantId)) ?? []
+        return Dictionary(filas.map { ($0.alumnoId, $0.aDominio()) }, uniquingKeysWith: { a, _ in a })
     }
 
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia {
@@ -487,8 +218,7 @@ final class RepositorioPortal: FuenteDelPortal {
                             origen: $0.origen
                         )
                     },
-                    cierre: cierrePorNivel[hijo.nivel],
-                    grupoId: hijo.grupo?.id
+                    cierre: cierrePorNivel[hijo.nivel]
                 )
             }
         )
@@ -517,19 +247,5 @@ extension RespuestaAcceso {
         }
         if requiere2fa == true, let d = desafio, !d.isEmpty { return .pideCodigo(desafio: d) }
         throw ErrorDeEntrada.respuestaIncompleta
-    }
-}
-
-private extension PrivadoDto {
-    func aComentario() -> ComentarioDeTarea {
-        let mio = autor?.rol == "ALUMNO"
-        return ComentarioDeTarea(id: id, autor: mio ? "Tú" : (autor?.nombre ?? "Tu maestro"), cuerpo: cuerpo, creadoEn: creadoEn, mio: mio)
-    }
-}
-
-private extension Optional {
-    func asyncMap<T>(_ f: (Wrapped) async throws -> T) async rethrows -> T? {
-        guard let v = self else { return nil }
-        return try await f(v)
     }
 }

@@ -1,12 +1,15 @@
 import Foundation
 
-/// El pase de lista del maestro desde el teléfono. Espejo de `dominio/PaseDeLista.kt`
-/// y de `apps/web/app/docente/_piezas/mi-jornada.ts`: mismos estados, orden y textos.
+/// Quién ha entrado hoy de los grupos del maestro, para verlo desde el teléfono (solo lectura). Espejo de
+/// `dominio/PaseDeLista.kt` y de `apps/web/app/docente/_piezas/mi-jornada.ts`: mismos estados, orden y textos.
 ///
 /// - Un retardo no es una falta.
-/// - Un paso a mano cuenta como asistencia, nunca como puntualidad.
+/// - Un paso a mano (de antes del 11-12-2026, cuando la API aún lo permitía) cuenta como asistencia, nunca como
+///   puntualidad.
 /// - Una entrada del torniquete sin juzgar es «Sin clasificar», no «Presente».
-/// - Solo se ofrece marcar a quien no tiene entrada o el lector la descartó.
+///
+/// Desde el 11-12-2026 (QuillSlate «solo accesos») el maestro ya no marca presentes a mano desde la app: la API quitó
+/// `POST /asistencia/manual`. La lista solo informa.
 
 enum EstadoEnLista: Int, Equatable {
     case falta = 0, retardo, descartado, sinClasificar, sinEntrada, marcadoAMano, presente
@@ -24,9 +27,6 @@ struct AlumnoEnLista: Equatable, Identifiable {
     let alumnoId: String
     let nombre: String
     let estado: EstadoEnLista
-    let marcable: Bool
-    /// Su ficha médica tiene una alergia grave o un padecimiento.
-    var alertaMedica: Bool = false
     var id: String { alumnoId }
 }
 
@@ -38,29 +38,17 @@ struct GrupoDelMaestro: Equatable, Identifiable {
     var id: String { grupoId }
     var presentes: Int { alumnos.filter { $0.estado != .falta && $0.estado != .descartado }.count }
     var descartados: Int { alumnos.filter { $0.estado == .descartado }.count }
-    var sinPaso: [String] { alumnos.filter { $0.marcable }.map { $0.alumnoId } }
-}
-
-struct TareaPorCalificar: Equatable, Identifiable {
-    let tareaId: String
-    let titulo: String
-    let curso: String
-    let grupo: String?
-    let porCalificar: Int
-    let venceEn: String?
-    var id: String { tareaId }
 }
 
 struct JornadaDelMaestro: Equatable {
     let fecha: String
     let grupos: [GrupoDelMaestro]
-    /// `nil` = no se pudo saber (falló la consulta), que no es «nada pendiente».
-    let porCalificar: [TareaPorCalificar]?
     var finDeSemana: Bool = false
-    /// Sus clases de la semana (`horario?mio=1`). `nil` si no se pudo traer: la portada no inventa una clase.
-    var horario: [BloqueHorario]? = nil
     /// Zona del plantel (IANA). La hora de la portada se calcula con ella, no con la del teléfono.
     var zona: String? = nil
+    /// La hora de cierre de entrada más temprana de los niveles del colegio, «HH:MM». Antes de ella nadie llega tarde
+    /// todavía: sin alarma. `nil` = sin configurar (la alarma se queda como estaba).
+    var cierreDeEntrada: String? = nil
 }
 
 /// ¿El lector funciona? Un grupo «callado» no es lo mismo que cero presentes.
@@ -75,7 +63,6 @@ enum Lector: Equatable {
 enum PaseDeLista {
 
     static let minimoParaSospechar = 5
-    static let maxPorCalificar = 6
 
     static func estado(_ pasos: [PasoDelAlumno]) -> EstadoEnLista {
         if pasos.isEmpty { return .falta }
@@ -93,18 +80,10 @@ enum PaseDeLista {
     }
 
     /// Por estado (primero quien falta) y luego por nombre en español.
-    static func lista(
-        _ alumnos: [(id: String, nombre: String)],
-        _ pasos: [PasoDelAlumno],
-        conAlertaMedica: Set<String> = []
-    ) -> [AlumnoEnLista] {
+    static func lista(_ alumnos: [(id: String, nombre: String)], _ pasos: [PasoDelAlumno]) -> [AlumnoEnLista] {
         let porAlumno = Dictionary(grouping: pasos, by: { $0.alumnoId })
         return alumnos.map { a in
-            let e = estado(porAlumno[a.id] ?? [])
-            return AlumnoEnLista(
-                alumnoId: a.id, nombre: a.nombre, estado: e, marcable: e == .falta || e == .descartado,
-                alertaMedica: conAlertaMedica.contains(a.id)
-            )
+            AlumnoEnLista(alumnoId: a.id, nombre: a.nombre, estado: estado(porAlumno[a.id] ?? []))
         }.sorted { x, y in
             if x.estado != y.estado { return x.estado.rawValue < y.estado.rawValue }
             return x.nombre.localizedStandardCompare(y.nombre) == .orderedAscending
@@ -134,26 +113,5 @@ enum PaseDeLista {
         if callados.isEmpty { return .normal }
         if !conAlumnos.contains(where: hablo) { return .sinSenal }
         return .callados(callados.map { $0.grupoId })
-    }
-
-    /// Lo más atrasado primero, como la web; las que no vencen, al final.
-    static func colaPorCalificar(_ t: [TareaPorCalificar]) -> [TareaPorCalificar] {
-        t.filter { $0.porCalificar > 0 }.sorted { a, b in
-            switch (a.venceEn, b.venceEn) {
-            case let (x?, y?): return x < y
-            case (.some, .none): return true
-            default: return false
-            }
-        }
-    }
-
-    /// El servidor exige motivo de al menos 3 letras.
-    static func motivoValido(_ m: String) -> Bool { m.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 }
-
-    static func textoResultado(creados: Int, yaTenian: Int) -> String {
-        let a = creados == 1 ? "Entrada registrada a 1 alumno." : "Entrada registrada a \(creados) alumnos."
-        if yaTenian == 0 { return a }
-        let b = yaTenian == 1 ? "1 ya tenía paso y no se duplicó." : "\(yaTenian) ya tenían paso y no se duplicaron."
-        return "\(a) \(b)"
     }
 }

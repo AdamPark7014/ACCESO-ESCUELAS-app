@@ -7,6 +7,10 @@
  * sirve tal cual. Android y iOS piden las mismas rutas (lo vigila `paridad:movil`), así que basta recorrer los
  * flujos en el emulador de Android con este proxy en medio.
  *
+ * QuillSlate «solo accesos» (11-12-2026): `respuestas.json` solo trae lo que la API conserva (familia, asistencia,
+ * jornada, colegiaturas, mis cursos del maestro). Lo que ya no existe (aula, tareas, notas, horario, mensajes) se
+ * quitó de las respuestas y de las apps.
+ *
  *   node scripts/capturas-ios/servidor-simulado.mjs grabar --destino http://localhost:3477 --puerto 3480
  *   node scripts/capturas-ios/servidor-simulado.mjs servir --puerto 4010
  *
@@ -126,34 +130,6 @@ function grabar() {
     .listen(puerto, () => console.log(`Grabando ${destino} en http://localhost:${puerto}`));
 }
 
-/** Un grupo de ejemplo para el pase por clase: 2 sin entrada, 1 salió y el resto dentro. */
-function paseSimulado(cursoId, fecha) {
-  const a = (id, nombre, puerta, horaEntrada = null, horaSalida = null) => ({
-    id,
-    nombre,
-    estado: null,
-    puerta,
-    horaEntrada,
-    horaSalida,
-    sugerido: puerta === 'DENTRO' ? 'PRESENTE' : puerta === 'SIN_ENTRADA' ? 'FALTA' : null,
-  });
-  return {
-    curso: { id: cursoId, nombre: 'Matemáticas' },
-    fecha,
-    enHorario: true,
-    tomado: false,
-    conPuerta: true,
-    alumnos: [
-      a('sim-ac', 'Ana Castillo', 'DENTRO', '07:18'),
-      a('sim-bf', 'Bruno Flores', 'DENTRO', '07:25'),
-      a('sim-dr', 'Diego Ramírez', 'SIN_ENTRADA'),
-      a('sim-lm', 'Lucía Mendoza', 'SIN_ENTRADA'),
-      a('sim-ta', 'Tomás Aguilar', 'SALIO', '07:21', '09:40'),
-      a('sim-vg', 'Valeria Gómez', 'DENTRO', '07:30'),
-    ],
-  };
-}
-
 function servir() {
   const puerto = Number(opcion('puerto', 4010));
   const datos = cargar();
@@ -185,24 +161,6 @@ function servir() {
         const otra = Object.keys(datos.respuestas).find((k) =>
           k.startsWith(`${rol}|GET ${conGrupo[1]}?fecha=`) && k.endsWith(`&grupoId=${conGrupo[2]}`));
         return otra ? responder(datos.respuestas[otra].estado, datos.respuestas[otra].cuerpo) : responder(200, []);
-      }
-      // Pase por clase (Tanda 1): si no se grabó, uno inventado con lo que dice la puerta, como el boceto
-      // (`docs/bocetos/tanda1-pase-y-avisos.png`). Datos inventados; el PUT devuelve lo marcado.
-      const pase = ruta.match(/^\/tenants\/[\w-]+\/cursos\/([\w-]+)\/pase\/(\d{4}-\d{2}-\d{2})$/);
-      if (pase && (req.method === 'GET' || req.method === 'PUT')) {
-        const base = paseSimulado(pase[1], pase[2]);
-        if (req.method === 'GET') return responder(200, base);
-        let marcas = [];
-        try {
-          marcas = JSON.parse(cuerpo.toString('utf8') || '{}').marcas ?? [];
-        } catch {}
-        const porId = Object.fromEntries(marcas.map((m) => [m.alumnoId, m.estado]));
-        return responder(200, {
-          ...base,
-          tomado: true,
-          conPuerta: false,
-          alumnos: base.alumnos.map((a) => ({ ...a, estado: porId[a.id] ?? 'PRESENTE', sugerido: null })),
-        });
       }
       // Lo que no se grabó: una lectura no grabada es un 404 visible; una escritura se da por buena.
       if (req.method === 'GET') {

@@ -46,7 +46,7 @@ enum SegundoPaso {
     }
 
     static func fallo(codigoHttp: Int?, mensajeDelServidor: String?, conRespaldo: Bool, sinSenal: Bool) -> Fallo {
-        if sinSenal { return Fallo(texto: TextosDeMensajes.sinConexion, volverALaContrasena: false) }
+        if sinSenal { return Fallo(texto: Textos.sinConexion, volverALaContrasena: false) }
         let m = (mensajeDelServidor ?? "").lowercased()
         if (m.contains("venci") || m.contains("inválido")) && m.contains("desaf") {
             return Fallo(texto: "Pasaron más de 5 minutos. Vuelve a escribir tu correo y tu contraseña.", volverALaContrasena: true)
@@ -75,7 +75,7 @@ enum SegundoPaso {
     /// lo que el servidor ya redactó. El 401 del login se queda con el respaldo: el servidor contesta lo mismo para
     /// «no existe» y «contraseña mala», a propósito.
     static func textoDeFallo(_ error: Error, respaldo: String, esLogin: Bool = false) -> String {
-        if case .transporte? = error as? ErrorApi { return TextosDeMensajes.sinConexion }
+        if case .transporte? = error as? ErrorApi { return Textos.sinConexion }
         // Ni sesión ni desafío: un servidor más nuevo que esta versión de la app.
         if case .respuestaIncompleta? = error as? ErrorDeEntrada { return Textos.accesoAppVieja }
         let codigo = Colegiaturas.codigo(de: error)
