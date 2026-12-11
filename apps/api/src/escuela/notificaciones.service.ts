@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { mensajeAccesoAlumno, tipoDesdeSentido } from './mensajeria/plantilla-acceso';
+import { mensajeAccesoAlumno, mensajeAccesoManual, tipoDesdeSentido } from './mensajeria/plantilla-acceso';
 import type { CanalAviso, TipoAviso } from './mensajeria/puerto';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import type { DestinoAviso } from '@escuela/dominio';
@@ -346,10 +346,16 @@ export class NotificacionesService {
     relaciones: RelacionAviso[];
     /** Opcional y aditivo: si se pasa, el aviso queda ligado al expediente. */
     alumnoId?: string | null;
+    /** El paso lo registró una persona (pase de lista a mano), no el torniquete: el texto lo dice. */
+    registroManual?: boolean;
   }) {
     const destinos = tutoresDestino(params.relaciones);
     const tipo = tipoDesdeSentido(params.sentido);
-    const { titulo, cuerpo } = mensajeAccesoAlumno(params.nombreAlumno, params.ocurrioEn, tipo);
+    const { titulo, cuerpo } = (params.registroManual ? mensajeAccesoManual : mensajeAccesoAlumno)(
+      params.nombreAlumno,
+      params.ocurrioEn,
+      tipo,
+    );
     const minuto = params.ocurrioEn.toISOString().slice(0, 16);
 
     for (const tutor of destinos) {

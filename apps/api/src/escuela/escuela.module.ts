@@ -5,6 +5,8 @@ import { AsistenciaService } from './asistencia.service';
 import { AsistenciaSinkModule } from './asistencia-sink.module';
 // T1-DOCENTE — pase de lista a mano: el segundo (y único otro) escritor de
 // AsistenciaMarcaje, con origen MANUAL, autor y motivo.
+import { AsistenciaManualController } from './asistencia-manual.controller';
+import { AsistenciaManualService } from './asistencia-manual.service';
 import { CobranzaService } from './cobranza.service';
 import { CobroColegioService } from './cobro-colegio.service';
 import { ProgramasController, ProgramasService } from './programas.controller';
@@ -87,6 +89,7 @@ import { VerificadorArchivosService } from './archivos/verificar';
     ResumenController,
     PrivacidadController,
     JornadaController, // B1-JORNADA
+    AsistenciaManualController, // T1-DOCENTE: pase de lista a mano
     NotificacionesController, // S1-AVISOS
     DocentesController, // S3-ACADEMICO
     InasistenciaController, // S2-INASISTENCIA
@@ -121,6 +124,7 @@ import { VerificadorArchivosService } from './archivos/verificar';
     PreferenciasAvisoService, // S1-AVISOS
     DespachadorAvisosService, // S1-AVISOS
     DocentesService, // S3-ACADEMICO
+    AsistenciaManualService, // T1-DOCENTE
     InasistenciaService, // S2-INASISTENCIA
     JustificantesService, // S2-INASISTENCIA
     AcumuladoService, // acumulado del portal del tutor

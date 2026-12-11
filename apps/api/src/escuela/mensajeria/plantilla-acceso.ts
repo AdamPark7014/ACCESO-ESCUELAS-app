@@ -27,3 +27,25 @@ export function mensajeAccesoAlumno(
     cuerpo: `Tu hijo/a ${nombre} registró un acceso a las ${hora}.`,
   };
 }
+
+/**
+ * El aviso de un pase de lista a mano: dice que el niño SÍ está (o salió) y a qué hora lo registró el colegio, sin
+ * fingir que fue una lectura del torniquete. Nunca sale como falta: es el aviso de entrada de siempre.
+ */
+export function mensajeAccesoManual(
+  nombre: string,
+  cuando: Date,
+  tipo: TipoAviso,
+): { titulo: string; cuerpo: string } {
+  const hora = horaAccesoEsMx(cuando);
+  if (tipo === 'SALIDA') {
+    return {
+      titulo: 'Salida del plantel',
+      cuerpo: `Tu hijo/a ${nombre} salió del plantel. El colegio lo registró a las ${hora}.`,
+    };
+  }
+  return {
+    titulo: 'Entrada al plantel',
+    cuerpo: `Tu hijo/a ${nombre} entró al plantel. El colegio lo registró a las ${hora}.`,
+  };
+}
