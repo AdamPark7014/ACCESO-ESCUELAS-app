@@ -174,7 +174,7 @@ export function PantallaJornada() {
       }
       acciones={
         <Button component={Link} href="/asistencia" variant="outlined">
-          Volver al pase de lista
+          Volver a las entradas
         </Button>
       }
     >

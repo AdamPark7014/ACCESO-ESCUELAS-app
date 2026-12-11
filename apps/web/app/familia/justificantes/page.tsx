@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -15,7 +14,6 @@ import {
 } from '@mui/material';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import Link from 'next/link';
 import { motivoDeJustificante, type CategoriaJustificante, type HijoPortalFamilia } from '@escuela/dominio';
 import { justificantesEscolares, portalFamilia, type Justificante } from '../../../lib/api';
@@ -28,7 +26,7 @@ import {
   usePermisos,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
-import { fechaEscolarDeHoy } from '../../../lib/reloj';
+import { diaYMes, fechaEscolarDeHoy } from '../../../lib/reloj';
 import { REVISION_LEGIBLE } from '../../justificantes/_piezas/justificantes';
 import { SelectorDeMotivo } from '../../justificantes/_piezas/selector-motivo';
 
@@ -90,8 +88,13 @@ export default function JustificantesFamiliaPage() {
     }
   }, [tenantId, permisos.puedeJustificarAusencia, hoy]);
 
+  // Un solo hijo: ya viene elegido. Con varios, `?hijo=` (que ponen «Avisar que no va» y «Justificar» de la
+  // portada) elige al que tocaron, para no pedirle a la familia que lo vuelva a buscar en la lista.
   React.useEffect(() => {
-    if (hijos?.length === 1 && !alumnoId) setAlumnoId(hijos[0].id);
+    if (!hijos || alumnoId) return;
+    const pedido = new URLSearchParams(window.location.search).get('hijo');
+    if (pedido && hijos.some((h) => h.id === pedido)) setAlumnoId(pedido);
+    else if (hijos.length === 1) setAlumnoId(hijos[0].id);
   }, [hijos, alumnoId]);
 
   React.useEffect(() => {
@@ -118,7 +121,7 @@ export default function JustificantesFamiliaPage() {
           aviso.desdeError(e);
         }
       }
-      aviso.exito('Ausencia avisada. El colegio la revisa y, cuando la aprueba, vale como justificante.');
+      aviso.exito('Listo, avisaste que no va. El colegio lo revisa.');
       setCategoria(null);
       setNota('');
       setIntentoAvisar(false);
@@ -149,10 +152,10 @@ export default function JustificantesFamiliaPage() {
 
   if (!permisos.puedeJustificarAusencia) {
     return (
-      <Pagina titulo="Avisar ausencia">
+      <Pagina titulo="Avisar que no va">
         <EstadoVacio
-          titulo="Solo familias"
-          descripcion="Entra con la cuenta del portal de papás para avisar que un hijo no vendrá."
+          titulo="Solo para familias"
+          descripcion="Entra con la cuenta de papás para avisar que un hijo no va."
         />
       </Pagina>
     );
@@ -160,21 +163,14 @@ export default function JustificantesFamiliaPage() {
 
   return (
     <Pagina
-      titulo="Avisar ausencia"
-      descripcion="Si tu hijo no vendrá hoy —o ya faltó ayer— avísalo aquí. El colegio lo revisa y, cuando lo aprueba, vale como justificante."
+      titulo="Avisar que no va"
+      descripcion="El colegio lo revisa y, si lo aprueba, vale como justificante."
       migas={
         <Link href="/familia" style={{ color: 'var(--ae-enlace)' }}>
           Mi familia
         </Link>
       }
     >
-      <Alert severity="info" icon={<EventBusyOutlinedIcon />}>
-        Desde el portal puedes cubrir hasta {MAX_DIAS_TUTOR} días, desde ayer en adelante. Para
-        ausencias más largas o más antiguas, llama al colegio. El aviso vale cuando prefectura o
-        control escolar lo aprueba; mientras tanto la falta cuenta y puede llegarte el aviso de
-        inasistencia.
-      </Alert>
-
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
 
       {hijos === null && !error ? <Cargando etiqueta="Cargando tus hijos" /> : null}
@@ -182,16 +178,16 @@ export default function JustificantesFamiliaPage() {
       {hijos && hijos.length === 0 ? (
         <EstadoVacio
           titulo="Sin hijos vinculados"
-          descripcion="La escuela tiene que vincular a tus hijos con tu cuenta antes de que puedas avisar ausencias."
+          descripcion="El colegio los vincula con tu cuenta. Si ya te dieron de alta, avísales."
         />
       ) : null}
 
       {hijos && hijos.length > 0 ? (
-        <Card sx={{ mt: 2 }}>
+        <Card>
           <CardContent>
             <Stack spacing={2}>
               <Typography variant="h6" component="h2">
-                Registrar ausencia
+                ¿Quién no va?
               </Typography>
               <TextField
                 select
@@ -231,12 +227,12 @@ export default function JustificantesFamiliaPage() {
               </Stack>
               {!rangoValido ? (
                 <Typography variant="caption" color="error">
-                  El rango debe ser de 1 a {MAX_DIAS_TUTOR} días.
+                  Pueden ser de 1 a {MAX_DIAS_TUTOR} días seguidos. Para más, llama al colegio.
                 </Typography>
               ) : null}
               {!retroactivoOk ? (
                 <Typography variant="caption" color="error">
-                  Solo puedes justificar desde ayer ({minDesde}) en adelante.
+                  Solo desde ayer ({diaYMes(minDesde)}) en adelante. Antes de eso, llama al colegio.
                 </Typography>
               ) : null}
               <SelectorDeMotivo
@@ -275,16 +271,16 @@ export default function JustificantesFamiliaPage() {
                   />
                 </Button>
                 <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
-                  {archivo ? archivo.name : 'La nota del médico o la receta, en PDF o foto. Solo la descargan prefectura, control escolar y administración.'}
+                  {archivo ? archivo.name : 'Nota del médico o receta, en PDF o foto. Solo el colegio la ve.'}
                 </Typography>
               </Stack>
               <Button
                 variant="contained"
                 disabled={ocupado || !alumnoId || !rangoValido || !retroactivoOk}
                 onClick={() => void registrar()}
-                sx={{ alignSelf: 'flex-start' }}
+                sx={{ alignSelf: { sm: 'flex-start' } }}
               >
-                Avisar ausencia
+                Avisar que no va
               </Button>
             </Stack>
           </CardContent>
@@ -292,15 +288,15 @@ export default function JustificantesFamiliaPage() {
       ) : null}
 
       {lista === null && hijos !== null && !error ? (
-        <Box sx={{ mt: 3 }}>
+        <Box>
           <Cargando />
         </Box>
       ) : null}
 
       {lista && lista.length > 0 ? (
-        <Stack spacing={1.25} sx={{ mt: 3 }}>
+        <Stack spacing={1.25}>
           <Typography variant="h6" component="h2">
-            Ausencias avisadas
+            Lo que ya avisaste
           </Typography>
           {lista.map((j) => {
             // Ya aprobado vale en el expediente: lo quita el colegio, no la familia desde el teléfono.
@@ -308,8 +304,8 @@ export default function JustificantesFamiliaPage() {
             const revision = REVISION_LEGIBLE[j.estado];
             const rango =
               j.desde === j.hasta
-                ? j.desde
-                : `${j.desde} → ${j.hasta} (${j.dias} ${j.dias === 1 ? 'día' : 'días'})`;
+                ? diaYMes(j.desde)
+                : `${diaYMes(j.desde)} al ${diaYMes(j.hasta)} (${j.dias} ${j.dias === 1 ? 'día' : 'días'})`;
             return (
               <Card key={j.id} component="article">
                 <CardContent>
@@ -320,7 +316,7 @@ export default function JustificantesFamiliaPage() {
                           <Typography sx={{ fontWeight: 700 }}>{j.alumno ?? 'Hijo'}</Typography>
                           <Chip size="small" label={revision.texto} color={revision.color} variant={j.estado === 'APROBADO' ? 'filled' : 'outlined'} />
                         </Stack>
-                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                        <Typography variant="body2" className="ae-cifras" sx={{ color: 'var(--ae-texto-suave)' }}>
                           {rango}
                         </Typography>
                       </Box>
@@ -335,8 +331,8 @@ export default function JustificantesFamiliaPage() {
                           Quitar
                         </Button>
                       ) : (
-                        <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                          Registrado por el colegio
+                        <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                          Lo registró el colegio
                         </Typography>
                       )}
                     </Stack>
@@ -346,11 +342,11 @@ export default function JustificantesFamiliaPage() {
                       </Typography>
                     ) : null}
                     {j.notaReservada ? (
-                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
+                      <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
                         Tu nota: {j.notaReservada}
                       </Typography>
                     ) : null}
-                    <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)', overflowWrap: 'anywhere' }}>
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere' }}>
                       {j.estado === 'RECHAZADO'
                         ? `El colegio no lo aceptó${j.motivoRechazo ? `: ${j.motivoRechazo}` : '.'} La falta cuenta; si es un error, llama al colegio.`
                         : revision.ayuda}
@@ -375,8 +371,8 @@ export default function JustificantesFamiliaPage() {
         </Stack>
       ) : lista && lista.length === 0 && hijos !== null ? (
         <EstadoVacio
-          titulo="Nada avisado recientemente"
-          descripcion="Cuando avises que un hijo no vendrá, aparecerá aquí."
+          titulo="Aún no has avisado nada"
+          descripcion="Lo que avises que no va aparecerá aquí."
         />
       ) : null}
     </Pagina>

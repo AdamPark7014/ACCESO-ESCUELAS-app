@@ -166,7 +166,7 @@ export function Lanzadera({
   }, [ruta, abierta, onCerrar]);
 
   const secciones = React.useMemo(() => seccionesDeLanzadera(destinos, consulta), [destinos, consulta]);
-  // Una sola ficha encendida: la más específica (`/mi-aula/calificaciones` apaga a `/mi-aula`).
+  // Una sola ficha encendida: la más específica (`/familia/justificantes` apaga a `/familia`).
   const encendida = hrefActivo(destinos.map((d) => d.href), ruta);
   const accionesCoincidentes = React.useMemo(() => {
     if (!consulta.trim()) return [];

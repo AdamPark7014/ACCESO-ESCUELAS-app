@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * El paso abierto vive en la dirección (`?paso=carga`) y `useSearchParams()` obliga a un límite de suspense: sin él,
+ * El paso abierto vive en la dirección (`?paso=cobro`) y `useSearchParams()` obliga a un límite de suspense: sin él,
  * `next build` falla al prerenderizar esta ruta. La pantalla está en `pantalla.tsx`.
  */
 export default function AsistentePage() {

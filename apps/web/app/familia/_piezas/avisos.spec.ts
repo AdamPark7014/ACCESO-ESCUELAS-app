@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import type { HijoPortalFamilia } from '@escuela/dominio';
 import type { AvisoDelPortal } from '../../../lib/api';
 
-import { conteoPorHijo, etiquetarAvisos, filtrarAvisos } from './avisos';
+import { avisosDeAcceso, conteoPorHijo, esAvisoDeAcceso, etiquetarAvisos, filtrarAvisos } from './avisos';
 
 function aviso(d: {
   id?: string;
@@ -227,4 +227,23 @@ test('los dos filtros se aplican a la vez', () => {
     ['a', 'c'],
   );
   assert.deepEqual(filtrarAvisos(TRES(), { hijoId: 'alu-mateo', soloSinLeer: true }), []);
+});
+
+test('solo accesos: se cuentan entradas, salidas, inasistencia, cobros y permisos; lo académico no', () => {
+  for (const tipo of ['ENTRADA', 'SALIDA', 'INASISTENCIA', 'COBRO', 'CONSENTIMIENTO', 'RESUMEN_DIARIO']) {
+    assert.equal(esAvisoDeAcceso({ tipo } as never), true, tipo);
+  }
+  for (const tipo of ['TAREA', 'CALIFICACION', 'BOLETA', 'COMUNICADO', 'MENSAJE', 'CONDUCTA', 'REUNION', 'DIGEST_SEMANAL', 'FALTA_A_CLASE']) {
+    assert.equal(esAvisoDeAcceso({ tipo } as never), false, tipo);
+  }
+});
+
+test('avisosDeAcceso conserva el orden y no toca la lista original', () => {
+  const lista = [
+    aviso({ id: 'a', titulo: 'A' }),
+    { ...aviso({ id: 'b' }), tipo: 'TAREA' } as unknown as AvisoDelPortal,
+    { ...aviso({ id: 'c' }), tipo: 'COBRO' } as unknown as AvisoDelPortal,
+  ];
+  assert.deepEqual(avisosDeAcceso(lista).map((a) => a.id), ['a', 'c']);
+  assert.equal(lista.length, 3);
 });

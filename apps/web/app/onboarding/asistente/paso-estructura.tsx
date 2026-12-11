@@ -380,7 +380,7 @@ export function PasoEstructura({
       </Card>
 
       <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1} justifyContent="flex-end">
-        <Button onClick={alSeguir}>Seguir con las materias</Button>
+        <Button onClick={alSeguir}>Seguir con el personal</Button>
         <Button variant="contained" onClick={crear} disabled={ocupado || !vista || vista.nuevos === 0 || !!errorVista}>
           {vista && vista.nuevos > 0 ? `Crear ${plural(vista.nuevos, 'grupo', 'grupos')}` : 'Nada nuevo que crear'}
         </Button>

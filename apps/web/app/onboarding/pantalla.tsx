@@ -23,7 +23,6 @@ import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
 import type {
   CicloEscolar,
   FamiliaListada,
-  GrupoConCiclo,
   MarcaColegio,
   NivelAccesoLocal,
   ResumenTenant,
@@ -41,8 +40,8 @@ import {
 } from '../../components/ui';
 import { useUsuario } from '../../components/sesion-guard';
 import {
-  aulaEscolar,
   boletasEscolares,
+  estructuraEscolar,
   gobiernoAlta,
   gobiernoFamilias,
   gobiernoMarca,
@@ -101,7 +100,7 @@ export function PantallaOnboarding() {
   const [familias, setFamilias] = React.useState<FamiliaListada[] | null>(null);
   const [marca, setMarca] = React.useState<MarcaColegio | null>(null);
   const [ciclos, setCiclos] = React.useState<CicloEscolar[] | null>(null);
-  const [grupos, setGrupos] = React.useState<GrupoConCiclo[] | null>(null);
+  const [grupos, setGrupos] = React.useState<Array<{ cicloId: string }> | null>(null);
   const [usuarios, setUsuarios] = React.useState<UsuarioDelPanel[] | null>(null);
   const [editandoMarca, setEditandoMarca] = React.useState(false);
   const [cargando, setCargando] = React.useState(true);
@@ -128,7 +127,8 @@ export function PantallaOnboarding() {
       gobiernoFamilias.listar(tenantId),
       boletasEscolares.marca(tenantId),
       boletasEscolares.ciclos(tenantId),
-      aulaEscolar.grupos(tenantId),
+      // Los grupos vivos de cada ciclo, de la pantalla de Estructura (los archivados no cuentan).
+      estructuraEscolar.resumen(tenantId).then((r) => r.grupos.filter((x) => !x.archivadoEn)),
       // Las cuentas las lee solo administración: a rectoría ni se le pregunta (la API contestaría 403 en cada visita).
       permisos.puedeGestionarUsuarios
         ? gobiernoUsuarios.listar(tenantId)
@@ -319,7 +319,7 @@ export function PantallaOnboarding() {
   return (
     <Pagina
       titulo="Alta del colegio"
-      descripcion="Todo lo que le falta a este colegio para empezar a operar: su marca, el ciclo, los grupos, el personal y las familias, medido contra el sistema y no contra una lista de tareas. Los torniquetes de Hik-Connect son opcionales y van al final; sus claves viven solo en el servidor: esta pantalla no las pide ni las enseña."
+      descripcion="Lo que le falta al colegio para empezar a operar: marca, ciclo, grupos, personal y familias. Cada paso se comprueba contra el sistema."
       acciones={
         <Button
           variant="outlined"
@@ -418,7 +418,7 @@ export function PantallaOnboarding() {
                       Torniquetes y cámaras (opcional)
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                      Solo si el colegio usa Hik-Connect. Sin esto el padrón, las clases, la cobranza y el portal
+                      Solo si el colegio usa Hik-Connect. Sin esto el padrón, la cobranza y el portal
                       funcionan igual; con esto además se abren las puertas con el rostro.
                     </Typography>
                   </Box>

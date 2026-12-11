@@ -34,7 +34,7 @@ import {
   porcentaje,
   totalizar,
   type AlumnoEnLista,
-} from './pase-de-lista';
+} from './entradas-del-dia';
 
 /* ── Fábricas ──────────────────────────────────────────────────────────── */
 

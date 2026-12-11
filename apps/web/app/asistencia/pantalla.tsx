@@ -22,6 +22,7 @@ import EventBusyIcon from '@mui/icons-material/EventBusy';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import LinkIcon from '@mui/icons-material/Link';
+import LockIcon from '@mui/icons-material/LockOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOff';
 import PercentIcon from '@mui/icons-material/Percent';
 import ScheduleIcon from '@mui/icons-material/Schedule';
@@ -29,7 +30,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import SyncIcon from '@mui/icons-material/Sync';
 import { esES } from '@mui/x-data-grid/locales';
 import Link from 'next/link';
-import type { GrupoConCiclo, MarcajeAsistencia } from '@escuela/dominio';
+import type { MarcajeAsistencia } from '@escuela/dominio';
 
 import {
   EstadoError,
@@ -47,7 +48,7 @@ import {
   type EstadoAcceso,
   type GridColDef,
 } from '../../components/ui';
-import { asistenciaEscolar, esProhibido } from '../../lib/api';
+import { asistenciaEscolar } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
 
 import { ESTADOS, useFiltros } from './_piezas/filtros';
@@ -64,7 +65,7 @@ import {
   type EstadoAsistencia,
   type FilaGrupo,
   type FilaPase,
-} from './_piezas/pase-de-lista';
+} from './_piezas/entradas-del-dia';
 import {
   limiteLegible,
   mismaHoraEnTodos,
@@ -83,7 +84,11 @@ import {
 } from '../../lib/reloj';
 
 /**
- * Asistencia — el pase de lista del plantel.
+ * Entradas — quién entró hoy al plantel y quién no.
+ *
+ * Es una consulta: lo que el torniquete registró, cruzado con la matrícula. No se
+ * pasa lista a mano ni se corrige un paso desde aquí; si un alumno no aparece, la
+ * respuesta está en el lector o en la familia, y para eso están Caseta e Inasistencia.
  *
  * ── Lo que había ──
  *
@@ -98,7 +103,7 @@ import {
  *
  * Cruza la matrícula con los marcajes del día y pinta **una fila por alumno**,
  * no por paso. El que no aparece en los marcajes es una falta, con dos
- * cuidados que están en `_piezas/pase-de-lista.ts`: los ocho alumnos dados de
+ * cuidados que están en `_piezas/entradas-del-dia.ts`: los ocho alumnos dados de
  * baja no cuentan, y un grupo entero sin un solo paso se marca como lector
  * sospechoso antes que como veinte ausencias.
  *
@@ -171,7 +176,6 @@ export function PantallaAsistencia() {
   // que falle un día no debe borrar el padrón que ya está en pantalla.
   const [roster, setRoster] = React.useState<AlumnoEnLista[] | null>(null);
   const [bajas, setBajas] = React.useState(0);
-  const [gruposApi, setGruposApi] = React.useState<GrupoConCiclo[] | null>(null);
   const [errorRoster, setErrorRoster] = React.useState<unknown>(null);
 
   const [marcajes, setMarcajes] = React.useState<MarcajeAsistencia[] | null>(null);
@@ -181,8 +185,11 @@ export function PantallaAsistencia() {
   const [proyectando, setProyectando] = React.useState(false);
   const [creados, setCreados] = React.useState(0);
 
+  // Caja y recepción no ven las entradas: el servidor les contesta 403. Se les dice en pantalla y no se le pregunta.
+  const puedeVer = permisos.puedeVerAsistencia;
+
   const cargarRoster = React.useCallback(async () => {
-    if (!tenantId) return;
+    if (!tenantId || !puedeVer) return;
     setErrorRoster(null);
     try {
       if (permisos.esTutor) {
@@ -199,10 +206,9 @@ export function PantallaAsistencia() {
         );
         setBajas(hijos.filter((h) => !h.activo).length);
       } else {
-        const alumnos = await asistenciaEscolar.roster(
-          tenantId,
-          filtros.grupoId || undefined,
-        );
+        // Siempre la matrícula entera del alcance del usuario (un docente recibe solo sus grupos): el
+        // desplegable de grupo filtra aquí, en pantalla, y así no pierde sus opciones al elegir una.
+        const alumnos = await asistenciaEscolar.roster(tenantId);
         setRoster(
           alumnos.map((a) => ({
             id: a.id,
@@ -219,46 +225,25 @@ export function PantallaAsistencia() {
       setRoster(null);
       setErrorRoster(e);
     }
-  }, [tenantId, permisos.esTutor, filtros.grupoId]);
-
-  const cargarGrupos = React.useCallback(async () => {
-    if (!tenantId) return;
-    if (!permisos.puedeVerAula) {
-      setGruposApi(null);
-      return;
-    }
-    try {
-      setGruposApi(await asistenciaEscolar.grupos(tenantId));
-    } catch (e) {
-      if (!esProhibido(e)) console.warn('No se pudieron leer los grupos:', e);
-      setGruposApi(null);
-    }
-  }, [tenantId, permisos.puedeVerAula]);
+  }, [tenantId, permisos.esTutor, puedeVer]);
 
   const cargarMarcajes = React.useCallback(async () => {
-    if (!tenantId) return;
+    if (!tenantId || !puedeVer) return;
     setCargandoMarcajes(true);
     setErrorMarcajes(null);
     try {
-      setMarcajes(
-        await asistenciaEscolar.delDia(
-          tenantId,
-          filtros.fecha,
-          permisos.esTutor ? undefined : filtros.grupoId || undefined,
-        ),
-      );
+      setMarcajes(await asistenciaEscolar.delDia(tenantId, filtros.fecha));
     } catch (e) {
       setMarcajes(null);
       setErrorMarcajes(e);
     } finally {
       setCargandoMarcajes(false);
     }
-  }, [tenantId, filtros.fecha, filtros.grupoId, permisos.esTutor]);
+  }, [tenantId, filtros.fecha, puedeVer]);
 
   React.useEffect(() => {
     void cargarRoster();
-    void cargarGrupos();
-  }, [cargarRoster, cargarGrupos]);
+  }, [cargarRoster]);
 
   React.useEffect(() => {
     void cargarMarcajes();
@@ -267,7 +252,7 @@ export function PantallaAsistencia() {
   // La jornada del plantel: NO se usa para clasificar —eso ya viene hecho en
   // el marcaje— sino para poder escribir a qué hora cierra la entrada del
   // nivel que se está mirando, y avisar si son las horas de fábrica.
-  const { porNivel, error: errorJornada } = useJornada(tenantId);
+  const { porNivel, error: errorJornada } = useJornada(puedeVer ? tenantId : null);
 
   // ── Cálculo ──────────────────────────────────────────────────────────────
   const pase = React.useMemo(
@@ -277,15 +262,14 @@ export function PantallaAsistencia() {
 
   const grupos = React.useMemo(() => porGrupo(pase), [pase]);
 
-  /** El desplegable: los grupos del ciclo si la API los dio, si no los del pase. */
-  const opcionesGrupo = React.useMemo(() => {
-    if (gruposApi?.length) {
-      return gruposApi
-        .map((g) => ({ id: g.id, nombre: g.nombre }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-    }
-    return grupos.map((g) => ({ id: g.id, nombre: g.grupo }));
-  }, [gruposApi, grupos]);
+  /** El desplegable: los grupos que tienen alumnos delante, en orden de nombre. */
+  const opcionesGrupo = React.useMemo(
+    () =>
+      grupos
+        .map((g) => ({ id: g.id, nombre: g.grupo }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    [grupos],
+  );
 
   /** El pase reducido al grupo elegido. Es el alcance de los indicadores. */
   const enAlcance = React.useMemo(
@@ -525,6 +509,18 @@ export function PantallaAsistencia() {
   ];
 
   // ── Pintura ──────────────────────────────────────────────────────────────
+  if (!puedeVer) {
+    return (
+      <Pagina titulo="Entradas al plantel">
+        <EstadoVacio
+          icono={<LockIcon />}
+          titulo="Tu cuenta no ve las entradas"
+          descripcion="Las entradas del plantel las consultan administración, dirección, docentes y la caseta."
+        />
+      </Pagina>
+    );
+  }
+
   const tonoAsistencia =
     totales.porcentaje === null
       ? 'neutro'
@@ -540,7 +536,7 @@ export function PantallaAsistencia() {
       descripcion={
         <>
           Entradas por el torniquete del {fechaLarga(filtros.fecha)}. Una fila por alumno: quien no
-          cruzó aparece «Sin registro». La asistencia a clase la pasa cada maestro en su horario.{' '}
+          cruzó aparece «Sin registro».{' '}
           {permisos.esTutor
             ? 'Solo se listan tus hijos vinculados.'
             : 'Los alumnos dados de baja quedan fuera del cálculo.'}
@@ -807,7 +803,7 @@ export function PantallaAsistencia() {
               : dias > 0
                 ? 'Elige un día que ya haya pasado, o el de hoy.'
                 : permisos.esTutor
-                  ? 'Ninguno de tus hijos registró un paso ese día. Puede ser que no entraran, o que el torniquete no reportara: desde aquí no se distingue. La asistencia a clase la pasa cada maestro.'
+                  ? 'Ninguno de tus hijos registró un paso ese día. Puede ser que no entraran, o que el torniquete no reportara: desde aquí no se distingue.'
                   : `Con ${numero(activos)} alumnos activos y cero marcajes, lo más probable es que el torniquete no reportara, no que el colegio entero se quedara fuera. Por eso esta pantalla no pinta ${numero(activos)} alumnos sin entrada: no tiene con qué demostrarlo.`
           }
           accion={

@@ -105,40 +105,26 @@ test('familias lleva a subir alumnos y familias desde Excel (asistente, bloque 2
   assert.equal(paso(vacio, 'padron').enlace?.href, '/onboarding/asistente?paso=alumnos');
 });
 
-test('asistente: materias y carga se miden contra el servidor y se encadenan', () => {
-  const med = (materiasDeGrado: number, celdas: number, conTitular: number) => ({
-    grupos: 4,
-    materiasDeGrado,
-    carga: { celdas, cursos: conTitular, conTitular },
-  });
-  const conGrupos = { ...vacio, ciclos: [{ id: 'c1', nombre: '2026-2027', vigente: true }] as never, grupos: [grupo] };
-  // Sin el campo, los pasos no salen (pantallas viejas).
-  assert.equal(construirPasos(conGrupos).some((p) => p.id === 'materias'), false);
-  assert.equal(paso({ ...conGrupos, asistente: med(0, 0, 0) }, 'materias').estado, 'pendiente');
-  assert.equal(paso({ ...conGrupos, asistente: med(0, 0, 0) }, 'carga').estado, 'bloqueado');
-  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 0) }, 'carga').estado, 'pendiente');
-  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 12) }, 'carga').estado, 'parcial');
-  assert.equal(paso({ ...conGrupos, asistente: med(20, 40, 40) }, 'carga').estado, 'listo');
-  assert.equal(paso({ ...conGrupos, asistente: null }, 'materias').estado, 'desconocido');
-  const ids = construirPasos({ ...conGrupos, asistente: med(1, 1, 1) }).map((p) => p.id);
-  assert.deepEqual(ids.slice(0, 7), ['marca', 'ciclo', 'grupos', 'materias', 'personal', 'carga', 'padron']);
-  assert.equal(paso({ ...conGrupos, asistente: med(1, 1, 1) }, 'grupos').enlace?.href, '/onboarding/asistente?paso=estructura');
-});
-
-test('asistente: el plan de cobro se mide contra el servidor y va antes del padrón (bloque 4)', () => {
+test('asistente: el plan de cobro se mide contra el servidor y va antes del padrón', () => {
   const med = (planesConPrecio: number, cargos: number) => ({
     grupos: 4,
-    materiasDeGrado: 1,
-    carga: { celdas: 1, cursos: 1, conTitular: 1 },
     cobro: { planesConPrecio, cargos },
   });
   const conGrupos = { ...vacio, ciclos: [{ id: 'c1', nombre: '2026-2027', vigente: true }] as never, grupos: [grupo] };
+  // Sin el campo, el paso no sale (pantallas viejas).
+  assert.equal(construirPasos(conGrupos).some((p) => p.id === 'cobro'), false);
   assert.equal(paso({ ...conGrupos, asistente: med(0, 0) }, 'cobro').estado, 'pendiente');
   assert.equal(paso({ ...vacio, asistente: med(0, 0) }, 'cobro').estado, 'bloqueado');
+  // Si el servidor no contestó, el paso lo dice en vez de darse por vacío.
+  assert.equal(paso({ ...conGrupos, asistente: null }, 'cobro').estado, 'desconocido');
   const listo = paso({ ...conGrupos, asistente: med(2, 660) }, 'cobro');
   assert.equal(listo.estado, 'listo');
   assert.equal(listo.detalle, '2 niveles con precios; 660 cargos generados.');
   assert.equal(listo.enlace?.href, '/onboarding/asistente?paso=cobro');
+  assert.equal(paso({ ...conGrupos, asistente: med(1, 1) }, 'grupos').enlace?.href, '/onboarding/asistente?paso=estructura');
   const ids = construirPasos({ ...conGrupos, asistente: med(1, 0) }).map((p) => p.id);
-  assert.deepEqual(ids.slice(0, 8), ['marca', 'ciclo', 'grupos', 'materias', 'personal', 'carga', 'cobro', 'padron']);
+  assert.deepEqual(ids.slice(0, 6), ['marca', 'ciclo', 'grupos', 'personal', 'cobro', 'padron']);
+  // Ya no hay pasos de materias ni de carga académica.
+  assert.equal(ids.includes('materias'), false);
+  assert.equal(ids.includes('carga'), false);
 });

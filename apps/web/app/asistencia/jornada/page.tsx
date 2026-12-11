@@ -10,7 +10,7 @@ export const metadata: Metadata = {
  * argumentado en la cabecera de `pantalla.tsx`, que es donde se puede leer
  * junto al código que lo aplica.
  *
- * A diferencia del pase de lista, esta pantalla no lee la dirección: no hay
+ * A diferencia de las entradas, esta pantalla no lee la dirección: no hay
  * `useSearchParams()` y por tanto no hace falta el límite de suspense.
  */
 export default function JornadaPage() {

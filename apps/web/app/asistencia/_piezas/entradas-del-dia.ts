@@ -49,7 +49,7 @@
 
 import type { ClasificacionPaso, MarcajeAsistencia, NivelEscolar } from '@escuela/dominio';
 
-/** Lo mínimo que necesita el pase de lista de un alumno. */
+/** Lo mínimo que necesita la consulta de entradas de un alumno. */
 export interface AlumnoEnLista {
   id: string;
   nombre: string;
@@ -271,7 +271,7 @@ export function construirPase(
       };
     });
 
-  // Orden natural del pase de lista: por grupo y dentro del grupo por nombre.
+  // Orden natural de una lista de clase: por grupo y dentro del grupo por nombre.
   // El usuario puede reordenar por cualquier columna; esto es solo el punto
   // de partida, y es el que hace que la tabla se lea como una lista de clase.
   return filas.sort(

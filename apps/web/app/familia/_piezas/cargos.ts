@@ -23,7 +23,7 @@
  *    pesos antes de sumar es cómo aparecen los descuadres de un peso.
  */
 
-import type { CargoConAlumno, HijoPortalFamilia } from '@escuela/dominio';
+import type { HijoPortalFamilia } from '@escuela/dominio';
 
 /**
  * Un cargo sin pagar, ya con lo poco que la pantalla necesita.
@@ -158,29 +158,4 @@ export function deudaPorHijo(
     cuantos: pendientes.length,
     porHijo,
   };
-}
-
-/**
- * Un `cicloId` con el que poder pedir los promedios del ciclo.
- *
- * Existe por una rareza de permisos: **el TUTOR no puede pedir `GET /ciclos`**
- * —`calificaciones.controller.ts` lo reserva a dirección— pero sí puede pedir
- * `GET /ciclos/:c/alumnos/:a/promedios`. O sea, puede consultar el promedio
- * ponderado de un ciclo pero no puede preguntar qué ciclos hay. El id tiene que
- * llegarle por otra puerta, y el cargo es una de las dos que tiene abiertas (la
- * otra es la boleta publicada).
- *
- * Se prefiere el cargo del ciclo más reciente que se haya emitido para ESE
- * hijo. `null` cuando no hay ninguno, y entonces la pantalla dice que todavía
- * no hay promedio del ciclo en vez de inventarse uno.
- */
-export function cicloDelHijo(
-  cargos: readonly CargoConAlumno[],
-  alumnoId: string,
-): string | null {
-  const suyos = cargos.filter((c) => c.alumnoId === alumnoId && c.cicloId);
-  if (suyos.length === 0) return null;
-  // `creadoEn` ordena mejor que el nombre del ciclo, que es texto libre.
-  const masReciente = [...suyos].sort((a, b) => String(b.creadoEn).localeCompare(String(a.creadoEn)))[0];
-  return masReciente?.cicloId ?? null;
 }

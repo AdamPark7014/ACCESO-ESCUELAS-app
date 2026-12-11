@@ -5,7 +5,9 @@ import { Box, Card, CardActionArea, CardContent, Skeleton, Stack, Tooltip, Typog
 import Link from 'next/link';
 import ArrowIcon from '@mui/icons-material/ArrowForwardOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import type { Modulo } from '@escuela/diseno';
 import { kpisPorFila } from '../../lib/ajuste-responsivo';
+import { IconoModulo } from './icono-modulo';
 
 /**
  * Un indicador con contexto. Nunca un número desnudo.
@@ -60,6 +62,11 @@ export interface PropsKpi {
   ayuda?: React.ReactNode;
   tono?: TonoKpi;
   icono?: React.ReactNode;
+  /**
+   * De qué módulo es el número. Con él, el icono va a color sobre su cuadro tintado (el mismo del menú) en lugar de
+   * gris: la portada se recorre por color antes que por lectura.
+   */
+  modulo?: Modulo;
   /** Explicación larga, la del icono de interrogación. Para reglas de negocio. */
   detalle?: string;
   cargando?: boolean;
@@ -127,6 +134,7 @@ export function Kpi({
   ayuda,
   tono = 'neutro',
   icono,
+  modulo,
   detalle,
   cargando = false,
   href,
@@ -172,7 +180,12 @@ export function Kpi({
           // rótulo cae en la misma columna que el texto de las alertas de abajo (bordes de 64 y 67 px).
           sx={{ gap: { xs: 1.5, sm: 1 }, mb: { xs: 0, sm: 0.5 }, gridArea: { xs: 'etq' }, minWidth: 0 }}
         >
-          {icono && (
+          {icono && modulo && (
+            <IconoModulo modulo={modulo} tamano={28}>
+              {icono}
+            </IconoModulo>
+          )}
+          {icono && !modulo && (
             <Box sx={{ display: 'flex', width: 24, height: 24, color: COLOR[tono], '& svg': { fontSize: 24 } }} aria-hidden>
               {icono}
             </Box>

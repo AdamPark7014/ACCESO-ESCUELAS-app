@@ -1,39 +1,51 @@
 'use client';
 
 import * as React from 'react';
-import { Box, ButtonBase, Typography } from '@mui/material';
-import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
+import Link from 'next/link';
+import { Box, ButtonBase, Skeleton, Typography } from '@mui/material';
+import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined';
+import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
-import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
-import type { ClavePendiente, Pendiente, TonoPendiente } from './pendientes';
+import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import type { Modulo } from '@escuela/diseno';
+import { IconoModulo } from '../../../components/ui';
+import type { Casilla, ClaveCasilla, TonoCasilla } from './pendientes';
 
 /**
- * La tira «lo pendiente», debajo del saludo y encima de las tarjetas.
+ * La tira de resumen, debajo del saludo y encima de «Hoy».
  *
- * Cuatro casillas de altura fija —dos por renglón a 390 px, cuatro en
- * escritorio— para que la tarjeta del hijo siga entrando en la primera
- * pantalla: la pregunta número uno sigue siendo «¿llegó?». Cada casilla es un
- * enlace a su sección (no un botón que haga algo), así que el lector de
- * pantalla la anuncia como tal y el teclado la recorre en orden.
+ * Cuatro casillas —dos por renglón en el teléfono, hasta cuatro en una fila en
+ * pantalla ancha— y **cada una lleva a algo**: «Hoy», la bandeja, los pagos o
+ * el permiso de rostro. Una cifra que no lleva a ningún lado es decoración.
  *
- * El color sale de los tonos de aviso del sistema de diseño, **nunca** del
- * semáforo de acceso: verde/ámbar/rojo de la puerta significan otra cosa.
+ * El icono va en el color de su módulo (asistencia, avisos, dinero, acceso) y
+ * nunca en gris. El tono de la casilla sale de los tonos de aviso del sistema,
+ * **jamás** del semáforo de acceso: verde, ámbar y rojo de la puerta significan
+ * permitido, retardo y denegado, y no se prestan para otra cosa.
+ *
+ * Mientras una fuente carga, la casilla es un esqueleto del mismo alto; si
+ * falla, la casilla es un botón «Reintentar». Nunca un «Consultando…» eterno.
  */
 
-const ICONO: Record<ClavePendiente, React.ReactNode> = {
-  avisos: <NotificationsNoneIcon fontSize="inherit" />,
-  pagos: <PaymentsOutlinedIcon fontSize="inherit" />,
-  entregas: <AssignmentOutlinedIcon fontSize="inherit" />,
-  permisos: <VerifiedUserOutlinedIcon fontSize="inherit" />,
+const MODULO: Record<ClaveCasilla, { modulo: Modulo; icono: React.ReactNode }> = {
+  entradas: { modulo: 'asistencia', icono: <LoginOutlinedIcon /> },
+  avisos: { modulo: 'avisos', icono: <NotificationsNoneOutlinedIcon /> },
+  pagos: { modulo: 'dinero', icono: <PaymentsOutlinedIcon /> },
+  rostro: { modulo: 'acceso', icono: <FaceRetouchingNaturalOutlinedIcon /> },
 };
 
-const ESTILO: Record<TonoPendiente, { fondo: string; tinta: string; borde: string }> = {
+const ESTILO: Record<TonoCasilla, { fondo: string; tinta: string; borde: string }> = {
   urgente: { fondo: 'var(--ae-peligro-fondo)', tinta: 'var(--ae-peligro)', borde: 'var(--ae-peligro)' },
   atencion: { fondo: 'var(--ae-aviso-fondo)', tinta: 'var(--ae-aviso)', borde: 'var(--ae-borde)' },
-  ok: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-exito)', borde: 'var(--ae-borde)' },
-  cargando: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-texto-tenue)', borde: 'var(--ae-borde)' },
+  ok: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-texto)', borde: 'var(--ae-borde)' },
+  neutro: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-texto)', borde: 'var(--ae-borde)' },
+  cargando: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-texto)', borde: 'var(--ae-borde)' },
+  error: { fondo: 'var(--ae-superficie)', tinta: 'var(--ae-texto)', borde: 'var(--ae-borde)' },
 };
+
+/** Alto de una casilla: dos renglones de apoyo en el teléfono, uno en pantalla ancha. */
+export const ALTO_CASILLA = { xs: 84, md: 72 } as const;
 
 function irA(ancla: string) {
   const destino = document.getElementById(ancla);
@@ -44,85 +56,137 @@ function irA(ancla: string) {
   destino.focus({ preventScroll: true });
 }
 
-export function ResumenPendientes({ pendientes }: { pendientes: Pendiente[] }) {
+function Contenido({ casilla }: { casilla: Casilla }) {
+  const e = ESTILO[casilla.tono];
+  const { modulo, icono } = MODULO[casilla.clave];
+  return (
+    <>
+      <IconoModulo modulo={modulo} tamano={32}>
+        {casilla.tono === 'error' ? <RefreshIcon /> : icono}
+      </IconoModulo>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography
+          component="span"
+          className="ae-cifras"
+          sx={{
+            display: 'block',
+            fontWeight: 700,
+            fontSize: 'var(--ae-texto-base)',
+            lineHeight: 'var(--ae-interlinea-apretada)',
+            color: casilla.tono === 'atencion' || casilla.tono === 'urgente' ? e.tinta : 'var(--ae-texto)',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {casilla.cifra}
+        </Typography>
+        {/* Un espacio entre los dos bloques: el nombre accesible tiene que contener el texto visible tal cual lo
+            lee axe, que une los dos spans sin hueco («Al díaSin avisos») si no lo hay. */}{' '}
+        <Typography
+          component="span"
+          variant="body2"
+          sx={{ display: 'block', color: 'var(--ae-texto-suave)', lineHeight: 1.3, mt: 0.25 }}
+        >
+          {casilla.tono === 'error' ? 'Toca para reintentar' : casilla.texto}
+        </Typography>
+      </Box>
+    </>
+  );
+}
+
+export function ResumenDeLaFamilia({
+  casillas,
+  onReintentar,
+}: {
+  casillas: Casilla[];
+  onReintentar: (clave: ClaveCasilla) => void;
+}) {
+  if (casillas.length === 0) return null;
   return (
     <Box
       component="nav"
-      aria-label="Lo pendiente"
+      aria-label="Resumen"
       sx={{
         display: 'grid',
-        gap: 1,
-        gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
+        gap: 1.5,
+        gridTemplateColumns: {
+          xs: 'repeat(2, minmax(0, 1fr))',
+          // Siempre cuatro pistas: si un 403 esconde una casilla, las demás no se estiran a todo el ancho.
+          md: 'repeat(4, minmax(0, 1fr))',
+        },
       }}
     >
-      {pendientes.map((p) => {
-        const e = ESTILO[p.tono];
+      {casillas.map((c) => {
+        if (c.tono === 'cargando') {
+          return (
+            <Skeleton
+              key={c.clave}
+              variant="rounded"
+              role="status"
+              aria-busy
+              aria-label="Cargando el resumen"
+              sx={{ height: ALTO_CASILLA, borderRadius: 'var(--ae-radio-md)', transform: 'none' }}
+            />
+          );
+        }
+
+        const e = ESTILO[c.tono];
+        const comun = {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          textAlign: 'left',
+          gap: 1.5,
+          minHeight: ALTO_CASILLA,
+          px: 1.5,
+          py: 1.25,
+          borderRadius: 'var(--ae-radio-md)',
+          bgcolor: e.fondo,
+          border: '1px solid',
+          borderColor: e.borde,
+          transition: 'border-color var(--ae-dur-rapida) var(--ae-curva)',
+          '&:hover': { borderColor: 'var(--ae-borde-fuerte)' },
+          '&:active': { bgcolor: 'var(--ae-superficie-hundida)' },
+          '&.Mui-focusVisible': {
+            outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
+            outlineOffset: 'var(--ae-foco-separacion)',
+          },
+        } as const;
+
+        const etiqueta =
+          c.tono === 'error'
+            ? `${c.cifra}. ${c.texto}. Toca para reintentar.`
+            : `${c.cifra} ${c.texto}.`;
+
+        if (c.tono === 'error') {
+          return (
+            <ButtonBase key={c.clave} onClick={() => onReintentar(c.clave)} aria-label={etiqueta} sx={comun}>
+              <Contenido casilla={c} />
+            </ButtonBase>
+          );
+        }
+
+        if ('ruta' in c.destino) {
+          return (
+            <ButtonBase key={c.clave} component={Link} href={c.destino.ruta} aria-label={etiqueta} sx={comun}>
+              <Contenido casilla={c} />
+            </ButtonBase>
+          );
+        }
+
+        const ancla = c.destino.ancla;
         return (
           <ButtonBase
-            key={p.clave}
+            key={c.clave}
             component="a"
-            href={`#${p.ancla}`}
+            href={`#${ancla}`}
             onClick={(ev: React.MouseEvent) => {
               ev.preventDefault();
-              irA(p.ancla);
+              irA(ancla);
             }}
-            aria-label={`${p.cifra} ${p.texto}. Ir a la sección.`}
-            aria-busy={p.tono === 'cargando' || undefined}
-            sx={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              justifyContent: 'flex-start',
-              textAlign: 'left',
-              gap: 1,
-              // 80 en el teléfono: ahí la casilla lleva dos renglones de texto (cifra + dos líneas de
-              // apoyo) y su alto no debe cambiar entre «Consultando» y la frase final.
-              minHeight: { xs: 80, md: 64 },
-              px: 1.5,
-              py: 1.25,
-              borderRadius: 'var(--ae-radio-md)',
-              bgcolor: e.fondo,
-              border: '1px solid',
-              borderColor: e.borde,
-              transition: 'border-color var(--ae-dur-rapida) var(--ae-curva)',
-              '&:hover': { borderColor: 'var(--ae-borde-fuerte)' },
-              '&.Mui-focusVisible': {
-                outline: 'var(--ae-foco-grosor) solid var(--ae-foco)',
-                outlineOffset: 'var(--ae-foco-separacion)',
-              },
-            }}
+            aria-label={etiqueta}
+            sx={comun}
           >
-            <Box
-              aria-hidden
-              sx={{ display: 'flex', color: e.tinta, fontSize: 'var(--ae-texto-lg)', pt: 0.25 }}
-            >
-              {ICONO[p.clave]}
-            </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography
-                component="span"
-                className="ae-cifras"
-                sx={{
-                  display: 'block',
-                  fontWeight: 800,
-                  fontSize: 'var(--ae-texto-base)',
-                  lineHeight: 'var(--ae-interlinea-apretada)',
-                  color: p.tono === 'ok' || p.tono === 'cargando' ? 'var(--ae-texto)' : e.tinta,
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {p.cifra}
-              </Typography>
-              {/* Un espacio entre los dos bloques: el nombre accesible («aria-label») tiene que contener el texto visible tal
-                  cual lo lee axe, que une los dos spans sin hueco («Al díaSin avisos») si no hay un espacio. */}
-              {' '}
-              <Typography
-                component="span"
-                variant="caption"
-                sx={{ display: 'block', color: 'var(--ae-texto-suave)', lineHeight: 1.3 }}
-              >
-                {p.texto}
-              </Typography>
-            </Box>
+            <Contenido casilla={c} />
           </ButtonBase>
         );
       })}

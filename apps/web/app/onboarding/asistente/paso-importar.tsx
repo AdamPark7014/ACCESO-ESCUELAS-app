@@ -24,9 +24,9 @@ const TEXTOS: Record<Tipo, { intro: string; columnas: string[]; confirmar: (n: n
   personal: {
     intro:
       'Descarga la plantilla, copia ahí a tu personal y súbela. Antes de crear nada verás renglón por renglón qué está bien y qué falta. A cada cuenta nueva le llega su invitación para elegir contraseña.',
-    columnas: ['Nombre', 'Correo', 'Puesto (Docente, Control escolar, Dirección, Caja…)', 'Tope de horas por semana'],
+    columnas: ['Nombre', 'Correo', 'Puesto (Docente, Prefectura, Caseta, Recepción, Caja…)'],
     confirmar: (n) => `Crear ${plural(n, 'cuenta', 'cuentas')} e invitar`,
-    seguir: 'Seguir con la carga académica',
+    seguir: 'Seguir con el cobro',
   },
   alumnos: {
     intro:
@@ -286,9 +286,6 @@ export function PasoImportar({
                       {'email' in r ? (
                         <>
                           {r.puesto || '—'}
-                          {r.topeHorasSemana ? (
-                            <Box sx={{ color: 'text.secondary' }}>Tope {r.topeHorasSemana} h/sem</Box>
-                          ) : null}
                         </>
                       ) : (
                         <>

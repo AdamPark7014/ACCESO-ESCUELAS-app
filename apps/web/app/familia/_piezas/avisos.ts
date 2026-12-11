@@ -121,3 +121,23 @@ export function filtrarAvisos(
     return e.hijoId === hijoId;
   });
 }
+
+/**
+ * Los tipos de aviso que siguen existiendo en un producto «solo accesos»
+ * (11-12-2026), en el orden en que se enseñan: entradas y salidas, inasistencia,
+ * cobros, permisos y el resumen del día. Los de tareas, calificaciones, boletas, comunicados, mensajes y
+ * demás salieron con el aula; la API puede seguir devolviendo filas viejas de
+ * ellos y la portada de la familia no las enseña ni las cuenta.
+ */
+export const TIPOS_DE_ACCESO = ['ENTRADA', 'SALIDA', 'INASISTENCIA', 'COBRO', 'CONSENTIMIENTO', 'RESUMEN_DIARIO'] as const;
+const TIPOS_DE_ACCESO_SET: ReadonlySet<string> = new Set(TIPOS_DE_ACCESO);
+
+/** ¿Es un aviso de lo que todavía hace el producto? */
+export function esAvisoDeAcceso(aviso: Pick<AvisoDelPortal, 'tipo'>): boolean {
+  return TIPOS_DE_ACCESO_SET.has(aviso.tipo);
+}
+
+/** Solo los avisos de accesos, sin tocar el orden que trae el servidor (los más nuevos primero). */
+export function avisosDeAcceso<T extends Pick<AvisoDelPortal, 'tipo'>>(avisos: readonly T[]): T[] {
+  return avisos.filter(esAvisoDeAcceso);
+}

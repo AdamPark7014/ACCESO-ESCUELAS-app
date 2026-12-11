@@ -4,7 +4,7 @@ import { Cargando } from '../../components/ui';
 import { PantallaAsistencia } from './pantalla';
 
 export const metadata: Metadata = {
-  title: 'Asistencia',
+  title: 'Entradas',
 };
 
 /**
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  */
 export default function AsistenciaPage() {
   return (
-    <React.Suspense fallback={<Cargando etiqueta="Cargando el pase de lista…" alto={320} />}>
+    <React.Suspense fallback={<Cargando etiqueta="Cargando las entradas…" alto={320} />}>
       <PantallaAsistencia />
     </React.Suspense>
   );

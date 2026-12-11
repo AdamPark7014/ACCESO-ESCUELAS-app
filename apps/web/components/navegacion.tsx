@@ -38,7 +38,7 @@ import SearchIcon from '@mui/icons-material/SearchOutlined';
 import LockResetIcon from '@mui/icons-material/LockResetOutlined';
 import TextIncreaseIcon from '@mui/icons-material/FormatSizeOutlined';
 
-import { api, miAula, sesion } from '../lib/api';
+import { api, sesion } from '../lib/api';
 import { hrefActivo } from '../lib/ruta-activa';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
@@ -65,9 +65,6 @@ function rotuloDeBarra(d: Destino, familia: boolean): string {
       return familia ? 'Pagos' : 'Cobros';
     case '/inasistencia':
       return 'Faltas';
-    case '/mi-aula/calificaciones':
-      // «Mis calificaciones» se corta a «Mis calific…» en la barra del teléfono.
-      return 'Notas';
     case '/justificantes':
       return 'Justificar';
     case '/reglas':
@@ -101,22 +98,15 @@ export { DESTINOS, estaActivo, type Destino };
    Insignia de avisos del tutor
    ══════════════════════════════════════════════════════════════════════════ */
 
-function useAvisosSinLeer(
-  activo: boolean,
-  tenantId: string | null | undefined,
-  /** El alumno con cuenta propia lee los de SU cuenta (`/mi-aula/avisos`); el tutor, los de la familia. */
-  deAlumno = false,
-) {
+function useAvisosSinLeer(activo: boolean, tenantId: string | null | undefined) {
   const [sinLeer, setSinLeer] = React.useState(0);
   const ruta = usePathname();
 
   React.useEffect(() => {
     if (!activo || !tenantId) return;
     let vivo = true;
-    const pedir: Promise<Array<{ leidaEn?: string | null }>> = deAlumno
-      ? miAula.avisos(tenantId)
-      : api.familia.notificaciones(tenantId);
-    pedir
+    api.familia
+      .notificaciones(tenantId)
       .then((lista) => {
         if (vivo) setSinLeer(lista.filter((n) => !n.leidaEn).length);
       })
@@ -128,7 +118,7 @@ function useAvisosSinLeer(
     };
     // Se recuenta al navegar: el tutor entra a /familia/avisos, marca leído
     // y vuelve; si no, la insignia se quedaría mintiendo.
-  }, [activo, tenantId, ruta, deAlumno]);
+  }, [activo, tenantId, ruta]);
 
   return sinLeer;
 }
@@ -266,7 +256,6 @@ function EnlacesDelMenu({
   onNavegar,
   avisos,
   esTutor,
-  esAlumno = false,
   insignias,
 }: {
   destinos: Destino[];
@@ -274,16 +263,13 @@ function EnlacesDelMenu({
   onNavegar?: () => void;
   avisos: number;
   esTutor: boolean;
-  /** El alumno con cuenta propia también tiene «Mis avisos» (A-01), los de su cuenta. */
-  esAlumno?: boolean;
   insignias?: Record<string, number>;
 }) {
   const grupos = GRUPOS;
-  // Una sola entrada encendida: la más específica (`/mi-aula/calificaciones` apaga a `/mi-aula`).
+  // Una sola entrada encendida: la más específica (`/familia/justificantes` no enciende también `/familia`).
   const encendida = hrefActivo(
     [
       ...destinos.map((d) => d.href),
-      ...(esAlumno ? ['/mi-aula/avisos'] : []),
       ...(esTutor ? ['/familia/avisos', '/familia/justificantes'] : []),
     ],
     ruta,
@@ -316,24 +302,6 @@ function EnlacesDelMenu({
           </React.Fragment>
         );
       })}
-
-      {esAlumno && (
-        <>
-          <ListSubheader component="div" disableSticky sx={ESTILO_ROTULO_SECCION}>
-            Avisos
-          </ListSubheader>
-          <ItemDeMenu
-            href="/mi-aula/avisos"
-            etiqueta="Mis avisos"
-            icono={<NotificationsIcon />}
-            modulo={moduloDeRuta('/mi-aula/avisos')}
-            activo={encendida === '/mi-aula/avisos'}
-            onNavegar={onNavegar}
-            cuenta={avisos}
-            cuentaEtiqueta="sin leer"
-          />
-        </>
-      )}
 
       {esTutor && (
         <>
@@ -652,11 +620,10 @@ export function Chasis({
   }, [movil]);
 
   const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
-  const esAlumno = permisos.rol === 'ALUMNO';
-  // Los dos que reciben avisos en su bandeja: la familia (`/familia/avisos`) y el alumno con cuenta (`/mi-aula/avisos`).
-  const conAvisos = permisos.esTutor || esAlumno;
-  const rutaAvisos = esAlumno ? '/mi-aula/avisos' : '/familia/avisos';
-  const avisos = useAvisosSinLeer(conAvisos, usuario?.tenantId, esAlumno);
+  // Solo la familia recibe avisos en su bandeja (`/familia/avisos`); el alumno con cuenta no tiene bandeja propia.
+  const conAvisos = permisos.esTutor;
+  const rutaAvisos = '/familia/avisos';
+  const avisos = useAvisosSinLeer(conAvisos, usuario?.tenantId);
   // ADR-0011 — contador de alertas de puerta abiertas en «Reglas de acceso».
   const alertasAbiertas = useAlertasAbiertas(permisos.puedeVerReglas, usuario?.tenantId);
   // Solo accesos (11-12-2026): sin mensajería, no hay mensajes sin leer.
@@ -714,11 +681,10 @@ export function Chasis({
       .filter((d): d is Destino => Boolean(d));
   }, [destinos, usuario?.rol]);
   const hayMas = destinos.length > enBarra.length;
-  // La entrada más específica que casa: en «Mis calificaciones» no se enciende también «Mis clases».
+  // La entrada más específica que casa: en «Avisar ausencia» no se enciende también el inicio de la familia.
   const hrefActual = hrefActivo(
     [
       ...destinos.map((d) => d.href),
-      ...(esAlumno ? ['/mi-aula/avisos'] : []),
       ...(permisos.esTutor ? ['/familia/avisos', '/familia/justificantes'] : []),
     ],
     ruta,
@@ -729,23 +695,6 @@ export function Chasis({
 
   // Lo que el tutor además trae en su menú: sus avisos y avisar una ausencia. En la lanzadera van con los demás.
   const destinosLanzadera = React.useMemo<Destino[]>(() => {
-    if (esAlumno) {
-      // El alumno trae sus avisos además de sus destinos: en la lanzadera van con los demás.
-      return [
-        ...destinos,
-        {
-          href: '/mi-aula/avisos',
-          etiqueta: 'Mis avisos',
-          icono: <NotificationsIcon />,
-          palabras: 'notificaciones mensajes',
-          modulo: moduloDeRuta('/mi-aula/avisos'),
-          ve: () => true,
-          grupo: 'principal',
-          prioridad: 0,
-          insignia: true,
-        },
-      ];
-    }
     if (!permisos.esTutor) return destinos;
     const extra = (href: string, etiqueta: string, icono: React.ReactNode, palabras: string): Destino => ({
       href,
@@ -763,7 +712,7 @@ export function Chasis({
       extra('/familia/avisos', 'Mis avisos', <NotificationsIcon />, 'notificaciones mensajes'),
       extra('/familia/justificantes', 'Avisar ausencia', <EventBusyIcon />, 'justificar falta hijo'),
     ];
-  }, [destinos, permisos.esTutor, esAlumno]);
+  }, [destinos, permisos.esTutor]);
   const insigniasLanzadera = React.useMemo(
     () => ({ ...insigniasEfectivas, [rutaAvisos]: avisos }),
     [insigniasEfectivas, avisos, rutaAvisos],
@@ -807,7 +756,6 @@ export function Chasis({
           onNavegar={() => setCajon(false)}
           avisos={avisos}
           esTutor={permisos.esTutor}
-          esAlumno={esAlumno}
           insignias={insigniasEfectivas}
         />
       </Box>

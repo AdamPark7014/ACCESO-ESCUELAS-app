@@ -1,7 +1,6 @@
 import type {
   CicloEscolar,
   FamiliaListada,
-  GrupoConCiclo,
   MarcaColegio,
   NivelAccesoLocal,
   ResumenTenant,
@@ -107,28 +106,27 @@ export interface DatosDelAlta {
   /** `null`: no se pudo consultar. */
   marca: MarcaColegio | null;
   ciclos: CicloEscolar[] | null;
-  grupos: GrupoConCiclo[] | null;
+  /** De `GET /estructura`, sin los archivados. Solo se cuenta a qué ciclo pertenece cada uno. */
+  grupos: Array<{ cicloId: string }> | null;
   /** Las cuentas del plantel (solo las ve la administración): `null` si no se pudo o no se puede consultar. */
   usuarios: UsuarioDelPanel[] | null;
   /** Quién mira: su propia cuenta no cuenta como «personal invitado». */
   yoId: string | null;
   /**
-   * Lo que mide el asistente de estructura (bloque 2): plan de materias y carga académica. `null`: no se pudo
-   * consultar; sin el campo (pantallas viejas, pruebas anteriores) esos dos pasos no se muestran.
+   * Lo que mide el asistente de estructura: el plan de cobro. `null`: no se pudo consultar; sin el campo
+   * (pantallas viejas, pruebas anteriores) ese paso no se muestra.
    */
   asistente?: MedidaDelAsistente | null;
 }
 
 export interface MedidaDelAsistente {
   grupos: number;
-  materiasDeGrado: number;
-  carga: { celdas: number; cursos: number; conTitular: number };
-  /** Paso «Cobro» (bloque 4). Sin el campo (pantallas viejas, pruebas anteriores) el paso no se muestra. */
+  /** Paso «Cobro». Sin el campo (pantallas viejas, pruebas anteriores) el paso no se muestra. */
   cobro?: { planesConPrecio: number; cargos: number };
 }
 
 /** El asistente vive en una sola pantalla con un paso por pestaña. */
-export const enlaceAsistente = (paso: 'estructura' | 'materias' | 'personal' | 'carga' | 'cobro' | 'alumnos') =>
+export const enlaceAsistente = (paso: 'estructura' | 'personal' | 'cobro' | 'alumnos') =>
   `/onboarding/asistente?paso=${paso}`;
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -169,7 +167,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     id: 'marca',
     titulo: 'Datos y marca del colegio',
     porQue:
-      'El nombre, el logo y el color del colegio salen en el panel, en el portal de las familias y en las boletas impresas. Sin ellos todo se ve como de la plataforma, no del colegio.',
+      'El nombre, el logo y el color del colegio salen en el panel, en el portal de las familias y en los avisos y recibos. Sin ellos todo se ve como de la plataforma, no del colegio.',
     estado: m === null ? 'desconocido' : marcaCompleta ? 'listo' : faltasDeMarca.length < 3 ? 'parcial' : 'pendiente',
     detalle:
       m === null
@@ -191,7 +189,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     id: 'ciclo',
     titulo: 'Abrir el ciclo escolar',
     porQue:
-      'Todo cuelga del ciclo: los grupos, las calificaciones, las boletas y los cargos de colegiatura. Sin un ciclo vigente no se puede crear ni un grupo.',
+      'Todo cuelga del ciclo: los grupos, los alumnos de cada uno y los cargos de colegiatura. Sin un ciclo vigente no se puede crear ni un grupo.',
     estado: d.ciclos === null ? 'desconocido' : vigente ? 'listo' : d.ciclos.length > 0 ? 'parcial' : 'pendiente',
     detalle:
       d.ciclos === null
@@ -213,7 +211,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     id: 'grupos',
     titulo: 'Crear los grupos',
     porQue:
-      'Un grupo es «1.° A de primaria»: ahí se inscriben los alumnos, se pasa lista y se asignan las materias. Sin grupos no hay dónde poner a nadie.',
+      'Un grupo es «1.° A de primaria»: ahí se inscriben los alumnos y de él salen las listas de entradas y las faltas. Sin grupos no hay dónde poner a nadie.',
     estado:
       d.grupos === null || d.ciclos === null
         ? 'desconocido'
@@ -251,7 +249,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     id: 'personal',
     titulo: 'Invitar al personal',
     porQue:
-      'Docentes, control escolar, caja y caseta entran con su propia cuenta y solo ven lo suyo. Reciben por correo un enlace para elegir su contraseña: nadie teclea la de otro.',
+      'Docentes, prefectura, caseta, recepción y caja entran con su propia cuenta y solo ven lo suyo. Reciben por correo un enlace para elegir su contraseña: nadie teclea la de otro.',
     estado:
       d.usuarios === null
         ? 'desconocido'
@@ -296,7 +294,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
         : 'El servidor todavía no tiene sesión con la nube de los torniquetes.',
     siguiente: conectado
       ? undefined
-      : 'Esto no se arregla desde aquí ni se hace con una contraseña escrita en esta pantalla: las claves viven solo en el servidor. Pídeselo a quien lo administra.',
+      : 'Lo configura quien administra el servidor: aquí no se escriben claves. Pídeselo.',
     accion: 'probar',
     cuenta: false,
     opcional: true,
@@ -379,7 +377,7 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     id: 'padron',
     titulo: 'Cargar familias y alumnos',
     porQue:
-      'Es el censo del colegio: sin él no hay a quién abrirle la puerta, a quién pasarle lista ni a quién cobrarle la colegiatura.',
+      'Es el censo del colegio: sin él no hay a quién abrirle la puerta, a quién avisarle cuando entra o falta ni a quién cobrarle la colegiatura.',
     estado:
       d.resumen === null
         ? 'desconocido'
@@ -504,9 +502,8 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
     marca,
     ciclo,
     grupos,
-    ...delAsistente.slice(0, 1),
     equipo,
-    ...delAsistente.slice(1),
+    ...delAsistente,
     paso4,
     paso5,
     paso7,
@@ -517,79 +514,34 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
   ];
 }
 
-/** Plan de materias y carga académica, medidos contra el servidor como los demás pasos. */
+/** El plan de cobro, medido contra el servidor como los demás pasos. */
 function pasosDelAsistente(d: DatosDelAlta, grupos: number): PasoDelAlta[] {
   if (d.asistente === undefined) return [];
   const a = d.asistente;
-  const materias: PasoDelAlta = {
-    id: 'materias',
-    titulo: 'Materias por grado',
-    porQue:
-      'El plan dice qué materias lleva cada grado y cuántas horas por semana. Viene precargado con el de la SEP; la escuela apaga las que no da y agrega las suyas.',
-    estado: a === null ? 'desconocido' : a.materiasDeGrado > 0 ? 'listo' : grupos === 0 ? 'bloqueado' : 'pendiente',
-    detalle:
-      a === null
-        ? 'No se pudo consultar el plan de materias.'
-        : a.materiasDeGrado > 0
-          ? `${plural(a.materiasDeGrado, 'materia guardada', 'materias guardadas')} en el plan por grado.`
-          : grupos === 0
-            ? 'Primero los grupos: el plan es por grado.'
-            : 'Todavía no se guarda el plan de materias.',
-    siguiente: a && a.materiasDeGrado === 0 && grupos > 0 ? 'Revisa el plan SEP propuesto y guárdalo.' : undefined,
-    enlace: { href: enlaceAsistente('materias'), texto: a?.materiasDeGrado ? 'Revisar las materias' : 'Armar el plan' },
-    cuenta: true,
-    grupo: 'arranque',
-  };
-  const c = a?.carga;
-  const carga: PasoDelAlta = {
-    id: 'carga',
-    titulo: 'Carga académica',
-    porQue:
-      'Quién da qué materia a qué grupo. Al guardarla se crea cada clase con su maestro titular, y eso es lo que el maestro ve en su Aula.',
-    estado:
-      a === null || !c
-        ? 'desconocido'
-        : a.materiasDeGrado === 0
-          ? 'bloqueado'
-          : c.celdas > 0 && c.conTitular >= c.celdas
-            ? 'listo'
-            : c.conTitular > 0
-              ? 'parcial'
-              : 'pendiente',
-    detalle:
-      a === null || !c
-        ? 'No se pudo consultar la carga académica.'
-        : a.materiasDeGrado === 0
-          ? 'Hace falta el plan de materias del paso anterior.'
-          : `${c.conTitular} de ${plural(c.celdas, 'clase', 'clases')} con maestro titular.`,
-    siguiente:
-      c && a && a.materiasDeGrado > 0 && c.conTitular < c.celdas
-        ? 'Elige al maestro de cada grupo y materia; en primaria, «la titular da todas» llena el renglón.'
-        : undefined,
-    enlace: { href: enlaceAsistente('carga'), texto: c?.conTitular ? 'Revisar la carga' : 'Asignar maestros' },
-    cuenta: true,
-    grupo: 'arranque',
-  };
-  if (!a || a.cobro === undefined) return [materias, carga];
-  const planes = a.cobro.planesConPrecio;
+  // Sin el campo `cobro` (pantallas viejas, pruebas anteriores) el paso no se muestra.
+  if (a !== null && a.cobro === undefined) return [];
+  const planes = a?.cobro?.planesConPrecio ?? 0;
+  const cargos = a?.cobro?.cargos ?? 0;
   const cobro: PasoDelAlta = {
     id: 'cobro',
     titulo: 'Plan de cobro',
     porQue:
       'La inscripción y las colegiaturas de cada nivel. Con el plan, cada alumno nace con sus cargos al inscribirlo en un grupo y nadie los captura a mano.',
-    estado: planes > 0 ? 'listo' : grupos === 0 ? 'bloqueado' : 'pendiente',
+    estado: a === null ? 'desconocido' : planes > 0 ? 'listo' : grupos === 0 ? 'bloqueado' : 'pendiente',
     detalle:
-      planes > 0
-        ? `${plural(planes, 'nivel con precios', 'niveles con precios')}; ${plural(a.cobro.cargos, 'cargo generado', 'cargos generados')}.`
-        : grupos === 0
-          ? 'Primero los grupos: el plan es por nivel.'
-          : 'Todavía no hay montos de inscripción ni de colegiatura.',
-    siguiente: planes === 0 && grupos > 0 ? 'Pon la inscripción y la colegiatura de cada nivel.' : undefined,
+      a === null
+        ? 'No se pudo consultar el plan de cobro.'
+        : planes > 0
+          ? `${plural(planes, 'nivel con precios', 'niveles con precios')}; ${plural(cargos, 'cargo generado', 'cargos generados')}.`
+          : grupos === 0
+            ? 'Primero los grupos: el plan es por nivel.'
+            : 'Todavía no hay montos de inscripción ni de colegiatura.',
+    siguiente: a && planes === 0 && grupos > 0 ? 'Pon la inscripción y la colegiatura de cada nivel.' : undefined,
     enlace: { href: enlaceAsistente('cobro'), texto: planes ? 'Revisar el plan' : 'Poner los precios' },
     cuenta: true,
     grupo: 'arranque',
   };
-  return [materias, carga, cobro];
+  return [cobro];
 }
 
 export interface ProgresoDelAlta {

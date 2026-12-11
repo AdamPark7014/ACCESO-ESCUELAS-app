@@ -2,57 +2,45 @@
 
 import * as React from 'react';
 import {
-  Alert,
   Box,
   Button,
   Card,
   CardContent,
-  Checkbox,
-  FormControlLabel,
-  FormGroup,
+  Chip,
   Stack,
   Typography,
 } from '@mui/material';
+import CheckIcon from '@mui/icons-material/Check';
 import Link from 'next/link';
-import type { CanalNotificacion, TipoNotificacion } from '@escuela/dominio';
+import type { CanalNotificacion } from '@escuela/dominio';
 import { avisosEscolares, type PreferenciaDeCanal } from '../../../lib/api';
 import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IconoModulo,
   Pagina,
   useAviso,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
-
-const ETIQUETA_TIPO: Record<TipoNotificacion, string> = {
-  ENTRADA: 'Entrada al plantel',
-  SALIDA: 'Salida del plantel',
-  INASISTENCIA: 'Inasistencia',
-  TAREA: 'Tarea',
-  CALIFICACION: 'Calificación',
-  BOLETA: 'Boleta',
-  REUNION: 'Reunión',
-  COBRO: 'Pagos',
-  CONSENTIMIENTO: 'Permisos y privacidad',
-  DIGEST_SEMANAL: 'Resumen semanal',
-  CONDUCTA: 'Reportes de conducta',
-  COMUNICADO: 'Comunicados de la escuela',
-  MENSAJE: 'Mensajes de los maestros',
-  FALTA_A_CLASE: 'Entró pero no está en clase',
-  RESUMEN_DIARIO: 'Resumen del día (7 pm)',
-};
+import { aspectoDeAviso } from '../_piezas/aspecto-aviso';
+import { TIPOS_DE_ACCESO } from '../_piezas/avisos';
 
 const ETIQUETA_CANAL: Record<CanalNotificacion, string> = {
   INAPP: 'En el portal',
   WHATSAPP: 'WhatsApp',
   SMS: 'SMS',
   CORREO: 'Correo',
-  /* «En el teléfono» y no «Push»: una madre no tiene por qué saber esa
-     palabra, y «En el portal» ya está tomado por el aviso que se lee entrando
-     aquí. La distinción que importa para quien elige es dónde le va a sonar. */
+  /* «En el teléfono» y no «Push»: una madre no tiene por qué saber esa palabra, y «En el portal» ya está
+     tomado por el aviso que se lee entrando aquí. La distinción que importa es dónde le va a sonar. */
   PUSH: 'En el teléfono',
 };
+
+/** Solo los avisos que el producto todavía manda (entradas, salidas, inasistencia, pagos, permisos y resumen), en ese orden. */
+function deAcceso(lista: readonly PreferenciaDeCanal[]): PreferenciaDeCanal[] {
+  const porTipo = new Map(lista.map((p) => [p.tipo as string, p]));
+  return TIPOS_DE_ACCESO.flatMap((t) => porTipo.get(t) ?? []);
+}
 
 /**
  * Qué canales quiere la familia para cada tipo de aviso.
@@ -73,7 +61,7 @@ export default function PreferenciasAvisosPage() {
     if (!tenantId || !tutorId) return;
     setError(null);
     try {
-      setLista(await avisosEscolares.preferencias(tenantId, tutorId));
+      setLista(deAcceso(await avisosEscolares.preferencias(tenantId, tutorId)));
     } catch (e) {
       setError(e);
     }
@@ -90,17 +78,10 @@ export default function PreferenciasAvisosPage() {
       : pref.canales.filter((c) => c !== canal);
     setGuardando(pref.tipo);
     try {
-      const out = await avisosEscolares.guardarPreferencia(
-        tenantId,
-        pref.tipo,
-        siguientes,
-        tutorId,
-      );
+      const out = await avisosEscolares.guardarPreferencia(tenantId, pref.tipo, siguientes, tutorId);
       setLista((prev) => prev?.map((p) => (p.tipo === out.tipo ? out : p)) ?? [out]);
       if (out.bajaVoluntaria) {
-        aviso.exito(
-          `Ya no recibirás avisos de «${ETIQUETA_TIPO[out.tipo as TipoNotificacion] ?? out.tipo}». Activa un canal o restablece la omisión para volver.`,
-        );
+        aviso.exito(`Ya no recibirás «${aspectoDeAviso(out.tipo).que}». Marca un canal para volver a recibirlo.`);
       }
     } catch (e) {
       aviso.desdeError(e);
@@ -124,8 +105,11 @@ export default function PreferenciasAvisosPage() {
 
   if (!tutorId) {
     return (
-      <Pagina titulo="Canales de aviso" descripcion="Solo familias con expediente de tutor.">
-        <EstadoVacio titulo="Sin expediente" descripcion="Tu cuenta no está vinculada a una familia." />
+      <Pagina titulo="Canales de aviso">
+        <EstadoVacio
+          titulo="Tu cuenta no tiene hijos vinculados"
+          descripcion="Esta pantalla es para papás y mamás."
+        />
       </Pagina>
     );
   }
@@ -133,81 +117,85 @@ export default function PreferenciasAvisosPage() {
   return (
     <Pagina
       titulo="Canales de aviso"
-      descripcion="Elige cómo te avisa el colegio. Vaciar un tipo es pedir que no te lo manden."
-      migas={
-        <>
-          <Link href="/familia" style={{ color: 'var(--ae-enlace)' }}>
-            Mi familia
-          </Link>
-          <Link href="/familia/avisos" style={{ color: 'var(--ae-enlace)' }}>
-            Mis avisos
-          </Link>
-        </>
-      }
-      acciones={
-        <Button component={Link} href="/familia/avisos" variant="text">
-          Ver bandeja
-        </Button>
-      }
+      descripcion="Elige por dónde te avisa el colegio. Si no marcas ninguno, no te llega."
+      // Un arreglo y no un fragmento: `Breadcrumbs` pone el separador entre sus hijos, y un fragmento es uno solo.
+      migas={[
+        <Link key="familia" href="/familia" style={{ color: 'var(--ae-enlace)' }}>
+          Mi familia
+        </Link>,
+        <Link key="avisos" href="/familia/avisos" style={{ color: 'var(--ae-enlace)' }}>
+          Mis avisos
+        </Link>,
+      ]}
     >
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
       {!lista && !error ? <Cargando /> : null}
       {lista && lista.length === 0 ? (
-        <EstadoVacio titulo="Sin tipos" descripcion="El servidor no devolvió preferencias." />
+        <EstadoVacio titulo="Aún no hay canales que elegir" descripcion="El colegio los activa. Intenta más tarde." />
       ) : null}
       <Stack spacing={1.5}>
-        {lista?.map((pref) => (
-          <Card key={pref.tipo} component="article">
-            <CardContent>
-              <Stack spacing={1}>
-                <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
-                  <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-                    {ETIQUETA_TIPO[pref.tipo] ?? pref.tipo}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-                    {pref.bajaVoluntaria
-                      ? 'Baja voluntaria — no te llegará nada de esto'
-                      : pref.origen === 'omision'
-                        ? 'Por omisión del colegio'
-                        : 'Tu elección'}
-                  </Typography>
-                </Stack>
-                {pref.bajaVoluntaria ? (
-                  <Alert severity="warning" sx={{ py: 0.5 }}>
-                    Pediste no recibir este tipo de aviso. Marca al menos un canal o pulsa «Volver
-                    a la omisión» para reactivarlo.
-                  </Alert>
-                ) : null}
-                <FormGroup>
-                  {pref.permitidos.map((canal) => (
-                    <FormControlLabel
-                      key={canal}
-                      control={
-                        <Checkbox
-                          checked={pref.canales.includes(canal)}
+        {lista?.map((pref) => {
+          const aspecto = aspectoDeAviso(pref.tipo);
+          return (
+            <Card key={pref.tipo} component="article">
+              <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
+                <Stack spacing={1}>
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <IconoModulo modulo={aspecto.modulo} tamano={36}>
+                      {aspecto.icono}
+                    </IconoModulo>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="h6" component="h2">
+                        {aspecto.que}
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{ color: pref.bajaVoluntaria ? 'var(--ae-aviso)' : 'var(--ae-texto-suave)' }}
+                      >
+                        {pref.bajaVoluntaria
+                          ? 'No te llegará'
+                          : pref.origen === 'omision'
+                            ? 'Así lo manda el colegio'
+                            : 'Tu elección'}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                  {/* Un chip por canal, marcado = te avisa por ahí. En el teléfono caben en una o dos líneas, en vez de una columna
+                      de casillas por cada tipo de aviso. */}
+                  <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0} sx={{ gap: 1 }} role="group" aria-label={`Canales para ${aspecto.que}`}>
+                    {pref.permitidos.map((canal) => {
+                      const activo = pref.canales.includes(canal);
+                      return (
+                        <Chip
+                          key={canal}
+                          label={ETIQUETA_CANAL[canal] ?? canal}
+                          clickable
+                          color={activo ? 'primary' : 'default'}
+                          variant={activo ? 'filled' : 'outlined'}
+                          icon={activo ? <CheckIcon /> : undefined}
                           disabled={guardando === pref.tipo}
-                          onChange={(_, on) => void toggle(pref, canal, on)}
+                          onClick={() => void toggle(pref, canal, !activo)}
+                          aria-pressed={activo}
                         />
-                      }
-                      label={ETIQUETA_CANAL[canal] ?? canal}
-                    />
-                  ))}
-                </FormGroup>
-                {pref.origen === 'preferencia' || pref.bajaVoluntaria ? (
-                  <Box>
-                    <Button
-                      size="small"
-                      disabled={guardando === pref.tipo}
-                      onClick={() => void restablecer(pref.tipo)}
-                    >
-                      Volver a la omisión
-                    </Button>
-                  </Box>
-                ) : null}
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+                      );
+                    })}
+                  </Stack>
+                  {pref.origen === 'preferencia' || pref.bajaVoluntaria ? (
+                    <Box>
+                      <Button
+                        size="small"
+                        disabled={guardando === pref.tipo}
+                        onClick={() => void restablecer(pref.tipo)}
+                      >
+                        Volver a lo del colegio
+                      </Button>
+                    </Box>
+                  ) : null}
+                </Stack>
+              </CardContent>
+            </Card>
+          );
+        })}
       </Stack>
     </Pagina>
   );

@@ -11,17 +11,16 @@ import { useUsuario } from '../../../components/sesion-guard';
 import { asistente, type EstadoDelAsistente } from '../../../lib/api-asistente';
 import { PASOS_DEL_ASISTENTE, TITULO_DEL_PASO, pasoDeLaUrl, type PasoDelAsistente } from './_piezas/asistente';
 import { PasoEstructura } from './paso-estructura';
-import { PasoMaterias } from './paso-materias';
-import { PasoCarga } from './paso-carga';
 import { PasoCobro } from './paso-cobro';
 import { PasoImportar } from './paso-importar';
 
 /* ══════════════════════════════════════════════════════════════════════════
    ASISTENTE DE ESTRUCTURA (alta sin código, bloque 2, 07-12-2026)
 
-   Seis pasos en una pantalla: estructura, materias, personal, carga
-   académica, cobro (bloque 4) y alumnos. Cada pestaña dice si su paso ya está hecho según el
-   servidor (no según lo que se pulsó), igual que el alta de /onboarding.
+   Cuatro pasos en una pantalla: estructura (niveles y grupos), personal, cobro y alumnos. Cada
+   pestaña dice si su paso ya está hecho según el servidor (no según lo que se pulsó), igual que
+   el alta de /onboarding. Sin materias ni carga académica: QuillSlate solo controla accesos y
+   cobra (11-12-2026).
    ══════════════════════════════════════════════════════════════════════════ */
 
 function hecho(e: EstadoDelAsistente | null, p: PasoDelAsistente): boolean {
@@ -29,12 +28,8 @@ function hecho(e: EstadoDelAsistente | null, p: PasoDelAsistente): boolean {
   switch (p) {
     case 'estructura':
       return e.grupos > 0;
-    case 'materias':
-      return e.materiasDeGrado > 0;
     case 'personal':
       return e.personal > 0;
-    case 'carga':
-      return e.carga.celdas > 0 && e.carga.conTitular >= e.carga.celdas;
     case 'cobro':
       return (e.cobro?.planesConPrecio ?? 0) > 0;
     case 'alumnos':
@@ -67,7 +62,7 @@ export function PantallaAsistente() {
       <Pagina titulo="Asistente de estructura">
         <EstadoVacio
           titulo="Este asistente es de administración y dirección"
-          descripcion="Arma los grupos, el plan de materias y la carga académica del colegio. Pídele a la dirección que lo abra."
+          descripcion="Arma los niveles y grupos del colegio, sube al personal y deja listo el cobro. Pídele a la dirección que lo abra."
         />
       </Pagina>
     );
@@ -76,7 +71,7 @@ export function PantallaAsistente() {
   return (
     <Pagina
       titulo="Asistente de estructura"
-      descripcion="Grupos, materias, personal, carga académica, cobro y alumnos, en este orden y sin capturar uno por uno. Cada paso se puede volver a correr: lo que ya existe no se duplica."
+      descripcion="Niveles y grupos, personal, cobro y alumnos, en este orden y sin capturar uno por uno. Cada paso se puede volver a correr: lo que ya existe no se duplica."
       migas={[
         <Link key="alta" href="/onboarding" style={{ color: 'var(--ae-enlace)' }}>
           Alta del colegio
@@ -86,7 +81,7 @@ export function PantallaAsistente() {
         </Typography>,
       ]}
     >
-      {/* Los cinco pasos se acomodan en dos renglones en el teléfono: sin barra de desplazamiento escondida. */}
+      {/* Los cuatro pasos se acomodan en dos renglones en el teléfono: sin barra de desplazamiento escondida. */}
       <Box component="nav" aria-label="Pasos del asistente">
         <Stack
           direction="row"
@@ -170,20 +165,16 @@ export function PantallaAsistente() {
         }}
       >
         {!tenantId ? null : paso === 'estructura' ? (
-          <PasoEstructura tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('materias')} />
-        ) : paso === 'materias' ? (
-          <PasoMaterias tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('personal')} />
+          <PasoEstructura tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('personal')} />
         ) : paso === 'personal' ? (
           permisos.puedeGestionarUsuarios ? (
-            <PasoImportar tipo="personal" tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('carga')} />
+            <PasoImportar tipo="personal" tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('cobro')} />
           ) : (
             <EstadoVacio
               titulo="Las cuentas del personal las crea la administración"
-              descripcion="Pídele a la administración que suba la plantilla del personal; después podrás armar la carga académica."
+              descripcion="Pídele a la administración que suba la plantilla del personal: prefectura, caseta y recepción necesitan su cuenta para operar."
             />
           )
-        ) : paso === 'carga' ? (
-          <PasoCarga tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('cobro')} />
         ) : paso === 'cobro' ? (
           permisos.puedeAdministrarColegiaturas ? (
             <PasoCobro tenantId={tenantId} alCambiar={medir} alSeguir={() => ir('alumnos')} />

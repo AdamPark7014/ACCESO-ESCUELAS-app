@@ -17,7 +17,7 @@ import {
 import type { MarcaColegio } from '@escuela/dominio';
 
 /**
- * Nombre corto, color y logo del colegio. Es el primer paso del alta: sin él, el portal, las boletas y el
+ * Nombre corto, color y logo del colegio. Es el primer paso del alta: sin él, el portal, los avisos y el
  * panel se ven como de la plataforma. Las reglas de verdad (color hexadecimal, esquemas de logo permitidos, tamaño)
  * las aplica el servidor; aquí solo se evita mandar lo que se sabe que va a rechazar.
  */
@@ -142,7 +142,7 @@ export function DialogoMarca({
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 1 }}>
             <DialogContentText component="div">
-              Con esto el panel, el portal de las familias y las boletas dejan de verse como de la plataforma.
+              Con esto el panel, el portal de las familias y los avisos dejan de verse como de la plataforma.
               Todo es opcional y se cambia cuando quieras.
             </DialogContentText>
             {marca === null && (
