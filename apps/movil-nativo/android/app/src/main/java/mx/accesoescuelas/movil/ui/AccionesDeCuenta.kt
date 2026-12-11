@@ -100,7 +100,7 @@ fun ZonaDeslizable(
     contenido: @Composable BoxScope.() -> Unit,
 ) {
     // El círculo de arriba solo cuando la persona deslizó: las consultas automáticas
-    // (cada 30 s en Mensajes) y la primera carga ya tienen su propio indicador.
+    // (al volver de la pasarela, por ejemplo) y la primera carga ya tienen su propio indicador.
     var deslizo by remember { mutableStateOf(false) }
     LaunchedEffect(actualizando) { if (!actualizando) deslizo = false }
     PullToRefreshBox(

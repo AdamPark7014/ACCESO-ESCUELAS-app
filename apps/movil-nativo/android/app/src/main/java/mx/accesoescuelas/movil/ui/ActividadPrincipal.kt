@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,13 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -49,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,30 +47,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.sp
 import mx.accesoescuelas.movil.dominio.SegundoPaso
-import mx.accesoescuelas.movil.dominio.PortadaDelMaestro
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -90,52 +73,28 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.AvisosDeSesion
-import mx.accesoescuelas.movil.datos.ClienteApi
-import mx.accesoescuelas.movil.datos.HijoConSuDia
-import mx.accesoescuelas.movil.datos.RepositorioComunicados
-import mx.accesoescuelas.movil.datos.RepositorioInscripcion
-import mx.accesoescuelas.movil.datos.RepositorioMensajes
 import mx.accesoescuelas.movil.datos.RepositorioPortal
-import mx.accesoescuelas.movil.dominio.DestinoDeComunicacion
-import mx.accesoescuelas.movil.dominio.DiaDelHijo
-import mx.accesoescuelas.movil.dominio.EstadoDelDia
-import mx.accesoescuelas.movil.dominio.Puntualidad
-import mx.accesoescuelas.movil.dominio.RelojEscolar
-import kotlinx.coroutines.delay
-import java.time.Instant
-import kotlin.math.absoluteValue
 
 class ActividadPrincipal : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val almacen = AlmacenSesion(applicationContext)
-        val repo = RepositorioPortal(almacen, carpetaTemporal = cacheDir)
-        // Comunicados y mensajes directos: una sola API con la sesión de la cuenta; los adjuntos se bajan al
-        // cacheDir PRIVADO de la app (nunca a una carpeta pública).
-        val comunicacion = ClienteApi.comunicacion { almacen.token() }
+        val repo = RepositorioPortal(almacen)
         setContent {
             TemaColegio {
                 val modelo: ModeloPortal = viewModel(
                     factory = ModeloPortal.Fabrica(repo, almacen),
                 )
-                val mensajes: ModeloMensajes = viewModel(
-                    factory = ModeloMensajes.Fabrica(RepositorioMensajes(comunicacion), almacen),
-                )
-                val comunicados: ModeloComunicados = viewModel(
-                    factory = ModeloComunicados.Fabrica(RepositorioComunicados(comunicacion, cacheDir), almacen),
-                )
-                Portal(modelo, mensajes, comunicados)
+                Portal(modelo)
             }
         }
     }
 }
 
 @Composable
-private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: ModeloComunicados) {
+private fun Portal(modelo: ModeloPortal) {
     val estado by modelo.estado.collectAsState()
-    val msj by mensajes.estado.collectAsState()
-    val com by comunicados.estado.collectAsState()
 
     // Un 401 en cualquier petición cierra la sesión una sola vez.
     LaunchedEffect(Unit) {
@@ -147,11 +106,6 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     // Al abrir con sesión guardada, se pide el día sin que nadie pulse nada.
     LaunchedEffect(estado.sesion?.token) {
         if (estado.sesion != null && estado.dia == null) modelo.refrescar()
-    }
-    // Los mensajes y comunicados son de quien entró: si cambia la cuenta o se sale, lo anterior se borra.
-    LaunchedEffect(estado.sesion?.token) {
-        mensajes.alCambiarSesion(estado.sesion?.token)
-        comunicados.alCambiarSesion(estado.sesion?.token)
     }
 
     if (estado.sesion == null) {
@@ -184,6 +138,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     // deja si es de universidad; si no, la pantalla lo explica).
     val rol = estado.sesion?.rol
     val alumno = rol == "ALUMNO"
+    val docente = rol == "DOCENTE"
     // Al alumno se le pregunta en silencio al entrar: la pestaña aparece solo si el servidor le deja pagar
     // (universidad). En los demás niveles paga la familia y la pestaña no existe para él.
     LaunchedEffect(estado.sesion?.token, alumno) {
@@ -191,45 +146,7 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     }
     val conPagos = rol == "TUTOR" ||
         (alumno && !estado.pagosNoAplican && (estado.cuenta != null || estado.errorCuenta != null))
-    // Mensajes directos: la familia y el maestro. Comunicados: la familia y el alumno (el maestro los redacta en
-    // escritorio; la dirección revisa lo reportado ahí también).
-    val conMensajes = rol == "TUTOR" || rol == "DOCENTE"
-    val conComunicados = rol == "TUTOR" || alumno
-    // La insignia de las pestañas: al abrir, al volver a la app y cada minuto mientras se ve. Sin la app a la vista
-    // no se pide nada.
-    LaunchedEffect(estado.sesion?.token, rol) {
-        if (!conMensajes && !conComunicados) return@LaunchedEffect
-        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                if (conMensajes) mensajes.cargarResumen()
-                if (conComunicados && comunicados.estado.value.pagina <= 1) comunicados.cargarLista()
-                delay(60_000)
-            }
-        }
-    }
-    // Un aviso que lleva a un comunicado o a una conversación abre ESE registro (lo deja `BuzonDeDestino`).
-    LaunchedEffect(estado.sesion?.token, rol) {
-        BuzonDeDestino.pendiente.collect { hay ->
-            if (hay == null) return@collect
-            val destino = BuzonDeDestino.recoger() ?: return@collect
-            when (destino) {
-                is DestinoDeComunicacion.Comunicado -> if (conComunicados) {
-                    if (!alumno) modelo.irA(Pestana.COMUNICADOS)
-                    comunicados.abrir(destino.id)
-                }
-
-                is DestinoDeComunicacion.Conversacion -> if (conMensajes) {
-                    modelo.irA(Pestana.MENSAJES)
-                    mensajes.abrirConversacion(destino.id)
-                }
-
-                DestinoDeComunicacion.ListaDeComunicados -> if (conComunicados) {
-                    if (alumno) comunicados.mostrarLista() else modelo.irA(Pestana.COMUNICADOS)
-                }
-            }
-        }
-    }
-    // Todos empiezan en «Hoy»: el alumno, su clase y lo que tiene que entregar (boceto del 06-12-2026).
+    // Todos empiezan en «Hoy».
     val inicio = Pestana.HOY
     val pestana = when {
         estado.pestana == Pestana.PAGOS && !conPagos -> inicio
@@ -237,174 +154,43 @@ private fun Portal(modelo: ModeloPortal, mensajes: ModeloMensajes, comunicados: 
     }
     // Atrás desde otra pestaña vuelve a la de inicio, no cierra la app.
     BackHandler(enabled = pestana != inicio) { modelo.irA(inicio) }
-    // Calificar es una pantalla completa encima del portal (con su propia barra y
-    // su propio «Atrás»). Al salir, el pase de lista queda como estaba: lo marcado
-    // y «Ver las restantes» viven en el estado guardado de esta pantalla.
-    val guardador = rememberSaveableStateHolder()
-    if (rol == "DOCENTE" && estado.calificando != null) {
-        PantallaCalificar(estado, modelo)
-        return
-    }
-    // Un comunicado, una conversación y «Nuevo mensaje» también son pantallas completas con su propio «Atrás»; al
-    // salir, la pestaña de abajo queda como estaba. El alumno abre la lista de comunicados desde «Avisos».
-    if (conComunicados && com.abiertoId != null) {
-        PantallaDeComunicado(com, comunicados)
-        return
-    }
-    if (conMensajes && msj.hilo != null) {
-        PantallaDeConversacion(msj, mensajes)
-        return
-    }
-    // Tareas, calificaciones y boleta de un hijo: pantalla completa con su «Atrás» a Hoy.
-    if (rol == "TUTOR" && estado.hijoAbierto != null) {
-        PantallaDelHijo(estado, modelo)
-        return
-    }
-    if (conMensajes && msj.selectorAbierto) {
-        PantallaDeContactos(msj, mensajes, esDocente = rol == "DOCENTE")
-        return
-    }
-    // La tarea a pantalla completa (boceto aprobado el 07-12-2026): encima de la pestaña de donde se abrió.
-    if (alumno && estado.tareaAbierta != null) {
-        PantallaTarea(estado, modelo)
-        return
-    }
-    if (alumno && com.listaVisible) {
-        PantallaListaDeComunicados(com, comunicados, alAtras = { comunicados.ocultarLista() }, alSalir = { modelo.salir() })
-        return
-    }
-    // La inscripción del universitario, a pantalla completa y sin la barra de abajo: se abre desde Horario y su «Atrás»
-    // regresa ahí con la semana al día (rediseño aprobado por Adam, 09-12-2026). Mismo modelo que usa el horario.
-    val inscripcion: ModeloInscripcion = viewModel(
-        factory = ModeloInscripcion.Fabrica(RepositorioInscripcion(ClienteApi.inscripcion { AlmacenSesion(contexto).token() })),
-    )
-    val ins by inscripcion.estado.collectAsState()
-    val tenantDeInscripcion = estado.sesion?.tenantId
-    if (alumno && ins.abierta && tenantDeInscripcion != null) {
-        PantallaInscripcion(tenantDeInscripcion, inscripcion) { if (inscripcion.cerrar()) modelo.cargarHorario() }
-        return
-    }
-    guardador.SaveableStateProvider("portal") {
-        Scaffold(
-            bottomBar = {
-                // Todos los papeles tienen barra: inicio (Hoy, Clases o Mi jornada), Horario y, si pagan, Pagos.
-                run {
-                    NavigationBar {
-                        if (alumno) {
-                            // Los avisos de su cuenta pasaron a la campana de «Hoy», con cuántos van sin leer.
-                            NavigationBarItem(
-                                selected = pestana == Pestana.HOY,
-                                onClick = { modelo.irA(Pestana.HOY) },
-                                icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
-                                label = { Text("Hoy") },
-                                colors = coloresDePestana(Modulo.HOY),
-                            )
-                            NavigationBarItem(
-                                selected = pestana == Pestana.CLASES,
-                                onClick = { modelo.irA(Pestana.CLASES) },
-                                icon = { Icon(painterResource(R.drawable.ic_clases), contentDescription = null) },
-                                label = { Text("Clases") },
-                                colors = coloresDePestana(Modulo.CLASES),
-                            )
-                            // A-03: sus calificaciones por materia, sin pasar por el maestro.
-                            NavigationBarItem(
-                                selected = pestana == Pestana.NOTAS,
-                                onClick = { modelo.irA(Pestana.NOTAS) },
-                                icon = { Icon(painterResource(R.drawable.ic_notas), contentDescription = null) },
-                                label = { Text("Notas") },
-                                colors = coloresDePestana(Modulo.NOTAS),
-                            )
-                        } else {
-                            NavigationBarItem(
-                                selected = pestana == Pestana.HOY,
-                                onClick = { modelo.irA(Pestana.HOY) },
-                                icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
-                                label = { Text(if (rol == "DOCENTE") "Mi jornada" else "Hoy") },
-                                colors = coloresDePestana(Modulo.HOY),
-                            )
-                            // El maestro: su bandeja de calificar, con cuántas entregas esperan nota.
-                            if (rol == "DOCENTE") {
-                                val porCalificar = PortadaDelMaestro.totalPorCalificar(estado.jornada?.porCalificar) ?: 0
-                                NavigationBarItem(
-                                    selected = pestana == Pestana.CALIFICAR,
-                                    onClick = { modelo.irA(Pestana.CALIFICAR) },
-                                    icon = {
-                                        // El número va a la derecha del lápiz, sin taparlo (capataz, 07-12-2026).
-                                        BadgedBox(badge = { if (porCalificar > 0) Badge(Modifier.offset(x = if (porCalificar > 9) 10.dp else 4.dp)) { Text(if (porCalificar > 99) "99+" else "$porCalificar") } }) {
-                                            Icon(painterResource(R.drawable.ic_calificar), contentDescription = null)
-                                        }
-                                    },
-                                    label = { Text("Calificar") },
-                                    colors = coloresDePestana(Modulo.NOTAS),
-                                    modifier = Modifier.semantics {
-                                        contentDescription = if (porCalificar > 0) "Calificar, $porCalificar entregas" else "Calificar"
-                                    },
-                                )
-                            }
-                            if (conMensajes) {
-                                PestanaDeMensajes(pestana == Pestana.MENSAJES, msj.noLeidos) { modelo.irA(Pestana.MENSAJES) }
-                            }
-                            if (rol == "TUTOR") {
-                                PestanaDeComunicados(pestana == Pestana.COMUNICADOS, com.sinLeer) { modelo.irA(Pestana.COMUNICADOS) }
-                            }
-                        }
-                        NavigationBarItem(
-                            selected = pestana == Pestana.HORARIO,
-                            onClick = { modelo.irA(Pestana.HORARIO) },
-                            icon = { Icon(painterResource(R.drawable.ic_horario), contentDescription = null) },
-                            label = { Text("Horario") },
-                            colors = coloresDePestana(Modulo.HORARIO),
-                        )
-                        if (conPagos) {
-                            NavigationBarItem(
-                                selected = pestana == Pestana.PAGOS,
-                                onClick = { modelo.irA(Pestana.PAGOS) },
-                                icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
-                                label = { Text("Pagos") },
-                                colors = coloresDePestana(Modulo.PAGOS),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { relleno ->
-            // La barra inferior ya ocupó el borde del sistema: cada pantalla de adentro no lo vuelve a
-            // reservar (capataz, 07-12-2026: quedaba una franja muerta de ~24 dp sobre la barra). Solo se consume lo
-            // de abajo: consumir todo `relleno` le quitaba a la barra de arriba de cada pantalla el alto de la barra de
-            // estado, y la hora del sistema quedaba encima del saludo.
-            val abajo = relleno.calculateBottomPadding()
-            Box(Modifier.padding(bottom = abajo).consumeWindowInsets(PaddingValues(bottom = abajo))) {
-                when {
-                    conMensajes && pestana == Pestana.MENSAJES ->
-                        PantallaListaDeMensajes(msj, mensajes, esDocente = rol == "DOCENTE", alSalir = { modelo.salir() })
-                    rol == "TUTOR" && pestana == Pestana.COMUNICADOS ->
-                        PantallaListaDeComunicados(com, comunicados, alAtras = null, alSalir = { modelo.salir() })
-                    conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
-                    pestana == Pestana.HORARIO -> PantallaHorario(estado, modelo)
-                    alumno && pestana == Pestana.NOTAS -> PantallaNotas(estado, modelo)
-                    alumno && pestana == Pestana.AVISOS ->
-                        PantallaAvisos(estado, modelo, entradaComunicados = { EntradaDeComunicados(com, comunicados) })
-                    alumno && pestana == Pestana.HOY -> PantallaHoyAlumno(estado, modelo)
-                    alumno -> PantallaClases(estado, modelo)
-                    // El maestro: pase de lista de sus grupos y lo que le falta calificar.
-                    rol == "DOCENTE" && pestana == Pestana.CALIFICAR -> PantallaPorCalificar(estado, modelo)
-                    rol == "DOCENTE" -> PantallaMaestro(estado, modelo, mensajesSinLeer = msj.noLeidos)
-                    else -> PantallaHoyFamilia(
-                        estado,
-                        modelo,
-                        comunicadosSinLeer = com.sinLeer,
-                        comunicadosPorConfirmar = com.porConfirmar,
-                        alComunicados = {
-                            // Si hay uno que pide «Enterado», se abre ese: un toque menos que buscarlo en la bandeja.
-                            if (com.porConfirmar > 0) {
-                                mx.accesoescuelas.movil.dominio.Comunicados.primeroPorConfirmar(com.lista)?.let { comunicados.abrir(it.id) }
-                            }
-                            modelo.irA(Pestana.COMUNICADOS)
-                        },
+    Scaffold(
+        bottomBar = {
+            // Con una sola pestaña (el maestro, o un alumno que no paga) no hay barra: una barra de un solo botón
+            // es una barra muerta.
+            if (conPagos) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = pestana == Pestana.HOY,
+                        onClick = { modelo.irA(Pestana.HOY) },
+                        icon = { Icon(painterResource(R.drawable.ic_hoy), contentDescription = null) },
+                        label = { Text(if (docente) "Mi jornada" else "Hoy") },
+                        colors = coloresDePestana(Modulo.HOY),
+                    )
+                    NavigationBarItem(
+                        selected = pestana == Pestana.PAGOS,
+                        onClick = { modelo.irA(Pestana.PAGOS) },
+                        icon = { Icon(painterResource(R.drawable.ic_pagos), contentDescription = null) },
+                        label = { Text("Pagos") },
+                        colors = coloresDePestana(Modulo.PAGOS),
                     )
                 }
             }
-    }
+        },
+    ) { relleno ->
+        // La barra inferior ya ocupó el borde del sistema: cada pantalla de adentro no lo vuelve a
+        // reservar (capataz, 07-12-2026: quedaba una franja muerta de ~24 dp sobre la barra). Solo se consume lo
+        // de abajo: consumir todo `relleno` le quitaba a la barra de arriba de cada pantalla el alto de la barra de
+        // estado, y la hora del sistema quedaba encima del saludo.
+        val abajo = relleno.calculateBottomPadding()
+        Box(Modifier.padding(bottom = abajo).consumeWindowInsets(PaddingValues(bottom = abajo))) {
+            when {
+                conPagos && pestana == Pestana.PAGOS -> PantallaPagos(estado, modelo)
+                docente -> PantallaMaestro(estado, modelo)
+                alumno -> PantallaInicioAlumno(estado, modelo)
+                else -> PantallaHoyFamilia(estado, modelo)
+            }
+        }
     }
 }
 

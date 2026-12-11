@@ -136,35 +136,4 @@ object ClienteApi {
 
     fun maestro(proveedorDeToken: () -> String?): ApiMaestro =
         armar(proveedorDeToken).create(ApiMaestro::class.java)
-
-    /** Pase por clase con «pase en un toque» (Tanda 1). */
-    fun paseDeClase(proveedorDeToken: () -> String?): ApiPaseDeClase =
-        armar(proveedorDeToken).create(ApiPaseDeClase::class.java)
-
-    /** Inscripción en línea del universitario (bloque 5). */
-    fun inscripcion(proveedorDeToken: () -> String?): ApiInscripcion =
-        armar(proveedorDeToken).create(ApiInscripcion::class.java)
-
-    /** Comunicados de la escuela y mensajes directos maestro-familia (`/conversaciones`, `/comunicados`). */
-    fun comunicacion(proveedorDeToken: () -> String?): ApiComunicacion =
-        armar(proveedorDeToken).create(ApiComunicacion::class.java)
-
-    /**
-     * Entregar sube hasta 5 archivos de 25 MB y el servidor los revisa con el
-     * antivirus uno por uno: 30 s no alcanzan. Y sin reintento silencioso: un
-     * POST repetido por OkHttp duplicaba el intento (auditoría 02-12-2026).
-     */
-    fun miAula(proveedorDeToken: () -> String?): ApiMiAula =
-        Retrofit.Builder()
-            .baseUrl(BuildConfig.API_BASE_URL.trimEnd('/') + "/")
-            .client(
-                cliente(proveedorDeToken).newBuilder()
-                    .writeTimeout(180, TimeUnit.SECONDS)
-                    .readTimeout(180, TimeUnit.SECONDS)
-                    .retryOnConnectionFailure(false)
-                    .build(),
-            )
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(ApiMiAula::class.java)
 }

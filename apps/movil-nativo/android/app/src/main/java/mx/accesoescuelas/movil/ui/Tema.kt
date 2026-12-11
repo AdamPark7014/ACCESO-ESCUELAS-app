@@ -134,39 +134,16 @@ fun TemaColegio(contenido: @Composable () -> Unit) {
  */
 enum class Modulo(private val claro: Long, private val oscuro: Long) {
     HOY(0xFF0F4E96, 0xFF8DB8EC),
-    // Violeta: el verde azulado anterior se leía verde (capataz, 07-12-2026).
-    CLASES(0xFF4527A0, 0xFFB39DDB),
-    NOTAS(0xFF8E24AA, 0xFFD69BE6),
+    // Violeta: el verde azulado anterior se leía verde (capataz, 07-12-2026). Es el de «entraron hoy».
+    ENTRADAS(0xFF4527A0, 0xFFB39DDB),
+    // Índigo: «sin entrar» y los renglones de hijos.
+    SIN_ENTRAR(0xFF3949AB, 0xFF9FA8F0),
     // Mora, no frambuesa: el magenta anterior rozaba el rojo del semáforo.
     AVISOS(0xFF9C1C6E, 0xFFF0A0CF),
-    MENSAJES(0xFF0277BD, 0xFF81C8F0),
-    HORARIO(0xFF3949AB, 0xFF9FA8F0),
     PAGOS(0xFF6D4C41, 0xFFD2B4A8);
 
     val color: Color
         @Composable get() = Color(if (isSystemInDarkTheme()) oscuro else claro)
-}
-
-/*
- * El color de identidad de cada materia (boceto del alumno aprobado el
- * 06-12-2026: «cada materia tiene su color, el mismo en Clases, Notas y
- * Horario»). Ocho tonos, ninguno verde, ámbar ni rojo. El índice sale de
- * `PortadaDelAlumno.indiceDeMateria`. Espejo en `Tema.swift`.
- */
-object ColoresDeMateria {
-    // 07-12-2026: el verde azulado (2.º) pasa a café, el magenta (5.º) a mora y el
-    // cian (7.º) a azul profundo; los tres se leían verde o rojo (capataz).
-    private val claros = listOf(0xFF3949AB, 0xFF5D4037, 0xFF8E24AA, 0xFF0277BD, 0xFF9C1C6E, 0xFF5E35B1, 0xFF01579B, 0xFF283593)
-    private val oscuros = listOf(0xFF9FA8F0, 0xFFD7B8AE, 0xFFD69BE6, 0xFF81C8F0, 0xFFF0A0CF, 0xFFB39DDB, 0xFF90CAF9, 0xFF9FA8DA)
-
-    @Composable
-    fun de(curso: String): Color {
-        val i = mx.accesoescuelas.movil.dominio.PortadaDelAlumno.indiceDeMateria(curso)
-        return Color(if (isSystemInDarkTheme()) oscuros[i] else claros[i])
-    }
-
-    /** Para un fondo lleno con texto blanco: siempre el tono fuerte, también en oscuro. */
-    fun solido(curso: String): Color = Color(claros[mx.accesoescuelas.movil.dominio.PortadaDelAlumno.indiceDeMateria(curso)])
 }
 
 /** Los colores de una pestaña de la barra inferior con el color de su módulo. */
