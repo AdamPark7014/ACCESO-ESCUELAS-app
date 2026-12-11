@@ -194,4 +194,26 @@ final class AccesosJsonTests: XCTestCase {
         ).map { $0.aDominio() }
         XCTAssertEqual(Avisos.etiquetar(n, hijos: hijos)[0].hijo, "Mateo")
     }
+
+    func testLaRespuestaDelPaseAManoConTodosSusCamposYLaPeticionQueSale() throws {
+        let r = try uno(
+            """
+            {"fecha":"2026-12-11","zona":"America/Mexico_City","sentido":"ENTRADA","origen":"MANUAL","motivo":"El lector no lo registró",
+             "registradoPor":{"id":"u1","email":"d@x.mx"},"ocurrioEn":"2026-12-11T19:42:00.000Z","horaEsConvencion":true,
+             "creados":1,"marcajes":[{"id":"m1","alumnoId":"a1","alumno":"Ana"}],"familiasAvisadas":2,
+             "yaTenianPaso":[{"alumnoId":"a2","alumno":"Beto","origen":"TORNIQUETE","ocurrioEn":"2026-12-11T13:42:00.000Z"}],
+             "bajasOmitidas":[],"advertencia":"x"}
+            """,
+            ResultadoPaseManualDto.self
+        )
+        XCTAssertEqual(r.creados, 1)
+        XCTAssertEqual(r.familiasAvisadas, 2)
+        XCTAssertEqual(r.yaTenianPaso?.compactMap { $0.alumnoId }, ["a2"])
+        // Un servidor sin el campo nuevo no tumba la app: se lee como «no se avisó».
+        XCTAssertNil(try uno(#"{"creados":1}"#, ResultadoPaseManualDto.self).familiasAvisadas)
+        XCTAssertEqual(
+            try comoDiccionario(PeticionPaseManual(alumnoIds: ["a1"], motivo: "lector")),
+            ["alumnoIds": ["a1"], "motivo": "lector"] as NSDictionary
+        )
+    }
 }

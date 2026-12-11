@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// «Mi jornada» del maestro: quién de sus grupos ha entrado hoy y quién no. Solo consulta.
+/// «Mi jornada» del maestro: quién de sus grupos ha entrado hoy y quién no, y «Marcar presente» para quien el lector no
+/// vio y el maestro sí.
 ///
-/// QuillSlate «solo accesos» (11-12-2026): ya no hay clase de ahora, calificar, horario ni marcar presentes a mano. La
-/// API de aula salió del producto. Espejo de `PantallaMaestro.kt` y de `apps/web/app/docente`.
+/// QuillSlate «solo accesos» (11-12-2026): ya no hay clase de ahora, calificar ni horario; la API de aula salió del
+/// producto. El pase a mano vuelve con confirmación, motivo obligatorio y aviso a la familia de que entró. Espejo de
+/// `PantallaMaestro.kt` y de `apps/web/app/_panel/portada-docente.tsx`.
 struct PantallaMaestro: View {
     @ObservedObject var modelo: ModeloPortal
     @State private var verGruposEnFinDeSemana = false
     @State private var filtro: PortadaDelMaestro.Filtro = .todos
     /// Los grupos que el maestro abrió (con varios, empiezan plegados: son 100 renglones).
     @State private var abiertos: Set<String> = []
+    /// «Marcar presente»: el alumno de la hoja de confirmación abierta (`nil` = cerrada).
+    @State private var porMarcar: AlumnoPorMarcar?
     /// La hora del colegio, al minuto: la alarma del lector se enciende sola al pasar la hora de cierre de entrada.
     @State private var instante = Date()
     private let reloj = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -50,6 +54,12 @@ struct PantallaMaestro: View {
                     }
                 }
                 .refreshable { modelo.cargarJornada() }
+                .sheet(item: $porMarcar) { alumno in
+                    HojaDelPase(alumno: alumno) { motivo in
+                        // Un solo envío: el modelo ignora un segundo toque mientras el primero va en vuelo.
+                        modelo.marcarPresente(alumnoId: alumno.alumnoId, nombre: alumno.nombre, motivo: motivo)
+                    }
+                }
         }
     }
 
@@ -66,6 +76,12 @@ struct PantallaMaestro: View {
                     } else {
                         AvisoEnLinea(texto: error, color: Acceso.denegado, alReintentar: { modelo.cargarJornada() })
                     }
+                }
+                if let dicho = modelo.estado.presenteMarcado {
+                    AvisoEnLinea(texto: dicho, color: Acceso.permitido, alCerrar: { modelo.cerrarAvisoDelPase() })
+                }
+                if let fallo = modelo.estado.errorDeAccion {
+                    AvisoEnLinea(texto: fallo, color: Acceso.denegado, alCerrar: { modelo.cerrarAvisoDelPase() })
                 }
                 if let j = jornada {
                     portada(j)
@@ -158,6 +174,10 @@ struct PantallaMaestro: View {
                     abierto: filtro != .todos || j.grupos.count == 1 || abiertos.contains(g.grupoId),
                     sinSenal: estaCallado(g),
                     aviso: j.finDeSemana || sinEmpezar,
+                    // En fin de semana no se espera a nadie: no hay a quién marcar.
+                    puedeMarcar: !j.finDeSemana,
+                    ocupados: modelo.estado.ocupados,
+                    alMarcar: { a in porMarcar = AlumnoPorMarcar(alumnoId: a.alumnoId, nombre: a.nombre) },
                     alAlternar: {
                         if abiertos.contains(g.grupoId) { abiertos.remove(g.grupoId) } else { abiertos.insert(g.grupoId) }
                     }
@@ -195,6 +215,9 @@ private struct TarjetaDeGrupo: View {
     let abierto: Bool
     let sinSenal: Bool
     let aviso: Bool
+    let puedeMarcar: Bool
+    let ocupados: Set<String>
+    let alMarcar: (AlumnoEnLista) -> Void
     let alAlternar: () -> Void
 
     var body: some View {
@@ -230,7 +253,13 @@ private struct TarjetaDeGrupo: View {
             if abierto {
                 ForEach(Array(alumnos.enumerated()), id: \.element.id) { i, a in
                     if i > 0 { Divider().padding(.leading, 56) }
-                    RenglonAlumno(a: a, finDeSemana: aviso)
+                    RenglonAlumno(
+                        a: a,
+                        finDeSemana: aviso,
+                        puedeMarcar: puedeMarcar,
+                        enVuelo: ocupados.contains("presente:\(a.alumnoId)"),
+                        alMarcar: { alMarcar(a) }
+                    )
                 }
             }
         }
@@ -242,6 +271,10 @@ private struct TarjetaDeGrupo: View {
 private struct RenglonAlumno: View {
     let a: AlumnoEnLista
     let finDeSemana: Bool
+    let puedeMarcar: Bool
+    /// Hay una petición en vuelo para este alumno: el botón queda quieto (un segundo toque no repite el envío).
+    let enVuelo: Bool
+    let alMarcar: () -> Void
 
     var body: some View {
         let color: Color = {
@@ -250,31 +283,106 @@ private struct RenglonAlumno: View {
             case .falta: return finDeSemana ? Acceso.sinJuzgar : Acceso.denegado
             case .descartado: return Acceso.denegado
             case .retardo: return Acceso.retardo
-            case .presente: return Acceso.permitido
+            case .presente, .marcadoAMano: return Acceso.permitido
             default: return Acceso.sinJuzgar
             }
         }()
-        let entro = a.estado == .presente || a.estado == .retardo
-        HStack(spacing: 16) {
-            // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
-            ZStack {
-                if entro {
-                    Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundColor(color)
-                } else {
-                    Circle().fill(color).frame(width: 10, height: 10)
+        let entro = a.estado == .presente || a.estado == .retardo || a.estado == .marcadoAMano
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16) {
+                // Un ícono con su color por estado (la palabra va al lado): se recorre con la vista sin leer cada renglón.
+                ZStack {
+                    if entro {
+                        Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundColor(color)
+                    } else {
+                        Circle().fill(color).frame(width: 10, height: 10)
+                    }
                 }
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
+                Text(a.nombre).foregroundColor(Marca.tinta).lineLimit(2)
+                Spacer(minLength: 8)
+                // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
+                Text(PaseDeLista.etiqueta(a.estado)).font(.caption)
+                    .foregroundColor(a.estado == .falta ? Marca.textoTenue : color)
             }
-            .frame(width: 24, height: 24)
-            .accessibilityHidden(true)
-            Text(a.nombre).foregroundColor(Marca.tinta).lineLimit(2)
-            Spacer(minLength: 8)
-            // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
-            Text(PaseDeLista.etiqueta(a.estado)).font(.caption)
-                .foregroundColor(a.estado == .falta ? Marca.textoTenue : color)
+            .frame(minHeight: 52)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            // «Marcar presente»: a quien no tiene paso o el lector descartó. Texto y no botón lleno: una lista de quince
+            // no se vuelve una pared.
+            if puedeMarcar && PaseDeLista.sePuedeMarcar(a.estado) {
+                Button(action: alMarcar) {
+                    Text(enVuelo ? "Marcando…" : "Marcar presente")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .disabled(enVuelo)
+                .padding(.leading, 56)
+                .accessibilityLabel("Marcar presente a \(a.nombre)")
+            }
         }
-        .frame(minHeight: 52)
-        .padding(.horizontal, 16)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// El alumno al que se le va a marcar presente: lo recibe la hoja de confirmación (`.sheet(item:)`).
+private struct AlumnoPorMarcar: Identifiable, Equatable {
+    let alumnoId: String
+    let nombre: String
+    var id: String { alumnoId }
+}
+
+/// La confirmación de «Marcar presente»: quién, qué pasa, el motivo (obligatorio) y el botón grande. Espejo de
+/// `HojaDeConfirmacion` con el campo del motivo de Android.
+private struct HojaDelPase: View {
+    let alumno: AlumnoPorMarcar
+    let alConfirmar: (String) -> Void
+    @Environment(\.dismiss) private var cerrar
+    @State private var motivo = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("¿Marcar presente a \(alumno.nombre)?").font(.title3.weight(.semibold)).foregroundColor(Marca.tinta)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Se registra su entrada con tu nombre y el motivo, y su familia recibe el aviso de que entró. "
+                         + "Una entrada a mano no cuenta como puntualidad del torniquete.")
+                        .font(.body).foregroundColor(Marca.textoTenue)
+                    Text("Motivo (por ejemplo: el lector no lo registró)")
+                        .font(.caption).foregroundColor(Marca.textoTenue).padding(.top, 4)
+                    TextField("", text: $motivo, axis: .vertical)
+                        .lineLimit(2...4)
+                        .textInputAutocapitalization(.sentences)
+                        .padding(12)
+                        .background(Marca.superficie)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Marca.orilla, lineWidth: 1))
+                        .onChange(of: motivo) { m in
+                            if m.count > 200 { motivo = String(m.prefix(200)) }
+                        }
+                        .accessibilityLabel("Motivo, obligatorio")
+                    Text("Queda registrado con tu nombre. Mínimo \(PaseDeLista.minimoMotivo) letras.")
+                        .font(.caption).foregroundColor(Marca.textoTenue)
+                    Button {
+                        alConfirmar(motivo)
+                        cerrar()
+                    } label: {
+                        Text("Marcar presente").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!PaseDeLista.motivoValido(motivo))
+                    .padding(.top, 8)
+                    Button("Cancelar") { cerrar() }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .padding(24)
+            }
+            .background(Marca.fondo)
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -346,8 +346,22 @@ struct AlumnoDelRosterDto: Decodable {
     let persona: PersonaDto
 }
 
-/// El maestro solo consulta: quién de sus grupos ha entrado hoy. Desde el 11-12-2026 (QuillSlate «solo accesos»)
-/// ya no hay pase de lista manual ni calificar.
+/// `POST /asistencia/manual`: el pase de lista a mano. El motivo es obligatorio (mínimo 3 letras).
+struct PeticionPaseManual: Encodable {
+    let alumnoIds: [String]
+    let motivo: String
+}
+
+/// Lo que importa de la respuesta; `JSONDecoder` ignora el resto (`marcajes`, `bajasOmitidas`, la hora convenida…).
+struct ResultadoPaseManualDto: Decodable {
+    struct YaTeniaPaso: Decodable { let alumnoId: String? }
+    let creados: Int?
+    let yaTenianPaso: [YaTeniaPaso]?
+    let familiasAvisadas: Int?
+}
+
+/// El maestro ve quién de sus grupos ha entrado hoy y, con motivo, marca presente a quien el lector no vio.
+/// Desde el 11-12-2026 (QuillSlate «solo accesos») ya no se califica ni se lleva clase.
 struct ApiMaestro {
     private let cliente: ClienteApi
 
@@ -374,6 +388,11 @@ struct ApiMaestro {
     func jornada(tenantId: String) async throws -> JornadaDto {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/jornada")
         return try decodificar(JornadaDto.self, datos)
+    }
+
+    func marcarPresente(tenantId: String, cuerpo: PeticionPaseManual) async throws -> ResultadoPaseManualDto {
+        let datos = try await cliente.publicar("tenants/\(segmento(tenantId))/asistencia/manual", cuerpo: cuerpo)
+        return try decodificar(ResultadoPaseManualDto.self, datos)
     }
 }
 

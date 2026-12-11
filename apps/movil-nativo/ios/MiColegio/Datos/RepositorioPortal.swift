@@ -48,6 +48,9 @@ protocol FuenteDelPortal {
     /// Los grupos del maestro con quién ha entrado hoy (solo lectura).
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
 
+    /// El pase a mano: marca presente a un alumno que el lector no vio. Con motivo; avisa a la familia de que entró.
+    func marcarPresente(tenantId: String, alumnoId: String, motivo: String) async throws -> ResultadoDelPase
+
     /// Los pasos por la puerta de un día de calendario del colegio («YYYY-MM-DD»), solo de los hijos de la sesión.
     func pasosDelDia(tenantId: String, fecha: String) async throws -> [MarcajeDelDia]
 
@@ -207,6 +210,18 @@ final class RepositorioPortal: FuenteDelPortal {
     func retirarPermisos(tenantId: String, permisoIds: [String]) async throws {
         // Uno por uno: si uno falla, los que ya se retiraron quedan retirados y la pantalla vuelve a leer el estado real.
         for id in permisoIds { try await apiPrivacidad.revocar(tenantId: tenantId, id: id) }
+    }
+
+    func marcarPresente(tenantId: String, alumnoId: String, motivo: String) async throws -> ResultadoDelPase {
+        let r = try await maestro.marcarPresente(
+            tenantId: tenantId,
+            cuerpo: PeticionPaseManual(alumnoIds: [alumnoId], motivo: motivo)
+        )
+        return ResultadoDelPase(
+            creados: r.creados ?? 0,
+            yaTenian: r.yaTenianPaso?.count ?? 0,
+            familiasAvisadas: r.familiasAvisadas ?? 0
+        )
     }
 
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro {

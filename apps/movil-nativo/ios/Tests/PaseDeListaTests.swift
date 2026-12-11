@@ -1,7 +1,7 @@
 import XCTest
 @testable import MiColegio
 
-/// La lista de entradas del maestro (solo lectura) en iOS: los mismos casos que `PaseDeListaTest.kt`.
+/// La lista de entradas del maestro y su pase a mano en iOS: los mismos casos que `PaseDeListaTest.kt`.
 final class PaseDeListaTests: XCTestCase {
 
     private func paso(_ id: String, _ clas: String?, origen: String? = nil, sentido: String = "ENTRADA") -> PasoDelAlumno {
@@ -15,7 +15,7 @@ final class PaseDeListaTests: XCTestCase {
         XCTAssertEqual(PaseDeLista.etiqueta(.falta), "Sin registro")
     }
 
-    func testUnPasoAManoAntiguoCuentaComoAsistenciaNuncaComoPuntualidad() {
+    func testUnPasoAManoCuentaComoAsistenciaNuncaComoPuntualidad() {
         let l = PaseDeLista.lista([(id: "a", nombre: "Ana")], [paso("a", nil, origen: "MANUAL")])
         XCTAssertEqual(l[0].estado, .marcadoAMano)
         XCTAssertEqual(PaseDeLista.etiqueta(.marcadoAMano), "Entrada a mano")
@@ -54,5 +54,41 @@ final class PaseDeListaTests: XCTestCase {
     func testLosGruposSeOrdenanPorNombre() {
         let gs = ["Beta", "alfa", "Álamo"].map { GrupoDelMaestro(grupoId: $0, nombre: $0, materias: [], alumnos: []) }
         XCTAssertEqual(PaseDeLista.ordenarPorNombre(gs).map { $0.nombre }, ["Álamo", "alfa", "Beta"])
+    }
+
+    func testSoloSeOfreceMarcarPresenteAQuienNoTienePasoOAQuienElLectorDescarto() {
+        XCTAssertTrue(PaseDeLista.sePuedeMarcar(.falta))
+        XCTAssertTrue(PaseDeLista.sePuedeMarcar(.descartado))
+        for e in [EstadoEnLista.retardo, .presente, .sinClasificar, .marcadoAMano, .sinEntrada] {
+            XCTAssertFalse(PaseDeLista.sePuedeMarcar(e), "\(e)")
+        }
+    }
+
+    func testQuienYaSeMarcoAManoDejaDeOfrecerseYCuentaComoPresenteEnSuGrupo() {
+        let g = GrupoDelMaestro(
+            grupoId: "g", nombre: "3o A", materias: [],
+            alumnos: PaseDeLista.lista([(id: "a", nombre: "Ana"), (id: "b", nombre: "Beto")], [paso("a", nil, origen: "MANUAL")])
+        )
+        XCTAssertEqual(g.presentes, 1)
+        XCTAssertFalse(PaseDeLista.sePuedeMarcar(g.alumnos.first { $0.alumnoId == "a" }!.estado))
+        XCTAssertTrue(PaseDeLista.sePuedeMarcar(g.alumnos.first { $0.alumnoId == "b" }!.estado))
+        XCTAssertEqual(PortadaDelMaestro.sinEntrar(JornadaDelMaestro(fecha: "2026-12-11", grupos: [g])), 1)
+    }
+
+    func testElMotivoPideAlMenosTresLetrasSinContarEspacios() {
+        XCTAssertFalse(PaseDeLista.motivoValido(""))
+        XCTAssertFalse(PaseDeLista.motivoValido("  x "))
+        XCTAssertTrue(PaseDeLista.motivoValido("lector"))
+    }
+
+    func testLoQueSeLeDiceAlMaestroTrasMarcarAMano() {
+        XCTAssertEqual(PaseDeLista.textoDeResultado(nombre: "Ana", ResultadoDelPase(creados: 1, yaTenian: 0, familiasAvisadas: 1)),
+                       "Ana quedó presente. Se avisó a su familia.")
+        XCTAssertEqual(PaseDeLista.textoDeResultado(nombre: "Ana", ResultadoDelPase(creados: 1, yaTenian: 0, familiasAvisadas: 0)),
+                       "Ana quedó presente.")
+        XCTAssertEqual(PaseDeLista.textoDeResultado(nombre: "Ana", ResultadoDelPase(creados: 0, yaTenian: 1, familiasAvisadas: 0)),
+                       "Ana ya tenía registro de hoy: no se duplicó.")
+        XCTAssertEqual(PaseDeLista.textoDeResultado(nombre: "Ana", ResultadoDelPase(creados: 0, yaTenian: 0, familiasAvisadas: 0)),
+                       "No se registró a Ana.")
     }
 }

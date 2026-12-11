@@ -62,6 +62,8 @@ struct EstadoPortal: Equatable {
     var ausenciaEnviada: String?
     /// Un fallo de una acción suelta (quitar, retirar, guardar un canal…), ya redactado.
     var errorDeAccion: String?
+    /// Lo que se le dice al maestro tras marcar presente a mano («Ana quedó presente. Se avisó a su familia.»).
+    var presenteMarcado: String?
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
@@ -463,6 +465,37 @@ final class ModeloPortal: ObservableObject {
 
     func cerrarResultado() {
         publicar { var e = $0; e.resultadoPago = nil; return e }
+    }
+
+    /// «Marcar presente» (pase de lista a mano): el maestro ya confirmó y escribió el motivo. Una sola petición por
+    /// alumno aunque se toque dos veces (`ocupados`), y al terminar —bien o mal— se vuelve a leer la jornada para que
+    /// la lista diga lo que el servidor tiene, sin que el maestro recargue.
+    func marcarPresente(alumnoId: String, nombre: String, motivo: String) {
+        guard PaseDeLista.motivoValido(motivo) else { return }
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let clave = "presente:\(alumnoId)"
+        if antes.ocupados.contains(clave) { return } // doble toque
+        publicar { var e = $0; e.ocupados.insert(clave); e.errorDeAccion = nil; e.presenteMarcado = nil; return e }
+        let limpio = motivo.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            var texto: String? = nil
+            var fallo: String? = nil
+            do {
+                let r = try await self.fuente.marcarPresente(tenantId: tenant, alumnoId: alumnoId, motivo: limpio)
+                texto = PaseDeLista.textoDeResultado(nombre: nombre, r)
+            } catch {
+                fallo = Fallos.de(error, respaldo: "No pudimos marcarlo presente. Inténtalo de nuevo.")
+            }
+            let dicho = texto
+            let error = fallo
+            self.siSigue(token) { var e = $0; e.ocupados.remove(clave); e.errorDeAccion = error; e.presenteMarcado = dicho; return e }
+            self.cargarJornada()
+        }
+    }
+
+    func cerrarAvisoDelPase() {
+        publicar { var e = $0; e.presenteMarcado = nil; e.errorDeAccion = nil; return e }
     }
 
     // MARK: - Avisos, justificantes y privacidad (solo la familia)

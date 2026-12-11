@@ -1,15 +1,16 @@
 import Foundation
 
-/// Quién ha entrado hoy de los grupos del maestro, para verlo desde el teléfono (solo lectura). Espejo de
-/// `dominio/PaseDeLista.kt` y de `apps/web/app/docente/_piezas/mi-jornada.ts`: mismos estados, orden y textos.
+/// Quién ha entrado hoy de los grupos del maestro, para verlo desde el teléfono, y marcar presente a mano a quien el
+/// lector no vio. Espejo de `dominio/PaseDeLista.kt` y de `apps/web/app/_panel/jornada-docente.ts`: mismos estados,
+/// orden y textos.
 ///
 /// - Un retardo no es una falta.
-/// - Un paso a mano (de antes del 11-12-2026, cuando la API aún lo permitía) cuenta como asistencia, nunca como
-///   puntualidad.
+/// - Un paso a mano (el pase de lista del maestro) cuenta como asistencia, nunca como puntualidad.
 /// - Una entrada del torniquete sin juzgar es «Sin clasificar», no «Presente».
 ///
-/// Desde el 11-12-2026 (QuillSlate «solo accesos») el maestro ya no marca presentes a mano desde la app: la API quitó
-/// `POST /asistencia/manual`. La lista solo informa.
+/// El pase a mano (`POST /asistencia/manual`, vuelve el 11-12-2026): una sola escritura, con confirmación, motivo
+/// obligatorio, autor y origen MANUAL; avisa a la familia de que el niño entró (nunca como falta) y no cuenta como
+/// puntualidad de torniquete.
 
 enum EstadoEnLista: Int, Equatable {
     case falta = 0, retardo, descartado, sinClasificar, sinEntrada, marcadoAMano, presente
@@ -60,9 +61,20 @@ enum Lector: Equatable {
     case callados([String])
 }
 
+/// Lo que contestó el servidor al marcar presente a mano: cuántos se crearon, cuántos ya tenían paso y a cuántas
+/// familias se avisó.
+struct ResultadoDelPase: Equatable {
+    let creados: Int
+    let yaTenian: Int
+    let familiasAvisadas: Int
+}
+
 enum PaseDeLista {
 
     static let minimoParaSospechar = 5
+
+    /// Letras mínimas del motivo: el servidor exige 3 y la pantalla no debe ir más floja.
+    static let minimoMotivo = 3
 
     static func estado(_ pasos: [PasoDelAlumno]) -> EstadoEnLista {
         if pasos.isEmpty { return .falta }
@@ -113,5 +125,21 @@ enum PaseDeLista {
         if callados.isEmpty { return .normal }
         if !conAlumnos.contains(where: hablo) { return .sinSenal }
         return .callados(callados.map { $0.grupoId })
+    }
+
+    /// ¿Se le ofrece «Marcar presente»? A quien no tiene ningún paso y a quien el lector descartó: ahí el sistema no
+    /// sabe si vino y el maestro sí. Quien ya tiene entrada (del torniquete o a mano) no se vuelve a marcar.
+    static func sePuedeMarcar(_ e: EstadoEnLista) -> Bool { e == .falta || e == .descartado }
+
+    static func motivoValido(_ motivo: String) -> Bool {
+        motivo.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimoMotivo
+    }
+
+    /// Lo que se le dice al maestro cuando el servidor contestó. Honesto si no se avisó o si ya tenía registro.
+    static func textoDeResultado(nombre: String, _ r: ResultadoDelPase) -> String {
+        if r.creados == 0 && r.yaTenian > 0 { return "\(nombre) ya tenía registro de hoy: no se duplicó." }
+        if r.creados == 0 { return "No se registró a \(nombre)." }
+        if r.familiasAvisadas > 0 { return "\(nombre) quedó presente. Se avisó a su familia." }
+        return "\(nombre) quedó presente."
     }
 }
