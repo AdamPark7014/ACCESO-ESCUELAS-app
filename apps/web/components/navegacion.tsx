@@ -40,6 +40,7 @@ import TextIncreaseIcon from '@mui/icons-material/FormatSizeOutlined';
 
 import { api, sesion } from '../lib/api';
 import { hrefActivo } from '../lib/ruta-activa';
+import { avisosDeAcceso } from '../app/familia/_piezas/avisos';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
 import { Marca } from './marca';
@@ -108,7 +109,8 @@ function useAvisosSinLeer(activo: boolean, tenantId: string | null | undefined) 
     api.familia
       .notificaciones(tenantId)
       .then((lista) => {
-        if (vivo) setSinLeer(lista.filter((n) => !n.leidaEn).length);
+        // Solo cuentan los avisos de accesos: la API aún devuelve filas viejas de tareas y calificaciones.
+        if (vivo) setSinLeer(avisosDeAcceso(lista).filter((n) => !n.leidaEn).length);
       })
       // Un fallo aquí no puede tumbar el chasis: la insignia es un adorno
       // informativo y sin ella el panel sigue siendo usable.
@@ -320,8 +322,8 @@ function EnlacesDelMenu({
           />
           <ItemDeMenu
             href="/familia/justificantes"
-            etiqueta="Avisar ausencia"
-            secundario="Justificar falta de un hijo"
+            etiqueta="Avisar que no va"
+            secundario="Falta de un hijo"
             icono={<EventBusyIcon />}
             modulo={moduloDeRuta('/familia/justificantes')}
             activo={encendida === '/familia/justificantes'}
@@ -681,7 +683,7 @@ export function Chasis({
       .filter((d): d is Destino => Boolean(d));
   }, [destinos, usuario?.rol]);
   const hayMas = destinos.length > enBarra.length;
-  // La entrada más específica que casa: en «Avisar ausencia» no se enciende también el inicio de la familia.
+  // La entrada más específica que casa: en «Avisar que no va» no se enciende también el inicio de la familia.
   const hrefActual = hrefActivo(
     [
       ...destinos.map((d) => d.href),
@@ -710,7 +712,7 @@ export function Chasis({
     return [
       ...destinos,
       extra('/familia/avisos', 'Mis avisos', <NotificationsIcon />, 'notificaciones mensajes'),
-      extra('/familia/justificantes', 'Avisar ausencia', <EventBusyIcon />, 'justificar falta hijo'),
+      extra('/familia/justificantes', 'Avisar que no va', <EventBusyIcon />, 'justificar ausencia falta hijo'),
     ];
   }, [destinos, permisos.esTutor]);
   const insigniasLanzadera = React.useMemo(

@@ -185,7 +185,7 @@ export function EditarAlumno({
             helperText={
               grupoElegido
                 ? `Queda en ${NIVEL_LEGIBLE[grupoElegido.nivel]}, ciclo ${grupoElegido.ciclo.nombre}.`
-                : 'Sin grupo no aparece en las listas de clase ni en el pase de lista.'
+                : 'Sin grupo no aparece en las listas de asistencia.'
             }
           >
             <MenuItem value="">Sin grupo</MenuItem>
@@ -216,8 +216,8 @@ export function EditarAlumno({
 
           {sinGrupoNuevo && (
             <Alert severity="warning">
-              Lo estás dejando sin grupo. Deja de salir en las listas de clase y en el pase de lista
-              hasta que se le asigne otro.
+              Lo estás dejando sin grupo. Deja de salir en las listas de asistencia hasta que se le
+              asigne otro.
             </Alert>
           )}
 

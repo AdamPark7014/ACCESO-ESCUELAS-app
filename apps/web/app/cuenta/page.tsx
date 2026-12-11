@@ -118,15 +118,14 @@ const MINIMO = 10;
  * Cobranza se quedaba sin respuesta.
  */
 const CAPACIDADES: Array<{ ve: (p: Permisos) => boolean; texto: string }> = [
-  { ve: (p) => p.esTutor, texto: 'Ver la asistencia, las boletas y los pagos de tus hijos' },
+  { ve: (p) => p.esTutor, texto: 'Ver las entradas y salidas, los avisos y los pagos de tus hijos' },
   { ve: (p) => p.puedeJustificarAusencia && p.esTutor, texto: 'Avisar una ausencia y mandar justificantes' },
   { ve: (p) => p.puedeOperarCaseta, texto: 'Operar la caseta de entrada' },
   { ve: (p) => p.puedeAbrirPuertas, texto: 'Abrir puertas a distancia (queda en la bitácora)' },
   { ve: (p) => p.puedeConfigurarPuertas, texto: 'Configurar puertas y lectores' },
   { ve: (p) => p.puedeGestionarAlumnos, texto: 'Dar de alta alumnos y gestionar su consentimiento' },
   { ve: (p) => p.puedeGestionarFamilias, texto: 'Gestionar familias y su acceso al portal' },
-  { ve: (p) => p.puedeDarClase, texto: 'Pasar lista, dejar tareas y capturar calificaciones' },
-  { ve: (p) => p.puedePublicarBoletas, texto: 'Publicar boletas' },
+  { ve: (p) => p.puedeDarClase && !p.esTutor, texto: 'Consultar las entradas y las faltas de tus alumnos' },
   { ve: (p) => p.puedeCobrar, texto: 'Emitir cargos y registrar cobros' },
   { ve: (p) => p.puedeGestionarVisitas, texto: 'Registrar visitas y sus pases' },
   { ve: (p) => p.puedeResolverArco, texto: 'Resolver solicitudes de privacidad (ARCO)' },

@@ -100,12 +100,12 @@ export function useAccionesDelPadron({
             {/* Sin concordancia de género: el padrón tiene niñas y niños, y
                 «quedó dado de baja» sobre Sofía es exactamente el detalle que
                 delata que el texto lo escribió una plantilla. */}
-            Sale de las listas de clase y del pase de lista, deja de contar en la matrícula y
+            Sale de las listas de asistencia, deja de contar en la matrícula y
             <strong> deja de pasar por el torniquete</strong>. También deja de generarle
             colegiatura.
             <br />
             <br />
-            <strong>No se borra nada.</strong> Su expediente, su asistencia, sus calificaciones y
+            <strong>No se borra nada.</strong> Su expediente, su asistencia y
             sus cargos se quedan como están, y se le puede reinscribir desde esta misma ficha
             filtrando por «Solo bajas».
           </>
