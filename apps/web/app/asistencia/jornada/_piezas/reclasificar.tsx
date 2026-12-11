@@ -344,7 +344,11 @@ export function PanelReclasificar({
             </Alert>
           )}
 
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
+            sx={{ flexWrap: 'wrap', gap: 1, '& .MuiButton-root': { width: { xs: '100%', sm: 'auto' } } }}
+          >
             <Button
               variant="outlined"
               startIcon={<SearchIcon />}

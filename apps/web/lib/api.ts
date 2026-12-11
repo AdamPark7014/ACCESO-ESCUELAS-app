@@ -4791,49 +4791,6 @@ export const horario = {
     pedir<FaltasDeMateria[]>(`/tenants/${tenantId}/alumnos/${encodeURIComponent(alumnoId)}/asistencia-por-materia`),
 };
 
-/* ── Ficha médica y de emergencia (ficha-medica.controller.ts) ─────────── */
-
-export type GravedadAlergia = 'LEVE' | 'MODERADA' | 'GRAVE';
-
-export interface FichaMedica {
-  alumnoId: string;
-  tipoSangre: string | null;
-  alergias: Array<{ sustancia: string; reaccion: string; gravedad: GravedadAlergia }>;
-  padecimientos: string;
-  medicamentos: Array<{ nombre: string; dosis: string; horario: string }>;
-  indicaciones: string;
-  contactos: Array<{ nombre: string; parentesco: string; telefono: string; puedeRecoger: boolean }>;
-  /** `null` para el maestro: no lo necesita en el salón. */
-  seguroAseguradora: string | null;
-  seguroPoliza: string | null;
-  medicoNombre: string | null;
-  medicoTelefono: string | null;
-  /** `null` si nunca se ha llenado. Se manda de vuelta al guardar (409 si otro guardó). */
-  version: string | null;
-  actualizadaEn: string | null;
-  actualizadaPor: string | null;
-  alerta: boolean;
-  puedeEditar: boolean;
-  motivoNoEdita: 'ES_DOCENTE' | 'SIN_CONSENTIMIENTO_SALUD' | null;
-}
-
-export type FichaMedicaEntrada = Omit<
-  FichaMedica,
-  'alumnoId' | 'actualizadaEn' | 'actualizadaPor' | 'alerta' | 'puedeEditar' | 'motivoNoEdita'
->;
-
-export const fichaMedica = {
-  /** ADMIN, DIRECTOR, DOCENTE (recortada, sus grupos), TUTOR (sus hijos). Cada lectura queda en la bitácora. */
-  leer: (tenantId: string, alumnoId: string) =>
-    pedir<FichaMedica>(`/tenants/${tenantId}/alumnos/${encodeURIComponent(alumnoId)}/ficha-medica`),
-  /** 400 con `errores` (todos juntos), 403 sin permiso o sin DATOS_SALUD, 409 si alguien guardó antes. */
-  guardar: (tenantId: string, alumnoId: string, ficha: FichaMedicaEntrada) =>
-    pedir<FichaMedica>(`/tenants/${tenantId}/alumnos/${encodeURIComponent(alumnoId)}/ficha-medica`, {
-      method: 'PUT',
-      body: JSON.stringify(ficha),
-    }),
-};
-
 /* ══════════════════════════════════════════════════════════════════════════
    T1-DOCENTE — la jornada del maestro, y el pase de lista a mano
 

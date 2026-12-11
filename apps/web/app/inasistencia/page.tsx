@@ -49,7 +49,7 @@ import {
 } from '../../components/ui';
 import { aCsv, descargarCsv, nombreDeArchivo } from '../alumnos/_piezas/csv';
 import { useUsuario } from '../../components/sesion-guard';
-import { fechaEscolarDeHoy } from '../../lib/reloj';
+import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
 import { nivelLegible, numero } from '../../lib/formato';
 import {
   CRITERIOS_VACIOS,
@@ -267,9 +267,9 @@ export default function InasistenciaPage() {
     /* Escribe avisos a familias: una vez encolados, el despachador los manda.
        Se pregunta antes, con la cifra delante, como en cualquier envío masivo. */
     const r = await confirmar({
-      titulo: `¿Encolar ${numero(resumen.avisadas)} ${resumen.avisadas === 1 ? 'aviso' : 'avisos'} de inasistencia?`,
-      descripcion: `Cada familia de la lista «Por avisar» del ${resumen.fecha} recibirá un aviso de que su hijo no tiene registro de entrada. Los ya avisados no se repiten.`,
-      textoConfirmar: 'Encolar avisos',
+      titulo: `¿Avisar a ${numero(resumen.avisadas)} ${resumen.avisadas === 1 ? 'familia' : 'familias'} de la inasistencia?`,
+      descripcion: `Cada familia de la lista «Por avisar» del ${fechaLarga(resumen.fecha)} recibirá un aviso de que su hijo no tiene registro de entrada. Los ya avisados no se repiten.`,
+      textoConfirmar: 'Avisar a las familias',
       advertencia:
         'Revisa antes la lista: un aviso que ya salió no se puede retirar del teléfono de la familia.',
     });
@@ -303,7 +303,7 @@ export default function InasistenciaPage() {
   return (
     <Pagina
       titulo="Inasistencia"
-      descripcion="Quién no tiene registro de entrada, a quién se avisó y por qué se retuvo el resto. Previsualiza antes de encolar."
+      descripcion="Quién no tiene registro de entrada, a quién ya se le avisó y por qué no se avisó a los demás."
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
           {/* 8 px entre las flechas y el campo: a 4 px el dedo toca la equivocada (capataz). El campo sin `size="small"`:
@@ -339,7 +339,7 @@ export default function InasistenciaPage() {
               disabled={ocupado || !resumen || resumen.avisadas === 0}
               onClick={() => void encolar()}
             >
-              Encolar avisos
+              Avisar a las familias
             </Button>
           ) : null}
         </Stack>
@@ -350,7 +350,7 @@ export default function InasistenciaPage() {
           dirección: qué pasa con los avisos y qué hace ella. */}
       <Alert severity="info">
         {puedeEncolar
-          ? 'Revisa la lista y pulsa «Encolar avisos» para avisar a las familias. Si tu colegio tiene el envío automático encendido, los avisos también salen solos; desde aquí no se puede saber. Lo que ya salió aparece justo debajo, en la cola del día.'
+          ? 'Revisa la lista y pulsa «Avisar a las familias». Si tu colegio tiene el envío automático encendido, los avisos también salen solos; desde aquí no se puede saber. Lo que ya salió aparece justo debajo, en la cola del día.'
           : 'Aquí ves quién no tiene registro de entrada y a quién ya se le avisó. Los avisos a las familias los manda dirección. A quien aparezca sin aviso hay que llamarlo: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
       </Alert>
 
@@ -377,7 +377,7 @@ export default function InasistenciaPage() {
             icon={<PersonOffOutlinedIcon />}
           >
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {resumen.fecha}: {numero(cuentas.ausencias)}{' '}
+              {fechaLarga(resumen.fecha)}: {numero(cuentas.ausencias)}{' '}
               {cuentas.ausencias === 1 ? 'ausencia' : 'ausencias'}
               {cuentas.porLlamar > 0
                 ? ` · ${numero(cuentas.porLlamar)} sin que nadie avise a la familia`
@@ -400,7 +400,7 @@ export default function InasistenciaPage() {
           </Alert>
 
           {/* Lo que SALIÓ de verdad. «Avisables» es una previsión: mientras el
-              cron esté apagado y nadie pulse «Encolar avisos», no ha salido
+              cron esté apagado y nadie pulse «Avisar a las familias», no ha salido
               nada. La cola es el único dato que lo dice. */}
           {cola.total > 0 ? (
             <Alert
@@ -424,7 +424,7 @@ export default function InasistenciaPage() {
 
           {puedeEncolar ? (
             <Alert severity="warning">
-              «Encolar avisos» deja los avisos listos para salir. Los que ya llegaron a una familia
+              «Avisar a las familias» deja los avisos listos para salir. Los que ya llegaron a una familia
               no se vuelven a mandar.
             </Alert>
           ) : null}
@@ -569,15 +569,12 @@ export default function InasistenciaPage() {
               tope y con su hora de corte al lado. Aquí se queda lo que este
               bloque sabe y la lista no: qué clase de candado saltó, a cuántos
               alcanzó y con qué cifras lo decidió el servidor. */}
-          <Typography variant="h6" component="h2">
-            Por qué no se avisó
-          </Typography>
-          {resumen.noAvisadas.length === 0 ? (
-            <EstadoVacio
-              titulo="Nada retenido"
-              descripcion="Todas las ausencias avisables pasan los candados, o no hubo ausencias."
-            />
-          ) : (
+          {resumen.noAvisadas.length > 0 && (
+            <Typography variant="h6" component="h2">
+              Por qué no se avisó
+            </Typography>
+          )}
+          {resumen.noAvisadas.length === 0 ? null : (
             <Stack spacing={1.25}>
               {resumen.noAvisadas.map((b) => {
                 // El mismo vocabulario que los chips de la lista de arriba: si
@@ -625,7 +622,7 @@ export default function InasistenciaPage() {
                 <Stack spacing={2}>
                   <Typography variant="h6" component="h2">
                     <LockOpenOutlinedIcon sx={{ mr: 1, verticalAlign: 'text-bottom' }} />
-                    Candados de puertas
+                    Lectores que se ignoran
                   </Typography>
                   <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
                     Lectores que ya sabes que no funcionan. Se guardan para todo el colegio y se tienen

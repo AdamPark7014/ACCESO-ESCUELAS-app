@@ -246,12 +246,12 @@ export function PantallaJornada() {
       {/* ── El horario, nivel por nivel ─────────────────────────────────── */}
       <Seccion
         titulo="Horario por nivel"
-        descripcion="Los cuatro niveles, siempre. El colegio no tiene por qué usarlos todos."
+        descripcion="Todos los niveles, siempre. El colegio no tiene por qué usarlos todos."
       >
         {sinConfigurar.length > 0 && !cargando && (
           <Alert severity="warning">
             <AlertTitle>
-              {sinConfigurar.length === 4
+              {sinConfigurar.length === NIVELES.length
                 ? 'Ningún nivel tiene horario propio'
                 : `${sinConfigurar.length} niveles siguen con las horas de fábrica`}
             </AlertTitle>
@@ -276,6 +276,9 @@ export function PantallaJornada() {
                 sm: 'repeat(2, minmax(0, 1fr))',
                 lg: 'repeat(4, minmax(0, 1fr))',
               },
+              // Cinco niveles: la última tarjeta no queda sola a medio renglón, ocupa todo el ancho.
+              '& > :last-child:nth-of-type(odd)': { gridColumn: { sm: '1 / -1', lg: 'auto' } },
+              '& > :last-child:nth-of-type(4n+1)': { gridColumn: { lg: '1 / -1' } },
             }}
           >
             {NIVELES.map((nivel) => {
@@ -295,7 +298,8 @@ export function PantallaJornada() {
       </Seccion>
 
       {/* ── El pasado ───────────────────────────────────────────────────── */}
-      {puedeEditar && tenantId && (
+      {/* Hasta que llega la jornada no se pinta: al crecer las tarjetas empujaba esta sección (CLS 0.67). */}
+      {puedeEditar && tenantId && !cargando && (
         <Seccion
           titulo="Reclasificar el histórico"
           descripcion="Aplicar la jornada de hoy a marcajes ya guardados. Cuenta primero, pide confirmación, y se puede deshacer."

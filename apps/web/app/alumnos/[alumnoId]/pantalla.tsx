@@ -14,11 +14,9 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import AssignmentIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import FaceIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined';
-import GradeIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import MailIcon from '@mui/icons-material/MailOutline';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
@@ -50,25 +48,18 @@ import {
   type CargoDelExpediente,
   type ConsentimientoDelExpediente,
   type ExpedienteDelAlumno,
-  type MateriaDelExpediente,
-  type TareaDelExpediente,
 } from '../../../lib/api';
 import { numero, pesos } from '../../../lib/formato';
 import { fechaMedia } from '../../../lib/reloj';
 import { NIVEL_LEGIBLE } from '../_piezas/padron';
-import { BloqueFichaMedica, ChipAlertaMedica, useFichaMedica } from '../_piezas/bloque-ficha-medica';
 import {
   ESTADO_CARGO_LEGIBLE,
   MEDIO_LEGIBLE,
   PROPOSITO_LEGIBLE,
   QUIEN_PAGA_LEGIBLE,
-  agruparTareas,
   consentimientosVigentes,
   dondeVa,
-  estadoDeLaTarea,
   lecturaDeAsistencia,
-  lecturaDeTareas,
-  lecturaDelPromedio,
   lecturaDelSaldo,
   puertaCerrada,
   situacionDelAlumno,
@@ -85,10 +76,9 @@ import {
 
      1. ¿Quién es y en qué grupo va?      → el encabezado
      2. ¿Está viniendo?                   → asistencia del periodo
-     3. ¿Cómo va?                         → calificaciones por materia
-     4. ¿Debe algo?                       → tareas y colegiatura
-     5. ¿Quién responde por él?           → su familia
-     6. ¿Puede entrar con la cara?        → permisos
+     3. ¿Debe algo?                       → colegiatura
+     4. ¿Quién responde por él?           → su familia
+     5. ¿Puede entrar con la cara?        → permisos
 
    ── Lo que aquí NO hay ──
 
@@ -225,16 +215,10 @@ function ExpedienteCargado({
   migas: React.ReactNode;
   onRecargar: () => void;
 }) {
-  const { alumno, periodo } = exp;
+  const { alumno } = exp;
   const situacion = situacionDelAlumno(alumno);
   const asistencia = lecturaDeAsistencia(exp.asistencia);
-  const promedio = lecturaDelPromedio(exp.academico, periodo);
-  const tareas = lecturaDeTareas(exp.tareas);
   const saldo = lecturaDelSaldo(exp.dinero);
-  const grupos = React.useMemo(() => agruparTareas(exp.tareas.lista), [exp.tareas.lista]);
-  const ficha = useFichaMedica(alumno.id);
-  const nombrePila = alumno.nombre.split(' ')[0] ?? alumno.nombre;
-
   return (
     <Pagina
       titulo={alumno.nombre}
@@ -269,7 +253,6 @@ function ExpedienteCargado({
                   }
                 />
                 <Chip size="small" variant="outlined" label={exp.familia.nombre} />
-                <ChipAlertaMedica ficha={ficha} />
               </Stack>
               <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'var(--ae-texto-suave)' }}>
                 En el padrón desde el {fechaMedia(alumno.inscritoEn)}. Esta plataforma no guarda
@@ -293,28 +276,9 @@ function ExpedienteCargado({
               ? `${asistencia.denominador} · ${asistencia.comparacion}`
               : asistencia.denominador
           }
-          detalle="Días de clase sin registro de entrada al plantel (torniquete o caseta). Entrar después del cierre no cuenta aquí y los días justificados van aparte. La asistencia a clase la pasa cada maestro: está en «Asistencia por materia». El periodo es el mismo del promedio."
+          detalle="Días de clase sin registro de entrada al plantel (torniquete o caseta). Entrar después del cierre no cuenta aquí y los días justificados van aparte."
           href="#esta-viniendo"
           etiquetaEnlace="Ver sus entradas"
-        />
-        <Kpi
-          etiqueta={`Promedio de ${periodo.nombre}`}
-          valor={promedio.valor === null ? '—' : promedio.valor.toFixed(1)}
-          tono={TONO_KPI[promedio.tono]}
-          icono={<GradeIcon />}
-          ayuda={promedio.ayuda}
-          detalle="Sale de las calificaciones capturadas en este tramo, no de un número tecleado. Es el mismo tramo que las entradas."
-          href="#como-va"
-          etiquetaEnlace="Ver las calificaciones por materia"
-        />
-        <Kpi
-          etiqueta="Tareas que se le pasaron"
-          valor={numero(tareas.valor)}
-          tono={TONO_KPI[tareas.tono]}
-          icono={<AssignmentIcon />}
-          ayuda={tareas.ayuda}
-          href="#que-debe-entregar"
-          etiquetaEnlace="Ver lo que debe entregar"
         />
         <Kpi
           etiqueta="Colegiatura pendiente"
@@ -328,13 +292,7 @@ function ExpedienteCargado({
       </FilaKpis>
 
       <BloqueAsistencia exp={exp} lectura={asistencia} />
-      <BloqueCalificaciones exp={exp} />
-      <BloqueTareas exp={exp} grupos={grupos} />
       <BloqueFamilia exp={exp} />
-      {/* Junto a la familia: comparten «a quién llamar». La alerta grave ya va junto al nombre. */}
-      <Box id="salud" sx={{ scrollMarginTop: 80 }}>
-        <BloqueFichaMedica ficha={ficha} nombrePila={nombrePila} />
-      </Box>
       <BloqueDinero exp={exp} />
       <BloquePermisos exp={exp} onRecargar={onRecargar} />
     </Pagina>
@@ -430,279 +388,6 @@ function BloqueAsistencia({
           </Stack>
         </CardContent>
       </Card>
-    </Seccion>
-  );
-}
-
-/* ── Calificaciones ─────────────────────────────────────────────────────── */
-
-const VACIO_MATERIAS = {
-  titulo: 'Todavía no hay calificaciones de este periodo',
-  descripcion:
-    'Los maestros capturan por materia desde el aula. Hasta que lo hagan, no hay promedio que enseñar.',
-};
-
-function BloqueCalificaciones({ exp }: { exp: ExpedienteDelAlumno }) {
-  const { academico, periodo } = exp;
-
-  const columnas: GridColDef<MateriaDelExpediente & { id: string }>[] = React.useMemo(
-    () => [
-      {
-        field: 'materia',
-        headerName: 'Materia',
-        flex: 1.4,
-        minWidth: 180,
-        display: 'flex',
-        renderCell: (p) => (
-          <Typography variant="body2" noWrap title={p.row.materia ?? p.row.curso}>
-            {p.row.materia ?? p.row.curso}
-          </Typography>
-        ),
-      },
-      {
-        field: 'valor',
-        headerName: 'Calificación',
-        width: 130,
-        display: 'flex',
-        renderCell: (p) => (
-          <Typography
-            variant="body2"
-            className="ae-cifras"
-            sx={{
-              fontWeight: 700,
-              color: p.row.aprobatoria ? 'var(--ae-exito)' : 'var(--ae-peligro)',
-            }}
-          >
-            {p.row.valor}
-          </Typography>
-        ),
-      },
-      {
-        field: 'comentario',
-        headerName: 'Lo que dijo el maestro',
-        flex: 1.6,
-        minWidth: 200,
-        display: 'flex',
-        renderCell: (p) =>
-          p.row.comentario ? (
-            <Typography variant="body2" noWrap title={p.row.comentario}>
-              {p.row.comentario}
-            </Typography>
-          ) : (
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Sin comentario
-            </Typography>
-          ),
-      },
-    ],
-    [],
-  );
-
-  const filas = React.useMemo(
-    () => academico.materias.map((m) => ({ ...m, id: m.cursoId })),
-    [academico.materias],
-  );
-
-  return (
-    <Seccion id="como-va" titulo="Cómo va" descripcion={`Por materia, en ${periodo.nombre}.`}>
-      <Tabla
-        filas={filas}
-        columnas={columnas}
-        etiqueta={`Calificaciones de ${periodo.nombre}`}
-        vacio={VACIO_MATERIAS}
-        porPagina={25}
-      />
-
-      {academico.porPeriodo.length > 1 && (
-        <Card>
-          <CardContent>
-            <Typography variant="subtitle2" component="h3">
-              Cómo ha ido en cada tramo del ciclo
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ mt: 1, flexWrap: 'wrap', gap: 1 }}
-              divider={<Divider orientation="vertical" flexItem />}
-            >
-              {academico.porPeriodo.map((p) => (
-                <Box key={p.periodo} sx={{ minWidth: 96 }}>
-                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {p.periodo}
-                  </Typography>
-                  <Typography variant="h5" component="p" className="ae-cifras">
-                    {p.promedio === null ? '—' : p.promedio.toFixed(1)}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {p.materias} {p.materias === 1 ? 'materia' : 'materias'}
-                  </Typography>
-                </Box>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-
-      {academico.boletas.length > 0 && (
-        <Card>
-          <CardContent>
-            <Typography variant="subtitle2" component="h3">
-              Sus boletas
-            </Typography>
-            <Stack spacing={1} sx={{ mt: 0.5 }} divider={<Divider flexItem />}>
-              {academico.boletas.map((b) => (
-                <Stack
-                  key={b.id}
-                  direction="row"
-                  spacing={1}
-                  alignItems="center"
-                  sx={{ flexWrap: 'wrap', gap: 1 }}
-                >
-                  <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 96 }}>
-                    {b.periodo}
-                  </Typography>
-                  <Typography variant="body2" className="ae-cifras">
-                    {b.promedio === null ? 'sin promedio' : b.promedio.toFixed(1)}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {b.materias} {b.materias === 1 ? 'materia' : 'materias'}
-                  </Typography>
-                  {b.publicada ? (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      color="success"
-                      label={
-                        b.publicadaEn
-                          ? `Entregada a la familia el ${fechaMedia(b.publicadaEn)}`
-                          : 'Entregada a la familia'
-                      }
-                    />
-                  ) : (
-                    <Chip size="small" variant="outlined" label="Borrador, la familia no la ve" />
-                  )}
-                </Stack>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-    </Seccion>
-  );
-}
-
-/* ── Tareas ─────────────────────────────────────────────────────────────── */
-
-const VACIO_TAREAS = {
-  titulo: 'No hay tareas en sus cursos',
-  descripcion:
-    'Cuando un maestro deje una tarea en alguno de los cursos de su grupo, aparecerá aquí con lo que entregó y lo que le falta.',
-};
-
-/** Título y materia son dos renglones: con la fila de alto fijo se encimaban con la de abajo. */
-const FILAS_DE_DOS_RENGLONES = { getRowHeight: () => 'auto' as const };
-
-function BloqueTareas({
-  exp,
-  grupos,
-}: {
-  exp: ExpedienteDelAlumno;
-  grupos: ReturnType<typeof agruparTareas>;
-}) {
-  const columnas: GridColDef<TareaDelExpediente>[] = React.useMemo(
-    () => [
-      {
-        field: 'titulo',
-        headerName: 'Tarea',
-        flex: 1.6,
-        minWidth: 200,
-        display: 'flex',
-        renderCell: (p) => (
-          <Box sx={{ minWidth: 0, py: 1 }}>
-            <Typography variant="body2" noWrap title={p.row.titulo}>
-              {p.row.titulo}
-            </Typography>
-            <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
-              {p.row.materia ?? p.row.curso}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
-        field: 'venceEn',
-        headerName: 'Se entrega',
-        width: 200,
-        display: 'flex',
-        renderCell: (p) =>
-          p.row.venceEn ? (
-            <Typography variant="body2">{fechaMedia(p.row.venceEn)}</Typography>
-          ) : (
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Sin fecha
-            </Typography>
-          ),
-      },
-      {
-        field: 'entregada',
-        headerName: 'Cómo va',
-        width: 210,
-        display: 'flex',
-        renderCell: (p) => (
-          <Chip
-            size="small"
-            variant="outlined"
-            color={
-              p.row.vencidaSinEntregar
-                ? 'error'
-                : p.row.calificacion !== null
-                  ? 'success'
-                  : 'default'
-            }
-            label={estadoDeLaTarea(p.row)}
-          />
-        ),
-      },
-      {
-        field: 'observacion',
-        headerName: 'Lo que le respondieron',
-        flex: 1.4,
-        minWidth: 180,
-        display: 'flex',
-        renderCell: (p) =>
-          p.row.observacion ? (
-            <Typography variant="body2" noWrap title={p.row.observacion}>
-              {p.row.observacion}
-            </Typography>
-          ) : (
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              —
-            </Typography>
-          ),
-      },
-    ],
-    [],
-  );
-
-  const descripcion =
-    exp.tareas.total === 0
-      ? 'Sus cursos todavía no tienen tareas.'
-      : `${grupos.atrasadas.length} se le ${grupos.atrasadas.length === 1 ? 'pasó' : 'pasaron'} · ${grupos.porEntregar.length} por entregar · ${grupos.entregadas.length} ${grupos.entregadas.length === 1 ? 'entregada' : 'entregadas'}` +
-        (exp.tareas.listadas < exp.tareas.total
-          ? ` · se enseñan las ${exp.tareas.listadas} más recientes de ${exp.tareas.total}`
-          : '');
-
-  return (
-    <Seccion id="que-debe-entregar" titulo="Qué debe entregar" descripcion={descripcion}>
-      <Tabla
-        filas={exp.tareas.lista}
-        columnas={columnas}
-        etiqueta="Tareas del alumno"
-        // Si no cabe en la tarjeta (tableta), lo primero que se esconde es lo que le respondieron.
-        secundarias={['observacion', 'venceEn']}
-        vacio={VACIO_TAREAS}
-        porPagina={10}
-        extra={FILAS_DE_DOS_RENGLONES}
-      />
     </Seccion>
   );
 }

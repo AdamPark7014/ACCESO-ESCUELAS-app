@@ -287,7 +287,7 @@ function EnlacesDelMenu({
         return (
           <React.Fragment key={grupo}>
             <ListSubheader component="div" disableSticky sx={ESTILO_ROTULO_SECCION}>
-              {TITULO_GRUPO[grupo]}
+              {esTutor && grupo === 'gobierno' ? 'Mi cuenta' : TITULO_GRUPO[grupo]}
             </ListSubheader>
             {delGrupo.map((d) => (
               <ItemDeMenu
@@ -621,7 +621,14 @@ export function Chasis({
     else setLanzadera(false);
   }, [movil]);
 
-  const destinos = React.useMemo(() => DESTINOS.filter((d) => d.ve(permisos)), [permisos]);
+  // Para una familia «Cobranza» se leía como un duplicado de «Colegiaturas»: es la cuota de acceso de la plataforma.
+  const destinos = React.useMemo(
+    () =>
+      DESTINOS.filter((d) => d.ve(permisos)).map((d) =>
+        permisos.esTutor && d.href === '/cobranza' ? { ...d, etiqueta: 'Cuota de acceso' } : d,
+      ),
+    [permisos],
+  );
   // Solo la familia recibe avisos en su bandeja (`/familia/avisos`); el alumno con cuenta no tiene bandeja propia.
   const conAvisos = permisos.esTutor;
   const rutaAvisos = '/familia/avisos';

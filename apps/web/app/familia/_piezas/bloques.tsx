@@ -260,7 +260,7 @@ export function BloquePagos({
             endIcon={<ChevronRightIcon />}
             fullWidth
           >
-            Pagar
+            Ver mis pagos
           </Button>
         </Stack>
       </CardContent>

@@ -224,8 +224,8 @@ export function BandejaDeAvisos() {
       }
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap">
-          <Button component={Link} href="/familia/preferencias" variant="text">
-            Canales
+          <Button component={Link} href="/familia/preferencias" variant="outlined">
+            Cómo te avisamos
           </Button>
           {sinLeer.length > 0 ? (
             <Button
@@ -272,8 +272,8 @@ export function BandejaDeAvisos() {
                 Ver todos los avisos
               </Button>
             ) : (
-              <Button component={Link} href="/familia" variant="contained">
-                Volver al inicio
+              <Button component={Link} href="/familia/preferencias" variant="outlined">
+                Elegir cómo te avisamos
               </Button>
             )
           }

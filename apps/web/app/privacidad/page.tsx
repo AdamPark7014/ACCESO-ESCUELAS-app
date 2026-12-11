@@ -459,6 +459,8 @@ export default function PrivacidadPage() {
     >
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
 
+      {/* Los plazos y los conteos son de quien atiende los expedientes; la familia solo ve el aviso y sus solicitudes. */}
+      {!permisos.esTutor && (
       <FilaKpis>
         {cargando ? (
           <KpisEsqueleto n={4} />
@@ -504,6 +506,7 @@ export default function PrivacidadPage() {
           </>
         )}
       </FilaKpis>
+      )}
 
       {/* La primera vez, UN solo bloque en lugar del resto: el descargo, el aviso de privacidad, el formulario y los
           expedientes dependen de lo que llega, y al llegar empujaban lo de debajo (CLS 0.10 a 1366). */}
@@ -511,7 +514,7 @@ export default function PrivacidadPage() {
         <Cargando etiqueta="Cargando los expedientes…" alto={520} />
       ) : (
         <>
-        {descargo && (
+        {descargo && !permisos.esTutor && (
           <Alert severity="info" icon={<GavelIcon />}>
             <AlertTitle>Qué es y qué no es este módulo</AlertTitle>
             {descargo}

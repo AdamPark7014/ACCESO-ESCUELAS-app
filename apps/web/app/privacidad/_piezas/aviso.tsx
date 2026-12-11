@@ -220,7 +220,7 @@ export function SeccionAviso({
           />
         )}
 
-        {aviso && <TarjetaDelAviso aviso={aviso} />}
+        {aviso && <TarjetaDelAviso aviso={aviso} verHuella={!esTutor} />}
       </Seccion>
 
       {puedePublicar && aviso && impacto && (
@@ -246,7 +246,7 @@ export function SeccionAviso({
 /** A partir de aquí el cuerpo se pliega. Ocho renglones largos, a ojo. */
 const LARGO_QUE_SE_PLIEGA = 600;
 
-function TarjetaDelAviso({ aviso }: { aviso: AvisoDePrivacidadVigente }) {
+function TarjetaDelAviso({ aviso, verHuella }: { aviso: AvisoDePrivacidadVigente; verHuella: boolean }) {
   const largo = aviso.cuerpo.length > LARGO_QUE_SE_PLIEGA;
   const [abierto, setAbierto] = React.useState(false);
   const plegado = largo && !abierto;
@@ -319,8 +319,9 @@ function TarjetaDelAviso({ aviso }: { aviso: AvisoDePrivacidadVigente }) {
             </Box>
           )}
 
-          <Divider />
+          {verHuella && <Divider />}
 
+          {verHuella && (
           <Box>
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)', display: 'block' }}>
               Huella del documento (SHA-256). Es lo que queda sellado en cada autorización: si el
@@ -338,6 +339,7 @@ function TarjetaDelAviso({ aviso }: { aviso: AvisoDePrivacidadVigente }) {
               {aviso.hash}
             </Typography>
           </Box>
+          )}
         </Stack>
       </CardContent>
     </Card>

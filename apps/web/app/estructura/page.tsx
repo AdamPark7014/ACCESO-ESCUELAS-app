@@ -306,6 +306,7 @@ export default function EstructuraPage() {
               value={calendario}
               onChange={(_, c: Calendario) => setCalendario(c)}
               aria-label="Calendario"
+              data-scroll-x=""
               variant="scrollable"
               scrollButtons={false}
             >

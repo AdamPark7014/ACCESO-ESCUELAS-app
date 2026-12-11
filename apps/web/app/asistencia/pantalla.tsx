@@ -331,7 +331,6 @@ export function PantallaAsistencia() {
     : null;
   const alcance = nombreGrupo ? ` en ${nombreGrupo}` : '';
 
-  const activos = roster?.filter((a) => a.activo).length ?? 0;
   const esHoy = filtros.fecha === fechaEscolarDeHoy();
   const dias = diasDesdeHoy(filtros.fecha);
   const finDeSemana = esFinDeSemana(filtros.fecha);
@@ -721,12 +720,6 @@ export function PantallaAsistencia() {
         </CardContent>
       </Card>
 
-      {permisos.esTutor && (
-        <Alert severity="info">
-          Ves solo a tus hijos vinculados: el filtro lo hace el servidor, no esta pantalla.
-        </Alert>
-      )}
-
       {/* La matrícula es la de hoy; los marcajes son los del día consultado.
           Al mirar atrás el cruce es una aproximación y hay que decirlo. */}
       {!esHoy && !sinDatos && !cargando && (
@@ -803,8 +796,8 @@ export function PantallaAsistencia() {
               : dias > 0
                 ? 'Elige un día que ya haya pasado, o el de hoy.'
                 : permisos.esTutor
-                  ? 'Ninguno de tus hijos registró un paso ese día. Puede ser que no entraran, o que el torniquete no reportara: desde aquí no se distingue.'
-                  : `Con ${numero(activos)} alumnos activos y cero marcajes, lo más probable es que el torniquete no reportara, no que el colegio entero se quedara fuera. Por eso esta pantalla no pinta ${numero(activos)} alumnos sin entrada: no tiene con qué demostrarlo.`
+                  ? 'Ninguno de tus hijos tiene un paso registrado ese día.'
+                  : 'Aún no hay pasos registrados ese día. Revisa que los torniquetes estén en línea antes de llamar a las familias.'
           }
           accion={
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0, sm: 1 }} sx={{ flexWrap: 'wrap', gap: 1 }}>

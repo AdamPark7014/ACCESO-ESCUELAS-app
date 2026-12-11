@@ -105,7 +105,7 @@ export default function PreferenciasAvisosPage() {
 
   if (!tutorId) {
     return (
-      <Pagina titulo="Canales de aviso">
+      <Pagina titulo="Cómo te avisamos">
         <EstadoVacio
           titulo="Tu cuenta no tiene hijos vinculados"
           descripcion="Esta pantalla es para papás y mamás."
@@ -116,7 +116,7 @@ export default function PreferenciasAvisosPage() {
 
   return (
     <Pagina
-      titulo="Canales de aviso"
+      titulo="Cómo te avisamos"
       descripcion="Elige por dónde te avisa el colegio. Si no marcas ninguno, no te llega."
       // Un arreglo y no un fragmento: `Breadcrumbs` pone el separador entre sus hijos, y un fragmento es uno solo.
       migas={[
@@ -133,7 +133,7 @@ export default function PreferenciasAvisosPage() {
       {lista && lista.length === 0 ? (
         <EstadoVacio titulo="Aún no hay canales que elegir" descripcion="El colegio los activa. Intenta más tarde." />
       ) : null}
-      <Stack spacing={1.5}>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start' }}>
         {lista?.map((pref) => {
           const aspecto = aspectoDeAviso(pref.tipo);
           return (
@@ -148,16 +148,15 @@ export default function PreferenciasAvisosPage() {
                       <Typography variant="h6" component="h2">
                         {aspecto.que}
                       </Typography>
-                      <Typography
-                        variant="body2"
-                        sx={{ color: pref.bajaVoluntaria ? 'var(--ae-aviso)' : 'var(--ae-texto-suave)' }}
-                      >
-                        {pref.bajaVoluntaria
-                          ? 'No te llegará'
-                          : pref.origen === 'omision'
-                            ? 'Así lo manda el colegio'
-                            : 'Tu elección'}
-                      </Typography>
+                      {/* Solo se dice algo cuando algo cambió: «lo manda el colegio» en las seis tarjetas era relleno. */}
+                      {pref.bajaVoluntaria || pref.origen !== 'omision' ? (
+                        <Typography
+                          variant="body2"
+                          sx={{ color: pref.bajaVoluntaria ? 'var(--ae-aviso)' : 'var(--ae-texto-suave)' }}
+                        >
+                          {pref.bajaVoluntaria ? 'No te llegará' : 'Tu elección'}
+                        </Typography>
+                      ) : null}
                     </Box>
                   </Stack>
                   {/* Un chip por canal, marcado = te avisa por ahí. En el teléfono caben en una o dos líneas, en vez de una columna
@@ -196,7 +195,7 @@ export default function PreferenciasAvisosPage() {
             </Card>
           );
         })}
-      </Stack>
+      </Box>
     </Pagina>
   );
 }

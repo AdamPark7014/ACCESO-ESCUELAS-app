@@ -135,7 +135,7 @@ export function EstadoDeCuenta() {
 
   return (
     <Pagina
-      titulo="Estado de cuenta"
+      titulo="Cuota de acceso"
       descripcion="Lo que el colegio te cobra por la plataforma de acceso: un cargo por hijo y por ciclo escolar. El cobro lo hace la pasarela del colegio; aquí no se guardan los datos de tu tarjeta."
     >
       {retorno.resultado &&
@@ -180,7 +180,7 @@ export function EstadoDeCuenta() {
                 <Stack direction="row" spacing={1.5} alignItems="center">
                   <CheckCircleIcon sx={{ color: 'var(--ae-exito)' }} aria-hidden />
                   <Box>
-                    <Typography variant="h5" component="p">
+                    <Typography variant="h6" component="p">
                       Estás al corriente
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
@@ -194,7 +194,7 @@ export function EstadoDeCuenta() {
                     Por pagar
                   </Typography>
                   <Typography
-                    variant="h2"
+                    variant="h4"
                     component="p"
                     className="ae-cifras"
                     sx={{ color: 'var(--ae-aviso)', lineHeight: 1.1 }}

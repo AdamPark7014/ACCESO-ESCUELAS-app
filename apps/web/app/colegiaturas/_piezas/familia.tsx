@@ -133,6 +133,8 @@ export function VistaFamilia() {
   const retorno = useRetorno(tenantId, () => void cargar());
 
   const pendientes = React.useMemo(() => datos?.hijos.flatMap((h) => h.pendientes) ?? [], [datos]);
+  // Sin pasarela no hay nada que elegir: no se enseñan casillas ni un «total elegido» que no lleva a ningún pago.
+  const puedePagarEnLinea = (datos?.mediosEnLinea.length ?? 0) > 0;
   const totalElegido = pendientes
     .filter((p) => elegidos.has(p.id))
     .reduce((s, p) => s + p.totalCentavos, 0);
@@ -172,7 +174,11 @@ export function VistaFamilia() {
   return (
     <Pagina
       titulo="Colegiaturas"
-      descripcion="Colegiaturas, inscripciones y demás cobros del colegio. El pago se hace en la pasarela del colegio: aquí no se guardan los datos de tu tarjeta."
+      descripcion={
+        datos && datos.mediosEnLinea.length === 0
+          ? 'Colegiaturas, inscripciones y demás cobros del colegio. Este colegio cobra en la caja.'
+          : 'Colegiaturas, inscripciones y demás cobros del colegio. El pago se hace en la pasarela del colegio: aquí no se guardan los datos de tu tarjeta.'
+      }
     >
       {retorno.estado === 'esperando' && (
         <Alert severity="info">Confirmando tu pago con el banco…</Alert>
@@ -272,13 +278,17 @@ export function VistaFamilia() {
                         sx={{ px: 1.5, py: 1, minHeight: 56 }}
                       >
                         <FormControlLabel
-                          sx={{ m: 0, flex: 1, minWidth: 0, alignItems: 'flex-start' }}
+                          sx={{ m: 0, flex: 1, minWidth: 0, alignItems: 'flex-start', ...(puedePagarEnLinea ? {} : { ml: 0.5 }) }}
                           control={
-                            <Checkbox
-                              checked={elegidos.has(p.id)}
-                              onChange={() => alternar(p.id)}
-                              sx={{ mt: -0.5 }}
-                            />
+                            puedePagarEnLinea ? (
+                              <Checkbox
+                                checked={elegidos.has(p.id)}
+                                onChange={() => alternar(p.id)}
+                                sx={{ mt: -0.5 }}
+                              />
+                            ) : (
+                              <Box component="span" sx={{ display: 'none' }} />
+                            )
                           }
                           label={
                             <Box sx={{ minWidth: 0 }}>
@@ -313,7 +323,18 @@ export function VistaFamilia() {
             </Seccion>
           ))}
 
-          {pendientes.length > 0 && (
+          {pendientes.length > 0 && !puedePagarEnLinea && (
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: '14px' }}>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <StoreIcon sx={{ color: 'var(--ae-texto-suave)' }} aria-hidden />
+                <Typography variant="body2">
+                  El colegio aún no recibe pagos en línea: paga en la caja.
+                </Typography>
+              </Stack>
+            </Paper>
+          )}
+
+          {pendientes.length > 0 && puedePagarEnLinea && (
             // En el flujo y no flotando: una barra pegada tapaba los cargos en
             // el teléfono (capataz, ronda 1). Va justo después de la lista.
             <Paper variant="outlined" sx={{ p: 2, borderRadius: '14px' }}>
