@@ -1,5 +1,16 @@
 # RELEVO
 
+- **2026-12-10 23:45 México / 05:45 UTC 11-12 (claude-code en la laptop, hilo «Sistema Escolar»): revisión de los 227 archivos sin subir del 07-12. No había nada nuevo que subir; árbol al día con `main` (`0b28654`), sin desplegar.**
+  - **Decisión de Adam:** tarjeta del 11-12 05:37 UTC, «Revísalos y sube lo que sirva». Lo pedido: revisarlos contra el `main` actual, subir lo completo y probado, y guardar el resto en un respaldo en la laptop sin borrar nada.
+  - **Respaldo primero:** `C:\dev\respaldos\quillslate-sin-subir-0712\`, con `cambios.patch` (150 archivos modificados), `nuevos.tgz` (503 archivos sin seguimiento), `status.txt`, `BASE.txt` y `LEEME.md`. Además queda en `git stash` (`stash@{0}`, «respaldo 0712 sin subir…»); no se soltó.
+  - **Qué se encontró:** se comparó cada archivo con `origin/main`.
+    - 323 archivos eran idénticos a `main`: otros hilos ya los habían subido.
+    - 19 archivos eran distintos, todos versiones **más viejas** que `main`. Buscaban el ciclo con `vigente: true` y sin calendario, y `0b28654` (calendarios separados) los reescribió. Entre ellos van `plan-cobro`, `oferta`, `asistente`, `consola`, `libro`, `colegiaturas` y `expediente`.
+    - Lo demás: `apps/web/tsconfig.json` con rutas `.next-*` locales (nunca se sube); `scripts/capturas-ios/respuestas.json`, que solo cambiaba marcas de tiempo; y la entrada `consola-alta-mixta` de `capataz.config.json`, que ya existe en `main`.
+    - Por eso no se subió ningún commit de código.
+  - **Árbol:** guardado en el stash y avanzado con fast-forward a `origin/main`. En el árbol de trabajo solo quedan las carpetas de compilación `apps/web/.next-alta`, `.next-tanda23` y `.next-tanda23b` (unos 300 MB, en el respaldo). Se pueden borrar para liberar disco; no se borraron.
+  - **Pendiente:** nada de esta revisión. Lo siguiente es lo que dice la entrada de abajo sobre los calendarios.
+
 - **2026-12-10 ~22:50 México / 04:50 UTC 11-12 (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): calendarios separados construidos. En `main`, sin desplegar.**
   - **Decisión de Adam:** tarjeta del 11-12 04:31 UTC, «Sí, constrúyelo», sobre `docs/SPEC-CALENDARIOS.md`.
   - **Dónde:** repo ACCESO-ESCUELAS-app, commit de este bloque (ver `git log`). Hecho en la nube porque la laptop no estaba conectada; `relevo.ps1` no corre aquí (es pwsh de Windows).
