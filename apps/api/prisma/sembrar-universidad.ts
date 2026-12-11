@@ -82,7 +82,7 @@ async function main() {
   await prisma.cicloEscolar.upsert({
     where: { tenantId_nombre: { tenantId: t, nombre: '2026-2027' } },
     update: {},
-    create: { tenantId: t, nombre: '2026-2027', inicia: new Date(ahora.getTime() - 120 * DIA), termina: new Date(ahora.getTime() + 240 * DIA), vigente: true },
+    create: { tenantId: t, nombre: '2026-2027', inicia: new Date(ahora.getTime() - 120 * DIA), termina: new Date(ahora.getTime() + 240 * DIA), vigente: true, calendario: 'SUPERIOR' },
   });
 
   // ── Carreras, materias y planes ──

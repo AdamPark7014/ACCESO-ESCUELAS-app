@@ -435,6 +435,15 @@ export const PERIODICIDADES = ['ANUAL', 'SEMESTRAL', 'CUATRIMESTRAL'] as const;
 export type Periodicidad = (typeof PERIODICIDADES)[number];
 export const Periodicidad = enumerar(PERIODICIDADES);
 
+/**
+ * Calendario al que pertenece un ciclo escolar (decisión de Adam del 05-12-2026: cada calendario por separado).
+ * ESCOLAR_SEP: preescolar a prepa, ciclo SEP anual. SUPERIOR: universidad, con sus semestres o cuatrimestres.
+ * GUARDERIA: lactantes y maternal (reservado; su nivel llega con el spec de guardería).
+ */
+export const CALENDARIOS = ['ESCOLAR_SEP', 'SUPERIOR', 'GUARDERIA'] as const;
+export type Calendario = (typeof CALENDARIOS)[number];
+export const Calendario = enumerar(CALENDARIOS);
+
 /** Cuánta IA admite una tarea (Tanda 3). El servidor da la regla en palabras; nunca un «% hecho con IA». */
 export const NIVELES_IA = ['SIN_IA', 'IDEAS', 'EDICION', 'LIBRE'] as const;
 export type NivelIA = (typeof NIVELES_IA)[number];

@@ -18,6 +18,7 @@ import { esAprobatoria, promedioDePeriodo } from './dominio/boleta';
 import type { Veredicto } from './dominio/consentimiento';
 import { fechaEnZona, hoyEnZona, inicioDelDiaEnZona, zonaEscolar } from './dominio/zona-escolar';
 import { cursosDe } from './inscripcion-seccion';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 /* ══════════════════════════════════════════════════════════════════════════
    EL EXPEDIENTE DEL ALUMNO
@@ -962,7 +963,8 @@ export class ExpedienteService {
     }
 
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
       select: { nombre: true, inicia: true },
     });
     if (ciclo) {

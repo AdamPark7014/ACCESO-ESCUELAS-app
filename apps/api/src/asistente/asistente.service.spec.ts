@@ -15,7 +15,8 @@ const excel = (filas: string[][]) => ({ buffer: escribirXlsx({ nombre: 'x', fila
 function armar() {
   const prisma: any = {
     cicloEscolar: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'c26', nombre: '2026-2027', inicia: new Date('2026-08-24') }),
+      findFirst: jest.fn().mockResolvedValue({ id: 'c26', nombre: '2026-2027', inicia: new Date('2026-08-24'), calendario: 'ESCOLAR_SEP' }),
+      findMany: jest.fn().mockResolvedValue([{ id: 'c26', nombre: '2026-2027', inicia: new Date('2026-08-24'), calendario: 'ESCOLAR_SEP' }]),
     },
     nivelDeEscuela: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), upsert: jest.fn() },
     grupoEscolar: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn() },
@@ -68,7 +69,7 @@ function armar() {
 describe('AsistenteService · estructura', () => {
   it('la vista previa dice cuántos grupos son nuevos y cuáles ya existían', async () => {
     const { prisma, svc } = armar();
-    prisma.grupoEscolar.findMany.mockResolvedValue([{ nombre: '1o Primaria A' }]);
+    prisma.grupoEscolar.findMany.mockResolvedValue([{ nombre: '1o Primaria A', ciclo: { calendario: 'ESCOLAR_SEP' } }]);
     const r = await svc.vistaPreviaEstructura('t1', {
       niveles: [{ nivel: 'PRIMARIA', grados: 2, gruposPorGrado: 1, porGrado: [{ grado: 1, gruposPorGrado: 2 }] }],
     });
@@ -93,9 +94,8 @@ describe('AsistenteService · estructura', () => {
 
   it('copia del ciclo anterior las letras y el cupo de cada grado', async () => {
     const { prisma, svc } = armar();
-    prisma.cicloEscolar.findFirst
-      .mockResolvedValueOnce({ id: 'c26', nombre: '2026-2027', inicia: new Date('2026-08-24') })
-      .mockResolvedValueOnce({ id: 'c25', nombre: '2025-2026' });
+    // El vigente sale de la lista de vigentes (uno por calendario); el anterior, del mismo calendario.
+    prisma.cicloEscolar.findFirst.mockResolvedValueOnce({ id: 'c25', nombre: '2025-2026' });
     prisma.grupoEscolar.findMany.mockResolvedValue([
       { nivel: 'PRIMARIA', grado: 1, letra: 'A', cupo: 30 },
       { nivel: 'PRIMARIA', grado: 1, letra: 'B', cupo: 28 },

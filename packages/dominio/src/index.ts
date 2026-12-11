@@ -55,6 +55,7 @@ export * from './comunicados';
  * Plantillas de institución y materias SEP 2022: alta de escuelas sin código (propuesta aprobada, 07-12-2026).
  */
 export * from './plantillas';
+export * from './calendarios';
 
 /**
  * Plan de cobro ligado a la inscripción: calendario, cargos de quien entra a medio ciclo, pronto pago y el ejemplo

@@ -175,7 +175,7 @@ export class ControlService {
         cct: true,
         configCobro: { select: { comisionBps: true, comisionMinCentavos: true } },
         cuentasCobro: { select: { proveedor: true, estado: true, cobrosHabilitados: true } },
-        ciclos: { where: { vigente: true }, orderBy: { inicia: 'desc' }, take: 1, select: { nombre: true, inicia: true, termina: true } },
+        ciclos: { where: { vigente: true }, orderBy: [{ calendario: 'asc' }, { inicia: 'desc' }], take: 1, select: { nombre: true, inicia: true, termina: true } },
       },
     });
     if (!t) return null;

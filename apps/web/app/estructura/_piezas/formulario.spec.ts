@@ -20,6 +20,7 @@ import {
 
 const ciclo = (extra: Partial<CicloDeEstructura> = {}): CicloDeEstructura => ({
   id: 'c1',
+  calendario: 'ESCOLAR_SEP',
   nombre: '2025-2026',
   inicia: '2025-08-25T00:00:00.000Z',
   termina: '2026-07-15T00:00:00.000Z',

@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { resolverQuienPaga } from './dominio/cobranza';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 @Injectable()
 export class CobranzaService {
@@ -45,8 +46,8 @@ export class CobranzaService {
       return acc;
     }, {});
     const cicloVigente = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
     });
     return {
       total: cargos.length,

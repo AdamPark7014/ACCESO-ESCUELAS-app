@@ -30,6 +30,7 @@ import {
   type TipoBeca,
 } from './dominio/colegiaturas';
 import { descuentoProntoPago } from '@escuela/dominio';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 /** Quien administra la cobranza del colegio. */
 export const ROLES_COBRANZA = ['SUPER_ADMIN', 'ADMIN', 'DIRECTOR'] as const;
@@ -372,10 +373,22 @@ export class ColegiaturasService {
     if (new Set(periodos.map((p) => p.periodo)).size !== periodos.length) {
       throw new BadRequestException('Hay un periodo repetido.');
     }
-    // El ciclo es parte de la llave: la inscripción del año que entra no choca con la de este.
+    // El ciclo es parte de la llave: la inscripción del año que entra no choca con la de este. Sin ciclo elegido
+    // se toma el vigente del calendario del grupo o del nivel (universidad lleva el suyo).
+    const grupoElegido = dto.grupoId
+      ? await this.prisma.grupoEscolar.findFirst({
+          where: { id: String(dto.grupoId), tenantId },
+          select: { cicloId: true, nivel: true },
+        })
+      : null;
+    const nivelDelCiclo = grupoElegido?.nivel ?? dto.nivel ?? concepto.nivel ?? undefined;
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: dto.cicloId ? { id: String(dto.cicloId), tenantId } : { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
+      where: dto.cicloId
+        ? { id: String(dto.cicloId), tenantId }
+        : grupoElegido
+          ? { id: grupoElegido.cicloId, tenantId }
+          : dondeCicloVigente(tenantId, nivelDelCiclo),
+      orderBy: ORDEN_CICLO_VIGENTE,
     });
     if (!ciclo)
       throw new NotFoundException(

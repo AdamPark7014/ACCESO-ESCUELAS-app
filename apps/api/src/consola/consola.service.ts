@@ -6,7 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { PoliticaCobro, Prisma, TipoInstitucion } from '@prisma/client';
-import { armarEstructura, type EstructuraDePlantilla, type NivelElegido } from '@escuela/dominio';
+import {
+  armarEstructura,
+  calendarioDeNivel,
+  calendariosDeNiveles,
+  type Calendario,
+  type EstructuraDePlantilla,
+  type NivelElegido,
+} from '@escuela/dominio';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 import { AccesoService } from '../auth/acceso.service';
@@ -15,6 +22,7 @@ import { BitacoraService } from '../auditoria/bitacora.service';
 import { ventanaDelDia, zonaEscolar, fechaEnZona } from '../escuela/dominio/zona-escolar';
 import { PrismaService } from '../prisma/prisma.service';
 import { crearPlanesBase } from '../escuela/plan-cobro.service';
+import { SUFIJO_CALENDARIO } from '../escuela/ciclo-vigente';
 
 const POLITICAS: PoliticaCobro[] = ['ESCUELA', 'FAMILIA', 'HIBRIDO'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -117,7 +125,7 @@ export class ConsolaService {
             where: { vigente: true },
             select: { nombre: true },
             take: 1,
-            orderBy: { inicia: 'desc' },
+            orderBy: [{ calendario: 'asc' }, { inicia: 'desc' }],
           },
         },
         orderBy: { nombre: 'asc' },
@@ -394,9 +402,25 @@ export class ConsolaService {
             alumnosContratados: plan.alumnosContratados,
           },
         });
-        const cicloCreado = await tx.cicloEscolar.create({
-          data: { tenantId: tenant.id, ...ciclo, vigente: true },
-        });
+        // Un ciclo vigente por calendario (`docs/SPEC-CALENDARIOS.md`): un colegio con universidad nace con dos,
+        // con las mismas fechas; el de un solo calendario lleva el nombre tal cual.
+        const calendarios: Calendario[] = e?.niveles.length
+          ? calendariosDeNiveles(e.niveles.map((n) => n.nivel))
+          : ['ESCOLAR_SEP'];
+        const ciclosCreados = new Map<Calendario, { id: string; inicia: Date }>();
+        for (const calendario of calendarios) {
+          const c = await tx.cicloEscolar.create({
+            data: {
+              tenantId: tenant.id,
+              ...ciclo,
+              calendario,
+              nombre: calendarios.length > 1 ? `${ciclo.nombre}${SUFIJO_CALENDARIO[calendario]}` : ciclo.nombre,
+              vigente: true,
+            },
+          });
+          ciclosCreados.set(calendario, c);
+        }
+        const cicloDe = (nivel: string) => ciclosCreados.get(calendarioDeNivel(nivel))!;
         if (e) {
           // La estructura de la plantilla: niveles, grupos del ciclo vigente y materias SEP con su nivel.
           await tx.nivelDeEscuela.createMany({
@@ -413,7 +437,7 @@ export class ConsolaService {
             await tx.grupoEscolar.createMany({
               data: e.grupos.map((g) => ({
                 tenantId: tenant.id,
-                cicloId: cicloCreado.id,
+                cicloId: cicloDe(g.nivel).id,
                 nombre: g.nombre,
                 nivel: g.nivel,
                 grado: g.grado,
@@ -432,8 +456,10 @@ export class ConsolaService {
           data: { tenantId: tenant.id, comisionBps: comision },
         });
         // Un plan de cobro base por nivel, sin montos: la escuela pone sus precios en el asistente (bloque 4).
-        if (e?.niveles.length) {
-          await crearPlanesBase(tx, tenant.id, cicloCreado, e.niveles.map((n) => n.nivel), {
+        for (const [calendario, c] of ciclosCreados) {
+          const niveles = (e?.niveles ?? []).map((n) => n.nivel).filter((n) => calendarioDeNivel(n) === calendario);
+          if (!niveles.length) continue;
+          await crearPlanesBase(tx, tenant.id, c, niveles, {
             recargoModo: 'NINGUNO',
             recargoValor: 0,
             recargoDiasGracia: 0,

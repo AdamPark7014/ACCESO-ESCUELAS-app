@@ -21,7 +21,7 @@ function armar() {
     // «martinez» no encontraba a veinte Martínez. Ver `dominio/busqueda.ts`.
     $queryRaw: jest.fn().mockResolvedValue([]),
     // El cobro sigue a la inscripción (bloque 4): sin ciclo vigente no hay plan que aplicar.
-    cicloEscolar: { findFirst: jest.fn().mockResolvedValue(null) },
+    cicloEscolar: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     cargoFamilia: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $executeRaw: jest.fn().mockResolvedValue(1),
     // Bloque 3: la regla de grupo fijo lee el grupo y ajusta las inscripciones en la misma transacción.

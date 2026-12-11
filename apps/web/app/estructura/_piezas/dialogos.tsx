@@ -18,7 +18,14 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { CUPO_MAXIMO, UNIDADES_POR_NIVEL, gradosDe, nombreDeGrupo, type NivelEscolar } from '@escuela/dominio';
+import {
+  CUPO_MAXIMO,
+  UNIDADES_POR_NIVEL,
+  calendarioDeNivel,
+  gradosDe,
+  nombreDeGrupo,
+  type NivelEscolar,
+} from '@escuela/dominio';
 import type { CicloDeEstructura, GrupoDeEstructura, ResumenDeEstructura } from '../../../lib/api';
 
 import {
@@ -202,7 +209,12 @@ export function DialogoGrupo({
   onCrear: (d: DatosDeLote) => void;
   onEditar: (d: CambiosDeGrupo) => void;
 }) {
-  const niveles = React.useMemo(() => nivelesPermitidos(alcance), [alcance]);
+  const deLaCuenta = React.useMemo(() => nivelesPermitidos(alcance), [alcance]);
+  // Un grupo vive en el ciclo de su calendario: en el de universidad solo hay universidad, y al revés.
+  const niveles = React.useMemo(
+    () => deLaCuenta.filter((n) => !ciclo?.calendario || calendarioDeNivel(n) === ciclo.calendario),
+    [deLaCuenta, ciclo?.calendario],
+  );
   const [nivel, setNivel] = React.useState<NivelEscolar>('PRIMARIA');
   const [grados, setGrados] = React.useState<number[]>([]);
   const [letras, setLetras] = React.useState<string[]>(['A']);
@@ -322,7 +334,7 @@ export function DialogoGrupo({
               helperText={
                 bloqueaNivel
                   ? 'Ya tiene alumnos o cursos: no se cambia de nivel.'
-                  : niveles.length < 5
+                  : deLaCuenta.length < 5
                     ? 'Solo ves los niveles que dirige tu cuenta.'
                     : undefined
               }

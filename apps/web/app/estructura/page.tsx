@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Alert, Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, Stack, Tab, Tabs, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 import EventIcon from '@mui/icons-material/EventOutlined';
@@ -25,6 +25,7 @@ import {
   type ResumenDeEstructura,
 } from '../../lib/api';
 import { fechaEscolarDeHoy } from '../../lib/reloj';
+import type { Calendario } from '@escuela/dominio';
 
 import { TarjetasDeCiclos } from './_piezas/ciclos';
 import { DialogoCiclo, DialogoGrupo, type CambiosDeGrupo, type DatosDeLote } from './_piezas/dialogos';
@@ -42,7 +43,9 @@ import { cicloInicial, estadoDeCiclo } from './_piezas/formulario';
  *
  * ── Lo que hace esta ──
  *
- * Un ciclo vigente por colegio (activar uno cierra el anterior), sin fechas encimadas. Los grupos se crean por
+ * Un ciclo vigente por calendario (activar uno cierra el anterior del mismo calendario), sin fechas encimadas. Un
+ * colegio con universidad ve una pestaña por calendario: universidad lleva su propio ciclo, con sus fechas y su
+ * cierre (`docs/SPEC-CALENDARIOS.md`); uno sin universidad no ve pestañas. Los grupos se crean por
  * nivel, grado y letra —«1º a 6º, A y B» son doce de un golpe— y el nombre sale solo. Archivar saca un grupo de
  * las listas sin borrar su historia, y solo se puede si no tiene alumnos activos ni cursos. El cupo es un tope
  * duro: con el grupo lleno no entra nadie más. Una dirección con nivel o carrera ve y crea solo lo suyo y no abre
@@ -59,6 +62,7 @@ export default function EstructuraPage() {
   const [error, setError] = React.useState<unknown>(null);
   const [guardando, setGuardando] = React.useState(false);
   const [cicloId, setCicloId] = React.useState<string | null>(null);
+  const [calendario, setCalendario] = React.useState<Calendario>('ESCOLAR_SEP');
   const [verArchivados, setVerArchivados] = React.useState(false);
   const [dialogoCiclo, setDialogoCiclo] = React.useState<{ ciclo: CicloDeEstructura | null } | null>(null);
   const [dialogoGrupo, setDialogoGrupo] = React.useState<{ grupo: GrupoDeEstructura | null } | null>(null);
@@ -78,12 +82,26 @@ export default function EstructuraPage() {
     if (permisos.puedeGestionarProgramas) void cargar();
   }, [cargar, permisos.puedeGestionarProgramas]);
 
-  const ciclos = datos?.ciclos ?? [];
+  const calendarios = React.useMemo(
+    () => datos?.calendarios ?? [{ calendario: 'ESCOLAR_SEP' as const, nombre: 'Básica y media superior' }],
+    [datos],
+  );
+  // La pestaña elegida sigue mientras exista; si el colegio dejó de usarla, se vuelve a la primera.
+  React.useEffect(() => {
+    if (!calendarios.some((c) => c.calendario === calendario)) setCalendario(calendarios[0]?.calendario ?? 'ESCOLAR_SEP');
+  }, [calendarios, calendario]);
+  const ciclos = React.useMemo(
+    () => (datos?.ciclos ?? []).filter((c) => (c.calendario ?? 'ESCOLAR_SEP') === calendario),
+    [datos, calendario],
+  );
   // El ciclo que se abre al entrar, y el que sigue abierto mientras exista (si se borrara, se vuelve al inicial).
   React.useEffect(() => {
     if (!datos) return;
-    setCicloId((actual) => (actual && datos.ciclos.some((c) => c.id === actual) ? actual : cicloInicial(datos.ciclos)));
-  }, [datos]);
+    setCicloId((actual) => (actual && ciclos.some((c) => c.id === actual) ? actual : cicloInicial(ciclos)));
+  }, [datos, ciclos]);
+  const nombreCalendario = calendarios.find((c) => c.calendario === calendario)?.nombre ?? '';
+  const variosCalendarios = calendarios.length > 1;
+  const deQuien = variosCalendarios ? `de ${nombreCalendario.toLowerCase()}` : 'de todo el colegio';
 
   const ciclo = ciclos.find((c) => c.id === cicloId) ?? null;
   const cerrado = ciclo ? estadoDeCiclo(ciclo) === 'cerrado' : false;
@@ -116,7 +134,7 @@ export default function EstructuraPage() {
         await estructuraEscolar.editarCiclo(tenantId, previo.id, d);
         aviso.exito(`Ciclo ${d.nombre} actualizado.`);
       } else {
-        const nuevo = await estructuraEscolar.crearCiclo(tenantId, d);
+        const nuevo = await estructuraEscolar.crearCiclo(tenantId, { ...d, calendario });
         aviso.exito(
           nuevo.vigente
             ? `Ciclo ${nuevo.nombre} creado y vigente. Ahora crea sus grupos.`
@@ -135,11 +153,11 @@ export default function EstructuraPage() {
       titulo: `¿Hacer vigente el ciclo ${c.nombre}?`,
       descripcion: vigente ? (
         <>
-          Pasa a ser el ciclo en curso de todo el colegio. El ciclo <strong>{vigente.nombre}</strong> se cierra y{' '}
+          Pasa a ser el ciclo en curso {deQuien}. El ciclo <strong>{vigente.nombre}</strong> se cierra y{' '}
           <strong>no vuelve a abrirse</strong>: con él se cierran boletas y cargos.
         </>
       ) : (
-        'Pasa a ser el ciclo en curso de todo el colegio.'
+        `Pasa a ser el ciclo en curso ${deQuien}.`
       ),
       destructivo: Boolean(vigente),
       textoConfirmar: 'Hacer vigente',
@@ -163,7 +181,9 @@ export default function EstructuraPage() {
       titulo: `¿Cerrar el ciclo ${c.nombre}?`,
       descripcion:
         'Un ciclo cerrado no se edita, no recibe grupos nuevos y no vuelve a abrirse. ' +
-        (c.vigente ? 'El colegio se queda sin ciclo vigente hasta que actives otro.' : ''),
+        (c.vigente
+          ? `${variosCalendarios ? `${nombreCalendario} se queda` : 'El colegio se queda'} sin ciclo vigente hasta que actives otro.`
+          : ''),
       destructivo: true,
       textoConfirmar: 'Cerrar el ciclo',
     });
@@ -281,9 +301,26 @@ export default function EstructuraPage() {
         <Cargando etiqueta="Cargando el ciclo y los grupos…" alto={360} />
       ) : (
         <>
+          {variosCalendarios && (
+            <Tabs
+              value={calendario}
+              onChange={(_, c: Calendario) => setCalendario(c)}
+              aria-label="Calendario"
+              variant="scrollable"
+              scrollButtons={false}
+            >
+              {calendarios.map((c) => (
+                <Tab key={c.calendario} value={c.calendario} label={c.nombre} />
+              ))}
+            </Tabs>
+          )}
           <Seccion
-            titulo="Ciclo escolar"
-            descripcion="Solo uno es el vigente. Al activar el siguiente, el anterior se cierra."
+            titulo={variosCalendarios ? `Ciclo de ${nombreCalendario.toLowerCase()}` : 'Ciclo escolar'}
+            descripcion={
+              variosCalendarios
+                ? 'Este calendario lleva su propio ciclo, con sus fechas y su cierre. Al activar el siguiente, solo se cierra el anterior de este calendario.'
+                : 'Solo uno es el vigente. Al activar el siguiente, el anterior se cierra.'
+            }
             acciones={
               puedeCiclos && !sinCiclos ? (
                 // El botón lleno de la pantalla es el de los grupos; con ciclos ya creados, el nuevo ciclo es secundario.
@@ -314,7 +351,7 @@ export default function EstructuraPage() {
               <>
                 {!hayVigente && (
                   <Alert severity="warning">
-                    El colegio no tiene un ciclo vigente.{' '}
+                    {variosCalendarios ? `${nombreCalendario} no tiene` : 'El colegio no tiene'} un ciclo vigente.{' '}
                     {puedeCiclos
                       ? 'Haz vigente uno de los de abajo o crea el que sigue.'
                       : 'Pídele a administración que active uno.'}

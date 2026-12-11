@@ -95,6 +95,7 @@ function armarPrisma(store: { consentimientos: ConsentRow[] }) {
     },
     cicloEscolar: {
       findFirst: jest.fn().mockResolvedValue({ id: CICLO, nombre: '2026-2027' }),
+      findMany: jest.fn().mockResolvedValue([{ id: CICLO, nombre: '2026-2027', calendario: 'ESCOLAR_SEP' }]),
     },
   };
 }
@@ -230,6 +231,9 @@ describe('re-enrolamiento por ciclo', () => {
   function armar(cicloVigente: { id: string; nombre: string } | null, alumnos: unknown[]) {
     const prisma = armarPrisma(store as never);
     prisma.cicloEscolar.findFirst = jest.fn().mockResolvedValue(cicloVigente);
+    prisma.cicloEscolar.findMany = jest
+      .fn()
+      .mockResolvedValue(cicloVigente ? [{ ...cicloVigente, calendario: 'ESCOLAR_SEP' }] : []);
     prisma.alumno.findMany = jest.fn().mockResolvedValue(alumnos);
     const hct = { api: { altaRapidaPersona: jest.fn() } };
     return {
@@ -308,9 +312,12 @@ describe('re-enrolamiento por ciclo', () => {
     expect(where.tenantId).toBe(TENANT);
     expect(where.activo).toBe(true);
     expect(where.persona.consintioBiometricos).toBe(true);
-    expect(where.persona.OR).toEqual([
-      { rostroCicloId: null },
-      { rostroCicloId: { not: CICLO } },
+    // Cada alumno contra el ciclo vigente de su calendario: aquí solo hay el escolar.
+    expect(where.AND[0].OR).toEqual([
+      {
+        nivel: { not: 'UNIVERSIDAD' },
+        persona: { OR: [{ rostroCicloId: null }, { rostroCicloId: { not: CICLO } }] },
+      },
     ]);
   });
 

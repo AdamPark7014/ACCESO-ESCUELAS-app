@@ -46,6 +46,7 @@ const CICLO_2526 = {
   termina: dia('2026-07-15'),
   vigente: true,
   cerradoEn: null,
+  calendario: 'ESCOLAR_SEP',
 };
 const CICLO_2627 = {
   id: 'c-2627',
@@ -55,7 +56,11 @@ const CICLO_2627 = {
   termina: dia('2027-07-16'),
   vigente: false,
   cerradoEn: null,
+  calendario: 'ESCOLAR_SEP',
 };
+
+/** El ciclo de universidad del mismo año: los grupos de universidad viven aquí (un ciclo por calendario). */
+const CICLO_SUP = { ...CICLO_2627, id: 's-2627', nombre: '2026-2027 · Universidad', calendario: 'SUPERIOR' };
 
 function grupo(extra: Record<string, unknown> = {}) {
   return {
@@ -69,7 +74,7 @@ function grupo(extra: Record<string, unknown> = {}) {
     cupo: 30,
     programaId: null,
     archivadoEn: null,
-    ciclo: { nombre: '2026-2027', cerradoEn: null },
+    ciclo: { nombre: '2026-2027', cerradoEn: null, calendario: 'ESCOLAR_SEP' },
     programa: null,
     _count: { cursos: 0, alumnos: 0 },
     ...extra,
@@ -106,6 +111,7 @@ function armar(
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'g-nuevo', ...data })),
       update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ ...grupo(), ...data })),
     },
+    nivelDeEscuela: { findMany: jest.fn().mockResolvedValue([]) },
     programaAcademico: {
       findFirst: jest.fn().mockResolvedValue(opts.programa === undefined ? { id: 'prog-isc', nombre: 'Ingeniería en Sistemas' } : opts.programa),
       findMany: jest.fn().mockResolvedValue([]),
@@ -502,8 +508,8 @@ describe('crear un grupo', () => {
   });
 
   it('universidad pide carrera, y la carrera da el nombre; los demás niveles no admiten carrera', async () => {
-    const { prisma, svc } = armar();
-    await svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 2, programaId: 'prog-isc' }, ADMIN);
+    const { prisma, svc } = armar({ ciclo: CICLO_SUP });
+    await svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'UNIVERSIDAD', grado: 2, programaId: 'prog-isc' }, ADMIN);
     expect(prisma.grupoEscolar.create.mock.calls[0][0].data).toMatchObject({
       nombre: 'Ingeniería en Sistemas 2o cuatrimestre',
       programaId: 'prog-isc',
@@ -511,7 +517,7 @@ describe('crear un grupo', () => {
     });
 
     expect(
-      await error(svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 2 }, ADMIN)),
+      await error(svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'UNIVERSIDAD', grado: 2 }, ADMIN)),
     ).toBeInstanceOf(BadRequestException);
     expect(
       await error(
@@ -521,8 +527,8 @@ describe('crear un grupo', () => {
   });
 
   it('una carrera de otro plantel o apagada es 404', async () => {
-    const { svc } = armar({ programa: null });
-    const e = await error(svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'ajena' }, ADMIN));
+    const { svc } = armar({ programa: null, ciclo: CICLO_SUP });
+    const e = await error(svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'ajena' }, ADMIN));
     expect(e).toBeInstanceOf(NotFoundException);
   });
 });
@@ -542,13 +548,13 @@ describe('crear un grupo siendo dirección acotada', () => {
   });
 
   it('una coordinadora de carrera solo crea grupos de SU carrera', async () => {
-    const suya = armar({ alcance: CARRERA_ISC });
-    await suya.svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'prog-isc' }, DIRECTOR);
+    const suya = armar({ alcance: CARRERA_ISC, ciclo: CICLO_SUP });
+    await suya.svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'prog-isc' }, DIRECTOR);
     expect(suya.prisma.grupoEscolar.create).toHaveBeenCalled();
 
-    const ajena = armar({ alcance: CARRERA_ISC, programa: { id: 'prog-lic', nombre: 'Derecho' } });
+    const ajena = armar({ alcance: CARRERA_ISC, programa: { id: 'prog-lic', nombre: 'Derecho' }, ciclo: CICLO_SUP });
     const e = await error(
-      ajena.svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'prog-lic' }, DIRECTOR),
+      ajena.svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'UNIVERSIDAD', grado: 1, programaId: 'prog-lic' }, DIRECTOR),
     );
     expect(e).toBeInstanceOf(ForbiddenException);
     expect(ajena.prisma.grupoEscolar.create).not.toHaveBeenCalled();
@@ -807,5 +813,64 @@ describe('resumen', () => {
     expect(prisma.cicloEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
     expect(prisma.grupoEscolar.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1' });
     expect(prisma.programaAcademico.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 't1' });
+  });
+});
+
+describe('un ciclo por calendario (docs/SPEC-CALENDARIOS.md)', () => {
+  const SUP_2627 = CICLO_SUP;
+
+  it('el primer ciclo de universidad nace vigente aunque el escolar ya tenga el suyo, y sus fechas no chocan', async () => {
+    const { prisma, svc } = armar({ ciclos: [{ ...CICLO_2627, vigente: true }] });
+    await svc.crearCiclo(
+      't1',
+      { nombre: '2026-2027 · Universidad', inicia: '2026-08-10', termina: '2027-06-30', calendario: 'SUPERIOR' },
+      ADMIN,
+    );
+    expect(prisma.cicloEscolar.create.mock.calls[0][0].data).toMatchObject({ calendario: 'SUPERIOR', vigente: true });
+  });
+
+  it('sin calendario, el ciclo es del escolar (SEP), como siempre', async () => {
+    const { prisma, svc } = armar({ ciclos: [] });
+    await svc.crearCiclo('t1', { nombre: '2026-2027', inicia: '2026-08-24', termina: '2027-07-16' }, ADMIN);
+    expect(prisma.cicloEscolar.create.mock.calls[0][0].data.calendario).toBe('ESCOLAR_SEP');
+  });
+
+  it('el nombre sigue siendo único en todo el plantel', async () => {
+    const { prisma, svc } = armar({ ciclos: [{ ...CICLO_2627, vigente: true }] });
+    const e = await error(
+      svc.crearCiclo('t1', { nombre: '2026-2027', inicia: '2026-08-10', termina: '2027-06-30', calendario: 'SUPERIOR' }, ADMIN),
+    );
+    expect(e).toBeInstanceOf(ConflictException);
+    expect(prisma.cicloEscolar.create).not.toHaveBeenCalled();
+  });
+
+  it('activar uno de universidad solo cierra el vigente de universidad, con el candado de su calendario', async () => {
+    const { prisma, candado, svc } = armar({ ciclo: SUP_2627 });
+    await svc.activarCiclo('t1', 's-2627', ADMIN);
+    const donde = prisma.cicloEscolar.updateMany.mock.calls[0][0].where;
+    expect(donde).toMatchObject({ tenantId: 't1', calendario: 'SUPERIOR', vigente: true });
+    expect(String(candado.mock.calls[0].slice(1))).toContain('ciclos:t1:SUPERIOR');
+  });
+
+  it('un grupo de universidad no entra a un ciclo escolar, ni uno de primaria al de universidad', async () => {
+    const escolar = armar();
+    const e1 = (await error(
+      escolar.svc.crearGrupo('t1', { cicloId: 'c-2627', nivel: 'UNIVERSIDAD', grado: 1, letra: 'A', programaId: 'prog-isc' } as never, ADMIN),
+    )) as Error;
+    expect(e1).toBeInstanceOf(BadRequestException);
+    expect(e1.message).toContain('universidad');
+    expect(escolar.prisma.grupoEscolar.create).not.toHaveBeenCalled();
+
+    const superior = armar({ ciclo: SUP_2627 });
+    const e2 = await error(superior.svc.crearGrupo('t1', { cicloId: 's-2627', nivel: 'PRIMARIA', grado: 1, letra: 'A' }, ADMIN));
+    expect(e2).toBeInstanceOf(BadRequestException);
+    expect(superior.prisma.grupoEscolar.create).not.toHaveBeenCalled();
+  });
+
+  it('la pantalla recibe una pestaña por calendario que el colegio usa', async () => {
+    const { prisma, svc } = armar({ ciclos: [CICLO_2627, SUP_2627] });
+    const r = await svc.resumen('t1', ADMIN);
+    expect(r.calendarios.map((c) => c.calendario)).toEqual(['ESCOLAR_SEP', 'SUPERIOR']);
+    expect(prisma.cicloEscolar.findMany).toHaveBeenCalled();
   });
 });

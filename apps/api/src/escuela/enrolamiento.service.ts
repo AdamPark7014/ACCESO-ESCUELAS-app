@@ -3,6 +3,8 @@ import { HctService } from '../hikvision/services/hct.service';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsentimientoService } from './consentimiento.service';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
+import { dondeAlumnosDeCalendario } from './ciclo-vigente';
 
 /**
  * Único lugar que puede pedir a HCT un alta con foto.
@@ -31,15 +33,17 @@ export class EnrolamientoService {
       where: { id: params.alumnoId, tenantId: params.tenantId },
       select: {
         personaId: true,
+        nivel: true,
         persona: { select: { hctPersonId: true, rostroCicloId: true } },
       },
     });
     if (!alumno) throw new NotFoundException('Alumno no encontrado');
 
     // El rostro caduca al cambiar de ciclo (ADR-0006): se sella con el ciclo
-    // vigente al momento de enrolar, no con el que esté activo al leerlo.
+    // vigente al momento de enrolar, no con el que esté activo al leerlo. Es el ciclo del calendario de su nivel.
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId: params.tenantId, vigente: true },
+      where: dondeCicloVigente(params.tenantId, alumno.nivel),
+      orderBy: ORDEN_CICLO_VIGENTE,
       select: { id: true },
     });
 
@@ -95,11 +99,18 @@ export class EnrolamientoService {
    * mientras tanto, así que esto es una lista de trabajo, no una alarma.
    */
   async pendientesDeReenrolamiento(tenantId: string, donde?: Prisma.AlumnoWhereInput) {
-    const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      select: { id: true, nombre: true },
+    const vigentes = await this.prisma.cicloEscolar.findMany({
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
+      select: { id: true, nombre: true, calendario: true },
     });
+    const ciclo = vigentes[0] ? { id: vigentes[0].id, nombre: vigentes[0].nombre } : null;
     if (!ciclo) return { ciclo: null, total: 0, alumnos: [] };
+    // Cada alumno se compara con el ciclo vigente de su propio calendario.
+    const porCalendario: Prisma.AlumnoWhereInput[] = vigentes.map((c) => ({
+      ...dondeAlumnosDeCalendario(c.calendario),
+      persona: { OR: [{ rostroCicloId: null }, { rostroCicloId: { not: c.id } }] },
+    }));
 
     const filas = await this.prisma.alumno.findMany({
       where: {
@@ -108,9 +119,8 @@ export class EnrolamientoService {
         persona: {
           hctPersonId: { not: '' },
           consintioBiometricos: true,
-          OR: [{ rostroCicloId: null }, { rostroCicloId: { not: ciclo.id } }],
         },
-        ...(donde ? { AND: [donde] } : {}),
+        AND: [{ OR: porCalendario }, ...(donde ? [donde] : [])],
       },
       select: {
         id: true,

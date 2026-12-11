@@ -4,6 +4,7 @@ import type { UsuarioActual } from '../../auth/tipos';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizarBloque } from '../dominio/horario';
 import { recalcularPoliza } from './poliza';
+import { asegurarCicloDeCalendario, dondeCicloVigente } from '../ciclo-vigente';
 
 type Tx = Prisma.TransactionClient;
 
@@ -114,11 +115,10 @@ export class OfertaService {
   }
 
   async crearPeriodo(tenantId: string, dto: PeriodoDto) {
-    const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, ...(dto.cicloId ? { id: dto.cicloId } : { vigente: true }) },
-      orderBy: { inicia: 'desc' },
-      select: { id: true },
-    });
+    // Sin ciclo elegido, el vigente de universidad; si el colegio todavía no lo tiene, nace con las fechas del escolar.
+    const ciclo = dto.cicloId
+      ? await this.prisma.cicloEscolar.findFirst({ where: { tenantId, id: dto.cicloId }, select: { id: true } })
+      : await this.prisma.$transaction((tx) => asegurarCicloDeCalendario(tx, tenantId, 'SUPERIOR'));
     if (!ciclo) throw new NotFoundException('No hay ciclo escolar: créalo en «Ciclos y grupos».');
     const v = this.validarPeriodo(dto);
     if (await this.prisma.periodoLectivo.findFirst({ where: { tenantId, clave: v.clave }, select: { id: true } })) {
@@ -408,7 +408,7 @@ export class OfertaService {
   /** El precio por crédito del plan de cobro de universidad del ciclo vigente y el de cada carrera que lo cambia. */
   async precioCredito(tenantId: string) {
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
+      where: dondeCicloVigente(tenantId, 'UNIVERSIDAD'),
       orderBy: { inicia: 'desc' },
       select: { id: true, nombre: true },
     });
@@ -430,14 +430,9 @@ export class OfertaService {
     tenantId: string,
     dto: { precioCreditoCentavos?: number; carreras?: Array<{ id: string; precioCreditoCentavos: number | null }> },
   ) {
-    const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
-      select: { id: true },
-    });
-    if (!ciclo) throw new NotFoundException('No hay ciclo vigente.');
     const precio = enteroOpcional(dto.precioCreditoCentavos, 'El precio por crédito (centavos)', 0, 10_000_000);
     await this.prisma.$transaction(async (tx) => {
+      const ciclo = await asegurarCicloDeCalendario(tx, tenantId, 'SUPERIOR');
       if (precio !== null) {
         const plan = await tx.planCobro.findFirst({ where: { tenantId, cicloId: ciclo.id, nivel: 'UNIVERSIDAD' }, select: { id: true } });
         if (plan) await tx.planCobro.update({ where: { id: plan.id }, data: { precioCreditoCentavos: precio } });

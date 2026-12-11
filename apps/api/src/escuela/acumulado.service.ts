@@ -10,6 +10,7 @@ import {
   type DiaNoLaborableRef,
 } from './dominio/acumulado';
 import { fechaEnZona, hoyEnZona, inicioDelDiaEnZona, zonaEscolar } from './dominio/zona-escolar';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 /** Lo que el portal del papá enseña por cada hijo. */
 export interface AcumuladoDelHijo {
@@ -340,7 +341,8 @@ export class AcumuladoService {
     }
 
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
       select: { nombre: true, inicia: true },
     });
     if (ciclo) {

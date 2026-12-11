@@ -2701,6 +2701,8 @@ export const gobiernoMarca = {
 
 export interface CicloDeEstructura {
   id: string;
+  /** Un ciclo vigente por calendario: básica y media superior (SEP) y universidad llevan cada uno el suyo. */
+  calendario: import('@escuela/dominio').Calendario;
   nombre: string;
   /** `YYYY-MM-DD` (el servidor devuelve un ISO; la pantalla toma los primeros diez caracteres). */
   inicia: string;
@@ -2733,6 +2735,8 @@ export interface ResumenDeEstructura {
   puedeGestionarCiclos: boolean;
   /** `null` = sin recorte. Con recorte, los niveles y carreras donde quien mira puede crear grupos. */
   alcance: { niveles: import('@escuela/dominio').NivelEscolar[]; programaIds: string[] } | null;
+  /** Las pestañas: los calendarios que usa el colegio (uno solo en un colegio sin universidad). */
+  calendarios?: Array<{ calendario: import('@escuela/dominio').Calendario; nombre: string }>;
   ciclos: CicloDeEstructura[];
   grupos: GrupoDeEstructura[];
   programas: Array<{ id: string; nombre: string; clave: string | null }>;
@@ -2750,7 +2754,10 @@ export interface DatosDeGrupo {
 export const estructuraEscolar = {
   resumen: (tenantId: string) => pedir<ResumenDeEstructura>(`/tenants/${tenantId}/estructura`),
 
-  crearCiclo: (tenantId: string, d: { nombre: string; inicia: string; termina: string }) =>
+  crearCiclo: (
+    tenantId: string,
+    d: { nombre: string; inicia: string; termina: string; calendario?: import('@escuela/dominio').Calendario },
+  ) =>
     pedir<CicloDeEstructura>(`/tenants/${tenantId}/estructura/ciclos`, { method: 'POST', body: JSON.stringify(d) }),
   editarCiclo: (tenantId: string, id: string, d: { nombre?: string; inicia?: string; termina?: string }) =>
     pedir<CicloDeEstructura>(`/tenants/${tenantId}/estructura/ciclos/${id}`, {

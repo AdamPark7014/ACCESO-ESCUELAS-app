@@ -1,6 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { TipoPersona, type NivelEscolar, type RolUsuario } from '@prisma/client';
-import { armarEstructura, type AjusteDeGrado, type NivelElegido } from '@escuela/dominio';
+import {
+  armarEstructura,
+  calendarioDeNivel,
+  calendariosDeNiveles,
+  type AjusteDeGrado,
+  type Calendario,
+  type NivelElegido,
+} from '@escuela/dominio';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 import { AccesoService } from '../auth/acceso.service';
@@ -20,6 +27,7 @@ import {
 import { ErrorDeXlsx, escribirXlsx, leerXlsx } from './xlsx';
 import { generarCargosDeInscripcion } from '../escuela/plan-cobro.service';
 import { aplicarGrupoFijo } from '../escuela/inscripcion-seccion';
+import { asegurarCicloDeCalendario, dondeCicloVigente, ORDEN_CICLO_VIGENTE } from '../escuela/ciclo-vigente';
 
 /** Lo que llega de multer. */
 export interface ArchivoDeExcel {
@@ -48,19 +56,30 @@ export class AsistenteService {
 
   /* ── Comunes ─────────────────────────────────────────────────────────── */
 
-  private async cicloVigente(tenantId: string) {
+  /** El ciclo vigente del calendario del nivel; sin nivel, el principal (el escolar, o el único que haya). */
+  private async cicloVigente(tenantId: string, nivel?: string | null) {
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
-      select: { id: true, nombre: true, inicia: true },
+      where: dondeCicloVigente(tenantId, nivel),
+      orderBy: ORDEN_CICLO_VIGENTE,
+      select: { id: true, nombre: true, inicia: true, calendario: true },
     });
     if (!ciclo) throw new BadRequestException('La escuela no tiene un ciclo vigente: crea el ciclo primero.');
     return ciclo;
   }
 
-  private async cicloAnterior(tenantId: string, vigente: { id: string; inicia: Date }) {
+  /** Todos los ciclos vigentes del plantel (uno por calendario), el principal primero. */
+  private async ciclosVigentes(tenantId: string) {
+    return this.prisma.cicloEscolar.findMany({
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
+      select: { id: true, nombre: true, inicia: true, calendario: true },
+    });
+  }
+
+  /** El ciclo anterior del mismo calendario: la universidad copia de la universidad, no del ciclo SEP. */
+  private async cicloAnterior(tenantId: string, vigente: { id: string; inicia: Date; calendario: Calendario }) {
     return this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, id: { not: vigente.id }, inicia: { lt: vigente.inicia } },
+      where: { tenantId, calendario: vigente.calendario, id: { not: vigente.id }, inicia: { lt: vigente.inicia } },
       orderBy: { inicia: 'desc' },
       select: { id: true, nombre: true },
     });
@@ -78,11 +97,10 @@ export class AsistenteService {
 
   /** Lo que el alta mide de este asistente: cuánto hay hecho de cada paso nuevo. */
   async estado(tenantId: string) {
-    const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
-      select: { id: true, nombre: true },
-    });
+    const vigentes = await this.ciclosVigentes(tenantId);
+    const ciclo = vigentes[0] ? { id: vigentes[0].id, nombre: vigentes[0].nombre } : null;
+    // Lo hecho se cuenta en todos los calendarios: los grupos de universidad viven en su propio ciclo.
+    const enVigentes = { in: vigentes.map((c) => c.id) };
     const niveles = await this.prisma.nivelDeEscuela.findMany({
       where: { tenantId },
       select: { nivel: true, grados: true },
@@ -90,18 +108,18 @@ export class AsistenteService {
     const [grupos, materias, cursos, conTitular] = ciclo
       ? await Promise.all([
           this.prisma.grupoEscolar.findMany({
-            where: { tenantId, cicloId: ciclo.id, archivadoEn: null },
+            where: { tenantId, cicloId: enVigentes, archivadoEn: null },
             select: { id: true, nivel: true, grado: true },
           }),
           this.prisma.materiaDeGrado.findMany({
             where: { tenantId, activa: true },
             select: { nivel: true, grado: true },
           }),
-          this.prisma.curso.count({ where: { tenantId, grupo: { cicloId: ciclo.id } } }),
+          this.prisma.curso.count({ where: { tenantId, grupo: { cicloId: enVigentes } } }),
           this.prisma.curso.count({
             where: {
               tenantId,
-              grupo: { cicloId: ciclo.id },
+              grupo: { cicloId: enVigentes },
               docentes: { some: { papel: 'TITULAR', hasta: null } },
             },
           }),
@@ -127,9 +145,9 @@ export class AsistenteService {
     const [planesConPrecio, cargosDelPlan] = ciclo
       ? await Promise.all([
           this.prisma.planCobro.count({
-            where: { tenantId, cicloId: ciclo.id, OR: [{ inscripcionCentavos: { gt: 0 } }, { colegiaturaCentavos: { gt: 0 } }] },
+            where: { tenantId, cicloId: enVigentes, OR: [{ inscripcionCentavos: { gt: 0 } }, { colegiaturaCentavos: { gt: 0 } }] },
           }),
-          this.prisma.cargoFamilia.count({ where: { tenantId, cicloId: ciclo.id, planCobroId: { not: null } } }),
+          this.prisma.cargoFamilia.count({ where: { tenantId, cicloId: enVigentes, planCobroId: { not: null } } }),
         ])
       : [0, 0];
     return {
@@ -159,15 +177,19 @@ export class AsistenteService {
   async vistaPreviaEstructura(tenantId: string, dto: { niveles?: unknown }) {
     const ciclo = await this.cicloVigente(tenantId);
     const e = this.planear(dto?.niveles);
+    // Cada grupo nace en el ciclo de su calendario: se compara contra los grupos de todos los vigentes.
     const existentes = new Set(
       (
         await this.prisma.grupoEscolar.findMany({
-          where: { tenantId, cicloId: ciclo.id },
-          select: { nombre: true },
+          where: { tenantId, ciclo: { vigente: true } },
+          select: { nombre: true, ciclo: { select: { calendario: true } } },
         })
-      ).map((g) => g.nombre),
+      ).map((g) => `${g.ciclo.calendario}|${g.nombre}`),
     );
-    const grupos = e.grupos.map((g) => ({ ...g, existe: existentes.has(g.nombre) }));
+    const grupos = e.grupos.map((g) => ({
+      ...g,
+      existe: existentes.has(`${calendarioDeNivel(g.nivel)}|${g.nombre}`),
+    }));
     return {
       ciclo: { id: ciclo.id, nombre: ciclo.nombre },
       nuevos: grupos.filter((g) => !g.existe).length,
@@ -188,6 +210,11 @@ export class AsistenteService {
     const ciclo = await this.cicloVigente(tenantId);
     const e = this.planear(dto.niveles);
     const r = await this.prisma.$transaction(async (tx) => {
+      // Un ciclo por calendario: si la escuela abre universidad aquí, su ciclo nace con las fechas del principal.
+      const cicloDe = new Map<Calendario, string>();
+      for (const cal of calendariosDeNiveles(e.grupos.map((g) => g.nivel))) {
+        cicloDe.set(cal, (await asegurarCicloDeCalendario(tx, tenantId, cal)).id);
+      }
       for (const n of e.niveles) {
         await tx.nivelDeEscuela.upsert({
           where: { tenantId_nivel: { tenantId, nivel: n.nivel } },
@@ -206,7 +233,7 @@ export class AsistenteService {
       return tx.grupoEscolar.createMany({
         data: e.grupos.map((g) => ({
           tenantId,
-          cicloId: ciclo.id,
+          cicloId: cicloDe.get(calendarioDeNivel(g.nivel)) ?? ciclo.id,
           nombre: g.nombre,
           nivel: g.nivel,
           grado: g.grado,
@@ -221,10 +248,20 @@ export class AsistenteService {
 
   /** La tabla del ciclo anterior (grados, letras y cupo por grado), para copiarla al vigente. No escribe. */
   async estructuraDelCicloAnterior(tenantId: string) {
-    const vigente = await this.cicloVigente(tenantId);
-    const anterior = await this.cicloAnterior(tenantId, vigente);
-    if (!anterior) return { ciclo: null, niveles: [] };
-    return { ciclo: anterior.nombre, niveles: await this.estructuraDelCiclo(tenantId, anterior.id) };
+    // Cada calendario copia de su propio ciclo anterior; el nombre que se muestra es el del principal.
+    const vigentes = await this.ciclosVigentes(tenantId);
+    if (!vigentes.length) await this.cicloVigente(tenantId);
+    let nombre: string | null = null;
+    const niveles: NivelElegido[] = [];
+    for (const vigente of vigentes) {
+      const anterior = await this.cicloAnterior(tenantId, vigente);
+      if (!anterior) continue;
+      nombre ??= anterior.nombre;
+      niveles.push(...(await this.estructuraDelCiclo(tenantId, anterior.id)));
+    }
+    if (!nombre) return { ciclo: null, niveles: [] };
+    niveles.sort((a, b) => NIVELES.indexOf(a.nivel as NivelEscolar) - NIVELES.indexOf(b.nivel as NivelEscolar));
+    return { ciclo: nombre, niveles };
   }
 
   /**
@@ -233,7 +270,8 @@ export class AsistenteService {
    */
   async estructuraActual(tenantId: string) {
     const vigente = await this.cicloVigente(tenantId);
-    const niveles = await this.estructuraDelCiclo(tenantId, vigente.id);
+    const niveles: NivelElegido[] = [];
+    for (const c of await this.ciclosVigentes(tenantId)) niveles.push(...(await this.estructuraDelCiclo(tenantId, c.id)));
     const sinGrupos = (
       await this.prisma.nivelDeEscuela.findMany({
         where: { tenantId },
@@ -522,9 +560,15 @@ export class AsistenteService {
   }
 
   /** Horas que ya da cada docente en el ciclo vigente (todas sus clases titulares, de todos los niveles). */
-  private async horasActuales(tenantId: string, cicloId: string, plan: Map<string, number | null>) {
+  private async horasActuales(tenantId: string, plan: Map<string, number | null>) {
+    // De todos los ciclos vigentes: quien da clase en prepa y en universidad suma las dos cargas.
     const titulares = await this.prisma.docenteCurso.findMany({
-      where: { tenantId, papel: 'TITULAR', hasta: null, curso: { grupo: { cicloId }, materiaId: { not: null } } },
+      where: {
+        tenantId,
+        papel: 'TITULAR',
+        hasta: null,
+        curso: { grupo: { ciclo: { vigente: true } }, materiaId: { not: null } },
+      },
       select: {
         usuarioId: true,
         cursoId: true,
@@ -558,7 +602,7 @@ export class AsistenteService {
   async carga(tenantId: string, nivelTexto: string) {
     const nivel = nivelTexto as NivelEscolar;
     if (!NIVELES.includes(nivel)) throw new BadRequestException('Elige un nivel.');
-    const ciclo = await this.cicloVigente(tenantId);
+    const ciclo = await this.cicloVigente(tenantId, nivel);
     const [grupos, materias, plan, docentes] = await Promise.all([
       this.prisma.grupoEscolar.findMany({
         where: { tenantId, cicloId: ciclo.id, nivel, archivadoEn: null, grado: { not: null } },
@@ -573,7 +617,7 @@ export class AsistenteService {
       this.planDeHoras(tenantId),
       this.docentesDelPlantel(tenantId),
     ]);
-    const { horas } = await this.horasActuales(tenantId, ciclo.id, plan);
+    const { horas } = await this.horasActuales(tenantId, plan);
     const cursos = await this.prisma.curso.findMany({
       where: { tenantId, grupoId: { in: grupos.map((g) => g.id) }, materiaId: { not: null } },
       select: {
@@ -637,7 +681,7 @@ export class AsistenteService {
     if (!NIVELES.includes(nivel)) throw new BadRequestException('Elige un nivel.');
     if (!Array.isArray(dto.celdas) || !dto.celdas.length) throw new BadRequestException('No hay celdas que guardar.');
     if (dto.celdas.length > 3000) throw new BadRequestException('Son demasiadas celdas para un solo guardado.');
-    const ciclo = await this.cicloVigente(tenantId);
+    const ciclo = await this.cicloVigente(tenantId, nivel);
     const [grupos, materias, docentes] = await Promise.all([
       this.prisma.grupoEscolar.findMany({
         where: { tenantId, cicloId: ciclo.id, nivel, archivadoEn: null },
@@ -745,7 +789,7 @@ export class AsistenteService {
       { timeout: 60_000 },
     );
     const plan = await this.planDeHoras(tenantId);
-    const { horas } = await this.horasActuales(tenantId, ciclo.id, plan);
+    const { horas } = await this.horasActuales(tenantId, plan);
     const avisos = docentes
       .filter((d) => d.topeHorasSemana !== null && (horas.get(d.id) ?? 0) > d.topeHorasSemana)
       .map((d) => ({ usuarioId: d.id, nombre: d.nombre, horas: horas.get(d.id) ?? 0, tope: d.topeHorasSemana! }));
@@ -756,7 +800,7 @@ export class AsistenteService {
   async cargaDelCicloAnterior(tenantId: string, nivelTexto: string) {
     const nivel = nivelTexto as NivelEscolar;
     if (!NIVELES.includes(nivel)) throw new BadRequestException('Elige un nivel.');
-    const vigente = await this.cicloVigente(tenantId);
+    const vigente = await this.cicloVigente(tenantId, nivel);
     const anterior = await this.cicloAnterior(tenantId, vigente);
     if (!anterior) return { ciclo: null, celdas: [] };
     const [ahora, antes, docentes] = await Promise.all([
@@ -811,8 +855,9 @@ export class AsistenteService {
     if (lectura.error) throw new BadRequestException(lectura.error);
     const ciclo = await this.cicloVigente(tenantId);
     const [grupos, existentes, tutores] = await Promise.all([
+      // Los grupos de todos los ciclos vigentes: un alumno de universidad entra al grupo del ciclo superior.
       this.prisma.grupoEscolar.findMany({
-        where: { tenantId, cicloId: ciclo.id },
+        where: { tenantId, ciclo: { vigente: true } },
         select: {
           id: true,
           nombre: true,

@@ -8,15 +8,20 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  calendarioDeNivel,
+  calendariosDeNiveles,
   ciclosSeTraslapan,
   grupoEnAlcance,
+  NOMBRE_CALENDARIO,
   validarCiclo,
   validarGrupo,
+  type Calendario,
   type NivelEscolar,
 } from '@escuela/dominio';
 import type { UsuarioActual } from '../auth/tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import { alcanceDeLaDireccion, exigirGrupoEnAlcance, negarFueraDeAlcance } from './alcance-direccion';
+import { calendarioDeEntrada, llaveCandadoCiclos } from './ciclo-vigente';
 import { hoyEnZona } from './dominio/zona-escolar';
 import type { CrearCicloDto, CrearGrupoDto, EditarCicloDto, EditarGrupoDto } from './dto/estructura.dto';
 
@@ -29,10 +34,13 @@ import type { CrearCicloDto, CrearGrupoDto, EditarCicloDto, EditarGrupoDto } fro
  * grupos SOLO dentro de lo suyo (el mismo `alcance-direccion` de todo lo demás), y no toca los ciclos: abrir o
  * cerrar un ciclo cambia el colegio entero. Una dirección sin alcance asignado no ve ni cambia nada (falla cerrado).
  *
- * ── Un ciclo vigente ──
+ * ── Un ciclo vigente por calendario ──
  *
- * Crear un ciclo no lo hace vigente salvo que no haya otro. Activar uno cierra el vigente anterior (`cerradoEn`):
- * un ciclo cerrado no vuelve a abrirse, porque con él se cerraron boletas y cargos. Los ciclos no se encíman.
+ * Cada calendario (básica y media superior, universidad; `docs/SPEC-CALENDARIOS.md`) lleva su propio ciclo. Crear
+ * un ciclo no lo hace vigente salvo que su calendario no tenga otro. Activar uno cierra el vigente anterior de su
+ * mismo calendario (`cerradoEn`): un ciclo cerrado no vuelve a abrirse, porque con él se cerraron boletas y cargos.
+ * Los ciclos de un calendario no se encíman entre sí; los de calendarios distintos sí conviven en las mismas fechas.
+ * Un grupo vive en el ciclo del calendario de su nivel.
  *
  * ── Grupos ──
  *
@@ -56,12 +64,13 @@ export class EstructuraService {
     const alcance = await alcanceDeLaDireccion(this.prisma, tenantId, quien);
     if (alcance.tipo === 'SIN_ASIGNAR') negarFueraDeAlcance(alcance);
 
-    const [ciclos, grupos, programas] = await Promise.all([
+    const [ciclos, grupos, programas, niveles] = await Promise.all([
       this.prisma.cicloEscolar.findMany({
         where: { tenantId },
-        orderBy: [{ inicia: 'desc' }],
+        orderBy: [{ calendario: 'asc' }, { inicia: 'desc' }],
         select: {
           id: true,
+          calendario: true,
           nombre: true,
           inicia: true,
           termina: true,
@@ -91,7 +100,17 @@ export class EstructuraService {
         orderBy: { nombre: 'asc' },
         select: { id: true, nombre: true, clave: true },
       }),
+      this.prisma.nivelDeEscuela.findMany({ where: { tenantId }, select: { nivel: true } }),
     ]);
+
+    // Las pestañas de la pantalla: los calendarios de los niveles del colegio y los que ya tienen ciclos.
+    const usados = new Set<Calendario>([
+      ...calendariosDeNiveles([...niveles.map((n) => n.nivel), ...grupos.map((g) => g.nivel)]),
+      ...ciclos.map((c) => c.calendario),
+    ]);
+    const calendarios = (['ESCOLAR_SEP', 'SUPERIOR', 'GUARDERIA'] as const)
+      .filter((c) => usados.has(c) || (c === 'ESCOLAR_SEP' && !usados.size))
+      .map((c) => ({ calendario: c, nombre: NOMBRE_CALENDARIO[c] }));
 
     const visibles =
       alcance.tipo === 'TODO'
@@ -110,6 +129,7 @@ export class EstructuraService {
       /** `null` = sin recorte. Con recorte, los niveles y carreras donde quien mira puede crear grupos. */
       alcance:
         alcance.tipo === 'TODO' ? null : { niveles: [...alcance.niveles], programaIds: [...alcance.programaIds] },
+      calendarios,
       ciclos: ciclos.map((c) => ({
         ...c,
         grupos: visibles.filter((g) => g.cicloId === c.id && !g.archivadoEn).length,
@@ -145,17 +165,18 @@ export class EstructuraService {
   }
 
   /**
-   * Los cambios de ciclos de un plantel se hacen de uno en uno: dos «Hacer vigente» o dos altas a la vez leerían el
-   * mismo estado y dejarían dos ciclos vigentes o dos encimados. El candado vive lo que dura la transacción.
+   * Los cambios de ciclos de un calendario se hacen de uno en uno: dos «Hacer vigente» o dos altas a la vez leerían
+   * el mismo estado y dejarían dos ciclos vigentes o dos encimados. El candado vive lo que dura la transacción.
    */
   private async conCandadoDelPlantel<T>(
     tenantId: string,
+    calendario: Calendario,
     trabajo: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ciclos:${tenantId}`}))`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${llaveCandadoCiclos(tenantId, calendario)}))`;
           return trabajo(tx);
         },
         // Quien espera el candado ocupa una conexión: con los 2 s y 5 s de Prisma por omisión, una ráfaga sobre el
@@ -180,20 +201,24 @@ export class EstructuraService {
     await this.exigirPlantelEntero(tenantId, quien);
     const v = validarCiclo(dto);
     if (!v.ok) throw new BadRequestException(v.mensaje);
-    return this.conCandadoDelPlantel(tenantId, async (tx) => {
-      const otros = await tx.cicloEscolar.findMany({
+    const calendario = calendarioDeEntrada(dto.calendario) ?? 'ESCOLAR_SEP';
+    return this.conCandadoDelPlantel(tenantId, calendario, async (tx) => {
+      const todos = await tx.cicloEscolar.findMany({
         where: { tenantId },
-        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
+        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true, calendario: true },
       });
-      this.exigirNombreDeCicloLibre(otros, v.valor.nombre, null);
+      // El nombre es único en el plantel; las fechas y el vigente, dentro del calendario.
+      const otros = todos.filter((c) => c.calendario === calendario);
+      this.exigirNombreDeCicloLibre(todos, v.valor.nombre, null);
       this.exigirFechasLibres(otros, v.valor, null);
       return tx.cicloEscolar.create({
         data: {
           tenantId,
+          calendario,
           nombre: v.valor.nombre,
           inicia: aFecha(v.valor.inicia),
           termina: aFecha(v.valor.termina),
-          // El primero del colegio es el vigente; los siguientes esperan a que alguien los active
+          // El primero del calendario es el vigente; los siguientes esperan a que alguien los active
           // (uno que ya terminó no nace vigente: tampoco se activaría después)
           vigente: !otros.some((c) => c.vigente) && v.valor.termina >= hoyEnZona(),
         },
@@ -203,7 +228,8 @@ export class EstructuraService {
 
   async editarCiclo(tenantId: string, cicloId: string, dto: EditarCicloDto, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
-    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+    const { calendario } = await this.cicloDe(tenantId, cicloId);
+    return this.conCandadoDelPlantel(tenantId, calendario, async (tx) => {
       const actual = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
       if (!actual) throw new NotFoundException('Ciclo no encontrado en este plantel.');
       if (actual.cerradoEn) {
@@ -222,14 +248,18 @@ export class EstructuraService {
       }
       const otros = await tx.cicloEscolar.findMany({
         where: { tenantId, id: { not: cicloId } },
-        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true },
+        select: { id: true, nombre: true, inicia: true, termina: true, vigente: true, calendario: true },
       });
       // Solo se revisa lo que cambió: un colegio con ciclos viejos encimados puede renombrar uno sin mover fechas.
       if (v.valor.nombre.toLowerCase() !== actual.nombre.trim().toLowerCase()) {
         this.exigirNombreDeCicloLibre(otros, v.valor.nombre, cicloId);
       }
       if (v.valor.inicia !== dia(actual.inicia) || v.valor.termina !== dia(actual.termina)) {
-        this.exigirFechasLibres(otros, v.valor, cicloId);
+        this.exigirFechasLibres(
+          otros.filter((c) => c.calendario === actual.calendario),
+          v.valor,
+          cicloId,
+        );
       }
       return tx.cicloEscolar.update({
         where: { id: cicloId },
@@ -260,10 +290,11 @@ export class EstructuraService {
     }
   }
 
-  /** Hace vigente a este ciclo y cierra el que lo era. */
+  /** Hace vigente a este ciclo y cierra el que lo era en su calendario (el de los otros calendarios no se toca). */
   async activarCiclo(tenantId: string, cicloId: string, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
-    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+    const { calendario } = await this.cicloDe(tenantId, cicloId);
+    return this.conCandadoDelPlantel(tenantId, calendario, async (tx) => {
       const c = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
       if (!c) throw new NotFoundException('Ciclo no encontrado en este plantel.');
       if (c.cerradoEn) {
@@ -278,11 +309,11 @@ export class EstructuraService {
         );
       }
       const previos = await tx.cicloEscolar.findMany({
-        where: { tenantId, vigente: true, id: { not: cicloId } },
+        where: { tenantId, calendario: c.calendario, vigente: true, id: { not: cicloId } },
         select: { id: true, nombre: true },
       });
       await tx.cicloEscolar.updateMany({
-        where: { tenantId, vigente: true, id: { not: cicloId } },
+        where: { tenantId, calendario: c.calendario, vigente: true, id: { not: cicloId } },
         data: { vigente: false, cerradoEn: new Date() },
       });
       const ciclo = await tx.cicloEscolar.update({ where: { id: cicloId }, data: { vigente: true } });
@@ -290,12 +321,13 @@ export class EstructuraService {
     });
   }
 
-  /** Cierra el ciclo sin abrir otro: el colegio queda sin ciclo vigente hasta que se active uno. */
+  /** Cierra el ciclo sin abrir otro: su calendario queda sin ciclo vigente hasta que se active uno. */
   async cerrarCiclo(tenantId: string, cicloId: string, quien: UsuarioActual) {
     await this.exigirPlantelEntero(tenantId, quien);
     // Con el mismo candado que activar: un «Cerrar» y un «Hacer vigente» sobre el mismo ciclo no pueden dejarlo
     // vigente y cerrado a la vez.
-    return this.conCandadoDelPlantel(tenantId, async (tx) => {
+    const { calendario } = await this.cicloDe(tenantId, cicloId);
+    return this.conCandadoDelPlantel(tenantId, calendario, async (tx) => {
       const c = await tx.cicloEscolar.findFirst({ where: { id: cicloId, tenantId } });
       if (!c) throw new NotFoundException('Ciclo no encontrado en este plantel.');
       if (c.cerradoEn) return c;
@@ -313,7 +345,7 @@ export class EstructuraService {
     const g = await this.prisma.grupoEscolar.findFirst({
       where: { id: grupoId, tenantId },
       include: {
-        ciclo: { select: { nombre: true, cerradoEn: true } },
+        ciclo: { select: { nombre: true, cerradoEn: true, calendario: true } },
         programa: { select: { nombre: true } },
         _count: { select: { cursos: true, alumnos: { where: { activo: true } } } },
       },
@@ -343,6 +375,7 @@ export class EstructuraService {
     if (ciclo.cerradoEn) {
       throw new ConflictException(`El ciclo «${ciclo.nombre}» está cerrado: no se le agregan grupos.`);
     }
+    this.exigirNivelDelCalendario(dto.nivel, ciclo);
     const programa = await this.programaDe(tenantId, dto.nivel, dto.programaId);
     const v = validarGrupo({
       nivel: dto.nivel,
@@ -368,6 +401,17 @@ export class EstructuraService {
         },
       }),
     );
+  }
+
+  /** Un grupo vive en el ciclo del calendario de su nivel: universidad en el suyo, de preescolar a prepa en el SEP. */
+  private exigirNivelDelCalendario(nivel: string, ciclo: { nombre: string; calendario: Calendario }) {
+    const suyo = calendarioDeNivel(nivel);
+    if (suyo !== ciclo.calendario) {
+      throw new BadRequestException(
+        `El ciclo «${ciclo.nombre}» es de ${NOMBRE_CALENDARIO[ciclo.calendario].toLowerCase()}: ` +
+          `los grupos de ${nivel.toLowerCase()} van en un ciclo de ${NOMBRE_CALENDARIO[suyo].toLowerCase()}.`,
+      );
+    }
   }
 
   /** Un ciclo cerrado conserva sus grupos tal como quedaron: con ellos se cerraron boletas y cargos. */
@@ -413,6 +457,7 @@ export class EstructuraService {
     if (nivel !== g.nivel && (g._count.alumnos > 0 || g._count.cursos > 0)) {
       throw new BadRequestException('No se cambia el nivel de un grupo que ya tiene alumnos o cursos.');
     }
+    if (nivel !== g.nivel) this.exigirNivelDelCalendario(nivel, g.ciclo);
     const cambiaForma =
       dto.nivel !== undefined || dto.grado !== undefined || dto.letra !== undefined || dto.programaId !== undefined;
     const programaId = dto.programaId !== undefined ? dto.programaId : nivel === g.nivel ? g.programaId : null;

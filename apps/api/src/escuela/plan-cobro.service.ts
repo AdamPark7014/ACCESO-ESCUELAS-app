@@ -14,6 +14,7 @@ import {
   type PlanCobroDatos,
 } from '@escuela/dominio';
 import { fechaEnZona, ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 type Tx = Prisma.TransactionClient;
 
@@ -169,15 +170,36 @@ export async function generarCargosDeInscripcion(
   alumnoIds: string[] | 'TODOS',
   opciones: { ahora?: Date; actorId?: string | null; simular?: boolean } = {},
 ): Promise<ResumenGeneracion> {
-  const ahora = opciones.ahora ?? new Date();
   const vacio: ResumenGeneracion = { creados: 0, alumnos: 0, porNivel: [], sinPlan: 0 };
   if (alumnoIds !== 'TODOS' && alumnoIds.length === 0) return vacio;
-  const ciclo = await tx.cicloEscolar.findFirst({
-    where: { tenantId, vigente: true },
-    orderBy: { inicia: 'desc' },
+  // Un ciclo vigente por calendario: cada alumno se cobra con el plan del ciclo de su grupo.
+  const ciclos = await tx.cicloEscolar.findMany({
+    where: dondeCicloVigente(tenantId),
+    orderBy: ORDEN_CICLO_VIGENTE,
     select: { id: true, nombre: true, inicia: true },
   });
-  if (!ciclo) return vacio;
+  let total = vacio;
+  for (const ciclo of ciclos) {
+    const r = await generarEnCiclo(tx, tenantId, ciclo, alumnoIds, opciones);
+    total = {
+      creados: total.creados + r.creados,
+      alumnos: total.alumnos + r.alumnos,
+      porNivel: [...total.porNivel, ...r.porNivel],
+      sinPlan: total.sinPlan + r.sinPlan,
+    };
+  }
+  return total;
+}
+
+async function generarEnCiclo(
+  tx: Tx,
+  tenantId: string,
+  ciclo: { id: string; nombre: string; inicia: Date },
+  alumnoIds: string[] | 'TODOS',
+  opciones: { ahora?: Date; actorId?: string | null; simular?: boolean },
+): Promise<ResumenGeneracion> {
+  const ahora = opciones.ahora ?? new Date();
+  const vacio: ResumenGeneracion = { creados: 0, alumnos: 0, porNivel: [], sinPlan: 0 };
   if (!opciones.simular) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cobro:${tenantId}`}))`;
   }
@@ -345,23 +367,35 @@ export class PlanCobroService {
     }
   }
 
-  private async cicloVigente(tenantId: string) {
-    const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
-      select: { id: true, nombre: true, inicia: true },
+  /** Los ciclos vigentes del plantel, uno por calendario, el escolar primero. */
+  private async ciclosVigentes(tenantId: string) {
+    const ciclos = await this.prisma.cicloEscolar.findMany({
+      where: dondeCicloVigente(tenantId),
+      orderBy: ORDEN_CICLO_VIGENTE,
+      select: { id: true, nombre: true, inicia: true, calendario: true },
     });
-    if (!ciclo) throw new NotFoundException('No hay ciclo vigente: créalo en «Ciclos y grupos».');
-    return ciclo;
+    if (!ciclos.length) throw new NotFoundException('No hay ciclo vigente: créalo en «Ciclos y grupos».');
+    return ciclos;
   }
 
   /**
-   * Los planes del ciclo vigente, uno por nivel con grupos (el plan base se crea si falta), con su calendario de
-   * vencimientos, el ejemplo de una familia con 2 hijos y cuántos alumnos activos tiene el nivel.
+   * Los planes de los ciclos vigentes (uno por calendario), uno por nivel con grupos (el plan base se crea si
+   * falta), con su calendario de vencimientos, el ejemplo de una familia con 2 hijos y cuántos alumnos activos tiene
+   * el nivel. Universidad sale con el ciclo de su calendario; `ciclo` es el principal, para quien solo lee uno.
    */
   async planes(tenantId: string, actor: UsuarioActual) {
     this.exigir(actor);
-    const ciclo = await this.cicloVigente(tenantId);
+    const ciclos = await this.ciclosVigentes(tenantId);
+    const porCiclo = await Promise.all(ciclos.map((c) => this.planesDelCiclo(tenantId, c)));
+    const orden = Object.keys(NOMBRE_NIVEL);
+    return {
+      ciclo: porCiclo[0].ciclo,
+      ciclos: porCiclo.map((p) => p.ciclo),
+      planes: porCiclo.flatMap((p) => p.planes).sort((a, b) => orden.indexOf(a.nivel) - orden.indexOf(b.nivel)),
+    };
+  }
+
+  private async planesDelCiclo(tenantId: string, ciclo: { id: string; nombre: string; inicia: Date; calendario: string }) {
     const niveles = await this.prisma.grupoEscolar.findMany({
       where: { tenantId, cicloId: ciclo.id, archivadoEn: null },
       distinct: ['nivel'],
@@ -378,23 +412,21 @@ export class PlanCobroService {
         _count: { _all: true },
       }),
     ]);
-    const orden = Object.keys(NOMBRE_NIVEL);
     const cicloInicia = fechaEnZona(ciclo.inicia, zonaEscolar());
     return {
-      ciclo: { id: ciclo.id, nombre: ciclo.nombre, inicia: cicloInicia },
-      planes: planes
-        .sort((a, b) => orden.indexOf(a.nivel) - orden.indexOf(b.nivel))
-        .map((p) => {
-          const datos = datosDelPlan(p);
-          return {
-            id: p.id,
-            nivel: p.nivel,
-            ...datos,
-            alumnosActivos: alumnos.find((a) => a.nivel === p.nivel)?._count._all ?? 0,
-            calendario: calendarioDelPlan(datos, cicloInicia),
-            ejemplo: ejemploFamilia(datos, 2),
-          };
-        }),
+      ciclo: { id: ciclo.id, nombre: ciclo.nombre, inicia: cicloInicia, calendario: ciclo.calendario },
+      planes: planes.map((p) => {
+        const datos = datosDelPlan(p);
+        return {
+          id: p.id,
+          nivel: p.nivel,
+          cicloNombre: ciclo.nombre,
+          ...datos,
+          alumnosActivos: alumnos.find((a) => a.nivel === p.nivel)?._count._all ?? 0,
+          calendario: calendarioDelPlan(datos, cicloInicia),
+          ejemplo: ejemploFamilia(datos, 2),
+        };
+      }),
     };
   }
 
@@ -416,7 +448,7 @@ export class PlanCobroService {
    */
   async faltantes(tenantId: string, actor: UsuarioActual, confirmar: boolean, ahora = new Date()) {
     this.exigir(actor);
-    await this.cicloVigente(tenantId);
+    await this.ciclosVigentes(tenantId);
     if (!confirmar) {
       const r = await this.prisma.$transaction((tx) =>
         generarCargosDeInscripcion(tx, tenantId, 'TODOS', { ahora, simular: true }),

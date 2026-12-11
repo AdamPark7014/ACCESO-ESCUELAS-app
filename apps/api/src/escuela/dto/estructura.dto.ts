@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { NIVELES_ESCOLARES, type NivelEscolar } from '@escuela/dominio';
+import { CALENDARIOS, NIVELES_ESCOLARES, type Calendario, type NivelEscolar } from '@escuela/dominio';
 
 /**
  * Aquí solo se comprueban forma y tamaño. Lo que significa (grado dentro del nivel, letra, cupo, fechas,
@@ -21,6 +21,11 @@ export class CrearCicloDto {
   @IsString()
   @MaxLength(30)
   termina!: string;
+
+  @ApiPropertyOptional({ enum: CALENDARIOS, description: 'Calendario del ciclo; sin él, el escolar (SEP).' })
+  @IsOptional()
+  @IsIn(CALENDARIOS)
+  calendario?: Calendario;
 }
 
 export class EditarCicloDto {

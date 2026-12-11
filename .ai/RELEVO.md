@@ -1,5 +1,28 @@
 # RELEVO
 
+- **2026-12-10 ~22:50 México / 04:50 UTC 11-12 (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): calendarios separados construidos. En `main`, sin desplegar.**
+  - **Decisión de Adam:** tarjeta del 11-12 04:31 UTC, «Sí, constrúyelo», sobre `docs/SPEC-CALENDARIOS.md`.
+  - **Dónde:** repo ACCESO-ESCUELAS-app, commit de este bloque (ver `git log`). Hecho en la nube porque la laptop no estaba conectada; `relevo.ps1` no corre aquí (es pwsh de Windows).
+  - **Qué cambió:**
+    - Dominio: enum `Calendario` (ESCOLAR_SEP, SUPERIOR, GUARDERIA), `calendarioDeNivel`, `calendariosDeNiveles`, `NOMBRE_CALENDARIO`.
+    - Esquema: `CicloEscolar.calendario` (default ESCOLAR_SEP) con índice `(tenantId, calendario, vigente)`.
+    - Migración `20261211050000_calendarios_separados`:
+      - plantel solo-universidad: su ciclo pasa a SUPERIOR;
+      - plantel mixto con datos de universidad: nace «<ciclo> · Universidad» con las mismas fechas, recibe grupos, periodos lectivos, planes de cobro, cargos y boletas de universidad, y una copia de los periodos de evaluación.
+    - API: helper `escuela/ciclo-vigente.ts`. Todas las búsquedas `vigente: true` del ciclo usan el calendario del nivel; sin nivel gana el escolar.
+    - Generación de cargos: corre por cada ciclo vigente.
+    - Ciclos y grupos: candado, traslape y «hacer vigente» por calendario. El nombre sigue único en el plantel. Un grupo solo entra al ciclo de su calendario.
+    - El alta de escuela (consola) crea un ciclo por calendario.
+    - El asistente, la oferta y el precio por crédito crean el ciclo de universidad si falta, con las fechas del escolar.
+    - Web «Ciclos y grupos»: una pestaña por calendario, solo si el colegio tiene más de uno. El diálogo de grupos ofrece solo los niveles del calendario.
+  - **Probado:**
+    - Migración contra Postgres 16 de prueba con la semilla, el demo de universidad y un caso mixto: mismas filas que antes, +1 ciclo, +3 periodos de evaluación. Ninguna boleta apunta a un periodo de otro ciclo y `migrate diff` sale sin cambios.
+    - `npm run typecheck` y `npm run test` en verde (API 2289).
+  - **Pendiente:**
+    - Desplegar: necesita la frase de Adam y liberar disco del Hetzner (92 %) antes. La migración mueve datos: respaldo previo obligatorio.
+    - En producción, «Colegio Simulado QuillSlate» tiene el nivel UNIVERSIDAD sin grupos, así que la migración no le crea ciclo superior. Nace solo al crear el primer periodo, grupo o precio de universidad.
+    - Spec de guardería. La pantalla de plan de cobro ya junta los planes de los dos ciclos, pero aún sin pestañas.
+
 - **2026-12-10 ~22:40 México / 04:40 UTC 11-12 (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): spec de calendarios separados. Solo documento, sin código ni despliegue.**
   - **Decisión de Adam que lo origina:** tarjeta del 05-12 22:09 UTC, «Cada calendario por separado» (básica y prepa con ciclo SEP anual; universidad por semestre o cuatrimestre; cada uno con fechas, periodos, cierre, boletas y cargos; que sirva para guardería).
   - **Hallazgo:** el bloque 5 dejó `PeriodoLectivo` dentro del ciclo único del plantel, que es la opción que Adam no eligió. Un cuatrimestre mayo–agosto no cabe y la boleta universitaria comparte periodos con básica.

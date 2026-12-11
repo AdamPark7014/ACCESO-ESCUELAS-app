@@ -32,7 +32,7 @@ function armar(alumnos: Array<{ id: string; nivel: string }>, planes: unknown[] 
   const cargos: Array<Record<string, unknown>> = [];
   const llave = (c: Record<string, unknown>) => `${c.alumnoId}|${c.conceptoId}|${c.cicloId}|${c.periodo}`;
   const tx: any = {
-    cicloEscolar: { findFirst: jest.fn().mockResolvedValue(CICLO) },
+    cicloEscolar: { findFirst: jest.fn().mockResolvedValue(CICLO), findMany: jest.fn().mockResolvedValue([CICLO]) },
     alumno: {
       findMany: jest.fn(async ({ where }: any) =>
         alumnos.filter((a) => !where.id?.in || where.id.in.includes(a.id)),
@@ -89,6 +89,17 @@ describe('Plan de cobro · disparadores (bloque 4)', () => {
     const otra = await generarCargosDeInscripcion(tx, 't1', ['a1'], { ahora: ANTES_DEL_CICLO });
     expect(otra.creados).toBe(0);
     expect(cargos).toHaveLength(11);
+  });
+
+  it('con dos calendarios, cada ciclo vigente genera con sus propios alumnos y planes (docs/SPEC-CALENDARIOS.md)', async () => {
+    const { tx } = armar([{ id: 'a1', nivel: 'PRIMARIA' }]);
+    const SUP = { id: 's26', nombre: '2026-2027 · Universidad', inicia: new Date('2026-08-10T12:00:00Z') };
+    tx.cicloEscolar.findMany.mockResolvedValue([CICLO, SUP]);
+    await generarCargosDeInscripcion(tx, 't1', ['a1'], { ahora: ANTES_DEL_CICLO, simular: true });
+    const ciclosDeAlumnos = tx.alumno.findMany.mock.calls.map((c: any) => c[0].where.grupo.cicloId);
+    expect(ciclosDeAlumnos).toEqual(['c26', 's26']);
+    const ciclosDePlanes = tx.planCobro.findMany.mock.calls.map((c: any) => c[0].where.cicloId);
+    expect(ciclosDePlanes).toEqual(['c26', 's26']);
   });
 
   it('quien entra en enero no debe septiembre', async () => {

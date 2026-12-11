@@ -22,6 +22,7 @@ import {
   type TramoDelCiclo,
   type VeredictoPesos,
 } from './dominio/boleta';
+import { dondeCicloVigente, ORDEN_CICLO_VIGENTE } from './ciclo-vigente';
 
 // S3-ACADEMICO
 const ROLES_GESTION = new Set(['ADMIN', 'DIRECTOR', 'SUPER_ADMIN']);
@@ -97,10 +98,10 @@ export class PeriodosService {
   }
 
   /** El del ciclo vigente, que es contra el que se captura en el día a día. */
-  async porNombreEnCicloVigente(tenantId: string, nombre: string) {
+  async porNombreEnCicloVigente(tenantId: string, nombre: string, nivel?: string | null) {
     const ciclo = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
-      orderBy: { inicia: 'desc' },
+      where: dondeCicloVigente(tenantId, nivel),
+      orderBy: ORDEN_CICLO_VIGENTE,
     });
     if (!ciclo) return { ciclo: null, periodo: null };
     return { ciclo, periodo: await this.porNombre(tenantId, ciclo.id, nombre) };

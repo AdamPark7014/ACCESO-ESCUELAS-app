@@ -14,6 +14,7 @@ import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 import { visiblePorUnidad } from './dominio/unidades';
 import { cursosDe, inscritosEn } from './inscripcion-seccion';
+import { dondeCicloVigente } from './ciclo-vigente';
 
 /**
  * Las tareas de un periodo, por día del calendario del colegio: un examen que
@@ -370,7 +371,7 @@ export class LibroService {
   async calificacionesDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId, activo: true },
-      select: { grupoId: true, grupo: { select: { cicloId: true } } },
+      select: { grupoId: true, nivel: true, grupo: { select: { cicloId: true } } },
     });
     const cicloId = alumno ? await this.cicloDelAlumno(tenantId, alumno) : null;
     if (!alumno || !cicloId) return { periodo: null, cursos: [] };
@@ -478,15 +479,15 @@ export class LibroService {
 
   /**
    * El ciclo del que salen el periodo y las clases de un alumno: el de su grupo o, si no tiene (universitario de
-   * oferta libre, bloque 5), el ciclo vigente del plantel.
+   * oferta libre, bloque 5), el ciclo vigente del calendario de su nivel.
    */
   private async cicloDelAlumno(
     tenantId: string,
-    alumno: { grupo: { cicloId: string } | null },
+    alumno: { nivel: string; grupo: { cicloId: string } | null },
   ): Promise<string | null> {
     if (alumno.grupo) return alumno.grupo.cicloId;
     const vigente = await this.prisma.cicloEscolar.findFirst({
-      where: { tenantId, vigente: true },
+      where: dondeCicloVigente(tenantId, alumno.nivel),
       orderBy: { inicia: 'desc' },
       select: { id: true },
     });
@@ -497,7 +498,7 @@ export class LibroService {
   async promediosDeAlumno(tenantId: string, alumnoId: string, ahora = new Date()) {
     const alumno = await this.prisma.alumno.findFirst({
       where: { id: alumnoId, tenantId, activo: true },
-      select: { grupoId: true, grupo: { select: { cicloId: true } } },
+      select: { grupoId: true, nivel: true, grupo: { select: { cicloId: true } } },
     });
     const cicloId = alumno ? await this.cicloDelAlumno(tenantId, alumno) : null;
     if (!alumno || !cicloId) return { periodo: null, cursos: [] };

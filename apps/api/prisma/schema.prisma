@@ -426,6 +426,15 @@ enum Periodicidad {
   CUATRIMESTRAL
 }
 
+/// Calendario de un ciclo (decisión de Adam del 05-12-2026, docs/SPEC-CALENDARIOS.md). Cada calendario lleva su
+/// propio ciclo vigente: preescolar a prepa en ESCOLAR_SEP, universidad en SUPERIOR, guardería en GUARDERIA.
+/// El nivel decide el calendario con `calendarioDeNivel` de packages/dominio.
+enum Calendario {
+  ESCOLAR_SEP
+  SUPERIOR
+  GUARDERIA
+}
+
 /// Un nivel que la escuela atiende y cómo se organiza. Uno por nivel y escuela.
 model NivelDeEscuela {
   id                   String            @id @default(cuid())
@@ -521,6 +530,8 @@ enum OrigenMarcaje {
 model CicloEscolar {
   id        String   @id @default(cuid())
   tenantId  String
+  /// Un ciclo vigente por plantel y calendario; dos calendarios sí pueden encimarse en fechas.
+  calendario Calendario @default(ESCOLAR_SEP)
   nombre    String
   inicia    DateTime
   termina   DateTime
@@ -537,6 +548,7 @@ model CicloEscolar {
   periodosLectivos PeriodoLectivo[]
 
   @@unique([tenantId, nombre])
+  @@index([tenantId, calendario, vigente])
 }
 
 model GrupoEscolar {
