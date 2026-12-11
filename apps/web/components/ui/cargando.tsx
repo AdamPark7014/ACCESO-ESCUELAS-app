@@ -66,7 +66,7 @@ export function FilasEsqueleto({ n = 5, alto = 44 }: { n?: number; alto?: number
 }
 
 /** Rejilla de indicadores en carga. Va con `<FilaKpis>`. */
-export function KpisEsqueleto({ n = 4 }: { n?: number }) {
+export function KpisEsqueleto({ n = 4, conEnlace = true }: { n?: number; conEnlace?: boolean }) {
   // Es el mismo `Kpi` en modo cargando (icono, etiqueta, cifra y ayuda): antes
   // eran dos líneas sueltas más bajas que la tarjeta real y, al llegar los
   // datos, todo lo de abajo brincaba 50 px (capataz, 03-12-2026: CLS 0.14).
@@ -81,7 +81,9 @@ export function KpisEsqueleto({ n = 4 }: { n?: number }) {
           ayuda={' '}
           // Con enlace (invisible): la mayoría de los indicadores llevan a una lista y la tarjeta real
           // mide una línea más que una sin enlace.
-          href="#"
+          // `conEnlace={false}` para las pantallas cuyas tarjetas no llevan a ningún lado (entradas del plantel): con la
+          // línea de enlace de más el esqueleto medía 27 px de más y al llegar los datos todo subía.
+          href={conEnlace ? '#' : undefined}
           etiquetaEnlace={' '}
           icono={<Box sx={{ width: 24, height: 24 }} />}
         />

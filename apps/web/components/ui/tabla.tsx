@@ -98,6 +98,12 @@ export interface PropsTabla<T extends GridValidRowModel> {
    * se repite en otra celda o está en la ficha.
    */
   ocultasEnTelefono?: readonly string[];
+  /**
+   * Cuántas filas se espera que traiga, para el esqueleto mientras carga y aún no hay ninguna. Sin esto el esqueleto
+   * son 5 filas y, al llegar 25, todo lo de abajo brinca cientos de píxeles (capataz, 11-12-2026: CLS 0.103 a
+   * 2560 px). Si hay datos viejos en pantalla (se está refrescando) no se usa: manda lo que ya hay.
+   */
+  filasEsperadas?: number;
 }
 
 /** Alto de la barra de herramientas, para el cálculo del alto automático. */
@@ -221,6 +227,7 @@ function TablaBase<T extends GridValidRowModel>({
   exportar,
   secundarias,
   ocultasEnTelefono,
+  filasEsperadas,
 }: PropsTabla<T>) {
   const conBarra = Boolean(buscar || exportar);
   const tema = useTheme();
@@ -231,7 +238,8 @@ function TablaBase<T extends GridValidRowModel>({
   // Alto calculado: cabecera + filas visibles + paginador. Evita el clásico
   // `height: 400` que deja media tabla vacía o corta la última fila.
   const altoFila = ALTO_FILA[densidad];
-  const visibles = Math.min(Math.max(filas.length, cargando ? 5 : 1), porPagina);
+  const esqueleto = filas.length === 0 && filasEsperadas ? filasEsperadas : 5;
+  const visibles = Math.min(Math.max(filas.length, cargando ? esqueleto : 1), porPagina);
   const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
   const filasVariables = Boolean(extra?.getRowHeight);
 

@@ -54,6 +54,7 @@ function paso(
   ocurrioEn: string,
   sentido: 'ENTRADA' | 'SALIDA' | 'DESCONOCIDO',
   clasificacion: ClasificacionPaso | null = null,
+  origen?: 'TORNIQUETE' | 'MANUAL',
 ): MarcajeAsistencia {
   return {
     id: `m-${alumnoId}-${ocurrioEn}-${sentido}`,
@@ -61,6 +62,7 @@ function paso(
     ocurrioEn,
     sentido,
     clasificacion,
+    ...(origen ? { origen } : {}),
   } as unknown as MarcajeAsistencia;
 }
 
@@ -543,4 +545,53 @@ test('los pasos de dos alumnos no se mezclan al agruparlos', () => {
   ]);
   assert.equal(mapa.size, 2);
   assert.equal(mapa.get('a1')!.length, 2);
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   El pase de lista a mano (11-12-2026)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+test('una entrada marcada a mano es MARCADO_A_MANO: presente, pero ni puntual ni sin juzgar', () => {
+  const [fila] = construirPase([alumno('a1')], [paso('a1', '2026-09-07T16:35:00.000Z', 'ENTRADA', null, 'MANUAL')]);
+  assert.equal(fila!.estado, 'MARCADO_A_MANO');
+  assert.equal(fila!.aMano, true);
+});
+
+test('un paso sin origen (respuesta vieja) se lee como del torniquete', () => {
+  assert.equal(estadoDe([paso('a1', '2026-09-07T13:45:00.000Z', 'ENTRADA', null)]), 'SIN_CLASIFICAR');
+  assert.equal(estadoDe([paso('a1', '2026-09-07T13:45:00.000Z', 'ENTRADA', 'ENTRADA', 'TORNIQUETE')]), 'PRESENTE');
+});
+
+test('lo marcado a mano cuenta como asistencia (no es falta) pero no como retardo ni sin clasificar', () => {
+  const filas = construirPase(
+    [alumno('a1'), alumno('a2')],
+    [paso('a1', '2026-09-07T16:35:00.000Z', 'ENTRADA', null, 'MANUAL')],
+  );
+  const t = totalizar(filas, 0);
+  assert.equal(t.presentes, 1);
+  assert.equal(t.faltas, 1);
+  assert.equal(t.retardos, 0);
+  assert.equal(t.sinClasificar, 0);
+});
+
+test('con la entrada a mano y una salida del torniquete no se inventa el tiempo dentro', () => {
+  const [fila] = construirPase(
+    [alumno('a1')],
+    [
+      paso('a1', '2026-09-07T16:35:00.000Z', 'ENTRADA', null, 'MANUAL'),
+      paso('a1', '2026-09-07T20:00:00.000Z', 'SALIDA', 'SALIDA', 'TORNIQUETE'),
+    ],
+  );
+  assert.equal(fila!.minutosDentro, null);
+});
+
+test('si el torniquete ya vio la entrada, esa manda sobre la marcada a mano', () => {
+  const [fila] = construirPase(
+    [alumno('a1')],
+    [
+      paso('a1', '2026-09-07T13:45:00.000Z', 'ENTRADA', 'ENTRADA', 'TORNIQUETE'),
+      paso('a1', '2026-09-07T16:35:00.000Z', 'ENTRADA', null, 'MANUAL'),
+    ],
+  );
+  assert.equal(fila!.estado, 'PRESENTE');
 });

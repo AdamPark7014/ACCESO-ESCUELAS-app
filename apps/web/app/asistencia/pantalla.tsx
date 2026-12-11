@@ -139,6 +139,7 @@ const PINTA: Record<EstadoAsistencia, { estado: EstadoAcceso; texto: string }> =
   RETARDO: { estado: 'retardo', texto: 'Entró tarde' },
   DESCARTADO: { estado: 'silencioso', texto: 'Paso descartado' },
   SIN_CLASIFICAR: { estado: 'silencioso', texto: 'Sin clasificar' },
+  MARCADO_A_MANO: { estado: 'permitido', texto: 'Entrada a mano' },
   SIN_ENTRADA: { estado: 'silencioso', texto: 'Sin hora de entrada' },
   PRESENTE: { estado: 'permitido', texto: 'Entró' },
 };
@@ -261,6 +262,17 @@ export function PantallaAsistencia() {
   );
 
   const grupos = React.useMemo(() => porGrupo(pase), [pase]);
+
+  /**
+   * Cuántas filas tendrán las dos tablas, para el esqueleto. La matrícula llega aparte de los marcajes y ya dice
+   * cuántos alumnos activos y cuántos grupos hay: con eso la tabla ocupa su sitio mientras carga y no empuja lo de
+   * abajo al llegar los datos (capataz, 11-12-2026).
+   */
+  const esperadas = React.useMemo(() => {
+    if (!roster) return { alumnos: 25, grupos: 8 };
+    const activos = roster.filter((a) => a.activo);
+    return { alumnos: activos.length, grupos: new Set(activos.map((a) => a.grupoId ?? SIN_GRUPO)).size };
+  }, [roster]);
 
   /** El desplegable: los grupos que tienen alumnos delante, en orden de nombre. */
   const opcionesGrupo = React.useMemo(
@@ -424,7 +436,11 @@ export function PantallaAsistencia() {
       headerName: 'Entrada',
       width: 110,
       renderCell: (p) => (
-        <span className="ae-cifras">{p.row.entradaIso ? hora(p.row.entradaIso) : '—'}</span>
+        p.row.aMano && p.row.entradaIso ? (
+          <span title={`Registrada a mano a las ${hora(p.row.entradaIso)}`}>A mano</span>
+        ) : (
+          <span className="ae-cifras">{p.row.entradaIso ? hora(p.row.entradaIso) : '—'}</span>
+        )
       ),
     },
     {
@@ -462,7 +478,8 @@ export function PantallaAsistencia() {
     {
       field: 'faltas',
       headerName: 'Sin registro',
-      width: 100,
+      // El rótulo con su flecha de orden mide ~118 px: con 100 se cortaba con «…» (capataz, 11-12-2026).
+      width: 130,
       type: 'number',
       renderCell: (p) => (
         <span
@@ -479,7 +496,7 @@ export function PantallaAsistencia() {
     {
       field: 'retardos',
       headerName: 'Entraron tarde',
-      width: 110,
+      width: 150,
       type: 'number',
       renderCell: (p) => <span className="ae-cifras">{p.row.retardos}</span>,
     },
@@ -827,7 +844,7 @@ export function PantallaAsistencia() {
           >
             <FilaKpis>
               {cargando ? (
-                <KpisEsqueleto n={4} />
+                <KpisEsqueleto n={4} conEnlace={false} />
               ) : (
                 <>
                   <Kpi
@@ -898,19 +915,10 @@ export function PantallaAsistencia() {
             </FilaKpis>
           </Seccion>
 
-          {/* ── Salidas: lo que parece un fallo y no lo es ──────────────── */}
-          {!cargando && totales.presentes > 0 && totales.conSalida < totales.presentes && (
-            <Alert severity="info">
-              {esHoy && totales.conSalida === 0
-                ? 'Todavía no hay ninguna salida registrada. Los alumnos salen por la tarde; a esta hora la columna «Salida» está vacía a propósito.'
-                : esHoy
-                  ? `${numero(totales.conSalida)} de ${numero(totales.presentes)} salidas registradas. Preescolar sale antes que el resto, así que la columna se va llenando por grupos a lo largo de la tarde.`
-                  : `${numero(totales.presentes - totales.conSalida)} alumnos entraron y no registran salida ese día. El torniquete de salida no siempre alcanza a todo el mundo; no quiere decir que se quedaran dentro.`}
-            </Alert>
-          )}
-
           {/* ── Por grupo ───────────────────────────────────────────────── */}
-          {!permisos.esTutor && grupos.length > 1 && (
+          {/* Mientras carga ya está su sitio con el esqueleto: si aparecía de golpe al llegar los datos empujaba «Alumno
+              por alumno» hacia abajo (CLS 0.104, capataz 11-12-2026). */}
+          {!permisos.esTutor && (cargando || grupos.length > 1) && (
             <Seccion
               titulo="Por grupo"
               descripcion="Todo el plantel, sin filtrar. Pulsa un grupo para ver su lista alumno por alumno."
@@ -918,6 +926,10 @@ export function PantallaAsistencia() {
               <Tabla
                 filas={grupos}
                 columnas={columnasGrupo}
+                filasEsperadas={esperadas.grupos}
+                // Con datos de verdad estas columnas ya no caben en una tablet vertical: se van primero las que
+                // se deducen del resto (nivel; «sin clasificar» solo existe si hay algo que contar).
+                secundarias={['nivel', 'sinClasificar']}
                 cargando={cargando}
                 porPagina={25}
                 etiqueta={`Asistencia por grupo del ${filtros.fecha}`}
@@ -943,6 +955,10 @@ export function PantallaAsistencia() {
             <Tabla
               filas={filas}
               columnas={columnasAlumno}
+              filasEsperadas={esperadas.alumnos}
+              // En 820 px las seis columnas pedían 880 px de 770: un scroll de lado que nadie pidió (capataz,
+              // 11-12-2026). Se van primero el tiempo dentro, luego el grupo y al final la salida.
+              secundarias={['minutosDentro', 'grupo', 'salidaIso']}
               cargando={cargando}
               porPagina={25}
               etiqueta={`Entradas del ${filtros.fecha}`}
@@ -954,6 +970,17 @@ export function PantallaAsistencia() {
                 accion: hayFiltros ? <Button onClick={limpiar}>Quitar filtros</Button> : undefined,
               }}
             />
+            {/* Las salidas van debajo de la tabla y no arriba: el aviso aparece cuando llegan los datos y, sobre las
+                tablas, empujaba todo 80 px (CLS 0.103 a 2560 px; capataz, 11-12-2026). */}
+            {!cargando && totales.presentes > 0 && totales.conSalida < totales.presentes && (
+              <Alert severity="info">
+                {esHoy && totales.conSalida === 0
+                  ? 'Todavía no hay ninguna salida registrada. Los alumnos salen por la tarde; a esta hora la columna «Salida» está vacía a propósito.'
+                  : esHoy
+                    ? `${numero(totales.conSalida)} de ${numero(totales.presentes)} salidas registradas. Preescolar sale antes que el resto, así que la columna se va llenando por grupos a lo largo de la tarde.`
+                    : `${numero(totales.presentes - totales.conSalida)} alumnos entraron y no registran salida ese día. El torniquete de salida no siempre alcanza a todo el mundo; no quiere decir que se quedaran dentro.`}
+              </Alert>
+            )}
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
               «Retardo» y «Presente» son el veredicto que el motor de acceso guardó en el marcaje
               al ocurrir el paso, contra la hora de entrada del nivel del alumno.{' '}

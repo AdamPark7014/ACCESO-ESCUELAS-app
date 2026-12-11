@@ -1505,6 +1505,45 @@ export const asistenciaEscolar = {
   grupos: (tenantId: string) => pedir<GrupoDelCiclo[]>(`/tenants/${tenantId}/grupos`),
 };
 
+/* ── El pase de lista a mano (11-12-2026: «Marcar presente») ───────────────
+   POST /tenants/:t/asistencia/manual — ADMIN, DIRECTOR, DOCENTE, SUPER_ADMIN. Un DOCENTE solo marca en los grupos que da
+   hoy: si cuela un alumno ajeno se rechaza la petición ENTERA (403) y no se escribe nada. Idempotente por alumno, día y
+   sentido: pulsar dos veces no duplica, y a quien el torniquete ya vio no se le añade una segunda fila. El marcaje queda
+   con origen MANUAL, autor y motivo, y NO cuenta como puntualidad de torniquete. */
+
+export interface PaseDeListaManual {
+  alumnoIds: string[];
+  /** «YYYY-MM-DD». Por omisión hoy; ni futuro ni más de 30 días atrás. */
+  fecha?: string;
+  sentido?: 'ENTRADA' | 'SALIDA';
+  /** Obligatorio, al menos 3 caracteres. */
+  motivo: string;
+}
+
+export interface ResultadoPaseManual {
+  fecha: string;
+  sentido: 'ENTRADA' | 'SALIDA';
+  origen: 'MANUAL';
+  motivo: string;
+  /** La hora guardada: una convención, no una llegada observada. */
+  ocurrioEn: string;
+  creados: number;
+  marcajes: Array<{ id: string; alumnoId: string; alumno: string }>;
+  /** Quién ya tenía un paso ese día y por eso no se duplicó. */
+  yaTenianPaso: Array<{ alumnoId: string; alumno: string; origen: string; ocurrioEn: string }>;
+  bajasOmitidas: Array<{ alumnoId: string; alumno: string }>;
+  /** A cuántos alumnos se les avisó a su familia (solo el día en curso). */
+  familiasAvisadas: number;
+}
+
+export const asistenciaManual = {
+  registrar: (tenantId: string, datos: PaseDeListaManual) =>
+    pedir<ResultadoPaseManual>(`/tenants/${tenantId}/asistencia/manual`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+};
+
 /* ══════════════════════════════════════════════════════════════════════════
    P1-PANEL — lo que necesita la portada, tipado
    Solo se AÑADE: nada de lo de arriba cambia.

@@ -16,9 +16,11 @@ import {
   EtiquetaAcceso,
   Iniciales,
   Pagina,
+  useAviso,
+  useConfirmar,
   usePermisos,
 } from '../../components/ui';
-import { asistenciaEscolar } from '../../lib/api';
+import { asistenciaEscolar, asistenciaManual } from '../../lib/api';
 import { numero } from '../../lib/formato';
 import { useJornada } from '../../lib/jornada';
 import { nombreDePila } from '../../lib/nombre';
@@ -30,9 +32,12 @@ import {
   SIN_GRUPO,
   armarJornada,
   cierreDeEntrada,
+  MINIMO_MOTIVO,
   pasaElFiltro,
   pintaDeEstado,
+  sePuedeMarcarPresente,
   sospechaDeLector,
+  textoDeResultado,
   yaCerroLaEntrada,
   type AlumnoEnLista,
   type FiltroDeAlumnos,
@@ -44,11 +49,14 @@ import type { MarcajeAsistencia } from '@escuela/dominio';
 /**
  * «Mi jornada»: la portada del maestro (11-12-2026).
  *
- * Es de solo consulta, y es a propósito. QuillSlate controla accesos: no se pasa lista ni se
- * califica. La pregunta del maestro al abrir es una —¿ya llegaron mis alumnos?— y la
- * contesta por grupo y por alumno con lo que registró el torniquete. Es la misma pantalla que
- * tiene la app Android, con la misma regla de la hora: nada se pinta como falta hasta que cierra
- * la entrada (ver `jornada-docente.ts`).
+ * QuillSlate controla accesos: no se califica ni se lleva clase. La pregunta del maestro al abrir es
+ * una —¿ya llegaron mis alumnos?— y la contesta por grupo y por alumno con lo que registró el
+ * torniquete. Es la misma pantalla que tiene la app Android, con la misma regla de la hora: nada se
+ * pinta como falta hasta que cierra la entrada (ver `jornada-docente.ts`).
+ *
+ * Una sola escritura, y con rastro: si el lector no vio a un alumno que sí está en el salón, el maestro
+ * lo marca presente a mano («Marcar presente»). Pide confirmación y un motivo, deja su nombre y el
+ * motivo, avisa a la familia de que entró (nunca como falta) y el estado se actualiza sin recargar.
  *
  * Los datos son los de siempre —matrícula del maestro y pasos del día—, así que no hay una
  * petición propia que mantener y el servidor sigue siendo quien recorta por rol.
@@ -75,6 +83,12 @@ export function PortadaDocente() {
   const [intento, setIntento] = React.useState(0);
   const [refrescando, setRefrescando] = React.useState(false);
   const hayDatosRef = React.useRef(false);
+
+  // «Marcar presente»: quién está en vuelo (el botón queda quieto y un segundo toque no repite la petición).
+  const confirmar = useConfirmar();
+  const aviso = useAviso();
+  const [marcando, setMarcando] = React.useState<ReadonlySet<string>>(() => new Set());
+  const marcandoRef = React.useRef<Set<string>>(new Set());
 
   // La hora corre sola: al llegar al cierre de la entrada el rojo y el aviso del lector aparecen
   // sin que el maestro tenga que recargar.
@@ -138,6 +152,51 @@ export function PortadaDocente() {
   // La jornada solo sirve para saber a qué hora cierra la entrada; si no se puede leer, la portada
   // sigue y simplemente no alarma (ver `yaCerroLaEntrada`).
   const { jornada } = useJornada(tenantId);
+
+  /**
+   * Marca presente a un alumno que el lector no vio. Confirma con motivo, escribe una sola vez (aunque se toque dos
+   * veces) y deja la lista al día con una consulta de los pasos de hoy, sin recargar la página.
+   */
+  const marcarPresente = React.useCallback(
+    async (alumnoId: string, nombre: string) => {
+      if (!tenantId || marcandoRef.current.has(alumnoId)) return;
+      marcandoRef.current.add(alumnoId); // el candado va antes de abrir el diálogo: un segundo toque ya no entra
+      setMarcando(new Set(marcandoRef.current));
+      try {
+        const r = await confirmar({
+          titulo: `¿Marcar presente a ${nombre}?`,
+          descripcion:
+            'Se registra su entrada con tu nombre y el motivo, y su familia recibe el aviso de que entró. ' +
+            'Una entrada a mano no cuenta como puntualidad del torniquete.',
+          textoConfirmar: 'Marcar presente',
+          exigeMotivo: true,
+          minimoMotivo: MINIMO_MOTIVO,
+          etiquetaMotivo: 'Motivo (por ejemplo: el lector no lo registró)',
+        });
+        if (!r.confirmado) return;
+        const res = await asistenciaManual.registrar(tenantId, { alumnoIds: [alumnoId], motivo: r.motivo });
+        aviso.exito(
+          textoDeResultado(nombre, {
+            creados: res.creados,
+            yaTenianPaso: res.yaTenianPaso.length,
+            familiasAvisadas: res.familiasAvisadas,
+          }),
+        );
+        try {
+          setMarcajes(await asistenciaEscolar.delDia(tenantId, fechaEscolarDeHoy()));
+          setActualizadoEn(new Date());
+        } catch {
+          setIntento((n) => n + 1); // el marcaje ya quedó: que el refresco normal lo recupere
+        }
+      } catch (e) {
+        aviso.desdeError(e);
+      } finally {
+        marcandoRef.current.delete(alumnoId);
+        setMarcando(new Set(marcandoRef.current));
+      }
+    },
+    [tenantId, confirmar, aviso],
+  );
 
   const j = React.useMemo(() => (alumnos && marcajes ? armarJornada(alumnos, marcajes) : null), [alumnos, marcajes]);
   const cierre = React.useMemo(
@@ -330,6 +389,9 @@ export function PortadaDocente() {
                     alAlternar={() => alternar(g.id)}
                     yaCerro={yaCerro}
                     bloqueado={filtro !== 'todos'}
+                    puedeMarcar={permisos.puedePasarListaClase}
+                    marcando={marcando}
+                    alMarcar={marcarPresente}
                   />
                 </Box>
               );
@@ -369,6 +431,9 @@ function TarjetaDeGrupo({
   alAlternar,
   yaCerro,
   bloqueado,
+  puedeMarcar,
+  marcando,
+  alMarcar,
 }: {
   grupo: GrupoDeLaJornada;
   alumnos: GrupoDeLaJornada['alumnos'];
@@ -377,6 +442,11 @@ function TarjetaDeGrupo({
   yaCerro: boolean | null;
   /** Con un filtro puesto la lista no se pliega: es el resultado del filtro. */
   bloqueado: boolean;
+  /** ¿Puede este usuario marcar presente a mano? (la capacidad `puedePasarListaClase`) */
+  puedeMarcar: boolean;
+  /** Alumnos con una petición en vuelo: su botón queda quieto. */
+  marcando: ReadonlySet<string>;
+  alMarcar: (alumnoId: string, nombre: string) => void;
 }) {
   const idLista = React.useId();
   const resumen = [
@@ -445,7 +515,14 @@ function TarjetaDeGrupo({
         >
           {alumnos.map((f) => {
             const pinta = pintaDeEstado(f.estado, yaCerro);
-            const detalle = f.entradaIso && f.estado !== 'SIN_ENTRADA' ? `Entrada ${hora(f.entradaIso)}` : null;
+            // Una entrada a mano guarda la hora del tecleo: se dice como registro, no como llegada.
+            const detalle =
+              f.entradaIso && f.estado !== 'SIN_ENTRADA'
+                ? f.aMano
+                  ? `Marcado a mano a las ${hora(f.entradaIso)}`
+                  : `Entrada ${hora(f.entradaIso)}`
+                : null;
+            const enVuelo = marcando.has(f.id);
             return (
               <Stack
                 component="li"
@@ -470,6 +547,21 @@ function TarjetaDeGrupo({
                     <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
                       {detalle}
                     </Typography>
+                  )}
+                  {puedeMarcar && sePuedeMarcarPresente(f.estado) && (
+                    <Box sx={{ mt: 0.25 }}>
+                      {/* Texto, no contorno: quince renglones con su caja serían una pared; la acción es secundaria al estado. */}
+                      <Button
+                        size="small"
+                        variant="text"
+                        disabled={enVuelo}
+                        onClick={() => alMarcar(f.id, f.alumno)}
+                        aria-label={`Marcar presente a ${f.alumno}`}
+                        sx={{ ml: -1, minHeight: 32, '@media (pointer: coarse)': { minHeight: 44 } }}
+                      >
+                        {enVuelo ? 'Marcando…' : 'Marcar presente'}
+                      </Button>
+                    </Box>
                   )}
                 </Box>
                 <EtiquetaAcceso estado={pinta.tono} texto={pinta.texto} />

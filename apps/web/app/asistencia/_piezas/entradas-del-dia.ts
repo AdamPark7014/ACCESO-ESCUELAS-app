@@ -70,6 +70,10 @@ export const SIN_GRUPO = 'Sin grupo';
  * - `DESCARTADO` — el motor vio la entrada y dijo `NINGUNA`: un intento que
  *   el lector marcó fallido, o un segundo paso comido por el anti-passback.
  *   Consta que el torniquete habló, no que el alumno entrara.
+ * - `MARCADO_A_MANO` — el maestro (o dirección) registró la entrada a mano
+ *   (pase de lista, 11-12-2026): consta que estuvo, no a qué hora llegó. La
+ *   hora guardada es la del tecleo, así que ni se enseña como llegada ni se
+ *   juzga su puntualidad.
  * - `SIN_CLASIFICAR` — hay entrada y **nadie la ha juzgado** (`null`). Ni
  *   puntual ni retardo: desconocido, y así se dice.
  * - `SIN_ENTRADA` — no es teórico: si el torniquete de entrada falla y el de
@@ -82,6 +86,7 @@ export type EstadoAsistencia =
   | 'RETARDO'
   | 'DESCARTADO'
   | 'SIN_CLASIFICAR'
+  | 'MARCADO_A_MANO'
   | 'SIN_ENTRADA'
   | 'PRESENTE';
 
@@ -91,8 +96,9 @@ const ORDEN: Record<EstadoAsistencia, number> = {
   RETARDO: 1,
   DESCARTADO: 2,
   SIN_CLASIFICAR: 3,
-  SIN_ENTRADA: 4,
-  PRESENTE: 5,
+  MARCADO_A_MANO: 4,
+  SIN_ENTRADA: 5,
+  PRESENTE: 6,
 };
 
 export interface FilaPase {
@@ -105,6 +111,8 @@ export interface FilaPase {
   estado: EstadoAsistencia;
   /** Para ordenar la columna de estado por gravedad, no por alfabeto. */
   ordenEstado: number;
+  /** La entrada la tecleó una persona (pase de lista): su hora no es una llegada observada. */
+  aMano: boolean;
   entradaIso: string | null;
   /**
    * El veredicto tal cual lo guardó el motor para el paso de entrada. Se
@@ -234,9 +242,13 @@ export function construirPase(
 
       const veredicto = entrada?.clasificacion ?? null;
 
+      // El origen manda sobre el veredicto: un paso a mano llega sin clasificar y no es «sin juzgar» por descuido.
+      const aMano = !!entrada && (entrada.origen ?? 'TORNIQUETE') !== 'TORNIQUETE';
+
       let estado: EstadoAsistencia;
       if (suyos.length === 0) estado = 'FALTA';
       else if (!entrada) estado = 'SIN_ENTRADA';
+      else if (aMano) estado = 'MARCADO_A_MANO';
       else if (veredicto === 'RETARDO') estado = 'RETARDO';
       else if (veredicto === 'ENTRADA') estado = 'PRESENTE';
       else if (veredicto === 'NINGUNA') estado = 'DESCARTADO';
@@ -247,7 +259,7 @@ export function construirPase(
       else estado = 'SIN_CLASIFICAR';
 
       const minutosDentro =
-        entrada && salida
+        entrada && salida && !aMano
           ? Math.max(
               0,
               Math.round(
@@ -264,6 +276,7 @@ export function construirPase(
         nivel: a.nivel,
         estado,
         ordenEstado: ORDEN[estado],
+        aMano,
         entradaIso: entrada?.ocurrioEn ?? null,
         veredicto,
         salidaIso: salida?.ocurrioEn ?? null,

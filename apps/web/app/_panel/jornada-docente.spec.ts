@@ -27,9 +27,12 @@ import {
   armarJornada,
   fraseDePendientes,
   cierreDeEntrada,
+  motivoValido,
   pasaElFiltro,
   pintaDeEstado,
+  sePuedeMarcarPresente,
   sospechaDeLector,
+  textoDeResultado,
   yaCerroLaEntrada,
   type AlumnoEnLista,
   type GrupoDeLaJornada,
@@ -268,4 +271,47 @@ test('la frase: si todos entraron lo dice, y sin la hora del cierre no inventa u
   assert.equal(fraseDePendientes(0, 0, true, '07:15'), 'Todos tus alumnos ya entraron.');
   assert.equal(fraseDePendientes(0, 3, false, null), 'Todos tus alumnos ya entraron · 3 entraron tarde.');
   assert.equal(fraseDePendientes(5, 0, null, null), 'Faltan 5 por entrar.');
+});
+
+/* ── «Marcar presente» ─────────────────────────────────────────────────── */
+
+test('solo se ofrece marcar presente a quien no tiene paso o a quien el lector descartó', () => {
+  assert.equal(sePuedeMarcarPresente('FALTA'), true);
+  assert.equal(sePuedeMarcarPresente('DESCARTADO'), true);
+  for (const e of ['RETARDO', 'PRESENTE', 'SIN_CLASIFICAR', 'MARCADO_A_MANO', 'SIN_ENTRADA'] as const) {
+    assert.equal(sePuedeMarcarPresente(e), false, e);
+  }
+});
+
+test('el motivo pide al menos tres letras, sin contar espacios', () => {
+  assert.equal(motivoValido(''), false);
+  assert.equal(motivoValido('  x '), false);
+  assert.equal(motivoValido('lector'), true);
+});
+
+test('un alumno marcado a mano se lee «Entrada a mano» en verde, con la hora del registro y no como llegada', () => {
+  assert.deepEqual(pintaDeEstado('MARCADO_A_MANO', true), { texto: 'Entrada a mano', tono: 'permitido' });
+  const j = armarJornada(
+    [alumno('a1', 'g1', '3o A')],
+    [{ ...paso('a1', '2026-09-07T16:35:00.000Z', 'ENTRADA'), origen: 'MANUAL' } as unknown as MarcajeAsistencia],
+  );
+  assert.equal(j.conEntrada, 1);
+  assert.equal(j.sinEntrada, 0);
+  assert.equal(j.grupos[0]!.alumnos[0]!.aMano, true);
+});
+
+test('lo que se le dice al maestro: entró y se avisó, ya lo tenía, o no se registró', () => {
+  assert.equal(
+    textoDeResultado('Ana', { creados: 1, yaTenianPaso: 0, familiasAvisadas: 1 }),
+    'Ana quedó presente. Se avisó a su familia.',
+  );
+  assert.equal(
+    textoDeResultado('Ana', { creados: 1, yaTenianPaso: 0, familiasAvisadas: 0 }),
+    'Ana quedó presente.',
+  );
+  assert.equal(
+    textoDeResultado('Ana', { creados: 0, yaTenianPaso: 1, familiasAvisadas: 0 }),
+    'Ana ya tenía registro de hoy: no se duplicó.',
+  );
+  assert.equal(textoDeResultado('Ana', { creados: 0, yaTenianPaso: 0, familiasAvisadas: 0 }), 'No se registró a Ana.');
 });

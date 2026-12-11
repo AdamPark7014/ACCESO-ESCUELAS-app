@@ -1,9 +1,9 @@
 /**
  * «Mi jornada»: lo que un maestro abre por la mañana, resuelto sin React.
  *
- * QuillSlate ya no pasa lista ni califica (11-12-2026): el maestro no marca nada.
- * Lo que le sirve es saber, de SUS alumnos, quién ya cruzó el torniquete hoy y quién
- * no, para avisar en caseta o con la familia. Esa es la única pregunta de la portada.
+ * QuillSlate ya no califica ni lleva clases (11-12-2026). Lo que le sirve al maestro es saber, de
+ * SUS alumnos, quién ya cruzó el torniquete hoy y quién no, para avisar en caseta o con la familia;
+ * y si el lector no lo vio pero el niño está en el salón, marcarlo presente a mano (con motivo).
  *
  * ── De dónde sale todo ──
  *
@@ -166,6 +166,8 @@ export function pintaDeEstado(
       return { texto: 'Paso descartado', tono: 'silencioso' };
     case 'SIN_CLASIFICAR':
       return { texto: 'Entró', tono: 'permitido' };
+    case 'MARCADO_A_MANO':
+      return { texto: 'Entrada a mano', tono: 'permitido' };
     case 'SIN_ENTRADA':
       return { texto: 'Solo salida', tono: 'silencioso' };
     case 'PRESENTE':
@@ -260,4 +262,32 @@ export function fraseDePendientes(
     return `${faltan}${tarde}. La entrada cierra a las ${hora}${hora.endsWith('.') ? '' : '.'}`;
   }
   return `${faltan}${tarde}.`;
+}
+
+/**
+ * ¿A este alumno se le ofrece «Marcar presente»? A quien no tiene ningún paso y a quien el lector descartó: ahí el
+ * sistema no sabe si vino y el maestro sí. Un alumno con entrada (del torniquete o a mano) no se vuelve a marcar,
+ * y uno con solo salida ya consta que estuvo.
+ */
+export function sePuedeMarcarPresente(estado: EstadoAsistencia): boolean {
+  return estado === 'FALTA' || estado === 'DESCARTADO';
+}
+
+/** El servidor exige un motivo de al menos tres letras; la pantalla no debe ir más floja. */
+export const MINIMO_MOTIVO = 3;
+
+export function motivoValido(motivo: string): boolean {
+  return motivo.trim().length >= MINIMO_MOTIVO;
+}
+
+/** Qué se le dice al maestro cuando el servidor contestó. Singular y plural, y honesto si no se avisó. */
+export function textoDeResultado(
+  nombre: string,
+  r: { creados: number; yaTenianPaso: number; familiasAvisadas: number },
+): string {
+  if (r.creados === 0 && r.yaTenianPaso > 0) return `${nombre} ya tenía registro de hoy: no se duplicó.`;
+  if (r.creados === 0) return `No se registró a ${nombre}.`;
+  return r.familiasAvisadas > 0
+    ? `${nombre} quedó presente. Se avisó a su familia.`
+    : `${nombre} quedó presente.`;
 }
