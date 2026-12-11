@@ -1,5 +1,28 @@
 # RELEVO
 
+- **2026-12-11 ~01:15 México / 07:15 UTC (claude-code en la laptop): QuillSlate «solo accesos», etapa 2. Las apps nativas dejan de llamar a lo que la API ya no tiene. En `main`, sin desplegar ni publicar.**
+  - **Decisión de Adam (11-12):** QuillSlate baja a solo accesos (entradas y salidas, aviso a papás, justificantes, cobro por pasarela). Esta etapa recorta Android e iOS; la etapa 1 (`245d96c`) recortó API, web y menú. Todo el código viejo sigue en la etiqueta `plataforma-completa-2026-12`.
+  - **Commits:** Android `b91d38f`, iOS `cb2ae0f` (uno por plataforma).
+  - **Se quitó de las dos apps:** aula, tareas, calificaciones, boletas, horario, conducta, ficha médica, comunicados, mensajes y conversaciones, inscripción de universidad, pase de lista manual, calificar, reportes y todo lo que usaba la cámara o los archivos (en Android también el `FileProvider` y 16 íconos sin uso; en iOS el permiso de cámara). Modelos, repositorios, dominio, pantallas, rutas, pestañas y pruebas de todo eso.
+  - **Qué queda por portada (mismas rutas en Android e iOS):**
+    - Familia (tutor): pestaña «Hoy» con cuántos hijos entraron hoy (solo entre semana), lo que se debe (toca y va a Pagos) y una tarjeta por hijo con su pastilla de entrada, la línea de entrada y los días sin entrada del periodo; en fin de semana, lo vencido y los hijos en renglones. Pestaña «Pagos» completa (estado de cuenta, elegir cargos, pasarela, resultado).
+    - Maestro: una sola pantalla de solo consulta, «Mi jornada»: cuántos de sus alumnos entraron y cuántos no, y cada grupo con el estado de cada alumno; alarma del lector solo después de la hora de cierre de entrada. Sin barra de pestañas.
+    - Alumno: un inicio corto (saludo, lo que debe si su nivel paga él, y una nota de qué hace la app). «Pagos» solo si el servidor no le contesta 403; si su familia paga, una sola pantalla sin barra. La API no le da al alumno su propia asistencia, por eso es corto.
+    - Todos: inicio de sesión con verificación en dos pasos y recuperar contraseña; menú «Más» con Actualizar y Cerrar sesión.
+  - **Android:** compiló. `gradlew.bat testDebugUnitTest assembleDebug --offline`: BUILD SUCCESSFUL, 82 pruebas, 0 fallos (incluida la de paridad del día del hijo).
+  - **iOS: NO se compiló.** No hay Mac ni Xcode ni `swiftc` aquí. Se recortó igual que Android y se revisó con un verificador estático propio: ningún tipo ni miembro borrado sigue mencionado, las rutas son idénticas a las de Android, las llaves están balanceadas y la paridad del día del hijo sigue leyendo la tabla. Esto NO sustituye al compilador: **falta correr `ios-pruebas.yml` (manual, Mac de Actions) y arreglar lo que salga antes de pensar en TestFlight.** Las pruebas de PaseDeLista, PortadaDeLaFamilia y PortadaDelMaestro de iOS se reescribieron con los mismos casos que Android.
+  - **Capturas de iOS:** `UITests/CapturasUITests.swift` solo recorre lo que queda; `scripts/capturas-ios/respuestas.json` sin las rutas borradas (de 66 a 30 respuestas) y `servidor-simulado.mjs` sin el pase por clase.
+  - **Verificado:** `npm run paridad:movil` en orden; `npm run test` en verde (API 1,776 en 115 suites, web 577, dominio 339, hct-client 5, diseño 43, redact 13). `npm run typecheck`: la API y los paquetes pasan; la web falla SOLO por carpetas de compilación viejas e ignoradas por git (`apps/web/.next-e2e/types` y `.next-e2e-s13/types`, del 05 y 06-12, que apuntan a las pantallas que la etapa 1 quitó). El código de la web, comprobado con un tsconfig sin esas carpetas, no da ningún error. Para dejar `npm run typecheck` en verde basta borrar esas dos carpetas `types`; no se borraron porque no son de esta tarea. Hizo falta `npm run prisma:generate` (el cliente local estaba viejo respecto del esquema de calendarios).
+  - **Cambio visible (capataz de diseño):** las portadas ya solo enseñan entradas, jornada y pagos; sin pestañas de módulos borrados. No se corrió el capataz ni se publicó nada. Antes de subir a las tiendas hay que correrlo y renovar las capturas de App Store y Google Play (cambió casi todo lo que se ve).
+  - **Paridad:** Web hecho (etapa 1) / API hecho (etapa 1) / Android hecho (compila y 82 pruebas) / iOS hecho en código, sin compilar (pendiente `ios-pruebas.yml`).
+  - **Notado, no tocado:**
+    - El commit de la etapa 1 (`245d96c`) lleva `Co-Authored-By` y un trailer `Claude-Session`, contra la regla 9 de Adam. No se reescribe el historial (sin force-push); solo se avisa.
+    - La API conserva `docentes/mi-bandeja` (consulta tareas), `familia/consentimientos` y `familia/notificaciones`, que ninguna app usa.
+    - Las apps nunca tuvieron pantallas de avisos a papás, justificantes ni privacidad: el dominio (`AvisosDelPortal`, `Ausencias`, `PreferenciasDeAviso`, `PermisosDelColegio`, `CalendarioEscolar`) se conservó sin interfaz. Construir esas pantallas es el siguiente paso natural para que la app sea de verdad «solo accesos».
+    - En iOS, `ClienteApi.swift` conserva ayudas de subida multipart y descarga binaria que ya nadie usa.
+    - El maestro ya no puede marcar presentes a mano ni ve la alerta médica (la API de eso salió).
+  - **Pendiente:** correr `ios-pruebas.yml`; pantallas de avisos, justificantes y privacidad; capataz y capturas de tienda; desplegar la API solo con la frase de Adam, después de liberar disco y sacar respaldo.
+
 - **2026-12-11 ~00:55 México / 06:55 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): QuillSlate pasa a «solo accesos». Etapa 1: API, web y menú. En `main`, sin desplegar.**
   - **Decisión de Adam (11-12, 06:18–06:27 UTC):**
     - Dejar en pausa la plataforma escolar completa, guardada en GitHub.
