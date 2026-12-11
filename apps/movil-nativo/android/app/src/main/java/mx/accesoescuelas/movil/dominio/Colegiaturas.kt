@@ -69,6 +69,13 @@ object Colegiaturas {
     fun seleccionInicial(cuenta: CuentaDeLaFamilia): Set<String> =
         cuenta.hijos.flatMap { h -> h.pendientes.filter { it.vencido }.map { it.id } }.toSet()
 
+    /**
+     * Los hijos con cargos pendientes primero y, entre iguales, en el orden que ya traían: lo que hay que pagar va
+     * antes que un historial de «Sin pagos pendientes». `sortedByDescending` es estable.
+     */
+    fun conPendientesPrimero(hijos: List<HijoConCuenta>): List<HijoConCuenta> =
+        hijos.sortedByDescending { it.pendientes.isNotEmpty() }
+
     /** Suma en centavos de los cargos elegidos que siguen pendientes. */
     fun totalElegido(cuenta: CuentaDeLaFamilia, elegidos: Set<String>): Long =
         cuenta.hijos.sumOf { h -> h.pendientes.filter { it.id in elegidos }.sumOf { it.totalCentavos } }

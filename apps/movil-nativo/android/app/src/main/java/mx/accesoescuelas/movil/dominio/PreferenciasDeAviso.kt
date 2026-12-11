@@ -46,7 +46,7 @@ object Preferencias {
     /** Qué se le dice a la familia sobre de dónde sale esta elección. */
     fun procedencia(pref: PreferenciaDeAviso): String = when {
         pref.bajaVoluntaria -> "No te llegará nada de esto"
-        pref.origen == "omision" -> "Lo decide el colegio"
+        pref.origen == "omision" -> "Como lo dejó el colegio"
         else -> "Tu elección"
     }
 

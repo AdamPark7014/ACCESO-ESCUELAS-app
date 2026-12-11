@@ -27,7 +27,7 @@ class PreferenciasDeComunicacionTest {
     @Test
     fun `de donde sale la eleccion se dice en habla de familia`() {
         assertEquals("Tu elección", Preferencias.procedencia(pref("preferencia")))
-        assertEquals("Lo decide el colegio", Preferencias.procedencia(pref("omision")))
+        assertEquals("Como lo dejó el colegio", Preferencias.procedencia(pref("omision")))
         assertEquals("No te llegará nada de esto", Preferencias.procedencia(pref("preferencia", baja = true)))
     }
 

@@ -32,6 +32,15 @@ class ColegiaturasTest {
     }
 
     @Test
+    fun `los hijos con cargos pendientes van antes que los que no deben nada y respetan su orden`() {
+        val sinDeuda = HijoConCuenta("a0", "Diego Flores", "1-A", emptyList(), listOf(PagoHecho("p1", "Colegiatura", "2026-12-01T12:00:00Z", 320_000)))
+        val otroSinDeuda = HijoConCuenta("a9", "Eva Ruiz", "2-A", emptyList(), emptyList())
+        val ordenados = Colegiaturas.conPendientesPrimero(listOf(sinDeuda, cuenta.hijos[0], otroSinDeuda, cuenta.hijos[1]))
+        assertEquals(listOf("a1", "a2", "a0", "a9"), ordenados.map { it.alumnoId })
+        assertEquals(emptyList<HijoConCuenta>(), Colegiaturas.conPendientesPrimero(emptyList()))
+    }
+
+    @Test
     fun `el total se suma en centavos enteros sin descuadre`() {
         assertEquals(1_047_050L, Colegiaturas.totalElegido(cuenta, setOf("c1", "c3")))
         assertEquals("\$10,470.50", Colegiaturas.pesos(1_047_050))

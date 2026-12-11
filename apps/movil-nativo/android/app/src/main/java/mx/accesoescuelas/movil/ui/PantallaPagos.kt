@@ -117,7 +117,8 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
                         Spacer(Modifier.height(24.dp))
                         Text("No hay alumnos con colegiaturas en tu cuenta.")
                     }
-                    cuenta.hijos.forEach { h ->
+                    // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
+                    Colegiaturas.conPendientesPrimero(cuenta.hijos).forEach { h ->
                         Spacer(Modifier.height(16.dp))
                         TarjetaDeHijo(h, estado.indiceDeHijo(h.alumnoId), estado.elegidos, enabled = !estado.pagando, seleccionable = medios.isNotEmpty()) { modelo.alternar(it) }
                     }
