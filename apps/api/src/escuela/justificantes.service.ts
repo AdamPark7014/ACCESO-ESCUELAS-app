@@ -16,7 +16,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { UsuarioActual } from '../auth/tipos';
 import { AlmacenArchivosService } from './archivos/almacen';
-import { EntregasService, type ArchivoSubido } from './entregas.service';
+import { VerificadorArchivosService, type ArchivoSubido } from './archivos/verificar';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import { claveDeInasistencia } from './dominio/inasistencia';
 import { patronDeBusqueda } from './dominio/busqueda';
@@ -127,7 +127,7 @@ export class JustificantesService {
     private readonly prisma: PrismaService,
     /** Opcionales para que las pruebas que construyen el servicio a mano sigan igual. */
     @Optional() private readonly almacen?: AlmacenArchivosService,
-    @Optional() private readonly entregas?: EntregasService,
+    @Optional() private readonly entregas?: VerificadorArchivosService,
   ) {}
 
   /**

@@ -17,14 +17,9 @@ import {
   exigirGrupoIdEnAlcance,
 } from './alcance-direccion';
 import { AlumnosService } from './alumnos.service';
-import { CalificacionesService } from './calificaciones.service';
 import { FamiliasService } from './familias.service';
-import { FichaMedicaService } from './ficha-medica.service';
-import { IncidenciasService } from './incidencias.service';
 import { InasistenciaService } from './inasistencia.service';
 import { JustificantesService } from './justificantes.service';
-import { MateriasService } from './materias.service';
-import { PeriodosService } from './periodos.service';
 import { ResumenService } from './resumen.service';
 
 /**
@@ -238,53 +233,8 @@ describe('puertas de la API para una dirección con nivel o carrera', () => {
     expect(args.include.alumnos.where).toEqual(donde);
   });
 
-  it('ficha médica: la dirección de primaria no lee la de un universitario', async () => {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) },
-      alumno: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 'al-u',
-          grupoId: 'g-u',
-          nivel: 'UNIVERSIDAD',
-          grupo: { programaId: 'prog-isc' },
-        }),
-      },
-      fichaMedica: { findUnique: jest.fn().mockResolvedValue(null) },
-    };
-    const svc = new FichaMedicaService(prisma as never, {} as never, {} as never, {
-      avisoVigente: jest.fn().mockResolvedValue(null),
-      vistasDeAlumno: jest.fn().mockResolvedValue([]),
-    } as never);
-    await expect(svc.leer('t1', 'al-u', DIRECTOR)).rejects.toThrow(/otro nivel o carrera/i);
-    expect(prisma.fichaMedica.findUnique).not.toHaveBeenCalled();
-  });
 
-  it('ficha médica: sin asignación el mensaje dice a quién pedirla', async () => {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) },
-      alumno: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'al', grupoId: null, nivel: 'PRIMARIA', grupo: null }),
-      },
-    };
-    const svc = new FichaMedicaService(prisma as never, {} as never, {} as never, {} as never);
-    await expect(svc.leer('t1', 'al', DIRECTOR)).rejects.toThrow(/pide a administración/i);
-  });
 
-  it('incidencias: la lista se recorta al alcance y un reporte ajeno no existe (404)', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const findFirst = jest.fn().mockResolvedValue({
-      id: 'i1',
-      alumno: { id: 'al-u', nivel: 'UNIVERSIDAD', grupo: { programaId: 'prog-isc' } },
-    });
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) },
-      incidencia: { findMany, findFirst },
-    };
-    const svc = new IncidenciasService(prisma as never, {} as never, {} as never, {} as never);
-    await svc.listar('t1', DIRECTOR, {});
-    expect(findMany.mock.calls[0][0].where.alumno).toEqual({ OR: [{ nivel: { in: ['PRIMARIA'] } }] });
-    await expect(svc.detalle('t1', 'i1', DIRECTOR)).rejects.toBeInstanceOf(NotFoundException);
-  });
 
   it('justificantes: la lista y el buscador se recortan al alcance', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
@@ -299,23 +249,6 @@ describe('puertas de la API para una dirección con nivel o carrera', () => {
     });
   });
 
-  it('calificaciones: las de un alumno fuera de alcance dan 403', async () => {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) },
-      alumno: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 'al-u',
-          grupoId: 'g-u',
-          nivel: 'UNIVERSIDAD',
-          grupo: { programaId: 'prog-isc' },
-        }),
-      },
-      calificacion: { findMany: jest.fn().mockResolvedValue([]) },
-    };
-    const svc = new CalificacionesService(prisma as never, {} as never, {} as never);
-    await expect(svc.listarPorAlumno('t1', 'al-u', DIRECTOR)).rejects.toThrow(/otro nivel o carrera/i);
-    expect(prisma.calificacion.findMany).not.toHaveBeenCalled();
-  });
 
   it('inasistencia: el informe de una dirección se calcula solo sobre sus alumnos', async () => {
     const prisma = { asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) } };
@@ -331,16 +264,6 @@ describe('puertas de la API para una dirección con nivel o carrera', () => {
     await expect(svc.ejecutar('t1', {}, DIRECTOR)).rejects.toThrow(/todo el plantel/i);
   });
 
-  it('boletas: la lista de dirección con nivel solo trae las de sus alumnos', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(NIVEL_PRIMARIA) },
-      boleta: { findMany },
-    };
-    const svc = new CalificacionesService(prisma as never, {} as never, {} as never);
-    await svc.listarBoletas('t1', DIRECTOR);
-    expect(findMany.mock.calls[0][0].where.alumno).toEqual({ OR: [{ nivel: { in: ['PRIMARIA'] } }] });
-  });
 
   it('panel: los números de una dirección con nivel cuentan solo a los suyos', async () => {
     const alumnoFindMany = jest.fn().mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]);
@@ -461,161 +384,4 @@ describe('cuentas de su recorte: reenviar una invitación', () => {
   });
 });
 
-describe('periodos del ciclo: una dirección con nivel o carrera los consulta, no los cambia', () => {
-  const periodo = (id: string, orden: number) => ({
-    id,
-    nombre: `P${orden}`,
-    orden,
-    inicia: new Date('2026-08-01'),
-    termina: new Date('2026-09-30'),
-    peso: 0.5,
-    cerradoEn: null,
-    _count: { boletas: 3 },
-  });
-  function armar(filas: unknown[] = NIVEL_PRIMARIA) {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(filas) },
-      cicloEscolar: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', tenantId: 't1', inicia: new Date(), termina: new Date() }) },
-      periodoEvaluacion: {
-        findMany: jest.fn().mockResolvedValue([periodo('p1', 1), periodo('p2', 2)]),
-        findFirst: jest.fn().mockResolvedValue({ id: 'p1', tenantId: 't1', cicloId: 'c1', nombre: 'P1', orden: 1, cerradoEn: new Date() }),
-        create: jest.fn(),
-        update: jest.fn(),
-        deleteMany: jest.fn(),
-      },
-      boleta: { groupBy: jest.fn(), count: jest.fn(), updateMany: jest.fn() },
-      calificacion: { groupBy: jest.fn(), count: jest.fn() },
-    };
-    return { prisma, svc: new PeriodosService(prisma as never) };
-  }
-  const datos = { nombre: 'P3', orden: 3, inicia: '2026-10-01', termina: '2026-11-30', peso: 0.3 };
 
-  it('cada escritura le da 403 con el texto que dice quién las hace, y no escribe', async () => {
-    const { prisma, svc } = armar();
-    const llamadas: Array<[string, () => Promise<unknown>]> = [
-      ['crear', () => svc.crear('t1', 'c1', DIRECTOR, datos)],
-      ['actualizar', () => svc.actualizar('t1', 'p1', DIRECTOR, { peso: 0.2 })],
-      ['cerrar', () => svc.cerrar('t1', 'p1', DIRECTOR, 'fin de trimestre')],
-      ['reabrir', () => svc.reabrir('t1', 'p1', DIRECTOR, 'se capturó mal una nota')],
-      ['normalizar', () => svc.normalizarPesos('t1', 'c1', DIRECTOR)],
-      ['migrar', () => svc.migrar('t1', 'c1', DIRECTOR, {})],
-      ['deshacer', () => svc.deshacerMigracion('t1', 'c1', DIRECTOR)],
-      ['vista previa', () => svc.vistaPreviaMigracion('t1', 'c1', DIRECTOR)],
-    ];
-    for (const [nombre, llamar] of llamadas) {
-      await expect(llamar()).rejects.toThrow(MENSAJE_PERIODOS_SON_DE_TODO_EL_PLANTEL);
-      expect(nombre).toBeTruthy();
-    }
-    expect(prisma.periodoEvaluacion.create).not.toHaveBeenCalled();
-    expect(prisma.periodoEvaluacion.update).not.toHaveBeenCalled();
-    expect(prisma.periodoEvaluacion.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.boleta.updateMany).not.toHaveBeenCalled();
-    expect(prisma.boleta.groupBy).not.toHaveBeenCalled();
-  });
-
-  it('sin nivel ni carrera el 403 dice a quién pedirlos', async () => {
-    const { svc } = armar([]);
-    await expect(svc.crear('t1', 'c1', DIRECTOR, datos)).rejects.toThrow(MENSAJE_DIRECCION_SIN_ALCANCE);
-    await expect(svc.reabrir('t1', 'p1', DIRECTOR, 'motivo suficiente')).rejects.toThrow(
-      MENSAJE_DIRECCION_SIN_ALCANCE,
-    );
-  });
-
-  it('administración y rectoría los cambian como antes (sin leer el alcance en administración)', async () => {
-    const { prisma, svc } = armar();
-    prisma.periodoEvaluacion.findFirst.mockResolvedValue(null);
-    prisma.periodoEvaluacion.create.mockResolvedValue({ ...periodo('p3', 3), id: 'p3' });
-    await svc.crear('t1', 'c1', ADMIN, datos);
-    expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
-    await svc.crear('t1', 'c1', RECTOR, { ...datos, nombre: 'P4', orden: 4 });
-    expect(prisma.periodoEvaluacion.create).toHaveBeenCalledTimes(2);
-  });
-
-  it('la lista cuenta en `boletas` solo las de sus alumnos; administración las cuenta todas', async () => {
-    const { prisma, svc } = armar();
-    const suya = await svc.listar('t1', 'c1', DIRECTOR);
-    expect(suya.periodos).toHaveLength(2);
-    expect(prisma.periodoEvaluacion.findMany.mock.calls[0][0].include).toEqual({
-      _count: { select: { boletas: { where: { alumno: { OR: [{ nivel: { in: ['PRIMARIA'] } }] } } } } },
-    });
-    await svc.listar('t1', 'c1', ADMIN);
-    expect(prisma.periodoEvaluacion.findMany.mock.calls[1][0].include).toEqual({
-      _count: { select: { boletas: true } },
-    });
-    await svc.listar('t1', 'c1');
-    expect(prisma.periodoEvaluacion.findMany.mock.calls[2][0].include).toEqual({
-      _count: { select: { boletas: true } },
-    });
-  });
-
-  it('sin nivel ni carrera la lista sigue siendo el calendario, pero con cero boletas', async () => {
-    const { prisma, svc } = armar([]);
-    await svc.listar('t1', 'c1', DIRECTOR);
-    expect(prisma.periodoEvaluacion.findMany.mock.calls[0][0].include).toEqual({
-      _count: { select: { boletas: { where: { alumno: { id: { in: [] } } } } } },
-    });
-  });
-});
-
-describe('promedio por materia: una dirección con nivel o carrera lo recibe con los cursos de sus grupos', () => {
-  function armar(filas: unknown[] = NIVEL_PRIMARIA) {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(filas) },
-      materia: { findFirst: jest.fn().mockResolvedValue({ id: 'm1', tenantId: 't1', nombre: 'Matemáticas' }) },
-      curso: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'c1', nombre: 'Matemáticas', grupo: { id: 'g1', nombre: '3A' } }]),
-      },
-      calificacion: {
-        findMany: jest.fn().mockResolvedValue([
-          { valor: 8, cursoId: 'c1' },
-          { valor: 10, cursoId: 'c1' },
-        ]),
-      },
-    };
-    return { prisma, svc: new MateriasService(prisma as never, {} as never) };
-  }
-
-  it('recorta los cursos por el alcance y calcula solo con ellos', async () => {
-    const { prisma, svc } = armar();
-    const r = await svc.promedioDelPlantel('t1', 'm1', undefined, DIRECTOR);
-    expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({
-      tenantId: 't1',
-      materiaId: 'm1',
-      grupo: { OR: [{ nivel: { in: ['PRIMARIA'] } }] },
-    });
-    expect(prisma.calificacion.findMany.mock.calls[0][0].where.cursoId).toEqual({ in: ['c1'] });
-    expect(r).toMatchObject({ recortado: true, cursos: 1, calificaciones: 2, promedio: 9 });
-  });
-
-  it('una carrera recorta por programa', async () => {
-    const { prisma, svc } = armar(CARRERA_ISC);
-    await svc.promedioDelPlantel('t1', 'm1', undefined, DIRECTOR);
-    expect(prisma.curso.findMany.mock.calls[0][0].where.grupo).toEqual({ OR: [{ programaId: { in: ['prog-isc'] } }] });
-  });
-
-  it('sin cursos en su recorte no cuenta nada ni dice si otros niveles la dan', async () => {
-    const { prisma, svc } = armar();
-    prisma.curso.findMany.mockResolvedValue([]);
-    const r = await svc.promedioDelPlantel('t1', 'm1', undefined, DIRECTOR);
-    expect(r).toMatchObject({ cursos: 0, calificaciones: 0, promedio: null, porGrupo: [], recortado: true });
-    expect(prisma.calificacion.findMany).not.toHaveBeenCalled();
-  });
-
-  it('sin nivel ni carrera, 403 que dice a quién pedirlos y no lee calificaciones', async () => {
-    const { prisma, svc } = armar([]);
-    await expect(svc.promedioDelPlantel('t1', 'm1', undefined, DIRECTOR)).rejects.toThrow(
-      MENSAJE_DIRECCION_SIN_ALCANCE,
-    );
-    expect(prisma.calificacion.findMany).not.toHaveBeenCalled();
-  });
-
-  it('administración y rectoría reciben el promedio de todo el plantel', async () => {
-    const { prisma, svc } = armar();
-    for (const quien of [ADMIN, RECTOR]) {
-      const r = await svc.promedioDelPlantel('t1', 'm1', '2026-T1', quien);
-      expect(r).toMatchObject({ recortado: false });
-    }
-    expect(prisma.curso.findMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', materiaId: 'm1' });
-    expect(prisma.asignacionDeAlcance.findMany).not.toHaveBeenCalled();
-  });
-});

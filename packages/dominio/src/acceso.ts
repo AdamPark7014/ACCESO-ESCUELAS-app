@@ -769,7 +769,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     etiqueta: 'Panel',
     grupo: 'principal',
     prioridad: 100,
-    visible: (_c, q) => !q.esTutor && !q.esAlumno,
+    // Solo accesos (11-12-2026): el alumno ya no tiene aula propia; si entra, ve el panel.
+    visible: (_c, q) => !q.esTutor,
   },
   {
     clave: 'mi-familia',
@@ -778,51 +779,6 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'principal',
     prioridad: 100,
     visible: (_c, q) => q.esTutor,
-  },
-  {
-    // CUENTAS-F1 — la entrada del alumno con cuenta propia.
-    clave: 'mi-aula',
-    ruta: '/mi-aula',
-    etiqueta: 'Mis clases',
-    grupo: 'principal',
-    prioridad: 100,
-    visible: (_c, q) => q.esAlumno,
-  },
-  {
-    // A-03 (05-12-2026): cada tarea calificada y el promedio vivo, por materia. Solo del alumno.
-    clave: 'mis-calificaciones',
-    ruta: '/mi-aula/calificaciones',
-    etiqueta: 'Mis calificaciones',
-    grupo: 'principal',
-    prioridad: 96,
-    visible: (_c, q) => q.esAlumno,
-  },
-  {
-    // Bloque 5 (07-12-2026): el universitario arma su horario del periodo. La web lo quita por nivel.
-    clave: 'mi-inscripcion',
-    ruta: '/mi-aula/inscripcion',
-    etiqueta: 'Inscripción',
-    grupo: 'principal',
-    prioridad: 95,
-    visible: (c, q) => q.esAlumno && c.puedeInscribirseEnLinea,
-  },
-  {
-    // Mensajes directos maestro-familia y comunicados (05-12-2026): lo ve quien manda, quien recibe y quien conversa.
-    clave: 'mensajes',
-    ruta: '/mensajes',
-    etiqueta: 'Mensajes',
-    grupo: 'principal',
-    prioridad: 94,
-    visible: (c) =>
-      c.puedeMensajearFamilias || c.puedeMensajearDocentes || c.puedeEnviarComunicados || c.puedeVerComunicados,
-  },
-  {
-    clave: 'mi-jornada',
-    ruta: '/docente',
-    etiqueta: 'Mi jornada',
-    grupo: 'principal',
-    prioridad: 98,
-    visible: (c) => c.puedeDarClase,
   },
   {
     clave: 'caseta',
@@ -866,23 +822,6 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     prioridad: 80,
     visible: (c) => c.puedeVerJustificantes,
   },
-  {
-    clave: 'conducta',
-    ruta: '/conducta',
-    etiqueta: 'Conducta',
-    grupo: 'principal',
-    prioridad: 79,
-    // La familia ve los reportes de sus hijos en el expediente, no en una bandeja.
-    visible: (c, q) => c.puedeVerIncidencias && !q.esTutor,
-  },
-  {
-    clave: 'horario',
-    ruta: '/horario',
-    etiqueta: 'Horario',
-    grupo: 'principal',
-    prioridad: 78,
-    visible: (c) => c.puedeVerHorario,
-  },
 
   // ── Escuela ──────────────────────────────────────────────────────────
   {
@@ -902,69 +841,12 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     visible: (c) => c.puedeVerFamilias,
   },
   {
-    clave: 'aula',
-    ruta: '/aula',
-    etiqueta: 'Aula',
-    grupo: 'escuela',
-    prioridad: 75,
-    visible: (c) => c.puedeVerAula,
-  },
-  {
-    clave: 'calendario',
-    ruta: '/calendario',
-    etiqueta: 'Calendario',
-    grupo: 'escuela',
-    prioridad: 50,
-    visible: (c) => c.puedeVerAula,
-  },
-  {
-    clave: 'boletas',
-    ruta: '/boletas',
-    etiqueta: 'Boletas',
-    grupo: 'escuela',
-    prioridad: 55,
-    visible: (c) => c.puedeVerBoletas,
-  },
-  {
     clave: 'estructura',
     ruta: '/estructura',
     etiqueta: 'Ciclos y grupos',
     grupo: 'escuela',
     prioridad: 16,
     visible: (c) => c.puedeGestionarProgramas,
-  },
-  {
-    // Bloque 5: periodos lectivos y secciones del periodo, de la propuesta a la publicación.
-    clave: 'oferta',
-    ruta: '/oferta',
-    etiqueta: 'Oferta académica',
-    grupo: 'escuela',
-    prioridad: 18,
-    visible: (c) => c.puedeGestionarOferta || c.puedeAprobarOferta || c.puedePublicarOferta,
-  },
-  {
-    clave: 'planes-estudio',
-    ruta: '/planes-estudio',
-    etiqueta: 'Planes de estudio',
-    grupo: 'escuela',
-    prioridad: 17,
-    visible: (c) => c.puedeGestionarProgramas,
-  },
-  {
-    clave: 'citas-inscripcion',
-    ruta: '/citas-inscripcion',
-    etiqueta: 'Citas y bloqueos',
-    grupo: 'escuela',
-    prioridad: 17,
-    visible: (c) => c.puedeGestionarCitas || c.puedeGestionarBloqueos,
-  },
-  {
-    clave: 'puesta-en-marcha',
-    ruta: '/academico',
-    etiqueta: 'Puesta en marcha',
-    grupo: 'escuela',
-    prioridad: 15,
-    visible: (c) => c.puedeVerCatalogoMaterias,
   },
   {
     clave: 'cobranza',
@@ -1013,15 +895,6 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     grupo: 'gobierno',
     prioridad: 45,
     visible: (c) => c.puedeVerColaAvisos,
-  },
-  {
-    // Solo con un reporte de por medio; cada apertura queda en la bitácora.
-    clave: 'conversaciones-reportadas',
-    ruta: '/mensajes/reportadas',
-    etiqueta: 'Conversaciones reportadas',
-    grupo: 'gobierno',
-    prioridad: 42,
-    visible: (c) => c.puedeRevisarConversacionReportada,
   },
   {
     clave: 'privacidad',
@@ -1087,7 +960,8 @@ export const DESTINOS_NAVEGACION: readonly DestinoNavegacion[] = Object.freeze(
  * bien: si el filtro devolviera cero, `destinosDe` mete este a la fuerza.
  */
 function destinoBase(esTutor: boolean, esAlumno = false): ReglaDestino {
-  const clave = esTutor ? 'mi-familia' : esAlumno ? 'mi-aula' : 'panel';
+  const clave = esTutor ? 'mi-familia' : 'panel';
+  void esAlumno;
   const base = DESTINOS.find((d) => d.clave === clave);
   // No puede faltar: `DESTINOS` es una constante de este archivo. Si alguien
   // borra una de las dos entradas, que reviente aquí y no en el teléfono.
@@ -1171,20 +1045,19 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
   {
     id: 'alumno',
     cuando: (_c, q) => q.esAlumno,
-    // Lo de cada día: sus clases, sus notas, su horario y (si paga) su colegiatura; la boleta y el calendario
-    // se abren de vez en cuando y viven en «Más».
-    diario: ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas', 'mi-inscripcion', 'aula', 'calendario', 'boletas'],
+    // Solo accesos (11-12-2026): sus entradas y, si paga, su colegiatura.
+    diario: ['panel', 'asistencia', 'colegiaturas', 'cobranza'],
   },
   {
     id: 'familia',
     cuando: (_c, q) => q.esTutor,
-    diario: ['mi-familia', 'aula', 'colegiaturas', 'horario', 'boletas'],
+    diario: ['mi-familia', 'asistencia', 'colegiaturas', 'cobranza'],
   },
   {
     // Maestro: da clase pero no crea cursos (eso es de dirección).
     id: 'docencia',
     cuando: (c) => c.puedeDarClase && !c.puedeCrearCursos,
-    diario: ['mi-jornada', 'aula', 'horario', 'conducta', 'alumnos'],
+    diario: ['panel', 'asistencia', 'inasistencia', 'alumnos'],
   },
   {
     // Caja: cobra en ventanilla pero no configura colegiaturas.
@@ -1202,19 +1075,19 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
     // Prefectura: la entrada, pero con el padrón y la conducta.
     id: 'prefectura',
     cuando: (c) => c.puedeOperarCaseta && !c.puedeAdministrarColegiaturas,
-    diario: ['panel', 'caseta', 'conducta', 'inasistencia', 'asistencia', 'alumnos'],
+    diario: ['panel', 'caseta', 'inasistencia', 'asistencia', 'alumnos'],
   },
   {
     // Orientación: abre y sigue sus casos, pero no cierra los de disciplina (Adam, 05-12-2026, c).
     id: 'orientacion',
     cuando: (c) => c.puedeVerIncidencias && !c.puedeCerrarIncidenciasDisciplinarias,
-    diario: ['panel', 'conducta', 'alumnos', 'inasistencia', 'justificantes'],
+    diario: ['panel', 'alumnos', 'inasistencia', 'justificantes'],
   },
   {
     // Control escolar y dirección académica: programas, boletas y horarios.
     id: 'academico',
     cuando: (c) => c.puedeGestionarProgramas && !c.puedeAdministrarColegiaturas,
-    diario: ['panel', 'alumnos', 'aula', 'boletas', 'horario', 'asistencia'],
+    diario: ['panel', 'alumnos', 'asistencia', 'inasistencia', 'estructura'],
   },
   {
     // Administración, dirección y rectoría: la escuela entera, con su dinero.

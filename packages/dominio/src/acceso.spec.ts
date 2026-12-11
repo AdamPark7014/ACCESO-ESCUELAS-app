@@ -269,17 +269,6 @@ describe('contrato con la web — destinos', () => {
 
   // El endpoint no conoce los niveles del colegio; la web sí (`ofertaLibre` de /auth/yo) y quita lo de
   // universidad en un colegio solo K-12. Sin el dato (contrato de arriba) se ve igual que en el servidor.
-  it('colegio solo K-12: la web no enseña Oferta, Planes de estudio ni Citas', () => {
-    const universidad = ['/oferta', '/planes-estudio', '/citas-inscripcion'];
-    for (const rol of ['DIRECTOR', 'CONTROL_ESCOLAR'] as RolUsuario[]) {
-      const base = permisosDe(rol) as unknown as Record<string, unknown>;
-      const k12 = segunOfertaLibre(base as never, false) as unknown as Record<string, unknown>;
-      const conUni = segunOfertaLibre(base as never, true) as unknown as Record<string, unknown>;
-      const ve = (p: Record<string, unknown>) => DESTINOS_WEB.filter((d) => d.ve(p)).map((d) => d.href);
-      assert.deepEqual(ve(k12).filter((h) => universidad.includes(h)), [], `${rol} en K-12`);
-      assert.ok(ve(conUni).includes('/planes-estudio'), `${rol} con universidad ve Planes de estudio`);
-    }
-  });
 
   for (const rol of ROLES_USUARIO) {
     it(`${rol}: ve los mismos destinos en la web que los que le sirve el endpoint`, () => {
@@ -356,9 +345,8 @@ describe('nadie sale con cero destinos', () => {
 
   it('el tutor entra por su familia; el personal, por el panel', () => {
     assert.equal(resolverNavegacion(quien('TUTOR')).inicio, 'mi-familia');
-    // CUENTAS-F1 — el alumno entra por sus clases, no por el panel del plantel.
-    assert.equal(resolverNavegacion(quien('ALUMNO')).inicio, 'mi-aula');
-    for (const rol of ROLES_USUARIO.filter((r) => r !== 'TUTOR' && r !== 'ALUMNO')) {
+    // Solo accesos (11-12-2026): sin aula, el alumno también entra por el panel.
+    for (const rol of ROLES_USUARIO.filter((r) => r !== 'TUTOR')) {
       assert.equal(resolverNavegacion(quien(rol)).inicio, 'panel', `Inicio de ${rol}`);
     }
   });
@@ -367,7 +355,7 @@ describe('nadie sale con cero destinos', () => {
     // `destinosDe` los mete a la fuerza si el filtro devolviera cero. Si
     // alguien borra una de las dos entradas, el respaldo deja de existir y la
     // garantía de arriba se cae en silencio.
-    for (const clave of ['panel', 'mi-familia', 'mi-aula']) {
+    for (const clave of ['panel', 'mi-familia']) {
       assert.ok(
         DESTINOS_NAVEGACION.some((d) => d.clave === clave),
         `Falta el destino base «${clave}»`,
@@ -518,18 +506,11 @@ describe('el tutor', () => {
     assert.ok(destinosDe('TUTOR').every((d) => d.ruta !== '/alumnos'));
   });
 
-  it('tiene su portada, su horario, su aula, sus boletas, su cobranza y su privacidad', () => {
+  it('tiene su portada, sus entradas, su cobranza y su privacidad (solo accesos, 11-12-2026)', () => {
     const rutas = destinosDe('TUTOR').map((d) => d.ruta);
     assert.deepEqual(rutas, [
       '/familia',
-      // 05-12-2026: mensajes con los maestros de sus hijos y los comunicados de la escuela.
-      '/mensajes',
       '/asistencia',
-      // 02-12-2026: el horario del grupo de sus hijos (horario.controller.ts recorta por vínculo).
-      '/horario',
-      '/aula',
-      '/calendario',
-      '/boletas',
       '/cobranza',
       '/colegiaturas',
       '/privacidad',
@@ -622,14 +603,13 @@ describe('la respuesta del endpoint', () => {
     for (const rol of ['ADMIN', 'DIRECTOR', 'RECTOR', 'SUPER_ADMIN'] as const) {
       assert.deepEqual(de(rol), ['panel', 'alumnos', 'asistencia', 'colegiaturas'], rol);
     }
-    assert.deepEqual(de('DOCENTE'), ['mi-jornada', 'aula', 'horario', 'conducta']);
-    assert.deepEqual(de('TUTOR'), ['mi-familia', 'aula', 'colegiaturas', 'horario']);
+    // Solo accesos (11-12-2026): el maestro y la familia ven entradas, faltas y pagos.
+    assert.deepEqual(de('DOCENTE'), ['panel', 'asistencia', 'inasistencia', 'alumnos']);
+    assert.deepEqual(de('TUTOR'), ['mi-familia', 'asistencia', 'colegiaturas', 'cobranza', 'privacidad']);
     // Recepción vive en la puerta: Caseta primero, y sin padrón.
     assert.equal(de('RECEPCION')[0], 'caseta');
     assert.ok(!de('RECEPCION').includes('alumnos'));
-    // El alumno lleva en la barra sus clases, sus notas, su horario y su colegiatura; la boleta, el calendario
-    // y el aula (se llega a ella desde «Mis clases») se abren de vez en cuando y van en «Más» (A-03, A-17).
-    assert.deepEqual(de('ALUMNO'), ['mi-aula', 'mis-calificaciones', 'horario', 'colegiaturas']);
+    assert.deepEqual(de('ALUMNO'), ['panel', 'colegiaturas']);
     // Los que tienen cinco destinos o menos los llevan todos: no necesitan «Más».
     for (const rol of ['CAJA', 'OPERADOR'] as const) {
       const nav = resolverNavegacion(quien(rol));
@@ -1061,12 +1041,4 @@ describe('A-03 y A-17 — el alumno ve lo suyo', () => {
     assert.deepEqual(permisosDeAlumnoPorNivel(tutor, 'PRIMARIA'), tutor);
   });
 
-  it('«Mis calificaciones» es del alumno y de nadie más', () => {
-    for (const rol of ROLES_USUARIO) {
-      const tiene = destinosDe(rol).some((d) => d.clave === 'mis-calificaciones');
-      assert.equal(tiene, rol === 'ALUMNO', rol);
-    }
-    const d = destinosDe('ALUMNO').find((x) => x.clave === 'mis-calificaciones');
-    assert.equal(d?.ruta, '/mi-aula/calificaciones');
-  });
 });

@@ -88,27 +88,8 @@ export interface Destino {
 
 const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
   // ── Principal ───────────────────────────────────────────────────────
-  { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor && p.rol !== 'ALUMNO', grupo: 'principal', prioridad: 100 },
+  { href: '/', palabras: 'inicio portada tablero resumen hoy dashboard', etiqueta: 'Panel', icono: <DashboardIcon />, ve: (p) => !p.esTutor, grupo: 'principal', prioridad: 100 },
   { href: '/familia', palabras: 'hijos portal tutor inicio', etiqueta: 'Mi familia', icono: <HomeIcon />, ve: (p) => p.esTutor, grupo: 'principal', prioridad: 100 },
-  // CUENTAS-F1 — la entrada del alumno con cuenta propia.
-  { href: '/mi-aula', palabras: 'alumno clases tareas calificaciones mis', etiqueta: 'Mis clases', icono: <HomeIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 100 },
-  // A-03 — cada tarea calificada y el promedio vivo por materia, sin pasar por el maestro.
-  { href: '/mi-aula/calificaciones', palabras: 'alumno notas promedio calificaciones tareas materias mis', etiqueta: 'Mis calificaciones', icono: <StarIcon />, ve: (p) => p.rol === 'ALUMNO', grupo: 'principal', prioridad: 96 },
-  // Bloque 5: el universitario arma su horario del periodo (en K-12 `puedeInscribirseEnLinea` llega en falso).
-  { href: '/mi-aula/inscripcion', palabras: 'alumno inscripcion horario materias secciones nrc creditos periodo cita', etiqueta: 'Inscripción', icono: <EditCalendarIcon />, ve: (p) => p.rol === 'ALUMNO' && p.puedeInscribirseEnLinea, grupo: 'principal', prioridad: 95 },
-  // 05-12-2026 — mensajes directos maestro-familia y comunicados (el predicado va en una línea: lo lee acceso.spec.ts).
-  { href: '/mensajes', palabras: 'mensajes comunicados chat maestro familia enterado avisos', etiqueta: 'Mensajes', icono: <ChatIcon />, ve: (p) => p.puedeMensajearFamilias || p.puedeMensajearDocentes || p.puedeEnviarComunicados || p.puedeVerComunicados, grupo: 'principal', prioridad: 94, insignia: true },
-  // T1-DOCENTE — la portada del maestro. Prioridad 98 para que en móvil entre
-  // en la barra inferior por delante de Asistencia: es su pantalla de trabajo,
-  // y hasta ahora Boletas —la otra— quedaba enterrada bajo «Más».
-  {
-    href: '/docente', palabras: 'maestro maestra clase grupos lista',
-    etiqueta: 'Mi jornada',
-    icono: <HowToRegIcon />,
-    ve: (p) => p.puedeDarClase,
-    grupo: 'principal',
-    prioridad: 98,
-  },
   {
     href: '/caseta', palabras: 'entrada recepcion monitor puerta torniquete',
     etiqueta: 'Caseta',
@@ -155,30 +136,10 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     grupo: 'principal',
     prioridad: 80,
   },
-  {
-    href: '/conducta', palabras: 'incidencias reportes disciplina prefectura acoso',
-    etiqueta: 'Conducta',
-    icono: <ReportIcon />,
-    // La familia ve los reportes de sus hijos en el expediente, no en una bandeja.
-    ve: (p) => p.puedeVerIncidencias && !p.esTutor,
-    grupo: 'principal',
-    prioridad: 79,
-  },
-  {
-    href: '/horario', palabras: 'clases semana materias pase de lista',
-    etiqueta: 'Horario',
-    icono: <EventNoteIcon />,
-    ve: (p) => p.puedeVerHorario,
-    grupo: 'principal',
-    prioridad: 78,
-  },
 
   // ── Escuela ─────────────────────────────────────────────────────────
   { href: '/alumnos', palabras: 'estudiantes padron expediente rostro enrolar', etiqueta: 'Alumnos', icono: <PeopleIcon />, ve: (p) => p.puedeVerAlumnos, grupo: 'escuela', prioridad: 70 },
   { href: '/familias', palabras: 'tutores padres madres contactos', etiqueta: 'Familias', icono: <FamilyIcon />, ve: (p) => p.puedeVerFamilias, grupo: 'escuela', prioridad: 60 },
-  { href: '/aula', palabras: 'cursos tareas materias grupos', etiqueta: 'Aula', icono: <SchoolIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 75 },
-  { href: '/calendario', palabras: 'fechas eventos agenda dias', etiqueta: 'Calendario', icono: <CalendarIcon />, ve: (p) => p.puedeVerAula, grupo: 'escuela', prioridad: 50 },
-  { href: '/boletas', palabras: 'calificaciones notas periodos', etiqueta: 'Boletas', icono: <GradeIcon />, ve: (p) => p.puedeVerBoletas, grupo: 'escuela', prioridad: 55 },
   // T1-PUESTA-EN-MARCHA — materias, periodos y quién da cada curso. Va en
   // «escuela» y no en «gobierno» porque es trabajo académico, no de sistema, y
   // con prioridad baja porque se toca al montar el colegio y luego casi nunca.
@@ -189,39 +150,6 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     ve: (p) => p.puedeGestionarProgramas,
     grupo: 'escuela',
     prioridad: 16,
-  },
-  // Bloque 5 (universidad): periodos y secciones, planes de estudio, citas y bloqueos de inscripción.
-  {
-    href: '/oferta', palabras: 'oferta secciones nrc periodo semestre cupo aprobar publicar copiar universidad',
-    etiqueta: 'Oferta académica',
-    icono: <ViewTimelineIcon />,
-    ve: (p) => p.puedeGestionarOferta || p.puedeAprobarOferta || p.puedePublicarOferta,
-    grupo: 'escuela',
-    prioridad: 18,
-  },
-  {
-    href: '/planes-estudio', palabras: 'plan de estudios carrera materias creditos semestre prerrequisitos seriacion',
-    etiqueta: 'Planes de estudio',
-    icono: <AccountTreeIcon />,
-    ve: (p) => p.puedeGestionarProgramas && p.ofertaLibre !== false,
-    grupo: 'escuela',
-    prioridad: 17,
-  },
-  {
-    href: '/citas-inscripcion', palabras: 'citas inscripcion turnos bloqueos adeudo documentos universidad',
-    etiqueta: 'Citas y bloqueos',
-    icono: <EventAvailableIcon />,
-    ve: (p) => p.puedeGestionarCitas || p.puedeGestionarBloqueos,
-    grupo: 'escuela',
-    prioridad: 17,
-  },
-  {
-    href: '/academico', palabras: 'materias periodos ciclos docentes catalogo',
-    etiqueta: 'Puesta en marcha',
-    icono: <FoundationIcon />,
-    ve: (p) => p.puedeVerCatalogoMaterias,
-    grupo: 'escuela',
-    prioridad: 15,
   },
   {
     href: '/cobranza', palabras: 'pagos colegiaturas cargos adeudos dinero',
@@ -266,8 +194,6 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
 
   // ── Gobierno ────────────────────────────────────────────────────────
   { href: '/avisos', palabras: 'notificaciones mensajes correo cola', etiqueta: 'Cola de avisos', icono: <CampaignIcon />, ve: (p) => p.puedeVerColaAvisos, grupo: 'gobierno', prioridad: 45 },
-  // Solo con un reporte de por medio; cada apertura queda en la bitácora.
-  { href: '/mensajes/reportadas', palabras: 'conversaciones reportadas revisar mensajes dirección', etiqueta: 'Conversaciones reportadas', icono: <FlagIcon />, ve: (p) => p.puedeRevisarConversacionReportada, grupo: 'gobierno', prioridad: 42 },
   { href: '/privacidad', palabras: 'arco consentimiento datos personales lfpdppp', etiqueta: 'Privacidad', icono: <ShieldIcon />, ve: (p) => p.puedeVerPrivacidad, grupo: 'gobierno', prioridad: 40 },
   { href: '/onboarding', palabras: 'alta configuracion inicio hik-connect puesta', etiqueta: 'Alta del colegio', icono: <RocketIcon />, ve: (p) => p.puedeHacerOnboarding, grupo: 'gobierno', prioridad: 30 },
   { href: '/consola', palabras: 'escuelas planteles alta comision cuota plataforma operador', etiqueta: 'Consola de escuelas', icono: <ApartmentIcon />, ve: (p) => p.puedeOperarPlataforma, grupo: 'gobierno', prioridad: 30 },

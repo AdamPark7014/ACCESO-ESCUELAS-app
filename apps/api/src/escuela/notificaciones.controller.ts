@@ -19,8 +19,6 @@ import type { UsuarioActual } from '../auth/tipos';
 import { DespachadorAvisosService } from './avisos/despachador.service';
 import { GuardarPreferenciaDto } from './avisos/preferencias.dto';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
-import { DigestSemanalService } from './digest-semanal.service';
-import { FaltaAClaseService } from './falta-a-clase.service';
 import { ResumenDiarioService } from './resumen-diario.service';
 import { esTipoAviso, TIPOS_AVISO, type TipoAviso } from './mensajeria/puerto';
 import { NotificacionesService } from './notificaciones.service';
@@ -44,9 +42,7 @@ export class NotificacionesController {
     private readonly preferencias: PreferenciasAvisoService,
     private readonly despachador: DespachadorAvisosService,
     private readonly avisos: NotificacionesService,
-    private readonly digest: DigestSemanalService,
     private readonly resumenDiario: ResumenDiarioService,
-    private readonly faltaAClase: FaltaAClaseService,
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
@@ -128,20 +124,6 @@ export class NotificacionesController {
     return this.despachador.despachar();
   }
 
-  /**
-   * Encola el digest semanal de este plantel (Bergman & Chan).
-   * El cron solo corre con `DIGEST_SEMANAL_ACTIVO=true`; esta ruta es el
-   * disparo manual del piloto, igual que inasistencia.
-   */
-  @Auditar('avisos.digest.ejecutar')
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  // Encola un resumen por cada tutor del plantel: una dirección con nivel o carrera no lo dispara (decisión a).
-  @UseGuards(PlantelEnteroGuard)
-  @Post('digest-semanal')
-  @ApiOperation({ summary: 'Encola el resumen semanal (faltas + califs + entregas) a cada tutor' })
-  ejecutarDigest(@Param('tenantId') tenantId: string) {
-    return this.digest.ejecutar(tenantId);
-  }
 
   /**
    * Encola hoy el resumen de las 7 pm de este plantel. El cron solo corre con `RESUMEN_DIARIO_ACTIVO=true`;
@@ -156,18 +138,6 @@ export class NotificacionesController {
     return this.resumenDiario.ejecutar(tenantId);
   }
 
-  /**
-   * Revisa ya las faltas del pase de lista de hoy contra el torniquete («entró pero no está en clase»).
-   * El cron corre cada 5 minutos solo con `FALTA_A_CLASE_ACTIVO=true`. Idempotente.
-   */
-  @Auditar('avisos.falta-a-clase.ejecutar')
-  @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
-  @UseGuards(PlantelEnteroGuard)
-  @Post('falta-a-clase')
-  @ApiOperation({ summary: 'Cruza las faltas de clase de hoy con la puerta: alerta a prefectura y avisa a la familia' })
-  ejecutarFaltaAClase(@Param('tenantId') tenantId: string) {
-    return this.faltaAClase.ejecutar(tenantId);
-  }
 }
 
 function exigirTipo(tipo: string): TipoAviso {

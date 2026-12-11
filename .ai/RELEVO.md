@@ -1,5 +1,28 @@
 # RELEVO
 
+- **2026-12-11 ~00:55 México / 06:55 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): QuillSlate pasa a «solo accesos». Etapa 1: API, web y menú. En `main`, sin desplegar.**
+  - **Decisión de Adam (11-12, 06:18–06:27 UTC):**
+    - Dejar en pausa la plataforma escolar completa, guardada en GitHub.
+    - Bajar al producto solo lo de accesos: biométricos, torniquetes y aviso a papás de que el hijo entró o salió (app, correo, WhatsApp).
+    - Cobro a cada papá por pasarela de pagos, en la web y en la app.
+  - **Congelado:** etiqueta `plataforma-completa-2026-12` sobre `b32daee`, subida por Adam desde su laptop. Para recuperar un módulo: `git checkout plataforma-completa-2026-12 -- <ruta>`.
+  - **Se quitó del código (la base de datos NO se tocó; las tablas siguen):**
+    - API: aula, calificaciones y boletas, periodos, materias, cuestionarios, exámenes, entregas, libro, unidades y autoría, horario y clase, pase de lista manual, conducta (incidencias), ficha médica, cuenta del alumno y mi-aula, universidad (oferta, planes, citas, inscripción), comunicados y conversaciones, digest semanal, falta a clase, «lo que sigue» y `sembrar-universidad`.
+    - Web: las pantallas de todo lo anterior. Los avisos ya no enlazan a pantallas académicas.
+    - Menú (dominio y web, iguales): 15 destinos menos. El alumno entra por el panel.
+    - Nuevo `archivos/verificar.ts`: la revisión de archivos de justificantes, que antes vivía en entregas.
+  - **Se queda:**
+    - Caseta, accesos, asistencia, inasistencia y justificantes.
+    - Rostro con consentimiento, alumnos, familias, grupos y visitas.
+    - Reglas y alertas de puerta, avisos a papás y privacidad.
+    - Usuarios, bitácora, consola y alta.
+    - Pagos completos: cobranza, colegiaturas y pasarela.
+  - **Probado:** `npm run typecheck` y `npm run test` en verde (API 1,775, web 577, dominio 339).
+  - **Pendiente:**
+    - Recortar las apps nativas (Android/iOS): sus pantallas académicas ya no tienen API. Hacerlo donde compilen.
+    - Pulir la experiencia de accesos y pagos a papás.
+    - Desplegar solo con la frase de Adam, después de liberar disco y sacar respaldo.
+
 - **2026-12-10 23:45 México / 05:45 UTC 11-12 (claude-code en la laptop, hilo «Sistema Escolar»): revisión de los 227 archivos sin subir del 07-12. No había nada nuevo que subir; árbol al día con `main` (`0b28654`), sin desplegar.**
   - **Decisión de Adam:** tarjeta del 11-12 05:37 UTC, «Revísalos y sube lo que sirva». Lo pedido: revisarlos contra el `main` actual, subir lo completo y probado, y guardar el resto en un respaldo en la laptop sin borrar nada.
   - **Respaldo primero:** `C:\dev\respaldos\quillslate-sin-subir-0712\`, con `cambios.patch` (150 archivos modificados), `nuevos.tgz` (503 archivos sin seguimiento), `status.txt`, `BASE.txt` y `LEEME.md`. Además queda en `git stash` (`stash@{0}`, «respaldo 0712 sin subir…»); no se soltó.

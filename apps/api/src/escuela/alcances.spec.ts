@@ -251,21 +251,7 @@ describe('DocentesService: lectura con alcance', () => {
 });
 
 describe('Lo que un papel con alcance NO da', () => {
-  it('el coordinador ve el curso del nivel pero sin las notas ni la retroalimentación', async () => {
-    const { LmsService } = await import('./lms.service');
-    const prisma = { curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-nivel' }) } };
-    const lms = new LmsService(prisma as never);
-    await lms.curso('t1', 'c-nivel', { grupoIds: ['g1'], cursoIds: ['c-propio', 'c-nivel'], cursoIdsCalificables: ['c-propio'] });
-    expect(prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas).toBe(false);
-  });
 
-  it('en el curso que sí da, ve las entregas', async () => {
-    const { LmsService } = await import('./lms.service');
-    const prisma = { curso: { findFirst: jest.fn().mockResolvedValue({ id: 'c-propio' }) } };
-    const lms = new LmsService(prisma as never);
-    await lms.curso('t1', 'c-propio', { grupoIds: ['g1'], cursoIds: ['c-propio'], cursoIdsCalificables: ['c-propio'] });
-    expect(prisma.curso.findFirst.mock.calls[0][0].include.tareas.include.entregas).toBe(true);
-  });
 
   it('terminar dos veces no reescribe la fecha de fin', async () => {
     const hasta = new Date('2026-11-01T00:00:00Z');

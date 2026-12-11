@@ -1,4 +1,4 @@
-import { PrismaEnMemoria, type Fila } from './comunicacion/pruebas/prisma-en-memoria';
+import { PrismaEnMemoria, type Fila } from './pruebas/prisma-en-memoria';
 import { aplicarGrupoFijo, inscribirGrupoEnCurso } from './inscripcion-seccion';
 
 /** Bloque 3 (07-12-2026): la regla de grupo fijo mantiene `InscripcionSeccion` igual a «las clases de su grupo». */

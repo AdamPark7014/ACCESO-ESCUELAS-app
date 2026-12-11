@@ -384,20 +384,7 @@ describe('texto de la bandeja', () => {
 });
 
 describe('el menú', () => {
-  it('Mensajes lo ven quienes mandan, reciben o conversan; el soporte, la caja y la puerta no', () => {
-    const ve = (rol: RolUsuario) => destinosDe(rol).some((d) => d.clave === 'mensajes');
-    for (const rol of ['ADMIN', 'DIRECTOR', 'RECTOR', 'DOCENTE', 'TUTOR', 'ALUMNO'] as const) {
-      assert.equal(ve(rol), true, rol);
-    }
-    for (const rol of ['SUPER_ADMIN', 'CAJA', 'PREFECTO', 'RECEPCION', 'OPERADOR', 'ORIENTADOR', 'CONTROL_ESCOLAR', 'DIRECTOR_ACADEMICO'] as const) {
-      assert.equal(ve(rol), false, rol);
-    }
-  });
 
-  it('«Conversaciones reportadas» para administración, la dirección y la rectoría', () => {
-    const ve = (rol: RolUsuario) => destinosDe(rol).some((d) => d.clave === 'conversaciones-reportadas');
-    assert.deepEqual(ROLES_USUARIO.filter(ve), ['ADMIN', 'DIRECTOR', 'RECTOR']);
-  });
 });
 
 describe('conteos desde totales y etiquetas de destino', () => {

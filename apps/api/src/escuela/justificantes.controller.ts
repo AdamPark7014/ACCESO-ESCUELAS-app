@@ -19,7 +19,7 @@ import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { AprobarJustificanteDto, ListarJustificantesDto, RegistrarJustificanteDto } from './justificantes.dto';
 import { MAX_BYTES_ARCHIVO } from './dominio/intento';
-import type { ArchivoSubido } from './entregas.service';
+import type { ArchivoSubido } from './archivos/verificar';
 import { JustificantesService } from './justificantes.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 import { AMBITO_DE_CAPACIDAD } from '@escuela/dominio';

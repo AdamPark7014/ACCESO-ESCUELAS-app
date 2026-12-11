@@ -42,7 +42,6 @@ import { api, miAula, sesion } from '../lib/api';
 import { hrefActivo } from '../lib/ruta-activa';
 import { useUsuario } from './sesion-guard';
 import { useAlertasAbiertas } from './alertas-abiertas';
-import { useMensajesSinLeer } from '../app/mensajes/_piezas/sin-leer';
 import { Marca } from './marca';
 import { IconoModulo, Iniciales, inicialesDe, usePermisos, useDensidad, rolLegible } from './ui';
 import type { Densidad } from './tema';
@@ -660,8 +659,8 @@ export function Chasis({
   const avisos = useAvisosSinLeer(conAvisos, usuario?.tenantId, esAlumno);
   // ADR-0011 — contador de alertas de puerta abiertas en «Reglas de acceso».
   const alertasAbiertas = useAlertasAbiertas(permisos.puedeVerReglas, usuario?.tenantId);
-  // Mensajes sin leer (maestro/familia) + comunicados sin leer (familia/alumno): lo suma `useMensajesSinLeer`.
-  const mensajesSinLeer = useMensajesSinLeer(permisos, usuario?.tenantId);
+  // Solo accesos (11-12-2026): sin mensajería, no hay mensajes sin leer.
+  const mensajesSinLeer = 0;
   const insigniasEfectivas = React.useMemo(
     () => ({ '/reglas': alertasAbiertas, '/mensajes': mensajesSinLeer, ...insignias }),
     [alertasAbiertas, mensajesSinLeer, insignias],

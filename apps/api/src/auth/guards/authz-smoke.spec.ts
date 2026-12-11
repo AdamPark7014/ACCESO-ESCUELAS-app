@@ -10,13 +10,9 @@ import type { UsuarioActual } from '../tipos';
 import { AccesosController } from '../../hikvision/controllers/accesos.controller';
 import { PlataformaController } from '../../hikvision/controllers/plataforma.controller';
 import { JornadaController } from '../../escuela/jornada.controller';
-import { MateriasController } from '../../escuela/materias.controller';
-import { AulaController } from '../../escuela/aula.controller';
 import { InasistenciaController } from '../../escuela/inasistencia.controller';
-import { CalificacionesController } from '../../escuela/calificaciones.controller';
 import { DocentesController } from '../../escuela/docentes.controller';
 import { PagosController } from '../../escuela/pagos.controller';
-import { PeriodosController } from '../../escuela/periodos.controller';
 import { PrivacidadController } from '../../escuela/privacidad.controller';
 import { resolverTutorId } from '../../escuela/notificaciones.controller';
 
@@ -105,26 +101,11 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
   });
 
   describe('jornada y materias', () => {
-    it('DOCENTE no está en jornada/resumen ni materias/:id/promedio', () => {
-      expect(rolesDe(JornadaController.prototype.resumen)).not.toContain('DOCENTE');
-      expect(rolesDe(MateriasController.prototype.promedio)).not.toContain('DOCENTE');
-    });
 
-    it('DOCENTE sí puede leer catálogo de materias y jornada base', () => {
-      expect(rolesDe(MateriasController.prototype.listar)).toContain('DOCENTE');
-      expect(rolesDe(JornadaController.prototype.leer)).toContain('DOCENTE');
-    });
   });
 
   describe('aula — escritura acotada', () => {
-    it('DOCENTE no puede POST cursos (alta de curso)', () => {
-      expect(rolesDe(AulaController.prototype.crearCurso)).not.toContain('DOCENTE');
-    });
 
-    it('DOCENTE sí puede tareas y materiales en curso propio (@Roles)', () => {
-      expect(rolesDe(AulaController.prototype.crearTarea)).toContain('DOCENTE');
-      expect(rolesDe(AulaController.prototype.agregarMaterial)).toContain('DOCENTE');
-    });
   });
 
   describe('inasistencia', () => {
@@ -164,51 +145,12 @@ describe('AuthZ smoke — matriz @Roles (DOCENTE vs staff)', () => {
   });
 
   describe('calificaciones', () => {
-    it('DOCENTE captura y lee; publicar boleta es solo dirección', () => {
-      expect(rolesDe(CalificacionesController.prototype.upsert)).toContain('DOCENTE');
-      expect(rolesDe(CalificacionesController.prototype.listarPorAlumno)).toContain('DOCENTE');
-      expect(rolesDe(CalificacionesController.prototype.publicar)).not.toContain('DOCENTE');
-    });
 
-    it('OPERADOR no lee ni captura calificaciones (PII académico innecesario)', () => {
-      for (const handler of [
-        CalificacionesController.prototype.upsert,
-        CalificacionesController.prototype.listarPorAlumno,
-        CalificacionesController.prototype.listarBoletas,
-        CalificacionesController.prototype.boletasDeAlumno,
-        CalificacionesController.prototype.promedios,
-        CalificacionesController.prototype.publicar,
-      ]) {
-        expect(rolesDe(handler)).not.toContain('OPERADOR');
-      }
-    });
 
-    it('OPERADOR recibe 403 en lectura de calificaciones (guard)', () => {
-      const permitidos = rolesDe(CalificacionesController.prototype.listarPorAlumno);
-      const { guard, ctx } = contexto(operador, permitidos);
-      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
-    });
   });
 
   describe('docentes y materias — OPERADOR fuera de académico', () => {
-    it('OPERADOR no lista docentes, materias ni promedios de plantel', () => {
-      expect(rolesDe(DocentesController.prototype.listar)).not.toContain('OPERADOR');
-      expect(rolesDe(DocentesController.prototype.misCursos)).not.toContain('OPERADOR');
-      expect(rolesDe(MateriasController.prototype.listar)).not.toContain('OPERADOR');
-      expect(rolesDe(MateriasController.prototype.promedio)).not.toContain('OPERADOR');
-      expect(rolesDe(MateriasController.prototype.crear)).not.toContain('OPERADOR');
-      expect(rolesDe(PeriodosController.prototype.listar)).not.toContain('OPERADOR');
-    });
 
-    it('OPERADOR recibe 403 en catálogo de materias y docentes del curso (guard)', () => {
-      for (const permitidos of [
-        rolesDe(MateriasController.prototype.listar),
-        rolesDe(DocentesController.prototype.listar),
-      ]) {
-        const { guard, ctx } = contexto(operador, permitidos);
-        expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
-      }
-    });
   });
 
   describe('pagos y privacidad', () => {

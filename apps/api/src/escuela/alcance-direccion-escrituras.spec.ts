@@ -4,12 +4,9 @@ import { AlertasAccesoService } from './orquestacion/alertas-acceso.service';
 import { ReglasAccesoService } from './orquestacion/reglas-acceso.service';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { AlumnosService } from './alumnos.service';
-import { AulaController } from './aula.controller';
 import { DocentesService } from './docentes.service';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
-import { HorarioService } from './horario.service';
-import { MateriasService } from './materias.service';
 import { ProgramasService } from './programas.controller';
 
 /**
@@ -80,95 +77,15 @@ describe('docentes por curso: solo en cursos de su carrera', () => {
 });
 
 describe('materia de un curso: solo en cursos de su carrera', () => {
-  it('enlazar un curso de otra carrera da 403 y no escribe', async () => {
-    const update = jest.fn();
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      curso: { findFirst: cursoEn(GRUPO_LIC), update },
-    };
-    const svc = new MateriasService(prisma as never, {} as never);
-    expect(await error(svc.enlazarCurso('t1', 'c1', DIRECTOR, null))).toBeInstanceOf(ForbiddenException);
-    expect(update).not.toHaveBeenCalled();
-  });
 
-  it('en un curso de su carrera sí escribe', async () => {
-    const update = jest.fn().mockResolvedValue({ id: 'c1' });
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      curso: { findFirst: cursoEn(GRUPO_ISC), update },
-    };
-    const svc = new MateriasService(prisma as never, {} as never);
-    await svc.enlazarCurso('t1', 'c1', DIRECTOR, null);
-    expect(update).toHaveBeenCalledTimes(1);
-  });
 });
 
-describe('crear un curso: solo en grupos de su nivel o carrera', () => {
-  function armar(grupo: typeof GRUPO_ISC) {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      grupoEscolar: { findFirst: jest.fn().mockResolvedValue(grupo) },
-    };
-    const lms = { crearCurso: jest.fn().mockResolvedValue({ id: 'nuevo' }) };
-    const ctl = new AulaController(lms as never, prisma as never, {} as never, {} as never, {} as never);
-    return { lms, ctl };
-  }
-
-  it('un grupo de otra carrera da 403 y no se crea nada', async () => {
-    const { lms, ctl } = armar(GRUPO_LIC);
-    expect(await error(ctl.crearCurso('t1', DIRECTOR, { grupoId: 'g-lic', nombre: 'Cálculo' }))).toBeInstanceOf(
-      ForbiddenException,
-    );
-    expect(lms.crearCurso).not.toHaveBeenCalled();
-  });
-
-  it('un grupo de su carrera sí', async () => {
-    const { lms, ctl } = armar(GRUPO_ISC);
-    await ctl.crearCurso('t1', DIRECTOR, { grupoId: 'g-isc', nombre: 'Cálculo' });
-    expect(lms.crearCurso).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe('horario: solo los bloques de sus cursos', () => {
   const bloque = { cursoId: 'c1', dia: 1, inicio: '08:00', fin: '08:50', aula: 'A1' };
 
-  it('crear un bloque en un curso de otra carrera da 403 y no abre la transacción', async () => {
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      curso: {
-        findFirst: jest.fn().mockImplementation((args: { select?: { grupoId?: boolean } }) =>
-          Promise.resolve(args?.select?.grupoId ? { grupoId: 'g1', docentes: [] } : { grupo: GRUPO_LIC }),
-        ),
-      },
-      $transaction: jest.fn(),
-    };
-    const svc = new HorarioService(prisma as never, {} as never, {} as never);
-    expect(await error(svc.crear('t1', bloque, new Date(), DIRECTOR))).toBeInstanceOf(ForbiddenException);
-    expect(prisma.$transaction).not.toHaveBeenCalled();
-  });
 
-  it('borrar el bloque de un curso de otra carrera da 403 y no borra', async () => {
-    const deleteMany = jest.fn();
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      bloqueHorario: { findFirst: jest.fn().mockResolvedValue({ cursoId: 'c1' }), deleteMany },
-      curso: { findFirst: cursoEn(GRUPO_LIC) },
-    };
-    const svc = new HorarioService(prisma as never, {} as never, {} as never);
-    expect(await error(svc.borrar('t1', 'b1', DIRECTOR))).toBeInstanceOf(ForbiddenException);
-    expect(deleteMany).not.toHaveBeenCalled();
-  });
 
-  it('borrar el bloque de un curso de su carrera sí borra', async () => {
-    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
-    const prisma = {
-      asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue(CARRERA_ISC) },
-      bloqueHorario: { findFirst: jest.fn().mockResolvedValue({ cursoId: 'c1' }), deleteMany },
-      curso: { findFirst: cursoEn(GRUPO_ISC) },
-    };
-    const svc = new HorarioService(prisma as never, {} as never, {} as never);
-    await expect(svc.borrar('t1', 'b1', DIRECTOR)).resolves.toEqual({ borrado: true });
-  });
 });
 
 describe('carreras: la dirección de una carrera no crea, no edita las de otra y no mueve grupos entre carreras', () => {

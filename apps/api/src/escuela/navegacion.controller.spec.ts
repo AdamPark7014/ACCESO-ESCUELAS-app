@@ -148,8 +148,8 @@ describe('el tutor, que es quien estrena el endpoint', () => {
     expect(nav.capacidades.puedeVerExpediente).toBe(true);
   });
 
-  it('cabe en la barra inferior de un teléfono', () => {
-    expect(nav.destacados.length).toBeLessThanOrEqual(4);
+  it('cabe en la barra inferior de un teléfono (cinco o menos van todos, sin «Más»)', () => {
+    expect(nav.destacados.length).toBeLessThanOrEqual(5);
     expect(new Set(nav.destacados).size).toBe(nav.destacados.length);
   });
 });
@@ -223,23 +223,7 @@ describe('universidad solo donde hay oferta libre', () => {
   const conNiveles = (count: jest.Mock) =>
     new NavegacionService({ asignacionDeAlcance: { findMany: jest.fn().mockResolvedValue([]) }, nivelDeEscuela: { count } } as never);
 
-  it('colegio solo K-12: administración no ve Oferta, Planes ni Citas, y sus capacidades se apagan', async () => {
-    const count = jest.fn().mockResolvedValue(0);
-    const nav = await conNiveles(count).deQuienConAlcance(usuario('ADMIN'));
-    for (const c of UNIVERSIDAD) expect(claves(nav)).not.toContain(c);
-    for (const c of UNIVERSIDAD) expect(nav.destacados).not.toContain(c);
-    expect(nav.capacidades.puedeGestionarOferta).toBe(false);
-    expect(nav.capacidades.puedeGestionarCitas).toBe(false);
-    expect(claves(nav)).toContain(nav.inicio);
-    expect(Object.keys(nav).sort()).toEqual(Object.keys(servicio.deQuien(usuario('ADMIN'))).sort());
-    expect(count).toHaveBeenCalledWith({ where: { tenantId: 't-1', organizacion: 'OFERTA_LIBRE' } });
-  });
 
-  it('colegio con universidad: el menú queda igual que el de su rol', async () => {
-    const nav = await conNiveles(jest.fn().mockResolvedValue(1)).deQuienConAlcance(usuario('ADMIN'));
-    expect(nav).toEqual(servicio.deQuien(usuario('ADMIN')));
-    for (const c of UNIVERSIDAD) expect(claves(nav)).toContain(c);
-  });
 
   it('si la base no contesta, el menú no se cae: queda como el del rol', async () => {
     const nav = await conNiveles(jest.fn().mockRejectedValue(new Error('caída'))).deQuienConAlcance(usuario('ADMIN'));

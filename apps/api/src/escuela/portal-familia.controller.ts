@@ -15,7 +15,6 @@ import type { UsuarioActual } from '../auth/tipos';
 import type { Proposito } from './dominio/consentimiento';
 import { PortalFamiliaService } from './portal-familia.service';
 import { AcumuladoService } from './acumulado.service';
-import { LoQueSigueService } from './lo-que-sigue.service';
 import { Ambito } from '../auth/decoradores/ambito.decorator';
 
 /**
@@ -30,25 +29,8 @@ export class PortalFamiliaController {
   constructor(
     private readonly portal: PortalFamiliaService,
     private readonly acumulado: AcumuladoService,
-    private readonly loQueSigue: LoQueSigueService,
   ) {}
 
-  /** «Lo que sigue» de un hijo: vencida, hoy, pronto y calificaciones recientes. */
-  @Roles('TUTOR')
-  @Get('hijos/:alumnoId/lo-que-sigue')
-  @ApiOperation({ summary: 'Pendientes y calificaciones recientes de un hijo' })
-  async loQueSigueDeHijo(
-    @Param('tenantId') tenantId: string,
-    @Param('alumnoId') alumnoId: string,
-    @Usuario() usuario: UsuarioActual,
-  ) {
-    const tutorId = this.portal.resolverTutorId(usuario);
-    const relacion = await this.portal.exigirAlumnoDelTutor(tenantId, tutorId, alumnoId);
-    if (relacion.alumno.nivel === 'UNIVERSIDAD') {
-      throw new ForbiddenException('En universidad el alumno decide quién ve sus datos.');
-    }
-    return this.loQueSigue.deAlumno(tenantId, alumnoId);
-  }
 
   /**
    * Cuántas faltas lleva cada hijo en el periodo, y cuántas lleva su grupo.
