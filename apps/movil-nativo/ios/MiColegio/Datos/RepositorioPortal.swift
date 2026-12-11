@@ -9,6 +9,10 @@ struct HijoConSuDia: Equatable {
     let marcajes: [MarcajeDelDia]
     /// Hora de cierre de entrada de SU nivel, «HH:MM». `nil` = sin configurar.
     let cierre: String?
+    /// Si ESTE tutor puede firmar permisos por el hijo (`familia/hijos` → `tutores[0].puedeConsentir`).
+    var puedeConsentir: Bool = false
+    /// «madre», «abuela»…
+    var parentesco: String? = nil
 }
 
 /// Lo que la pantalla necesita para pintar el día entero.
@@ -43,6 +47,41 @@ protocol FuenteDelPortal {
     func estadoDePago(tenantId: String, pagoId: String) async throws -> String
     /// Los grupos del maestro con quién ha entrado hoy (solo lectura).
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
+
+    /// Los pasos por la puerta de un día de calendario del colegio («YYYY-MM-DD»), solo de los hijos de la sesión.
+    func pasosDelDia(tenantId: String, fecha: String) async throws -> [MarcajeDelDia]
+
+    // MARK: Avisos a la familia
+
+    /// Las últimas 100 notificaciones del tutor, tal como salen del servidor (la app filtra las suyas).
+    func avisos(tenantId: String) async throws -> [AvisoDelPortal]
+    func marcarAvisoLeido(tenantId: String, avisoId: String) async throws
+    func preferenciasDeAviso(tenantId: String) async throws -> [PreferenciaDeAviso]
+    func guardarPreferencia(tenantId: String, tipo: String, canales: [String]) async throws -> PreferenciaDeAviso
+    func restablecerPreferencia(tenantId: String, tipo: String) async throws -> PreferenciaDeAviso
+
+    // MARK: Justificantes
+
+    func justificantes(tenantId: String) async throws -> [Justificante]
+    func avisarAusencia(
+        tenantId: String, alumnoId: String, desde: String, hasta: String, categoria: String, nota: String?
+    ) async throws -> Justificante
+    func subirComprobante(tenantId: String, justificanteId: String, archivo: ArchivoPorSubir) async throws
+    func quitarJustificante(tenantId: String, justificanteId: String) async throws
+
+    // MARK: Privacidad y rostro
+
+    /// El aviso vigente (`nil` si el plantel no ha publicado uno) y los permisos firmados por este tutor.
+    func privacidad(tenantId: String) async throws -> PrivacidadDeLaFamilia
+    func autorizarRostro(tenantId: String, alumnoId: String) async throws
+    func retirarPermisos(tenantId: String, permisoIds: [String]) async throws
+}
+
+/// Un archivo ya leído en memoria, listo para subirse como comprobante.
+struct ArchivoPorSubir: Equatable {
+    let nombre: String
+    let tipo: String
+    let datos: Data
 }
 
 struct InicioDePago: Equatable {
@@ -57,12 +96,19 @@ final class RepositorioPortal: FuenteDelPortal {
     private let familia: ApiFamilia
     private let colegiaturas: ApiColegiaturas
     private let maestro: ApiMaestro
+    // Con otro nombre que sus métodos (`avisos(tenantId:)`…): así `avisos.algo` nunca es ambiguo.
+    private let apiAvisos: ApiAvisos
+    private let apiJustificantes: ApiJustificantes
+    private let apiPrivacidad: ApiPrivacidad
 
     init(
         almacen: AlmacenDeSesion,
         acceso: ApiAcceso = ApiAcceso(),
         familia: ApiFamilia? = nil,
-        colegiaturas: ApiColegiaturas? = nil
+        colegiaturas: ApiColegiaturas? = nil,
+        avisos: ApiAvisos? = nil,
+        justificantes: ApiJustificantes? = nil,
+        privacidad: ApiPrivacidad? = nil
     ) {
         self.almacen = almacen
         self.acceso = acceso
@@ -79,6 +125,88 @@ final class RepositorioPortal: FuenteDelPortal {
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
         self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+        self.apiAvisos = avisos ?? ApiAvisos(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+        self.apiJustificantes = justificantes ?? ApiJustificantes(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+        self.apiPrivacidad = privacidad ?? ApiPrivacidad(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
+    }
+
+    func pasosDelDia(tenantId: String, fecha: String) async throws -> [MarcajeDelDia] {
+        try await familia.asistenciaDelDia(tenantId: tenantId, fecha: fecha).map {
+            MarcajeDelDia(
+                alumnoId: $0.alumnoId,
+                ocurrioEn: $0.ocurrioEn,
+                sentido: $0.sentido,
+                clasificacion: $0.clasificacion,
+                origen: $0.origen
+            )
+        }
+    }
+
+    func avisos(tenantId: String) async throws -> [AvisoDelPortal] {
+        try await apiAvisos.notificaciones(tenantId: tenantId).map { $0.aDominio() }
+    }
+
+    func marcarAvisoLeido(tenantId: String, avisoId: String) async throws {
+        try await apiAvisos.marcarLeida(tenantId: tenantId, id: avisoId)
+    }
+
+    func preferenciasDeAviso(tenantId: String) async throws -> [PreferenciaDeAviso] {
+        try await apiAvisos.preferencias(tenantId: tenantId).map { $0.aDominio() }
+    }
+
+    func guardarPreferencia(tenantId: String, tipo: String, canales: [String]) async throws -> PreferenciaDeAviso {
+        try await apiAvisos.guardarPreferencia(tenantId: tenantId, tipo: tipo, canales: canales).aDominio()
+    }
+
+    func restablecerPreferencia(tenantId: String, tipo: String) async throws -> PreferenciaDeAviso {
+        try await apiAvisos.restablecerPreferencia(tenantId: tenantId, tipo: tipo).aDominio()
+    }
+
+    func justificantes(tenantId: String) async throws -> [Justificante] {
+        try await apiJustificantes.listar(tenantId: tenantId).map { $0.aDominio() }
+    }
+
+    func avisarAusencia(
+        tenantId: String, alumnoId: String, desde: String, hasta: String, categoria: String, nota: String?
+    ) async throws -> Justificante {
+        let cuerpo = PeticionJustificante(
+            alumnoId: alumnoId, desde: desde, hasta: hasta, categoria: categoria, notaReservada: nota
+        )
+        return try await apiJustificantes.registrar(tenantId: tenantId, cuerpo: cuerpo).aDominio()
+    }
+
+    func subirComprobante(tenantId: String, justificanteId: String, archivo: ArchivoPorSubir) async throws {
+        try await apiJustificantes.subirComprobante(
+            tenantId: tenantId, id: justificanteId, nombre: archivo.nombre, tipo: archivo.tipo, datos: archivo.datos
+        )
+    }
+
+    func quitarJustificante(tenantId: String, justificanteId: String) async throws {
+        try await apiJustificantes.quitar(tenantId: tenantId, id: justificanteId)
+    }
+
+    func privacidad(tenantId: String) async throws -> PrivacidadDeLaFamilia {
+        async let permisos = apiPrivacidad.consentimientos(tenantId: tenantId)
+        // Un 404 no es un fallo: el plantel todavía no publica su aviso y entonces no hay nada que autorizar.
+        let aviso: AvisoDePrivacidad?
+        do {
+            aviso = try await apiPrivacidad.avisoVigente(tenantId: tenantId).aDominio()
+        } catch {
+            if Colegiaturas.codigo(de: error) == 404 { aviso = nil } else { throw error }
+        }
+        return PrivacidadDeLaFamilia(aviso: aviso, permisos: try await permisos.map { $0.aDominio() })
+    }
+
+    func autorizarRostro(tenantId: String, alumnoId: String) async throws {
+        try await apiPrivacidad.otorgar(
+            tenantId: tenantId,
+            cuerpo: PeticionConsentimiento(alumnoId: alumnoId, proposito: Privacidad.propositoRostro)
+        )
+    }
+
+    func retirarPermisos(tenantId: String, permisoIds: [String]) async throws {
+        // Uno por uno: si uno falla, los que ya se retiraron quedan retirados y la pantalla vuelve a leer el estado real.
+        for id in permisoIds { try await apiPrivacidad.revocar(tenantId: tenantId, id: id) }
     }
 
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro {
@@ -218,7 +346,9 @@ final class RepositorioPortal: FuenteDelPortal {
                             origen: $0.origen
                         )
                     },
-                    cierre: cierrePorNivel[hijo.nivel]
+                    cierre: cierrePorNivel[hijo.nivel],
+                    puedeConsentir: hijo.tutores?.first?.puedeConsentir ?? false,
+                    parentesco: hijo.tutores?.first?.parentesco
                 )
             }
         )

@@ -4,7 +4,8 @@ import Combine
 /// Lo que hay en pantalla en cada momento. Espejo de `EstadoPortal` del Kotlin.
 ///
 /// QuillSlate «solo accesos» (11-12-2026): sin clases, notas, boletas, avisos de aula, horario, tareas, fichas ni
-/// reportes. Quedan la entrada, el día de la familia, los pagos y la jornada del maestro.
+/// reportes. Quedan la entrada, el día de la familia, los pagos y la jornada del maestro; la familia suma los avisos
+/// (quién entró y salió), los justificantes y la privacidad.
 struct EstadoPortal: Equatable {
     var sesion: Sesion?
     var cargando: Bool = false
@@ -42,13 +43,44 @@ struct EstadoPortal: Equatable {
     var jornada: JornadaDelMaestro?
     var cargandoJornada: Bool = false
     var errorJornada: String?
+    /// Lo que se abrió encima de la pestaña. Vacía = se ve la pestaña.
+    var ruta: [Ruta] = []
+    /// Todas las notificaciones del tutor (la app enseña solo las de acceso: `AvisosDeAcceso`).
+    var avisos: Carga<[AvisoDelPortal]> = Carga()
+    var preferencias: Carga<[PreferenciaDeAviso]> = Carga()
+    var justificantes: Carga<[Justificante]> = Carga()
+    var privacidad: Carga<PrivacidadDeLaFamilia> = Carga()
+    /// Los pasos del día que se está viendo (`Ruta.diaDelHijo`), de todos los hijos: la pantalla filtra.
+    var diaAbierto: Carga<[MarcajeDelDia]> = Carga()
+    /// Lo que está en vuelo, para que un doble toque no mande dos veces: «leer:id», «quitar:id», «comprobante:id»,
+    /// «canal:TIPO», «rostro:alumnoId».
+    var ocupados: Set<String> = []
+    var enviandoAusencia: Bool = false
+    /// El error del formulario de aviso de ausencia, ya redactado.
+    var errorDeAusencia: String?
+    /// Lo que se dice arriba de la lista de justificantes después de avisar.
+    var ausenciaEnviada: String?
+    /// Un fallo de una acción suelta (quitar, retirar, guardar un canal…), ya redactado.
+    var errorDeAccion: String?
 }
 
 enum ResultadoPago: Equatable { case confirmando, pagado, enProceso, sinCobro }
 
 /// Las pestañas de la barra de abajo: «Hoy» (la familia: sus hijos; el maestro: sus grupos; el alumno: su inicio) y
-/// «Pagos». Lo académico salió con la API.
-enum Pestana: Equatable { case hoy, pagos }
+/// «Pagos». Lo académico salió con la API. La familia suma «Avisos» (quién entró y quién salió) y «Más» (justificantes,
+/// privacidad y canales de aviso); cada una solo se ve si el servidor se la da.
+enum Pestana: Equatable { case hoy, avisos, pagos, mas }
+
+/// Las pantallas que se abren encima de una pestaña, con flecha de regreso y sin barra de abajo. Una pila: «atrás»
+/// saca la de arriba, y con la pila vacía se ve la pestaña.
+enum Ruta: Equatable {
+    /// Los pasos por la puerta de un hijo en un día de calendario del colegio («YYYY-MM-DD»).
+    case diaDelHijo(alumnoId: String, fecha: String)
+    case justificantes
+    case nuevoJustificante(alumnoId: String?)
+    case privacidad
+    case canales
+}
 
 /// El estado del portal.
 ///
@@ -257,9 +289,11 @@ final class ModeloPortal: ObservableObject {
     }
 
     func irA(_ p: Pestana) {
-        publicar { var e = $0; e.pestana = p; return e }
-        // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos.
+        publicar { var e = $0; e.pestana = p; e.ruta = []; e.errorDeAccion = nil; return e }
+        // Siempre se recarga al entrar: la cuenta de ayer trae recargos viejos. Lo anterior se queda a la vista
+        // mientras llega lo nuevo.
         if p == .pagos { cargarCuenta() }
+        if p == .avisos { cargarAvisos() }
     }
 
     /// Escribe el resultado solo si la sesión sigue siendo la que lo pidió:
@@ -276,6 +310,11 @@ final class ModeloPortal: ObservableObject {
     private func cargarComplementosDeLaFamilia(_ tenant: String) {
         let token = estado.sesion?.token
         cargarCuenta()
+        // Avisos, justificantes y privacidad: cada uno falla solo, y un 403 esconde SU entrada, no las demás.
+        cargarAvisos()
+        cargarJustificantes()
+        cargarPrivacidad()
+        cargarPreferencias()
         Task {
             let r = await self.fuente.acumuladoDeLosHijos(tenantId: tenant)
             self.siSigue(token) { var e = $0; e.acumulados = r; return e }
@@ -426,6 +465,336 @@ final class ModeloPortal: ObservableObject {
         publicar { var e = $0; e.resultadoPago = nil; return e }
     }
 
+    // MARK: - Avisos, justificantes y privacidad (solo la familia)
+    //
+    // Cada pieza se pide sola y falla sola. Un 403 en una de ellas deja su `Carga` en `noDisponible`: la entrada
+    // desaparece (nunca una tarjeta de «no tienes permiso») y las demás siguen como si nada.
+
+    /// Pide algo al servidor y lo deja en su `Carga`. Si ya hay una petición igual en vuelo no manda otra: un doble
+    /// toque o dos eventos seguidos no duplican la consulta.
+    private func traer<T: Equatable>(
+        _ campo: WritableKeyPath<EstadoPortal, Carga<T>>,
+        respaldo: String,
+        pedir: @escaping (String) async throws -> T
+    ) {
+        enPrincipal {
+            let antes = self.estado
+            guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+            if antes[keyPath: campo].cargando { return }
+            self.publicar { var e = $0; e[keyPath: campo] = e[keyPath: campo].pidiendo(); return e }
+            Task {
+                do {
+                    let r = try await pedir(tenant)
+                    self.siSigue(token) { var e = $0; e[keyPath: campo] = e[keyPath: campo].llego(r); return e }
+                } catch {
+                    self.siSigue(token) {
+                        var e = $0
+                        e[keyPath: campo] = e[keyPath: campo].fallo(error, respaldo: respaldo)
+                        return e
+                    }
+                }
+            }
+        }
+    }
+
+    func cargarAvisos() {
+        traer(\.avisos, respaldo: "No pudimos traer tus avisos. Revisa tu conexión.") {
+            try await self.fuente.avisos(tenantId: $0)
+        }
+    }
+
+    func cargarJustificantes() {
+        traer(\.justificantes, respaldo: "No pudimos traer tus justificantes. Revisa tu conexión.") {
+            try await self.fuente.justificantes(tenantId: $0)
+        }
+    }
+
+    func cargarPrivacidad() {
+        traer(\.privacidad, respaldo: "No pudimos traer tus permisos. Revisa tu conexión.") {
+            try await self.fuente.privacidad(tenantId: $0)
+        }
+    }
+
+    func cargarPreferencias() {
+        traer(\.preferencias, respaldo: "No pudimos traer tus canales de aviso. Revisa tu conexión.") {
+            try await self.fuente.preferenciasDeAviso(tenantId: $0)
+        }
+    }
+
+    /// Abre una pantalla encima de la pestaña. Abrir dos veces la misma seguida (doble toque) no la apila dos veces.
+    func abrir(_ ruta: Ruta) {
+        if estado.ruta.last == ruta { return }
+        publicar { var e = $0; e.ruta.append(ruta); e.errorDeAccion = nil; e.errorDeAusencia = nil; return e }
+        switch ruta {
+        case .diaDelHijo: cargarDia(ruta)
+        case .justificantes: cargarJustificantes()
+        case .privacidad: cargarPrivacidad()
+        case .canales: cargarPreferencias()
+        case .nuevoJustificante: break
+        }
+    }
+
+    /// Atrás: saca la pantalla de arriba.
+    func volver() {
+        guard let saliendo = estado.ruta.last else { return }
+        publicar {
+            var e = $0
+            if !e.ruta.isEmpty { e.ruta.removeLast() }
+            e.errorDeAccion = nil
+            e.errorDeAusencia = nil
+            if saliendo == .justificantes { e.ausenciaEnviada = nil }
+            return e
+        }
+    }
+
+    func cerrarAvisoDeAusencia() {
+        publicar { var e = $0; e.ausenciaEnviada = nil; return e }
+    }
+
+    func cerrarErrorDeAccion() {
+        publicar { var e = $0; e.errorDeAccion = nil; return e }
+    }
+
+    /// El día de un hijo: sus pasos por la puerta. Hoy se enseña al instante con lo que ya se trajo y se refresca por debajo.
+    private func cargarDia(_ r: Ruta) {
+        guard case let .diaDelHijo(alumnoId, fecha) = r else { return }
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let hoy = antes.dia.map { RelojEscolar.fechaEscolarDeHoy(zona: $0.zona, ahora: ahora()) }
+        let sembrado: [MarcajeDelDia]? = fecha == hoy
+            ? antes.dia?.hijos.first(where: { $0.alumnoId == alumnoId })?.marcajes
+            : nil
+        publicar { var e = $0; e.diaAbierto = Carga(datos: sembrado, cargando: true); return e }
+        Task {
+            do {
+                let pasos = try await self.fuente.pasosDelDia(tenantId: tenant, fecha: fecha)
+                self.siSigue(token) {
+                    var e = $0
+                    if e.ruta.last == r { e.diaAbierto = Carga(datos: pasos) }
+                    return e
+                }
+            } catch {
+                self.siSigue(token) {
+                    var e = $0
+                    if e.ruta.last == r {
+                        e.diaAbierto = e.diaAbierto.fallo(error, respaldo: "No pudimos traer los pasos de ese día. Revisa tu conexión.")
+                    }
+                    return e
+                }
+            }
+        }
+    }
+
+    func reintentarDia() {
+        if let r = estado.ruta.last, case .diaDelHijo = r { cargarDia(r) }
+    }
+
+    /// Marca un aviso como leído: se ve leído al instante y, si el servidor no lo pudo guardar, vuelve a verse sin leer.
+    func marcarLeido(_ id: String) {
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token, let lista = antes.avisos.datos else { return }
+        let clave = "leer:\(id)"
+        if antes.ocupados.contains(clave) || !lista.contains(where: { $0.id == id && $0.leidaEn == nil }) { return }
+        let marca = ModeloPortal.iso(ahora())
+        publicar {
+            var e = $0
+            e.avisos.datos = e.avisos.datos.map { AvisosDeAcceso.conLeido($0, id: id, leidaEn: marca) }
+            e.ocupados.insert(clave)
+            return e
+        }
+        Task {
+            var guardado = true
+            do { try await self.fuente.marcarAvisoLeido(tenantId: tenant, avisoId: id) } catch { guardado = false }
+            let ok = guardado
+            self.siSigue(token) {
+                var e = $0
+                e.ocupados.remove(clave)
+                if !ok { e.avisos.datos = e.avisos.datos.map { AvisosDeAcceso.conSinLeer($0, id: id) } }
+                return e
+            }
+        }
+    }
+
+    /// Avisa que un hijo no vendrá y, si se eligió un comprobante, lo sube. El justificante nace por revisar. Si el
+    /// comprobante falla, el justificante YA existe: se dice y se puede agregar el archivo después desde la lista.
+    func avisarAusencia(_ borrador: BorradorDeAusencia, archivo: ArchivoPorSubir?) {
+        let antes = estado
+        if antes.enviandoAusencia { return } // doble toque
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        if let falta = NuevaAusencia.falta(borrador) {
+            publicar { var e = $0; e.errorDeAusencia = falta; return e }
+            return
+        }
+        guard let alumnoId = borrador.alumnoId, let categoria = borrador.categoria else { return }
+        let nombre = antes.dia?.hijos.first(where: { $0.alumnoId == alumnoId }).map { PortadaDeLaFamilia.nombreDePila($0.nombre) }
+        let nota = NuevaAusencia.notaParaEnviar(borrador)
+        publicar { var e = $0; e.enviandoAusencia = true; e.errorDeAusencia = nil; return e }
+        Task {
+            let creado: Justificante
+            do {
+                creado = try await self.fuente.avisarAusencia(
+                    tenantId: tenant, alumnoId: alumnoId, desde: borrador.desde, hasta: borrador.hasta,
+                    categoria: categoria, nota: nota
+                )
+            } catch {
+                let texto = Fallos.de(error, respaldo: "No pudimos mandar el aviso. Inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.enviandoAusencia = false; e.errorDeAusencia = texto; return e }
+                return
+            }
+            var sinComprobante: String? = nil
+            if let archivo = archivo {
+                do {
+                    try await self.fuente.subirComprobante(tenantId: tenant, justificanteId: creado.id, archivo: archivo)
+                } catch {
+                    sinComprobante = Fallos.de(error, respaldo: "No pudimos subir el comprobante.")
+                }
+            }
+            let rango = FechasLegibles.rango(borrador.desde, borrador.hasta)
+            var texto = "Listo: avisaste que \(nombre ?? "tu hijo") no irá (\(rango)). El colegio lo revisará."
+            if let s = sinComprobante { texto += " El comprobante no se subió: \(s) Agrégalo desde aquí." }
+            let aviso = texto
+            self.siSigue(token) {
+                var e = $0
+                let base = Array(e.ruta.dropLast())
+                e.enviandoAusencia = false
+                e.errorDeAusencia = nil
+                e.ausenciaEnviada = aviso
+                e.ruta = base.last == .justificantes ? base : base + [.justificantes]
+                return e
+            }
+            self.cargarJustificantes()
+        }
+    }
+
+    /// Agrega (o reemplaza) el comprobante de un justificante que sigue por revisar.
+    func agregarComprobante(_ justificanteId: String, archivo: ArchivoPorSubir) {
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let clave = "comprobante:\(justificanteId)"
+        if antes.ocupados.contains(clave) { return }
+        publicar { var e = $0; e.ocupados.insert(clave); e.errorDeAccion = nil; return e }
+        Task {
+            var texto: String? = nil
+            do {
+                try await self.fuente.subirComprobante(tenantId: tenant, justificanteId: justificanteId, archivo: archivo)
+            } catch {
+                texto = Fallos.de(error, respaldo: "No pudimos subir el comprobante. Inténtalo de nuevo.")
+            }
+            let fallo = texto
+            self.siSigue(token) { var e = $0; e.ocupados.remove(clave); e.errorDeAccion = fallo; return e }
+            if fallo == nil { self.cargarJustificantes() }
+        }
+    }
+
+    /// Quita un justificante por revisar (o rechazado). Uno aprobado lo quita el colegio.
+    func quitarJustificante(_ justificanteId: String) {
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let clave = "quitar:\(justificanteId)"
+        if antes.ocupados.contains(clave) { return }
+        publicar { var e = $0; e.ocupados.insert(clave); e.errorDeAccion = nil; return e }
+        Task {
+            var texto: String? = nil
+            do {
+                try await self.fuente.quitarJustificante(tenantId: tenant, justificanteId: justificanteId)
+            } catch {
+                texto = Fallos.de(error, respaldo: "No pudimos quitarlo. Inténtalo de nuevo.")
+            }
+            let fallo = texto
+            self.siSigue(token) {
+                var e = $0
+                e.ocupados.remove(clave)
+                e.errorDeAccion = fallo
+                if fallo == nil { e.justificantes.datos = e.justificantes.datos.map { lista in lista.filter { $0.id != justificanteId } } }
+                return e
+            }
+            self.cargarJustificantes()
+        }
+    }
+
+    /// Firma el permiso de cara de un hijo (ya confirmado por la persona en el diálogo).
+    func autorizarRostro(_ alumnoId: String) {
+        cambiarRostro(alumnoId) { tenant in
+            try await self.fuente.autorizarRostro(tenantId: tenant, alumnoId: alumnoId)
+        }
+    }
+
+    /// Retira TODOS los permisos de cara vigentes de ese hijo: dejar uno vivo mantendría su cara dada de alta.
+    func retirarRostro(_ alumnoId: String) {
+        let ids = estado.privacidad.datos.map { Privacidad.idsPorRetirar(alumnoId: alumnoId, permisos: $0.permisos) } ?? []
+        if ids.isEmpty { return }
+        cambiarRostro(alumnoId) { tenant in
+            try await self.fuente.retirarPermisos(tenantId: tenant, permisoIds: ids)
+        }
+    }
+
+    private func cambiarRostro(_ alumnoId: String, accion: @escaping (String) async throws -> Void) {
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let clave = "rostro:\(alumnoId)"
+        if antes.ocupados.contains(clave) { return } // doble toque
+        publicar { var e = $0; e.ocupados.insert(clave); e.errorDeAccion = nil; return e }
+        Task {
+            var texto: String? = nil
+            do {
+                try await accion(tenant)
+            } catch {
+                texto = Fallos.de(error, respaldo: "No pudimos guardar el cambio. Inténtalo de nuevo.")
+            }
+            let fallo = texto
+            self.siSigue(token) { var e = $0; e.ocupados.remove(clave); e.errorDeAccion = fallo; return e }
+            // Pase lo que pase se vuelve a leer: tras un fallo a medias, la pantalla dice lo que el servidor tiene.
+            self.cargarPrivacidad()
+        }
+    }
+
+    /// Enciende o apaga un canal de un tipo de aviso.
+    func alternarCanal(_ tipo: String, canal: String, encendido: Bool) {
+        guard let pref = estado.preferencias.datos?.first(where: { $0.tipo == tipo }) else { return }
+        let canales = Preferencias.alternar(pref, canal: canal, encendido: encendido)
+        guardarCanales(tipo) { tenant in
+            try await self.fuente.guardarPreferencia(tenantId: tenant, tipo: tipo, canales: canales)
+        }
+    }
+
+    /// «No quiero este aviso» (sin ningún canal) o, al volver a encenderlo, los canales por omisión del colegio.
+    func recibirAviso(_ tipo: String, recibir: Bool) {
+        guardarCanales(tipo) { tenant in
+            if recibir {
+                return try await self.fuente.restablecerPreferencia(tenantId: tenant, tipo: tipo)
+            }
+            return try await self.fuente.guardarPreferencia(tenantId: tenant, tipo: tipo, canales: [])
+        }
+    }
+
+    private func guardarCanales(_ tipo: String, accion: @escaping (String) async throws -> PreferenciaDeAviso) {
+        let antes = estado
+        guard let tenant = antes.sesion?.tenantId, let token = antes.sesion?.token else { return }
+        let clave = "canal:\(tipo)"
+        if antes.ocupados.contains(clave) { return }
+        publicar { var e = $0; e.ocupados.insert(clave); e.errorDeAccion = nil; return e }
+        Task {
+            do {
+                let nueva = try await accion(tenant)
+                self.siSigue(token) {
+                    var e = $0
+                    e.ocupados.remove(clave)
+                    e.preferencias.datos = e.preferencias.datos.map { lista in lista.map { $0.tipo == tipo ? nueva : $0 } }
+                    return e
+                }
+            } catch {
+                let texto = Fallos.de(error, respaldo: "No pudimos guardar tu elección. Inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.ocupados.remove(clave); e.errorDeAccion = texto; return e }
+            }
+        }
+    }
+
+    /// «2026-12-11T18:30:00Z».
+    private static func iso(_ fecha: Date) -> String {
+        ISO8601DateFormatter().string(from: fecha)
+    }
+
+
     func salir() {
         almacen.borrar()
         publicar { _ in EstadoPortal() }
@@ -450,6 +819,12 @@ final class ModeloPortal: ObservableObject {
     }
 
     // MARK: - Cocina interna
+
+    /// Corre `trabajo` en el hilo principal: ahí se lee `estado` y se decide, sin que dos peticiones se crucen entre la
+    /// lectura y la escritura.
+    private func enPrincipal(_ trabajo: @escaping () -> Void) {
+        if Thread.isMainThread { trabajo() } else { DispatchQueue.main.async(execute: trabajo) }
+    }
 
     /// La única puerta por la que se escribe `estado`.
     ///

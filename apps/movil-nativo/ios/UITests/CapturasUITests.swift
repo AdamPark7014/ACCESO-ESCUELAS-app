@@ -4,7 +4,7 @@ import XCTest
 ///
 /// No es una prueba de comportamiento: recorre las pantallas de la familia, del alumno y del maestro y guarda una
 /// captura de cada una, para revisarlas a ojo igual que las del emulador de Android. QuillSlate «solo accesos»
-/// (11-12-2026): quedan entradas, jornada y pagos. Las respuestas salen de
+/// (11-12-2026): quedan entradas, jornada, pagos, avisos, justificantes y privacidad. Las respuestas salen de
 /// `scripts/capturas-ios/respuestas.json` (datos de simulación, ficticios) que sirve el flujo `ios-capturas.yml`.
 ///
 /// Cada rol entra, recorre y cierra sesión, así el siguiente empieza en la pantalla de acceso. Las capturas van como
@@ -45,7 +45,43 @@ final class CapturasUITests: XCTestCase {
         salir()
     }
 
+    /// Avisos, justificantes y privacidad de la familia (QuillSlate «solo accesos», bloque 2, 11-12-2026): la bandeja,
+    /// «Más» y cada pantalla que abre. Termina en «Hoy» para que `salir()` encuentre el menú de la cuenta.
+    func test4FamiliaAccesos() {
+        entrar("patricia.flores0@familia.sim.quillslate.com")
+        tocarPestana("Avisos")
+        capturar("familia-3-avisos")
+        tocarPestana("Más")
+        capturar("familia-4-mas")
+        abrirFila("Justificantes")
+        capturar("familia-5-justificantes")
+        volver()
+        abrirFila("Privacidad y rostro")
+        capturar("familia-6-privacidad")
+        volver()
+        abrirFila("Cómo te avisamos")
+        capturar("familia-7-canales")
+        volver()
+        tocarPestana("Hoy")
+        salir()
+    }
+
     // MARK: - Pasos
+
+    /// Una fila de «Más»: su texto empieza con el título (el resto es la descripción).
+    private func abrirFila(_ titulo: String) {
+        let fila = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", titulo)).firstMatch
+        XCTAssertTrue(fila.waitForExistence(timeout: 10), "Falta la fila \(titulo)")
+        tocar(fila)
+        esperarCalma()
+    }
+
+    private func volver() {
+        let atras = app.buttons["Volver"].firstMatch
+        XCTAssertTrue(atras.waitForExistence(timeout: 10), "Falta la flecha de regreso")
+        tocar(atras)
+        esperarCalma()
+    }
 
     private func entrar(_ correo: String) {
         let campo = app.textFields.firstMatch

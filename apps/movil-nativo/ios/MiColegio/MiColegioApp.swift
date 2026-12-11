@@ -62,18 +62,9 @@ private struct Raiz: View {
                 // El maestro: quién de sus grupos ha entrado hoy. Una sola pantalla, sin barra.
                 PantallaMaestro(modelo: modelo)
             } else if modelo.estado.sesion?.rol == "TUTOR" {
-                // Mismo permiso que la web: paga el tutor.
-                TabView(selection: Binding(
-                    get: { modelo.estado.pestana },
-                    set: { modelo.irA($0) }
-                )) {
-                    PantallaHoy(modelo: modelo)
-                        .tabItem { Label("Hoy", systemImage: "house") }
-                        .tag(Pestana.hoy)
-                    PantallaPagos(modelo: modelo)
-                        .tabItem { Label("Pagos", systemImage: "doc.text") }
-                        .tag(Pestana.pagos)
-                }
+                // Mismo permiso que la web: paga el tutor. Hoy, Avisos, Pagos y Más, y encima las pantallas de la
+                // familia (el día de un hijo, justificantes, privacidad, canales).
+                PortalDeLaFamilia(modelo: modelo)
             } else {
                 PantallaHoy(modelo: modelo)
             }

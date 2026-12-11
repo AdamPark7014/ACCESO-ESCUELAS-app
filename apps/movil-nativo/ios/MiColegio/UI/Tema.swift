@@ -110,7 +110,7 @@ struct TemaColegio<Contenido: View>: View {
 /// En iOS la barra de pestañas lleva un solo acento (HIG); el color del módulo
 /// vive en su ilustración de vacío y en sus renglones.
 enum Modulo {
-    case hoy, entradas, sinEntrar, avisos, pagos
+    case hoy, entradas, sinEntrar, avisos, pagos, mas
 
     var color: Color {
         switch self {
@@ -121,6 +121,8 @@ enum Modulo {
         case .sinEntrar: return Color(red: 57.0 / 255.0, green: 73.0 / 255.0, blue: 171.0 / 255.0)      // 0xFF3949AB
         case .avisos: return Color(red: 156.0 / 255.0, green: 28.0 / 255.0, blue: 110.0 / 255.0)     // 0xFF9C1C6E (mora, lejos del rojo)
         case .pagos: return Color(red: 109.0 / 255.0, green: 76.0 / 255.0, blue: 65.0 / 255.0)       // 0xFF6D4C41
+        // Gris azulado: «Más» (justificantes, privacidad, canales) no es un módulo con identidad propia.
+        case .mas: return Color(red: 69.0 / 255.0, green: 90.0 / 255.0, blue: 100.0 / 255.0)         // 0xFF455A64
         }
     }
 }

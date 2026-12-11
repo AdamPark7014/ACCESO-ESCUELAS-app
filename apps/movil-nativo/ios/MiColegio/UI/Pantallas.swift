@@ -223,7 +223,11 @@ struct PantallaHoy: View {
             .background(Marca.fondo)
             .navigationTitle(Textos.hijosTitulo)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    // La campana: cuántos avisos faltan por leer. Solo si el servidor le da los avisos a esta cuenta.
+                    if modelo.estado.avisos.visible, let avisos = modelo.estado.avisos.datos {
+                        CampanaDeAvisos(sinLeer: AvisosDeAcceso.sinLeer(avisos)) { modelo.irA(.avisos) }
+                    }
                     MenuDeCuenta(
                         actualizando: modelo.estado.cargando,
                         alActualizar: { modelo.refrescar() },

@@ -77,6 +77,12 @@ struct GrupoDto: Decodable {
     let nivel: String?
 }
 
+/// Lo que une a ESTE tutor con el hijo. `puedeConsentir` decide si puede firmar permisos por él.
+struct TutorDelHijoDto: Decodable {
+    let parentesco: String?
+    let puedeConsentir: Bool?
+}
+
 /// `GET /tenants/:id/familia/hijos`.
 struct HijoDto: Decodable {
     let id: String
@@ -84,6 +90,8 @@ struct HijoDto: Decodable {
     let activo: Bool
     let persona: PersonaDto
     let grupo: GrupoDto?
+    /// Solo el vínculo de este tutor (el servidor filtra); ausente o vacío = un servidor viejo que no lo manda.
+    let tutores: [TutorDelHijoDto]?
 }
 
 /// Un alumno tal como viaja dentro de un marcaje.
@@ -366,6 +374,258 @@ struct ApiMaestro {
     func jornada(tenantId: String) async throws -> JornadaDto {
         let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/jornada")
         return try decodificar(JornadaDto.self, datos)
+    }
+}
+
+// MARK: - Avisos a la familia (portal-familia.controller.ts, notificaciones.controller.ts)
+//
+// `GET familia/notificaciones` trae las últimas 100 del tutor, con más campos de los que aquí se leen (`destino`,
+// `intentos`, `error`…): `JSONDecoder` ignora lo que no se declara.
+
+struct NotificacionDto: Decodable {
+    let id: String
+    let tipo: String
+    let titulo: String?
+    let cuerpo: String?
+    let canal: String?
+    let alumnoId: String?
+    let leidaEn: String?
+    let creadoEn: String
+
+    func aDominio() -> AvisoDelPortal {
+        AvisoDelPortal(
+            id: id,
+            tipo: tipo,
+            titulo: titulo ?? "",
+            cuerpo: cuerpo ?? "",
+            canal: canal ?? "INAPP",
+            alumnoId: alumnoId,
+            leidaEn: leidaEn,
+            creadoEn: creadoEn
+        )
+    }
+}
+
+/// Una fila de `GET avisos/preferencias`: los canales de un tipo de aviso, ya resueltos con las omisiones.
+struct PreferenciaDeAvisoDto: Decodable {
+    let tipo: String
+    let canales: [String]?
+    let origen: String?
+    let bajaVoluntaria: Bool?
+    let permitidos: [String]?
+
+    func aDominio() -> PreferenciaDeAviso {
+        PreferenciaDeAviso(
+            tipo: tipo,
+            canales: canales ?? [],
+            origen: origen ?? "omision",
+            bajaVoluntaria: bajaVoluntaria ?? false,
+            permitidos: permitidos ?? []
+        )
+    }
+}
+
+/// `PUT avisos/preferencias/:tipo`. Vacío = «no quiero este aviso».
+struct PeticionPreferencia: Encodable {
+    let canales: [String]
+}
+
+/// Un cuerpo `{}` para las peticiones que el servidor no lee (`PATCH …/leer`, `POST …/revocar`).
+struct CuerpoVacio: Encodable {}
+
+struct ApiAvisos {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func notificaciones(tenantId: String) async throws -> [NotificacionDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/notificaciones")
+        return try decodificar([NotificacionDto].self, datos)
+    }
+
+    func marcarLeida(tenantId: String, id: String) async throws {
+        _ = try await cliente.modificar(
+            "tenants/\(segmento(tenantId))/familia/notificaciones/\(segmento(id))/leer",
+            cuerpo: CuerpoVacio()
+        )
+    }
+
+    func preferencias(tenantId: String) async throws -> [PreferenciaDeAvisoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/avisos/preferencias")
+        return try decodificar([PreferenciaDeAvisoDto].self, datos)
+    }
+
+    func guardarPreferencia(tenantId: String, tipo: String, canales: [String]) async throws -> PreferenciaDeAvisoDto {
+        let datos = try await cliente.reemplazar(
+            "tenants/\(segmento(tenantId))/avisos/preferencias/\(segmento(tipo))",
+            cuerpo: PeticionPreferencia(canales: canales)
+        )
+        return try decodificar(PreferenciaDeAvisoDto.self, datos)
+    }
+
+    func restablecerPreferencia(tenantId: String, tipo: String) async throws -> PreferenciaDeAvisoDto {
+        let datos = try await cliente.borrar("tenants/\(segmento(tenantId))/avisos/preferencias/\(segmento(tipo))")
+        return try decodificar(PreferenciaDeAvisoDto.self, datos)
+    }
+}
+
+// MARK: - Justificantes (justificantes.controller.ts)
+//
+// El TUTOR solo ve y toca los de sus hijos. Los topes (1 a 5 días, desde ayer) los pone el servidor con un 400.
+
+struct ComprobanteDto: Decodable {
+    let nombre: String?
+    let tipo: String?
+    let bytes: Int64?
+    let version: String?
+
+    func aDominio() -> ComprobanteDeJustificante {
+        ComprobanteDeJustificante(nombre: nombre ?? "", tipo: tipo ?? "", bytes: bytes ?? 0, version: version ?? "")
+    }
+}
+
+struct JustificanteDto: Decodable {
+    let id: String
+    let alumnoId: String
+    let alumno: String?
+    let desde: String
+    let hasta: String
+    let dias: Int?
+    let motivo: String?
+    let categoria: String?
+    let notaReservada: String?
+    let registradoPorId: String?
+    let tutor: String?
+    let creadoEn: String?
+    let estado: String?
+    let motivoRechazo: String?
+    let comprobante: ComprobanteDto?
+
+    func aDominio() -> Justificante {
+        Justificante(
+            id: id,
+            alumnoId: alumnoId,
+            alumno: alumno,
+            desde: desde,
+            hasta: hasta,
+            dias: dias ?? 1,
+            motivo: motivo ?? "",
+            categoria: categoria ?? Ausencias.categoriaOtro,
+            notaReservada: notaReservada,
+            registradoPorId: registradoPorId,
+            tutor: tutor,
+            creadoEn: creadoEn ?? "",
+            estado: estado ?? "PENDIENTE",
+            motivoRechazo: motivoRechazo,
+            comprobante: comprobante?.aDominio()
+        )
+    }
+}
+
+struct PeticionJustificante: Encodable {
+    let alumnoId: String
+    let desde: String
+    let hasta: String
+    let categoria: String
+    var notaReservada: String? = nil
+}
+
+struct ApiJustificantes {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func listar(tenantId: String) async throws -> [JustificanteDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/justificantes")
+        return try decodificar([JustificanteDto].self, datos)
+    }
+
+    func registrar(tenantId: String, cuerpo: PeticionJustificante) async throws -> JustificanteDto {
+        let datos = try await cliente.publicar("tenants/\(segmento(tenantId))/justificantes", cuerpo: cuerpo)
+        return try decodificar(JustificanteDto.self, datos)
+    }
+
+    /// El campo del archivo se llama `archivo`. Solo mientras el justificante está por revisar; 25 MB como máximo.
+    func subirComprobante(tenantId: String, id: String, nombre: String, tipo: String, datos: Data) async throws {
+        _ = try await cliente.publicarFormulario(
+            "tenants/\(segmento(tenantId))/justificantes/\(segmento(id))/comprobante",
+            archivos: [ClienteApi.ParteArchivo(campo: "archivo", nombre: nombre, tipo: tipo, datos: datos)],
+            campos: [:]
+        )
+    }
+
+    func quitar(tenantId: String, id: String) async throws {
+        _ = try await cliente.borrar("tenants/\(segmento(tenantId))/justificantes/\(segmento(id))")
+    }
+}
+
+// MARK: - Privacidad y rostro (privacidad.controller.ts, portal-familia.controller.ts)
+
+struct AvisoDePrivacidadDto: Decodable {
+    let version: String?
+    let hash: String?
+    let cuerpo: String?
+    let publicadoEn: String?
+
+    func aDominio() -> AvisoDePrivacidad {
+        AvisoDePrivacidad(version: version ?? "", hash: hash ?? "", cuerpo: cuerpo ?? "", publicadoEn: publicadoEn)
+    }
+}
+
+struct ConsentimientoDto: Decodable {
+    let id: String
+    let alumnoId: String
+    let proposito: String
+    let estado: String
+    let avisoHash: String?
+    let otorgadoEn: String?
+    let revocadoEn: String?
+
+    func aDominio() -> PermisoFirmado {
+        PermisoFirmado(
+            id: id,
+            alumnoId: alumnoId,
+            proposito: proposito,
+            estado: estado,
+            avisoHash: avisoHash,
+            otorgadoEn: otorgadoEn,
+            revocadoEn: revocadoEn
+        )
+    }
+}
+
+/// `POST familia/consentimientos`. Sin `medio`, el servidor pone `PORTAL_TUTOR`.
+struct PeticionConsentimiento: Encodable {
+    let alumnoId: String
+    let proposito: String
+}
+
+struct ApiPrivacidad {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    /// 404 = el plantel no ha publicado su aviso de privacidad.
+    func avisoVigente(tenantId: String) async throws -> AvisoDePrivacidadDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/privacidad/aviso-vigente")
+        return try decodificar(AvisoDePrivacidadDto.self, datos)
+    }
+
+    func consentimientos(tenantId: String) async throws -> [ConsentimientoDto] {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/familia/consentimientos")
+        return try decodificar([ConsentimientoDto].self, datos)
+    }
+
+    /// La respuesta es la fila nueva; no se lee: la pantalla vuelve a pedir la lista para decir lo que el servidor tiene.
+    func otorgar(tenantId: String, cuerpo: PeticionConsentimiento) async throws {
+        _ = try await cliente.publicar("tenants/\(segmento(tenantId))/familia/consentimientos", cuerpo: cuerpo)
+    }
+
+    func revocar(tenantId: String, id: String) async throws {
+        _ = try await cliente.publicar(
+            "tenants/\(segmento(tenantId))/familia/consentimientos/\(segmento(id))/revocar",
+            cuerpo: CuerpoVacio()
+        )
     }
 }
 
