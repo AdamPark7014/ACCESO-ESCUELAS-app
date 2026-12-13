@@ -8,7 +8,7 @@ x-logs: &logs
 services:
   db:
     image: postgres:16-alpine
-    container_name: acceso-escuelas-db
+    container_name: quillslate-db
     restart: unless-stopped
     <<: *logs
     mem_limit: 768m
@@ -28,7 +28,7 @@ services:
   # se usa la versión que ya vive en el Hetzner (la misma de Ágora).
   minio:
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    container_name: acceso-escuelas-minio
+    container_name: quillslate-minio
     restart: unless-stopped
     <<: *logs
     mem_limit: 384m
@@ -42,7 +42,7 @@ services:
   # Antivirus de lo que suben alumnos y maestros. Sin él, la API rechaza archivos en producción.
   clamav:
     image: clamav/clamav:1.4
-    container_name: acceso-escuelas-clamav
+    container_name: quillslate-clamav
     restart: unless-stopped
     <<: *logs
     mem_limit: 1600m
@@ -53,8 +53,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/api.Dockerfile
-    image: acceso-escuelas-api:latest
-    container_name: acceso-escuelas-api
+    image: quillslate-api:latest
+    container_name: quillslate-api
     restart: unless-stopped
     <<: *logs
     mem_limit: 768m
@@ -83,10 +83,10 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.acceso-escuelas-api.rule=Host(`${API_HOST:?falta API_HOST}`)
-      - traefik.http.routers.acceso-escuelas-api.entrypoints=websecure
-      - traefik.http.routers.acceso-escuelas-api.tls.certresolver=letsencrypt
-      - traefik.http.services.acceso-escuelas-api.loadbalancer.server.port=3001
+      - traefik.http.routers.quillslate-api.rule=Host(`${API_HOST:?falta API_HOST}`)
+      - traefik.http.routers.quillslate-api.entrypoints=websecure
+      - traefik.http.routers.quillslate-api.tls.certresolver=letsencrypt
+      - traefik.http.services.quillslate-api.loadbalancer.server.port=3001
 
   web:
     build:
@@ -94,8 +94,8 @@ services:
       dockerfile: deploy/docker/web.Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://${API_HOST}/api
-    image: acceso-escuelas-web:latest
-    container_name: acceso-escuelas-web
+    image: quillslate-web:latest
+    container_name: quillslate-web
     restart: unless-stopped
     <<: *logs
     mem_limit: 512m
@@ -111,15 +111,19 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.acceso-escuelas-web.rule=Host(`${WEB_HOST:?falta WEB_HOST}`)
-      - traefik.http.routers.acceso-escuelas-web.entrypoints=websecure
-      - traefik.http.routers.acceso-escuelas-web.tls.certresolver=letsencrypt
-      - traefik.http.services.acceso-escuelas-web.loadbalancer.server.port=3000
+      - traefik.http.routers.quillslate-web.rule=Host(`${WEB_HOST:?falta WEB_HOST}`)
+      - traefik.http.routers.quillslate-web.entrypoints=websecure
+      - traefik.http.routers.quillslate-web.tls.certresolver=letsencrypt
+      - traefik.http.services.quillslate-web.loadbalancer.server.port=3000
 
+# Los volúmenes conservan su nombre original (proyecto «acceso-escuelas») para no mover datos.
 volumes:
   dbdata:
+    name: acceso-escuelas_dbdata
   archivos:
+    name: acceso-escuelas_archivos
   clamav:
+    name: acceso-escuelas_clamav
 
 networks:
   proxy:

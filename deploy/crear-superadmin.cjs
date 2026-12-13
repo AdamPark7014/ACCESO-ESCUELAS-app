@@ -2,7 +2,7 @@
  * Crea (o deja como está) el SUPER_ADMIN de la plataforma en producción.
  * La semilla (prisma/seed.ts) es de demostración y NO se corre en producción.
  *
- *   docker exec -i -e SA_EMAIL=… -e SA_NOMBRE=… -e SA_PASSWORD=… acceso-escuelas-api node deploy/crear-superadmin.cjs
+ *   docker exec -i -e SA_EMAIL=… -e SA_NOMBRE=… -e SA_PASSWORD=… quillslate-api node deploy/crear-superadmin.cjs
  *
  * Idempotente: si el correo ya existe no toca su contraseña ni su 2FA.
  */

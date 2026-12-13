@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-13 01:40 México (claude-code, PC, sesión de ARTA) — En el Hetzner, QuillSlate ya no se llama «acceso-escuelas».** Adam: «que nada
+  tenga un nombre incorrecto» y «el de acceso a escuelas, cámbialo». Proyecto de Compose `quillslate`; contenedores `quillslate-db|minio|clamav|api|web`;
+  imágenes `quillslate-api|web:latest`; routers de Traefik `quillslate-api|web`. Los volúmenes se fijaron con su nombre de siempre
+  (`acceso-escuelas_dbdata|archivos|clamav`) para no mover datos; la base sigue llamándose `acceso-escuelas` por dentro. Corte ≈22 s; app, api y
+  sitio en 200. Respaldo previo y copias de los archivos viejos: `/root/respaldos/quillslate/20261213-renombrar/`. También se actualizaron
+  `/root/desplegar-quillslate.sh`, `conectar-consola-quillslate.sh` y `borrar-simulacion-quillslate.sh`. **Desplegar con `-p quillslate`**; con
+  `-p acceso-escuelas` se levantaría una copia vacía. Los archivos del servidor tenían CRLF y `backup-postgres.sh` fallaba ahí (`pipefail`); ya van con LF.
+
 - **2026-12-11 ~01:55 México / 07:55 UTC (claude-code en la laptop): QuillSlate «solo accesos», bloque 2. Las apps de la familia ya tienen avisos a papás, justificantes y privacidad. En `main`, sin desplegar ni publicar.**
   - **Qué se construyó (Android primero, iOS espejo):** solo con endpoints que existen en `apps/api/src`; la regla de negocio sigue en la API.
     - **Avisos** (`GET familia/notificaciones`, `PATCH …/:id/leer`): lista «entró / salió» con hora del colegio y nombre del hijo, sin leer y leídos, filtro por hijo, marcar leído al tocar y abrir el día de ese hijo (`GET asistencia?fecha=`); campana con contador en «Hoy» e insignia en la pestaña. Preferencias de canal por tipo (`GET avisos/preferencias`, `PUT/DELETE avisos/preferencias/:tipo`) en «Cómo te avisamos».

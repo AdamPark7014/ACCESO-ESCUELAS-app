@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Orquestador de despliegue de acceso-escuelas.
+# Orquestador de despliegue de QuillSlate (proyecto de Compose «quillslate»).
 #   bash deploy/acceso-escuelas.sh <comando>
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(dirname "$AQUI")"
 COMPOSE="$AQUI/docker-compose.acceso-escuelas.yml"
-PROY="acceso-escuelas"
+PROY="quillslate"
 
 dc() { docker compose -p "$PROY" -f "$COMPOSE" --env-file "$RAIZ/.env" "$@"; }
 

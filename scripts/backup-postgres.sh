@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Respaldo de Postgres del contenedor acceso-escuelas-db (o el que diga DB_CONTAINER).
+# Respaldo de Postgres del contenedor quillslate-db (o el que diga DB_CONTAINER).
 # Uso:
 #   bash scripts/backup-postgres.sh
 #   bash scripts/backup-postgres.sh /ruta/a/backups
 #
 # Restore (ensayo documentado): scripts/RESTORE-POSTGRES.md
 #   gunzip -c backups/acceso-escuelas-YYYYMMDD-HHMM.sql.gz \
-#     | docker exec -i acceso-escuelas-db psql -U hik -d acceso-escuelas-restore-test
+#     | docker exec -i quillslate-db psql -U hik -d acceso-escuelas-restore-test
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(dirname "$AQUI")"
-CONTENEDOR="${DB_CONTAINER:-acceso-escuelas-db}"
+CONTENEDOR="${DB_CONTAINER:-quillslate-db}"
 USUARIO="${POSTGRES_USER:-hik}"
 BASE="${POSTGRES_DB:-acceso-escuelas}"
 DESTINO="${1:-$RAIZ/backups}"
