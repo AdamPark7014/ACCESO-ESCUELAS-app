@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -23,6 +24,8 @@ import { BitacoraService } from '../auditoria/bitacora.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColegiaturasService, ROLES_COBRANZA, candadoDeCobro } from './colegiaturas.service';
 import { comisionCentavos } from './dominio/colegiaturas';
+import { mensajePagoRecibido } from './mensajeria/plantilla-acceso';
+import { NotificacionesService } from './notificaciones.service';
 
 type Proveedor = 'STRIPE' | 'MERCADOPAGO';
 
@@ -49,6 +52,7 @@ export class CobroColegioService {
     private readonly config: ConfigService,
     private readonly colegiaturas: ColegiaturasService,
     private readonly bitacora: BitacoraService,
+    @Optional() private readonly notificaciones?: NotificacionesService,
   ) {}
 
   // ─── Ajustes y utilidades ───────────────────────────────────────────────
@@ -792,11 +796,44 @@ export class CobroColegioService {
       folio: r.folio,
       requiereDevolucion: r.requiereDevolucion,
     });
+    await this.avisarPagoRecibido(pago, r);
     return {
       aplicado: true,
       resultado: r.requiereDevolucion ? 'cobro-duplicado' : 'aplicado',
       folio: r.folio,
     };
+  }
+
+  /**
+   * Le confirma el pago a quien lo hizo (el tutor o el alumno universitario) y
+   * a nadie más. Nunca rompe el cobro: el dinero ya quedó registrado.
+   */
+  private async avisarPagoRecibido(
+    pago: { id: string; tenantId: string; usuarioId: string | null; montoCentavos: number },
+    saldado: { folio?: number; requiereDevolucion?: boolean },
+  ): Promise<void> {
+    if (!this.notificaciones || !pago.usuarioId) return;
+    try {
+      const u = await this.prisma.usuario.findUnique({
+        where: { id: pago.usuarioId },
+        select: { tutorId: true, alumnoId: true },
+      });
+      const destinatario = u?.tutorId
+        ? { tutorId: u.tutorId }
+        : u?.alumnoId
+          ? { alumnoDestinoId: u.alumnoId }
+          : null;
+      if (!destinatario) return;
+      await this.notificaciones.encolar({
+        ...destinatario,
+        tenantId: pago.tenantId,
+        tipo: 'COBRO',
+        ...mensajePagoRecibido(pago.montoCentavos, saldado),
+        claveUnica: `pago:${pago.id}`,
+      });
+    } catch (e) {
+      this.logger.warn(`Pago ${pago.id} aplicado, pero no se pudo avisar: ${(e as Error).message}`);
+    }
   }
 
   /** Avisos de Stripe Connect (eventos en las cuentas de los colegios). */

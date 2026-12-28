@@ -16,7 +16,7 @@ import type {
 import { sanearCuerpoNotificacion } from '../mensajeria/sanear-cuerpo';
 import { SmsStubEnviador } from '../mensajeria/sms-stub';
 import { WhatsAppCloudEnviador } from '../mensajeria/whatsapp-cloud';
-import { canalesEfectivos, elegirCanal } from './politica-canal';
+import { CANALES_POR_OMISION, canalesEfectivos, elegirCanal } from './politica-canal';
 import {
   CADUCIDAD_MINUTOS,
   estaCaducado,
@@ -75,6 +75,16 @@ import {
 /** Clave del candado. Constante arbitraria, pero fija: la comparten las réplicas. */
 const CLAVE_CANDADO = 728_142_001;
 
+/**
+ * Lo que caduca en una hora o decide si una madre sale corriendo a la escuela.
+ * Va antes que cualquier otro aviso: mil recordatorios de cobro encolados a las
+ * 7:30 no pueden dejar atrás la entrada de los niños.
+ */
+const TIPOS_URGENTES: TipoAviso[] = ['INASISTENCIA', 'FALTA_A_CLASE', 'ENTRADA', 'SALIDA'];
+
+/** La pasada del cron sigue tomando lotes hasta aquí; la siguiente entra al minuto. */
+const DURACION_MAXIMA_PASADA_MS = 50_000;
+
 export type ResumenDespacho = {
   reclamados: number;
   enviados: number;
@@ -98,6 +108,7 @@ type FilaCola = {
   creadoEn: Date;
   intentos: number;
   alumnoId: string | null;
+  claveUnica?: string | null;
 };
 
 export type RelojAvisos = { ahora: () => Date };
@@ -105,6 +116,8 @@ export type RelojAvisos = { ahora: () => Date };
 @Injectable()
 export class DespachadorAvisosService {
   private readonly logger = new Logger(DespachadorAvisosService.name);
+
+  private enPasada = false;
 
   /** Sobreescribible en pruebas. */
   reloj: RelojAvisos = { ahora: () => new Date() };
@@ -122,21 +135,44 @@ export class DespachadorAvisosService {
    * La pasada automática. `AVISOS_DESPACHO_ACTIVO=0` la apaga en esta réplica
    * —no el despacho entero—: la dirección puede seguir forzando una pasada a
    * mano desde el endpoint, y el candado sigue impidiendo que se solapen.
+   *
+   * Toma lotes hasta vaciar la cola o agotar su tiempo. Con un solo lote de 25
+   * por minuto, los 500 niños que entran a la misma hora tardaban más de una
+   * hora en avisarse, y el aviso de entrada caduca a los 60 minutos.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   async pasada(): Promise<ResumenDespacho> {
+    const total: ResumenDespacho = {
+      reclamados: 0,
+      enviados: 0,
+      soloPortal: 0,
+      reprogramados: 0,
+      fallidos: 0,
+      descartados: 0,
+    };
     if (String(this.config.get('AVISOS_DESPACHO_ACTIVO', '1')).trim() === '0') {
-      return {
-        reclamados: 0,
-        enviados: 0,
-        soloPortal: 0,
-        reprogramados: 0,
-        fallidos: 0,
-        descartados: 0,
-        omitido: 'apagado',
-      };
+      return { ...total, omitido: 'apagado' };
     }
-    return this.despachar();
+    if (this.enPasada) return { ...total, omitido: 'otro-despachador' };
+
+    this.enPasada = true;
+    const limite = Date.now() + DURACION_MAXIMA_PASADA_MS;
+    try {
+      do {
+        const r = await this.despachar();
+        total.reclamados += r.reclamados;
+        total.enviados += r.enviados;
+        total.soloPortal += r.soloPortal;
+        total.reprogramados += r.reprogramados;
+        total.fallidos += r.fallidos;
+        total.descartados += r.descartados;
+        if (r.omitido && total.reclamados === 0) total.omitido = r.omitido;
+        if (r.reclamados === 0) break;
+      } while (Date.now() < limite);
+      return total;
+    } finally {
+      this.enPasada = false;
+    }
   }
 
   private numero(clave: string, omision: number): number {
@@ -163,7 +199,7 @@ export class DespachadorAvisosService {
     const contexto = await this.cargarContexto(filas, ahora);
     const resumen: ResumenDespacho = { ...vacio, reclamados: filas.length };
 
-    for (const fila of filas) {
+    const atender = async (fila: FilaCola): Promise<void> => {
       try {
         // Volver a mirar justo antes de entregar: si mientras tanto la descartaron (p. ej. prefectura aprobó el
         // justificante que la volvía innecesaria), no sale.
@@ -173,7 +209,7 @@ export class DespachadorAvisosService {
         });
         if (!sigue) {
           resumen.descartados += 1;
-          continue;
+          return;
         }
         const { desenlace, canal, soloPortal } = await this.entregar(fila, contexto, ahora);
         // El desenlace solo se escribe si sigue PENDIENTE: un aviso descartado en el camino no se pisa con
@@ -199,11 +235,11 @@ export class DespachadorAvisosService {
             this.logger.warn(`Aviso ${fila.id} salió justo cuando lo descartaban: se deja como ENVIADO.`);
             resumen.enviados += 1;
             if (soloPortal) resumen.soloPortal += 1;
-            continue;
+            return;
           }
           this.logger.warn(`Aviso ${fila.id} cambió de estado mientras se entregaba: se deja como está.`);
           resumen.descartados += 1;
-          continue;
+          return;
         }
         if (desenlace.estado === 'ENVIADO') {
           resumen.enviados += 1;
@@ -216,7 +252,16 @@ export class DespachadorAvisosService {
         // arrendamiento la devolverá a la cola dentro de unos minutos.
         this.logger.warn(`Aviso ${fila.id} no se pudo despachar: ${String(err)}`);
       }
-    }
+    };
+
+    // Varios a la vez: uno por uno, un proveedor lento detiene a todos.
+    const pendientes = [...filas];
+    const paralelo = Math.min(Math.floor(this.numero('AVISOS_DESPACHO_PARALELO', 5)), pendientes.length);
+    await Promise.all(
+      Array.from({ length: paralelo }, async () => {
+        for (let f = pendientes.shift(); f; f = pendientes.shift()) await atender(f);
+      }),
+    );
 
     if (resumen.reclamados > 0) {
       await this.bitacora
@@ -258,29 +303,37 @@ export class DespachadorAvisosService {
         );
         if (!candado?.[0]?.ok) return null;
 
-        const candidatas = (await tx.notificacion.findMany({
-          where: {
-            estado: 'PENDIENTE',
-            enviadaEn: null,
-            OR: [{ proximoIntentoEn: null }, { proximoIntentoEn: { lte: ahora } }],
-            // Escuela suspendida: sus avisos esperan hasta que se reactive.
-            tenant: { activo: true },
-          },
-          orderBy: { creadoEn: 'asc' },
-          take: lote,
-          select: {
-            id: true,
-            tenantId: true,
-            tutorId: true,
-            alumnoDestinoId: true,
-            tipo: true,
-            titulo: true,
-            cuerpo: true,
-            creadoEn: true,
-            intentos: true,
-            alumnoId: true,
-          },
-        })) as FilaCola[];
+        const buscar = async (tipo: { in: TipoAviso[] } | { notIn: TipoAviso[] }, take: number) =>
+          (await tx.notificacion.findMany({
+            where: {
+              estado: 'PENDIENTE',
+              enviadaEn: null,
+              tipo,
+              OR: [{ proximoIntentoEn: null }, { proximoIntentoEn: { lte: ahora } }],
+              // Escuela suspendida: sus avisos esperan hasta que se reactive.
+              tenant: { activo: true },
+            },
+            orderBy: { creadoEn: 'asc' },
+            take,
+            select: {
+              id: true,
+              tenantId: true,
+              tutorId: true,
+              alumnoDestinoId: true,
+              tipo: true,
+              titulo: true,
+              cuerpo: true,
+              creadoEn: true,
+              intentos: true,
+              alumnoId: true,
+              claveUnica: true,
+            },
+          })) as FilaCola[];
+
+        const candidatas = await buscar({ in: TIPOS_URGENTES }, lote);
+        if (candidatas.length < lote) {
+          candidatas.push(...(await buscar({ notIn: TIPOS_URGENTES }, lote - candidatas.length)));
+        }
 
         const reclamadas: FilaCola[] = [];
         for (const c of candidatas) {
@@ -341,6 +394,7 @@ export class DespachadorAvisosService {
     }
 
     return {
+      dichoNoLlego: await this.dichoNoLlego(filas, ventana),
       tutores: new Map(tutores.map((t) => [t.id, t])),
       preferencias: new Map(
         preferencias.map((p) => [`${p.tutorId}|${p.tipo}`, { canales: p.canales as CanalAviso[] }]),
@@ -352,6 +406,28 @@ export class DespachadorAvisosService {
       usoWhatsApp,
       topeWhatsApp: tope,
     };
+  }
+
+  /**
+   * A quién se le dijo hoy «no llegó» fuera del portal, y de qué hijo. Cuando
+   * ese niño por fin entra, el «ya está en la escuela» sale por los canales de
+   * la inasistencia: quien se asustó por WhatsApp no tiene por qué abrir el
+   * portal para enterarse de que ya llegó.
+   */
+  private async dichoNoLlego(filas: FilaCola[], ventana: { inicio: Date; fin: Date }): Promise<Set<string>> {
+    const entradas = filas.filter((f) => f.tipo === 'ENTRADA' && f.tutorId && f.alumnoId);
+    if (entradas.length === 0) return new Set();
+    const avisos = await this.prisma.notificacion.findMany({
+      where: {
+        tipo: 'INASISTENCIA',
+        estado: 'ENVIADO',
+        canal: { not: 'INAPP' },
+        enviadaEn: { gte: ventana.inicio, lt: ventana.fin },
+        alumnoId: { in: [...new Set(entradas.map((f) => f.alumnoId!))] },
+      },
+      select: { tutorId: true, alumnoId: true },
+    });
+    return new Set(avisos.map((a) => `${a.tutorId}|${a.alumnoId}`));
   }
 
   private enviadorDe(canal: CanalAviso): Enviador | null {
@@ -407,6 +483,21 @@ export class DespachadorAvisosService {
       return descartar(`El tutor desactivó los avisos de tipo ${fila.tipo} en sus preferencias.`);
     }
 
+    let canales = efectivos.canales;
+    if (
+      fila.tipo === 'ENTRADA' &&
+      efectivos.origen === 'omision' &&
+      ctx.dichoNoLlego.has(`${fila.tutorId}|${fila.alumnoId}`)
+    ) {
+      canales = [...CANALES_POR_OMISION.INASISTENCIA];
+    }
+    // «Recibimos tu pago» es de tipo COBRO, pero la plantilla de WhatsApp de COBRO dice «hay un cargo
+    // pendiente»: por ahí diría lo contrario. Sale por lo demás que la familia aceptó, o por el portal.
+    if (fila.claveUnica?.startsWith('pago:')) {
+      const sinWhatsApp = canales.filter((c) => c !== 'WHATSAPP');
+      canales = sinWhatsApp.length > 0 ? sinWhatsApp : ['INAPP'];
+    }
+
     const destino: DestinoAviso = {
       tutorId: fila.tutorId,
       telefono: tutor.telefono,
@@ -423,7 +514,7 @@ export class DespachadorAvisosService {
 
     const probados: CanalAviso[] = [];
     for (;;) {
-      const eleccion = elegirCanal(efectivos.canales, fila.tipo, {
+      const eleccion = elegirCanal(canales, fila.tipo, {
         tieneTelefono: Boolean((tutor.telefono ?? '').trim()),
         tieneCorreo: Boolean((tutor.email ?? '').includes('@')),
         whatsappDisponible: (ctx.usoWhatsApp.get(fila.tenantId) ?? 0) < ctx.topeWhatsApp,
@@ -453,6 +544,10 @@ export class DespachadorAvisosService {
         continue;
       }
 
+      // El cupo de WhatsApp se aparta ANTES de mandar: con varios envíos a la
+      // vez, contarlo después dejaría pasar más mensajes que el tope.
+      if (canal === 'WHATSAPP') this.moverUsoWhatsApp(ctx, fila.tenantId, 1);
+
       let resultado: ResultadoEnvio;
       try {
         resultado = await enviador.enviar(destino, mensaje);
@@ -461,14 +556,14 @@ export class DespachadorAvisosService {
         resultado = { ok: false, error: String(err).slice(0, 240) };
       }
 
+      if (canal === 'WHATSAPP' && (resultado.skipped || !resultado.ok)) {
+        this.moverUsoWhatsApp(ctx, fila.tenantId, -1);
+      }
+
       if (resultado.skipped) {
         // El canal no está contratado en este colegio: se prueba el siguiente.
         probados.push(canal);
         continue;
-      }
-
-      if (resultado.ok && canal === 'WHATSAPP') {
-        ctx.usoWhatsApp.set(fila.tenantId, (ctx.usoWhatsApp.get(fila.tenantId) ?? 0) + 1);
       }
 
       return {
@@ -484,9 +579,15 @@ export class DespachadorAvisosService {
       };
     }
   }
+
+  private moverUsoWhatsApp(ctx: ContextoLote, tenantId: string, cuanto: 1 | -1): void {
+    ctx.usoWhatsApp.set(tenantId, (ctx.usoWhatsApp.get(tenantId) ?? 0) + cuanto);
+  }
 }
 
 type ContextoLote = {
+  /** `tutorId|alumnoId` a quienes hoy ya se les dijo «no llegó» fuera del portal. */
+  dichoNoLlego: Set<string>;
   tutores: Map<string, { id: string; nombre: string; email: string; telefono: string | null }>;
   preferencias: Map<string, { canales: CanalAviso[] }>;
   planteles: Map<string, string>;

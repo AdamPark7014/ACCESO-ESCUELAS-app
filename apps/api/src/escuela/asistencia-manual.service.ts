@@ -248,6 +248,15 @@ export class AsistenciaManualService {
       }
     }
 
+    // Ya hay constancia de que vinieron: el «no llegó» que siga en la cola no debe salir.
+    for (const alumno of paraAvisar) {
+      try {
+        await this.notificaciones?.descartarNoLlego(tenantId, alumno.id, ocurrioEn);
+      } catch (err) {
+        this.logger.warn(`No se pudo retirar el «no llegó» pendiente de ${alumno.id}: ${String(err)}`);
+      }
+    }
+
     // Solo se avisa de un día en curso: en un día pasado la hora guardada es el mediodía convenido, no una llegada, y
     // decirle a una madre «entró a las 12:00» sería inventar el dato.
     const avisados =

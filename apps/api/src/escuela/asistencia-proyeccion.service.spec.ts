@@ -110,6 +110,24 @@ describe('AsistenciaProyeccionService', () => {
     expect(notificaciones.avisarAcceso).toHaveBeenCalled();
   });
 
+  it('el aviso lleva al alumno y retira el «no llegó» pendiente', async () => {
+    const n = { avisarAcceso: jest.fn(), descartarNoLlego: jest.fn() };
+    const { svc } = servicio(prismaMock(), n);
+    await svc.proyectarEventoCreado(evento());
+    expect(n.avisarAcceso).toHaveBeenCalledWith(expect.objectContaining({ alumnoId: 'al1' }));
+    expect(n.descartarNoLlego).toHaveBeenCalledWith('t1', 'al1', T_0740_LOCAL);
+  });
+
+  it('si el lector no lo dejó pasar, a la familia no se le dice que entró', async () => {
+    const prisma = prismaMock();
+    const n = { avisarAcceso: jest.fn(), descartarNoLlego: jest.fn() };
+    const { svc } = servicio(prisma, n);
+    await svc.proyectarEventoCreado(evento({ exitoso: false }));
+    expect(creado(prisma)).toMatchObject({ exitoso: false });
+    expect(n.avisarAcceso).not.toHaveBeenCalled();
+    expect(n.descartarNoLlego).not.toHaveBeenCalled();
+  });
+
   it('hereda ENTRADA/SALIDA de la puerta', async () => {
     const prisma = prismaMock({
       puerta: { findUnique: jest.fn().mockResolvedValue({ sentido: 'SALIDA' }) },

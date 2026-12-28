@@ -1,19 +1,57 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AsistenciaProyeccionService } from './asistencia-proyeccion.service';
 import { ventanaDelDia, zonaEscolar } from './dominio/zona-escolar';
 
+/** Hasta cuándo se recupera sola una lectura sin asistencia. Más atrás, dirección la reprocesa a mano. */
+const HORAS_DE_RESCATE = 48;
+/** Margen para no pisar la proyección que el sondeo está haciendo en este momento. */
+const MINUTOS_DE_GRACIA = 2;
+
 @Injectable()
 export class AsistenciaService {
+  private readonly logger = new Logger(AsistenciaService.name);
+
+  /** Sobrescribible en pruebas. */
+  ahora: () => Date = () => new Date();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly proyeccion: AsistenciaProyeccionService,
   ) {}
 
-  async proyectarDesdeEventos(tenantId: string) {
+  /**
+   * Red de seguridad: si una lectura se guardó pero su asistencia falló (la
+   * base se cortó a la mitad, se reinició la API), se completa sola. Sin esto
+   * el niño quedaba como ausente hasta que alguien lo notara.
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async rescatarLecturasPendientes(): Promise<void> {
+    const ahora = this.ahora().getTime();
+    const recibidoEn = {
+      gte: new Date(ahora - HORAS_DE_RESCATE * 3_600_000),
+      lt: new Date(ahora - MINUTOS_DE_GRACIA * 60_000),
+    };
+    try {
+      const tenants = await this.prisma.tenant.findMany({ where: { activo: true }, select: { id: true } });
+      for (const t of tenants) {
+        const { creados } = await this.proyectarDesdeEventos(t.id, recibidoEn);
+        if (creados > 0) this.logger.warn(`[${t.id}] ${creados} asistencia(s) recuperadas de lecturas pendientes.`);
+      }
+    } catch (e) {
+      this.logger.error(`No se pudieron revisar las lecturas pendientes: ${(e as Error).message}`);
+    }
+  }
+
+  async proyectarDesdeEventos(tenantId: string, recibidoEn?: { gte: Date; lt: Date }) {
     const eventos = await this.prisma.eventoAcceso.findMany({
-      where: { asistencia: null, persona: { tenantId, tipo: 'ALUMNO' } },
+      where: {
+        asistencia: null,
+        persona: { tenantId, tipo: 'ALUMNO' },
+        ...(recibidoEn ? { recibidoEn } : {}),
+      },
       select: {
         id: true,
         personaId: true,
@@ -27,7 +65,12 @@ export class AsistenciaService {
 
     let creados = 0;
     for (const e of eventos) {
-      if (await this.proyeccion.proyectarEventoCreado(e)) creados++;
+      try {
+        if (await this.proyeccion.proyectarEventoCreado(e)) creados++;
+      } catch (err) {
+        // Una lectura mala no puede dejar sin asistencia a las demás.
+        this.logger.warn(`Lectura ${e.id} sin proyectar: ${(err as Error).message}`);
+      }
     }
     return { creados };
   }

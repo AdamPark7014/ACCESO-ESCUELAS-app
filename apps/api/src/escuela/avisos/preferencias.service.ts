@@ -6,9 +6,9 @@ import { exigirFamiliaIdEnAlcance } from '../alcance-direccion';
 import { tiposConPlantilla, tipoTienePlantilla } from '../mensajeria/plantillas-whatsapp';
 import { TIPOS_AVISO, type CanalAviso, type TipoAviso } from '../mensajeria/puerto';
 import {
-  CANALES_POR_OMISION,
   canalesEfectivos,
   canalesPermitidos,
+  canalesPorOmision,
 } from './politica-canal';
 
 export type PreferenciaResuelta = {
@@ -110,7 +110,7 @@ export class PreferenciasAvisoService {
     await this.prisma.preferenciaDeAviso.deleteMany({ where: { tenantId, tutorId, tipo } });
     return {
       tipo,
-      canales: [...CANALES_POR_OMISION[tipo]],
+      canales: canalesPorOmision(tipo),
       origen: 'omision',
       bajaVoluntaria: false,
       permitidos: canalesPermitidos(tipo),

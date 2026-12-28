@@ -19,6 +19,7 @@ type Fila = {
   proximoIntentoEn: Date | null;
   error: string | null;
   alumnoId: string | null;
+  claveUnica?: string | null;
 };
 
 function fila(parcial: Partial<Fila> = {}): Fila {
@@ -66,10 +67,15 @@ function entorno(op: OpcionesEntorno = {}) {
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma),
     $queryRawUnsafe: jest.fn(async () => [{ ok: op.candadoLibre ?? true }]),
     notificacion: {
-      findMany: jest.fn(async ({ take }: { take: number }) =>
-        filas
+      findMany: jest.fn(async ({ where, take }: { where: any; take?: number }) => {
+        // La consulta de «a quién se le dijo hoy que no llegó».
+        if (where.estado === 'ENVIADO') {
+          return filas.filter((f) => f.tipo === where.tipo && f.estado === 'ENVIADO' && f.canal !== 'INAPP');
+        }
+        return filas
           .filter(
             (f) =>
+              (where.tipo.in ? where.tipo.in.includes(f.tipo) : !where.tipo.notIn.includes(f.tipo)) &&
               f.estado === 'PENDIENTE' &&
               f.enviadaEn === null &&
               (f.proximoIntentoEn === null || f.proximoIntentoEn.getTime() <= AHORA.getTime()),
@@ -78,8 +84,8 @@ function entorno(op: OpcionesEntorno = {}) {
           .slice(0, take)
           // Copias, como devuelve Prisma: si se entregaran las referencias, el
           // reclamo se leería a sí mismo y el contador saldría al doble.
-          .map((f) => ({ ...f })),
-      ),
+          .map((f) => ({ ...f }));
+      }),
       updateMany: jest.fn(
         async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
           const f = filas.find(
@@ -376,6 +382,70 @@ describe('DespachadorAvisosService — reintento y tope', () => {
     expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
     expect(correo.enviar).toHaveBeenCalledTimes(1);
     expect(filas.map((f) => f.canal)).toEqual(['WHATSAPP', 'CORREO']);
+  });
+});
+
+describe('DespachadorAvisosService — la hora de entrada', () => {
+  const muchos = (n: number, parcial: Partial<Fila> = {}) =>
+    Array.from({ length: n }, (_, i) => fila({ id: `${parcial.tipo ?? 'x'}${i}`, ...parcial }));
+
+  it('una pasada vacía la cola aunque pase de un lote: 200 entradas no esperan 8 minutos', async () => {
+    const { svc, filas } = entorno({ filas: muchos(200, { tipo: 'ENTRADA' }) });
+    const r = await svc.pasada();
+    expect(r).toMatchObject({ reclamados: 200, enviados: 200 });
+    expect(filas.every((f) => f.estado === 'ENVIADO')).toBe(true);
+  });
+
+  it('dos pasadas a la vez en el mismo proceso no se enciman', async () => {
+    const { svc } = entorno({ filas: muchos(30, { tipo: 'ENTRADA' }) });
+    const [a, b] = await Promise.all([svc.pasada(), svc.pasada()]);
+    expect(a.reclamados).toBe(30);
+    expect(b).toMatchObject({ reclamados: 0, omitido: 'otro-despachador' });
+  });
+
+  it('las entradas van antes que los cobros encolados primero', async () => {
+    const { svc, filas } = entorno({
+      filas: [
+        ...muchos(30, { tipo: 'COBRO', creadoEn: new Date(AHORA.getTime() - 60_000) }),
+        ...muchos(10, { tipo: 'ENTRADA' }),
+      ],
+    });
+    await svc.despachar({ lote: 25 });
+    expect(filas.filter((f) => f.tipo === 'ENTRADA').every((f) => f.estado === 'ENVIADO')).toBe(true);
+    expect(filas.filter((f) => f.tipo === 'COBRO' && f.estado === 'ENVIADO')).toHaveLength(15);
+  });
+
+  it('el tope de WhatsApp aguanta varios envíos a la vez', async () => {
+    const { svc, whatsapp } = entorno({
+      filas: muchos(20, { tipo: 'INASISTENCIA' }),
+      config: { WHATSAPP_TOPE_DIARIO: '3' },
+    });
+    await svc.despachar();
+    expect(whatsapp.enviar).toHaveBeenCalledTimes(3);
+  });
+
+  it('a quien se le dijo «no llegó» por WhatsApp se le avisa por WhatsApp que ya llegó', async () => {
+    const { svc, whatsapp, filas } = entorno({
+      filas: [
+        fila({ id: 'falta', estado: 'ENVIADO', canal: 'WHATSAPP', enviadaEn: AHORA }),
+        fila({ id: 'llego', tipo: 'ENTRADA' }),
+        fila({ id: 'otro', tipo: 'ENTRADA', alumnoId: 'al2' }),
+      ],
+    });
+    await svc.despachar();
+    expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
+    expect(filas[1]).toMatchObject({ estado: 'ENVIADO', canal: 'WHATSAPP' });
+    expect(filas[2]).toMatchObject({ estado: 'ENVIADO', canal: 'INAPP' });
+  });
+
+  it('«recibimos tu pago» no usa la plantilla de WhatsApp que dice «cargo pendiente»', async () => {
+    const { svc, whatsapp, filas } = entorno({
+      filas: [fila({ tipo: 'COBRO', claveUnica: 'pago:pg1' })],
+      preferencias: [{ tutorId: 'tu1', tipo: 'COBRO', canales: ['WHATSAPP'] }],
+    });
+    await svc.despachar();
+    expect(whatsapp.enviar).not.toHaveBeenCalled();
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'INAPP' });
   });
 });
 

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Get,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -14,6 +15,7 @@ import { Usuario } from '../../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../../auth/tipos';
 import { Auditar } from '../../auditoria/decoradores/auditar.decorator';
 import { ActualizarSentidoPuertaDto } from '../dto/actualizar-sentido-puerta.dto';
+import { EventosService } from '../services/eventos.service';
 import { HctService } from '../services/hct.service';
 import { SincronizacionService } from '../services/sincronizacion.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -29,13 +31,14 @@ export class PlataformaController {
     private readonly hct: HctService,
     private readonly sync: SincronizacionService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly eventos?: EventosService,
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'OPERADOR', 'SUPER_ADMIN')
   @Get('conexion')
   @ApiOperation({ summary: 'Autentica contra HCT y devuelve el areaDomain asignado' })
-  conexion() {
-    return this.hct.diagnostico();
+  async conexion() {
+    return { ...(await this.hct.diagnostico()), lectores: this.eventos?.estado() ?? null };
   }
 
   @Roles('ADMIN', 'DIRECTOR')

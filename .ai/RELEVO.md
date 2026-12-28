@@ -1,5 +1,29 @@
 # RELEVO
 
+- **2026-12-28 05:40 México / 11:40 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): asistencias robustas y pagos de los papás. En `main`, sin desplegar.**
+  - **Decisión de Adam (28-12):** seguir con la versión de solo asistencias, «súper robusto y súper amigable», y dejar los pagos.
+  - **Lectura de torniquetes (`eventos.service.ts`, `hct-client`):**
+    - Si Hikvision no responde al arrancar, la suscripción se reintenta sola (antes no se leía nada hasta reiniciar la API). Tras 5 sondeos fallidos se vuelve a suscribir.
+    - Un paso solo se confirma a Hikvision cuando ya está guardado. Con la base caída se insiste; un mensaje que falla siempre se suelta a los 10 intentos.
+    - Una hora ilegible ya no pierde el paso; la puerta se busca en la escuela del alumno; pedir el token tiene tope de tiempo.
+    - `GET plataforma/conexion` agrega `lectores` (suscrito, último sondeo bueno, fallos seguidos).
+  - **Asistencia:** cada 5 minutos se completan solas las lecturas guardadas sin asistencia (últimas 48 h).
+  - **Avisos a papás:**
+    - Dos hermanos que entran en el mismo minuto: un aviso por cada uno (antes solo salía el primero). El aviso ya va ligado al alumno.
+    - Texto nuevo: «Ana ya está en la escuela. Entró a las 07:45.» Un rechazo del lector ya no avisa que entró.
+    - Al entrar el niño se retira el «no llegó» que siga en la cola. Si ya había salido, el «ya está en la escuela» va por el mismo canal.
+    - La cola se vacía cada minuto (antes 25 avisos por minuto, y el de entrada caduca a los 60). Lo urgente va primero.
+    - Un paso de hace más de una hora no se avisa.
+    - Nuevas variables: `AVISOS_ACCESO_CANALES` (por omisión `INAPP`) y `AVISOS_DESPACHO_PARALELO` (5).
+  - **Pagos:** la cuota de acceso se concilia sola cada 3 horas (antes solo a mano); «Pago recibido» a la familia al acreditarse; la portada de la familia ya suma la cuota de acceso (decía «No debes nada» a quien la debía). La pestaña dice «Cuota».
+  - **Probado:** typecheck y pruebas en verde (API 1,833, web 602, dominio 339). De punta a punta con Postgres real y un Hikvision simulado: arrancó caído, se recuperó solo, 195 lecturas en 6 s y 292 avisos en 28 s (solo portal; sin medir correo ni WhatsApp reales).
+  - **De lo hecho en la laptop el 11-12 y que no tenía entrada aquí:** ronda del capataz por rol, capturas de Google Play renovadas y regreso del pase de lista manual del maestro (`43f41af`, `08a22e2`, `bd016e0`, `42dbb57`).
+  - **Notado:**
+    - GitHub Actions no arranca ningún trabajo: «recent account payments have failed or your spending limit needs to be increased». Por eso el CI sale en rojo y no se puede compilar iOS.
+    - No existe envío push: el aviso «en la app» solo se ve al abrirla. Está la tabla `DispositivoPush`, sin código que la use.
+    - Las apps nativas no enseñan la cuota de acceso; solo colegiaturas.
+  - **Pendiente:** decisión de Adam sobre el canal del aviso de entrada; facturación de GitHub; cuota de acceso en Android e iOS; compilar iOS; desplegar solo con la frase de Adam, después de liberar disco y sacar respaldo.
+
 - **2026-12-13 01:40 México (claude-code, PC, sesión de ARTA) — En el Hetzner, QuillSlate ya no se llama «acceso-escuelas».** Adam: «que nada
   tenga un nombre incorrecto» y «el de acceso a escuelas, cámbialo». Proyecto de Compose `quillslate`; contenedores `quillslate-db|minio|clamav|api|web`;
   imágenes `quillslate-api|web:latest`; routers de Traefik `quillslate-api|web`. Los volúmenes se fijaron con su nombre de siempre

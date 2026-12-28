@@ -5,16 +5,20 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { EstadoCargo, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BitacoraService } from '../auditoria/bitacora.service';
 import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 import { patronDeBusqueda } from './dominio/busqueda';
+import { mensajePagoRecibido } from './mensajeria/plantilla-acceso';
+import { NotificacionesService, tutoresDestino } from './notificaciones.service';
 import type { UsuarioActual } from '../auth/tipos';
 
 export type ProveedorCheckout = 'STRIPE' | 'MERCADOPAGO' | 'DEMO';
@@ -52,6 +56,7 @@ export class PagosService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly bitacora: BitacoraService,
+    @Optional() private readonly notificaciones?: NotificacionesService,
   ) {}
 
   private stripeKey(): string {
@@ -987,6 +992,38 @@ export class PagosService {
     if (!['ADMIN', 'DIRECTOR', 'SUPER_ADMIN'].includes(actor.rol)) {
       throw new ForbiddenException('La conciliación la corre administración o dirección.');
     }
+    return this.conciliarPlantel(tenantId, ahora);
+  }
+
+  /**
+   * Cada tres horas, para que un aviso perdido de la pasarela no deje como
+   * deudora a una familia que ya pagó. Antes dependía de que alguien pulsara
+   * «Conciliar». Va desfasada de la de colegiaturas (minuto 17).
+   */
+  @Cron('47 */3 * * *')
+  async conciliarTodos(ahora = new Date()): Promise<void> {
+    if (!this.stripeKey() && !this.mpToken()) return;
+    try {
+      const planteles = await this.prisma.pagoIntento.findMany({
+        where: {
+          proveedor: { in: ['STRIPE', 'MERCADOPAGO'] },
+          estado: { in: ['PENDIENTE', 'CANCELADO', 'FALLIDO'] },
+          idExterno: { not: null },
+          creadoEn: { gte: new Date(ahora.getTime() - 7 * 86_400_000) },
+        },
+        select: { tenantId: true },
+        distinct: ['tenantId'],
+      });
+      for (const p of planteles) {
+        const r = await this.conciliarPlantel(p.tenantId, ahora);
+        if (r.aplicados > 0) this.logger.warn(`[${p.tenantId}] ${r.aplicados} pago(s) recuperados al conciliar.`);
+      }
+    } catch (e) {
+      this.logger.error(`Conciliación automática: ${(e as Error).message}`);
+    }
+  }
+
+  private async conciliarPlantel(tenantId: string, ahora: Date) {
     // También los cancelados y fallidos recientes: un pago pudo entrar a una
     // sesión ya cancelada aquí y el aviso perderse.
     const pendientes = await this.prisma.pagoIntento.findMany({
@@ -1365,6 +1402,7 @@ export class PagosService {
         referencia: aviso.referencia,
       },
     });
+    await this.avisarPagoRecibido(intento.id, intento.tenantId, cargo);
 
     return {
       aplicado: true,
@@ -1372,6 +1410,35 @@ export class PagosService {
       intentoId: intento.id,
       cargoId: intento.cargoId,
     };
+  }
+
+  /** Nunca rompe el cobro: el dinero ya quedó registrado aunque el aviso falle. */
+  private async avisarPagoRecibido(
+    intentoId: string,
+    tenantId: string,
+    cargo: { alumnoId: string; montoCentavos: number },
+  ): Promise<void> {
+    if (!this.notificaciones) return;
+    try {
+      const alumno = await this.prisma.alumno.findUnique({
+        where: { id: cargo.alumnoId },
+        select: { persona: { select: { nombre: true } }, tutores: { include: { tutor: true } } },
+      });
+      if (!alumno) return;
+      const mensaje = mensajePagoRecibido(cargo.montoCentavos, { alumno: alumno.persona.nombre });
+      for (const tutor of tutoresDestino(alumno.tutores)) {
+        await this.notificaciones.encolar({
+          tenantId,
+          tutorId: tutor.id,
+          alumnoId: cargo.alumnoId,
+          tipo: 'COBRO',
+          ...mensaje,
+          claveUnica: `pago:${intentoId}:${tutor.id}`,
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`Pago ${intentoId} aplicado, pero no se pudo avisar: ${(e as Error).message}`);
+    }
   }
 
   /**

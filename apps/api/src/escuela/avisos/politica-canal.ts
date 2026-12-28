@@ -72,6 +72,31 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
   RESUMEN_DIARIO: ['INAPP', 'CORREO'],
 };
 
+const CANALES_VALIDOS: readonly CanalAviso[] = ORDEN_DE_COSTO;
+
+/**
+ * Los canales por omisión de un tipo. Entrada y salida se pueden ampliar en el
+ * servidor con `AVISOS_ACCESO_CANALES` («INAPP,CORREO» o «INAPP,WHATSAPP,CORREO»)
+ * sin tocar código: cuánto gastar en cada paso lo decide quien paga la cuenta.
+ * Vacío o ilegible = solo el portal. Lo que elija cada familia siempre manda.
+ */
+export function canalesPorOmision(
+  tipo: TipoAviso,
+  acceso: string | undefined = process.env.AVISOS_ACCESO_CANALES,
+): CanalAviso[] {
+  if (tipo === 'ENTRADA' || tipo === 'SALIDA') {
+    const pedidos = sinRepetir(
+      (acceso ?? '')
+        .split(',')
+        .map((c) => c.trim().toUpperCase() as CanalAviso)
+        .filter((c) => CANALES_VALIDOS.includes(c)),
+    );
+    // El portal siempre queda: es la fila misma y no cuesta nada.
+    if (pedidos.length > 0) return sinRepetir(['INAPP', ...pedidos]);
+  }
+  return [...(CANALES_POR_OMISION[tipo] ?? ['INAPP'])];
+}
+
 export type PreferenciaGuardada = { canales: CanalAviso[] } | null | undefined;
 
 export type CanalesEfectivos = {
@@ -93,7 +118,7 @@ export function canalesEfectivos(params: {
   const pref = params.preferencia;
   if (pref === null || pref === undefined) {
     return {
-      canales: [...(CANALES_POR_OMISION[params.tipo] ?? ['INAPP'])],
+      canales: canalesPorOmision(params.tipo),
       origen: 'omision',
       bajaVoluntaria: false,
     };

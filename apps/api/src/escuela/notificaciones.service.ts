@@ -10,6 +10,9 @@ import type { CanalAviso, TipoAviso } from './mensajeria/puerto';
 import { sanearCuerpoNotificacion } from './mensajeria/sanear-cuerpo';
 import type { DestinoAviso } from '@escuela/dominio';
 import { refDeAviso, type RefAviso } from './dominio/avisos-academicos';
+import { claveDeInasistencia } from './dominio/inasistencia';
+import { fechaEnZona, zonaEscolar } from './dominio/zona-escolar';
+import { CADUCIDAD_MINUTOS } from './avisos/politica-reintento';
 
 type RelacionAviso = {
   puedeConsentir: boolean;
@@ -74,6 +77,9 @@ export type ParamsEncolar = DestinatarioAviso & {
 @Injectable()
 export class NotificacionesService {
   private readonly logger = new Logger(NotificacionesService.name);
+
+  /** Sobrescribible en pruebas. */
+  ahora: () => Date = () => new Date();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -335,8 +341,13 @@ export class NotificacionesService {
   /**
    * Aviso de entrada o salida del plantel.
    *
-   * La clave de idempotencia usa el minuto del paso: dos lecturas del mismo
-   * torniquete en el mismo minuto no le mandan dos avisos a la misma madre.
+   * La clave de idempotencia usa el alumno y el minuto del paso: dos lecturas
+   * del mismo niño en el mismo minuto no mandan dos avisos, y dos hermanos que
+   * entran juntos sí mandan uno cada uno.
+   *
+   * Un paso viejo (lecturas que llegaron tarde por un corte) no se avisa: «ya
+   * está en la escuela» tres horas después confunde. La excepción es la familia
+   * a la que ya se le dijo «no llegó»: a ella siempre se le corrige.
    */
   async avisarAcceso(params: {
     tenantId: string;
@@ -345,17 +356,28 @@ export class NotificacionesService {
     sentido?: string | null;
     relaciones: RelacionAviso[];
     /** Opcional y aditivo: si se pasa, el aviso queda ligado al expediente. */
-    alumnoId?: string | null;
+    alumnoId: string;
     /** El paso lo registró una persona (pase de lista a mano), no el torniquete: el texto lo dice. */
     registroManual?: boolean;
   }) {
     const destinos = tutoresDestino(params.relaciones);
     const tipo = tipoDesdeSentido(params.sentido);
-    const { titulo, cuerpo } = (params.registroManual ? mensajeAccesoManual : mensajeAccesoAlumno)(
-      params.nombreAlumno,
-      params.ocurrioEn,
-      tipo,
-    );
+    const minutosDesdeElPaso = (this.ahora().getTime() - params.ocurrioEn.getTime()) / 60_000;
+    if (
+      minutosDesdeElPaso > CADUCIDAD_MINUTOS[tipo] &&
+      !(await this.yaSeDijoNoLlego(params.tenantId, params.alumnoId, params.ocurrioEn))
+    ) {
+      return;
+    }
+
+    const { titulo, cuerpo } = params.registroManual
+      ? mensajeAccesoManual(params.nombreAlumno, params.ocurrioEn, tipo)
+      : mensajeAccesoAlumno(
+          params.nombreAlumno,
+          params.ocurrioEn,
+          tipo,
+          params.sentido === 'ENTRADA' || params.sentido === 'SALIDA',
+        );
     const minuto = params.ocurrioEn.toISOString().slice(0, 16);
 
     for (const tutor of destinos) {
@@ -367,8 +389,8 @@ export class NotificacionesService {
           tipo,
           titulo,
           cuerpo,
-          alumnoId: params.alumnoId ?? null,
-          claveUnica: `acceso:${tutor.id}:${tipo}:${minuto}`,
+          alumnoId: params.alumnoId,
+          claveUnica: `acceso:${tutor.id}:${params.alumnoId}:${tipo}:${minuto}`,
         });
       } catch (err) {
         this.logger.warn(
@@ -376,6 +398,34 @@ export class NotificacionesService {
         );
       }
     }
+  }
+
+  private async yaSeDijoNoLlego(tenantId: string, alumnoId: string, cuando: Date): Promise<boolean> {
+    const aviso = await this.prisma.notificacion.findFirst({
+      where: {
+        tenantId,
+        claveUnica: claveDeInasistencia(alumnoId, fechaEnZona(cuando, zonaEscolar())),
+        estado: 'ENVIADO',
+      },
+      select: { id: true },
+    });
+    return aviso !== null;
+  }
+
+  /**
+   * El niño ya tiene un paso ese día: el «no llegó» que siga en la cola, o que
+   * falló y alguien podría reintentar, se descarta. Lo ENVIADO no se retira.
+   */
+  async descartarNoLlego(tenantId: string, alumnoId: string, cuando: Date): Promise<void> {
+    await this.prisma.notificacion.updateMany({
+      where: {
+        tenantId,
+        tipo: 'INASISTENCIA',
+        claveUnica: claveDeInasistencia(alumnoId, fechaEnZona(cuando, zonaEscolar())),
+        estado: { in: ['PENDIENTE', 'FALLIDO'] },
+      },
+      data: { estado: 'DESCARTADO', error: 'El alumno ya registró su paso ese día.' },
+    });
   }
 
   /**

@@ -102,9 +102,15 @@ export class HctClient {
 
     const res = await fetch(`${base}/api/hccgw/platform/v1/token/get`, {
       method: "POST",
+      // Sin tope, una conexión colgada al pedir el token detenía la lectura de los torniquetes.
+      signal: AbortSignal.timeout(this.timeoutMs()),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ appKey: this.config.appKey, secretKey: this.config.secretKey }),
     });
+
+    if (!res.ok) {
+      throw new Error(`Hikvision respondió HTTP ${res.status} al pedir el token`);
+    }
 
     const json: any = await res.json();
     if (json.errorCode !== "0") {

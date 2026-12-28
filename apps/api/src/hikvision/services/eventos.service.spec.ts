@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { EventosService, type RelojEventos } from './eventos.service';
 import type { AsistenciaSink } from '../asistencia-sink';
 
@@ -105,7 +106,77 @@ describe('EventosService (polling + reloj inyectado)', () => {
     expect(reloj.pendientes).toHaveLength(1);
   });
 
-  it('sondearUnaVez confirma ids aunque el create falle', async () => {
+  it('si la suscripción falla al arrancar, se reintenta sola y empieza a leer', async () => {
+    const hct = hctMock();
+    hct.api.suscribirseAMensajes.mockRejectedValueOnce(new Error('sin internet'));
+    hct.api.obtenerMensajes.mockResolvedValue({ list: [] });
+    const svc = new EventosService(prismaMock() as never, hct as never, configMock() as never);
+    const reloj = relojFalso();
+    svc.reloj = reloj;
+
+    await svc.onModuleInit();
+    expect(svc.estado()).toMatchObject({ suscrito: false, fallosSeguidos: 1 });
+
+    reloj.avanzar();
+    await new Promise((r) => setImmediate(r));
+    expect(hct.api.suscribirseAMensajes).toHaveBeenCalledTimes(2);
+    expect(hct.api.obtenerMensajes).toHaveBeenCalledTimes(1);
+    expect(svc.estado()).toMatchObject({ suscrito: true, fallosSeguidos: 0 });
+  });
+
+  it('tras varios sondeos fallidos vuelve a pedir la suscripción', async () => {
+    const hct = hctMock();
+    hct.api.obtenerMensajes.mockRejectedValue(new Error('suscripción caducada'));
+    const svc = new EventosService(prismaMock() as never, hct as never, configMock() as never);
+    const reloj = relojFalso();
+    svc.reloj = reloj;
+    await svc.onModuleInit();
+    for (let i = 0; i < 6; i++) {
+      reloj.avanzar();
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(hct.api.suscribirseAMensajes).toHaveBeenCalledTimes(2);
+  });
+
+  it('si la base no guarda, no confirma: Hikvision lo reentrega. Lo demás sí se confirma', async () => {
+    const prisma = prismaMock();
+    const hct = hctMock();
+    prisma.eventoAcceso.create.mockRejectedValueOnce(new Error('base cortada'));
+    hct.api.obtenerMensajes.mockResolvedValue({ list: [{ msgId: 'm1' }, { msgId: 'm2' }] });
+    const svc = new EventosService(prisma as never, hct as never, configMock() as never);
+
+    await expect(svc.sondearUnaVez()).rejects.toThrow('pendientes de guardar');
+    expect(hct.api.completarMensajes).toHaveBeenCalledWith({ msgIds: ['m2'] });
+  });
+
+  it('con la base caída insiste siempre, sin soltar el mensaje', async () => {
+    const prisma = prismaMock();
+    prisma.eventoAcceso.findUnique.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('sin conexión', { code: 'P1001', clientVersion: 'x' }),
+    );
+    const svc = new EventosService(prisma as never, hctMock() as never, configMock() as never);
+    for (let i = 0; i < 30; i++) await expect(svc.guardarEvento({ msgId: 'm1' })).rejects.toThrow();
+  });
+
+  it('una hora ilegible no pierde el paso: usa la de llegada', async () => {
+    const prisma = prismaMock();
+    const svc = new EventosService(prisma as never, hctMock() as never, configMock() as never);
+    svc.reloj = relojFalso();
+    await svc.guardarEvento({ msgId: 'm1', data: { eventTime: 'ayer' } });
+    expect(prisma.eventoAcceso.create.mock.calls[0][0].data.ocurrioEn).toEqual(svc.reloj.ahora());
+  });
+
+  it('la puerta se busca en la escuela del alumno, no en otra que la comparte', async () => {
+    const prisma = prismaMock();
+    prisma.persona.findFirst.mockResolvedValue({ id: 'p1', tenantId: 't2' });
+    const svc = new EventosService(prisma as never, hctMock() as never, configMock() as never);
+    await svc.guardarEvento({ msgId: 'm1', data: { personId: 'x', doorId: 'd1' } });
+    expect(prisma.puerta.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { hctResourceId: 'd1', sitio: { tenantId: 't2' } } }),
+    );
+  });
+
+  it('un mensaje que nunca se puede guardar se suelta a los 10 intentos', async () => {
     const prisma = prismaMock();
     const hct = hctMock();
     prisma.eventoAcceso.findUnique.mockResolvedValue(null);
@@ -117,6 +188,8 @@ describe('EventosService (polling + reloj inyectado)', () => {
     });
 
     const svc = new EventosService(prisma as never, hct as never, configMock() as never);
+    for (let i = 0; i < 9; i++) await expect(svc.sondearUnaVez()).rejects.toThrow();
+    expect(hct.api.completarMensajes).not.toHaveBeenCalled();
     await svc.sondearUnaVez();
 
     expect(hct.api.completarMensajes).toHaveBeenCalledWith({ msgIds: ['m1'] });

@@ -129,6 +129,15 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
 
     await this.registrarAlertas(persona.tenantId, dictamen, evento, persona);
 
+    // El lector no lo dejó pasar: decirle a la familia «ya está en la escuela» sería mentirle.
+    if (!evento.exitoso) return true;
+
+    try {
+      await this.notificaciones.descartarNoLlego(persona.tenantId, persona.alumno.id, marcaje.ocurrioEn);
+    } catch (err) {
+      this.logger.warn(`No se pudo retirar el «no llegó» pendiente: ${String(err)}`);
+    }
+
     if (!dictamen.avisarTutor) return true;
     try {
       await this.notificaciones.avisarAcceso({
@@ -137,6 +146,7 @@ export class AsistenciaProyeccionService implements AsistenciaSink {
         ocurrioEn: marcaje.ocurrioEn,
         sentido: marcaje.sentido,
         relaciones: persona.alumno.tutores,
+        alumnoId: persona.alumno.id,
       });
     } catch (err) {
       this.logger.warn(`Aviso de acceso omitido (marcaje ya quedó): ${String(err)}`);

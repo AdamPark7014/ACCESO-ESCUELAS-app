@@ -1,5 +1,6 @@
 import type { CanalAviso } from '../mensajeria/puerto';
 import {
+  canalesPorOmision,
   CANALES_POR_OMISION,
   canalesEfectivos,
   canalesPermitidos,
@@ -121,5 +122,20 @@ describe('politica-canal — qué se le puede ofrecer al tutor', () => {
     expect(canalesPermitidos('INASISTENCIA')).toContain('WHATSAPP');
     expect(canalesPermitidos('BOLETA')).not.toContain('WHATSAPP');
     expect(canalesPermitidos('BOLETA')).toEqual(['INAPP', 'CORREO', 'SMS']);
+  });
+});
+
+describe('canalesPorOmision — entrada y salida se amplían desde el servidor', () => {
+  it('sin ajuste, o con uno ilegible, solo el portal', () => {
+    expect(canalesPorOmision('ENTRADA', undefined)).toEqual(['INAPP']);
+    expect(canalesPorOmision('SALIDA', 'telegrama')).toEqual(['INAPP']);
+  });
+
+  it('respeta el orden pedido y nunca pierde el portal', () => {
+    expect(canalesPorOmision('ENTRADA', 'whatsapp, correo')).toEqual(['INAPP', 'WHATSAPP', 'CORREO']);
+  });
+
+  it('no toca los demás tipos', () => {
+    expect(canalesPorOmision('COBRO', 'WHATSAPP')).toEqual(['INAPP', 'CORREO']);
   });
 });

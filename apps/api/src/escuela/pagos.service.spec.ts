@@ -744,3 +744,73 @@ describe('la dirección con nivel o carrera lee solo los adeudos de su recorte',
     expect(out[0]!.intentos).toHaveLength(1);
   });
 });
+
+describe('PagosService — el pago no depende de que alguien revise', () => {
+  const intento = {
+    id: 'in1',
+    tenantId: 't1',
+    cargoId: 'c1',
+    estado: 'PENDIENTE',
+    cargo: { id: 'c1', alumnoId: 'al1', montoCentavos: 20000, moneda: 'MXN', estado: 'PENDIENTE' },
+  };
+
+  function armar(encolar = jest.fn().mockResolvedValue({})) {
+    const prisma = prismaMock();
+    prisma.pagoIntento.findUnique.mockResolvedValue(intento);
+    prisma.alumno = {
+      findUnique: jest.fn().mockResolvedValue({
+        persona: { nombre: 'Ana' },
+        tutores: [{ puedeConsentir: true, tutor: { id: 'tu1', telefono: null } }],
+      }),
+    };
+    const svc = new PagosService(
+      prisma as never,
+      configMock({ STRIPE_SECRET_KEY: 'sk_test_x' }) as never,
+      bitacoraMock() as never,
+      { encolar } as never,
+    );
+    return { prisma, svc, encolar };
+  }
+
+  const aviso = { canal: 'pagoswebhook.stripe' as const, montoCentavos: 20000, moneda: 'mxn' };
+
+  it('al acreditarse le confirma a la familia, una sola vez por pago y tutor', async () => {
+    const { svc, encolar } = armar();
+    await svc.aplicarPagoConfirmado('in1', aviso);
+    expect(encolar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tutorId: 'tu1',
+        tipo: 'COBRO',
+        claveUnica: 'pago:in1:tu1',
+        cuerpo: expect.stringContaining('Recibimos tu pago de Ana por $200.00'),
+      }),
+    );
+  });
+
+  it('si el aviso falla, el pago queda aplicado igual', async () => {
+    const { svc } = armar(jest.fn().mockRejectedValue(new Error('cola caída')));
+    await expect(svc.aplicarPagoConfirmado('in1', aviso)).resolves.toMatchObject({ aplicado: true });
+  });
+
+  it('la conciliación automática aplica un pago cuyo aviso se perdió', async () => {
+    const { svc, prisma } = armar();
+    prisma.pagoIntento.findMany
+      .mockResolvedValueOnce([{ tenantId: 't1' }])
+      .mockResolvedValueOnce([{ id: 'in1', proveedor: 'STRIPE', idExterno: 'cs_1', estado: 'PENDIENTE' }]);
+    const f = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 'cs_1', payment_status: 'paid', amount_total: 20000, currency: 'mxn' }),
+    } as never);
+    await svc.conciliarTodos();
+    expect(prisma.cargoPlataforma.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ estado: 'PAGADO' }) }),
+    );
+    f.mockRestore();
+  });
+
+  it('sin pasarela configurada la conciliación automática no consulta nada', async () => {
+    const { svc, prisma } = servicio();
+    await svc.conciliarTodos();
+    expect(prisma.pagoIntento.findMany).not.toHaveBeenCalled();
+  });
+});

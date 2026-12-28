@@ -17,7 +17,7 @@ import { BloqueAvisos, BloquePagos } from './_piezas/bloques';
 import { PermisosDeRostro } from './_piezas/consentimientos';
 import { EsqueletoDeSeccion, altoDeRostro } from './_piezas/esqueletos';
 import { avisosDeAcceso } from './_piezas/avisos';
-import { cargosDeColegiaturas } from './_piezas/cargos';
+import { cargosDeColegiaturas, cargosDeCuota } from './_piezas/cargos';
 import { estadoDelDia, marcajesPorAlumno, type EstadoDelDia } from './_piezas/dia-escolar';
 import { ordenarHijos } from './_piezas/orden-hijos';
 import { CARGANDO, useFuente, type Carga } from './_piezas/fuente';
@@ -135,7 +135,14 @@ export default function PortalFamiliaPage() {
   );
   const cargos = useFuente(
     tenantId && tieneExpediente
-      ? async () => cargosDeColegiaturas(await colegiaturas.estadoDeCuenta(tenantId))
+      ? async () => {
+          // Las dos a la vez: con una sola, «No debes nada» podía ser mentira.
+          const [cuenta, cuota] = await Promise.all([
+            colegiaturas.estadoDeCuenta(tenantId),
+            portalFamilia.cargos(tenantId),
+          ]);
+          return [...cargosDeColegiaturas(cuenta), ...cargosDeCuota(cuota)];
+        }
       : null,
     `cargos:${tenantId ?? ''}:${tieneExpediente}`,
   );

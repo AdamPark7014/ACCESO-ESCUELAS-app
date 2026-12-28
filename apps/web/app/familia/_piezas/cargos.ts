@@ -71,6 +71,8 @@ export interface CargoDeuda {
   estado: string;
   montoCentavos: number;
   ciclo?: { nombre: string } | null;
+  /** Es la cuota de acceso (se paga en `/cobranza`), no una colegiatura. */
+  esCuota?: boolean;
 }
 
 /**
@@ -93,6 +95,39 @@ export function cargosDeColegiaturas(ec: {
       ciclo: { nombre: p.descripcion },
     })),
   );
+}
+
+/**
+ * La cuota de acceso que le toca pagar a la familia. Se suma a las
+ * colegiaturas: leer solo una de las dos fuentes decía «No debes nada» a quien
+ * debía la otra. La que paga el colegio (`quienPaga: 'ESCUELA'`) no es su deuda.
+ */
+export function cargosDeCuota(
+  cargos: ReadonlyArray<{
+    id: string;
+    alumnoId: string;
+    estado: string;
+    montoCentavos: number;
+    quienPaga: string;
+    ciclo?: { nombre: string } | null;
+  }>,
+): CargoDeuda[] {
+  return cargos
+    .filter((c) => c.quienPaga === 'FAMILIA')
+    .map((c) => ({
+      id: c.id,
+      alumnoId: c.alumnoId,
+      estado: c.estado,
+      montoCentavos: c.montoCentavos,
+      ciclo: { nombre: `Cuota de acceso ${c.ciclo?.nombre ?? ''}`.trim() },
+      esCuota: true,
+    }));
+}
+
+/** Dónde se paga lo que se debe: si solo falta la cuota de acceso, directo a ella. */
+export function rutaDePago(cargos: readonly CargoDeuda[]): '/colegiaturas' | '/cobranza' {
+  const debe = cargos.filter((c) => PENDIENTES.has(c.estado));
+  return debe.length > 0 && debe.every((c) => c.esCuota) ? '/cobranza' : '/colegiaturas';
 }
 
 /**

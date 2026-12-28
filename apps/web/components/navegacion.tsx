@@ -625,7 +625,7 @@ export function Chasis({
   const destinos = React.useMemo(
     () =>
       DESTINOS.filter((d) => d.ve(permisos)).map((d) =>
-        permisos.esTutor && d.href === '/cobranza' ? { ...d, etiqueta: 'Cuota de acceso' } : d,
+        permisos.esTutor && d.href === '/cobranza' ? { ...d, etiqueta: 'Cuota' } : d,
       ),
     [permisos],
   );

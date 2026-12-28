@@ -29,14 +29,20 @@ function prismaMock() {
           if (where.tenantId && f.tenantId !== where.tenantId) return false;
           if (where.id && f.id !== where.id) return false;
           if (where.claveUnica && f.claveUnica !== where.claveUnica) return false;
+          if (where.estado && f.estado !== where.estado) return false;
           return true;
-        }),
+        }) ?? null,
       ),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const fila = filas.find((f) => f.id === where.id);
         if (!fila) throw new Error('not found');
         Object.assign(fila, data);
         return fila;
+      }),
+      updateMany: jest.fn(async ({ where, data }: { where: any; data: Record<string, unknown> }) => {
+        const t = filas.filter((f) => f.claveUnica === where.claveUnica && where.estado.in.includes(f.estado));
+        t.forEach((f) => Object.assign(f, data));
+        return { count: t.length };
       }),
       groupBy: jest.fn(),
     },
@@ -247,10 +253,12 @@ describe('NotificacionesService', () => {
     const svc = new NotificacionesService(prisma as never);
     const relaciones = [{ puedeConsentir: true, tutor: { id: 'tu1', telefono: '55' } }];
     const cuando = new Date('2026-09-07T13:45:10.000Z');
+    svc.ahora = () => cuando;
 
     await svc.avisarAcceso({
       tenantId: 't1',
       nombreAlumno: 'Ana',
+      alumnoId: 'al1',
       ocurrioEn: cuando,
       sentido: 'ENTRADA',
       relaciones,
@@ -259,13 +267,73 @@ describe('NotificacionesService', () => {
     await svc.avisarAcceso({
       tenantId: 't1',
       nombreAlumno: 'Ana',
+      alumnoId: 'al1',
       ocurrioEn: new Date('2026-09-07T13:45:30.000Z'),
       sentido: 'ENTRADA',
       relaciones,
     });
 
     expect(prisma._filas).toHaveLength(1);
-    expect(prisma._filas[0].claveUnica).toBe('acceso:tu1:ENTRADA:2026-09-07T13:45');
+    expect(prisma._filas[0].claveUnica).toBe('acceso:tu1:al1:ENTRADA:2026-09-07T13:45');
+    expect(prisma._filas[0]).toMatchObject({
+      alumnoId: 'al1',
+      cuerpo: 'Ana ya está en la escuela. Entró a las 07:45.',
+    });
+  });
+
+  describe('avisarAcceso', () => {
+    const cuando = new Date('2026-09-07T13:45:10.000Z');
+    const paso = (extra: Record<string, unknown> = {}) => ({
+      tenantId: 't1',
+      alumnoId: 'al1',
+      nombreAlumno: 'Ana',
+      ocurrioEn: cuando,
+      sentido: 'ENTRADA',
+      relaciones: [{ puedeConsentir: true, tutor: { id: 'tu1', telefono: '55' } }],
+      ...extra,
+    });
+    const armar = (ahora = cuando) => {
+      const prisma = prismaMock();
+      const svc = new NotificacionesService(prisma as never);
+      svc.ahora = () => ahora;
+      return { prisma, svc };
+    };
+
+    it('dos hermanos que entran en el mismo minuto: un aviso por cada uno', async () => {
+      const { prisma, svc } = armar();
+      await svc.avisarAcceso(paso());
+      await svc.avisarAcceso(paso({ alumnoId: 'al2', nombreAlumno: 'Luis' }));
+      expect(prisma._filas.map((f) => f.alumnoId)).toEqual(['al1', 'al2']);
+    });
+
+    it('puerta sin sentido configurado: no afirma que entró ni que salió', async () => {
+      const { prisma, svc } = armar();
+      await svc.avisarAcceso(paso({ sentido: 'DESCONOCIDO' }));
+      expect(prisma._filas[0].cuerpo).toBe('Ana pasó por la puerta de la escuela a las 07:45.');
+    });
+
+    it('un paso de hace horas (lecturas atrasadas) no se avisa...', async () => {
+      const { prisma, svc } = armar(new Date(cuando.getTime() + 3 * 3_600_000));
+      await svc.avisarAcceso(paso());
+      expect(prisma._filas).toHaveLength(0);
+    });
+
+    it('...salvo a la familia a la que ya se le dijo «no llegó»', async () => {
+      const { prisma, svc } = armar(new Date(cuando.getTime() + 3 * 3_600_000));
+      prisma._filas.push({ id: 'x', tenantId: 't1', claveUnica: 'inasistencia:al1:2026-09-07', estado: 'ENVIADO' });
+      await svc.avisarAcceso(paso());
+      expect(prisma._filas).toHaveLength(2);
+    });
+
+    it('descartarNoLlego quita el pendiente de ese niño y ese día; lo enviado se queda', async () => {
+      const { prisma, svc } = armar();
+      prisma._filas.push(
+        { id: 'a', claveUnica: 'inasistencia:al1:2026-09-07', estado: 'PENDIENTE' },
+        { id: 'b', claveUnica: 'inasistencia:al2:2026-09-07', estado: 'PENDIENTE' },
+      );
+      await svc.descartarNoLlego('t1', 'al1', cuando);
+      expect(prisma._filas.map((f) => f.estado)).toEqual(['DESCARTADO', 'PENDIENTE']);
+    });
   });
 
   it('sembrar recordatorios dos veces no le manda dos avisos a la misma madre', async () => {
