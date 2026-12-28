@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-28 17:25 México (claude-code) — Tira compacta de cifras en 6 pantallas. Sin desplegar.**
+  - **Decidió Adam (17:21):** «Procede» sobre el antes y después.
+  - **Cambio:** Alumnos, Familias, Visitas, Usuarios, Acceso y Colegiaturas muestran sus cifras en una tira (`FilaKpis compacta`) que oculta los ceros; Becas pasa a la pestaña «Conceptos y becas» (5 en vez de 6). Va en un commit aparte: se deshace con `git revert`.
+  - **Probado:** typecheck, 608 pruebas de la web; saltos al cargar de 0.035 como máximo (límite 0.1) a 360, 820, 1366 y 2560.
+  - **Pendiente:** volver a pasar el capataz.
+
 - **2026-12-28 17:20 México (claude-code) — iPhone compilado, 6 grupos vueltos a medir y propuesta visual a la espera de Adam. Sin desplegar.**
   - **iPhone (`1975ad9`):** compila en GitHub, 134 pruebas sin fallas; en las capturas ya se entiende qué cobra cada botón de Pagos. No quedan corridas que necesiten el repo público.
   - **Capataz sobre `18b5ed1`:** sin bloqueos en los 6 grupos: familia 8.7, dirección ISC 8.2, control escolar 8.1, dirección 6.5, rectoría 6.4, administración 6.0. El salto de Asistencia en dirección ISC bajó de 0.121 a 0.009 o menos.

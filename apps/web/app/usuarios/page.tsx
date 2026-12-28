@@ -577,7 +577,7 @@ export default function UsuariosPage() {
         </Alert>
       )}
 
-      <FilaKpis>
+      <FilaKpis compacta>
         {cargando ? (
           <KpisEsqueleto n={4} />
         ) : (

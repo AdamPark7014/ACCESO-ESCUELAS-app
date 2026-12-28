@@ -566,7 +566,7 @@ export default function VisitasPage() {
         {error !== null && <EstadoError error={error} onReintentar={() => void cargar()} />}
 
         {/* ── Indicadores del mostrador ── */}
-        <FilaKpis>
+        <FilaKpis compacta>
           {cargando ? (
             <KpisEsqueleto n={4} />
           ) : (

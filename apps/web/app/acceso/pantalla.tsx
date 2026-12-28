@@ -596,7 +596,7 @@ export function PantallaAcceso() {
         <LectoresEnSilencio salud={salud} />
 
         {/* ── Indicadores ─────────────────────────────────────────────────── */}
-        <FilaKpis>
+        <FilaKpis compacta>
           {cargando ? (
             <KpisEsqueleto n={4} />
           ) : (

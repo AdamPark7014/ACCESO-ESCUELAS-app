@@ -128,7 +128,46 @@ const ESTILO_ENLACE = {
   '@media (pointer: coarse) and (min-width: 600px)': { minHeight: 44, lineHeight: '44px' },
 } as const;
 
-export function Kpi({
+/** Dentro de una tira compacta el indicador no es tarjeta: es una cifra con su rótulo en la misma línea. */
+export const TiraCompacta = React.createContext(false);
+
+const EN_CERO = /^\$?0(\.0+)?$/;
+
+export function Kpi(props: PropsKpi) {
+  return React.useContext(TiraCompacta) ? <KpiCompacto {...props} /> : <KpiTarjeta {...props} />;
+}
+
+/** Un cero no pide nada: la tira solo enseña lo que hay. La lista de abajo se sigue filtrando igual. */
+function KpiCompacto({ etiqueta, valor, tono = 'neutro', href, alPulsar, etiquetaEnlace = 'Ver detalle', detalle, cargando }: PropsKpi) {
+  if (cargando) return <Box sx={{ px: 2, minHeight: 48, display: 'flex', alignItems: 'center' }}><Skeleton width="70%" /></Box>;
+  if (EN_CERO.test(String(valor))) return null;
+  const enlace = Boolean(href) || Boolean(alPulsar);
+  const cuerpo = (
+    <>
+      <Box component="span" className="ae-cifras" sx={{ color: COLOR[tono], fontWeight: 700, fontSize: 'var(--ae-texto-lg)' }}>
+        {valor}
+      </Box>
+      <Box component="span" sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)', lineHeight: 1.25 }}>
+        {etiqueta}
+      </Box>
+    </>
+  );
+  const sx = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 1, px: 2, minHeight: 48, textAlign: 'left', fontFamily: 'inherit', borderRadius: 0 } as const;
+  const pieza = !enlace ? (
+    <Box sx={sx}>{cuerpo}</Box>
+  ) : (
+    <CardActionArea
+      {...(href ? { component: Link, href } : { component: 'button', type: 'button', onClick: alPulsar })}
+      aria-label={`${etiqueta}, ${String(valor)}: ${etiquetaEnlace}`}
+      sx={sx}
+    >
+      {cuerpo}
+    </CardActionArea>
+  );
+  return detalle ? <Tooltip title={detalle}>{pieza}</Tooltip> : pieza;
+}
+
+function KpiTarjeta({
   etiqueta,
   valor,
   ayuda,
@@ -376,7 +415,27 @@ const useEfectoIsomorfo = typeof window === 'undefined' ? React.useEffect : Reac
 /** Ancho mínimo de una tarjeta de indicador desde 600 px: lo que cabe «Colegiaturas vencidas» y un monto. */
 const ANCHO_MINIMO_KPI = 224;
 
-export function FilaKpis({ children }: { children: React.ReactNode }) {
+export function FilaKpis({ children, compacta = false }: { children: React.ReactNode; compacta?: boolean }) {
+  if (!compacta) return <RejillaKpis>{children}</RejillaKpis>;
+  return (
+    <TiraCompacta.Provider value>
+      <Card
+        sx={{
+          display: { xs: 'grid', sm: 'flex' },
+          gridTemplateColumns: '1fr 1fr',
+          '&:empty': { display: 'none' },
+          '& > *': { flex: '1 1 0', width: 'auto', minWidth: 0, boxShadow: '1px 1px 0 var(--ae-borde)' },
+          // Impares en el teléfono: el último ocupa el renglón entero.
+          '& > :last-child:nth-of-type(odd)': { gridColumn: { xs: '1 / -1' } },
+        }}
+      >
+        {children}
+      </Card>
+    </TiraCompacta.Provider>
+  );
+}
+
+function RejillaKpis({ children }: { children: React.ReactNode }) {
   const caja = React.useRef<HTMLDivElement>(null);
   const [porFila, setPorFila] = React.useState(1);
 

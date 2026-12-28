@@ -60,14 +60,13 @@ import { ETIQUETA_MEDIO, ETIQUETA_TIPO, fechaCorta } from './comun';
    Becas y Ajustes (recargos y cuentas de cobro). Cada pestaña es una tarea.
    ══════════════════════════════════════════════════════════════════════════ */
 
-const PESTANAS = ['resumen', 'cargos', 'caja', 'conceptos', 'becas', 'ajustes'] as const;
+const PESTANAS = ['resumen', 'cargos', 'caja', 'conceptos', 'ajustes'] as const;
 type Pestana = (typeof PESTANAS)[number];
 const TITULO: Record<Pestana, string> = {
   resumen: 'Resumen',
   cargos: 'Cargos',
   caja: 'Caja',
-  conceptos: 'Conceptos',
-  becas: 'Becas',
+  conceptos: 'Conceptos y becas',
   ajustes: 'Ajustes',
 };
 
@@ -91,8 +90,16 @@ export function VistaAdministracion() {
       {pestana === 'resumen' && <Resumen irA={setPestana} />}
       {pestana === 'cargos' && <Cargos />}
       {pestana === 'caja' && <VistaCaja />}
-      {pestana === 'conceptos' && <Conceptos />}
-      {pestana === 'becas' && <Becas />}
+      {pestana === 'conceptos' && (
+        <>
+          <Seccion titulo="Conceptos de cobro">
+            <Conceptos />
+          </Seccion>
+          <Seccion titulo="Becas">
+            <Becas />
+          </Seccion>
+        </>
+      )}
       {pestana === 'ajustes' && <Ajustes />}
     </Stack>
   );
@@ -131,7 +138,7 @@ function Resumen({ irA }: { irA: (p: Pestana) => void }) {
   const alumnosMorosos = r.morosidad.reduce((s, m) => s + m.alumnos, 0);
   return (
     <Stack spacing={3}>
-      <FilaKpis>
+      <FilaKpis compacta>
         <Kpi
           etiqueta="Cobrado este mes"
           valor={pesos(cobrado)}

@@ -691,7 +691,7 @@ export function PantallaAlumnos() {
       {!colaLista ? (
         <Box key="esqueleto" role="status" aria-busy aria-label="Cargando el padrón">
           <Stack spacing={3}>
-            <FilaKpis>
+            <FilaKpis compacta>
               <KpisEsqueleto n={verRostro ? 4 : 3} />
             </FilaKpis>
             <Skeleton variant="rounded" height={160} />
@@ -715,7 +715,7 @@ export function PantallaAlumnos() {
       <Stack spacing={3} useFlexGap>
         {/* ── Indicadores ─────────────────────────────────────────────── */}
         <Box sx={{ order: { xs: 2, md: 1 } }}>
-          <FilaKpis>
+          <FilaKpis compacta>
             {cargandoResumen ? (
               <KpisEsqueleto n={verRostro ? 4 : 3} />
             ) : (

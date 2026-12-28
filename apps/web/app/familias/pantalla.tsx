@@ -801,7 +801,7 @@ export function PantallaFamilias() {
       )}
 
       {/* ── Indicadores ─────────────────────────────────────────────── */}
-      <FilaKpis>
+      <FilaKpis compacta>
         {cargandoResumen ? (
           <KpisEsqueleto n={4} />
         ) : (
