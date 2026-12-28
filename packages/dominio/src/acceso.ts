@@ -854,9 +854,8 @@ const DESTINOS: readonly ReglaDestino[] = Object.freeze([
     etiqueta: 'Cobranza',
     grupo: 'escuela',
     prioridad: 65,
-    // Dirección ve el resumen y el tutor paga lo
-    // suyo. El DOCENTE no entra por ninguna de las tres.
-    visible: (c, q) => c.puedeCobrar || c.puedeVerCargos || q.esTutor,
+    // Dirección ve el resumen. La familia paga su cuota en «Pagos» (`colegiaturas`); el DOCENTE no entra.
+    visible: (c, q) => (c.puedeCobrar || c.puedeVerCargos) && !q.esTutor,
   },
   {
     clave: 'colegiaturas',
@@ -1051,7 +1050,7 @@ const PERFILES_DE_USO: readonly PerfilDeUso[] = Object.freeze([
   {
     id: 'familia',
     cuando: (_c, q) => q.esTutor,
-    diario: ['mi-familia', 'asistencia', 'colegiaturas', 'cobranza'],
+    diario: ['mi-familia', 'asistencia', 'colegiaturas'],
   },
   {
     // Maestro: da clase pero no crea cursos (eso es de dirección).

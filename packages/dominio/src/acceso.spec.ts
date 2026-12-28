@@ -506,12 +506,11 @@ describe('el tutor', () => {
     assert.ok(destinosDe('TUTOR').every((d) => d.ruta !== '/alumnos'));
   });
 
-  it('tiene su portada, sus entradas, su cobranza y su privacidad (solo accesos, 11-12-2026)', () => {
+  it('tiene su portada, sus entradas, sus pagos y su privacidad (solo accesos, 11-12-2026)', () => {
     const rutas = destinosDe('TUTOR').map((d) => d.ruta);
     assert.deepEqual(rutas, [
       '/familia',
       '/asistencia',
-      '/cobranza',
       '/colegiaturas',
       '/privacidad',
     ]);
@@ -605,7 +604,7 @@ describe('la respuesta del endpoint', () => {
     }
     // Solo accesos (11-12-2026): el maestro y la familia ven entradas, faltas y pagos.
     assert.deepEqual(de('DOCENTE'), ['panel', 'asistencia', 'inasistencia', 'alumnos']);
-    assert.deepEqual(de('TUTOR'), ['mi-familia', 'asistencia', 'colegiaturas', 'cobranza', 'privacidad']);
+    assert.deepEqual(de('TUTOR'), ['mi-familia', 'asistencia', 'colegiaturas', 'privacidad']);
     // Recepción vive en la puerta: Caseta primero, y sin padrón.
     assert.equal(de('RECEPCION')[0], 'caseta');
     assert.ok(!de('RECEPCION').includes('alumnos'));

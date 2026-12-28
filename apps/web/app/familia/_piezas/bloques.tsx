@@ -13,7 +13,7 @@ import type { AvisoDelPortal } from '../../../lib/api';
 import { haceCuanto, pesos } from '../../../lib/formato';
 import { aspectoDeAviso } from './aspecto-aviso';
 import { etiquetarAvisos } from './avisos';
-import { deudaPorHijo, rutaDePago, type CargoDeuda, type DeudaDelHijo } from './cargos';
+import { deudaPorHijo, type CargoDeuda, type DeudaDelHijo } from './cargos';
 import { ALTO_AVISOS, ALTO_PAGOS, EsqueletoDeSeccion } from './esqueletos';
 import type { Carga } from './fuente';
 
@@ -209,11 +209,6 @@ export function BloquePagos({
   }
 
   const hayVencido = deuda.porHijo.some((d) => d.hayVencido);
-  const ruta = rutaDePago(carga.datos);
-  // Debe de las dos: la cuota de acceso se paga en su propia pantalla.
-  const cuotaAparte =
-    ruta === '/colegiaturas' &&
-    carga.datos.some((c) => c.esCuota && (c.estado === 'PENDIENTE' || c.estado === 'VENCIDO'));
   return (
     <Card>
       <CardContent sx={COMPACTO}>
@@ -259,19 +254,14 @@ export function BloquePagos({
 
           <Button
             component={Link}
-            href={ruta}
+            href="/colegiaturas"
             variant="contained"
             startIcon={<PaymentsOutlinedIcon />}
             endIcon={<ChevronRightIcon />}
             fullWidth
           >
-            {ruta === '/cobranza' ? 'Pagar cuota de acceso' : 'Ver mis pagos'}
+            Ver mis pagos
           </Button>
-          {cuotaAparte && (
-            <Button component={Link} href="/cobranza" variant="outlined" endIcon={<ChevronRightIcon />} fullWidth>
-              Pagar cuota de acceso
-            </Button>
-          )}
         </Stack>
       </CardContent>
     </Card>

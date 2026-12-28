@@ -22,7 +22,7 @@
  */
 
 import type { ConsentimientoDelPortal, HijoPortalFamilia } from '@escuela/dominio';
-import { rutaDePago, type CargoDeuda } from './cargos';
+import type { CargoDeuda } from './cargos';
 import type { Carga } from './fuente';
 import type { EstadoDelDia } from './dia-escolar';
 
@@ -141,7 +141,7 @@ export function casillaDePagos(
     tono: vencidos > 0 ? 'urgente' : 'atencion',
     cifra: pesos(total),
     texto: vencidos === 0 ? 'por pagar' : `por pagar · ${vencidos} ${plural(vencidos, 'vencido', 'vencidos')}`,
-    destino: { ruta: rutaDePago(cargos.datos) },
+    destino,
   };
 }
 

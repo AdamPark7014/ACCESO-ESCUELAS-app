@@ -71,8 +71,6 @@ export interface CargoDeuda {
   estado: string;
   montoCentavos: number;
   ciclo?: { nombre: string } | null;
-  /** Es la cuota de acceso (se paga en `/cobranza`), no una colegiatura. */
-  esCuota?: boolean;
 }
 
 /**
@@ -120,14 +118,7 @@ export function cargosDeCuota(
       estado: c.estado,
       montoCentavos: c.montoCentavos,
       ciclo: { nombre: `Cuota de acceso ${c.ciclo?.nombre ?? ''}`.trim() },
-      esCuota: true,
     }));
-}
-
-/** Dónde se paga lo que se debe: si solo falta la cuota de acceso, directo a ella. */
-export function rutaDePago(cargos: readonly CargoDeuda[]): '/colegiaturas' | '/cobranza' {
-  const debe = cargos.filter((c) => PENDIENTES.has(c.estado));
-  return debe.length > 0 && debe.every((c) => c.esCuota) ? '/cobranza' : '/colegiaturas';
 }
 
 /**

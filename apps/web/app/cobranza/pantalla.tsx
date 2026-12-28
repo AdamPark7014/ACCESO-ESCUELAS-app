@@ -1,33 +1,33 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 
 import { MENSAJE_DIRECCION_SIN_ALCANCE } from '@escuela/dominio';
 import { useUsuario } from '../../components/sesion-guard';
-import { EstadoVacio, IrAlInicio, Pagina, usePermisos } from '../../components/ui';
+import { Cargando, EstadoVacio, IrAlInicio, Pagina, usePermisos } from '../../components/ui';
 import { Administracion } from './_piezas/administracion';
-import { EstadoDeCuenta } from './_piezas/estado-cuenta';
 
 /**
- * Una ruta, dos pantallas.
- *
- * `/cobranza` la abren dos personas con preguntas opuestas: la administradora
- * quiere saber cuánto falta por cobrar en el plantel, y el papá cuánto debe
- * él. La API ya las distingue —`listarCargos` recorta al tutor por sus hijos—
- * pero la interfaz no lo hacía: enseñaba a los dos la vista del colegio, con
- * un resumen que al tutor le responde 403 y un botón de emitir cargos que
- * nunca iba a poder pulsar.
- *
- * El reparto se hace aquí y no dentro de cada bloque para que ninguna de las
- * dos vistas tenga que llevar condicionales de rol por dentro: cada una está
- * escrita para una sola persona.
+ * La familia paga todo en `/colegiaturas` («Pagos»). La pasarela de la cuota y los avisos ya enviados siguen
+ * apuntando aquí, así que se conserva lo que traiga la dirección (`?pago=ok&cargo=…`).
  */
+function AlaPantallaDePagos() {
+  const router = useRouter();
+  const parametros = useSearchParams().toString();
+  React.useEffect(() => {
+    router.replace(parametros ? `/colegiaturas?${parametros}` : '/colegiaturas');
+  }, [router, parametros]);
+  return <Cargando etiqueta="Abriendo tus pagos…" alto={240} />;
+}
+
+/** La cobranza del colegio. Cada vista se escribe para una sola persona: el reparto se hace aquí. */
 export function PantallaCobranza() {
   const permisos = usePermisos();
   const usuario = useUsuario();
 
-  if (permisos.esTutor) return <EstadoDeCuenta />;
+  if (permisos.esTutor) return <AlaPantallaDePagos />;
 
   // RECEPCION no está en `PagosController`: la API le responde 403 en
   // `/cobranza/cargos`. El menú tampoco le ofrece Cobranza, así que solo se

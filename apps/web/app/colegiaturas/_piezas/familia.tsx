@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   Alert,
+  AlertTitle,
   Box,
   Button,
   Card,
@@ -35,10 +36,14 @@ import {
   type MedioEnLinea,
 } from '../../../lib/api';
 import { pesos } from '../../../lib/formato';
+import { AvisoSimulado, DialogoPago } from '../../cobranza/_piezas/dialogo-pago';
+import { usePagar } from '../../cobranza/_piezas/pagar';
+import { textoDeRetorno, useRetornoDePago } from '../../cobranza/_piezas/retorno-pago';
 import { DialogoRecibo, MarcasCargo, fechaCorta } from './comun';
+import { cuotasCubiertas, cuotasPorPagar, juntarPorHijo, useCuota, type Cubierto, type Cuota } from './cuota';
 
 /* ══════════════════════════════════════════════════════════════════════════
-   LO QUE LA FAMILIA PAGA AL COLEGIO
+   LO QUE LA FAMILIA PAGA: COLEGIATURAS Y CUOTA DE ACCESO, EN UNA PANTALLA
 
    Tres preguntas, en este orden:
      1. ¿Cuánto debo hoy?        ← cifra grande, con lo vencido aparte
@@ -48,6 +53,9 @@ import { DialogoRecibo, MarcasCargo, fechaCorta } from './comun';
                                     montos los calcula el colegio, no esta
                                     pantalla
    Lo ya pagado va abajo, con su recibo.
+
+   La cuota de acceso entra a otra cuenta: va en el bloque de su hijo, con su
+   propio botón, y nunca se suma a los cargos marcados (`cuota.ts`).
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** Pagos que se enseñan sin tocar nada: 3 filas de 66 px y el botón miden un tercio de la pantalla de un teléfono. */
@@ -100,6 +108,46 @@ function useRetorno(tenantId: string | null, recargar: () => void) {
   return { estado, resultado, pagoId };
 }
 
+/** La cuota de acceso de un hijo: un renglón como los demás, pero con su propio botón y sin casilla. */
+function TarjetaCuota({ cuota, ocupado, onPagar }: { cuota: Cuota; ocupado: boolean; onPagar: () => void }) {
+  const laCubreElColegio = cuota.quienPaga === 'ESCUELA';
+  // El servidor solo cobra en línea lo PENDIENTE: ofrecer el botón en lo vencido llevaría a un error.
+  const fueraDePlazo = !laCubreElColegio && cuota.estado === 'VENCIDO';
+  return (
+    <Paper variant="outlined">
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        alignItems={{ sm: 'center' }}
+        sx={{ px: 2, py: 1.25, minHeight: 56 }}
+      >
+        <Stack direction="row" spacing={1.5} justifyContent="space-between" alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={600}>
+              Cuota de acceso {cuota.ciclo?.nombre ?? ''}
+            </Typography>
+            <Typography variant="caption" component="p" sx={{ color: fueraDePlazo ? 'var(--ae-peligro)' : 'var(--ae-texto-suave)' }}>
+              {laCubreElColegio
+                ? 'La cubre el colegio, no tienes que pagarla'
+                : fueraDePlazo
+                  ? 'Venció y ya no se paga en línea. Habla con la administración.'
+                  : 'Se paga aparte de lo demás'}
+            </Typography>
+          </Box>
+          <Typography variant="body2" className="ae-cifras" sx={{ whiteSpace: 'nowrap' }}>
+            {pesos(cuota.montoCentavos)}
+          </Typography>
+        </Stack>
+        {!laCubreElColegio && !fueraDePlazo && (
+          <Button variant="outlined" disabled={ocupado} onClick={onPagar} sx={{ flexShrink: 0 }}>
+            Pagar cuota
+          </Button>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
 export function VistaFamilia() {
   const yo = useUsuario();
   const aviso = useAviso();
@@ -132,6 +180,26 @@ export function VistaFamilia() {
 
   const retorno = useRetorno(tenantId, () => void cargar());
 
+  const esTutor = yo?.rol === 'TUTOR';
+  const cuota = useCuota(tenantId, esTutor);
+  const pagoCuota = usePagar(tenantId, cuota.cargar);
+  const retornoCuota = useRetornoDePago();
+  const cuotaDelRetorno = retornoCuota.cargoId
+    ? cuota.cargos.find((c) => c.id === retornoCuota.cargoId)
+    : undefined;
+  const cuotasAbiertas = cuotasPorPagar(cuota.cargos);
+  const debeCuotaCentavos = cuotasAbiertas.reduce((t, c) => t + c.montoCentavos, 0);
+  const cuotaVencidaCentavos = cuotasAbiertas
+    .filter((c) => c.estado === 'VENCIDO')
+    .reduce((t, c) => t + c.montoCentavos, 0);
+  const porPagarCentavos = (datos?.totalHoyCentavos ?? 0) + debeCuotaCentavos;
+  const vencidoCentavos = (datos?.vencidoCentavos ?? 0) + cuotaVencidaCentavos;
+  const cubiertos: Cubierto[] = [
+    ...(datos?.hijos ?? []).flatMap((h) => h.pagados.map((p) => ({ ...p, hijo: h.nombre, nota: null }))),
+    ...cuotasCubiertas(cuota.cargos),
+  ].sort((a, b) => (b.pagadoEn ?? '').localeCompare(a.pagadoEn ?? ''));
+  const hijos = juntarPorHijo(datos?.hijos ?? [], cuota.cargos);
+
   const pendientes = React.useMemo(() => datos?.hijos.flatMap((h) => h.pendientes) ?? [], [datos]);
   // Sin pasarela no hay nada que elegir: no se enseñan casillas ni un «total elegido» que no lleva a ningún pago.
   const puedePagarEnLinea = (datos?.mediosEnLinea.length ?? 0) > 0;
@@ -159,7 +227,7 @@ export function VistaFamilia() {
     }
   };
 
-  if (error && esProhibido(error)) {
+  if (error && esProhibido(error) && !esTutor) {
     return (
       <Pagina titulo="Colegiaturas">
         <EstadoVacio
@@ -173,9 +241,11 @@ export function VistaFamilia() {
 
   return (
     <Pagina
-      titulo="Colegiaturas"
+      titulo={esTutor ? 'Pagos' : 'Colegiaturas'}
       descripcion={
-        datos && datos.mediosEnLinea.length === 0
+        esTutor
+          ? 'Lo que debes de cada hijo y lo que ya pagaste. Aquí no se guardan los datos de tu tarjeta.'
+          : datos && datos.mediosEnLinea.length === 0
           ? 'Colegiaturas, inscripciones y demás cobros del colegio. Este colegio cobra en la caja.'
           : 'Colegiaturas, inscripciones y demás cobros del colegio. El pago se hace en la pasarela del colegio: aquí no se guardan los datos de tu tarjeta.'
       }
@@ -212,14 +282,40 @@ export function VistaFamilia() {
         </Alert>
       )}
 
-      {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
-      {!datos && !error && <Cargando etiqueta="Consultando tu estado de cuenta…" alto={240} />}
+      {retornoCuota.resultado &&
+        retornoCuota.cargoId &&
+        (() => {
+          const t = textoDeRetorno(retornoCuota.resultado, cuotaDelRetorno?.estado === 'PAGADO');
+          return (
+            <Alert severity={t.tono} onClose={retornoCuota.descartar}>
+              <AlertTitle>{t.titulo}</AlertTitle>
+              {cuotaDelRetorno
+                ? `Cuota de acceso de ${cuotaDelRetorno.alumno?.persona?.nombre ?? 'tu hijo'}, ${pesos(cuotaDelRetorno.montoCentavos)}. `
+                : ''}
+              {t.cuerpo}
+            </Alert>
+          );
+        })()}
+      {pagoCuota.simulacion && (
+        <AvisoSimulado
+          alumno={pagoCuota.simulacion.alumno}
+          proveedorPedido={pagoCuota.simulacion.proveedorPedido}
+          esTutor
+          onCerrar={pagoCuota.olvidarSimulacion}
+        />
+      )}
 
-      {datos && (
+      {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
+      {cuota.error != null && <EstadoError error={cuota.error} onReintentar={() => void cuota.cargar()} />}
+      {((!datos && !error) || !cuota.listo) && <Cargando etiqueta="Consultando tu estado de cuenta…" alto={240} />}
+
+      {(datos || cuota.cargos.length > 0) && cuota.listo && (
         <>
+          {/* Si una de las dos cuentas no cargó, no hay total ni «al corriente» que sea cierto. */}
+          {error == null && cuota.error == null && (
           <Card>
             <CardContent>
-              {datos.totalHoyCentavos === 0 ? (
+              {porPagarCentavos === 0 ? (
                 <Stack direction="row" spacing={1.5} alignItems="center">
                   <CheckCircleIcon sx={{ color: 'var(--ae-exito)' }} aria-hidden />
                   <Box>
@@ -237,12 +333,12 @@ export function VistaFamilia() {
                     Por pagar hoy
                   </Typography>
                   <Typography variant="h4" component="p" className="ae-cifras">
-                    {pesos(datos.totalHoyCentavos)}
+                    {pesos(porPagarCentavos)}
                   </Typography>
-                  {datos.vencidoCentavos > 0 && (
+                  {vencidoCentavos > 0 && (
                     <Typography variant="body2" sx={{ color: 'var(--ae-aviso)' }}>
-                      {pesos(datos.vencidoCentavos)} ya vencieron
-                      {datos.regla.recargo ? ' y llevan recargo' : ''}.
+                      {pesos(vencidoCentavos)} ya vencieron
+                      {datos?.regla.recargo && cuotaVencidaCentavos === 0 ? ' y llevan recargo' : ''}.
                     </Typography>
                   )}
                   {/* La cifra abre su lista: cada cargo, por hijo, justo debajo. */}
@@ -253,15 +349,16 @@ export function VistaFamilia() {
               )}
             </CardContent>
           </Card>
+          )}
 
-          {datos.hijos.map((h, i) => (
+          {hijos.map((h, i) => (
             <Seccion
               key={h.alumnoId}
               id={i === 0 ? 'cargos' : undefined}
-              titulo={h.nombre ?? 'Alumno'}
+              titulo={h.nombre}
               descripcion={h.grupo ?? undefined}
             >
-              {h.pendientes.length === 0 ? (
+              {h.pendientes.length === 0 && h.cuotas.length === 0 ? (
                 <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                   Sin pendientes.
                 </Typography>
@@ -269,6 +366,21 @@ export function VistaFamilia() {
                 // Una tarjeta por cargo: una sola caja con todos ocupaba casi
                 // toda la pantalla del teléfono (capataz).
                 <Stack spacing={1}>
+                  {h.cuotas.map((c) => (
+                    <TarjetaCuota
+                      key={c.id}
+                      cuota={c}
+                      ocupado={pagoCuota.ocupado}
+                      onPagar={() =>
+                        pagoCuota.abrir({
+                          id: c.id,
+                          alumno: h.nombre,
+                          ciclo: c.ciclo?.nombre ?? '—',
+                          montoCentavos: c.montoCentavos,
+                        })
+                      }
+                    />
+                  ))}
                   {h.pendientes.map((p) => (
                     <Paper key={p.id} variant="outlined">
                       <Stack
@@ -334,7 +446,7 @@ export function VistaFamilia() {
             </Paper>
           )}
 
-          {pendientes.length > 0 && puedePagarEnLinea && (
+          {datos && pendientes.length > 0 && puedePagarEnLinea && (
             // En el flujo y no flotando: una barra pegada tapaba los cargos en
             // el teléfono (capataz, ronda 1). Va justo después de la lista.
             <Paper variant="outlined" sx={{ p: 2, borderRadius: '14px' }}>
@@ -354,6 +466,11 @@ export function VistaFamilia() {
                   <Button component="a" href="#cargos" size="small" sx={{ ml: -1 }}>
                     Cambiar lo elegido
                   </Button>
+                  {cuotasAbiertas.length > 0 && (
+                    <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                      La cuota de acceso se paga aparte, con su botón.
+                    </Typography>
+                  )}
                 </Box>
                 {datos.mediosEnLinea.length ? (
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
@@ -381,16 +498,14 @@ export function VistaFamilia() {
             </Paper>
           )}
 
-          {datos.hijos.some((h) => h.pagados.length) && (
+          {cubiertos.length > 0 && (
             <Seccion titulo="Pagado">
               <Paper variant="outlined">
                 {(() => {
                   /* Lo más reciente primero, de todos los hijos juntos (antes iba por hijo y el último pago de
                      Rafael quedaba al final de una lista de 15). Tres a la vista: una sola tarjeta con todo el
                      historial medía más de una pantalla de teléfono (capataz, «tarjeta-gigante»). */
-                  const todos = datos.hijos
-                    .flatMap((h) => h.pagados.map((p) => ({ ...p, hijo: h.nombre })))
-                    .sort((a, b) => (b.pagadoEn ?? '').localeCompare(a.pagadoEn ?? ''));
+                  const todos = cubiertos;
                   const visibles = verTodosLosPagos ? todos : todos.slice(0, PAGOS_A_LA_VISTA);
                   return (
                     <>
@@ -406,9 +521,15 @@ export function VistaFamilia() {
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                               <Typography variant="body2">{p.descripcion}</Typography>
                               <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                                {pesos(p.montoCentavos)} · {fechaCorta(p.pagadoEn)}
-                                {datos.hijos.length > 1 && p.hijo ? ` · ${p.hijo.split(' ')[0]}` : ''}
+                                {pesos(p.montoCentavos)}
+                                {p.pagadoEn ? ` · ${fechaCorta(p.pagadoEn)}` : ''}
+                                {hijos.length > 1 && p.hijo ? ` · ${p.hijo.split(' ')[0]}` : ''}
                               </Typography>
+                              {p.nota && (
+                                <Typography variant="caption" component="p" sx={{ color: 'var(--ae-texto-suave)' }}>
+                                  {p.nota}
+                                </Typography>
+                              )}
                             </Box>
                             {p.pagoId && (
                               <Button
@@ -448,6 +569,12 @@ export function VistaFamilia() {
         </>
       )}
 
+      <DialogoPago
+        cargo={pagoCuota.cargo}
+        ocupado={pagoCuota.ocupado}
+        onCerrar={pagoCuota.cerrar}
+        onPagar={(p, motivo) => void pagoCuota.pagar(p, motivo)}
+      />
       {recibo && tenantId && (
         <DialogoRecibo tenantId={tenantId} pagoId={recibo} onCerrar={() => setRecibo(null)} />
       )}

@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cargosDeColegiaturas, cargosDeCuota, deudaPorHijo, rutaDePago } from './cargos';
+import { cargosDeColegiaturas, cargosDeCuota, deudaPorHijo } from './cargos';
 
 const estado = {
   hijos: [
@@ -58,18 +58,16 @@ const cuota = (extra = {}) => ({
   ...extra,
 });
 
-test('la cuota de acceso pendiente también es deuda, y se paga en su pantalla', () => {
+test('la cuota de acceso pendiente también es deuda', () => {
   const cargos = [...cargosDeColegiaturas({ hijos: [] }), ...cargosDeCuota([cuota()])];
   const d = deudaPorHijo(cargos, hijos);
   assert.equal(d.totalCentavos, 20_000);
   assert.equal(d.porHijo[0].visibles[0].ciclo, 'Cuota de acceso 2026-2027');
-  assert.equal(rutaDePago(cargos), '/cobranza');
 });
 
-test('si además debe colegiaturas, el total suma las dos y el botón principal va a colegiaturas', () => {
+test('si además debe colegiaturas, el total suma las dos', () => {
   const cargos = [...cargosDeColegiaturas(estado), ...cargosDeCuota([cuota()])];
   assert.equal(deudaPorHijo(cargos, hijos).totalCentavos, 819_500);
-  assert.equal(rutaDePago(cargos), '/colegiaturas');
 });
 
 test('la cuota que paga la escuela o que ya se pagó no es deuda de la familia', () => {

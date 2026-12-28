@@ -621,11 +621,11 @@ export function Chasis({
     else setLanzadera(false);
   }, [movil]);
 
-  // Para una familia «Cobranza» se leía como un duplicado de «Colegiaturas»: es la cuota de acceso de la plataforma.
+  // La familia paga colegiaturas y cuota de acceso en la misma pantalla, y se llama como en la app: «Pagos».
   const destinos = React.useMemo(
     () =>
       DESTINOS.filter((d) => d.ve(permisos)).map((d) =>
-        permisos.esTutor && d.href === '/cobranza' ? { ...d, etiqueta: 'Cuota' } : d,
+        permisos.esTutor && d.href === '/colegiaturas' ? { ...d, etiqueta: 'Pagos' } : d,
       ),
     [permisos],
   );

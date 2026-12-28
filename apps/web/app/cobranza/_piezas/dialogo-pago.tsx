@@ -134,7 +134,7 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
    *
    * La confirmación va aquí y no en el botón de la tabla porque hasta este
    * punto no se sabe qué eligió el usuario: quien abre el diálogo abre «pagar
-   * la colegiatura», y solo al elegir la última opción se convierte en «dar
+   * la cuota», y solo al elegir la última opción se convierte en «dar
    * esto por pagado sin cobrarlo».
    */
   async function confirmarYPagar() {
@@ -167,7 +167,7 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
       maxWidth="sm"
       aria-labelledby="pago-titulo"
     >
-      <DialogTitle id="pago-titulo">Pagar la colegiatura de la plataforma</DialogTitle>
+      <DialogTitle id="pago-titulo">Pagar la cuota de acceso</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
           <Box>
@@ -220,9 +220,7 @@ export function DialogoPago({ cargo, ocupado, onCerrar, onPagar }: PropsDialogoP
             </Alert>
           ) : (
             <Alert severity="info">
-              Si el colegio todavía no ha conectado esta pasarela, el cobro no se hace y el cargo
-              se queda pendiente. No se marca nada como pagado: para eso hay que pedirlo aparte y
-              explicando por qué.
+              Si el colegio todavía no recibe pagos por este medio, no se cobra nada y el cargo sigue pendiente.
             </Alert>
           )}
         </Stack>

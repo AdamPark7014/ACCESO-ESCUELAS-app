@@ -156,12 +156,13 @@ const DESTINOS_SIN_MODULO: Array<Omit<Destino, 'modulo'>> = [
     etiqueta: 'Cobranza',
     icono: <PaymentsIcon />,
     // Dirección ve resumen; OPERADOR cobra en ventanilla; el DOCENTE no entra.
-    ve: (p) => p.puedeCobrar || p.puedeVerCargos || p.esTutor,
+    // La familia paga su cuota dentro de «Pagos» (`/colegiaturas`).
+    ve: (p) => (p.puedeCobrar || p.puedeVerCargos) && !p.esTutor,
     grupo: 'escuela',
     prioridad: 65,
   },
   {
-    href: '/colegiaturas', palabras: 'colegiatura inscripcion becas recargos caja recibos mensualidad',
+    href: '/colegiaturas', palabras: 'pagos cuota colegiatura inscripcion becas recargos caja recibos mensualidad',
     etiqueta: 'Colegiaturas',
     icono: <ReceiptIcon />,
     // Administración configura, caja cobra, la familia (o el universitario) paga.

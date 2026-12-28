@@ -1,5 +1,10 @@
 # RELEVO
 
+- **2026-12-28 11:30 México / 17:30 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): una sola pestaña «Pagos» para la familia en la web. En `main`, sin desplegar.**
+  - **Decisión de Adam (28-12, tarjeta):** «Sí, súbela». También eligió «App con notificación, y correo» para el aviso «tu hijo ya está en la escuela»; esa parte se está construyendo.
+  - **Qué cambió:** `/colegiaturas` junta por hijo la colegiatura y la cuota de acceso, como las apps. Son dos cobros distintos (entran a cuentas distintas): la cuota lleva su propio botón y no se suma a lo marcado. `/cobranza` manda a la familia a «Pagos» conservando la vuelta de la pasarela; no hubo que tocar la API. Se borró `estado-cuenta.tsx`.
+  - **Probado:** typecheck; API 1,838, web 608, dominio 339; con pasarela simulada, los dos cobros abren y la vuelta muestra su mensaje en teléfono y computadora.
+
 - **2026-12-28 10:09 México / 16:09 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): correcciones de lo que marcó el capataz en la web. En `main`, sin desplegar.**
   - **Capataz corrido en la laptop sobre `a0ef5d4`, 11 anchos:** 11 de 34 notas dieron 10 automático; las más bajas, administración y rectoría en 0. Informe: `C:\dev\datos\capataz\_resumen-quillslate-2026-12-28.md`. No se compara con el del 11-12: desde el 13-12 hay una regla nueva que bloquea el texto terminado en «…».
   - **Dato falso corregido:** en un día sin clases el Panel decía «hoy todos tienen registro de entrada» aunque faltaran. Ahora dice «hoy no hay clases: no se cuentan faltas».
