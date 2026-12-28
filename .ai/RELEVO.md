@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-28 17:20 México (claude-code) — iPhone compilado, 6 grupos vueltos a medir y propuesta visual a la espera de Adam. Sin desplegar.**
+  - **iPhone (`1975ad9`):** compila en GitHub, 134 pruebas sin fallas; en las capturas ya se entiende qué cobra cada botón de Pagos. No quedan corridas que necesiten el repo público.
+  - **Capataz sobre `18b5ed1`:** sin bloqueos en los 6 grupos: familia 8.7, dirección ISC 8.2, control escolar 8.1, dirección 6.5, rectoría 6.4, administración 6.0. El salto de Asistencia en dirección ISC bajó de 0.121 a 0.009 o menos.
+  - **Propuesta (no está en main):** una tira compacta de cifras, sin ceros, en vez de las 4 tarjetas de Alumnos, Familias, Visitas, Usuarios, Acceso y Colegiaturas; Becas pasa a la pestaña «Conceptos y becas». Imagen y parche en los archivos del proyecto, `diseno-web/`.
+  - **Pendiente:** visto bueno de Adam; después, medir saltos al cargar y volver a pasar el capataz.
+
 - **2026-12-28 15:57 México (claude-code) — Tercera pasada del capataz completa y sus dos regresiones corregidas. Sin desplegar.**
   - **Notas (web, tema claro):** los 4 quioscos 10; caja 8.5, prefectura 8.5, orientación 8.1, docente 8.0, operación 7.9, dirección ISC 7.6, recepción 7.4, familia 6.9, control escolar 6.6, dirección 6.5, rectoría 6.3, administración 4.5. Estas tres últimas se midieron en `10d3f88`, antes de `f65a1b1`; pueden haber cambiado.
   - **Regresión de `f65a1b1`:** en `/estructura` y `/usuarios` los botones con Tooltip quedaron a 4 px al tacto. `globals.css` ya les devuelve el margen; medido sin pares a menos de 8 px a 360, 820 y 1180.
