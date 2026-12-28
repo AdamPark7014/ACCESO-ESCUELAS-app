@@ -91,15 +91,14 @@ struct PantallaAvisos: View {
 
     /// «Todos» y un botón por hijo, con cuántos avisos le faltan por leer.
     private func filtros(_ conteo: [ConteoDeAvisos]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FichaElegible(texto: "Todos", elegida: hijoElegido == nil) { hijoElegido = nil }
-                ForEach(conteo, id: \.hijoId) { c in
-                    FichaElegible(
-                        texto: c.sinLeer > 0 ? "\(c.hijo) (\(c.sinLeer))" : c.hijo,
-                        elegida: hijoElegido == c.hijoId
-                    ) { hijoElegido = c.hijoId }
-                }
+        // Saltan de renglón: de lado, el último hijo quedaba cortado sin su número.
+        FlujoDeFichas(separacion: 8) {
+            FichaElegible(texto: "Todos", elegida: hijoElegido == nil) { hijoElegido = nil }
+            ForEach(conteo, id: \.hijoId) { c in
+                FichaElegible(
+                    texto: c.sinLeer > 0 ? "\(c.hijo) (\(c.sinLeer))" : c.hijo,
+                    elegida: hijoElegido == c.hijoId
+                ) { hijoElegido = c.hijoId }
             }
         }
     }

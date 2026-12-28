@@ -72,6 +72,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Las alertas y hojas del sistema toman de aquí su color; el resto, de `TemaColegio`.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # Se pasa con `-xcconfig` o `xcodebuild API_BASE_URL=...` desde el
         # flujo de trabajo. Vacío en local: la app lo detecta y avisa.
         API_BASE_URL: ""

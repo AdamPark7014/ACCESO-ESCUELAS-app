@@ -18,8 +18,8 @@ class AusenciasTest {
 
     @Test
     fun `sin categoria no se avisa y otro motivo exige la nota`() {
-        assertTrue(Ausencias.faltaEnElMotivo(null, "Gripa")!!.contains("por qué faltó"))
-        assertTrue(Ausencias.faltaEnElMotivo("VARICELA", "")!!.contains("por qué faltó"))
+        assertTrue(Ausencias.faltaEnElMotivo(null, "Gripa")!!.contains("Elige el motivo"))
+        assertTrue(Ausencias.faltaEnElMotivo("VARICELA", "")!!.contains("Elige el motivo"))
         assertTrue(Ausencias.faltaEnElMotivo("OTRO", "   ")!!.contains("nota"))
         assertNull(Ausencias.faltaEnElMotivo("OTRO", "Viaje familiar"))
         assertNull(Ausencias.faltaEnElMotivo("ENFERMEDAD", ""))

@@ -64,14 +64,14 @@ enum Preferencias {
         }
     }
 
-    /// Cómo se nombra cada canal. «En el teléfono» y no «Push»: una madre no tiene por qué saber esa palabra.
+    /// Cómo se nombra cada canal. «Notificación al celular» y no «Push»: una madre no tiene por qué saber esa palabra.
     static func nombreDelCanal(_ canal: String) -> String {
         switch canal {
         case "INAPP": return "En la app"
         case "WHATSAPP": return "WhatsApp"
         case "SMS": return "SMS"
         case "CORREO": return "Correo"
-        case "PUSH": return "En el teléfono"
+        case "PUSH": return "Notificación al celular"
         default: return canal
         }
     }

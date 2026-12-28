@@ -200,9 +200,9 @@ test('el formulario dice qué le falta antes de mandarlo', () => {
   assert.equal(faltaEnFormulario(ok), null);
   assert.match(faltaEnFormulario({ ...ok, alumnoId: null })!, /alumno/);
   assert.match(faltaEnFormulario({ ...ok, hasta: '2026-11-19' })!, /anterior/);
-  assert.match(faltaEnFormulario({ ...ok, categoria: null })!, /por qué faltó/i);
+  assert.match(faltaEnFormulario({ ...ok, categoria: null })!, /elige el motivo/i);
   // Una nota sin categoría tampoco vale: el formulario nuevo no manda el «motivo de antes».
-  assert.match(faltaEnFormulario({ ...ok, categoria: null, nota: 'Gripa' })!, /por qué faltó/i);
+  assert.match(faltaEnFormulario({ ...ok, categoria: null, nota: 'Gripa' })!, /elige el motivo/i);
   // «Otro motivo» sin nota no dice nada; con enfermedad o cita médica la nota es opcional.
   assert.match(faltaEnFormulario({ ...ok, categoria: 'OTRO', nota: '   ' })!, /nota/i);
   assert.equal(faltaEnFormulario({ ...ok, categoria: 'OTRO', nota: 'Viaje familiar' }), null);

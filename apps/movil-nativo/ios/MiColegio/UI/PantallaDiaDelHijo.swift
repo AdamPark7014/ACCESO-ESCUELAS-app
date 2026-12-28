@@ -168,6 +168,7 @@ private struct SelectorDeDia: View {
             Button { if let a = anterior { alElegir(a) } } label: {
                 Image(systemName: "chevron.left").font(.body.weight(.semibold)).frame(width: 48, height: 48).contentShape(Rectangle())
             }
+            .foregroundColor(anterior == nil ? Marca.orillaSuave : Marca.azul)
             .disabled(anterior == nil)
             .accessibilityLabel("Día anterior")
             Spacer(minLength: 0)
@@ -180,9 +181,9 @@ private struct SelectorDeDia: View {
             Button { if let s = siguiente { alElegir(s) } } label: {
                 Image(systemName: "chevron.right").font(.body.weight(.semibold)).frame(width: 48, height: 48).contentShape(Rectangle())
             }
+            .foregroundColor(siguiente == nil ? Marca.orillaSuave : Marca.azul)
             .disabled(siguiente == nil)
             .accessibilityLabel("Día siguiente")
         }
-        .foregroundColor(Marca.azul)
     }
 }

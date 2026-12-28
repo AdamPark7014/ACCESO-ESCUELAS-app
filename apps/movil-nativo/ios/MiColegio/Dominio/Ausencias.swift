@@ -76,7 +76,7 @@ enum Ausencias {
     static func faltaEnElMotivo(_ categoria: String?, nota: String) -> String? {
         let limpia = nota.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let c = categoria, categorias.contains(c) else {
-            return "Elige por qué faltó: enfermedad, cita médica u otro motivo."
+            return "Elige el motivo: enfermedad, cita médica u otro motivo."
         }
         if limpia.count > notaMaxima { return "La nota no puede pasar de \(notaMaxima) caracteres." }
         if c == categoriaOtro && limpia.isEmpty {

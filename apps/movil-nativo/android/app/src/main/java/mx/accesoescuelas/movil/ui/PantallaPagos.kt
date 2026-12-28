@@ -153,7 +153,7 @@ private fun Resumen(hoy: Long, vencido: Long, nota: String?) {
                 IconoDeModulo(R.drawable.ic_pagos, Modulo.PAGOS, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Por pagar hoy", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Por pagar", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         Colegiaturas.pesos(hoy),
                         style = MaterialTheme.typography.headlineMedium,

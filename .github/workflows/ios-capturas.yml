@@ -50,6 +50,15 @@ jobs:
             console.log(`DESTINO=platform=iOS Simulator,id=${uno.udid}`);
           ' >> "$GITHUB_ENV"
 
+      # El permiso de notificaciones lo escribe iOS en el idioma del teléfono, no en el de la app.
+      - name: Poner el simulador en español
+        run: |
+          ID="${DESTINO##*id=}"
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl spawn "$ID" defaults write -g AppleLanguages -array es-MX
+          xcrun simctl spawn "$ID" defaults write -g AppleLocale -string es_MX
+          xcrun simctl shutdown "$ID"
+
       - name: Compilar para pruebas
         working-directory: apps/movil-nativo/ios
         run: |

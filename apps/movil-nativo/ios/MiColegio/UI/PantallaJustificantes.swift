@@ -149,9 +149,10 @@ struct BotonPrincipal: View {
                 if ocupado { ProgressView().tint(.white) }
                 Text(ocupado ? textoOcupado : texto).font(.body.weight(.semibold))
             }
-            .foregroundColor(.white)
+            // Apagado va en gris con texto que se lee: el blanco sobre azul aclarado quedaba en 1.3:1.
+            .foregroundColor(habilitado || ocupado ? .white : Marca.textoTenue)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Marca.azul.opacity(habilitado && !ocupado ? 1 : 0.55))
+            .background(habilitado || ocupado ? Marca.azul : Marca.orillaSuave)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)

@@ -15,7 +15,8 @@ final class CapturasUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
-        // iOS pregunta por las notificaciones al entrar como familia: se contesta para que no tape la captura.
+        // iOS pregunta por las notificaciones al entrar como familia: se contesta para que no tape la captura. `aceptarNotificaciones`
+        // lo hace en cuanto sale; este vigilante queda por si tarda más.
         addUIInterruptionMonitor(withDescription: "Permiso de notificaciones") { alerta in
             let permitir = alerta.buttons.element(boundBy: 1)
             guard permitir.exists else { return false }
@@ -136,8 +137,20 @@ final class CapturasUITests: XCTestCase {
         app.buttons["Entrar"].firstMatch.tap()
         // El maestro y el alumno sin pagos no traen barra de pestañas: «Más opciones» está en la portada de los tres.
         XCTAssertTrue(app.buttons["Más opciones"].firstMatch.waitForExistence(timeout: 20), "No entró: sigue en acceso")
+        if correo.contains("@familia.") { aceptarNotificaciones() }
         esperarCalma()
     }
+
+    /// El aviso del permiso no es de la app sino de iOS: se busca en la pantalla de inicio del sistema. Solo sale la primera vez.
+    private func aceptarNotificaciones() {
+        let alerta = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard !Self.permisoContestado, alerta.waitForExistence(timeout: 8) else { return }
+        Self.permisoContestado = true
+        capturar("familia-0-permiso")
+        alerta.buttons.element(boundBy: 1).tap()
+    }
+
+    private static var permisoContestado = false
 
     private func salir() {
         let mas = app.buttons["Más opciones"].firstMatch

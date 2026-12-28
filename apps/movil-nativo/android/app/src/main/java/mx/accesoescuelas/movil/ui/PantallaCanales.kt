@@ -91,7 +91,7 @@ fun PantallaCanales(estado: EstadoPortal, modelo: ModeloPortal) {
 }
 
 /**
- * «En el teléfono» encendido aquí no suena si Android tiene apagadas las notificaciones de la app: se dice y se lleva
+ * «Notificación al celular» encendido aquí no suena si Android tiene apagadas las notificaciones de la app: se dice y se lleva
  * a los ajustes. Al volver de ellos se mira otra vez.
  */
 @Composable

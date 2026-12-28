@@ -80,7 +80,7 @@ struct PantallaPagos: View {
             HStack(spacing: 12) {
                 IconoDeModulo(simbolo: "doc.text", modulo: .pagos, tamano: 40)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Por pagar hoy").font(.subheadline).foregroundColor(Marca.textoTenue)
+                    Text("Por pagar").font(.subheadline).foregroundColor(Marca.textoTenue)
                     Text(Colegiaturas.pesos(c.totalHoyCentavos))
                         .font(.title.weight(.bold))
                         .monospacedDigit()
@@ -187,15 +187,13 @@ struct PantallaPagos: View {
 
     @ViewBuilder
     private func botonDeCuota(_ c: CuotaPorPagar, medio: String, principal: Bool) -> some View {
-        let etiqueta = Text(modelo.estado.pagando ? "Abriendo el pago…" : "Pagar cuota con \(Colegiaturas.etiquetaMedio(medio))")
-            .frame(maxWidth: .infinity).frame(minHeight: 48)
+        let texto = modelo.estado.pagando ? "Abriendo el pago…" : "Pagar cuota con \(Colegiaturas.etiquetaMedio(medio))"
         if principal {
-            Button { modelo.pagarCuota(c.id, medio: medio) } label: { etiqueta }
-                .buttonStyle(.borderedProminent)
-                .tint(Marca.azul)
-                .disabled(modelo.estado.pagando)
+            BotonPrincipal(texto: texto, habilitado: !modelo.estado.pagando) { modelo.pagarCuota(c.id, medio: medio) }
         } else {
-            Button { modelo.pagarCuota(c.id, medio: medio) } label: { etiqueta }
+            Button { modelo.pagarCuota(c.id, medio: medio) } label: {
+                Text(texto).frame(maxWidth: .infinity).frame(minHeight: 48)
+            }
                 .buttonStyle(.bordered)
                 .disabled(modelo.estado.pagando)
         }
@@ -232,7 +230,7 @@ struct PantallaPagos: View {
         }
         // Toda la fila es el objetivo táctil (≥ 44 pt), no solo la casilla.
         .frame(minHeight: 56)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .contentShape(Rectangle())
         if seleccionable {
             Button { modelo.alternar(c.id) } label: { cuerpo }
@@ -268,12 +266,7 @@ struct PantallaPagos: View {
                     let etiqueta = modelo.estado.pagando ? "Abriendo el pago…"
                         : "Pagar \(Colegiaturas.pesos(total)) con \(Colegiaturas.etiquetaMedio(medio))"
                     if i == 0 {
-                        Button { modelo.pagar(medio: medio) } label: {
-                            Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Marca.azul)
-                        .disabled(!activo)
+                        BotonPrincipal(texto: etiqueta, habilitado: activo) { modelo.pagar(medio: medio) }
                     } else {
                         Button { modelo.pagar(medio: medio) } label: {
                             Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)

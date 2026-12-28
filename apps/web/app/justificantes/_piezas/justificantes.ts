@@ -245,7 +245,7 @@ export function faltaEnFormulario(f: {
   }
   // La misma regla que el servidor: categoría de lista cerrada, y nota si es «otro motivo». Sin categoría no hay
   // «motivo de antes» que valga aquí: el formulario nuevo siempre la manda.
-  if (!f.categoria) return 'Elige por qué faltó: enfermedad, cita médica u otro motivo.';
+  if (!f.categoria) return 'Elige el motivo: enfermedad, cita médica u otro motivo.';
   const motivo = motivoDeJustificante({ categoria: f.categoria, nota: f.nota });
   if (!motivo.ok) return motivo.mensaje;
   return null;

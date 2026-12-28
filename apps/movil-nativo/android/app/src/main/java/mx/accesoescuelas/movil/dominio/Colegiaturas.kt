@@ -54,6 +54,7 @@ data class HijoConCuenta(
     val cuotas: List<CuotaPorPagar> = emptyList(),
 ) {
     val debeAlgo: Boolean get() = pendientes.isNotEmpty() || cuotas.isNotEmpty()
+    val debeVencido: Boolean get() = pendientes.any { it.vencido } || cuotas.any { it.vencido }
 }
 
 data class CuentaDeLaFamilia(
@@ -76,11 +77,12 @@ object Colegiaturas {
         cuenta.hijos.flatMap { h -> h.pendientes.filter { it.vencido }.map { it.id } }.toSet()
 
     /**
-     * Los hijos con cargos pendientes primero y, entre iguales, en el orden que ya traían: lo que hay que pagar va
-     * antes que un historial de «Sin pagos pendientes». `sortedByDescending` es estable.
+     * Primero los hijos con algo vencido (es lo que viene marcado para pagar y tiene que verse), luego los que deben algo
+     * que no vence todavía y, entre iguales, en el orden que ya traían: lo que hay que pagar va antes que un historial
+     * de «Sin pagos pendientes». `sortedBy` es estable.
      */
     fun conPendientesPrimero(hijos: List<HijoConCuenta>): List<HijoConCuenta> =
-        hijos.sortedByDescending { it.debeAlgo }
+        hijos.sortedBy { if (it.debeVencido) 0 else if (it.debeAlgo) 1 else 2 }
 
     /** Suma en centavos de los cargos elegidos que siguen pendientes. */
     fun totalElegido(cuenta: CuentaDeLaFamilia, elegidos: Set<String>): Long =

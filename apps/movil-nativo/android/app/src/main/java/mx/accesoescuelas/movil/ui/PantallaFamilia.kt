@@ -376,7 +376,11 @@ private fun ResumenDeHoy(entraron: Int, total: Int, mostrarEntradas: Boolean, de
                     Column(Modifier.weight(1f)) {
                         Text(frase, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (todos) "Todos llegaron a la escuela" else "Los demás todavía no cruzan la puerta",
+                            when {
+                                todos -> "Todos llegaron a la escuela"
+                                total - entraron == 1 -> "Falta 1 por entrar"
+                                else -> "Faltan ${total - entraron} por entrar"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

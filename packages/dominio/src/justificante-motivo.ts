@@ -68,7 +68,7 @@ export function motivoDeJustificante(entrada: {
       return {
         ok: false,
         error: 'MOTIVO_REQUERIDO',
-        mensaje: 'Elige por qué faltó: enfermedad, cita médica u otro motivo.',
+        mensaje: 'Elige el motivo: enfermedad, cita médica u otro motivo.',
       };
     }
     const nota = legado || texto(entrada.nota);

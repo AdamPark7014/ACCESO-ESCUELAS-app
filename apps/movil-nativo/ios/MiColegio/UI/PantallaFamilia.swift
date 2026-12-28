@@ -136,6 +136,7 @@ extension EstadoPortal {
 struct Pastilla: View {
     let texto: String
     let tono: TonoDeEntrada
+    @Environment(\.dynamicTypeSize) private var letra
 
     var body: some View {
         let c: Color = {
@@ -148,7 +149,11 @@ struct Pastilla: View {
         }()
         // Sin variante oscura: iOS fuerza el tema claro (`MiColegioApp`), así que el aclarado del texto que lleva
         // Android en oscuro no aplica aquí.
-        Text(texto).font(.caption.weight(.semibold)).foregroundColor(c).lineLimit(1)
+        Text(texto).font(.caption.weight(.semibold)).foregroundColor(c)
+            // La hora es el dato que se busca: la pastilla nunca se corta, cede el texto de al lado. Con letra muy
+            // grande baja de renglón.
+            .lineLimit(letra.isAccessibilitySize ? nil : 1)
+            .fixedSize(horizontal: !letra.isAccessibilitySize, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(c.opacity(0.12)).clipShape(Capsule())
     }
@@ -220,7 +225,7 @@ private struct TarjetaDelHijo: View {
                 AvatarDelHijo(nombre: hijo.nombre, indice: indice)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PortadaDeLaFamilia.nombreDePila(hijo.nombre)).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
-                    let grupo = [hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }.joined(separator: " · ")
+                    let grupo = [hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }.joined(separator: "\u{00A0}· ")
                     Text(grupo.isEmpty ? "Sin grupo" : grupo)
                         .font(.caption).foregroundColor(Marca.textoTenue)
                 }
@@ -310,7 +315,7 @@ private struct ResumenDeHoy: View {
             IconoDeModulo(simbolo: todos ? "checkmark.circle" : "person.2", modulo: .entradas, tamano: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(frase).font(.subheadline.weight(.semibold)).foregroundColor(Marca.tinta)
-                Text(todos ? "Todos llegaron a la escuela" : "Los demás todavía no cruzan la puerta")
+                Text(todos ? "Todos llegaron a la escuela" : (total - entraron == 1 ? "Falta 1 por entrar" : "Faltan \(total - entraron) por entrar"))
                     .font(.caption).foregroundColor(Marca.textoTenue)
             }
             Spacer(minLength: 0)

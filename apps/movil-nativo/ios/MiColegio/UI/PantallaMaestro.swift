@@ -193,12 +193,10 @@ struct PantallaMaestro: View {
         let total = PortadaDelMaestro.totalDeAlumnos(j)
         let faltan = PortadaDelMaestro.sinEntrar(j)
         let tarde = PortadaDelMaestro.conRetardo(j)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FichaElegible(texto: "Todos (\(total))", elegida: filtro == .todos) { filtro = .todos }
-                FichaElegible(texto: "Sin entrar (\(faltan))", elegida: filtro == .sinEntrar) { filtro = .sinEntrar }
-                FichaElegible(texto: "Con retardo (\(tarde))", elegida: filtro == .conRetardo) { filtro = .conRetardo }
-            }
+        return FlujoDeFichas(separacion: 8) {
+            FichaElegible(texto: "Todos (\(total))", elegida: filtro == .todos) { filtro = .todos }
+            FichaElegible(texto: "Sin entrar (\(faltan))", elegida: filtro == .sinEntrar) { filtro = .sinEntrar }
+            FichaElegible(texto: "Con retardo (\(tarde))", elegida: filtro == .conRetardo) { filtro = .conRetardo }
         }
     }
 }

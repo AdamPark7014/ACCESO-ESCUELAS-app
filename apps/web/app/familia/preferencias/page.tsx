@@ -31,9 +31,9 @@ const ETIQUETA_CANAL: Record<CanalNotificacion, string> = {
   WHATSAPP: 'WhatsApp',
   SMS: 'SMS',
   CORREO: 'Correo',
-  /* «En el teléfono» y no «Push»: una madre no tiene por qué saber esa palabra, y «En el portal» ya está
+  /* «Notificación al celular» y no «Push»: una madre no tiene por qué saber esa palabra, y «En el portal» ya está
      tomado por el aviso que se lee entrando aquí. La distinción que importa es dónde le va a sonar. */
-  PUSH: 'En el teléfono',
+  PUSH: 'Notificación al celular',
 };
 
 /** Solo los avisos que el producto todavía manda (entradas, salidas, inasistencia, pagos, permisos y resumen), en ese orden. */

@@ -2789,7 +2789,6 @@
      "permitidos": [
       "INAPP",
       "WHATSAPP",
-      "SMS",
       "CORREO",
       "PUSH"
      ]
@@ -2805,7 +2804,6 @@
      "permitidos": [
       "INAPP",
       "WHATSAPP",
-      "SMS",
       "CORREO",
       "PUSH"
      ]
@@ -2821,7 +2819,6 @@
      "permitidos": [
       "INAPP",
       "WHATSAPP",
-      "SMS",
       "CORREO",
       "PUSH"
      ]
@@ -2862,6 +2859,43 @@
      ]
     }
    ]
+  },
+  "TUTOR|GET /tenants/cmx78jqyr0000ayfea8atv2a1/cobranza/cuota": {
+   "estado": 200,
+   "cuerpo": {
+    "mediosEnLinea": [
+     "STRIPE"
+    ],
+    "cargos": [
+     {
+      "id": "sim-cuota-000",
+      "alumnoId": "sim-al-000",
+      "alumno": "Diego Flores Álvarez",
+      "descripcion": "Cuota de acceso 2026-2027",
+      "montoCentavos": 20000,
+      "estado": "PAGADO",
+      "pagadoEn": "2026-08-20T16:30:00.000Z"
+     },
+     {
+      "id": "sim-cuota-001",
+      "alumnoId": "sim-al-001",
+      "alumno": "Héctor Flores Álvarez",
+      "descripcion": "Cuota de acceso 2026-2027",
+      "montoCentavos": 20000,
+      "estado": "PENDIENTE",
+      "pagadoEn": null
+     },
+     {
+      "id": "sim-cuota-002",
+      "alumnoId": "sim-al-002",
+      "alumno": "Rafael Flores Álvarez",
+      "descripcion": "Cuota de acceso 2026-2027",
+      "montoCentavos": 20000,
+      "estado": "PAGADO",
+      "pagadoEn": "2026-08-20T16:32:00.000Z"
+     }
+    ]
+   }
   }
  }
 }

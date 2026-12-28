@@ -31,6 +31,8 @@ struct PantallaAcceso: View {
     private var entrada: some View {
         VStack(spacing: 0) {
             // La promesa del producto en una línea, antes de pedir nada. Espejo de `acceso_valor` de Android.
+            Image("Logo").resizable().frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 18)).padding(.bottom, 12).accessibilityHidden(true)
             Text("QuillSlate").font(.headline).foregroundColor(Marca.azul)
             Text(Textos.accesoValor)
                 .font(.subheadline)
@@ -46,7 +48,7 @@ struct PantallaAcceso: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
 
-            TextField(Textos.accesoCorreo, text: $correo)
+            TextField(Textos.accesoCorreo, text: $correo, prompt: pista(Textos.accesoCorreo))
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -56,12 +58,12 @@ struct PantallaAcceso: View {
 
             HStack(spacing: 0) {
                 if verContrasena {
-                    TextField(Textos.accesoContrasena, text: $contrasena)
+                    TextField(Textos.accesoContrasena, text: $contrasena, prompt: pista(Textos.accesoContrasena))
                         .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled(true)
                 } else {
-                    SecureField(Textos.accesoContrasena, text: $contrasena)
+                    SecureField(Textos.accesoContrasena, text: $contrasena, prompt: pista(Textos.accesoContrasena))
                         .textContentType(.password)
                 }
                 // El ojo: quien teclea con una mano en el camión necesita ver lo que escribió. 44 pt de toque.
@@ -174,7 +176,7 @@ private struct RecuperarContrasena: View {
                 BotonDeEntrada(texto: Textos.accesoVolverEntrar, habilitado: true) { modelo.abrirRecuperacion(false) }
                     .padding(.top, 20)
             } else {
-                TextField(Textos.accesoCorreo, text: $correo)
+                TextField(Textos.accesoCorreo, text: $correo, prompt: pista(Textos.accesoCorreo))
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
@@ -200,6 +202,9 @@ private struct RecuperarContrasena: View {
     }
 }
 
+/// El texto de un campo vacío: es su única etiqueta y el gris del sistema daba 1.7:1.
+private func pista(_ texto: String) -> Text { Text(texto).foregroundColor(Marca.textoTenue) }
+
 private struct TextoDeErrorDeEntrada: View {
     let error: String?
 
@@ -220,16 +225,8 @@ private struct BotonDeEntrada: View {
     let alTocar: () -> Void
 
     var body: some View {
-        Button(action: alTocar) {
-            Text(texto)
-                .frame(maxWidth: .infinity)
-                // 52 puntos: por encima del mínimo táctil de Apple (44).
-                // Esta pantalla se usa de pie, con una mano.
-                .frame(height: 52)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Marca.azul)
-        .disabled(!habilitado)
+        // 52 puntos: por encima del mínimo táctil de Apple (44). Esta pantalla se usa de pie, con una mano.
+        BotonPrincipal(texto: texto, habilitado: habilitado, alTocar: alTocar)
     }
 }
 

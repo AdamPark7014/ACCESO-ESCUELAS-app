@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /* ══════════════════════════════════════════════════════════════════════════
    LOS COLORES
@@ -108,6 +109,25 @@ struct TemaColegio<Contenido: View>: View {
         contenido
             .tint(Marca.azul)
             .background(Marca.fondo)
+    }
+}
+
+/// La barra de pestañas: las apagadas en el gris de texto (6.9:1) y no en el del sistema, que con letra chica daba 2.8:1.
+/// SwiftUI no deja tocar ese color; UIKit sí.
+enum BarraDePestanas {
+    @MainActor static func vestir() {
+        let aspecto = UITabBarAppearance()
+        aspecto.configureWithOpaqueBackground()
+        aspecto.backgroundColor = UIColor(Marca.barra)
+        aspecto.shadowColor = UIColor(Marca.orillaSuave)
+        for estilo in [aspecto.stackedLayoutAppearance, aspecto.inlineLayoutAppearance, aspecto.compactInlineLayoutAppearance] {
+            estilo.normal.iconColor = UIColor(Marca.textoTenue)
+            estilo.normal.titleTextAttributes = [.foregroundColor: UIColor(Marca.textoTenue)]
+            estilo.selected.iconColor = UIColor(Marca.azul)
+            estilo.selected.titleTextAttributes = [.foregroundColor: UIColor(Marca.azul)]
+        }
+        UITabBar.appearance().standardAppearance = aspecto
+        UITabBar.appearance().scrollEdgeAppearance = aspecto
     }
 }
 

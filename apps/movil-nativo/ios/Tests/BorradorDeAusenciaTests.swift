@@ -96,8 +96,8 @@ final class BorradorDeAusenciaTests: XCTestCase {
     }
 
     func testSinCategoriaNoSeAvisaYOtroMotivoExigeLaNota() {
-        XCTAssertTrue(Ausencias.faltaEnElMotivo(nil, nota: "Gripa")!.contains("por qué faltó"))
-        XCTAssertTrue(Ausencias.faltaEnElMotivo("VARICELA", nota: "")!.contains("por qué faltó"))
+        XCTAssertTrue(Ausencias.faltaEnElMotivo(nil, nota: "Gripa")!.contains("Elige el motivo"))
+        XCTAssertTrue(Ausencias.faltaEnElMotivo("VARICELA", nota: "")!.contains("Elige el motivo"))
         XCTAssertTrue(Ausencias.faltaEnElMotivo("OTRO", nota: "   ")!.contains("nota"))
         XCTAssertNil(Ausencias.faltaEnElMotivo("OTRO", nota: "Viaje familiar"))
         XCTAssertNil(Ausencias.faltaEnElMotivo("ENFERMEDAD", nota: ""))

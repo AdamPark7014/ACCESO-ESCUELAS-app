@@ -38,6 +38,8 @@ class ColegiaturasTest {
         val ordenados = Colegiaturas.conPendientesPrimero(listOf(sinDeuda, cuenta.hijos[0], otroSinDeuda, cuenta.hijos[1]))
         assertEquals(listOf("a1", "a2", "a0", "a9"), ordenados.map { it.alumnoId })
         assertEquals(emptyList<HijoConCuenta>(), Colegiaturas.conPendientesPrimero(emptyList()))
+        val porVencer = HijoConCuenta("a5", "Hugo Flores", "2-A", listOf(cargo("c5", 320_000, vencido = false)), emptyList())
+        assertEquals(listOf("a1", "a5", "a0"), Colegiaturas.conPendientesPrimero(listOf(sinDeuda, porVencer, cuenta.hijos[0])).map { it.alumnoId })
     }
 
     @Test

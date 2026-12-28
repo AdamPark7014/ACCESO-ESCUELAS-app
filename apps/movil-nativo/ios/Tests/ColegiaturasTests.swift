@@ -36,6 +36,9 @@ final class ColegiaturasTests: XCTestCase {
         let ordenados = Colegiaturas.conPendientesPrimero([sinDeuda, cuenta.hijos[0], otroSinDeuda, cuenta.hijos[1]])
         XCTAssertEqual(ordenados.map { $0.alumnoId }, ["a1", "a2", "a0", "a9"])
         XCTAssertEqual(Colegiaturas.conPendientesPrimero([]), [])
+        let porVencer = HijoConCuenta(alumnoId: "a5", nombre: "Hugo Flores", grupo: "2-A",
+                                      pendientes: [cargo("c5", 320_000, vencido: false)], pagados: [])
+        XCTAssertEqual(Colegiaturas.conPendientesPrimero([sinDeuda, porVencer, cuenta.hijos[0]]).map { $0.alumnoId }, ["a1", "a5", "a0"])
     }
 
     func testElTotalSeSumaEnCentavosSinDescuadre() {

@@ -95,7 +95,7 @@ object Ausencias {
     fun faltaEnElMotivo(categoria: String?, nota: String): String? {
         val limpia = nota.trim()
         return when {
-            categoria == null || categoria !in CATEGORIAS -> "Elige por qué faltó: enfermedad, cita médica u otro motivo."
+            categoria == null || categoria !in CATEGORIAS -> "Elige el motivo: enfermedad, cita médica u otro motivo."
             limpia.length > NOTA_MAXIMA -> "La nota no puede pasar de $NOTA_MAXIMA caracteres."
             categoria == CATEGORIA_OTRO && limpia.isEmpty() ->
                 "Con «Otro motivo» cuenta en la nota qué pasó: sin ella nadie sabrá dentro de seis meses por qué faltó."

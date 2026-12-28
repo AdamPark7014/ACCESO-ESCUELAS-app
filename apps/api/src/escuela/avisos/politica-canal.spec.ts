@@ -121,7 +121,7 @@ describe('politica-canal — qué se le puede ofrecer al tutor', () => {
   it('WhatsApp solo aparece en los tipos con plantilla aprobada', () => {
     expect(canalesPermitidos('INASISTENCIA')).toContain('WHATSAPP');
     expect(canalesPermitidos('BOLETA')).not.toContain('WHATSAPP');
-    expect(canalesPermitidos('BOLETA')).toEqual(['INAPP', 'PUSH', 'CORREO', 'SMS']);
+    expect(canalesPermitidos('BOLETA')).toEqual(['INAPP', 'PUSH', 'CORREO']);
   });
 });
 

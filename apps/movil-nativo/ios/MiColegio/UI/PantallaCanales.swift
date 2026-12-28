@@ -49,7 +49,7 @@ struct PantallaCanales: View {
     }
 }
 
-/// «En el teléfono» encendido aquí no suena si iOS tiene apagadas las notificaciones de la app: se dice y se lleva a los
+/// «Notificación al celular» encendido aquí no suena si iOS tiene apagadas las notificaciones de la app: se dice y se lleva a los
 /// ajustes. Al volver de ellos se mira otra vez.
 private struct NotificacionesApagadas: View {
     @Environment(\.openURL) private var abrir

@@ -79,7 +79,7 @@ object Preferencias {
     /**
      * Cómo se nombra cada canal.
      *
-     * «En el teléfono» y no «Push»: una madre no tiene por qué saber esa
+     * «Notificación al celular» y no «Push»: una madre no tiene por qué saber esa
      * palabra. En el teléfono, el aviso que se lee entrando a la app es «En la app»
      * (no «en el portal»: eso es la página web). La distinción que importa para
      * quien elige es dónde le va a sonar.
@@ -89,7 +89,7 @@ object Preferencias {
         "WHATSAPP" -> "WhatsApp"
         "SMS" -> "SMS"
         "CORREO" -> "Correo"
-        "PUSH" -> "En el teléfono"
+        "PUSH" -> "Notificación al celular"
         else -> canal
     }
 }

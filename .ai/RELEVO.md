@@ -1,5 +1,16 @@
 # RELEVO
 
+- **2026-12-28 14:20 México (claude-code) — iPhone: arreglos tras revisar a ojo las 15 capturas. Sin publicar en tiendas ni desplegar.**
+  - **Capturas:** la corrida de iOS terminó completa (familia, alumno y maestro). Se revisaron a ojo: 4 fallas graves y varias medianas.
+  - **Azul de iOS en vez del de la marca:** `TemaColegio` existía pero nadie lo usaba. Ya envuelve la raíz, y las alertas del sistema toman `AccentColor`.
+  - **Corregido:** la hora de entrada no se corta; Pagos pone primero al hijo con algo vencido (también Android); pestañas apagadas y campos de acceso con contraste; botones grandes iguales y legibles apagados; logo en el acceso (como Android); filtros que saltan de renglón; flecha de día apagada en gris.
+  - **Textos, en web, Android e iPhone:** «Por pagar» (antes «Por pagar hoy», que sumaba lo no vencido), «Elige el motivo…» y «Notificación al celular».
+  - **API:** el SMS ya no se ofrece en «Cómo te avisamos»: no hay proveedor y no se envía nada. WhatsApp se sigue ofreciendo; solo llega con las llaves de Meta puestas en el servidor.
+  - **Capturas:** simulador en español y cuota de acceso en los datos simulados.
+  - **Probado:** typecheck; API 1,872, web 608, dominio 339; paridad en orden; Android 173 pruebas y compila. iOS: se confirma en la corrida de GitHub de este commit.
+  - **Capataz, tercera pasada (en curso sobre `10d3f88`):** administración 0 → 4.5 y rectoría 4 → 6.3.
+  - **Pendiente:** ver las capturas nuevas; «Marcar presente» deja renglones altos en la lista del maestro; modo sin señal, letra grande y otros tamaños de iPhone sin revisar.
+
 - **2026-12-28 12:25 México (claude-code) — Repo público: revisión de seguridad, CI de vuelta y arreglos de diseño de la web. Sin desplegar.**
   - **Decisión de Adam:** hizo público el repo para que GitHub Actions corra sin costo. **Ojo: lo que se escriba aquí lo lee cualquiera.**
   - **Seguridad:** se buscaron patrones de llaves, claves y datos personales en los 468 commits y la etiqueta `plataforma-completa-2026-12`, y en 358 de los 359 registros de Actions terminados (uno no se pudo bajar). Sin llaves reales, `.env`, respaldos ni datos de familias; no hay nada que rotar. Capturas: muestra de 48 de 151, todas de la escuela simulada. Sí quedan a la vista el código, esta bitácora, los precios y el correo del autor de los commits.

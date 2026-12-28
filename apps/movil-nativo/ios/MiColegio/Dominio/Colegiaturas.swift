@@ -41,6 +41,7 @@ struct HijoConCuenta: Equatable, Identifiable {
     var cuotas: [CuotaPorPagar] = []
     var id: String { alumnoId }
     var debeAlgo: Bool { !pendientes.isEmpty || !cuotas.isEmpty }
+    var debeVencido: Bool { pendientes.contains { $0.vencido } || cuotas.contains { $0.vencido } }
 }
 
 struct CuentaDeLaFamilia: Equatable {
@@ -62,10 +63,10 @@ enum Colegiaturas {
         Set(cuenta.hijos.flatMap { h in h.pendientes.filter { $0.vencido }.map { $0.id } })
     }
 
-    /// Los hijos con cargos pendientes primero y, entre iguales, en el orden que ya traían: lo que hay que pagar va
-    /// antes que un historial de «Sin pagos pendientes». Se ordena a mano porque `sorted` de Swift no es estable.
+    /// Primero los hijos con algo vencido (es lo que viene marcado para pagar y tiene que verse), luego los que deben algo
+    /// que no vence todavía y, entre iguales, en el orden que ya traían: lo que hay que pagar va antes que un historial de «Sin pagos pendientes». Se ordena a mano porque `sorted` de Swift no es estable.
     static func conPendientesPrimero(_ hijos: [HijoConCuenta]) -> [HijoConCuenta] {
-        hijos.filter { $0.debeAlgo } + hijos.filter { !$0.debeAlgo }
+        hijos.filter { $0.debeVencido } + hijos.filter { $0.debeAlgo && !$0.debeVencido } + hijos.filter { !$0.debeAlgo }
     }
 
     static func totalElegido(_ cuenta: CuentaDeLaFamilia, _ elegidos: Set<String>) -> Int64 {

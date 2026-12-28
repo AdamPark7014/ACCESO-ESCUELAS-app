@@ -15,6 +15,7 @@ struct MiColegioApp: App {
     @StateObject private var modelo: ModeloPortal
 
     init() {
+        BarraDePestanas.vestir()
         let almacen = AlmacenEnLlavero()
         let repo = RepositorioPortal(almacen: almacen)
         Notificaciones.shared.sesionActual = { almacen.leer() }
@@ -28,7 +29,8 @@ struct MiColegioApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Raiz(modelo: modelo, delegado: delegado)
+            // `TemaColegio` pone la tinta de la marca; sin él, enlaces y pestañas salían en el azul de iOS (28-12-2026).
+            TemaColegio { Raiz(modelo: modelo, delegado: delegado) }
         }
     }
 }

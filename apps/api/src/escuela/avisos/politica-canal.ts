@@ -215,9 +215,12 @@ export function elegirCanal(
  * Qué canales tiene sentido ofrecerle a un tutor para un tipo dado. Lo usa el
  * endpoint de preferencias para rechazar combinaciones imposibles en vez de
  * dejar que fallen dentro de tres horas en la cola.
+ *
+ * El SMS no se ofrece: no hay proveedor contratado (`sms-stub.ts` no envía nada) y una familia que lo eligiera se
+ * quedaría esperando un aviso que nunca llega.
  */
 export function canalesPermitidos(tipo: TipoAviso): CanalAviso[] {
-  return ORDEN_DE_COSTO.filter((c) => c !== 'WHATSAPP' || tipoTienePlantilla(tipo));
+  return ORDEN_DE_COSTO.filter((c) => c !== 'SMS' && (c !== 'WHATSAPP' || tipoTienePlantilla(tipo)));
 }
 
 function sinRepetir(canales: readonly CanalAviso[]): CanalAviso[] {

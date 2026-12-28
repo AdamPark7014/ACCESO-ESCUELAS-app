@@ -330,7 +330,7 @@ export function VistaFamilia() {
               ) : (
                 <Stack spacing={0.5}>
                   <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    Por pagar hoy
+                    Por pagar
                   </Typography>
                   <Typography variant="h4" component="p" className="ae-cifras">
                     {pesos(porPagarCentavos)}
