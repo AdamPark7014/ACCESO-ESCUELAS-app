@@ -94,7 +94,6 @@ function DetalleTelefono({ g }: { g: GrupoDeEstructura }) {
           {alumnos}
           {o.lleno ? ' · lleno' : ''}
         </Box>
-        {g.cursos > 0 ? ` · ${g.cursos === 1 ? '1 curso' : `${g.cursos} cursos`}` : ''}
       </Typography>
       {g.programa && (
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
@@ -220,7 +219,6 @@ export function ListaDeGrupos({
         );
       },
     },
-    { field: 'cursos', headerName: 'Cursos', width: 100, type: 'number', align: 'right', headerAlign: 'right' },
     {
       field: 'acciones',
       headerName: 'Gestionar',

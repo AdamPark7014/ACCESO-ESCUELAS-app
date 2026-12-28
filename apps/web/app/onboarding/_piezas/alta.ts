@@ -132,7 +132,9 @@ export const enlaceAsistente = (paso: 'estructura' | 'personal' | 'cobro' | 'alu
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
-  const conectado = d.conexion?.configurado === true;
+  const conectado = d.conexion?.configurado === true && d.conexion.conectado !== false;
+  /** Las claves están puestas, pero la nube de los torniquetes no contesta: no hay nada que configurar, toca esperar. */
+  const sinRespuesta = d.conexion?.configurado === true && d.conexion.conectado === false;
 
   const puertas = d.sitios?.reduce((s, x) => s + x.puertas.length, 0) ?? 0;
   const sitios = d.sitios?.length ?? 0;
@@ -291,10 +293,14 @@ export function construirPasos(d: DatosDelAlta): PasoDelAlta[] {
       ? 'No se pudo preguntar al servidor si la conexión está en pie.'
       : conectado
         ? `Conectado${d.conexion?.areaDomain ? ` con ${d.conexion.areaDomain}` : ''}.`
-        : 'El servidor todavía no tiene sesión con la nube de los torniquetes.',
+        : sinRespuesta
+          ? 'Ya está configurada, pero el sistema de los torniquetes no contesta en este momento.'
+          : 'El servidor todavía no tiene sesión con la nube de los torniquetes.',
     siguiente: conectado
       ? undefined
-      : 'Lo configura quien administra el servidor: aquí no se escriben claves. Pídeselo.',
+      : sinRespuesta
+        ? 'Prueba otra vez en unos minutos. Si sigue igual, avisa a soporte.'
+        : 'Lo configura quien administra el servidor: aquí no se escriben claves. Pídeselo.',
     accion: 'probar',
     cuenta: false,
     opcional: true,

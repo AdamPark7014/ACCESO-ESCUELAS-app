@@ -526,7 +526,7 @@ async function main() {
     update: {
       titulo: 'Bienvenida al portal familia',
       cuerpo:
-        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN. Este aviso es INAPP (sin WhatsApp).',
+        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN.',
       leidaEn: null,
     },
     create: {
@@ -537,7 +537,7 @@ async function main() {
       tipo: 'CONSENTIMIENTO',
       titulo: 'Bienvenida al portal familia',
       cuerpo:
-        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN. Este aviso es INAPP (sin WhatsApp).',
+        'Revisa consentimiento facial, avisos de acceso y el cargo anual de $300 MXN.',
       enviadaEn: new Date(),
     },
   });

@@ -331,6 +331,16 @@ describe('la separación de capas', () => {
     assert.deepEqual(sinEspejar, [], 'hay tokens de marca que paleta.ts no refleja');
   });
 
+  it('cada color del semáforo se lee también sobre su propio fondo tenue', () => {
+    // La etiqueta «Permitido» es tinta verde sobre ese mismo verde al 10 %: medir solo contra blanco dejó pasar 4.38:1.
+    for (const [tono, tinta] of Object.entries(COLORES_ACCESO)) {
+      const t = hexARgb(tinta);
+      const suave = (c: number) => Math.round(c * 0.1 + 255 * 0.9);
+      const fondo = rgbAHex({ r: suave(t.r), g: suave(t.g), b: suave(t.b) });
+      assert.equal(cumple(tinta, fondo, 'AA'), true, `${tono} no se lee sobre ${fondo}`);
+    }
+  });
+
   it('ninguna capa pisa tokens de otra', () => {
     // Si esto falla, el orden de los @import pasa a importar y el sistema se
     // vuelve dependiente de en qué línea del globals.css está cada archivo.

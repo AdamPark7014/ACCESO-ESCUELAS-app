@@ -46,6 +46,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   FilaKpis,
   Kpi,
   Pagina,
@@ -392,16 +393,7 @@ export function PantallaJustificantes() {
     aviso.exito(`Se descargaron ${numero(filtrados.length)} justificantes.`);
   }
 
-  if (!permisos.puedeVerJustificantes) {
-    return (
-      <Pagina titulo="Justificantes">
-        <EstadoVacio
-          titulo="Sin acceso"
-          descripcion="Solo ventanilla, dirección, prefectura y control escolar atienden ausencias avisadas."
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerJustificantes) return <IrAlInicio />;
 
   return (
     <Pagina

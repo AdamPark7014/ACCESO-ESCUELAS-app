@@ -72,7 +72,7 @@ export function evaluarSaludPuertas(params: {
         sitioId: p.sitioId,
         estado: 'SIN_DATOS' as const,
         minutosSinEventos: null,
-        motivo: 'Nunca ha registrado un paso. Revisa el mapeo de la puerta o la instalación.',
+        motivo: 'Nunca ha registrado un paso. Revisa que esté bien instalada y conectada.',
       };
     }
 

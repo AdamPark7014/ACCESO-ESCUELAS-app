@@ -66,6 +66,8 @@ export interface PropsExpediente {
   /** «YYYY-MM-DD». Se pasa desde arriba para que todas las tarjetas coincidan. */
   hoy: string;
   puedeResolver: boolean;
+  /** La lee la familia que la presentó: los textos van dirigidos a ella. */
+  paraFamilia?: boolean;
   /** Hay una acción en vuelo sobre este expediente. */
   ocupada: boolean;
   onTramitar: () => void;
@@ -78,6 +80,7 @@ export function Expediente({
   solicitud: s,
   hoy,
   puedeResolver,
+  paraFamilia = false,
   ocupada,
   onTramitar,
   onProrrogar,
@@ -86,6 +89,7 @@ export function Expediente({
 }: PropsExpediente) {
   const tipo = TIPO_ARCO[s.tipo];
   const estado = ESTADO_ARCO[s.estado];
+  const siguiente = paraFamilia ? estado.paraFamilia : estado.siguiente;
   const plazo = situacionDelPlazo({
     estado: s.estado,
     respondidaEn: s.respondidaEn,
@@ -143,7 +147,9 @@ export function Expediente({
               </Typography>
               <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 {nombreAlumno
-                  ? tipo.resumen
+                  ? paraFamilia
+                    ? tipo.paraFamilia
+                    : tipo.resumen
                   : 'La cancelación se ejecutó y el expediente del alumno ya no existe. Queda esta constancia.'}
               </Typography>
               <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
@@ -195,9 +201,9 @@ export function Expediente({
                   {plazo.fundamento}
                   {s.prorrogaUsada && ' La prórroga ya se usó: no cabe otra.'}
                 </Typography>
-                {estado.siguiente && (
+                {siguiente && (
                   <Typography variant="caption" display="block" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    {estado.siguiente}
+                    {siguiente}
                   </Typography>
                 )}
               </Box>

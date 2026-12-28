@@ -142,7 +142,7 @@ test('lo que SALIÓ de verdad se lee de la cola, no de «avisadas»', () => {
   assert.equal(cola.pendientes, 1);
   assert.equal(cola.conProblema, 1);
   assert.ok(cola.texto.includes('3 enviados'));
-  assert.ok(cola.texto.includes('1 pendiente'), 'en singular, sin la ese de más');
+  assert.ok(cola.texto.includes('1 por enviar'), 'se dice qué falta, no el estado de la base');
 });
 
 test('una cola vacía no inventa texto ni cuenta problemas', () => {

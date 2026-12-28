@@ -20,7 +20,6 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import HistoryIcon from '@mui/icons-material/History';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import type { EntradaBitacora } from '@escuela/dominio';
@@ -29,6 +28,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   Iniciales,
   Pagina,
   Tabla,
@@ -331,17 +331,7 @@ export default function BitacoraPage() {
     },
   ];
 
-  if (!permisos.puedeVerBitacora) {
-    return (
-      <Pagina titulo="Bitácora">
-        <EstadoVacio
-          titulo="Esta pantalla no es para tu rol"
-          descripcion="La bitácora registra quién hizo qué en el panel y solo la consulta el rol de administración."
-          icono={<HistoryIcon />}
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerBitacora) return <IrAlInicio />;
 
   const total = datos?.total ?? 0;
 

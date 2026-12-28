@@ -125,6 +125,8 @@ export interface UsuarioSesion {
 
 export interface Conexion {
   configurado: boolean;
+  /** `false`: las claves están puestas, pero el sistema de los torniquetes no contestó. */
+  conectado?: boolean;
   areaDomain?: string;
   userId?: string;
   tokenRenuevaEn?: string;

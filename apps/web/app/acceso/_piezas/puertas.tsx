@@ -53,7 +53,7 @@ export function LectoresEnSilencio({ salud }: { salud: SaludPuerta[] }) {
     <Alert severity="error" role="alert">
       <AlertTitle>Revisa estos lectores antes de dar la asistencia por buena</AlertTitle>
       <Typography variant="body2">
-        Un lector muerto y un día en que nadie pasa se ven exactamente igual en el reporte.
+        Un lector descompuesto y un día en que nadie pasa se ven igual en el reporte.
       </Typography>
       <Stack spacing={0.5} sx={{ mt: 1 }}>
         {mudos.map((p) => (

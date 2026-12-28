@@ -3,13 +3,13 @@
 import * as React from 'react';
 import { Alert, Button, Stack, Tab, Tabs, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 import EventIcon from '@mui/icons-material/EventOutlined';
 
 import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   Pagina,
   Seccion,
   useAviso,
@@ -273,17 +273,7 @@ export default function EstructuraPage() {
 
   /* ── Pintura ───────────────────────────────────────────────────────────── */
 
-  if (!permisos.puedeGestionarProgramas) {
-    return (
-      <Pagina titulo="Ciclos y grupos">
-        <EstadoVacio
-          titulo="Esta pantalla no es para tu rol"
-          descripcion="Los ciclos y los grupos del colegio los administra administración, rectoría o control escolar; una dirección, los de su nivel o carrera."
-          icono={<AccountTreeIcon />}
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeGestionarProgramas) return <IrAlInicio />;
 
   const cargando = datos === null;
   const puedeCiclos = datos?.puedeGestionarCiclos ?? false;

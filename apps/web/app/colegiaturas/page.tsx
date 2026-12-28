@@ -1,9 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import LockIcon from '@mui/icons-material/LockOutlined';
 
-import { Cargando, EstadoVacio, Pagina, usePermisos } from '../../components/ui';
+import { Cargando, IrAlInicio, Pagina, usePermisos } from '../../components/ui';
 import { VistaAdministracion } from './_piezas/administracion';
 import { VistaCaja } from './_piezas/caja';
 import { VistaFamilia } from './_piezas/familia';
@@ -36,15 +35,7 @@ function Pantalla() {
     );
   }
   if (p.puedePagarColegiaturas) return <VistaFamilia />;
-  return (
-    <Pagina titulo="Colegiaturas">
-      <EstadoVacio
-        icono={<LockIcon />}
-        titulo="Tu cuenta no ve las colegiaturas"
-        descripcion="Los cobros del colegio los llevan administración y caja."
-      />
-    </Pagina>
-  );
+  return <IrAlInicio />;
 }
 
 export default function ColegiaturasPage() {

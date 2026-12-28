@@ -28,6 +28,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   FilaKpis,
   Kpi,
   KpisEsqueleto,
@@ -433,17 +434,7 @@ export default function PrivacidadPage() {
 
   /* ── Pintura ───────────────────────────────────────────────────────────── */
 
-  if (!permisos.puedeVerPrivacidad) {
-    return (
-      <Pagina titulo="Privacidad">
-        <EstadoVacio
-          titulo="Esta pantalla no es para tu rol"
-          descripcion="Las solicitudes de derechos ARCO las atienden dirección y administración, y cada tutor ve las suyas desde el portal de familia."
-          icono={<GavelIcon />}
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerPrivacidad) return <IrAlInicio />;
 
   const cargando = solicitudes === null;
   const puedePresentar = permisos.esTutor || permisos.puedeResolverArco;
@@ -542,7 +533,7 @@ export default function PrivacidadPage() {
 
         {puedePresentar && (
           <Seccion
-            titulo="Registrar una solicitud"
+            titulo={permisos.esTutor ? 'Hacer una solicitud' : 'Registrar una solicitud'}
             descripcion={
               permisos.esTutor
                 ? 'Presenta una solicitud sobre los datos de uno de tus hijos.'
@@ -579,7 +570,7 @@ export default function PrivacidadPage() {
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Alumno"
+                        label={permisos.esTutor ? 'Hijo' : 'Alumno'}
                         required
                         helperText={
                           elegibles.length === 0
@@ -592,10 +583,10 @@ export default function PrivacidadPage() {
 
                   <TextField
                     select
-                    label="Qué pide el tutor"
+                    label={permisos.esTutor ? 'Qué quieres pedir' : 'Qué pide el tutor'}
                     value={tipo}
                     onChange={(e) => setTipo(e.target.value as TipoArco)}
-                    helperText={TIPO_ARCO[tipo].resumen}
+                    helperText={permisos.esTutor ? TIPO_ARCO[tipo].paraFamilia : TIPO_ARCO[tipo].resumen}
                   >
                     {TIPOS_ARCO.map((t) => (
                       <MenuItem key={t} value={t}>
@@ -610,7 +601,7 @@ export default function PrivacidadPage() {
                     disabled={presentando || !alumno}
                     sx={{ mt: { md: 1 } }}
                   >
-                    {presentando ? 'Registrando…' : 'Registrar'}
+                    {permisos.esTutor ? (presentando ? 'Enviando…' : 'Enviar') : presentando ? 'Registrando…' : 'Registrar'}
                   </Button>
                 </Box>
               </CardContent>
@@ -620,15 +611,15 @@ export default function PrivacidadPage() {
 
         <Seccion
           id="expedientes"
-          titulo="Expedientes"
-          descripcion="Ordenados del más reciente al más antiguo, como los devuelve el sistema."
+          titulo={permisos.esTutor ? 'Tus solicitudes' : 'Expedientes'}
+          descripcion="De la más reciente a la más antigua."
           acciones={
             <ToggleButtonGroup
               size="small"
               exclusive
               value={vista}
               onChange={(_, v: Vista | null) => v && setVista(v)}
-              aria-label="Qué expedientes ver"
+              aria-label={permisos.esTutor ? 'Qué solicitudes ver' : 'Qué expedientes ver'}
               // Los cuatro botones en fila miden 460 px y el teléfono tiene 375:
               // sin esto la página entera se desplazaba en horizontal, que es el
               // único desbordamiento que quedaba en las nueve pantallas. El
@@ -645,12 +636,12 @@ export default function PrivacidadPage() {
                 },
               }}
             >
-              <ToggleButton value="abiertas">Abiertos ({conteos.abiertas})</ToggleButton>
+              <ToggleButton value="abiertas">{permisos.esTutor ? 'Abiertas' : 'Abiertos'} ({conteos.abiertas})</ToggleButton>
               <ToggleButton value="riesgo">
                 Urgentes ({conteos.riesgo + conteos.vencidas})
               </ToggleButton>
-              <ToggleButton value="cerradas">Cerrados ({conteos.cerradas})</ToggleButton>
-              <ToggleButton value="todas">Todos</ToggleButton>
+              <ToggleButton value="cerradas">{permisos.esTutor ? 'Cerradas' : 'Cerrados'} ({conteos.cerradas})</ToggleButton>
+              <ToggleButton value="todas">{permisos.esTutor ? 'Todas' : 'Todos'}</ToggleButton>
             </ToggleButtonGroup>
           }
         >
@@ -663,13 +654,17 @@ export default function PrivacidadPage() {
             <EstadoVacio
               titulo={
                 (solicitudes ?? []).length === 0
-                  ? 'Ninguna solicitud presentada'
-                  : 'Ningún expediente en este filtro'
+                  ? permisos.esTutor
+                    ? 'No has hecho ninguna solicitud'
+                    : 'Ninguna solicitud presentada'
+                  : 'Nada en este filtro'
               }
               descripcion={
                 (solicitudes ?? []).length === 0
-                  ? 'Todavía no ha llegado ninguna solicitud de acceso, rectificación, cancelación u oposición. Cuando llegue una, aquí empieza a correr su plazo.'
-                  : 'Cambia el filtro para ver el resto de expedientes.'
+                  ? permisos.esTutor
+                    ? 'Cuando mandes una, aquí verás en qué va y para cuándo te contesta el colegio.'
+                    : 'Todavía no ha llegado ninguna solicitud de acceso, rectificación, cancelación u oposición. Cuando llegue una, aquí empieza a correr su plazo.'
+                  : 'Cambia el filtro para ver el resto.'
               }
               icono={<GavelIcon />}
               accion={
@@ -688,6 +683,7 @@ export default function PrivacidadPage() {
                   solicitud={s}
                   hoy={hoy}
                   puedeResolver={permisos.puedeResolverArco}
+                  paraFamilia={permisos.esTutor}
                   ocupada={enVuelo === s.id}
                   onTramitar={() => void tramitar(s)}
                   onProrrogar={() => void prorrogar(s)}

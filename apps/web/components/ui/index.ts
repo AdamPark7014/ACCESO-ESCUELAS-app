@@ -13,6 +13,7 @@
 export { Pagina, Seccion, type PropsPagina } from './pagina';
 export { Kpi, FilaKpis, type PropsKpi, type TonoKpi } from './kpi';
 export { EstadoVacio, type PropsEstadoVacio } from './estado-vacio';
+export { IrAlInicio } from './ir-al-inicio';
 export { Cargando, FilasEsqueleto, KpisEsqueleto } from './cargando';
 export { EstadoError, type PropsEstadoError } from './estado-error';
 export {

@@ -109,6 +109,9 @@ export interface PropsTabla<T extends GridValidRowModel> {
 /** Alto de la barra de herramientas, para el cálculo del alto automático. */
 const ALTO_BARRA = 60;
 
+/** Lo que mide `EstadoVacio` dentro de la tabla (icono, título y dos renglones), con sitio para su botón si lo lleva. */
+const altoDelVacio = (conAccion: boolean) => (conAccion ? 290 : 230);
+
 /** Barra opcional de la tabla. Fuera del render para que su identidad no cambie. */
 function BarraDeTabla(props: object) {
   const { buscar, exportar } = props as { buscar?: boolean | string; exportar?: string };
@@ -240,7 +243,9 @@ function TablaBase<T extends GridValidRowModel>({
   const altoFila = ALTO_FILA[densidad];
   const esqueleto = filas.length === 0 && filasEsperadas ? filasEsperadas : 5;
   const visibles = Math.min(Math.max(filas.length, cargando ? esqueleto : 1), porPagina);
-  const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
+  // Vacía y ya cargada, el cuerpo no mide una fila: mide lo que pide el estado vacío. Con una fila se veía medio icono.
+  const altoCuerpo = filas.length === 0 && !cargando ? altoDelVacio(Boolean(vacio?.accion)) : visibles * altoFila;
+  const altoAuto = 56 + altoCuerpo + 52 + (conBarra ? ALTO_BARRA : 0);
   const filasVariables = Boolean(extra?.getRowHeight);
 
   /**

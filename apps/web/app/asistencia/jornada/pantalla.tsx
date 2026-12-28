@@ -234,7 +234,7 @@ export function PantallaJornada() {
               ayuda={
                 resumen.sinClasificar === 0
                   ? 'todos los pasos de hoy tienen veredicto'
-                  : 'pasos que nunca vieron el motor'
+                  : 'pasos que falta clasificar'
               }
               tono={resumen.sinClasificar === 0 ? 'neutro' : 'silencioso'}
               detalle="No son alumnos puntuales: son pasos sin veredicto. Mientras haya alguno, el número de retardos del día es un mínimo. Se resuelven reclasificando el día."
@@ -376,9 +376,9 @@ function TarjetaNivel({
               </Box>
 
               <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                Anti-passback:{' '}
+                Pasos repetidos:{' '}
                 {jornada.antiPassbackMin === 0
-                  ? 'apagado'
+                  ? 'se cuentan todos'
                   : `${jornada.antiPassbackMin} min entre dos pasos del mismo sentido`}
                 .{/* Sin punto detrás de la fecha: `fechaYHora` acaba en «p.m.», que ya lo lleva. */}
                 {jornada.actualizadoEn

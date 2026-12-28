@@ -30,7 +30,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import {
   Cargando,
   EstadoError,
-  EstadoVacio,
+  IrAlInicio,
   FilaKpis,
   Iniciales,
   Kpi,
@@ -522,17 +522,7 @@ export default function UsuariosPage() {
 
   /* ── Pintura ───────────────────────────────────────────────────────────── */
 
-  if (!permisos.puedeGestionarUsuarios) {
-    return (
-      <Pagina titulo="Usuarios">
-        <EstadoVacio
-          titulo="Esta pantalla no es para tu rol"
-          descripcion="Las cuentas del panel las administra únicamente el rol de administración. Si necesitas dar de alta a alguien, pídeselo a quien administre el plantel."
-          icono={<BadgeIcon />}
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeGestionarUsuarios) return <IrAlInicio />;
 
   const cargando = lista === null;
   const reglasEditando = editando ? puedeUsuario(editando, quien, todos) : null;

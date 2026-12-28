@@ -20,18 +20,16 @@ import { createTheme, ThemeProvider, useTheme } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/SearchOutlined';
 import ClearIcon from '@mui/icons-material/CloseOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import BadgeIcon from '@mui/icons-material/BadgeOutlined';
-import CasetaIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import FullscreenIcon from '@mui/icons-material/FullscreenOutlined';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExitOutlined';
 import WifiOffIcon from '@mui/icons-material/WifiOffOutlined';
 import SyncProblemIcon from '@mui/icons-material/SyncProblemOutlined';
-import Link from 'next/link';
 import type { SentidoPaso } from '@escuela/dominio';
 import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   FilasEsqueleto,
   Pagina,
   useAviso,
@@ -434,33 +432,8 @@ function Caseta() {
 
   /* ── Sin permiso para ver los pases ───────────────────────────────────── */
 
-  // RECEPCION llega aquí desde el menú y el servidor no le da ni los pases ni
-  // el estado de los lectores. Es mejor decírselo de frente y ofrecerle lo
-  // que sí puede hacer, que enseñarle tres errores rojos repetidos cada cinco
-  // segundos.
-  if (!permisos.puedeVerEventos) {
-    return (
-      <Pagina titulo="Caseta" descripcion="Quién acaba de cruzar los torniquetes del plantel.">
-        <EstadoVacio
-          icono={<CasetaIcon />}
-          titulo="Tu cuenta todavía no puede ver los pases"
-          descripcion="El registro de quién cruza los torniquetes está reservado a dirección, administración y al personal de acceso. Pídeselo a administración: en cuanto te lo habiliten, esta pantalla se llena sola."
-          accion={
-            permisos.puedeGestionarVisitas ? (
-              <Button
-                component={Link}
-                href="/visitas"
-                variant="contained"
-                startIcon={<BadgeIcon />}
-              >
-                Dar un pase de visita
-              </Button>
-            ) : undefined
-          }
-        />
-      </Pagina>
-    );
-  }
+  // El menú ya no ofrece la caseta a quien no la opera; con una dirección escrita a mano se va a su inicio.
+  if (!permisos.puedeVerEventos) return <IrAlInicio />;
 
   /* ── La pantalla ──────────────────────────────────────────────────────── */
 

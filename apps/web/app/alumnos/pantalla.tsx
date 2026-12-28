@@ -18,7 +18,6 @@ import {
 } from '@mui/material';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import GroupsIcon from '@mui/icons-material/Groups2Outlined';
-import LockIcon from '@mui/icons-material/LockOutlined';
 import PersonAddIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
@@ -33,6 +32,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   FilaKpis,
   Iniciales,
   Kpi,
@@ -653,28 +653,7 @@ export function PantallaAlumnos() {
 
   /* ── Puertas cerradas ──────────────────────────────────────────────── */
 
-  if (!permisos.puedeVerAlumnos) {
-    return (
-      <Pagina titulo="Alumnos">
-        <EstadoVacio
-          icono={<LockIcon />}
-          titulo="Tu cuenta no ve el padrón"
-          descripcion={
-            permisos.esTutor
-              ? 'El padrón del colegio es para el personal del plantel. Lo tuyo está en Familia: ahí ves a tus hijos, sus autorizaciones y sus pagos.'
-              : 'El padrón lo llevan dirección y las secretarías. Si necesitas comprobar un dato de un alumno, pídeselo a quien lleve control escolar.'
-          }
-          accion={
-            permisos.esTutor ? (
-              <Button component={Link} href="/familia" variant="contained">
-                Ir a Familia
-              </Button>
-            ) : undefined
-          }
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerAlumnos) return <IrAlInicio />;
 
   const padronVacio = !cargando && !hayFiltros && total === 0;
   const permisoDenegado = esProhibido(error);

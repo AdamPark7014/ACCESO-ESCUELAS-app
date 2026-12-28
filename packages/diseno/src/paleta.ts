@@ -59,9 +59,9 @@ export const MARCA_BASE = {
  * horas mudo. No cambia con la marca del colegio; el porqué está en el CSS.
  */
 export const COLORES_ACCESO = {
-  permitido: '#15803d',
+  permitido: '#147a3a',
   denegado: '#b91c1c',
-  retardo: '#a16207',
+  retardo: '#925a06',
   silencioso: '#525b64',
 } as const;
 

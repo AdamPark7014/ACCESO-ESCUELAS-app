@@ -528,9 +528,8 @@ export function PantallaAcceso() {
       titulo="Acceso y enrolamiento"
       descripcion={
         <>
-          Quién puede cruzar el torniquete y con qué credencial. El navegador nunca habla con
-          Hikvision: todo pasa por nuestra API. La foto del enrolamiento se descarta después de
-          enviarla y en el colegio no queda ninguna imagen de ningún menor.
+          Quién puede pasar el torniquete y con qué: rostro, tarjeta o QR. La foto se usa una sola vez para dar de
+          alta el rostro y se borra: en el colegio no queda ninguna imagen de ningún menor.
         </>
       }
       acciones={
@@ -616,7 +615,7 @@ export function PantallaAcceso() {
                 ayuda="no se les puede tomar el rostro"
                 tono="denegado"
                 icono={<LockOutlinedIcon />}
-                detalle="El rostro de un menor es dato biométrico: sin autorización escrita del tutor, la API rechaza el enrolamiento y hace bien. Entran con credencial alterna."
+                detalle="El rostro de un menor es un dato biométrico: sin la autorización de su tutor no se puede dar de alta. Mientras tanto entra con tarjeta o QR."
               />
               <Kpi
                 etiqueta="Rostro pendiente"
@@ -636,7 +635,7 @@ export function PantallaAcceso() {
                 }
                 tono={lectoresMudos === 0 ? 'exito' : 'peligro'}
                 icono={<SensorsOffIcon />}
-                detalle="Un lector muerto y un día en que nadie pasa se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
+                detalle="Un lector descompuesto y un día en que nadie pasa se ven igual en el reporte. Solo se marcan cuando el resto del plantel sí está registrando pasos."
               />
             </>
           )}

@@ -57,9 +57,18 @@ export class HctService implements OnModuleInit {
     if (!this.configurado) {
       return { configurado: false as const };
     }
-    const sesion = await this.cliente.sesionActiva();
+    let sesion: Awaited<ReturnType<typeof this.cliente.sesionActiva>>;
+    try {
+      sesion = await this.cliente.sesionActiva();
+    } catch (e) {
+      // Que la nube del fabricante no conteste es justo lo que esta consulta viene a averiguar: es una respuesta, no
+      // un 500. El motivo queda en el registro del servidor; al panel solo le sirve saber que no hay conexión.
+      this.logger.warn(`Sin conexión con Hik-Connect: ${(e as Error).message}`);
+      return { configurado: true as const, conectado: false as const };
+    }
     return {
       configurado: true as const,
+      conectado: true as const,
       areaDomain: sesion.areaDomain,
       userId: sesion.userId,
       tokenRenuevaEn: new Date(sesion.renovarEn).toISOString(),

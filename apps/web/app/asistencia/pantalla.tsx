@@ -22,7 +22,6 @@ import EventBusyIcon from '@mui/icons-material/EventBusy';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import HowToRegIcon from '@mui/icons-material/HowToReg';
 import LinkIcon from '@mui/icons-material/Link';
-import LockIcon from '@mui/icons-material/LockOutlined';
 import PersonOffIcon from '@mui/icons-material/PersonOff';
 import PercentIcon from '@mui/icons-material/Percent';
 import ScheduleIcon from '@mui/icons-material/Schedule';
@@ -35,6 +34,7 @@ import type { MarcajeAsistencia } from '@escuela/dominio';
 import {
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   EtiquetaAcceso,
   FilaKpis,
   Iniciales,
@@ -525,17 +525,7 @@ export function PantallaAsistencia() {
   ];
 
   // ── Pintura ──────────────────────────────────────────────────────────────
-  if (!puedeVer) {
-    return (
-      <Pagina titulo="Entradas al plantel">
-        <EstadoVacio
-          icono={<LockIcon />}
-          titulo="Tu cuenta no ve las entradas"
-          descripcion="Las entradas del plantel las consultan administración, dirección, docentes y la caseta."
-        />
-      </Pagina>
-    );
-  }
+  if (!puedeVer) return <IrAlInicio />;
 
   const tonoAsistencia =
     totales.porcentaje === null
@@ -551,11 +541,9 @@ export function PantallaAsistencia() {
       titulo="Entradas al plantel"
       descripcion={
         <>
-          Entradas por el torniquete del {fechaLarga(filtros.fecha)}. Una fila por alumno: quien no
-          cruzó aparece «Sin registro».{' '}
           {permisos.esTutor
-            ? 'Solo se listan tus hijos vinculados.'
-            : 'Los alumnos dados de baja quedan fuera del cálculo.'}
+            ? `A qué hora entró y salió cada uno de tus hijos el ${fechaLarga(filtros.fecha)}.`
+            : `Quién pasó el torniquete el ${fechaLarga(filtros.fecha)}. Quien no pasó aparece «Sin registro». Los alumnos dados de baja no se cuentan.`}
         </>
       }
       acciones={
@@ -575,11 +563,13 @@ export function PantallaAsistencia() {
               </Button>
             </Tooltip>
           )}
-          <Tooltip describeChild title="Copia la dirección de esta vista con la fecha y el grupo puestos">
-            <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => void copiarEnlace()}>
-              Copiar enlace
-            </Button>
-          </Tooltip>
+          {!permisos.esTutor && (
+            <Tooltip describeChild title="Copia la dirección de esta vista con la fecha y el grupo puestos">
+              <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => void copiarEnlace()}>
+                Copiar enlace
+              </Button>
+            </Tooltip>
+          )}
           {puedeProyectar && (
             <Tooltip describeChild title="Clasifica los pasos del torniquete (entrada a tiempo o después del cierre). Va en tandas de 500 y se repite hasta agotarlas.">
               <span>
@@ -651,95 +641,102 @@ export function PantallaAsistencia() {
               </IconButton>
             </Stack>
 
-            <TextField
-              select
-              size="small"
-              label="Grupo"
-              fullWidth
-              // Sin esto MUI pinta el campo VACÍO cuando el valor es `''`, y un
-              // filtro en blanco parece un filtro roto. Lo que hay puesto es
-              // «Todos los grupos», y hay que poder leerlo.
-              SelectProps={{ displayEmpty: true }}
-              // Y con `displayEmpty` la etiqueta ya no sube sola: sin esto,
-              // «Grupo» se queda encima de «Todos los grupos».
-              InputLabelProps={{ shrink: true }}
-              // El grupo puede venir de un enlace compartido y llegar antes que
-              // la lista de grupos. Pintarlo entonces deja el desplegable con
-              // un valor que no existe todavía; se enseña «todos» hasta que la
-              // opción exista de verdad —el filtro sí está aplicado igual—.
-              value={opcionesGrupo.some((g) => g.id === filtros.grupoId) ? filtros.grupoId : ''}
-              onChange={(e) => fijar({ grupoId: e.target.value })}
-            >
-              <MenuItem value="">Todos los grupos</MenuItem>
-              {opcionesGrupo.map((g) => (
-                <MenuItem key={g.id} value={g.id}>
-                  {g.nombre}
-                </MenuItem>
-              ))}
-            </TextField>
+            {/* La familia ve a sus dos o tres hijos: con el día le basta, no hay nada que filtrar. */}
+            {!permisos.esTutor && (
+              <>
+                <TextField
+                  select
+                  size="small"
+                  label="Grupo"
+                  fullWidth
+                  // Sin esto MUI pinta el campo VACÍO cuando el valor es `''`, y un
+                  // filtro en blanco parece un filtro roto. Lo que hay puesto es
+                  // «Todos los grupos», y hay que poder leerlo.
+                  SelectProps={{ displayEmpty: true }}
+                  // Y con `displayEmpty` la etiqueta ya no sube sola: sin esto,
+                  // «Grupo» se queda encima de «Todos los grupos».
+                  InputLabelProps={{ shrink: true }}
+                  // El grupo puede venir de un enlace compartido y llegar antes que
+                  // la lista de grupos. Pintarlo entonces deja el desplegable con
+                  // un valor que no existe todavía; se enseña «todos» hasta que la
+                  // opción exista de verdad —el filtro sí está aplicado igual—.
+                  value={opcionesGrupo.some((g) => g.id === filtros.grupoId) ? filtros.grupoId : ''}
+                  onChange={(e) => fijar({ grupoId: e.target.value })}
+                >
+                  <MenuItem value="">Todos los grupos</MenuItem>
+                  {opcionesGrupo.map((g) => (
+                    <MenuItem key={g.id} value={g.id}>
+                      {g.nombre}
+                    </MenuItem>
+                  ))}
+                </TextField>
 
-            <TextField
-              select
-              size="small"
-              label="Mostrar"
-              fullWidth
-              value={filtros.estado}
-              onChange={(e) => fijar({ estado: e.target.value })}
-            >
-              {ESTADOS.map((e) => (
-                <MenuItem key={e.valor} value={e.valor}>
-                  {e.etiqueta}
-                </MenuItem>
-              ))}
-            </TextField>
+                <TextField
+                  select
+                  size="small"
+                  label="Mostrar"
+                  fullWidth
+                  value={filtros.estado}
+                  onChange={(e) => fijar({ estado: e.target.value })}
+                >
+                  {ESTADOS.map((e) => (
+                    <MenuItem key={e.valor} value={e.valor}>
+                      {e.etiqueta}
+                    </MenuItem>
+                  ))}
+                </TextField>
 
-            {/* Aquí había un quinto campo, «Hora límite de entrada», con el
-                pie «Cálculo de esta pantalla, no dato del sistema». Se fue con
-                el cálculo: el veredicto lo emite el motor por nivel y este
-                campo ya no movería ningún número. La hora se cambia en
-                Jornada, que es donde tiene efecto. */}
-            <TextField
-              size="small"
-              label="Buscar alumno"
-              fullWidth
-              // Cuatro campos en tres columnas dejaban el buscador solo en el segundo renglón, a medias:
-              // ocupa el renglón entero (en dos columnas, cuatro campos ya cuadran).
-              sx={{ gridColumn: { lg: 'span 3' } }}
-              value={busquedaEnVivo}
-              onChange={(e) => escribirBusqueda(e.target.value)}
-              InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-            />
+                {/* Aquí había un quinto campo, «Hora límite de entrada», con el
+                    pie «Cálculo de esta pantalla, no dato del sistema». Se fue con
+                    el cálculo: el veredicto lo emite el motor por nivel y este
+                    campo ya no movería ningún número. La hora se cambia en
+                    Jornada, que es donde tiene efecto. */}
+                <TextField
+                  size="small"
+                  label="Buscar alumno"
+                  fullWidth
+                  // Cuatro campos en tres columnas dejaban el buscador solo en el segundo renglón, a medias:
+                  // ocupa el renglón entero (en dos columnas, cuatro campos ya cuadran).
+                  sx={{ gridColumn: { lg: 'span 3' } }}
+                  value={busquedaEnVivo}
+                  onChange={(e) => escribirBusqueda(e.target.value)}
+                  InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
+                />
+              </>
+            )}
           </Box>
 
-          <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-            {!esHoy && (
-              <Button size="small" onClick={() => fijar({ fecha: fechaEscolarDeHoy() })}>
-                Volver a hoy
-              </Button>
-            )}
-            {hayFiltros && (
-              <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
-                Quitar filtros
-              </Button>
-            )}
-            {!esHoy && (
-              <Chip
-                size="small"
-                variant="outlined"
-                label={
-                  dias > 0
-                    ? `Faltan ${dias} día${dias === 1 ? '' : 's'} para esa fecha`
-                    : `Hace ${-dias} día${dias === -1 ? '' : 's'}`
-                }
-              />
-            )}
-          </Stack>
+          {(!esHoy || hayFiltros) && (
+            <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
+              {!esHoy && (
+                <Button size="small" onClick={() => fijar({ fecha: fechaEscolarDeHoy() })}>
+                  Volver a hoy
+                </Button>
+              )}
+              {hayFiltros && (
+                <Button size="small" startIcon={<FilterAltOffIcon />} onClick={limpiar}>
+                  Quitar filtros
+                </Button>
+              )}
+              {!esHoy && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={
+                    dias > 0
+                      ? `Faltan ${dias} día${dias === 1 ? '' : 's'} para esa fecha`
+                      : `Hace ${-dias} día${dias === -1 ? '' : 's'}`
+                  }
+                />
+              )}
+            </Stack>
+          )}
         </CardContent>
       </Card>
 
       {/* La matrícula es la de hoy; los marcajes son los del día consultado.
           Al mirar atrás el cruce es una aproximación y hay que decirlo. */}
-      {!esHoy && !sinDatos && !cargando && (
+      {!esHoy && !sinDatos && !cargando && !permisos.esTutor && (
         <Alert severity="info">
           Las faltas de un día pasado se calculan contra la matrícula de hoy. Un alumno inscrito
           después de esa fecha no aparece, y uno dado de baja desde entonces tampoco.
@@ -752,8 +749,8 @@ export function PantallaAsistencia() {
           entera por no poder escribir una hora. */}
       {errorJornada != null && (
         <Alert severity="info">
-          No se pudo leer la jornada del plantel, así que no se escribe la hora de cierre de
-          entrada. Los retardos de abajo no dependen de ella: vienen decididos en cada paso.
+          No se pudo leer el horario del plantel, así que no se muestra la hora límite de entrada. Los retardos de
+          abajo están bien: se decidieron cuando pasó cada alumno.
         </Alert>
       )}
 
@@ -761,14 +758,13 @@ export function PantallaAsistencia() {
           de retardos y lo dé por completo. */}
       {!cargando && totales.sinClasificar > 0 && (
         <Alert severity="warning">
-          <AlertTitle>Hay entradas sin veredicto</AlertTitle>
+          <AlertTitle>Hay entradas sin clasificar</AlertTitle>
           {numero(totales.sinClasificar)}{' '}
-          {totales.sinClasificar === 1 ? 'alumno tiene' : 'alumnos tienen'} una entrada que nunca
-          pasó por el motor de acceso: no consta si llegó a tiempo o tarde. No cuentan como
-          puntuales ni como retardo, así que el número de retardos de este día es un mínimo.{' '}
+          {totales.sinClasificar === 1 ? 'alumno entró' : 'alumnos entraron'}, pero no se sabe si a tiempo o
+          tarde.{' '}
           {permisos.esTutor
-            ? 'La dirección del colegio puede clasificarlas.'
-            : 'Se resuelve reclasificando el día desde Jornada.'}
+            ? 'La dirección del colegio puede aclararlo.'
+            : 'Puede haber más retardos de los que se cuentan aquí. Se resuelve reclasificando el día desde Jornada.'}
         </Alert>
       )}
 
@@ -834,86 +830,88 @@ export function PantallaAsistencia() {
       ) : (
         <>
           {/* ── Resumen ─────────────────────────────────────────── */}
-          <Seccion
-            titulo="Resumen del día"
-            descripcion={
-              nombreGrupo
-                ? `${nombreGrupo}, ${fechaLarga(filtros.fecha)}.`
-                : `${ambito}, ${fechaLarga(filtros.fecha)}.`
-            }
-          >
-            <FilaKpis>
-              {cargando ? (
-                <KpisEsqueleto n={4} conEnlace={false} />
-              ) : (
-                <>
-                  <Kpi
-                    etiqueta="Entraron"
-                    valor={numero(totales.presentes)}
-                    ayuda={`de ${numero(totales.esperados)} alumnos activos${alcance}`}
-                    tono="permitido"
-                    icono={<HowToRegIcon />}
-                    detalle={
-                      'Cuenta a quien tiene un paso que el motor no rechazó, de entrada o de salida: entró, aunque no siempre se sepa a qué hora.' +
-                      (totales.descartados > 0
-                        ? ` No cuenta ${totales.descartados} ${totales.descartados === 1 ? 'alumno cuyo único paso el motor descartó' : 'alumnos cuyos pasos el motor descartó'} (lector fallido o anti-passback): consta que el torniquete habló, no que entraran. Búscalos en la tabla como «Paso descartado».`
-                        : '')
-                    }
-                  />
-                  <Kpi
-                    etiqueta="Sin registro"
-                    valor={numero(totales.faltas)}
-                    ayuda={
-                      totales.bajas > 0
-                        ? `sin ningún paso · ${totales.bajas} bajas excluidas`
-                        : 'sin ningún paso registrado'
-                    }
-                    tono="denegado"
-                    icono={<PersonOffIcon />}
-                    detalle="La API devuelve quién sí pasó; «sin registro» es la ausencia de dato. Los alumnos dados de baja no se cuentan. Un lector caído se ve igual que una ausencia: si un grupo entero sale en cero, sospecha del torniquete."
-                  />
-                  <Kpi
-                    etiqueta="Entraron tarde"
-                    valor={numero(totales.retardos)}
-                    ayuda={
-                      totales.sinClasificar > 0
-                        ? `al menos — hay ${numero(totales.sinClasificar)} ${totales.sinClasificar === 1 ? 'entrada' : 'entradas'} sin clasificar`
-                        : limiteTexto === null
-                          ? 'según el veredicto guardado en cada paso'
-                          : // Con varios niveles la enumeración son cuatro
-                            // renglones y estira la tarjeta: aquí va la frase
-                            // corta y la lista entera al detalle y al pie.
-                            unaSolaHora
-                            ? limiteTexto
-                            : 'según la hora límite de cada nivel'
-                    }
-                    tono="retardo"
-                    icono={<ScheduleIcon />}
-                    detalle={
-                      'Es el veredicto que el motor de acceso guardó en el propio marcaje, contra la hora límite del nivel del alumno. No lo calcula esta pantalla y no cambia al mirarlo.' +
-                      (limiteTexto ? ` ${limiteTexto}` : '') +
-                      (totales.sinClasificar > 0
-                        ? ` Cuidado: ${totales.sinClasificar} entradas de este día nunca pasaron por el motor, así que este número es un mínimo. Se arregla reclasificando desde Jornada.`
-                        : '')
-                    }
-                  />
-                  <Kpi
-                    etiqueta="Con entrada"
-                    valor={porcentaje(totales.porcentaje)}
-                    ayuda={`${numero(totales.presentes)} de ${numero(totales.esperados)} activos${alcance}`}
-                    tono={tonoAsistencia}
-                    icono={<PercentIcon />}
-                    detalle={
-                      'Entrar después del cierre cuenta como entrada.' +
-                      (totales.descartados > 0
-                        ? ` Un paso descartado no cuenta: son ${totales.descartados} de estos ${numero(totales.esperados)}, y de ellos no consta que entraran.`
-                        : '')
-                    }
-                  />
-                </>
-              )}
-            </FilaKpis>
-          </Seccion>
+          {!permisos.esTutor && (
+            <Seccion
+              titulo="Resumen del día"
+              descripcion={
+                nombreGrupo
+                  ? `${nombreGrupo}, ${fechaLarga(filtros.fecha)}.`
+                  : `${ambito}, ${fechaLarga(filtros.fecha)}.`
+              }
+            >
+              <FilaKpis>
+                {cargando ? (
+                  <KpisEsqueleto n={4} conEnlace={false} />
+                ) : (
+                  <>
+                    <Kpi
+                      etiqueta="Entraron"
+                      valor={numero(totales.presentes)}
+                      ayuda={`de ${numero(totales.esperados)} alumnos activos${alcance}`}
+                      tono="permitido"
+                      icono={<HowToRegIcon />}
+                      detalle={
+                        'Cuenta a quien tiene un paso válido, de entrada o de salida: entró, aunque no siempre se sepa a qué hora.' +
+                        (totales.descartados > 0
+                          ? ` No cuenta ${totales.descartados} ${totales.descartados === 1 ? 'alumno cuyo único paso se descartó' : 'alumnos cuyos pasos se descartaron'} (lectura fallida o paso repetido). Búscalos en la tabla como «Paso descartado».`
+                          : '')
+                      }
+                    />
+                    <Kpi
+                      etiqueta="Sin registro"
+                      valor={numero(totales.faltas)}
+                      ayuda={
+                        totales.bajas > 0
+                          ? `sin ningún paso · ${totales.bajas} bajas excluidas`
+                          : 'sin ningún paso registrado'
+                      }
+                      tono={totales.faltas > 0 ? 'denegado' : 'neutro'}
+                      icono={<PersonOffIcon />}
+                      detalle="Alumnos activos sin ningún paso ese día. Un lector caído se ve igual que una ausencia: si un grupo entero sale sin registro, revisa el torniquete."
+                    />
+                    <Kpi
+                      etiqueta="Entraron tarde"
+                      valor={numero(totales.retardos)}
+                      ayuda={
+                        totales.sinClasificar > 0
+                          ? `al menos — hay ${numero(totales.sinClasificar)} ${totales.sinClasificar === 1 ? 'entrada' : 'entradas'} sin clasificar`
+                          : limiteTexto === null
+                            ? 'según la hora límite de cada nivel'
+                            : // Con varios niveles la enumeración son cuatro
+                              // renglones y estira la tarjeta: aquí va la frase
+                              // corta y la lista entera al detalle y al pie.
+                              unaSolaHora
+                              ? limiteTexto
+                              : 'según la hora límite de cada nivel'
+                      }
+                      tono="retardo"
+                      icono={<ScheduleIcon />}
+                      detalle={
+                        'Se decide al momento de pasar, con la hora límite del nivel del alumno.' +
+                        (limiteTexto ? ` ${limiteTexto}` : '') +
+                        (totales.sinClasificar > 0
+                          ? ` Faltan ${totales.sinClasificar} entradas por clasificar, así que puede haber más. Se arregla reclasificando desde Jornada.`
+                          : '')
+                      }
+                    />
+                    <Kpi
+                      etiqueta="Con entrada"
+                      valor={porcentaje(totales.porcentaje)}
+                      ayuda={`${numero(totales.presentes)} de ${numero(totales.esperados)} activos${alcance}`}
+                      tono={tonoAsistencia}
+                      icono={<PercentIcon />}
+                      detalle={
+                        'Entrar después del cierre cuenta como entrada.' +
+                        (totales.descartados > 0
+                          ? ` Un paso descartado no cuenta: son ${totales.descartados} de estos ${numero(totales.esperados)}, y de ellos no consta que entraran.`
+                          : '')
+                      }
+                    />
+                  </>
+                )}
+              </FilaKpis>
+            </Seccion>
+          )}
 
           {/* ── Por grupo ───────────────────────────────────────────────── */}
           {/* Mientras carga ya está su sitio con el esqueleto: si aparecía de golpe al llegar los datos empujaba «Alumno
@@ -945,9 +943,11 @@ export function PantallaAsistencia() {
 
           {/* ── Alumno por alumno ───────────────────────────────────────── */}
           <Seccion
-            titulo="Alumno por alumno"
+            titulo={permisos.esTutor ? 'Tus hijos' : 'Alumno por alumno'}
             descripcion={
-              filas.length === enAlcance.length
+              permisos.esTutor
+                ? undefined
+                : filas.length === enAlcance.length
                 ? `${numero(filas.length)} alumnos activos${alcance}.`
                 : `${numero(filas.length)} de ${numero(enAlcance.length)} alumnos${alcance}, con los filtros puestos.`
             }
@@ -982,15 +982,13 @@ export function PantallaAsistencia() {
               </Alert>
             )}
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              «Retardo» y «Presente» son el veredicto que el motor de acceso guardó en el marcaje
-              al ocurrir el paso, contra la hora de entrada del nivel del alumno.{' '}
+              El retardo se decide al momento de pasar, con la hora de entrada del nivel del alumno.{' '}
               {/* Sin punto final añadido: la frase termina en «a.m.» o «p.m.» y el punto ya está
                   puesto. Añadir otro deja «7:15 a.m..» en pantalla. */}
               {limiteTexto ? `${limiteTexto.charAt(0).toLocaleUpperCase('es')}${limiteTexto.slice(1)} ` : ''}
-              Los tres estados en gris son los que el
-              sistema no afirma: «Sin clasificar» es una entrada que nunca pasó por el motor —ni
-              puntual ni retardo, desconocido—, «Paso descartado» es una que el motor vio y no
-              contó, y «Sin hora de entrada» es que consta un paso pero no el de llegada.
+              {permisos.esTutor
+                ? ''
+                : 'En gris va lo que no se sabe con certeza: «Sin clasificar» es una entrada sin hora límite con qué compararla, «Paso descartado» es una lectura fallida o repetida que no cuenta, y «Sin hora de entrada» es que salió, pero no quedó registrada su llegada.'}
             </Typography>
           </Seccion>
         </>

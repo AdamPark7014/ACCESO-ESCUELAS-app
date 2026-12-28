@@ -17,17 +17,17 @@
  * Si algún día una marca los redefine, `contraste.spec.ts` compara los cuatro
  * archivos y falla: la prueba se llama «el semáforo no es de la marca».
  *
- * Los cuatro cumplen 4.5:1 sobre superficie clara, así que valen como TINTA
+ * Los cuatro cumplen 4.5:1 sobre superficie clara y sobre su propio fondo tenue (10 %), así que valen como TINTA
  * (texto, icono, borde) y no solo como relleno.
  */
 
 :root {
-  /* Verde 700. Pasó. 5.01:1 sobre blanco. */
-  --dominio-acceso-permitido: #15803d;
+  /* Verde. Pasó. 5.42:1 sobre blanco y 4.73:1 sobre su propio fondo tenue (la etiqueta «Permitido»). */
+  --dominio-acceso-permitido: #147a3a;
   /* Rojo 700. No pasó. 6.47:1 sobre blanco. */
   --dominio-acceso-denegado: #b91c1c;
-  /* Ámbar 700. Pasó, pero tarde: ni castigo ni indiferencia. 4.92:1. */
-  --dominio-acceso-retardo: #a16207;
+  /* Ámbar. Pasó, pero tarde: ni castigo ni indiferencia. 5.70:1 sobre blanco y 4.94:1 sobre su fondo tenue. */
+  --dominio-acceso-retardo: #925a06;
   /* Gris frío. El lector no dijo nada — ausencia de dato, no dato. 6.91:1. */
   --dominio-acceso-silencioso: #525b64;
 }

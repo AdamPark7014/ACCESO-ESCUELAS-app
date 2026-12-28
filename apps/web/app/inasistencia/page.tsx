@@ -42,6 +42,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   Pagina,
   useAviso,
   useConfirmar,
@@ -253,7 +254,7 @@ export default function InasistenciaPage() {
       const out = await inasistenciaEscolar.guardarCandados(tenantId, puertasIgnoradas);
       setPuertasIgnoradas(out.puertasIgnoradas);
       setCandadosSucios(false);
-      aviso.exito('Candados guardados. Se tienen en cuenta en la próxima revisión de quién faltó.');
+      aviso.exito('Guardado. Se toma en cuenta en la próxima revisión de quién faltó.');
       await cargar();
     } catch (e) {
       aviso.desdeError(e);
@@ -278,8 +279,8 @@ export default function InasistenciaPage() {
     try {
       const out = await inasistenciaEscolar.ejecutar(tenantId, { fecha });
       aviso.exito(
-        `Encolados ${out.encolados}` +
-          (out.duplicadosEvitados > 0 ? ` (${out.duplicadosEvitados} ya estaban)` : ''),
+        `${numero(out.encolados)} ${out.encolados === 1 ? 'aviso en camino' : 'avisos en camino'}` +
+          (out.duplicadosEvitados > 0 ? ` (${numero(out.duplicadosEvitados)} ya estaban)` : ''),
       );
       await cargar();
     } catch (e) {
@@ -289,16 +290,7 @@ export default function InasistenciaPage() {
     }
   }
 
-  if (!permisos.puedeVerInasistencia || permisos.esTutor) {
-    return (
-      <Pagina titulo="Inasistencia">
-        <EstadoVacio
-          titulo="Sin acceso"
-          descripcion="Esta pantalla es del plantel, no del portal de familia."
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerInasistencia || permisos.esTutor) return <IrAlInicio />;
 
   return (
     <Pagina
@@ -350,8 +342,8 @@ export default function InasistenciaPage() {
           dirección: qué pasa con los avisos y qué hace ella. */}
       <Alert severity="info">
         {puedeEncolar
-          ? 'Revisa la lista y pulsa «Avisar a las familias». Si tu colegio tiene el envío automático encendido, los avisos también salen solos; desde aquí no se puede saber. Lo que ya salió aparece justo debajo, en la cola del día.'
-          : 'Aquí ves quién no tiene registro de entrada y a quién ya se le avisó. Los avisos a las familias los manda dirección. A quien aparezca sin aviso hay que llamarlo: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
+          ? 'Revisa la lista y pulsa «Avisar a las familias». Si el colegio tiene encendido el envío automático, los avisos también salen solos.'
+          : 'Los avisos los manda dirección. A quien aparezca sin aviso hay que llamarle: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
       </Alert>
 
       {/* Debajo del aviso fijo y no encima: al llegar el resumen el esqueleto se quita y el aviso no sube (CLS 0.1 a 390). */}
@@ -381,20 +373,23 @@ export default function InasistenciaPage() {
               {cuentas.ausencias === 1 ? 'ausencia' : 'ausencias'}
               {cuentas.porLlamar > 0
                 ? ` · ${numero(cuentas.porLlamar)} sin que nadie avise a la familia`
-                : ' · a todas se les avisa'}
+                : cuentas.ausencias > 0
+                  ? ' · a todas las familias se les avisa'
+                  : ''}
             </Typography>
             <Typography variant="body2" sx={{ mt: 0.5 }}>
-              {numero(cuentas.yaAvisados)} ya con su aviso · {numero(cuentas.porAvisar)} por
-              avisar
-              {resumen.alumnos
-                ? ` · ${numero(resumen.alumnos.conMarcaje)} de ${numero(
+              {cuentas.ausencias > 0
+                ? `${numero(cuentas.yaAvisados)} ya con su aviso · ${numero(cuentas.porAvisar)} por avisar${resumen.alumnos?.evaluables ? ' · ' : ''}`
+                : ''}
+              {resumen.alumnos && resumen.alumnos.evaluables > 0
+                ? `${numero(resumen.alumnos.conMarcaje)} de ${numero(
                     resumen.alumnos.evaluables,
                   )} con entrada registrada`
                 : ''}
             </Typography>
             {descartes.length > 0 ? (
               <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--ae-texto-tenue)' }}>
-                No cuentan como falta: {descartes.map((d) => `${d.cuantos} ${d.texto}`).join(' · ')}.
+                No cuentan como falta: {descartes.map((d) => `${numero(d.cuantos)} ${d.texto}`).join(' · ')}.
               </Typography>
             ) : null}
           </Alert>
@@ -414,15 +409,14 @@ export default function InasistenciaPage() {
                 ) : undefined
               }
             >
-              En la cola de este día hay {numero(cola.total)}{' '}
-              {cola.total === 1 ? 'aviso' : 'avisos'}: {cola.texto}.
+              Avisos de este día: {cola.texto}.
               {cola.conProblema > 0
-                ? ' Los fallidos y los descartados no llegaron a la familia.'
+                ? ' Los que fallaron o no se enviaron no llegaron a la familia.'
                 : ''}
             </Alert>
           ) : null}
 
-          {puedeEncolar ? (
+          {puedeEncolar && cuentas.porAvisar > 0 ? (
             <Alert severity="warning">
               «Avisar a las familias» deja los avisos listos para salir. Los que ya llegaron a una familia
               no se vuelven a mandar.
@@ -443,7 +437,7 @@ export default function InasistenciaPage() {
           {ausentes.length === 0 ? (
             <EstadoVacio
               titulo="Nadie figura ausente"
-              descripcion="O llegaron todos, o el día no es laborable, o todavía no vence la tolerancia de ningún nivel. El desglose está arriba."
+              descripcion="Todos llegaron, ese día no hay clases o todavía están a tiempo de llegar."
               icono={<PersonOffOutlinedIcon />}
             />
           ) : (
@@ -664,7 +658,7 @@ export default function InasistenciaPage() {
                       disabled={ocupado || !candadosSucios}
                       sx={{ width: { xs: '100%', sm: 'auto' } }}
                     >
-                      Guardar candados
+                      Guardar
                     </Button>
                   </Stack>
                 </Stack>

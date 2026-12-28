@@ -203,7 +203,7 @@ export default function JustificantesFamiliaPage() {
                   </MenuItem>
                 ))}
               </TextField>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 2, sm: 1 }}>
                 <TextField
                   type="date"
                   size="small"

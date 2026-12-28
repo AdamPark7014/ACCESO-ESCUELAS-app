@@ -22,7 +22,6 @@ import FamilyIcon from '@mui/icons-material/FamilyRestroomOutlined';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
 import GroupAddIcon from '@mui/icons-material/GroupAddOutlined';
 import KeyIcon from '@mui/icons-material/VpnKeyOutlined';
-import LockIcon from '@mui/icons-material/LockOutlined';
 import PhoneIcon from '@mui/icons-material/PhoneOutlined';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
 import SearchIcon from '@mui/icons-material/Search';
@@ -32,6 +31,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   FilaKpis,
   Iniciales,
   Kpi,
@@ -763,28 +763,7 @@ export function PantallaFamilias() {
 
   /* ── Puertas cerradas ──────────────────────────────────────────────── */
 
-  if (!permisos.puedeVerFamilias) {
-    return (
-      <Pagina titulo="Familias">
-        <EstadoVacio
-          icono={<LockIcon />}
-          titulo="Tu cuenta no ve el censo de familias"
-          descripcion={
-            permisos.esTutor
-              ? 'El censo del colegio es para el personal del plantel. Lo tuyo está en Familia: ahí ves a tus hijos, sus autorizaciones y sus pagos.'
-              : 'El censo lo llevan dirección y las secretarías.'
-          }
-          accion={
-            permisos.esTutor ? (
-              <Button component={Link} href="/familia" variant="contained">
-                Ir a Familia
-              </Button>
-            ) : undefined
-          }
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerFamilias) return <IrAlInicio />;
 
   const censoVacio = !cargando && !hayFiltros && total === 0;
   const permisoDenegado = esProhibido(error);

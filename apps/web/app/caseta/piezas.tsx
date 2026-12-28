@@ -247,7 +247,8 @@ export function UltimoPaso({
                 fontSize: {
                   xs: 'var(--ae-texto-3xl)',
                   md: 'var(--ae-texto-4xl)',
-                  lg: 'var(--ae-texto-caseta)',
+                  // A 1366 px, con el menú abierto, el tamaño de caseta partía el nombre en tres renglones.
+                  xl: 'var(--ae-texto-caseta)',
                 },
               }}
             >

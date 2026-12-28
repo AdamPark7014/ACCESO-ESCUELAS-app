@@ -609,6 +609,19 @@ export function PortadaPlantel() {
           destino: { href: '/onboarding', etiqueta: 'Ir al alta del colegio' },
         });
       }
+    } else if (conexion?.conectado === false) {
+      lista.push({
+        clave: 'hct-sin-conexion',
+        severidad: 'warning',
+        icono: <CloudOffIcon />,
+        titulo: 'No hay conexión con los torniquetes',
+        cuerpo: (
+          <Typography variant="body2">
+            El sistema de los torniquetes no contesta, así que los pasos de hoy pueden tardar en aparecer aquí. Si sigue
+            así en unos minutos, avisa a soporte.
+          </Typography>
+        ),
+      });
     } else if (falloConexion && falloConexion.causa !== 'permiso') {
       lista.push({
         clave: 'hct-error',

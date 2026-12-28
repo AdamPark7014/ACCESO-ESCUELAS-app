@@ -592,10 +592,10 @@ export default function VisitasPage() {
               <Kpi
                 etiqueta="Sin código"
                 valor={conteo['sin-codigo']}
-                ayuda={conteo['sin-codigo'] === 0 ? 'todas tienen QR' : 'Hik-Connect no contestó'}
+                ayuda={conteo['sin-codigo'] === 0 ? 'todas tienen QR' : 'el torniquete no contestó'}
                 tono={conteo['sin-codigo'] > 0 ? 'peligro' : 'neutro'}
                 icono={<WarningIcon />}
-                detalle="Visitas guardadas a las que Hik-Connect no les entregó el código. Pide el código otra vez desde la tabla o cancélalas."
+                detalle="Visitas guardadas que se quedaron sin su código QR. Pide el código otra vez desde la tabla o cancélalas."
                 alPulsar={() => verLista('sin-codigo')}
                 etiquetaEnlace="Ver los pases sin código"
               />
@@ -670,7 +670,7 @@ export default function VisitasPage() {
                   ) : (
                     <Alert severity="info" icon={<QrIcon />} sx={{ flex: 1 }}>
                       El pase quedó registrado pero todavía no hay código. Suele significar que
-                      Hik-Connect no contestó; cancélalo y vuelve a darlo dentro de un momento.
+                      el sistema de los torniquetes no contestó; cancélalo y vuelve a darlo dentro de un momento.
                     </Alert>
                   )}
 

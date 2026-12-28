@@ -128,3 +128,10 @@ test('asistente: el plan de cobro se mide contra el servidor y va antes del padr
   assert.equal(ids.includes('materias'), false);
   assert.equal(ids.includes('carga'), false);
 });
+
+test('con las claves puestas pero sin respuesta de los torniquetes no se da por conectado ni se manda a configurar', () => {
+  const p = paso({ ...vacio, conexion: { configurado: true, conectado: false } }, 'conexion');
+  assert.equal(p.estado, 'pendiente');
+  assert.match(p.detalle, /no contesta/);
+  assert.match(p.siguiente ?? '', /unos minutos/);
+});

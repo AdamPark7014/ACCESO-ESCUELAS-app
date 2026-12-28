@@ -172,7 +172,7 @@ export function FormularioNivel({
 
           <TextField
             type="number"
-            label="Anti-passback (minutos)"
+            label="Ignorar pasos repetidos (minutos)"
             value={anti}
             onChange={(e) => setAnti(e.target.value)}
             onBlur={() => setTocado(true)}
@@ -193,8 +193,7 @@ export function FormularioNivel({
               hora se encuentra un campo con un nombre en inglés técnico y
               tiene derecho a saber qué es antes de tocarlo. */}
           <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-            <strong>Qué es el anti-passback.</strong> Es el respaldo lógico del que ya hace el
-            torniquete: evita que el mismo niño cuente dos veces si vuelve a pasar el rostro al
+            <strong>Para qué sirve.</strong> Evita que el mismo niño cuente dos veces si vuelve a pasar el rostro al
             poco rato —porque el molinete no giró, porque salió a recibir algo y volvió a entrar—.
             No abre ni cierra ninguna puerta: el niño pasa igual, lo único que cambia es si ese
             paso se cuenta como una entrada nueva.

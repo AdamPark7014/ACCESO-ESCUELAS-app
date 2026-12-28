@@ -26,6 +26,8 @@ export interface DescripcionTipo {
   etiqueta: string;
   /** Qué pide el tutor, en una frase. Va debajo del nombre en el selector. */
   resumen: string;
+  /** Lo mismo, dicho a quien lo pide: la familia. */
+  paraFamilia: string;
   /** Qué pasa al ejecutarla. Es lo que hay que confirmar. */
   alEjecutar: string;
   /** Solo la cancelación borra. Decide el color del botón y del diálogo. */
@@ -36,18 +38,21 @@ export const TIPO_ARCO: Record<TipoArco, DescripcionTipo> = {
   ACCESO: {
     etiqueta: 'Acceso',
     resumen: 'El tutor pide copia de los datos que el colegio tiene de su hijo.',
+    paraFamilia: 'Quiero una copia de los datos que el colegio tiene de mi hijo.',
     alEjecutar: 'Se marca como entregada la copia de los datos. No se borra nada.',
     destructiva: false,
   },
   RECTIFICACION: {
     etiqueta: 'Rectificación',
     resumen: 'El tutor pide corregir un dato inexacto o incompleto.',
+    paraFamilia: 'Quiero que corrijan un dato que está mal o incompleto.',
     alEjecutar: 'Se marca la corrección como aplicada. No se borra nada.',
     destructiva: false,
   },
   CANCELACION: {
     etiqueta: 'Cancelación',
     resumen: 'El tutor pide que se borre el expediente del alumno.',
+    paraFamilia: 'Quiero que borren los datos de mi hijo.',
     alEjecutar:
       'Se borra el expediente del alumno de esta plataforma y se intenta borrar también su ficha en Hik-Connect. No hay vuelta atrás.',
     destructiva: true,
@@ -55,6 +60,7 @@ export const TIPO_ARCO: Record<TipoArco, DescripcionTipo> = {
   OPOSICION: {
     etiqueta: 'Oposición',
     resumen: 'El tutor pide dejar de usar los datos para una finalidad concreta.',
+    paraFamilia: 'No quiero que usen los datos de mi hijo para algo en particular.',
     alEjecutar: 'Se marca la oposición como atendida. No se borra nada.',
     destructiva: false,
   },
@@ -68,6 +74,8 @@ export interface DescripcionEstado {
   etiqueta: string;
   /** Qué falta por hacer. Vacío si el expediente ya está cerrado. */
   siguiente: string;
+  /** En qué va, dicho a la familia: ella no tiene nada que tramitar. */
+  paraFamilia: string;
   tono: TonoEstado;
   /** Un expediente abierto corre plazo; uno cerrado ya no. */
   abierta: boolean;
@@ -77,30 +85,35 @@ export const ESTADO_ARCO: Record<EstadoArco, DescripcionEstado> = {
   RECIBIDA: {
     etiqueta: 'Recibida',
     siguiente: 'Falta ponerla en trámite y responder dentro del plazo.',
+    paraFamilia: 'El colegio ya la recibió y tiene que contestarte antes de esa fecha.',
     tono: 'espera',
     abierta: true,
   },
   EN_TRAMITE: {
     etiqueta: 'En trámite',
     siguiente: 'Falta conceder o negar antes de que venza el plazo de respuesta.',
+    paraFamilia: 'El colegio la está revisando y tiene que contestarte antes de esa fecha.',
     tono: 'trabajo',
     abierta: true,
   },
   CONCEDIDA: {
     etiqueta: 'Concedida',
     siguiente: 'Falta ejecutarla dentro del plazo de ejecución.',
+    paraFamilia: 'El colegio la aceptó. Falta que la cumpla.',
     tono: 'concedida',
     abierta: true,
   },
   NEGADA: {
     etiqueta: 'Negada',
     siguiente: '',
+    paraFamilia: '',
     tono: 'negada',
     abierta: false,
   },
   EJECUTADA: {
     etiqueta: 'Ejecutada',
     siguiente: '',
+    paraFamilia: '',
     tono: 'cerrada',
     abierta: false,
   },

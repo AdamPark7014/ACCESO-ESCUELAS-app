@@ -617,8 +617,8 @@ export function Administracion() {
       titulo="Cobranza"
       descripcion={
         <>
-          Colegiatura de la plataforma de acceso, un cargo por alumno y ciclo. Los cobros los hace
-          la pasarela del colegio; aquí no se emiten facturas (CFDI/IEDU queda fuera de alcance).
+          La cuota de acceso: un cargo por alumno y ciclo. Las familias pagan en línea y aquí ves quién ya pagó.
+          Desde aquí no se emiten facturas.
         </>
       }
       acciones={
@@ -837,7 +837,6 @@ export function Administracion() {
               value={busquedaEnVivo}
               onChange={(e) => escribirBusqueda(e.target.value)}
               InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-              helperText="La búsqueda va al servidor (alumno o familia)."
             />
           </Box>
 

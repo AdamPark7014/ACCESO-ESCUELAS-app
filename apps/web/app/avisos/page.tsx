@@ -18,6 +18,7 @@ import {
   Cargando,
   EstadoError,
   EstadoVacio,
+  IrAlInicio,
   Pagina,
   useAviso,
   usePermisos,
@@ -26,14 +27,29 @@ import { useUsuario } from '../../components/sesion-guard';
 import { haceCuanto } from '../../lib/formato';
 
 const ETIQUETA_ESTADO: Record<string, string> = {
-  PENDIENTE: 'En cola',
-  ENVIADO: 'Enviado',
-  FALLIDO: 'Fallido',
-  DESCARTADO: 'Descartado',
+  PENDIENTE: 'Por enviar',
+  ENVIADO: 'Enviados',
+  FALLIDO: 'No se pudieron enviar',
+  DESCARTADO: 'No se enviaron',
+};
+
+/** Lo mismo, para un aviso suelto. */
+const ESTADO_DE_UNO: Record<string, string> = {
+  FALLIDO: 'no se pudo enviar',
+  DESCARTADO: 'no se envió',
+};
+
+const ETIQUETA_TIPO: Record<string, string> = {
+  ENTRADA: 'Entrada',
+  SALIDA: 'Salida',
+  INASISTENCIA: 'No llegó a la escuela',
+  COBRO: 'Pago',
+  CONSENTIMIENTO: 'Autorización',
+  COMUNICADO: 'Comunicado',
 };
 
 const ETIQUETA_CANAL: Record<string, string> = {
-  INAPP: 'Portal',
+  INAPP: 'App y portal',
   WHATSAPP: 'WhatsApp',
   SMS: 'SMS',
   CORREO: 'Correo',
@@ -79,7 +95,7 @@ export default function ColaAvisosPage() {
     setOcupado('despachar');
     try {
       await avisosEscolares.despachar(tenantId);
-      avisoUi.exito('Pasada del despachador lanzada');
+      avisoUi.exito('Listo, se están enviando los avisos pendientes.');
       await cargar();
     } catch (e) {
       avisoUi.desdeError(e);
@@ -93,7 +109,7 @@ export default function ColaAvisosPage() {
     setOcupado(id);
     try {
       await avisosEscolares.reintentar(tenantId, id);
-      avisoUi.exito('Aviso vuelto a la cola');
+      avisoUi.exito('Listo, el aviso se vuelve a enviar.');
       await cargar();
     } catch (e) {
       avisoUi.desdeError(e);
@@ -102,28 +118,16 @@ export default function ColaAvisosPage() {
     }
   }
 
-  if (!permisos.puedeVerColaAvisos) {
-    return (
-      <Pagina titulo="Cola de avisos">
-        <EstadoVacio
-          titulo="Sin acceso"
-          descripcion="Solo dirección y administración ven el estado de la cola."
-        />
-      </Pagina>
-    );
-  }
+  if (!permisos.puedeVerColaAvisos) return <IrAlInicio />;
 
   return (
     <Pagina
-      titulo="Cola de avisos"
-      descripcion="Qué salió, qué falló y por qué. Un FALLIDO se puede volver a intentar; uno ya entregado no."
+      titulo="Avisos a las familias"
+      descripcion="Qué avisos salieron, cuáles no y por qué. Los que no se pudieron enviar se pueden volver a intentar."
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap">
           <Button component={Link} href="/inasistencia" variant="text">
             Inasistencia
-          </Button>
-          <Button component={Link} href="/familia/preferencias" variant="text">
-            Canales (familias)
           </Button>
           <Button
             startIcon={<RefreshIcon />}
@@ -138,7 +142,7 @@ export default function ColaAvisosPage() {
             onClick={() => void despachar()}
             disabled={ocupado !== null}
           >
-            {ocupado === 'despachar' ? 'Despachando…' : 'Despachar ahora'}
+            {ocupado === 'despachar' ? 'Enviando…' : 'Enviar pendientes'}
           </Button>
         </Stack>
       }
@@ -149,20 +153,17 @@ export default function ColaAvisosPage() {
       {cola ? (
         <Stack spacing={2}>
           <Alert severity="info">
-            Los avisos de inasistencia se encolan en{' '}
+            Los avisos de «no llegó a la escuela» se mandan desde{' '}
             <Link href="/inasistencia" style={{ color: 'inherit' }}>
               Inasistencia
             </Link>
-            ; las familias eligen canal en{' '}
-            <Link href="/familia/preferencias" style={{ color: 'inherit' }}>
-              Canales de aviso
-            </Link>
-            . Un DESCARTADO suele ser baja voluntaria o candado del plantel.
+            . Si uno aparece como «no se envió», lo más común es que la familia haya apagado ese aviso o que la
+            escuela lo tenga retenido.
           </Alert>
 
           {cola.conteos.length === 0 ? (
             <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              Todavía no hay avisos en la cola de este plantel.
+              Todavía no hay avisos.
             </Typography>
           ) : (
             <Stack spacing={1.25}>
@@ -180,7 +181,7 @@ export default function ColaAvisosPage() {
                         <Chip
                           size="small"
                           color={COLOR_ESTADO[estado] ?? 'default'}
-                          label={`${total} total`}
+                          label={`${total} en total`}
                         />
                         {filas.map((c) => (
                           <Chip
@@ -199,12 +200,12 @@ export default function ColaAvisosPage() {
           )}
 
           <Typography variant="h6" component="h2">
-            Últimos problemas
+            Los últimos que no salieron
           </Typography>
           {cola.ultimosProblemas.length === 0 ? (
             <EstadoVacio
-              titulo="Sin fallos recientes"
-              descripcion="No hay avisos FALLIDO ni DESCARTADO en las últimas filas."
+              titulo="Todo salió bien"
+              descripcion="Ningún aviso reciente se quedó sin enviar."
             />
           ) : (
             <Stack spacing={1.25}>
@@ -219,11 +220,11 @@ export default function ColaAvisosPage() {
                     >
                       <Stack spacing={0.5} sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontWeight: 700 }}>
-                          {p.tipo} · {p.canal} · {p.estado}
+                          {ETIQUETA_TIPO[p.tipo] ?? 'Aviso'} · {ETIQUETA_CANAL[p.canal] ?? p.canal} · {ESTADO_DE_UNO[p.estado] ?? p.estado}
                         </Typography>
                         <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
                           {haceCuanto(p.creadoEn)}
-                          {p.intentos > 0 ? ` · ${p.intentos} intento(s)` : ''}
+                          {p.intentos > 0 ? ` · ${p.intentos} ${p.intentos === 1 ? 'intento' : 'intentos'}` : ''}
                           {p.error ? ` · ${p.error}` : ''}
                         </Typography>
                       </Stack>

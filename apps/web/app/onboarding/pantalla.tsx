@@ -17,7 +17,6 @@ import {
 } from '@mui/material';
 import CheckIcon from '@mui/icons-material/CheckRounded';
 import CampaignIcon from '@mui/icons-material/CampaignOutlined';
-import LockIcon from '@mui/icons-material/LockOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
 import type {
@@ -32,7 +31,7 @@ import type {
 
 import {
   Cargando,
-  EstadoVacio,
+  IrAlInicio,
   Pagina,
   useAviso,
   useConfirmar,
@@ -198,7 +197,9 @@ export function PantallaOnboarding() {
       const c = await gobiernoAlta.conexion();
       setConexion(c);
       setConexionIlegible(false);
-      if (c.configurado) aviso.exito('Los torniquetes responden. La conexión está en pie.');
+      if (c.configurado && c.conectado === false)
+        aviso.info('El sistema de los torniquetes no contesta. Prueba otra vez en unos minutos.');
+      else if (c.configurado) aviso.exito('Los torniquetes responden. La conexión está en pie.');
       else
         aviso.info(
           'El servidor sigue sin sesión con la nube de los torniquetes. Quien administra el servidor tiene que completarla.',
@@ -304,17 +305,7 @@ export function PantallaOnboarding() {
 
   /* ── Puertas cerradas ──────────────────────────────────────────────── */
 
-  if (!puede) {
-    return (
-      <Pagina titulo="Alta del colegio">
-        <EstadoVacio
-          icono={<LockIcon />}
-          titulo="Tu cuenta no dirige el alta del colegio"
-          descripcion="Dejar un colegio listo toca las puertas, el padrón y el acceso de las familias, así que lo lleva la dirección del plantel. Si necesitas que se sincronice algo, pídeselo."
-        />
-      </Pagina>
-    );
-  }
+  if (!puede) return <IrAlInicio />;
 
   return (
     <Pagina

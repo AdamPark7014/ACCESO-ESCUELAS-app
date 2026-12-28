@@ -93,11 +93,11 @@ const POR_MOTIVO: Record<string, Situacion> = {
   ),
   CONCENTRACION_PLANTEL: RETENIDO_GENERICO(
     'Retenido: faltó medio plantel',
-    'Faltaron tantos a la vez que parece un fallo de la plataforma y no doscientas ausencias reales. El candado prefiere no avisar a avisar en falso a todo el colegio.',
+    'Faltaron tantos a la vez que parece una falla de los lectores y no ausencias reales. Es mejor revisar antes que avisar en falso a todo el colegio.',
   ),
   CONCENTRACION_GRUPO: RETENIDO_GENERICO(
     'Retenido: faltó el grupo entero',
-    'Casi todo el grupo figura ausente. Suele ser una salida, un cambio de aula o un lector de ese acceso: el candado retiene el aviso hasta que alguien lo mire.',
+    'Casi todo el grupo figura ausente. Suele ser una salida, un cambio de aula o un lector que falla: el aviso espera a que alguien lo revise.',
   ),
 };
 
@@ -134,7 +134,7 @@ export function situacionDe(
       color: 'info',
       variable: 'var(--ae-info)',
       explicacion:
-        'Pasa los tres candados. Entra en la cola en cuanto alguien pulse «Encolar avisos»; el envío automático está apagado por omisión.',
+        'Su familia recibirá el aviso en cuanto dirección pulse «Avisar a las familias», o solo si el envío automático está encendido.',
       hayQueLlamar: false,
     };
   }
@@ -187,10 +187,10 @@ export function explicacionesDelServidor(
 /* ── Lo que de verdad salió ────────────────────────────────────────────── */
 
 const ESTADO_AVISO: Record<string, { uno: string; varios: string }> = {
-  PENDIENTE: { uno: 'pendiente', varios: 'pendientes' },
+  PENDIENTE: { uno: 'por enviar', varios: 'por enviar' },
   ENVIADO: { uno: 'enviado', varios: 'enviados' },
-  FALLIDO: { uno: 'fallido', varios: 'fallidos' },
-  DESCARTADO: { uno: 'descartado', varios: 'descartados' },
+  FALLIDO: { uno: 'con falla', varios: 'con falla' },
+  DESCARTADO: { uno: 'no enviado', varios: 'no enviados' },
 };
 
 /** Los estados que significan «esto no llegó y no va a llegar solo». */
@@ -232,8 +232,8 @@ export function leerCola(cola: ResumenInasistencia['cola'] | undefined): ColaDel
 
 const MOTIVO_DESCARTE: Record<string, string> = {
   ALUMNO_INACTIVO: 'de baja',
-  DIA_NO_LABORABLE: 'el día no es laborable para su nivel',
-  AUN_NO_ES_HORA: 'todavía no vence la tolerancia de su nivel',
+  DIA_NO_LABORABLE: 'sin clases ese día',
+  AUN_NO_ES_HORA: 'todavía a tiempo de llegar',
   TIENE_ENTRADA: 'sí registraron entrada',
   JUSTIFICADO: 'con justificante',
 };
