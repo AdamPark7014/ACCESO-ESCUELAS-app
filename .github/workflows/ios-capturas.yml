@@ -33,8 +33,8 @@ jobs:
         working-directory: apps/movil-nativo/ios
         run: xcodegen generate
 
-      # El modelo no va escrito a mano: GitHub cambia los simuladores del Mac sin avisar y «iPhone 16» dejó de existir
-      # (28-12-2026). Se toma el iOS más nuevo instalado y, en él, el iPhone 16 si está; si no, el primer iPhone.
+      # El modelo no va escrito a mano: GitHub cambia los simuladores del Mac sin avisar y `name=iPhone 16,OS=latest` dejó
+      # de encontrar equipo (28-12-2026). Se toma el iOS más nuevo instalado y, en él, el iPhone 16 si está; si no, el primer iPhone.
       - name: Elegir simulador
         run: |
           xcrun simctl list devices available --json | node -e '
