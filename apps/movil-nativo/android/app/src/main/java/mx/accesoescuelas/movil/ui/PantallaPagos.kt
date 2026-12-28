@@ -22,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,7 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
                 BarraDePago(
                     total = total,
                     elegidos = estado.elegidos.size,
+                    quePaga = estado.cuenta?.let { Colegiaturas.queSePaga(it, estado.elegidos) }.orEmpty(),
                     medios = medios,
                     pagando = estado.pagando,
                     error = estado.errorCuenta,
@@ -280,9 +282,10 @@ private fun RenglonCuota(c: CuotaPorPagar, medios: List<String>, enabled: Boolea
         }
         medios.forEachIndexed { i, m ->
             Spacer(Modifier.height(8.dp))
-            val etiqueta = if (enabled) "Pagar cuota con ${Colegiaturas.etiquetaMedio(m)}" else "Abriendo el pago…"
+            val etiqueta = if (enabled) "Pagar cuota de ${Colegiaturas.pesos(c.totalCentavos)} con ${Colegiaturas.etiquetaMedio(m)}" else "Abriendo el pago…"
             val forma = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            if (i == 0) Button(onClick = { alPagar(m) }, enabled = enabled, modifier = forma) { Text(etiqueta) }
+            // Relleno suave: el botón lleno de esta pantalla es el de abajo, que cobra lo marcado.
+            if (i == 0) FilledTonalButton(onClick = { alPagar(m) }, enabled = enabled, modifier = forma) { Text(etiqueta) }
             else OutlinedButton(onClick = { alPagar(m) }, enabled = enabled, modifier = forma) { Text(etiqueta) }
         }
     }
@@ -336,6 +339,7 @@ private fun RenglonCargo(c: CargoPorPagar, elegido: Boolean, enabled: Boolean, s
 private fun BarraDePago(
     total: Long,
     elegidos: Int,
+    quePaga: String,
     medios: List<String>,
     pagando: Boolean,
     error: String?,
@@ -359,10 +363,8 @@ private fun BarraDePago(
                 return@Column
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (elegidos == 1) "1 cargo" else "$elegidos cargos",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                // Qué se paga, no solo cuántos: con la cuota aparte, «1 cargo» no decía de quién ni de qué.
+                Text(quePaga, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
                 Text(Colegiaturas.pesos(total), fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))

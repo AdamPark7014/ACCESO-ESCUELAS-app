@@ -187,9 +187,18 @@ struct PantallaPagos: View {
 
     @ViewBuilder
     private func botonDeCuota(_ c: CuotaPorPagar, medio: String, principal: Bool) -> some View {
-        let texto = modelo.estado.pagando ? "Abriendo el pago…" : "Pagar cuota con \(Colegiaturas.etiquetaMedio(medio))"
+        let texto = modelo.estado.pagando ? "Abriendo el pago…" : "Pagar cuota de \(Colegiaturas.pesos(c.totalCentavos)) con \(Colegiaturas.etiquetaMedio(medio))"
         if principal {
-            BotonPrincipal(texto: texto, habilitado: !modelo.estado.pagando) { modelo.pagarCuota(c.id, medio: medio) }
+            // Relleno suave: el botón lleno de esta pantalla es el de abajo, que cobra lo marcado.
+            Button { modelo.pagarCuota(c.id, medio: medio) } label: {
+                Text(texto).font(.body.weight(.semibold))
+                    .foregroundColor(Marca.sobreContenedor)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Marca.contenedor)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+                .buttonStyle(.plain)
+                .disabled(modelo.estado.pagando)
         } else {
             Button { modelo.pagarCuota(c.id, medio: medio) } label: {
                 Text(texto).frame(maxWidth: .infinity).frame(minHeight: 48)
@@ -202,11 +211,11 @@ struct PantallaPagos: View {
     @ViewBuilder
     private func renglon(_ c: CargoPorPagar, seleccionable: Bool) -> some View {
         let elegido = modelo.estado.elegidos.contains(c.id)
-        let detalle: String = {
+        let detalle: [String] = {
             var d = [c.vencido ? "Venció el \(Colegiaturas.fechaCorta(c.venceEn))" : "Vence el \(Colegiaturas.fechaCorta(c.venceEn))"]
             if c.descuentoCentavos > 0 { d.append("beca −\(Colegiaturas.pesos(c.descuentoCentavos))") }
             if c.recargoCentavos > 0 { d.append("recargo \(Colegiaturas.pesos(c.recargoCentavos))") }
-            return d.joined(separator: " · ")
+            return d
         }()
         let cuerpo = HStack(spacing: 12) {
             // Sin pago en línea no hay qué marcar: sin casilla.
@@ -218,7 +227,7 @@ struct PantallaPagos: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.descripcion).foregroundColor(Marca.tinta)
-                Text(detalle)
+                Detalles(partes: detalle)
                     .font(.caption)
                     .foregroundColor(c.vencido ? Acceso.denegado : Marca.textoTenue)
             }
@@ -258,8 +267,9 @@ struct PantallaPagos: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack {
-                    Text(n == 1 ? "1 cargo" : "\(n) cargos").font(.subheadline)
-                    Spacer()
+                    // Qué se paga, no solo cuántos: con la cuota aparte, «1 cargo» no decía de quién ni de qué.
+                    Text(Colegiaturas.queSePaga(c, modelo.estado.elegidos)).font(.subheadline)
+                    Spacer(minLength: 8)
                     Text(Colegiaturas.pesos(total)).fontWeight(.bold).monospacedDigit()
                 }
                 ForEach(Array(c.mediosEnLinea.enumerated()), id: \.offset) { i, medio in

@@ -46,6 +46,12 @@ final class ColegiaturasTests: XCTestCase {
         XCTAssertEqual(Colegiaturas.pesos(1_047_050), "$10,470.50")
     }
 
+    func testLaBarraDiceQueSePagaCuandoEsUnSoloCargo() {
+        let uno = Colegiaturas.queSePaga(cuenta, ["c1"])
+        XCTAssertTrue(uno.hasPrefix(PortadaDeLaFamilia.nombreDePila(cuenta.hijos[0].nombre) + " · "))
+        XCTAssertEqual(Colegiaturas.queSePaga(cuenta, ["c1", "c3"]), "2 cargos")
+    }
+
     func testLoPagadoEnCajaSaleDeLoElegido() {
         let despues = CuentaDeLaFamilia(hijos: [cuenta.hijos[0]], totalHoyCentavos: 0, vencidoCentavos: 0, mediosEnLinea: [])
         XCTAssertEqual(Colegiaturas.depurar(despues, ["c1", "c3"]), ["c1"])

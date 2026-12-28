@@ -35,6 +35,10 @@ final class CapturasUITests: XCTestCase {
         // La fila «por pagar» de Hoy y la pestaña llevan a lo mismo: el estado de cuenta.
         tocarPestana("Pagos")
         capturar("familia-2-pagos")
+        // La cuota de acceso de Héctor, con su botón, queda más abajo que lo vencido de Rafael.
+        app.swipeUp()
+        capturar("familia-2b-pagos-cuota")
+        app.swipeDown()
         salir()
     }
 

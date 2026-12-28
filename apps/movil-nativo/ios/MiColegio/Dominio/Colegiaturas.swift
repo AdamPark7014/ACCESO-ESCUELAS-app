@@ -75,6 +75,13 @@ enum Colegiaturas {
         }
     }
 
+    /// Lo elegido en palabras: «Rafael · Colegiatura noviembre 2026» si es uno, «3 cargos» si son más.
+    static func queSePaga(_ cuenta: CuentaDeLaFamilia, _ elegidos: Set<String>) -> String {
+        let cargos = cuenta.hijos.flatMap { h in h.pendientes.filter { elegidos.contains($0.id) }.map { (h, $0) } }
+        guard cargos.count == 1, let (hijo, cargo) = cargos.first else { return "\(cargos.count) cargos" }
+        return "\(PortadaDeLaFamilia.nombreDePila(hijo.nombre)) · \(cargo.descripcion)"
+    }
+
     /// Se quita lo que ya no está pendiente (se pagó en otra pestaña o en caja).
     static func depurar(_ cuenta: CuentaDeLaFamilia, _ elegidos: Set<String>) -> Set<String> {
         let vivos = Set(cuenta.hijos.flatMap { h in h.pendientes.map { $0.id } })

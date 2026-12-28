@@ -225,8 +225,8 @@ private struct TarjetaDelHijo: View {
                 AvatarDelHijo(nombre: hijo.nombre, indice: indice)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PortadaDeLaFamilia.nombreDePila(hijo.nombre)).font(.headline).foregroundColor(Marca.tinta).lineLimit(1)
-                    let grupo = [hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }.joined(separator: "\u{00A0}· ")
-                    Text(grupo.isEmpty ? "Sin grupo" : grupo)
+                    let grupo = [hijo.grupo, nivelLegible(hijo.nivel)].compactMap { $0 }
+                    Detalles(partes: grupo.isEmpty ? ["Sin grupo"] : grupo)
                         .font(.caption).foregroundColor(Marca.textoTenue)
                 }
                 Spacer(minLength: 8)

@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-28 15:20 México (claude-code) — Pagos dice qué cobra cada botón (iPhone y Android). Sin publicar ni desplegar.**
+  - **Capturas nuevas de iPhone (`f2b2400`, 16 pantallas):** las 4 fallas graves ya no están. Quedaba confuso Pagos, con dos botones azules.
+  - **Cambio:** la cuota de acceso dice «Pagar cuota de $200.00 con tarjeta», en tono suave; la barra de abajo dice «Rafael · Colegiatura noviembre 2026» en vez de «1 cargo».
+  - **iPhone:** botón apagado legible (iOS lo aclaraba otra vez), datos que no caben van en dos renglones sin punto colgado, y una captura más con la cuota a la vista.
+  - **Probado:** Android 174 pruebas y compila; paridad en orden; lógica de iOS en Linux. La prueba nueva de iOS y la compilación se confirman en GitHub.
+  - **Pendiente:** ver esa captura; el inicio del alumno se ve vacío (cambio visual: mockup y visto bueno de Adam); 12 grupos del capataz en curso en la laptop.
+
 - **2026-12-28 14:20 México (claude-code) — iPhone: arreglos tras revisar a ojo las 15 capturas. Sin publicar en tiendas ni desplegar.**
   - **Capturas:** la corrida de iOS terminó completa (familia, alumno y maestro). Se revisaron a ojo: 4 fallas graves y varias medianas.
   - **Azul de iOS en vez del de la marca:** `TemaColegio` existía pero nadie lo usaba. Ya envuelve la raíz, y las alertas del sistema toman `AccentColor`.

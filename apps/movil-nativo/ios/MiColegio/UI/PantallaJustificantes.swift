@@ -155,8 +155,15 @@ struct BotonPrincipal: View {
             .background(habilitado || ocupado ? Marca.azul : Marca.orillaSuave)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SinAtenuar())
         .disabled(!habilitado || ocupado)
+    }
+}
+
+/// `.plain` aclara todo el botón al apagarlo y el gris legible quedaba en 2.1:1. Aquí solo cambia al apretarlo.
+private struct SinAtenuar: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

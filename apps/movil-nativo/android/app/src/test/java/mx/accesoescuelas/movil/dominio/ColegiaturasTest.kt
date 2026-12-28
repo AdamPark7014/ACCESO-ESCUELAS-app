@@ -43,6 +43,14 @@ class ColegiaturasTest {
     }
 
     @Test
+    fun `la barra dice que se paga cuando es un solo cargo`() {
+        val hijo = cuenta.hijos[0]
+        val esperado = PortadaDeLaFamilia.nombreDePila(hijo.nombre) + " · " + hijo.pendientes.first { it.id == "c1" }.descripcion
+        assertEquals(esperado, Colegiaturas.queSePaga(cuenta, setOf("c1")))
+        assertEquals("2 cargos", Colegiaturas.queSePaga(cuenta, setOf("c1", "c3")))
+    }
+
+    @Test
     fun `el total se suma en centavos enteros sin descuadre`() {
         assertEquals(1_047_050L, Colegiaturas.totalElegido(cuenta, setOf("c1", "c3")))
         assertEquals("\$10,470.50", Colegiaturas.pesos(1_047_050))

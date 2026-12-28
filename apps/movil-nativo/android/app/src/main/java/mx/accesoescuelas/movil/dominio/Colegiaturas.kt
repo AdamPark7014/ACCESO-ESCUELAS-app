@@ -84,6 +84,13 @@ object Colegiaturas {
     fun conPendientesPrimero(hijos: List<HijoConCuenta>): List<HijoConCuenta> =
         hijos.sortedBy { if (it.debeVencido) 0 else if (it.debeAlgo) 1 else 2 }
 
+    /** Lo elegido en palabras: «Rafael · Colegiatura noviembre 2026» si es uno, «3 cargos» si son más. */
+    fun queSePaga(cuenta: CuentaDeLaFamilia, elegidos: Set<String>): String {
+        val cargos = cuenta.hijos.flatMap { h -> h.pendientes.filter { it.id in elegidos }.map { h to it } }
+        val (hijo, cargo) = cargos.singleOrNull() ?: return "${cargos.size} cargos"
+        return "${PortadaDeLaFamilia.nombreDePila(hijo.nombre)} · ${cargo.descripcion}"
+    }
+
     /** Suma en centavos de los cargos elegidos que siguen pendientes. */
     fun totalElegido(cuenta: CuentaDeLaFamilia, elegidos: Set<String>): Long =
         cuenta.hijos.sumOf { h -> h.pendientes.filter { it.id in elegidos }.sumOf { it.totalCentavos } }

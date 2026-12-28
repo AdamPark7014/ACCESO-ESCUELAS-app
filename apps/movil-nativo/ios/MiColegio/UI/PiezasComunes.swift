@@ -47,6 +47,20 @@ struct AvisoEnLinea: View {
     }
 }
 
+/// Datos cortos en un renglón, separados con « · ». Si no caben van uno por renglón: partido, el punto quedaba colgado.
+struct Detalles: View {
+    let partes: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(partes.joined(separator: " · ")).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(partes.enumerated()), id: \.offset) { _, parte in Text(parte) }
+            }
+        }
+    }
+}
+
 /// Mientras llega la primera respuesta.
 struct IndicadorDeCarga: View {
     var body: some View {
