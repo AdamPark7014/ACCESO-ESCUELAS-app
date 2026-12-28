@@ -15,6 +15,13 @@ final class CapturasUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
+        // iOS pregunta por las notificaciones al entrar como familia: se contesta para que no tape la captura.
+        addUIInterruptionMonitor(withDescription: "Permiso de notificaciones") { alerta in
+            let permitir = alerta.buttons.element(boundBy: 1)
+            guard permitir.exists else { return false }
+            permitir.tap()
+            return true
+        }
         app.launch()
     }
 

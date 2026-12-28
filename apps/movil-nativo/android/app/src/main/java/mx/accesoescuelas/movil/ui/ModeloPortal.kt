@@ -39,6 +39,7 @@ import mx.accesoescuelas.movil.dominio.Preferencias
 import mx.accesoescuelas.movil.dominio.Privacidad
 import mx.accesoescuelas.movil.dominio.PrivacidadDeLaFamilia
 import mx.accesoescuelas.movil.dominio.RelojEscolar
+import mx.accesoescuelas.movil.notificaciones.TelefonoDeAvisos
 import java.time.Instant
 
 /**
@@ -141,6 +142,7 @@ enum class ResultadoPago { CONFIRMANDO, PAGADO, EN_PROCESO, SIN_COBRO }
 class ModeloPortal(
     private val fuente: FuenteDelPortal,
     private val almacen: AlmacenSesion,
+    private val telefono: TelefonoDeAvisos,
     private val ahora: () -> Instant = { Instant.now() },
 ) : ViewModel() {
 
@@ -919,7 +921,18 @@ class ModeloPortal(
         }
     }
 
+    /** En cada apertura con sesión de familia: el identificador del teléfono puede haber cambiado. */
+    fun encenderNotificaciones() {
+        if (_estado.value.sesion?.rol == "TUTOR") telefono.encender()
+    }
+
+    /** Tocó una notificación: se abre donde está lo que decía. Con la sesión vencida gana la entrada. */
+    fun abrirDesdeNotificacion(tipo: String) {
+        if (_estado.value.sesion?.rol == "TUTOR") irA(destinoDeNotificacion(tipo))
+    }
+
     fun salir() {
+        _estado.value.sesion?.let { telefono.apagar(it) }
         almacen.borrar()
         _estado.value = EstadoPortal()
     }
@@ -932,7 +945,7 @@ class ModeloPortal(
         _estado.value = EstadoPortal(error = ACTIVAR_DOS_PASOS_EN_LA_WEB)
     }
 
-    /** Lo que llama el aviso global cuando el servidor contesta 401. */
+    /** Lo que llama el aviso global cuando el servidor contesta 401. El teléfono sigue recibiendo: la familia no salió. */
     fun sesionExpirada() {
         almacen.borrar()
         _estado.value = EstadoPortal(error = "Tu sesión terminó. Vuelve a entrar.")
@@ -941,12 +954,16 @@ class ModeloPortal(
     class Fabrica(
         private val fuente: FuenteDelPortal,
         private val almacen: AlmacenSesion,
+        private val telefono: TelefonoDeAvisos,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            ModeloPortal(fuente, almacen) as T
+            ModeloPortal(fuente, almacen, telefono) as T
     }
 }
+
+/** «Pagos» si habla de dinero; lo demás está en la lista de avisos. */
+internal fun destinoDeNotificacion(tipo: String): Pestana = if (tipo == "COBRO") Pestana.PAGOS else Pestana.AVISOS
 
 /**
  * El alta de la verificación (leer el QR con otra app y confirmar) se hace una vez en la web: en el mismo teléfono

@@ -22,14 +22,24 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
 import mx.accesoescuelas.movil.dominio.PreferenciaDeAviso
 import mx.accesoescuelas.movil.dominio.Preferencias
+import mx.accesoescuelas.movil.notificaciones.Notificaciones
 
 /**
  * «Cómo te avisamos»: por cada tipo de aviso de acceso, si lo quieres y por dónde (en el portal, WhatsApp, SMS,
@@ -57,6 +67,7 @@ fun PantallaCanales(estado: EstadoPortal, modelo: ModeloPortal) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                NotificacionesApagadas()
                 estado.errorDeAccion?.let { Aviso(it, MaterialTheme.colorScheme.error, alCerrar = { modelo.cerrarErrorDeAccion() }) }
                 carga.error?.let {
                     if (carga.datos == null) EstadoDeError(it, { modelo.cargarPreferencias() })
@@ -76,6 +87,32 @@ fun PantallaCanales(estado: EstadoPortal, modelo: ModeloPortal) {
                 }
             }
         }
+    }
+}
+
+/**
+ * «En el teléfono» encendido aquí no suena si Android tiene apagadas las notificaciones de la app: se dice y se lleva
+ * a los ajustes. Al volver de ellos se mira otra vez.
+ */
+@Composable
+private fun NotificacionesApagadas() {
+    val contexto = LocalContext.current
+    val notificaciones = remember { Notificaciones(contexto) }
+    var apagadas by remember { mutableStateOf(notificaciones.apagadasEnElTelefono) }
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(ciclo) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) apagadas = notificaciones.apagadasEnElTelefono
+        }
+        ciclo.addObserver(observador)
+        onDispose { ciclo.removeObserver(observador) }
+    }
+    if (apagadas) {
+        Aviso(
+            "Este teléfono tiene apagadas las notificaciones de QuillSlate.",
+            MaterialTheme.colorScheme.primary,
+            alActivar = { contexto.startActivity(notificaciones.ajustes()) },
+        )
     }
 }
 

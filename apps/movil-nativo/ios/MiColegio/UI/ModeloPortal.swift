@@ -115,11 +115,18 @@ final class ModeloPortal: ObservableObject {
 
     private let fuente: FuenteDelPortal
     private let almacen: AlmacenDeSesion
+    private weak var telefono: TelefonoDeAvisos?
     private let ahora: () -> Date
 
-    init(fuente: FuenteDelPortal, almacen: AlmacenDeSesion, ahora: @escaping () -> Date = { Date() }) {
+    init(
+        fuente: FuenteDelPortal,
+        almacen: AlmacenDeSesion,
+        telefono: TelefonoDeAvisos? = nil,
+        ahora: @escaping () -> Date = { Date() }
+    ) {
         self.fuente = fuente
         self.almacen = almacen
+        self.telefono = telefono
         self.ahora = ahora
         self.estado = EstadoPortal(sesion: almacen.leer())
     }
@@ -880,13 +887,24 @@ final class ModeloPortal: ObservableObject {
         ISO8601DateFormatter().string(from: fecha)
     }
 
+    /// En cada apertura con sesión de familia: el identificador del teléfono puede haber cambiado.
+    func encenderNotificaciones() {
+        if estado.sesion?.rol == "TUTOR" { telefono?.encender() }
+    }
+
+    /// Tocó una notificación: se abre donde está lo que decía. Con la sesión vencida gana la entrada.
+    func abrirDesdeNotificacion(_ tipo: String) {
+        guard estado.sesion?.rol == "TUTOR" else { return }
+        irA(NotificacionTocada.abrePagos(tipo) ? .pagos : .avisos)
+    }
 
     func salir() {
+        if let sesion = estado.sesion { telefono?.apagar(sesion) }
         almacen.borrar()
         publicar { _ in EstadoPortal() }
     }
 
-    /// Lo que llama el aviso global cuando el servidor contesta 401.
+    /// Lo que llama el aviso global cuando el servidor contesta 401. El teléfono sigue recibiendo: la familia no salió.
     ///
     /// Idempotente a propósito: `NotificationCenter` no colapsa avisos como sí
     /// hace el `SharedFlow` de Android, así que tres 401 simultáneos llegan tres

@@ -33,10 +33,11 @@ describe('PreferenciasAvisoService', () => {
     }
     expect(todas.find((p) => p.tipo === 'INASISTENCIA')?.canales).toEqual([
       'INAPP',
+      'PUSH',
       'WHATSAPP',
       'CORREO',
     ]);
-    expect(todas.find((p) => p.tipo === 'ENTRADA')?.canales).toEqual(['INAPP']);
+    expect(todas.find((p) => p.tipo === 'ENTRADA')?.canales).toEqual(['INAPP', 'PUSH', 'CORREO']);
   });
 
   it('distingue «no configurado» de «no quiero»', async () => {

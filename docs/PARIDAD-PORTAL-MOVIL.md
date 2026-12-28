@@ -97,9 +97,6 @@ ninguno.
 
 ## 5. Lo que NO entra
 
-- **Push.** El esquema está (`DispositivoPush`, `CanalNotificacion.PUSH`) y no
-  hay endpoint de alta ni adaptador de envío. Sin eso, registrar un aparato
-  desde la app no lleva a ninguna parte.
 - **Modo sin conexión.** Merece su turno, con las tres defensas que la auditoría
   de NEXARA documenta: clave de caché por usuario, `Idempotency-Key` al encolar,
   y 401 en el reenvío que renueva en vez de descartar en silencio.

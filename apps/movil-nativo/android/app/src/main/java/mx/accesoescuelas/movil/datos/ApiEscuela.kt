@@ -6,6 +6,7 @@ import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -411,6 +412,38 @@ interface ApiAvisos {
         @Path("tenantId") tenantId: String,
         @Path("tipo") tipo: String,
     ): PreferenciaDeAvisoDto
+}
+
+/** `POST avisos/dispositivos`: este teléfono recibe las notificaciones de la cuenta. */
+@JsonClass(generateAdapter = true)
+data class PeticionRegistrarTelefono(
+    val token: String,
+    val plataforma: String,
+    val modelo: String,
+    val appVersion: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class PeticionRetirarTelefono(val token: String)
+
+/**
+ * El alta y la baja del teléfono. La sesión va explícita y no por el interceptor: la baja se manda cuando la sesión
+ * ya se borró de la app, y un 401 aquí no debe cerrar la de quien entró después.
+ */
+interface ApiTelefono {
+    @POST("tenants/{tenantId}/avisos/dispositivos")
+    suspend fun registrar(
+        @Path("tenantId") tenantId: String,
+        @Header("Authorization") sesion: String,
+        @Body cuerpo: PeticionRegistrarTelefono,
+    )
+
+    @POST("tenants/{tenantId}/avisos/dispositivos/retirar")
+    suspend fun retirar(
+        @Path("tenantId") tenantId: String,
+        @Header("Authorization") sesion: String,
+        @Body cuerpo: PeticionRetirarTelefono,
+    )
 }
 
 /* ── Justificantes (justificantes.controller.ts) ──

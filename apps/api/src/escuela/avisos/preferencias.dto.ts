@@ -15,10 +15,10 @@ export class GuardarPreferenciaDto {
     example: ['INAPP', 'CORREO'],
     description:
       'Canales aceptados, EN ORDEN de preferencia: se entrega por el primero ' +
-      'que se pueda usar. Vacío = baja voluntaria de ese tipo de aviso.',
+      'que se pueda usar. PUSH (el celular) sale además, no en vez de otro. Vacío = baja voluntaria de ese tipo de aviso.',
   })
   @IsArray()
-  @ArrayMaxSize(4)
+  @ArrayMaxSize(CANALES_AVISO.length)
   @IsIn(CANALES_AVISO as unknown as string[], { each: true })
   canales!: CanalAviso[];
 }

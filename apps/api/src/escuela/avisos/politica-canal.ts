@@ -10,6 +10,10 @@ import type { CanalAviso, TipoAviso } from '../mensajeria/puerto';
  *    permite «mándalo por WhatsApp y por correo y por SMS», alguien lo va a
  *    encender y la factura de Meta se come el margen. La fila de la cola
  *    guarda el canal por el que de verdad salió.
+ *    La **notificación al celular (`PUSH`) es la excepción**: no cuesta por
+ *    mensaje, así que sale primero y ADEMÁS del canal externo. Adam lo eligió
+ *    así el 28-12-2026: «App con notificación, y correo». `elegirCanal` no la
+ *    conoce; la manda el despachador antes de preguntar.
  * 2. **La fila del portal existe siempre.** `INAPP` no es un canal que se
  *    entregue: es la fila misma. Que el aviso esté en la tabla ya es estar en
  *    el portal familia. Por eso `INAPP` en la lista significa «basta con el
@@ -28,26 +32,24 @@ import type { CanalAviso, TipoAviso } from '../mensajeria/puerto';
  * —el orden lo pone la preferencia del tutor— pero es el criterio con el que
  * se eligieron los canales por omisión de más abajo.
  */
-export const ORDEN_DE_COSTO: readonly CanalAviso[] = ['INAPP', 'CORREO', 'SMS', 'WHATSAPP'];
+export const ORDEN_DE_COSTO: readonly CanalAviso[] = ['INAPP', 'PUSH', 'CORREO', 'SMS', 'WHATSAPP'];
 
 /**
  * Canales por omisión, por tipo de aviso.
  *
- * ENTRADA y SALIDA se quedan **solo en el portal**: son los avisos de mayor
- * volumen (dos por niño y por día) y los de menor urgencia, porque la familia
- * ya sabe que su hijo va a la escuela. Es exactamente el caso que convierte
- * 200 familias en 4,000 mensajes de WhatsApp al mes. Un colegio que quiera
- * pagarlos puede pedirlos: hay plantilla dada de alta y basta con que el tutor
- * ponga WHATSAPP en su preferencia.
+ * ENTRADA y SALIDA salen como **notificación al celular y por correo**
+ * (Adam, 28-12-2026), nunca por WhatsApp por omisión: son los avisos de mayor
+ * volumen (dos por niño y por día) y WhatsApp se cobra por mensaje. Un colegio
+ * que quiera pagarlo puede pedirlo: hay plantilla dada de alta y basta con que
+ * el tutor ponga WHATSAPP en su preferencia.
  *
- * INASISTENCIA es el único que sale por WhatsApp por omisión, y es el único
- * que lo merece: es información que la madre necesita **ahora**, no cuando
+ * INASISTENCIA sale por WhatsApp por omisión porque lo merece: es información que la madre necesita **ahora**, no cuando
  * abra el correo por la tarde.
  */
 export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
-  ENTRADA: ['INAPP'],
-  SALIDA: ['INAPP'],
-  INASISTENCIA: ['INAPP', 'WHATSAPP', 'CORREO'],
+  ENTRADA: ['INAPP', 'PUSH', 'CORREO'],
+  SALIDA: ['INAPP', 'PUSH', 'CORREO'],
+  INASISTENCIA: ['INAPP', 'PUSH', 'WHATSAPP', 'CORREO'],
   TAREA: ['INAPP'],
   CALIFICACION: ['INAPP'],
   BOLETA: ['INAPP', 'CORREO'],
@@ -66,7 +68,7 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
   MENSAJE: ['INAPP', 'CORREO'],
   // Urgente como la inasistencia: el torniquete lo vio entrar y su maestro no lo tiene en clase. WhatsApp sale en
   // cuanto Meta apruebe la plantilla (`PLANTILLAS_EN_REVISION`); mientras, correo y portal.
-  FALTA_A_CLASE: ['INAPP', 'WHATSAPP', 'CORREO'],
+  FALTA_A_CLASE: ['INAPP', 'PUSH', 'WHATSAPP', 'CORREO'],
   // Uno al día por familia: el portal y el correo por omisión. WhatsApp es opción de la familia (o del colegio
   // que lo pague): un mensaje diario por familia son ~20 al mes, y eso sí se nota en la cuota.
   RESUMEN_DIARIO: ['INAPP', 'CORREO'],
@@ -75,10 +77,10 @@ export const CANALES_POR_OMISION: Record<TipoAviso, readonly CanalAviso[]> = {
 const CANALES_VALIDOS: readonly CanalAviso[] = ORDEN_DE_COSTO;
 
 /**
- * Los canales por omisión de un tipo. Entrada y salida se pueden ampliar en el
- * servidor con `AVISOS_ACCESO_CANALES` («INAPP,CORREO» o «INAPP,WHATSAPP,CORREO»)
- * sin tocar código: cuánto gastar en cada paso lo decide quien paga la cuenta.
- * Vacío o ilegible = solo el portal. Lo que elija cada familia siempre manda.
+ * Los canales por omisión de un tipo. Los de entrada y salida se pueden cambiar en
+ * el servidor con `AVISOS_ACCESO_CANALES` («INAPP,PUSH» para no gastar correo, o
+ * «INAPP,PUSH,WHATSAPP,CORREO») sin tocar código: cuánto gastar en cada paso lo
+ * decide quien paga la cuenta. Vacío o ilegible = los de arriba. Lo que elija cada familia siempre manda.
  */
 export function canalesPorOmision(
   tipo: TipoAviso,
@@ -162,8 +164,8 @@ export function elegirCanal(
   }
 
   const probados = new Set(ctx.yaProbados ?? []);
-  const externos = canales.filter((c) => c !== 'INAPP' && !probados.has(c));
-  const estorbos: string[] = [];
+  const externos = canales.filter((c) => c !== 'INAPP' && c !== 'PUSH' && !probados.has(c));
+  const estorbos: string[] = canales.includes('PUSH') ? ['la familia no tiene la app con notificaciones'] : [];
 
   for (const canal of externos) {
     if (canal === 'WHATSAPP') {
@@ -215,8 +217,7 @@ export function elegirCanal(
  * dejar que fallen dentro de tres horas en la cola.
  */
 export function canalesPermitidos(tipo: TipoAviso): CanalAviso[] {
-  const todos: CanalAviso[] = ['INAPP', 'CORREO', 'SMS', 'WHATSAPP'];
-  return todos.filter((c) => c !== 'WHATSAPP' || tipoTienePlantilla(tipo));
+  return ORDEN_DE_COSTO.filter((c) => c !== 'WHATSAPP' || tipoTienePlantilla(tipo));
 }
 
 function sinRepetir(canales: readonly CanalAviso[]): CanalAviso[] {

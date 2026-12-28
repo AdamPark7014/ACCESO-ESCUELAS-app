@@ -17,6 +17,8 @@ import { Roles } from '../auth/decoradores/roles.decorator';
 import { Usuario } from '../auth/decoradores/usuario.decorator';
 import type { UsuarioActual } from '../auth/tipos';
 import { DespachadorAvisosService } from './avisos/despachador.service';
+import { RegistrarDispositivoDto, RetirarDispositivoDto } from './avisos/dispositivos.dto';
+import { DispositivosService } from './avisos/dispositivos.service';
 import { GuardarPreferenciaDto } from './avisos/preferencias.dto';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { ResumenDiarioService } from './resumen-diario.service';
@@ -43,6 +45,7 @@ export class NotificacionesController {
     private readonly despachador: DespachadorAvisosService,
     private readonly avisos: NotificacionesService,
     private readonly resumenDiario: ResumenDiarioService,
+    private readonly dispositivos: DispositivosService,
   ) {}
 
   @Roles('ADMIN', 'DIRECTOR', 'RECEPCION', 'TUTOR', 'SUPER_ADMIN')
@@ -94,6 +97,27 @@ export class NotificacionesController {
     const tutorId = resolverTutorId(quien, tutorIdQuery);
     if (tutorIdQuery) await this.preferencias.exigirPuedeConfigurar(tenantId, quien, tutorId);
     return this.preferencias.restablecer(tenantId, tutorId, exigirTipo(tipo));
+  }
+
+  @Roles('TUTOR')
+  @Ambito(...AMBITOS)
+  @Post('dispositivos')
+  @ApiOperation({ summary: 'Este teléfono recibe las notificaciones de la cuenta con sesión' })
+  registrarDispositivo(
+    @Param('tenantId') tenantId: string,
+    @Body() cuerpo: RegistrarDispositivoDto,
+    @Usuario() quien: UsuarioActual,
+  ) {
+    return this.dispositivos.registrar(tenantId, quien.id, cuerpo);
+  }
+
+  /** `POST` y no `DELETE …/:token`: el token no viaja en la URL, que se queda en los registros. */
+  @Roles('TUTOR')
+  @Ambito(...AMBITOS)
+  @Post('dispositivos/retirar')
+  @ApiOperation({ summary: 'Este teléfono deja de recibir (al cerrar sesión)' })
+  retirarDispositivo(@Body() cuerpo: RetirarDispositivoDto, @Usuario() quien: UsuarioActual) {
+    return this.dispositivos.retirar(quien.id, cuerpo.token);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

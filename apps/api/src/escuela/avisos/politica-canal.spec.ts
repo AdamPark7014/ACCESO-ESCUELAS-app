@@ -44,9 +44,9 @@ describe('politica-canal — preferencia guardada', () => {
     expect(r.origen).toBe('preferencia');
   });
 
-  it('entrada y salida no salen por WhatsApp por omisión: son el gasto grande', () => {
-    expect(CANALES_POR_OMISION.ENTRADA).toEqual(['INAPP']);
-    expect(CANALES_POR_OMISION.SALIDA).toEqual(['INAPP']);
+  it('entrada y salida: celular y correo; WhatsApp no, que es el gasto grande', () => {
+    expect(CANALES_POR_OMISION.ENTRADA).toEqual(['INAPP', 'PUSH', 'CORREO']);
+    expect(CANALES_POR_OMISION.SALIDA).toEqual(['INAPP', 'PUSH', 'CORREO']);
     // La inasistencia sí: es la única que de verdad urge.
     expect(CANALES_POR_OMISION.INASISTENCIA).toContain('WHATSAPP');
   });
@@ -121,14 +121,15 @@ describe('politica-canal — qué se le puede ofrecer al tutor', () => {
   it('WhatsApp solo aparece en los tipos con plantilla aprobada', () => {
     expect(canalesPermitidos('INASISTENCIA')).toContain('WHATSAPP');
     expect(canalesPermitidos('BOLETA')).not.toContain('WHATSAPP');
-    expect(canalesPermitidos('BOLETA')).toEqual(['INAPP', 'CORREO', 'SMS']);
+    expect(canalesPermitidos('BOLETA')).toEqual(['INAPP', 'PUSH', 'CORREO', 'SMS']);
   });
 });
 
 describe('canalesPorOmision — entrada y salida se amplían desde el servidor', () => {
-  it('sin ajuste, o con uno ilegible, solo el portal', () => {
-    expect(canalesPorOmision('ENTRADA', undefined)).toEqual(['INAPP']);
-    expect(canalesPorOmision('SALIDA', 'telegrama')).toEqual(['INAPP']);
+  it('sin ajuste, o con uno ilegible, los de siempre; con INAPP, solo el portal', () => {
+    expect(canalesPorOmision('ENTRADA', undefined)).toEqual(['INAPP', 'PUSH', 'CORREO']);
+    expect(canalesPorOmision('SALIDA', 'telegrama')).toEqual(['INAPP', 'PUSH', 'CORREO']);
+    expect(canalesPorOmision('ENTRADA', 'INAPP')).toEqual(['INAPP']);
   });
 
   it('respeta el orden pedido y nunca pierde el portal', () => {

@@ -1,12 +1,15 @@
 package mx.accesoescuelas.movil.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,21 +82,69 @@ import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.datos.AlmacenSesion
 import mx.accesoescuelas.movil.datos.AvisosDeSesion
 import mx.accesoescuelas.movil.datos.RepositorioPortal
+import mx.accesoescuelas.movil.notificaciones.Notificaciones
+import mx.accesoescuelas.movil.notificaciones.ServicioDeNotificaciones
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class ActividadPrincipal : ComponentActivity() {
+    /** El tipo de la notificación que se tocó, hasta que la pantalla lo atiende. */
+    private val tocada = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val almacen = AlmacenSesion(applicationContext)
         val repo = RepositorioPortal(almacen)
+        val notificaciones = Notificaciones(applicationContext)
+        // Al girar el teléfono el `Intent` es el mismo: solo cuenta la primera vez.
+        if (savedInstanceState == null) tocada.value = intent.getStringExtra(Notificaciones.EXTRA_TIPO)
         setContent {
             TemaColegio {
                 val modelo: ModeloPortal = viewModel(
-                    factory = ModeloPortal.Fabrica(repo, almacen),
+                    factory = ModeloPortal.Fabrica(repo, almacen, notificaciones),
                 )
                 Portal(modelo)
+                AlRitmoDeLasNotificaciones(modelo, notificaciones, tocada)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(Notificaciones.EXTRA_TIPO)?.let { tocada.value = it }
+    }
+}
+
+/** Todo lo que las notificaciones le piden a la app: alta del teléfono, permiso, abrir la tocada y refrescar. */
+@Composable
+private fun AlRitmoDeLasNotificaciones(
+    modelo: ModeloPortal,
+    notificaciones: Notificaciones,
+    tocada: MutableStateFlow<String?>,
+) {
+    val estado by modelo.estado.collectAsState()
+    val familia = estado.sesion?.rol == "TUTOR"
+    LaunchedEffect(estado.sesion?.token) { modelo.encenderNotificaciones() }
+
+    // El permiso se pide cuando la familia ya ve a sus hijos, no en la entrada: ahí se entiende para qué es.
+    val permiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(familia, estado.dia != null) {
+        if (familia && estado.dia != null && notificaciones.hayQuePedirPermiso()) {
+            notificaciones.permisoPedido()
+            permiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val tipo by tocada.collectAsState()
+    LaunchedEffect(tipo, familia) {
+        val t = tipo ?: return@LaunchedEffect
+        if (familia) {
+            tocada.value = null
+            modelo.abrirDesdeNotificacion(t)
+        }
+    }
+    LaunchedEffect(familia) {
+        if (familia) ServicioDeNotificaciones.llego.collect { modelo.refrescar() }
     }
 }
 

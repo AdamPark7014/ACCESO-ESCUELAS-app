@@ -24,6 +24,7 @@
 - [`docs/CONTRATO-ENCARGO.md`](../docs/CONTRATO-ENCARGO.md) — Contrato de encargo de tratamiento de datos personales
 - [`docs/INVESTIGACION.md`](../docs/INVESTIGACION.md) — Investigación — plataforma escolar (facial + LMS) en México
 - [`docs/OBJECIONES.md`](../docs/OBJECIONES.md) — Objeciones de privacidad y cómo responderlas
+- [`docs/NOTIFICACIONES-CELULAR.md`](../docs/NOTIFICACIONES-CELULAR.md) — Notificación al celular: llaves de Firebase y Apple, y cómo se comporta
 - [`docs/OPS-PILOTO-MENSAJERIA.md`](../docs/OPS-PILOTO-MENSAJERIA.md) — Ops piloto — WhatsApp Cloud (Meta) y correo
 - [`docs/PARIDAD-PORTAL-MOVIL.md`](../docs/PARIDAD-PORTAL-MOVIL.md) — Paridad del portal del papá en Android e iOS — el contrato
 - [`docs/PLAN-PLATAFORMA-COMPLETA.md`](../docs/PLAN-PLATAFORMA-COMPLETA.md) — Plataforma escolar completa — plan

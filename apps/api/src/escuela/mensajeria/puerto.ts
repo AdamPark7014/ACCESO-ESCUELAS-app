@@ -68,7 +68,7 @@ export function esCanalAviso(v: unknown): v is CanalAviso {
 export type DispositivoDestino = {
   id: string;
   token: string;
-  /** ANDROID | IOS | WEB. Solo para diagnosticar. */
+  /** ANDROID | IOS. Decide por dónde se le manda: Firebase o Apple. */
   plataforma?: string | null;
 };
 
@@ -102,6 +102,10 @@ export type MensajeAviso = {
    * de un número que no reconoce.
    */
   plantel?: string | null;
+  /** Id de la fila: la notificación al celular lo usa para reemplazarse a sí misma y para abrir el aviso. */
+  avisoId?: string;
+  /** Después de esto el aviso ya no sirve; Google y Apple no lo entregan tarde a un teléfono que estaba apagado. */
+  caducaEn?: Date;
 };
 
 export type ResultadoEnvio = {

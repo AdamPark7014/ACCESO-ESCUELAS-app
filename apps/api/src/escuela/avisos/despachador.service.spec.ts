@@ -20,6 +20,7 @@ type Fila = {
   error: string | null;
   alumnoId: string | null;
   claveUnica?: string | null;
+  pushEn?: Date | null;
 };
 
 function fila(parcial: Partial<Fila> = {}): Fila {
@@ -52,6 +53,8 @@ type OpcionesEntorno = {
   whatsapp?: ResultadoEnvio | (() => ResultadoEnvio);
   correo?: ResultadoEnvio;
   sms?: ResultadoEnvio;
+  telefonos?: string[];
+  push?: ResultadoEnvio;
 };
 
 function entorno(op: OpcionesEntorno = {}) {
@@ -91,7 +94,7 @@ function entorno(op: OpcionesEntorno = {}) {
           const f = filas.find(
             (x) =>
               x.id === where.id &&
-              x.estado === where.estado &&
+              (where.estado === undefined || x.estado === where.estado) &&
               (where.intentos === undefined || x.intentos === where.intentos),
           );
           if (!f) return { count: 0 };
@@ -133,6 +136,12 @@ function entorno(op: OpcionesEntorno = {}) {
   const whatsapp = { enviar: respuesta(op.whatsapp) };
   const correo = { enviar: respuesta(op.correo) };
   const sms = { enviar: respuesta(op.sms) };
+  const push = { enviar: respuesta(op.push) };
+  const dispositivos = {
+    deTutores: jest.fn(async () => new Map([['tu1', (op.telefonos ?? []).map((id) => ({ id, token: id, plataforma: 'ANDROID' }))]])),
+    retirarMuertos: jest.fn(async (_ids: readonly string[]) => undefined),
+    anotarUso: jest.fn(async (_ids: string[], _cuando: Date) => undefined),
+  };
   const bitacora = {
     registrar: jest.fn(async (_entrada: Record<string, unknown>) => undefined),
   };
@@ -147,10 +156,12 @@ function entorno(op: OpcionesEntorno = {}) {
     correo as never,
     sms as never,
     bitacora as never,
+    push as never,
+    dispositivos as never,
   );
   svc.reloj = { ahora: () => AHORA };
 
-  return { svc, prisma, filas, whatsapp, correo, sms, bitacora };
+  return { svc, prisma, filas, whatsapp, correo, sms, bitacora, push, dispositivos };
 }
 
 describe('DespachadorAvisosService — un solo despachador a la vez', () => {
@@ -198,8 +209,9 @@ describe('DespachadorAvisosService — un solo despachador a la vez', () => {
 });
 
 describe('DespachadorAvisosService — entrega', () => {
-  it('un aviso de entrada se queda en el portal y no gasta un solo mensaje', async () => {
+  it('a quien eligió solo el portal no se le manda nada fuera', async () => {
     const { svc, filas, whatsapp, correo } = entorno({
+      preferencias: [{ tutorId: 'tu1', tipo: 'ENTRADA', canales: ['INAPP'] }],
       filas: [fila({ tipo: 'ENTRADA', titulo: 'Entrada', cuerpo: 'Ana entró a las 07:45.' })],
     });
 
@@ -435,7 +447,7 @@ describe('DespachadorAvisosService — la hora de entrada', () => {
     await svc.despachar();
     expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
     expect(filas[1]).toMatchObject({ estado: 'ENVIADO', canal: 'WHATSAPP' });
-    expect(filas[2]).toMatchObject({ estado: 'ENVIADO', canal: 'INAPP' });
+    expect(filas[2]).toMatchObject({ estado: 'ENVIADO', canal: 'CORREO' });
   });
 
   it('«recibimos tu pago» no usa la plantilla de WhatsApp que dice «cargo pendiente»', async () => {
@@ -563,5 +575,100 @@ describe('DespachadorAvisosService — avisos para la cuenta de un alumno (A-01)
     expect(filas.map((f) => f.estado)).toEqual(['ENVIADO', 'ENVIADO']);
     // La inasistencia de la familia sí salió por WhatsApp; la del alumno, no.
     expect(whatsapp.enviar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DespachadorAvisosService — notificación al celular', () => {
+  const entrada = (p: Partial<Fila> = {}) => fila({ tipo: 'ENTRADA', titulo: 'Entrada al plantel', ...p });
+
+  it('la entrada sale al celular Y por correo', async () => {
+    const { svc, filas, push, correo, whatsapp, dispositivos } = entorno({ filas: [entrada()], telefonos: ['d1', 'd2'] });
+    await svc.despachar();
+    expect(push.enviar).toHaveBeenCalledTimes(1);
+    expect(push.enviar.mock.calls[0][1]).toMatchObject({ avisoId: 'a1', caducaEn: new Date(AHORA.getTime() + 60 * 60_000) });
+    expect(correo.enviar).toHaveBeenCalledTimes(1);
+    expect(whatsapp.enviar).not.toHaveBeenCalled();
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'CORREO', pushEn: AHORA });
+    expect(dispositivos.anotarUso).toHaveBeenCalledWith(['d1', 'd2'], AHORA);
+  });
+
+  it('sin la app sale por correo, y no se intenta el celular', async () => {
+    const { svc, filas, push, correo } = entorno({ filas: [entrada()] });
+    await svc.despachar();
+    expect(push.enviar).not.toHaveBeenCalled();
+    expect(correo.enviar).toHaveBeenCalledTimes(1);
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'CORREO' });
+    expect(filas[0].pushEn).toBeUndefined();
+  });
+
+  it('si el correo falla y se reintenta, el celular no vuelve a sonar', async () => {
+    const { svc, filas, push, correo } = entorno({
+      filas: [entrada()],
+      telefonos: ['d1'],
+      correo: { ok: false, error: 'HTTP 500' },
+    });
+    await svc.despachar();
+    expect(filas[0]).toMatchObject({ estado: 'PENDIENTE', pushEn: AHORA });
+    filas[0].proximoIntentoEn = AHORA;
+    await svc.despachar();
+    expect(push.enviar).toHaveBeenCalledTimes(1);
+    expect(correo.enviar).toHaveBeenCalledTimes(2);
+  });
+
+  it('si el correo falla del todo o no está contratado, el aviso salió por el celular', async () => {
+    const roto = entorno({ filas: [entrada()], telefonos: ['d1'], correo: { ok: false, permanente: true, error: 'sin dominio' } });
+    await roto.svc.despachar();
+    expect(roto.filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'PUSH', error: 'sin dominio' });
+
+    const sin = entorno({ filas: [entrada()], telefonos: ['d1'], correo: { ok: true, skipped: true } });
+    const r = await sin.svc.despachar();
+    expect(sin.filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'PUSH', error: null });
+    expect(r.soloPortal).toBe(0);
+  });
+
+  it('una fila que ya sonó y caduca esperando el correo no queda como descartada', async () => {
+    const hace2h = new Date(AHORA.getTime() - 2 * 3600_000);
+    const { svc, filas } = entorno({ filas: [entrada({ creadoEn: hace2h, pushEn: hace2h, intentos: 3 })], telefonos: ['d1'] });
+    await svc.despachar();
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'PUSH', enviadaEn: hace2h });
+  });
+
+  it('el fallo del celular no impide el correo', async () => {
+    const { svc, filas } = entorno({ filas: [entrada()], telefonos: ['d1'], push: { ok: false, error: 'HTTP 503' } });
+    await svc.despachar();
+    expect(filas[0]).toMatchObject({ estado: 'ENVIADO', canal: 'CORREO' });
+    expect(filas[0].pushEn).toBeUndefined();
+  });
+
+  it('quien solo quiere el celular: un fallo temporal se reintenta, no se da por entregado', async () => {
+    const { svc, filas } = entorno({
+      filas: [entrada()],
+      telefonos: ['d1'],
+      push: { ok: false, error: 'HTTP 503' },
+      preferencias: [{ tutorId: 'tu1', tipo: 'ENTRADA', canales: ['INAPP', 'PUSH'] }],
+    });
+    await svc.despachar();
+    expect(filas[0]).toMatchObject({ estado: 'PENDIENTE', canal: 'PUSH', error: 'HTTP 503' });
+  });
+
+  it('quien lo apagó no recibe nada en el celular', async () => {
+    const { svc, push } = entorno({
+      filas: [entrada()],
+      telefonos: ['d1'],
+      preferencias: [{ tutorId: 'tu1', tipo: 'ENTRADA', canales: ['INAPP', 'CORREO'] }],
+    });
+    await svc.despachar();
+    expect(push.enviar).not.toHaveBeenCalled();
+  });
+
+  it('retira los teléfonos que ya no tienen la app', async () => {
+    const { svc, dispositivos } = entorno({
+      filas: [entrada()],
+      telefonos: ['d1', 'd2'],
+      push: { ok: true, dispositivosMuertos: ['d1'] },
+    });
+    await svc.despachar();
+    expect(dispositivos.retirarMuertos).toHaveBeenCalledWith(['d1']);
+    expect(dispositivos.anotarUso).toHaveBeenCalledWith(['d2'], AHORA);
   });
 });

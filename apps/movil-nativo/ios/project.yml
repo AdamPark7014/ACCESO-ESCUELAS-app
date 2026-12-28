@@ -46,8 +46,8 @@ targets:
     info:
       # Cada permiso lleva su cadena o Apple rechaza el binario. Desde el
       # 11-12-2026 («solo accesos») la app ya no entrega tareas ni usa la
-      # cámara: no pide ningún permiso. Ni cámara, ubicación, contactos ni
-      # notificaciones.
+      # cámara: ni cámara, ubicación ni contactos. El de notificaciones
+      # (28-12-2026) no lleva cadena: lo pregunta el sistema con su texto.
       path: MiColegio/Info.plist
       properties:
         CFBundleDisplayName: QuillSlate
@@ -61,6 +61,13 @@ targets:
         # hablar, y `Configuracion` lo dice en voz alta en vez de disfrazarlo
         # de error de red.
         URLBaseApi: $(API_BASE_URL)
+    # Notificaciones por Apple. `development` sirve para compilar; al exportar
+    # para TestFlight o App Store, Xcode lo cambia a `production`. El App ID
+    # necesita la capacidad «Push Notifications» (docs/NOTIFICACIONES-CELULAR.md).
+    entitlements:
+      path: MiColegio/MiColegio.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mx.accesoescuelas.movil

@@ -1455,6 +1455,8 @@ model Notificacion {
   estado           EstadoAviso @default(PENDIENTE)
   intentos         Int         @default(0)
   proximoIntentoEn DateTime?
+  /// Cuándo salió la notificación al celular. Acompaña al canal de `canal`: si ese se reintenta, el teléfono no vuelve a sonar.
+  pushEn           DateTime?
 
   // Idempotencia. `inasistencia:<alumnoId>:2026-09-07` impide que dos
   // ejecuciones del trabajo programado —o un reintento— manden dos veces el
@@ -1997,6 +1999,8 @@ model DispositivoPush {
   appVersion String?
 
   activo       Boolean   @default(true)
+  /// Última vez que la app se registró con sesión. Anterior a `Usuario.sesionesValidasDesde` = ya no recibe.
+  registradoEn DateTime  @default(now())
   /// Última vez que se le entregó —o se intentó entregar— algo. Con esto se
   /// limpian los muertos: activos que llevan meses sin usarse.
   ultimoUsoEn  DateTime?

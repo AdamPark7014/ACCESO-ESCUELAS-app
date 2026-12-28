@@ -97,6 +97,14 @@ final class ClienteApi {
         try await enviarJson("POST", ruta, cuerpo: cuerpo)
     }
 
+    /// `POST` con una sesión explícita (el alta y la baja del teléfono en las notificaciones): la baja se manda cuando
+    /// la sesión ya se borró de la app, y un 401 aquí no debe cerrar la de quien entró después.
+    func publicarComo<C: Encodable>(_ token: String, _ ruta: String, cuerpo: C) async throws -> Data {
+        var peticion = try peticionJson("POST", ruta, cuerpo: cuerpo)
+        peticion.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return try await ejecutar(peticion, vigilarSesion: false)
+    }
+
     /// `PATCH` con cuerpo JSON (calificar). Ausente en el cuerpo es «no lo toques».
     func modificar<C: Encodable>(_ ruta: String, cuerpo: C) async throws -> Data {
         try await enviarJson("PATCH", ruta, cuerpo: cuerpo)
@@ -115,6 +123,10 @@ final class ClienteApi {
     }
 
     private func enviarJson<C: Encodable>(_ metodo: String, _ ruta: String, cuerpo: C) async throws -> Data {
+        try await ejecutar(peticionJson(metodo, ruta, cuerpo: cuerpo))
+    }
+
+    private func peticionJson<C: Encodable>(_ metodo: String, _ ruta: String, cuerpo: C) throws -> URLRequest {
         var peticion = try construir(ruta: ruta, consulta: [:], metodo: metodo)
         peticion.setValue("application/json", forHTTPHeaderField: "Accept")
         peticion.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -123,7 +135,7 @@ final class ClienteApi {
         } catch {
             throw ErrorApi.decodificacion(error)
         }
-        return try await ejecutar(peticion)
+        return peticion
     }
 
     /// Un archivo para subir en `multipart/form-data`.
@@ -221,7 +233,11 @@ final class ClienteApi {
         return peticion
     }
 
-    private func ejecutar(_ peticion: URLRequest, sesion: URLSession? = nil) async throws -> Data {
+    private func ejecutar(
+        _ peticion: URLRequest,
+        sesion: URLSession? = nil,
+        vigilarSesion: Bool = true
+    ) async throws -> Data {
         let datos: Data
         let respuesta: URLResponse
         do {
@@ -236,7 +252,7 @@ final class ClienteApi {
 
         // 401 con token puesto = la sesión ya no vale. Sin token puesto es el
         // acceso que falló, y eso lo cuenta la pantalla, no un aviso global.
-        let llevabaToken = peticion.value(forHTTPHeaderField: "Authorization") != nil
+        let llevabaToken = vigilarSesion && peticion.value(forHTTPHeaderField: "Authorization") != nil
         if http.statusCode == 401 && llevabaToken {
             AvisosDeSesion.expiro()
         }

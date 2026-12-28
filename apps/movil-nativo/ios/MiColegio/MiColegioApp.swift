@@ -11,20 +11,24 @@ import SwiftUI
 @main
 struct MiColegioApp: App {
 
+    @UIApplicationDelegateAdaptor(DelegadoDeLaApp.self) private var delegado
     @StateObject private var modelo: ModeloPortal
 
     init() {
         let almacen = AlmacenEnLlavero()
         let repo = RepositorioPortal(almacen: almacen)
+        Notificaciones.shared.sesionActual = { almacen.leer() }
         // `StateObject(wrappedValue:)` y no `StateObject(...)`: el envoltorio
         // exige un autoclosure para no construir el objeto en cada evaluación
         // del `body`.
-        _modelo = StateObject(wrappedValue: ModeloPortal(fuente: repo, almacen: almacen))
+        _modelo = StateObject(wrappedValue: ModeloPortal(
+            fuente: repo, almacen: almacen, telefono: Notificaciones.shared
+        ))
     }
 
     var body: some Scene {
         WindowGroup {
-            Raiz(modelo: modelo)
+            Raiz(modelo: modelo, delegado: delegado)
         }
     }
 }
@@ -32,6 +36,7 @@ struct MiColegioApp: App {
 /// Quién se pinta: el acceso o el día.
 private struct Raiz: View {
     @ObservedObject var modelo: ModeloPortal
+    @ObservedObject var delegado: DelegadoDeLaApp
     @Environment(\.openURL) private var abrir
     @Environment(\.scenePhase) private var fase
 
@@ -90,10 +95,17 @@ private struct Raiz: View {
         .preferredColorScheme(.light)
         // Al abrir con sesión guardada se pide el día sin que nadie pulse nada.
         .task(id: modelo.estado.sesion?.token) {
+            modelo.encenderNotificaciones()
+            atenderTocada()
             if modelo.estado.sesion != nil && modelo.estado.dia == nil {
                 modelo.refrescar()
             }
         }
+        .onChange(of: modelo.estado.dia != nil) { hayDia in
+            if hayDia && modelo.estado.sesion?.rol == "TUTOR" { Notificaciones.shared.pedirPermiso() }
+        }
+        .onChange(of: delegado.tocada) { _ in atenderTocada() }
+        .onChange(of: delegado.llegadas) { _ in modelo.refrescar() }
         /* Un 401 en cualquier petición cierra la sesión una sola vez. El aviso
            lo emite el interceptor de `ClienteApi`, que no puede tocar la vista.
 
@@ -107,5 +119,12 @@ private struct Raiz: View {
         .onReceive(NotificationCenter.default.publisher(for: AvisosDeSesion.pideDosPasos)) { _ in
             modelo.sesionPideDosPasos()
         }
+    }
+
+    /// Sin sesión de familia se queda pendiente: al entrar se abre.
+    private func atenderTocada() {
+        guard let tipo = delegado.tocada, modelo.estado.sesion?.rol == "TUTOR" else { return }
+        delegado.tocada = nil
+        modelo.abrirDesdeNotificacion(tipo)
     }
 }

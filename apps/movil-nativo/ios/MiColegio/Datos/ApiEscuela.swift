@@ -522,6 +522,18 @@ struct PeticionPreferencia: Encodable {
     let canales: [String]
 }
 
+/// `POST avisos/dispositivos`: este teléfono recibe las notificaciones de la cuenta.
+struct PeticionRegistrarTelefono: Encodable {
+    let token: String
+    let plataforma: String
+    let modelo: String
+    let appVersion: String
+}
+
+struct PeticionRetirarTelefono: Encodable {
+    let token: String
+}
+
 /// Un cuerpo `{}` para las peticiones que el servidor no lee (`PATCH …/leer`, `POST …/revocar`).
 struct CuerpoVacio: Encodable {}
 
@@ -725,7 +737,7 @@ struct ApiPrivacidad {
 
 /// El identificador de plantel entra en la ruta, así que se codifica. Hoy son
 /// cuid y no lo necesitan; el día que sea otra cosa, esto ya está puesto.
-private func segmento(_ valor: String) -> String {
+func segmento(_ valor: String) -> String {
     valor.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? valor
 }
 

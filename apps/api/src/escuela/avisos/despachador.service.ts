@@ -5,9 +5,11 @@ import { BitacoraService } from '../../auditoria/bitacora.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ventanaDeHoy } from '../dominio/zona-escolar';
 import { CorreoEnviador } from '../mensajeria/correo';
+import { PushEnviador } from '../mensajeria/push';
 import type {
   CanalAviso,
   DestinoAviso,
+  DispositivoDestino,
   Enviador,
   MensajeAviso,
   ResultadoEnvio,
@@ -16,9 +18,11 @@ import type {
 import { sanearCuerpoNotificacion } from '../mensajeria/sanear-cuerpo';
 import { SmsStubEnviador } from '../mensajeria/sms-stub';
 import { WhatsAppCloudEnviador } from '../mensajeria/whatsapp-cloud';
+import { DispositivosService } from './dispositivos.service';
 import { CANALES_POR_OMISION, canalesEfectivos, elegirCanal } from './politica-canal';
 import {
   CADUCIDAD_MINUTOS,
+  caducaEn,
   estaCaducado,
   resolverDesenlace,
   type Desenlace,
@@ -65,7 +69,9 @@ import {
  *    reintente.
  *
  * ── Que no cueste una fortuna ──────────────────────────────────────────────
- * Un aviso se entrega por **un** canal externo, nunca por todos, y hay un tope
+ * La notificación al celular sale siempre que la familia tenga la app: no cuesta
+ * por mensaje. Aparte de esa, un aviso se entrega por **un** canal externo, nunca
+ * por todos, y hay un tope
  * diario de WhatsApp por plantel (`WHATSAPP_TOPE_DIARIO`). Rebasado el tope se
  * baja al siguiente canal aceptado —normalmente correo— y si no hay, se
  * descarta con el motivo escrito. Sin esto, 200 familias con un aviso diario
@@ -109,7 +115,11 @@ type FilaCola = {
   intentos: number;
   alumnoId: string | null;
   claveUnica?: string | null;
+  /** Cuándo salió la notificación al celular, si ya salió en esta pasada o en una anterior. */
+  pushEn: Date | null;
 };
+
+type Entrega = { desenlace: Desenlace; canal: CanalAviso; soloPortal: boolean };
 
 export type RelojAvisos = { ahora: () => Date };
 
@@ -129,6 +139,8 @@ export class DespachadorAvisosService {
     private readonly correo: CorreoEnviador,
     private readonly sms: SmsStubEnviador,
     private readonly bitacora: BitacoraService,
+    private readonly push: PushEnviador,
+    private readonly dispositivos: DispositivosService,
   ) {}
 
   /**
@@ -327,6 +339,7 @@ export class DespachadorAvisosService {
               intentos: true,
               alumnoId: true,
               claveUnica: true,
+              pushEn: true,
             },
           })) as FilaCola[];
 
@@ -356,7 +369,7 @@ export class DespachadorAvisosService {
     const tenantIds = [...new Set(filas.map((f) => f.tenantId))];
     const alumnoIds = [...new Set(filas.map((f) => f.alumnoId).filter(esTexto))];
 
-    const [tutores, preferencias, tenants, alumnos] = await Promise.all([
+    const [tutores, preferencias, tenants, alumnos, telefonos] = await Promise.all([
       this.prisma.tutor.findMany({
         where: { id: { in: tutorIds } },
         select: { id: true, nombre: true, email: true, telefono: true },
@@ -375,6 +388,7 @@ export class DespachadorAvisosService {
             select: { id: true, persona: { select: { nombre: true } } },
           })
         : Promise.resolve([]),
+      this.dispositivos.deTutores(tutorIds),
     ]);
 
     // Tope diario de WhatsApp: se cuenta lo ya entregado hoy, en la zona del
@@ -403,6 +417,7 @@ export class DespachadorAvisosService {
         tenants.map((t) => [t.id, t.marcaNombreCorto?.trim() || t.nombre] as const),
       ),
       alumnos: new Map(alumnos.map((a) => [a.id, a.persona?.nombre ?? null] as const)),
+      telefonos,
       usoWhatsApp,
       topeWhatsApp: tope,
     };
@@ -437,11 +452,54 @@ export class DespachadorAvisosService {
     return null;
   }
 
-  private async entregar(
+  private async entregar(fila: FilaCola, ctx: ContextoLote, ahora: Date): Promise<Entrega> {
+    const r = await this.entregarPorCanales(fila, ctx, ahora);
+    if (!fila.pushEn) return r;
+    // La notificación ya sonó en el celular. Si lo demás salió o se va a reintentar, eso manda; si no quedaba otro
+    // canal, falló del todo o caducó, el aviso salió por el celular y así se escribe (con el motivo de lo que falló).
+    const { estado, error } = r.desenlace;
+    if (estado === 'PENDIENTE' || (estado === 'ENVIADO' && !r.soloPortal)) return r;
+    return {
+      desenlace: { estado: 'ENVIADO', proximoIntentoEn: null, enviadaEn: fila.pushEn, error },
+      canal: 'PUSH',
+      soloPortal: false,
+    };
+  }
+
+  /**
+   * La notificación al celular, antes que lo demás. Devuelve el fallo, si lo hubo; el éxito queda en `fila.pushEn`
+   * y se escribe ya mismo: si el correo falla o el proceso muere, el reintento no vuelve a hacer sonar el teléfono.
+   */
+  private async mandarAlCelular(
     fila: FilaCola,
-    ctx: ContextoLote,
+    destino: DestinoAviso,
+    mensaje: MensajeAviso,
     ahora: Date,
-  ): Promise<{ desenlace: Desenlace; canal: CanalAviso; soloPortal: boolean }> {
+  ): Promise<ResultadoEnvio | null> {
+    if (fila.pushEn || !destino.dispositivos?.length) return null;
+    let r: ResultadoEnvio;
+    try {
+      r = await this.push.enviar(destino, mensaje);
+    } catch (err) {
+      r = { ok: false, error: String(err).slice(0, 240) };
+    }
+    const muertos = r.dispositivosMuertos ?? [];
+    await this.dispositivos.retirarMuertos(muertos);
+    if (r.skipped) return null;
+    if (!r.ok) {
+      this.logger.warn(`Aviso ${fila.id}: la notificación al celular no salió: ${r.error}`);
+      return r;
+    }
+    fila.pushEn = ahora;
+    await this.prisma.notificacion.updateMany({ where: { id: fila.id }, data: { pushEn: ahora } });
+    await this.dispositivos.anotarUso(
+      destino.dispositivos.map((d) => d.id).filter((id) => !muertos.includes(id)),
+      ahora,
+    );
+    return null;
+  }
+
+  private async entregarPorCanales(fila: FilaCola, ctx: ContextoLote, ahora: Date): Promise<Entrega> {
     const descartar = (motivo: string, canal: CanalAviso = 'INAPP') => ({
       desenlace: {
         estado: 'DESCARTADO' as const,
@@ -503,6 +561,7 @@ export class DespachadorAvisosService {
       telefono: tutor.telefono,
       correo: tutor.email,
       nombre: tutor.nombre,
+      dispositivos: ctx.telefonos.get(fila.tutorId),
     };
     const mensaje: MensajeAviso = {
       titulo: sanearCuerpoNotificacion(fila.titulo),
@@ -510,7 +569,24 @@ export class DespachadorAvisosService {
       tipo: fila.tipo,
       alumno: fila.alumnoId ? ctx.alumnos.get(fila.alumnoId) : null,
       plantel: ctx.planteles.get(fila.tenantId) ?? null,
+      avisoId: fila.id,
+      caducaEn: caducaEn(fila.tipo, fila.creadoEn),
     };
+
+    const resolver = (resultado: ResultadoEnvio, canal: CanalAviso): Entrega => ({
+      desenlace: resolverDesenlace({
+        tipo: fila.tipo,
+        creadoEn: fila.creadoEn,
+        intentos: fila.intentos,
+        ahora,
+        resultado,
+      }),
+      canal,
+      soloPortal: false,
+    });
+    const falloDelCelular = canales.includes('PUSH')
+      ? await this.mandarAlCelular(fila, destino, mensaje, ahora)
+      : null;
 
     const probados: CanalAviso[] = [];
     for (;;) {
@@ -521,6 +597,8 @@ export class DespachadorAvisosService {
         yaProbados: probados,
       });
 
+      // Sin otro canal por donde salir, el fallo del celular es el del aviso: se reintenta o queda a la vista.
+      if (falloDelCelular && (eleccion.canal === null || eleccion.soloPortal)) return resolver(falloDelCelular, 'PUSH');
       if (eleccion.canal === null) return descartar(eleccion.motivo);
 
       if ('soloPortal' in eleccion && eleccion.soloPortal) {
@@ -566,17 +644,7 @@ export class DespachadorAvisosService {
         continue;
       }
 
-      return {
-        desenlace: resolverDesenlace({
-          tipo: fila.tipo,
-          creadoEn: fila.creadoEn,
-          intentos: fila.intentos,
-          ahora,
-          resultado,
-        }),
-        canal,
-        soloPortal: false,
-      };
+      return resolver(resultado, canal);
     }
   }
 
@@ -592,6 +660,8 @@ type ContextoLote = {
   preferencias: Map<string, { canales: CanalAviso[] }>;
   planteles: Map<string, string>;
   alumnos: Map<string, string | null>;
+  /** Los celulares de cada tutor con la app y sesión. */
+  telefonos: Map<string, DispositivoDestino[]>;
   usoWhatsApp: Map<string, number>;
   topeWhatsApp: number;
 };

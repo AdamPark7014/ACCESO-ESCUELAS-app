@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// «Cómo te avisamos»: por cada tipo de aviso de acceso, si lo quieres y por dónde (en el portal, WhatsApp, SMS,
 /// correo, en el teléfono). Solo salen los canales que el colegio tiene habilitados para ese tipo.
@@ -16,6 +17,7 @@ struct PantallaCanales: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Elige qué avisos quieres y por dónde te llegan.")
                         .font(.subheadline).foregroundColor(Marca.textoTenue)
+                    NotificacionesApagadas()
                     if let texto = e.errorDeAccion {
                         AvisoEnLinea(texto: texto, color: Acceso.denegado, alCerrar: { modelo.cerrarErrorDeAccion() })
                     }
@@ -43,6 +45,30 @@ struct PantallaCanales: View {
                 .padding(.bottom, 16)
             }
             .refreshable { modelo.cargarPreferencias() }
+        }
+    }
+}
+
+/// «En el teléfono» encendido aquí no suena si iOS tiene apagadas las notificaciones de la app: se dice y se lleva a los
+/// ajustes. Al volver de ellos se mira otra vez.
+private struct NotificacionesApagadas: View {
+    @Environment(\.openURL) private var abrir
+    @Environment(\.scenePhase) private var fase
+    @State private var apagadas = false
+
+    var body: some View {
+        Group {
+            if apagadas {
+                AvisoEnLinea(
+                    texto: "Este teléfono tiene apagadas las notificaciones de QuillSlate.",
+                    color: Marca.azul,
+                    alActivar: { if let url = URL(string: UIApplication.openSettingsURLString) { abrir(url) } }
+                )
+            }
+        }
+        .task(id: fase) {
+            let ajustes = await UNUserNotificationCenter.current().notificationSettings()
+            apagadas = ajustes.authorizationStatus == .denied
         }
     }
 }

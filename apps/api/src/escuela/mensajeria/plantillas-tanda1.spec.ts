@@ -14,7 +14,7 @@ describe('plantillas nuevas de la Tanda 1 (en revisión en Meta)', () => {
 
   it('sin plantilla, la falta a clase cae a correo en vez de perderse', () => {
     const { canales } = canalesEfectivos({ tipo: 'FALTA_A_CLASE' });
-    expect(canales).toEqual(['INAPP', 'WHATSAPP', 'CORREO']);
+    expect(canales).toEqual(['INAPP', 'PUSH', 'WHATSAPP', 'CORREO']);
     const anterior = process.env.WHATSAPP_PLANTILLAS_APROBADAS;
     delete process.env.WHATSAPP_PLANTILLAS_APROBADAS;
     try {

@@ -59,6 +59,8 @@ import { ResumenDiarioService } from './resumen-diario.service';
 import { AcumuladoService } from './acumulado.service';
 // S1-AVISOS — cola de avisos: despachador, preferencia de canal y correo.
 import { DespachadorAvisosService } from './avisos/despachador.service';
+import { DispositivosService } from './avisos/dispositivos.service';
+import { PushEnviador } from './mensajeria/push';
 import { PreferenciasAvisoService } from './avisos/preferencias.service';
 import { CorreoEnviador } from './mensajeria/correo';
 import { NotificacionesController } from './notificaciones.controller';
@@ -122,6 +124,8 @@ import { VerificadorArchivosService } from './archivos/verificar';
     PrivacidadService,
     CorreoEnviador, // S1-AVISOS
     PreferenciasAvisoService, // S1-AVISOS
+    PushEnviador, // notificación al celular (Firebase y Apple)
+    DispositivosService,
     DespachadorAvisosService, // S1-AVISOS
     DocentesService, // S3-ACADEMICO
     AsistenciaManualService, // T1-DOCENTE

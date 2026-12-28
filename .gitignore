@@ -59,6 +59,8 @@ captures/
 *.xcodeproj/
 *.xcworkspace/
 apps/movil-nativo/ios/**/Info.plist
+# Lo genera XcodeGen desde project.yml, igual que el Info.plist.
+apps/movil-nativo/ios/**/*.entitlements
 
 # Material de firma. El `.gitignore` protege los archivos que esperas, no los
 # formatos que no esperas: NEXARA acabó con su clave de Google Maps publicada

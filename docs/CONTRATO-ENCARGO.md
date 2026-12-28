@@ -26,7 +26,7 @@ El Encargado prestará el servicio de plataforma K-12 (acceso, asistencia, porta
 1. Identificar alumnos, tutores y personal en el sistema local.
 2. Enrolar y sincronizar personas en HCT **únicamente** tras consentimiento del representante legal cuando haya biométricos de menores.
 3. Registrar eventos de acceso/asistencia proyectados desde HCT (polling; webhook HCT apagado salvo decisión escrita — ADR-0001).
-4. Notificar a tutores (INAPP; WhatsApp/SMS solo si hay configuración y base legal).
+4. Notificar a tutores (INAPP, notificación al celular y correo; WhatsApp/SMS solo si hay configuración y base legal).
 5. Gestionar cargos de plataforma y pagos según `politicaCobro` del tenant.
 6. Atender solicitudes **ARCO** que el Responsable canalice al Encargado.
 
@@ -77,6 +77,8 @@ El Responsable instruye de forma explícita:
 | SYSCOM | Canal comercial/soporte México | Datos de cuenta/licencia, tickets | No es destino de plantillas escolares. |
 | Pasarelas de pago | Según proveedor elegido | Datos de cobro / tokens | Solo si el Responsable activa cobro `FAMILIA`/`HIBRIDO` con pasarela real. |
 | Meta WhatsApp Cloud | API Graph | Teléfono y texto de aviso | Opcional; sin `WHATSAPP_*` no hay envío. |
+| Google Firebase Cloud Messaging | Notificación al celular (Android) | Identificador de la app instalada y texto de aviso (nombre del alumno y hora) | Opcional; sin `FCM_CUENTA_DE_SERVICIO` no hay envío. |
+| Apple Push Notification service | Notificación al celular (iPhone) | Identificador del teléfono y texto de aviso (nombre del alumno y hora) | Opcional; sin `APNS_*` no hay envío. |
 
 El Encargado no sustituirá ni añadirá subencargados materiales sin aviso razonable al Responsable, salvo urgencia de seguridad.
 

@@ -316,6 +316,7 @@ internal fun Aviso(
     color: androidx.compose.ui.graphics.Color,
     alCerrar: (() -> Unit)? = null,
     alReintentar: (() -> Unit)? = null,
+    alActivar: (() -> Unit)? = null,
 ) {
     // Fondo teñido del color al 10 % y texto oscuro: el color va en la barra.
     // Antes el texto era del color (naranja sobre gris), por debajo de 4.5:1.
@@ -333,6 +334,7 @@ internal fun Aviso(
                 modifier = Modifier.weight(1f).padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
             )
             alReintentar?.let { TextButton(onClick = it) { Text("Reintentar") } }
+            alActivar?.let { TextButton(onClick = it) { Text("Activar") } }
             alCerrar?.let { TextButton(onClick = it) { Text("Cerrar") } }
         }
     }

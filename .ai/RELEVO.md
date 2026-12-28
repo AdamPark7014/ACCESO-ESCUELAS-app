@@ -1,5 +1,17 @@
 # RELEVO
 
+- **2026-12-28 11:57 México / 17:57 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): notificación al celular y correo cuando el niño entra o sale. En `main`, sin desplegar ni publicar.**
+  - **Decisión de Adam (28-12, tarjeta):** «App con notificación, y correo». WhatsApp queda para «no llegó».
+  - **Servidor:** Android por Firebase (con el id de instalación, porque Google está retirando los tokens) e iPhone directo por Apple, sin SDK. Alta y baja del teléfono en `POST avisos/dispositivos` y `…/retirar` (solo TUTOR). La notificación sale además del correo; si el correo se reintenta, el teléfono no vuelve a sonar. «No llegó» y «entró pero no está en clase» también suenan en el celular, antes de WhatsApp.
+  - **Migración `20261228180000_notificacion_al_celular`:** dos columnas nuevas (`Notificacion.pushEn`, `DispositivoPush.registradoEn`). No toca datos.
+  - **Cambia lo de siempre:** `AVISOS_ACCESO_CANALES` vacío ahora significa celular y correo (antes, solo portal). **Si el `.env` del servidor dice `INAPP`, hay que vaciarlo al desplegar.**
+  - **Android:** Firebase 26.0.3, configurado al compilar con cuatro datos en `local.properties`. Sin ellos la app funciona igual, sin notificaciones y sin pedir permiso. Tocar la notificación abre «Avisos», o «Pagos» si es de cobro.
+  - **iOS:** lo mismo por Apple, sin paquetes externos. El App ID necesita la capacidad «Push Notifications» y perfiles nuevos.
+  - **Documentos:** `docs/NOTIFICACIONES-CELULAR.md` (guía de llaves). `CONTRATO-ENCARGO.md` suma a Google y Apple como subencargados opcionales: que lo revise quien ve lo legal.
+  - **Probado:** typecheck; API 1,872, web 608, dominio 339; paridad en orden. Android 173 pruebas y paquete de tienda armado con datos falsos. iOS 133 pruebas de lógica en Linux. De punta a punta con Postgres real y Google, Apple y correo simulados: pase de entrada, notificación en los dos teléfonos y correo; correo caído, app desinstalada, cierre de sesión y cambio de contraseña.
+  - **No probado:** ninguna notificación real (faltan las llaves) ni en un teléfono. Las pantallas de iOS no se han compilado en Xcode.
+  - **Pendiente de Adam:** crear el proyecto de Firebase; llave de Apple; plan de correo (500 niños con un tutor son unos 20,000 correos al mes); facturación de GitHub Actions y luego `ios-pruebas.yml`; desplegar solo con su frase.
+
 - **2026-12-28 11:30 México / 17:30 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): una sola pestaña «Pagos» para la familia en la web. En `main`, sin desplegar.**
   - **Decisión de Adam (28-12, tarjeta):** «Sí, súbela». También eligió «App con notificación, y correo» para el aviso «tu hijo ya está en la escuela»; esa parte se está construyendo.
   - **Qué cambió:** `/colegiaturas` junta por hijo la colegiatura y la cuota de acceso, como las apps. Son dos cobros distintos (entran a cuentas distintas): la cuota lleva su propio botón y no se suma a lo marcado. `/cobranza` manda a la familia a «Pagos» conservando la vuelta de la pasarela; no hubo que tocar la API. Se borró `estado-cuenta.tsx`.

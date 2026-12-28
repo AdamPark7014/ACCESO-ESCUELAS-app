@@ -127,6 +127,9 @@ object ClienteApi {
     /** Sin token: solo el acceso. */
     val acceso: ApiAcceso by lazy { armar(null).create(ApiAcceso::class.java) }
 
+    /** El alta y la baja de este teléfono en las notificaciones; la sesión va en cada llamada. */
+    val telefono: ApiTelefono by lazy { armar(null).create(ApiTelefono::class.java) }
+
     /** Con token vigente en cada petición. */
     fun familia(proveedorDeToken: () -> String?): ApiFamilia =
         armar(proveedorDeToken).create(ApiFamilia::class.java)

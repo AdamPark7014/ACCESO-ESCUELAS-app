@@ -13,6 +13,7 @@ struct AvisoEnLinea: View {
     let color: Color
     var alReintentar: (() -> Void)? = nil
     var alCerrar: (() -> Void)? = nil
+    var alActivar: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -26,6 +27,11 @@ struct AvisoEnLinea: View {
                 .padding(.trailing, 4)
             if let alReintentar = alReintentar {
                 Button(Textos.hijosReintentar, action: alReintentar)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            if let alActivar = alActivar {
+                Button("Activar", action: alActivar)
                     .font(.subheadline.weight(.semibold))
                     .frame(minWidth: 44, minHeight: 44)
             }

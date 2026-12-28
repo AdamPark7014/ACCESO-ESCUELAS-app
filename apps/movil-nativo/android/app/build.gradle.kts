@@ -61,6 +61,18 @@ android {
         versionName = nombreDeVersion ?: "0.0.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$urlDeProduccion\"")
+
+        /*
+         * Notificaciones: los cuatro datos del `google-services.json` del proyecto de Firebase, en `local.properties`
+         * o con -P. Son los mismos recursos que generaría el plugin de Google; así el archivo no hace falta en el
+         * repositorio. Sin ellos la app compila y funciona, sin notificaciones. Ver docs/NOTIFICACIONES-CELULAR.md.
+         */
+        mapOf(
+            "google_app_id" to "FCM_APP_ID",
+            "google_api_key" to "FCM_API_KEY",
+            "project_id" to "FCM_PROYECTO",
+            "gcm_defaultSenderId" to "FCM_REMITENTE",
+        ).forEach { (recurso, nombre) -> propiedad(nombre)?.let { resValue("string", recurso, it) } }
     }
 
     signingConfigs {
@@ -129,6 +141,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     testOptions {
@@ -181,6 +194,7 @@ dependencies {
     ksp(libs.moshi.codegen)
 
     implementation(libs.androidx.security.crypto)
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     // Sin esto, `org.json` en una prueba unitaria lanza
@@ -248,6 +262,15 @@ gradle.taskGraph.whenReady {
     ) {
         problemas += "API_BASE_URL apunta a la máquina de desarrollo — " +
             "«$urlDeProduccion». En un teléfono de verdad eso es el propio teléfono."
+    }
+
+    // A medias es peor que nada: Firebase no arranca y nadie se entera de que no suena.
+    val deFirebase = listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROYECTO", "FCM_REMITENTE")
+    val faltanDeFirebase = deFirebase.filter { propiedad(it) == null }
+    if (faltanDeFirebase.isNotEmpty() && faltanDeFirebase.size < deFirebase.size) {
+        problemas += "Notificaciones a medias: falta ${faltanDeFirebase.joinToString()}."
+    } else if (faltanDeFirebase.isNotEmpty()) {
+        logger.warn("Este paquete sale SIN notificaciones: no hay datos de Firebase (docs/NOTIFICACIONES-CELULAR.md).")
     }
 
     if (versionDeclarada == null) {
