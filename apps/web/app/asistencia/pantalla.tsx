@@ -889,7 +889,7 @@ export function PantallaAsistencia() {
           {/* ── Por grupo ───────────────────────────────────────────────── */}
           {/* Mientras carga ya está su sitio con el esqueleto: si aparecía de golpe al llegar los datos empujaba «Alumno
               por alumno» hacia abajo (CLS 0.104, capataz 11-12-2026). */}
-          {!permisos.esTutor && (cargando || grupos.length > 1) && (
+          {!permisos.esTutor && (cargando ? esperadas.grupos > 1 : grupos.length > 1) && (
             <Seccion
               titulo="Por grupo"
               descripcion="Todo el plantel, sin filtrar. Pulsa un grupo para ver su lista alumno por alumno."
@@ -915,84 +915,87 @@ export function PantallaAsistencia() {
           )}
 
           {/* ── Alumno por alumno ───────────────────────────────────────── */}
-          <Seccion
-            titulo={permisos.esTutor ? 'Tus hijos' : 'Alumno por alumno'}
-            descripcion={
-              permisos.esTutor
-                ? undefined
-                : filas.length === enAlcance.length
-                ? `${numero(filas.length)} alumnos activos${alcance}.`
-                : `${numero(filas.length)} de ${numero(enAlcance.length)} alumnos${alcance}, con los filtros puestos.`
-            }
-          >
-            <Tabla
-              filas={filas}
-              columnas={columnasAlumno}
-              filasEsperadas={esperadas.alumnos}
-              // En 820 px las seis columnas pedían 880 px de 770: un scroll de lado que nadie pidió (capataz,
-              // 11-12-2026). Se van primero el tiempo dentro, luego el grupo y al final la salida.
-              secundarias={['minutosDentro', 'grupo', 'salidaIso']}
-              cargando={cargando}
-              porPagina={25}
-              etiqueta={`Entradas del ${filtros.fecha}`}
-              extra={EN_ESPANOL}
-              vacio={{
-                titulo: 'Ningún alumno coincide',
-                descripcion:
-                  'Los filtros de arriba dejan la lista vacía. Quítalos para ver el pase completo.',
-                accion: hayFiltros ? <Button onClick={limpiar}>Quitar filtros</Button> : undefined,
-              }}
-            />
-            {/* Estos avisos dependen de los datos: arriba aparecían al terminar de cargar y empujaban toda la pantalla
-                (CLS 0.336 a 1180 px; capataz, 28-12-2026). El indicador «Entraron tarde» ya dice arriba que hay entradas
-                sin clasificar. */}
-            {/* Lo que el sistema no sabe, dicho antes de que alguien lea el número
-                de retardos y lo dé por completo. */}
-            {!cargando && totales.sinClasificar > 0 && (
-              <Alert severity="warning">
-                <AlertTitle>Hay entradas sin clasificar</AlertTitle>
-                {numero(totales.sinClasificar)}{' '}
-                {totales.sinClasificar === 1 ? 'alumno entró' : 'alumnos entraron'}, pero no se sabe si a tiempo o
-                tarde.{' '}
-                {permisos.esTutor
-                  ? 'La dirección del colegio puede aclararlo.'
-                  : 'Puede haber más retardos de los que se cuentan aquí. Se resuelve reclasificando el día desde Jornada.'}
-              </Alert>
-            )}
+          {/* Hasta tener la matrícula no se sabe cuántos grupos van arriba: pintada antes, esta sección se recorría. */}
+          {(roster != null || !cargando || permisos.esTutor) && (
+            <Seccion
+              titulo={permisos.esTutor ? 'Tus hijos' : 'Alumno por alumno'}
+              descripcion={
+                permisos.esTutor
+                  ? undefined
+                  : filas.length === enAlcance.length
+                  ? `${numero(filas.length)} alumnos activos${alcance}.`
+                  : `${numero(filas.length)} de ${numero(enAlcance.length)} alumnos${alcance}, con los filtros puestos.`
+              }
+            >
+              <Tabla
+                filas={filas}
+                columnas={columnasAlumno}
+                filasEsperadas={esperadas.alumnos}
+                // En 820 px las seis columnas pedían 880 px de 770: un scroll de lado que nadie pidió (capataz,
+                // 11-12-2026). Se van primero el tiempo dentro, luego el grupo y al final la salida.
+                secundarias={['minutosDentro', 'grupo', 'salidaIso']}
+                cargando={cargando}
+                porPagina={25}
+                etiqueta={`Entradas del ${filtros.fecha}`}
+                extra={EN_ESPANOL}
+                vacio={{
+                  titulo: 'Ningún alumno coincide',
+                  descripcion:
+                    'Los filtros de arriba dejan la lista vacía. Quítalos para ver el pase completo.',
+                  accion: hayFiltros ? <Button onClick={limpiar}>Quitar filtros</Button> : undefined,
+                }}
+              />
+              {/* Estos avisos dependen de los datos: arriba aparecían al terminar de cargar y empujaban toda la pantalla
+                  (CLS 0.336 a 1180 px; capataz, 28-12-2026). El indicador «Entraron tarde» ya dice arriba que hay entradas
+                  sin clasificar. */}
+              {/* Lo que el sistema no sabe, dicho antes de que alguien lea el número
+                  de retardos y lo dé por completo. */}
+              {!cargando && totales.sinClasificar > 0 && (
+                <Alert severity="warning">
+                  <AlertTitle>Hay entradas sin clasificar</AlertTitle>
+                  {numero(totales.sinClasificar)}{' '}
+                  {totales.sinClasificar === 1 ? 'alumno entró' : 'alumnos entraron'}, pero no se sabe si a tiempo o
+                  tarde.{' '}
+                  {permisos.esTutor
+                    ? 'La dirección del colegio puede aclararlo.'
+                    : 'Puede haber más retardos de los que se cuentan aquí. Se resuelve reclasificando el día desde Jornada.'}
+                </Alert>
+              )}
 
-            {/* Que el colegio nunca haya revisado su horario es un dato que cambia
-                cómo se lee un retardo: se dice, y solo de los niveles que hay
-                delante, no de los cuatro. */}
-            {!cargando && deFabrica.length > 0 && !permisos.esTutor && (
-              <Alert severity="info">
-                {deFabrica.length === 1
-                  ? `La jornada de ${nombreDeNivel(deFabrica[0]!)} nunca se ha configurado: rigen las horas de fábrica.`
-                  : `Estos niveles siguen con las horas de fábrica: ${deFabrica.map(nombreDeNivel).join(', ')}.`}{' '}
-                Los retardos se están decidiendo contra un horario que nadie del plantel ha revisado.{' '}
-                <Link href="/asistencia/jornada">Revisar la jornada</Link>.
-              </Alert>
-            )}
-            {/* Las salidas van debajo de la tabla y no arriba: el aviso aparece cuando llegan los datos y, sobre las
-                tablas, empujaba todo 80 px (CLS 0.103 a 2560 px; capataz, 11-12-2026). */}
-            {!cargando && totales.presentes > 0 && totales.conSalida < totales.presentes && (
-              <Alert severity="info">
-                {esHoy && totales.conSalida === 0
-                  ? 'Todavía no hay ninguna salida registrada. Los alumnos salen por la tarde; a esta hora la columna «Salida» está vacía a propósito.'
-                  : esHoy
-                    ? `${numero(totales.conSalida)} de ${numero(totales.presentes)} salidas registradas. Preescolar sale antes que el resto, así que la columna se va llenando por grupos a lo largo de la tarde.`
-                    : `${numero(totales.presentes - totales.conSalida)} alumnos entraron y no registran salida ese día. El torniquete de salida no siempre alcanza a todo el mundo; no quiere decir que se quedaran dentro.`}
-              </Alert>
-            )}
-            <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
-              El retardo se decide al momento de pasar, con la hora de entrada del nivel del alumno.{' '}
-              {/* Sin punto final añadido: la frase termina en «a.m.» o «p.m.» y el punto ya está
-                  puesto. Añadir otro deja «7:15 a.m..» en pantalla. */}
-              {limiteTexto ? `${limiteTexto.charAt(0).toLocaleUpperCase('es')}${limiteTexto.slice(1)} ` : ''}
-              {permisos.esTutor
-                ? ''
-                : 'En gris va lo que no se sabe con certeza: «Sin clasificar» es una entrada sin hora límite con qué compararla, «Paso descartado» es una lectura fallida o repetida que no cuenta, y «Sin hora de entrada» es que salió, pero no quedó registrada su llegada.'}
-            </Typography>
-          </Seccion>
+              {/* Que el colegio nunca haya revisado su horario es un dato que cambia
+                  cómo se lee un retardo: se dice, y solo de los niveles que hay
+                  delante, no de los cuatro. */}
+              {!cargando && deFabrica.length > 0 && !permisos.esTutor && (
+                <Alert severity="info">
+                  {deFabrica.length === 1
+                    ? `La jornada de ${nombreDeNivel(deFabrica[0]!)} nunca se ha configurado: rigen las horas de fábrica.`
+                    : `Estos niveles siguen con las horas de fábrica: ${deFabrica.map(nombreDeNivel).join(', ')}.`}{' '}
+                  Los retardos se están decidiendo contra un horario que nadie del plantel ha revisado.{' '}
+                  <Link href="/asistencia/jornada">Revisar la jornada</Link>.
+                </Alert>
+              )}
+              {/* Las salidas van debajo de la tabla y no arriba: el aviso aparece cuando llegan los datos y, sobre las
+                  tablas, empujaba todo 80 px (CLS 0.103 a 2560 px; capataz, 11-12-2026). */}
+              {!cargando && totales.presentes > 0 && totales.conSalida < totales.presentes && (
+                <Alert severity="info">
+                  {esHoy && totales.conSalida === 0
+                    ? 'Todavía no hay ninguna salida registrada. Los alumnos salen por la tarde; a esta hora la columna «Salida» está vacía a propósito.'
+                    : esHoy
+                      ? `${numero(totales.conSalida)} de ${numero(totales.presentes)} salidas registradas. Preescolar sale antes que el resto, así que la columna se va llenando por grupos a lo largo de la tarde.`
+                      : `${numero(totales.presentes - totales.conSalida)} alumnos entraron y no registran salida ese día. El torniquete de salida no siempre alcanza a todo el mundo; no quiere decir que se quedaran dentro.`}
+                </Alert>
+              )}
+              <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                El retardo se decide al momento de pasar, con la hora de entrada del nivel del alumno.{' '}
+                {/* Sin punto final añadido: la frase termina en «a.m.» o «p.m.» y el punto ya está
+                    puesto. Añadir otro deja «7:15 a.m..» en pantalla. */}
+                {limiteTexto ? `${limiteTexto.charAt(0).toLocaleUpperCase('es')}${limiteTexto.slice(1)} ` : ''}
+                {permisos.esTutor
+                  ? ''
+                  : 'En gris va lo que no se sabe con certeza: «Sin clasificar» es una entrada sin hora límite con qué compararla, «Paso descartado» es una lectura fallida o repetida que no cuenta, y «Sin hora de entrada» es que salió, pero no quedó registrada su llegada.'}
+              </Typography>
+            </Seccion>
+          )}
         </>
       )}
     </Pagina>

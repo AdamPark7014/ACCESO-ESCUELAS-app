@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-28 15:57 México (claude-code) — Tercera pasada del capataz completa y sus dos regresiones corregidas. Sin desplegar.**
+  - **Notas (web, tema claro):** los 4 quioscos 10; caja 8.5, prefectura 8.5, orientación 8.1, docente 8.0, operación 7.9, dirección ISC 7.6, recepción 7.4, familia 6.9, control escolar 6.6, dirección 6.5, rectoría 6.3, administración 4.5. Estas tres últimas se midieron en `10d3f88`, antes de `f65a1b1`; pueden haber cambiado.
+  - **Regresión de `f65a1b1`:** en `/estructura` y `/usuarios` los botones con Tooltip quedaron a 4 px al tacto. `globals.css` ya les devuelve el margen; medido sin pares a menos de 8 px a 360, 820 y 1180.
+  - **Pagos de familia:** si la cuota respondía antes que la cuenta, la pantalla saltaba. Ahora espera a las dos: salto de 0.350 a 0 a 390 px y de 0.182 a 0 a 820.
+  - **Asistencia:** «Alumno por alumno» aparece cuando ya se sabe cuántos grupos van arriba: de 0.016 a 0.004 o menos a 2560 (local; el 0.121 de dirección ISC falta volver a medirlo).
+  - **Probado:** typecheck y 608 pruebas de la web.
+  - **Pendiente de visto bueno de Adam (cambio visual, falta mockup):** avisos «sin datos» apilados, pantallas saturadas en monitores grandes, 6 pestañas en Colegiaturas, controles de Visitas.
+
 - **2026-12-28 15:20 México (claude-code) — Pagos dice qué cobra cada botón (iPhone y Android). Sin publicar ni desplegar.**
   - **Capturas nuevas de iPhone (`f2b2400`, 16 pantallas):** las 4 fallas graves ya no están. Quedaba confuso Pagos, con dos botones azules.
   - **Cambio:** la cuota de acceso dice «Pagar cuota de $200.00 con tarjeta», en tono suave; la barra de abajo dice «Rafael · Colegiatura noviembre 2026» en vez de «1 cargo».

@@ -227,6 +227,9 @@ export function VistaFamilia() {
     }
   };
 
+  // Las dos cuentas ya respondieron. Con una sola, el contenido salía debajo del esqueleto y luego saltaba (capataz).
+  const consultado = (datos != null || error != null) && cuota.listo;
+
   if (error && esProhibido(error) && !esTutor) {
     return (
       <Pagina titulo="Colegiaturas">
@@ -307,9 +310,9 @@ export function VistaFamilia() {
 
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
       {cuota.error != null && <EstadoError error={cuota.error} onReintentar={() => void cuota.cargar()} />}
-      {((!datos && !error) || !cuota.listo) && <Cargando etiqueta="Consultando tu estado de cuenta…" alto={240} />}
+      {!consultado && <Cargando etiqueta="Consultando tu estado de cuenta…" alto={240} />}
 
-      {(datos || cuota.cargos.length > 0) && cuota.listo && (
+      {consultado && (datos || cuota.cargos.length > 0) && (
         <>
           {/* Si una de las dos cuentas no cargó, no hay total ni «al corriente» que sea cierto. */}
           {error == null && cuota.error == null && (

@@ -192,8 +192,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--ae-borde-fuerte) transparen
   }
   /* 4 px a la derecha de cada control: sumado al espaciado del Stack quedan ≥ 8 px entre vecinos.
      Solo a la derecha para no pisar el espaciado vertical de los Stack en columna. El último de su fila y el botón que
-     envía un formulario no tienen vecino a la derecha: con el margen, «Entrar» salía 4 px más angosto que sus campos. */
-  main :is(.MuiChip-clickable, .MuiButton-root, .MuiIconButton-root, .MuiToggleButtonGroup-root):not(.MuiButtonGroup-grouped):not(.MuiToggleButtonGroup-grouped):not(.MuiButton-fullWidth):not(.MuiInputAdornment-root *):not(.MuiAutocomplete-endAdornment *):not(.MuiTablePagination-root *):not(.MuiPaginationItem-root):not([type='submit']):not(:last-child) {
+     envía un formulario no tienen vecino a la derecha: con el margen, «Entrar» salía 4 px más angosto que sus campos.
+     Dentro del <span> de un Tooltip el botón siempre es el último hijo: ahí cuenta si el <span> tiene vecino. */
+  main :is(.MuiChip-clickable, .MuiButton-root, .MuiIconButton-root, .MuiToggleButtonGroup-root):not(.MuiButtonGroup-grouped):not(.MuiToggleButtonGroup-grouped):not(.MuiButton-fullWidth):not(.MuiInputAdornment-root *):not(.MuiAutocomplete-endAdornment *):not(.MuiTablePagination-root *):not(.MuiPaginationItem-root):not([type='submit']):not(:last-child:not(span:not(:last-child) > *)) {
     margin-right: 4px;
   }
   main .MuiPaginationItem-root {
