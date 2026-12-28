@@ -5,7 +5,7 @@ import { Box, Button, ButtonBase, Chip, Divider, Stack, Typography } from '@mui/
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { EntradaBitacora } from '@escuela/dominio';
-import { Cargando } from '../../../components/ui';
+import { Cargando, Correo } from '../../../components/ui';
 import { numero } from '../../../lib/formato';
 import {
   COLOR_GRAVEDAD,
@@ -75,7 +75,7 @@ export function ListaMovilBitacora({
                   <span className="ae-cifras" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{cuandoLegible(e.ocurrioEn)}</span>
                   <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{'  '}</span>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <span>{e.usuarioEmail ?? 'Sin sesión'}</span>
+                    <span>{e.usuarioEmail ? <Correo correo={e.usuarioEmail} /> : 'Sin sesión'}</span>
                   </span>
                 </Typography>
                 {/* Un espacio entre el correo y el resultado: sin él el texto visible dice «…comSin permiso» y no cabe en el nombre accesible. */}

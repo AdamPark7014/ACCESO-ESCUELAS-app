@@ -220,7 +220,8 @@ const ESTILO_BASE = {
     // los dos no se puedan desincronizar.
     outlineOffset: 'calc(-1 * var(--ae-foco-grosor))',
   },
-  '& .MuiDataGrid-footerContainer': { borderTop: '1px solid var(--ae-borde)' },
+  // 4 px arriba y abajo: sin ellos las flechas quedaban a 5 px de los botones de la última fila (mínimo 8).
+  '& .MuiDataGrid-footerContainer': { borderTop: '1px solid var(--ae-borde)', paddingBlock: '4px' },
 } as const;
 
 const ESTILO_FILA_PULSABLE = { '& .MuiDataGrid-row': { cursor: 'pointer' } } as const;
@@ -255,7 +256,7 @@ function TablaBase<T extends GridValidRowModel>({
   const visibles = Math.min(Math.max(filas.length, cargando ? esqueleto : 1), porPagina);
   /** Sin filas y ya cargada: se pinta el estado vacío solo, sin rejilla. */
   const sinFilas = filas.length === 0 && !cargando;
-  const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
+  const altoAuto = 56 + visibles * altoFila + 60 + (conBarra ? ALTO_BARRA : 0);
   // Con filas a la vista, cada una mide lo que pide su texto. Cargando, el alto se calcula arriba; con `alto` fijo manda ese.
   const filasVariables = Boolean(extra?.getRowHeight) || (filas.length > 0 && alto === undefined);
 

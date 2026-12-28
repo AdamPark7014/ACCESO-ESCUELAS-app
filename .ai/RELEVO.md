@@ -8,8 +8,9 @@
   - **API:** el SMS ya no se ofrece en «Cómo te avisamos»: no hay proveedor y no se envía nada. WhatsApp se sigue ofreciendo; solo llega con las llaves de Meta puestas en el servidor.
   - **Capturas:** simulador en español y cuota de acceso en los datos simulados.
   - **Probado:** typecheck; API 1,872, web 608, dominio 339; paridad en orden; Android 173 pruebas y compila. iOS: se confirma en la corrida de GitHub de este commit.
-  - **Capataz, tercera pasada (en curso sobre `10d3f88`):** administración 0 → 4.5 y rectoría 4 → 6.3.
-  - **Pendiente:** ver las capturas nuevas; «Marcar presente» deja renglones altos en la lista del maestro; modo sin señal, letra grande y otros tamaños de iPhone sin revisar.
+  - **Capataz, tercera pasada (parcial, sobre `10d3f88`):** 4 de 16 grupos, sin bloqueos: administración 0 → 4.5, rectoría 4 → 6.3, dirección 5.8 → 6.5, quiosco de administración 9.4 → 10. Se detuvo porque a la laptop le quedaban 18 GB de disco. Resumen: `C:\dev\datos\capataz\_resumen-quillslate-2026-12-28-10d3f88-parcial.md`.
+  - **Web, tras esa pasada:** paginación separada de la última fila, correo entero en la bitácora del teléfono, «Reenviar invitación…» dentro de su botón, «Entrar» del ancho de sus campos y la entrada ya no menciona «aula».
+  - **Pendiente:** los 12 grupos del capataz que faltan (cuando la laptop tenga unos 30 GB libres); avisos de «sin datos» juntos y pantallas saturadas desde 1920 px (cambio visual: mockup y visto bueno de Adam); ver las capturas nuevas; «Marcar presente» deja renglones altos en la lista del maestro; modo sin señal, letra grande y otros tamaños de iPhone sin revisar.
 
 - **2026-12-28 12:25 México (claude-code) — Repo público: revisión de seguridad, CI de vuelta y arreglos de diseño de la web. Sin desplegar.**
   - **Decisión de Adam:** hizo público el repo para que GitHub Actions corra sin costo. **Ojo: lo que se escriba aquí lo lee cualquiera.**

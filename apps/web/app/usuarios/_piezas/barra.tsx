@@ -160,7 +160,8 @@ export function BarraUsuarios({
                 startIcon={<ForwardToInboxIcon />}
                 onClick={onReenviarTodas}
                 disabled={ocupado}
-                sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                // En el teléfono baja a dos renglones: entero en uno se salía de su orilla a 360 px.
+                sx={{ flexShrink: 0, whiteSpace: { xs: 'normal', sm: 'nowrap' } }}
               >
                 Reenviar invitación a {porInvitar} sin estrenar
               </Button>

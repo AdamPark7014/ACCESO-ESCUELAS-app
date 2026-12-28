@@ -150,7 +150,7 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
     return (
       <EntradaPublica
         titulo="Entrar al panel"
-        descripcion="Control de acceso, asistencia y aula del colegio. Usa el correo con el que te dieron de alta."
+        descripcion="Entradas, salidas y pagos del colegio. Usa el correo con el que te dieron de alta."
         pie="¿No tienes acceso? Lo da administración del colegio. Nadie de soporte te pedirá nunca tu contraseña."
       >
         <form onSubmit={entrar} noValidate>
