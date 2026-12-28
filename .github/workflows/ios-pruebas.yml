@@ -52,6 +52,23 @@ jobs:
         working-directory: apps/movil-nativo/ios
         run: xcodegen generate
 
+      # El modelo no va escrito a mano: GitHub cambia los simuladores del Mac sin avisar y «iPhone 16» dejó de existir
+      # (28-12-2026). Se toma el iOS más nuevo instalado y, en él, el iPhone 16 si está; si no, el primer iPhone.
+      - name: Elegir simulador
+        run: |
+          xcrun simctl list devices available --json | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const version = (r) => (r.match(/iOS-(\d+)-(\d+)/) ?? []).slice(1).map(Number);
+            const iphones = Object.entries(devices)
+              .filter(([r, d]) => r.includes(".iOS-") && d.some((x) => x.name.startsWith("iPhone")))
+              .sort(([a], [b]) => version(b)[0] - version(a)[0] || version(b)[1] - version(a)[1])
+              .map(([r, d]) => [r, d.filter((x) => x.name.startsWith("iPhone"))])[0];
+            if (!iphones) throw new Error("Este Mac no tiene ningún simulador de iPhone.");
+            const uno = iphones[1].find((x) => x.name === "iPhone 16") ?? iphones[1][0];
+            console.error(`Simulador: ${uno.name}, ${iphones[0]}`);
+            console.log(`DESTINO=platform=iOS Simulator,id=${uno.udid}`);
+          ' >> "$GITHUB_ENV"
+
       - name: Compilar y correr las pruebas
         working-directory: apps/movil-nativo/ios
         env:
@@ -61,7 +78,7 @@ jobs:
           xcodebuild test \
             -project MiColegio.xcodeproj \
             -scheme MiColegio \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -destination "$DESTINO" \
             API_BASE_URL="$URL_API" \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee xcodebuild.log | xcbeautify || {
