@@ -110,7 +110,7 @@ enum PaseDeLista {
         switch e {
         case .falta: return "Sin registro"
         case .retardo: return "Entró tarde"
-        case .descartado: return "Paso descartado"
+        case .descartado: return "Lectura fallida"
         case .sinClasificar: return "Sin clasificar"
         case .sinEntrada: return "Solo salida"
         case .marcadoAMano: return "Entrada a mano"

@@ -61,10 +61,11 @@ enum Marca {
 
 /// El semáforo. Fuera de la marca a propósito.
 enum Acceso {
-    /// 0xFF1B7F4B
-    static let permitido = Color(red: 27.0 / 255.0, green: 127.0 / 255.0, blue: 75.0 / 255.0)
-    /// 0xFFB26A00
-    static let retardo = Color(red: 178.0 / 255.0, green: 106.0 / 255.0, blue: 0.0 / 255.0)
+    // Los dos se leen (4.5:1) también sobre su propio fondo tenue, el de las pastillas.
+    /// 0xFF187545
+    static let permitido = Color(red: 24.0 / 255.0, green: 117.0 / 255.0, blue: 69.0 / 255.0)
+    /// 0xFF985A00
+    static let retardo = Color(red: 152.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0)
     /// 0xFFB3261E
     static let denegado = Color(red: 179.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0)
     /// Ni permitido ni denegado: nadie lo ha juzgado. Gris, nunca verde.

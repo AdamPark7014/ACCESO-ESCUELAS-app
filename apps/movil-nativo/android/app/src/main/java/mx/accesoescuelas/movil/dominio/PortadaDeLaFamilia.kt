@@ -39,8 +39,9 @@ object PortadaDeLaFamilia {
         is EstadoDelDia.Entro -> {
             val texto = when {
                 e.salida != null -> "Salió ${e.salida}"
-                e.hora != null && e.horaObservada -> "Entró ${e.hora}"
-                else -> "Entró"
+                // El retardo se dice con palabras: el ámbar solo no lo ve quien no distingue colores.
+                e.hora != null && e.horaObservada -> "${entro(e.puntualidad)} ${e.hora}"
+                else -> entro(e.puntualidad)
             }
             texto to when (e.puntualidad) {
                 Puntualidad.PUNTUAL -> TonoDeEntrada.PERMITIDO
@@ -49,6 +50,8 @@ object PortadaDeLaFamilia {
             }
         }
     }
+
+    private fun entro(p: Puntualidad): String = if (p == Puntualidad.RETARDO) "Entró tarde" else "Entró"
 
     /**
      * Mientras no entra y el colegio tiene hora de cierre, la tarjeta dice a qué

@@ -77,9 +77,11 @@ enum PortadaDeLaFamilia {
         case let .soloSalida(hora): return (hora.map { "Salió \($0)" } ?? "Salió", .neutro)
         case let .entro(hora, puntualidad, horaObservada, salida):
             let texto: String
+            // El retardo se dice con palabras: el ámbar solo no lo ve quien no distingue colores.
+            let entro = puntualidad == .retardo ? "Entró tarde" : "Entró"
             if let s = salida { texto = "Salió \(s)" }
-            else if let h = hora, horaObservada { texto = "Entró \(h)" }
-            else { texto = "Entró" }
+            else if let h = hora, horaObservada { texto = "\(entro) \(h)" }
+            else { texto = entro }
             switch puntualidad {
             case .puntual: return (texto, .permitido)
             case .retardo: return (texto, .retardo)

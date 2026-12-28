@@ -89,7 +89,7 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
                                     IconoDeModulo(R.drawable.ic_candado, Modulo.ENTRADAS, 40.dp)
                                     Spacer(Modifier.width(14.dp))
                                     Text(
-                                        "El colegio todavía no publica su aviso de privacidad.",
+                                        "El colegio todavía no publica su aviso de privacidad. Cuando lo publique, aquí podrás autorizar la entrada con la cara.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -107,8 +107,13 @@ fun PantallaPrivacidad(estado: EstadoPortal, modelo: ModeloPortal) {
                     if (hijos.isEmpty()) {
                         Text("No hay hijos en tu cuenta.", style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (hijos.isNotEmpty()) Encabezado("Entrar con la cara")
-                    hijos.forEachIndexed { indice, h ->
+                    // Sin aviso publicado no se puede autorizar nada: una tarjeta por hijo repetía la misma frase. Sale quien ya tenga
+                    // algo firmado, para que pueda retirarlo.
+                    val conRostro = hijos.withIndex().filter { (_, h) ->
+                        Privacidad.estadoDelRostro(h, datos.permisos, datos.aviso?.hash) != EstadoDelRostro.SIN_AVISO
+                    }
+                    if (conRostro.isNotEmpty()) Encabezado("Entrar con la cara")
+                    conRostro.forEach { (indice, h) ->
                         val e = Privacidad.estadoDelRostro(h, datos.permisos, datos.aviso?.hash)
                         TarjetaDeRostro(
                             hijo = h,

@@ -108,7 +108,7 @@ object PaseDeLista {
     fun etiqueta(e: EstadoEnLista): String = when (e) {
         EstadoEnLista.FALTA -> "Sin registro"
         EstadoEnLista.RETARDO -> "Entró tarde"
-        EstadoEnLista.DESCARTADO -> "Paso descartado"
+        EstadoEnLista.DESCARTADO -> "Lectura fallida"
         EstadoEnLista.SIN_CLASIFICAR -> "Sin clasificar"
         EstadoEnLista.SIN_ENTRADA -> "Solo salida"
         EstadoEnLista.MARCADO_A_MANO -> "Entrada a mano"

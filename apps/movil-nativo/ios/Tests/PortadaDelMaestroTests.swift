@@ -28,7 +28,7 @@ final class PortadaDelMaestroTests: XCTestCase {
     }
 
     func testSinEntrarNoCuentaEnFinDeSemana() {
-        XCTAssertEqual(PortadaDelMaestro.sinEntrar(jornada()), 1)
+        XCTAssertEqual(PortadaDelMaestro.sinEntrar(jornada()), 2)
         XCTAssertEqual(PortadaDelMaestro.sinEntrar(jornada(finDeSemana: true)), 0)
     }
 
@@ -66,13 +66,25 @@ final class PortadaDelMaestroTests: XCTestCase {
     func testLosRetardosSeCuentanAparteDeLosQueNoHanEntrado() {
         let j = jornada()
         XCTAssertEqual(PortadaDelMaestro.conRetardo(j), 1)
-        XCTAssertEqual(PortadaDelMaestro.sinEntrar(j), 1)
+        XCTAssertEqual(PortadaDelMaestro.sinEntrar(j), 2)
+    }
+
+    func testAQuienElLectorNoLeyoBienTampocoLeConstaEntradaComoEnLaWeb() {
+        let alumnos = [
+            AlumnoEnLista(alumnoId: "a", nombre: "Ana", estado: .falta),
+            AlumnoEnLista(alumnoId: "b", nombre: "Beto", estado: .descartado),
+            AlumnoEnLista(alumnoId: "c", nombre: "Caro", estado: .presente),
+        ]
+        let j = JornadaDelMaestro(fecha: "2026-12-28", grupos: [GrupoDelMaestro(grupoId: "g", nombre: "3o A", materias: [], alumnos: alumnos)])
+        XCTAssertEqual(PortadaDelMaestro.sinEntrar(j), 2)
+        XCTAssertEqual(PortadaDelMaestro.entraron(j) + PortadaDelMaestro.sinEntrar(j), PortadaDelMaestro.totalDeAlumnos(j))
+        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .sinEntrar).map { $0.nombre }, ["Ana", "Beto"])
     }
 
     func testCadaFiltroDejaSoloLoSuyoYRespetaElOrden() {
         let alumnos = jornada().grupos[0].alumnos
         XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .todos), alumnos)
-        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .sinEntrar).map { $0.nombre }, ["Ana"])
+        XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .sinEntrar).map { $0.nombre }, ["Ana", "Dani"])
         XCTAssertEqual(PortadaDelMaestro.filtrar(alumnos, .conRetardo).map { $0.nombre }, ["Caro"])
         XCTAssertTrue(PortadaDelMaestro.filtrar([], .sinEntrar).isEmpty)
     }

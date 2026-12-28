@@ -44,6 +44,11 @@ class PortadaDeLaFamiliaTest {
             "Entró 7:42 a.m." to TonoDeEntrada.PERMITIDO,
             PortadaDeLaFamilia.pastilla(EstadoDelDia.Entro("7:42 a.m.", Puntualidad.PUNTUAL, horaObservada = true)),
         )
+        // El retardo va con palabras, no solo en ámbar.
+        assertEquals(
+            "Entró tarde 8:12 a.m." to TonoDeEntrada.RETARDO,
+            PortadaDeLaFamilia.pastilla(EstadoDelDia.Entro("8:12 a.m.", Puntualidad.RETARDO, horaObservada = true)),
+        )
         // A mano no se imprime la hora: nadie la observó.
         assertEquals(
             "Entró" to TonoDeEntrada.NEUTRO,

@@ -35,6 +35,9 @@ final class PortadaDeLaFamiliaTests: XCTestCase {
         let entro = PortadaDeLaFamilia.pastilla(.entro(hora: "7:42 a.m.", puntualidad: .puntual, horaObservada: true, salida: nil))
         XCTAssertEqual(entro?.texto, "Entró 7:42 a.m.")
         XCTAssertEqual(entro?.tono, .permitido)
+        // El retardo va con palabras, no solo en ámbar.
+        let tarde = PortadaDeLaFamilia.pastilla(.entro(hora: "8:12 a.m.", puntualidad: .retardo, horaObservada: true, salida: nil))
+        XCTAssertEqual(tarde?.texto, "Entró tarde 8:12 a.m.")
         // A mano no se imprime la hora: nadie la observó.
         let aMano = PortadaDeLaFamilia.pastilla(.entro(hora: "10:35 a.m.", puntualidad: .sinJuzgar, horaObservada: false, salida: nil))
         XCTAssertEqual(aMano?.texto, "Entró")

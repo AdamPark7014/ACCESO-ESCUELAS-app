@@ -45,7 +45,11 @@ struct PantallaPagos: View {
                                 ? "El colegio todavía no recibe pagos en línea. Paga en caja." : nil
                         )
                         if cuenta.hijos.isEmpty {
-                            Text("No hay alumnos con pagos en tu cuenta.")
+                            EstadoVacio(
+                                simbolo: "checkmark.circle", modulo: .pagos,
+                                titulo: "No tienes pagos pendientes",
+                                texto: "Cuando el colegio te cobre algo, aquí lo verás y lo podrás pagar."
+                            )
                         }
                         // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
                         ForEach(Colegiaturas.conPendientesPrimero(cuenta.hijos)) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty, mediosDeCuota: cuenta.mediosDeCuota) }
@@ -250,27 +254,33 @@ struct PantallaPagos: View {
                     .foregroundColor(Acceso.denegado)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack {
-                Text(n == 1 ? "1 cargo" : "\(n) cargos").font(.subheadline)
-                Spacer()
-                Text(Colegiaturas.pesos(total)).fontWeight(.bold).monospacedDigit()
-            }
-            ForEach(Array(c.mediosEnLinea.enumerated()), id: \.offset) { i, medio in
-                let etiqueta = modelo.estado.pagando ? "Abriendo el pago…"
-                    : "Pagar \(Colegiaturas.pesos(total)) con \(Colegiaturas.etiquetaMedio(medio))"
-                if i == 0 {
-                    Button { modelo.pagar(medio: medio) } label: {
-                        Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)
+            // Sin nada marcado, dos botones apagados de «Pagar $0.00» ocupaban media pantalla: se dice qué hacer y ya.
+            if n == 0 && !modelo.estado.pagando {
+                Text("Marca lo que quieres pagar.").font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack {
+                    Text(n == 1 ? "1 cargo" : "\(n) cargos").font(.subheadline)
+                    Spacer()
+                    Text(Colegiaturas.pesos(total)).fontWeight(.bold).monospacedDigit()
+                }
+                ForEach(Array(c.mediosEnLinea.enumerated()), id: \.offset) { i, medio in
+                    let etiqueta = modelo.estado.pagando ? "Abriendo el pago…"
+                        : "Pagar \(Colegiaturas.pesos(total)) con \(Colegiaturas.etiquetaMedio(medio))"
+                    if i == 0 {
+                        Button { modelo.pagar(medio: medio) } label: {
+                            Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Marca.azul)
+                        .disabled(!activo)
+                    } else {
+                        Button { modelo.pagar(medio: medio) } label: {
+                            Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!activo)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Marca.azul)
-                    .disabled(!activo)
-                } else {
-                    Button { modelo.pagar(medio: medio) } label: {
-                        Text(etiqueta).frame(maxWidth: .infinity).frame(minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!activo)
                 }
             }
         }

@@ -111,9 +111,12 @@ enum PortadaDelMaestro {
         return base
     }
 
-    /// Alumnos sin paso hoy. En fin de semana no se espera a nadie: 0.
+    /// ¿No consta que entrara? Quien no tiene paso y quien tiene uno que el lector no leyó bien. Igual que la web y Android.
+    static func noConstaEntrada(_ e: EstadoEnLista) -> Bool { e == .falta || e == .descartado }
+
+    /// Alumnos que no consta que entraran hoy. En fin de semana no se espera a nadie: 0.
     static func sinEntrar(_ j: JornadaDelMaestro) -> Int {
-        j.finDeSemana ? 0 : j.grupos.reduce(0) { $0 + $1.alumnos.filter { $0.estado == .falta }.count }
+        j.finDeSemana ? 0 : j.grupos.reduce(0) { $0 + $1.alumnos.filter { noConstaEntrada($0.estado) }.count }
     }
 
     /// Alumnos de sus grupos que ya tienen entrada hoy (cuenta lo mismo que `GrupoDelMaestro.presentes`).
@@ -132,7 +135,7 @@ enum PortadaDelMaestro {
     static func filtrar(_ alumnos: [AlumnoEnLista], _ filtro: Filtro) -> [AlumnoEnLista] {
         switch filtro {
         case .todos: return alumnos
-        case .sinEntrar: return alumnos.filter { $0.estado == .falta }
+        case .sinEntrar: return alumnos.filter { noConstaEntrada($0.estado) }
         case .conRetardo: return alumnos.filter { $0.estado == .retardo }
         }
     }

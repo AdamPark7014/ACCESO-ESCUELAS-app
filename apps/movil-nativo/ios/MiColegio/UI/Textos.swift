@@ -67,8 +67,8 @@ enum Textos {
     static let hijosTitulo = "Hoy"
     static let hijosSalir = "Salir"
     static let hijosReintentar = "Reintentar"
-    static let hijosSinHijos =
-        "No hay ningún alumno asociado a tu cuenta. Habla con la dirección del colegio."
+    static let hijosSinHijosTitulo = "Todavía no vemos a tus hijos"
+    static let hijosSinHijos = "Pídele a la dirección del colegio que los agregue a tu cuenta."
     static let hijosSinGrupo = "Sin grupo asignado"
     static let hijosSinTenant =
         "Tu cuenta no está asociada a ningún colegio. Habla con la dirección."

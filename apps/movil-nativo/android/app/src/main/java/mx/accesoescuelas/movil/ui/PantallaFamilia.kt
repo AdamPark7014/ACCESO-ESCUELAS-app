@@ -144,7 +144,12 @@ fun PantallaHoyFamilia(
                     else Aviso(it, MaterialTheme.colorScheme.error, alReintentar = { modelo.refrescar() })
                 }
                 if (dia != null && dia.hijos.isEmpty()) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.hijos_sin_hijos))
+                    EstadoVacio(
+                        icono = R.drawable.ic_gente,
+                        modulo = Modulo.ENTRADAS,
+                        titulo = androidx.compose.ui.res.stringResource(R.string.hijos_sin_hijos_titulo),
+                        texto = androidx.compose.ui.res.stringResource(R.string.hijos_sin_hijos),
+                    )
                 }
 
                 if (dia != null && dia.hijos.isNotEmpty()) {
@@ -271,6 +276,7 @@ private fun TarjetaDelHijo(
 ) {
     val estadoDia = DiaDelHijo.estado(hijo.marcajes, hijo.cierre, zona, ahora)
     val pastilla = PortadaDeLaFamilia.pastilla(estadoDia)
+    val letraGrande = conLetraGrande()
     Card(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ver su día") { alTocar() }) {
         Column(
             Modifier
@@ -289,8 +295,10 @@ private fun TarjetaDelHijo(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (pastilla != null) Pastilla(pastilla.first, pastilla.second)
+                if (pastilla != null && !letraGrande) Pastilla(pastilla.first, pastilla.second)
             }
+            // Con la letra grande del teléfono la pastilla le quitaba el sitio al nombre («Valenti»): baja a su renglón.
+            if (pastilla != null && letraGrande) Pastilla(pastilla.first, pastilla.second)
             val lineaDeEntrada = PortadaDeLaFamilia.lineaDeEntrada(estadoDia)
             if (lineaDeEntrada != null) {
                 Row(

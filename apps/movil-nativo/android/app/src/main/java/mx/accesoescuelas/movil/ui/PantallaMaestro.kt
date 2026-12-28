@@ -2,6 +2,7 @@ package mx.accesoescuelas.movil.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -154,7 +157,15 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                 }
                 estado.presenteMarcado?.let { Aviso(it, Acceso.Permitido, alCerrar = { modelo.cerrarAvisoDelPase() }) }
                 estado.errorDeAccion?.let { Aviso(it, MaterialTheme.colorScheme.error, alCerrar = { modelo.cerrarAvisoDelPase() }) }
-                if (jornada != null) {
+                if (jornada != null && jornada.grupos.isEmpty()) {
+                    // Sin grupos no hay nada que contar: «0 de 0 alumnos» y tres filtros en cero solo estorbaban.
+                    EstadoVacio(
+                        icono = R.drawable.ic_gente,
+                        modulo = Modulo.ENTRADAS,
+                        titulo = "Todavía no tienes grupos",
+                        texto = "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día.",
+                    )
+                } else if (jornada != null) {
                     val entraron = PortadaDelMaestro.entraron(jornada)
                     val total = PortadaDelMaestro.totalDeAlumnos(jornada)
                     val faltan = PortadaDelMaestro.sinEntrar(jornada)
@@ -193,18 +204,10 @@ fun PantallaMaestro(estado: EstadoPortal, modelo: ModeloPortal) {
                         }
                     }
                     if (!finDeSemana || verGruposEnFinDeSemana) {
-                        if (jornada.grupos.isEmpty()) {
-                            EstadoVacio(
-                                icono = R.drawable.ic_gente,
-                                modulo = Modulo.ENTRADAS,
-                                titulo = "Todavía no tienes grupos",
-                                texto = "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día.",
-                            )
-                        }
                         val mostrando = jornada.grupos
                             .map { it to PortadaDelMaestro.filtrar(it.alumnos, filtro) }
                             .filter { filtro == PortadaDelMaestro.Filtro.TODOS || it.second.isNotEmpty() }
-                        if (jornada.grupos.isNotEmpty() && mostrando.isEmpty()) {
+                        if (mostrando.isEmpty()) {
                             EstadoVacio(
                                 icono = R.drawable.ic_check,
                                 modulo = Modulo.ENTRADAS,
@@ -441,7 +444,7 @@ private fun TarjetaDeGrupo(
 
 @Composable
 private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean, puedeMarcar: Boolean, enVuelo: Boolean, alMarcar: () -> Unit) {
-    val color = when (a.estado) {
+    val deFabrica = when (a.estado) {
         // En fin de semana no se espera a nadie: «Sin registro» va en gris, no en rojo de alarma.
         EstadoEnLista.FALTA -> if (finDeSemana) Acceso.SinJuzgar else Acceso.Denegado
         EstadoEnLista.DESCARTADO -> Acceso.Denegado
@@ -449,6 +452,8 @@ private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean, puedeMarcar: B
         EstadoEnLista.PRESENTE, EstadoEnLista.MARCADO_A_MANO -> Acceso.Permitido
         else -> Acceso.SinJuzgar
     }
+    // En oscuro el semáforo se aclara, igual que en las pastillas: verde sobre pizarra no se leía.
+    val color = if (isSystemInDarkTheme()) lerp(deFabrica, Color.White, 0.55f) else deFabrica
     val entro = a.estado == EstadoEnLista.PRESENTE || a.estado == EstadoEnLista.RETARDO || a.estado == EstadoEnLista.MARCADO_A_MANO
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -464,14 +469,25 @@ private fun RenglonAlumno(a: AlumnoEnLista, finDeSemana: Boolean, puedeMarcar: B
                 }
             }
             Spacer(Modifier.width(16.dp))
-            Text(a.nombre, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(8.dp))
             // Estado con palabra, no solo color. El «Sin registro» va en el texto normal: solo el punto alarma.
-            Text(
-                PaseDeLista.etiqueta(a.estado),
-                color = if (a.estado == EstadoEnLista.FALTA) MaterialTheme.colorScheme.onSurfaceVariant else color,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            val palabra = @Composable {
+                Text(
+                    PaseDeLista.etiqueta(a.estado),
+                    color = if (a.estado == EstadoEnLista.FALTA) MaterialTheme.colorScheme.onSurfaceVariant else color,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (conLetraGrande()) {
+                // Al lado partía el nombre a media palabra («Cuauhté-moc»): va debajo.
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    Text(a.nombre)
+                    palabra()
+                }
+            } else {
+                Text(a.nombre, modifier = Modifier.weight(1f).padding(vertical = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(8.dp))
+                palabra()
+            }
         }
         // «Marcar presente»: a quien no tiene paso o el lector descartó. Texto y no botón lleno: una lista de quince no se vuelve una pared.
         if (puedeMarcar && PaseDeLista.sePuedeMarcar(a.estado)) {

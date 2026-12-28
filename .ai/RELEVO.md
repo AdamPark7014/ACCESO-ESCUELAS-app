@@ -1,5 +1,21 @@
 # RELEVO
 
+- **2026-12-28 06:45 México / 12:45 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): revisión de diseño rol por rol, web y Android. En `main`, sin desplegar ni publicar.**
+  - **Decisión de Adam (28-12):** la versión de solo asistencias tiene que quedar «súper robusto y súper amigable».
+  - **Web, commit `9344205`:**
+    - Se quitaron las pantallas de candado «no es para tu rol»: quien entra a una dirección ajena regresa a su inicio.
+    - Con Hikvision desconectado, el diagnóstico daba error 500; ahora contesta `conectado: false` y el panel dice «No hay conexión con los torniquetes» una sola vez.
+    - Verde y ámbar del semáforo más oscuros en `packages/diseno`, con prueba de contraste. Tablas vacías sin cortes. Entradas y Privacidad de la familia en segunda persona y sin filtros de personal. Menos lenguaje técnico en avisos, inasistencia, acceso, cobranza, visitas y bitácora.
+  - **Android y su espejo en iOS, en el commit de esta entrada:**
+    - «Paso descartado» ahora es «Lectura fallida» y cuenta en «Sin entrar», igual que la web.
+    - «Entró tarde» con su hora, no solo el color. Estados vacíos para la familia sin hijos, el maestro sin grupos y pagos sin cargos. «Marca lo que quieres pagar.» en vez de botones de $0.00.
+    - Solo en Android: con letra grande el estado baja a su propio renglón, y colores más claros en modo oscuro.
+  - **Probado:** typecheck; API 1,838, web 603, dominio 339, diseño 44; paridad móvil en orden. Android compilado, 171 pruebas, 0 fallos. iOS: 129 pruebas de lógica en Linux, 0 fallos.
+  - **Revisado:** 210 capturas de la web (13 roles, teléfono y computadora): contraste de 25 fallas a 0, errores del servidor de 14 a 0, sin desborde. Al final se repitieron 64 (familia, maestro, dirección, prefecto), limpias. 34 vistas de Android (familia, maestro, alumno, entrada; vacío, error, letra grande, oscuro).
+  - **No probado:** `capataz.mjs` no se corrió (no está en el repo, vive en la laptop). Las pantallas de iOS solo pasaron revisión de sintaxis: ni compiladas en Xcode ni vistas. Android se vio en capturas generadas, no en un teléfono.
+  - **Propuesta para Adam:** en la web la familia tiene dos pestañas de cobro («Pagos» y «Cuota»); en las apps ya es una sola.
+  - **Pendiente:** canal del aviso de entrada; facturación de GitHub Actions y luego `ios-pruebas.yml`; `capataz.mjs` y capturas nuevas antes de tiendas; desplegar solo con la frase de Adam, después de liberar disco y sacar respaldo.
+
 - **2026-12-28 06:10 México / 12:10 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): la cuota de acceso ya se ve y se paga desde las apps. En `main`, sin desplegar ni publicar.**
   - **Pedido de Adam (11-12):** que los papás paguen «en la plataforma o en su aplicación directamente».
   - **API:** `GET cobranza/cuota` (solo TUTOR: la cuota de sus hijos que paga la familia y con qué pasarelas se puede pagar) y `GET cobranza/cuota/:cargoId/estado` (si el aviso no ha llegado, le pregunta a la pasarela). El checkout de la cuota y el de colegiaturas aceptan `origen: 'APP'`.

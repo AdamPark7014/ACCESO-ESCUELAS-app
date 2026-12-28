@@ -84,8 +84,17 @@ struct PantallaMaestro: View {
                     AvisoEnLinea(texto: fallo, color: Acceso.denegado, alCerrar: { modelo.cerrarAvisoDelPase() })
                 }
                 if let j = jornada {
-                    portada(j)
-                    lista(j)
+                    if j.grupos.isEmpty {
+                        // Sin grupos no hay nada que contar: «0 de 0 alumnos» y tres filtros en cero solo estorbaban.
+                        EstadoVacio(
+                            simbolo: "person.2", modulo: .entradas,
+                            titulo: "Todavía no tienes grupos",
+                            texto: "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día."
+                        )
+                    } else {
+                        portada(j)
+                        lista(j)
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -149,17 +158,10 @@ struct PantallaMaestro: View {
             filtros(j)
         }
         if !j.finDeSemana || verGruposEnFinDeSemana {
-            if j.grupos.isEmpty {
-                EstadoVacio(
-                    simbolo: "person.2", modulo: .entradas,
-                    titulo: "Todavía no tienes grupos",
-                    texto: "Pídele a dirección que te asigne tus grupos y aquí verás quién entra cada día."
-                )
-            }
             let mostrando = j.grupos
                 .map { GrupoFiltrado(grupo: $0, alumnos: PortadaDelMaestro.filtrar($0.alumnos, filtro)) }
                 .filter { filtro == .todos || !$0.alumnos.isEmpty }
-            if !j.grupos.isEmpty && mostrando.isEmpty {
+            if mostrando.isEmpty {
                 EstadoVacio(
                     simbolo: "checkmark.circle", modulo: .entradas,
                     titulo: filtro == .sinEntrar ? "Todos entraron" : "Nadie entró tarde",

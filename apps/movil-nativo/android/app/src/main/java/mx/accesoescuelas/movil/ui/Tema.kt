@@ -48,8 +48,9 @@ private val TextoTenue = Color(0xFF4F5B66)
 
 /** El semáforo. Fuera de la marca a propósito. */
 object Acceso {
-    val Permitido = Color(0xFF1B7F4B)
-    val Retardo = Color(0xFFB26A00)
+    // Los dos se leen (4.5:1) también sobre su propio fondo tenue, el de las pastillas.
+    val Permitido = Color(0xFF187545)
+    val Retardo = Color(0xFF985A00)
     val Denegado = Color(0xFFB3261E)
 
     /** Ni permitido ni denegado: nadie lo ha juzgado. Gris, nunca verde. */

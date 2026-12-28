@@ -117,8 +117,12 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
                         nota = if (medios.isEmpty() && hayPendientes) "El colegio todavía no recibe pagos en línea. Paga en caja." else null,
                     )
                     if (cuenta.hijos.isEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        Text("No hay alumnos con pagos en tu cuenta.")
+                        EstadoVacio(
+                            icono = R.drawable.ic_check,
+                            modulo = Modulo.PAGOS,
+                            titulo = "No tienes pagos pendientes",
+                            texto = "Cuando el colegio te cobre algo, aquí lo verás y lo podrás pagar.",
+                        )
                     }
                     // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
                     Colegiaturas.conPendientesPrimero(cuenta.hijos).forEach { h ->
@@ -348,6 +352,11 @@ private fun BarraDePago(
                         .padding(bottom = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
+            }
+            // Sin nada marcado, dos botones apagados de «Pagar $0.00» ocupaban media pantalla: se dice qué hacer y ya.
+            if (elegidos == 0 && !pagando) {
+                Text("Marca lo que quieres pagar.", style = MaterialTheme.typography.bodyMedium)
+                return@Column
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(

@@ -49,9 +49,15 @@ object PortadaDelMaestro {
         horas.mapNotNull { h -> runCatching { LocalTime.parse(if (h.length == 4) "0$h" else h) }.getOrNull()?.let { h to it } }
             .minByOrNull { it.second }?.first
 
-    /** Alumnos de sus grupos sin paso hoy. En fin de semana no se espera a nadie: 0. */
+    /**
+     * ¿No consta que entrara? Quien no tiene paso y quien tiene uno que el lector no leyó bien. Igual que la web: si no, «4 de 6
+     * entraron» y «falta 1» no sumaban y el de la lectura fallida no salía al filtrar.
+     */
+    fun noConstaEntrada(e: EstadoEnLista): Boolean = e == EstadoEnLista.FALTA || e == EstadoEnLista.DESCARTADO
+
+    /** Alumnos de sus grupos que no consta que entraran hoy. En fin de semana no se espera a nadie: 0. */
     fun sinEntrar(j: JornadaDelMaestro): Int =
-        if (j.finDeSemana) 0 else j.grupos.sumOf { g -> g.alumnos.count { it.estado == EstadoEnLista.FALTA } }
+        if (j.finDeSemana) 0 else j.grupos.sumOf { g -> g.alumnos.count { noConstaEntrada(it.estado) } }
 
     /** Alumnos de sus grupos que ya tienen entrada hoy (cuenta lo mismo que `GrupoDelMaestro.presentes`). */
     fun entraron(j: JornadaDelMaestro): Int = j.grupos.sumOf { it.presentes }
@@ -68,7 +74,7 @@ object PortadaDelMaestro {
     /** La lista de un grupo bajo un filtro, en el mismo orden que ya traía (primero quien falta). */
     fun filtrar(alumnos: List<AlumnoEnLista>, filtro: Filtro): List<AlumnoEnLista> = when (filtro) {
         Filtro.TODOS -> alumnos
-        Filtro.SIN_ENTRAR -> alumnos.filter { it.estado == EstadoEnLista.FALTA }
+        Filtro.SIN_ENTRAR -> alumnos.filter { noConstaEntrada(it.estado) }
         Filtro.CON_RETARDO -> alumnos.filter { it.estado == EstadoEnLista.RETARDO }
     }
 

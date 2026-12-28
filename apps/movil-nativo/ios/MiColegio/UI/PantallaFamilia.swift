@@ -32,7 +32,7 @@ struct ContenidoDeHoy: View {
             }
             if let dia = e.dia {
                 if dia.hijos.isEmpty {
-                    Text(Textos.hijosSinHijos).padding(.top, 24)
+                    EstadoVacio(simbolo: "person.2", modulo: .entradas, titulo: Textos.hijosSinHijosTitulo, texto: Textos.hijosSinHijos)
                 } else {
                     contenido(dia)
                 }

@@ -40,7 +40,7 @@ class PortadaDelMaestroTest {
     @Test
     fun `sin entrar no cuenta en fin de semana`() {
         val j = jornada()
-        assertEquals(1, PortadaDelMaestro.sinEntrar(j))
+        assertEquals(2, PortadaDelMaestro.sinEntrar(j))
         assertEquals(0, PortadaDelMaestro.sinEntrar(j.copy(finDeSemana = true)))
     }
 
@@ -75,14 +75,27 @@ class PortadaDelMaestroTest {
     fun `los retardos se cuentan aparte de los que no han entrado`() {
         val j = jornada()
         assertEquals(1, PortadaDelMaestro.conRetardo(j))
-        assertEquals(1, PortadaDelMaestro.sinEntrar(j))
+        assertEquals(2, PortadaDelMaestro.sinEntrar(j))
+    }
+
+    @Test
+    fun `a quien el lector no leyo bien tampoco le consta entrada, como en la web`() {
+        val alumnos = listOf(
+            AlumnoEnLista("a", "Ana", EstadoEnLista.FALTA),
+            AlumnoEnLista("b", "Beto", EstadoEnLista.DESCARTADO),
+            AlumnoEnLista("c", "Caro", EstadoEnLista.PRESENTE),
+        )
+        val j = JornadaDelMaestro("2026-12-28", listOf(GrupoDelMaestro("g", "3o A", emptyList(), alumnos)))
+        assertEquals(2, PortadaDelMaestro.sinEntrar(j))
+        assertEquals(PortadaDelMaestro.totalDeAlumnos(j), PortadaDelMaestro.entraron(j) + PortadaDelMaestro.sinEntrar(j))
+        assertEquals(listOf("Ana", "Beto"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.SIN_ENTRAR).map { it.nombre })
     }
 
     @Test
     fun `cada filtro deja solo lo suyo y respeta el orden`() {
         val alumnos = jornada().grupos.single().alumnos
         assertEquals(alumnos, PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.TODOS))
-        assertEquals(listOf("Ana"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.SIN_ENTRAR).map { it.nombre })
+        assertEquals(listOf("Ana", "Dani"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.SIN_ENTRAR).map { it.nombre })
         assertEquals(listOf("Caro"), PortadaDelMaestro.filtrar(alumnos, PortadaDelMaestro.Filtro.CON_RETARDO).map { it.nombre })
         assertTrue(PortadaDelMaestro.filtrar(emptyList(), PortadaDelMaestro.Filtro.SIN_ENTRAR).isEmpty())
     }

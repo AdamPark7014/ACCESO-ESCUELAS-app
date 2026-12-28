@@ -163,7 +163,7 @@ export function pintaDeEstado(
     case 'RETARDO':
       return { texto: 'Entró tarde', tono: 'retardo' };
     case 'DESCARTADO':
-      return { texto: 'Paso descartado', tono: 'silencioso' };
+      return { texto: 'Lectura fallida', tono: 'silencioso' };
     case 'SIN_CLASIFICAR':
       return { texto: 'Entró', tono: 'permitido' };
     case 'MARCADO_A_MANO':
@@ -221,7 +221,7 @@ export function sospechaDeLector(
 
 export type FiltroDeAlumnos = 'todos' | 'sin-entrar' | 'con-retardo';
 
-/** ¿Este alumno pasa el filtro? «Sin entrar» incluye al del paso descartado: tampoco consta que entrara. */
+/** ¿Este alumno pasa el filtro? «Sin entrar» incluye al de la lectura fallida: tampoco consta que entrara. */
 export function pasaElFiltro(f: FilaPase, filtro: FiltroDeAlumnos): boolean {
   switch (filtro) {
     case 'todos':

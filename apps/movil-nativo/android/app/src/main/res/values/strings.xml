@@ -39,7 +39,8 @@
     <string name="hijos_titulo">Hoy</string>
     <string name="hijos_salir">Salir</string>
     <string name="hijos_reintentar">Reintentar</string>
-    <string name="hijos_sin_hijos">No hay ningún alumno asociado a tu cuenta. Habla con la dirección del colegio.</string>
+    <string name="hijos_sin_hijos_titulo">Todavía no vemos a tus hijos</string>
+    <string name="hijos_sin_hijos">Pídele a la dirección del colegio que los agregue a tu cuenta.</string>
     <string name="hijos_sin_grupo">Sin grupo asignado</string>
     <string name="hijos_actualizado">Actualizado a las %1$s</string>
 </resources>

@@ -34,11 +34,19 @@ struct PantallaPrivacidad: View {
                     if let datos = carga.datos {
                         tarjetaDelAviso(datos)
                         if hijos.isEmpty { Text("No hay hijos en tu cuenta.").font(.subheadline).foregroundColor(Marca.tinta) }
-                        if !hijos.isEmpty {
+                        // Sin aviso publicado no se puede autorizar nada: una tarjeta por hijo repetía la misma frase. Sale quien ya
+                        // tenga algo firmado, para que pueda retirarlo.
+                        let conRostro = Array(hijos.enumerated()).filter { par in
+                            Privacidad.estadoDelRostro(
+                                alumnoId: par.element.alumnoId, puedeConsentir: par.element.puedeConsentir,
+                                permisos: datos.permisos, avisoVigenteHash: datos.aviso?.hash
+                            ) != .sinAviso
+                        }
+                        if !conRostro.isEmpty {
                             Text("Entrar con la cara").font(.headline).foregroundColor(Marca.tinta).padding(.top, 4)
                                 .accessibilityAddTraits(.isHeader)
                         }
-                        ForEach(Array(hijos.enumerated()), id: \.element.alumnoId) { i, h in
+                        ForEach(conRostro, id: \.element.alumnoId) { i, h in
                             TarjetaDeRostro(
                                 hijo: h,
                                 indice: i,
@@ -109,7 +117,7 @@ struct PantallaPrivacidad: View {
             } else {
                 HStack(spacing: 14) {
                     IconoDeModulo(simbolo: "lock", modulo: .entradas, tamano: 40)
-                    Text("El colegio todavía no publica su aviso de privacidad.")
+                    Text("El colegio todavía no publica su aviso de privacidad. Cuando lo publique, aquí podrás autorizar la entrada con la cara.")
                         .font(.subheadline).foregroundColor(Marca.textoTenue)
                     Spacer(minLength: 0)
                 }

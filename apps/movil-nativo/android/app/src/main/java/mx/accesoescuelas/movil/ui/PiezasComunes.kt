@@ -207,6 +207,10 @@ internal fun FichaDeFiltro(
 }
 
 /** Mientras llega la primera respuesta. */
+/** ¿La persona usa la letra grande del teléfono? A partir de ahí lo que iba al lado del nombre baja a su propio renglón. */
+@Composable
+internal fun conLetraGrande(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+
 @Composable
 internal fun Cargando(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
