@@ -192,7 +192,7 @@ const TEXTO_ES = esES.components.MuiDataGrid.defaultProps.localeText;
  * escriben `noWrap` en sus celdas; aquí se anula para todas a la vez.
  */
 const CELDA_QUE_CRECE = {
-  '& .MuiDataGrid-cell': { minHeight: 'inherit', lineHeight: 1.35, paddingBlock: '6px', whiteSpace: 'normal', overflowWrap: 'break-word' },
+  '& .MuiDataGrid-cell': { minHeight: 'inherit', lineHeight: 1.35, paddingBlock: '8px', whiteSpace: 'normal', overflowWrap: 'break-word' },
   // Lo que se pulsa y las etiquetas van enteros en un renglón: «Cobra/r» no es un botón.
   '& .MuiDataGrid-cell .MuiButton-root, & .MuiDataGrid-cell .MuiChip-root': { whiteSpace: 'nowrap', flexShrink: 0 },
   '& .MuiDataGrid-cell .MuiTypography-noWrap': { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', lineHeight: 1.35, minWidth: 0 },
@@ -327,9 +327,11 @@ function TablaBase<T extends GridValidRowModel>({
       columnas.map((c) => {
         if (c.renderCell) return c.display === undefined ? { ...c, display: 'flex' as const } : c;
         if (c.type === 'actions' || c.type === 'boolean') return c;
-        // Texto plano: baja de renglón dentro de su celda, sin montarse en la vecina.
+        // Texto plano: baja de renglón dentro de su celda, sin montarse en la vecina, y centrado como las demás
+        // (sin `flex` quedaba 6 px más arriba que los botones de su fila; capataz, 28-12-2026).
         return {
           ...c,
+          display: 'flex' as const,
           renderCell: (p: { formattedValue?: unknown; value?: unknown }) => {
             const v = p.formattedValue ?? p.value;
             const t = v === null || v === undefined ? '' : String(v);

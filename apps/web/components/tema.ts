@@ -406,7 +406,8 @@ export function crearTema(densidad: Densidad = 'media', marca?: MarcaColegio): T
           // «el botón primario» de la pantalla (capataz `canon-primarios`: 2 por pantalla) y un filtro no lo es.
           filledPrimary: {
             backgroundColor: 'var(--ae-primario-fondo)',
-            color: 'var(--ae-primario-texto)',
+            // Un punto más oscuro que la marca: sobre su propio tinte daba 6.99:1 y el mínimo del capataz es 7.
+            color: 'color-mix(in srgb, var(--ae-primario-texto) 85%, var(--ae-texto))',
             boxShadow: 'inset 0 0 0 1px var(--ae-primario)',
             '&.MuiChip-clickable:hover, &.MuiChip-clickable:focus': {
               backgroundColor: 'color-mix(in srgb, var(--ae-primario) 16%, var(--ae-superficie))',

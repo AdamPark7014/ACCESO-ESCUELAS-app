@@ -1149,7 +1149,7 @@ function Ajustes() {
                 type="number"
                 value={cfg.recargoDiasGracia}
                 onChange={(e) => setCfg({ ...cfg, recargoDiasGracia: Number(e.target.value) })}
-                sx={{ width: 150 }}
+                sx={{ width: 176 }}
               />
               <FormControlLabel
                 control={

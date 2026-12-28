@@ -1,5 +1,13 @@
 # RELEVO
 
+- **2026-12-28 12:25 México (claude-code) — Repo público: revisión de seguridad, CI de vuelta y arreglos de diseño de la web. Sin desplegar.**
+  - **Decisión de Adam:** hizo público el repo para que GitHub Actions corra sin costo. **Ojo: lo que se escriba aquí lo lee cualquiera.**
+  - **Seguridad:** se buscaron patrones de llaves, claves y datos personales en los 468 commits y la etiqueta `plataforma-completa-2026-12`, y en 358 de los 359 registros de Actions terminados (uno no se pudo bajar). Sin llaves reales, `.env`, respaldos ni datos de familias; no hay nada que rotar. Capturas: muestra de 48 de 151, todas de la escuela simulada. Sí quedan a la vista el código, esta bitácora, los precios y el correo del autor de los commits.
+  - **CI:** GitHub ya no rechaza las corridas; la de `3ec07dc` pasó. Los dos flujos de iOS pedían un «iPhone 16» que el Mac de GitHub ya no tiene: ahora eligen solos el simulador (`69da4c2`). Compilación de iOS en curso al escribir esto.
+  - **Web (hallazgos del capataz sobre `1063e34`):** correos enteros en Usuarios y Bitácora (parten en la arroba, nunca a media palabra); motivo de anulación completo en Caja; «Días de gracia» cabe; filtro marcado con más contraste; celdas con 8 px arriba y abajo y texto plano centrado con los botones de su fila; en Asistencia, los avisos «sin clasificar» y «horas de fábrica» pasan debajo de la tabla para no empujar la pantalla al cargar.
+  - **Pruebas:** typecheck, API 1,872, web 608, dominio 339. El salto de Asistencia no se pudo reproducir con los datos locales: falta que lo confirme el capataz.
+  - **Pendiente:** 16 grupos de la segunda pasada del capataz y repetirla sobre este commit; resultado de iOS; Adam decide si el repo vuelve a ser privado.
+
 - **2026-12-28 11:57 México / 17:57 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): notificación al celular y correo cuando el niño entra o sale. En `main`, sin desplegar ni publicar.**
   - **Decisión de Adam (28-12, tarjeta):** «App con notificación, y correo». WhatsApp queda para «no llegó».
   - **Servidor:** Android por Firebase (con el id de instalación, porque Google está retirando los tokens) e iPhone directo por Apple, sin SDK. Alta y baja del teléfono en `POST avisos/dispositivos` y `…/retirar` (solo TUTOR). La notificación sale además del correo; si el correo se reintenta, el teléfono no vuelve a sonar. «No llegó» y «entró pero no está en clase» también suenan en el celular, antes de WhatsApp.

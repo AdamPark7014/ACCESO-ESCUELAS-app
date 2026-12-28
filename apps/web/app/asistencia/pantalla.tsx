@@ -736,7 +736,7 @@ export function PantallaAsistencia() {
 
       {/* La matrícula es la de hoy; los marcajes son los del día consultado.
           Al mirar atrás el cruce es una aproximación y hay que decirlo. */}
-      {!esHoy && !sinDatos && !cargando && !permisos.esTutor && (
+      {!esHoy && !sinDatos && !permisos.esTutor && (
         <Alert severity="info">
           Las faltas de un día pasado se calculan contra la matrícula de hoy. Un alumno inscrito
           después de esa fecha no aparece, y uno dado de baja desde entonces tampoco.
@@ -751,33 +751,6 @@ export function PantallaAsistencia() {
         <Alert severity="info">
           No se pudo leer el horario del plantel, así que no se muestra la hora límite de entrada. Los retardos de
           abajo están bien: se decidieron cuando pasó cada alumno.
-        </Alert>
-      )}
-
-      {/* Lo que el sistema no sabe, dicho antes de que alguien lea el número
-          de retardos y lo dé por completo. */}
-      {!cargando && totales.sinClasificar > 0 && (
-        <Alert severity="warning">
-          <AlertTitle>Hay entradas sin clasificar</AlertTitle>
-          {numero(totales.sinClasificar)}{' '}
-          {totales.sinClasificar === 1 ? 'alumno entró' : 'alumnos entraron'}, pero no se sabe si a tiempo o
-          tarde.{' '}
-          {permisos.esTutor
-            ? 'La dirección del colegio puede aclararlo.'
-            : 'Puede haber más retardos de los que se cuentan aquí. Se resuelve reclasificando el día desde Jornada.'}
-        </Alert>
-      )}
-
-      {/* Que el colegio nunca haya revisado su horario es un dato que cambia
-          cómo se lee un retardo: se dice, y solo de los niveles que hay
-          delante, no de los cuatro. */}
-      {!cargando && deFabrica.length > 0 && !permisos.esTutor && (
-        <Alert severity="info">
-          {deFabrica.length === 1
-            ? `La jornada de ${nombreDeNivel(deFabrica[0]!)} nunca se ha configurado: rigen las horas de fábrica.`
-            : `Estos niveles siguen con las horas de fábrica: ${deFabrica.map(nombreDeNivel).join(', ')}.`}{' '}
-          Los retardos se están decidiendo contra un horario que nadie del plantel ha revisado.{' '}
-          <Link href="/asistencia/jornada">Revisar la jornada</Link>.
         </Alert>
       )}
 
@@ -970,6 +943,35 @@ export function PantallaAsistencia() {
                 accion: hayFiltros ? <Button onClick={limpiar}>Quitar filtros</Button> : undefined,
               }}
             />
+            {/* Estos avisos dependen de los datos: arriba aparecían al terminar de cargar y empujaban toda la pantalla
+                (CLS 0.336 a 1180 px; capataz, 28-12-2026). El indicador «Entraron tarde» ya dice arriba que hay entradas
+                sin clasificar. */}
+            {/* Lo que el sistema no sabe, dicho antes de que alguien lea el número
+                de retardos y lo dé por completo. */}
+            {!cargando && totales.sinClasificar > 0 && (
+              <Alert severity="warning">
+                <AlertTitle>Hay entradas sin clasificar</AlertTitle>
+                {numero(totales.sinClasificar)}{' '}
+                {totales.sinClasificar === 1 ? 'alumno entró' : 'alumnos entraron'}, pero no se sabe si a tiempo o
+                tarde.{' '}
+                {permisos.esTutor
+                  ? 'La dirección del colegio puede aclararlo.'
+                  : 'Puede haber más retardos de los que se cuentan aquí. Se resuelve reclasificando el día desde Jornada.'}
+              </Alert>
+            )}
+
+            {/* Que el colegio nunca haya revisado su horario es un dato que cambia
+                cómo se lee un retardo: se dice, y solo de los niveles que hay
+                delante, no de los cuatro. */}
+            {!cargando && deFabrica.length > 0 && !permisos.esTutor && (
+              <Alert severity="info">
+                {deFabrica.length === 1
+                  ? `La jornada de ${nombreDeNivel(deFabrica[0]!)} nunca se ha configurado: rigen las horas de fábrica.`
+                  : `Estos niveles siguen con las horas de fábrica: ${deFabrica.map(nombreDeNivel).join(', ')}.`}{' '}
+                Los retardos se están decidiendo contra un horario que nadie del plantel ha revisado.{' '}
+                <Link href="/asistencia/jornada">Revisar la jornada</Link>.
+              </Alert>
+            )}
             {/* Las salidas van debajo de la tabla y no arriba: el aviso aparece cuando llegan los datos y, sobre las
                 tablas, empujaba todo 80 px (CLS 0.103 a 2560 px; capataz, 11-12-2026). */}
             {!cargando && totales.presentes > 0 && totales.conSalida < totales.presentes && (

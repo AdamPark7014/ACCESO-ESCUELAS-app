@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { Box, Button, Card, Chip, Stack, Typography } from '@mui/material';
-import { Iniciales } from '../../../components/ui';
+import { Correo, Iniciales } from '../../../components/ui';
 import type { UsuarioDelPanel } from '../../../lib/api';
 import { ROL } from './roles';
 import { EntradaDeCuenta } from './estado-invitacion';
@@ -56,10 +56,9 @@ export function TarjetasUsuarios({
                 <Typography
                   variant="body2"
                   component="p"
-                  title={u.email}
-                  sx={{ color: 'var(--ae-texto-suave)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  sx={{ color: 'var(--ae-texto-suave)' }}
                 >
-                  {u.email}
+                  <Correo correo={u.email} />
                 </Typography>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75, flexWrap: 'wrap', rowGap: 0.5 }}>
                   <Chip size="small" variant="outlined" label={ROL[u.rol].etiqueta} />

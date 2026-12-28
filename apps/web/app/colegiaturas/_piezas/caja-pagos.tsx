@@ -311,8 +311,9 @@ export function ListaDePagos({
                 >
                   {resumenDeAlumnos(p.alumnos)}
                 </Typography>
+                {/* El motivo de una anulación se lee completo: es la explicación de un dinero que ya no está. */}
                 <Typography
-                  noWrap
+                  noWrap={!p.anulacion}
                   sx={{ ...LINEA_DE_TABLA, color: 'var(--ae-texto-suave)' }}
                   title={p.anulacion ? textoDeAnulacion(p) : p.conceptos.join(', ')}
                 >

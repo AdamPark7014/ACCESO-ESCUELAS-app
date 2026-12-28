@@ -29,6 +29,7 @@ import {
   EstadoError,
   EstadoVacio,
   IrAlInicio,
+  Correo,
   Iniciales,
   Pagina,
   Tabla,
@@ -289,13 +290,14 @@ export default function BitacoraPage() {
     {
       field: 'usuarioEmail',
       headerName: 'Quién',
-      width: 220,
+      flex: 0.6,
+      minWidth: 264,
       renderCell: (p) =>
         p.row.usuarioEmail ? (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
             <Iniciales nombre={p.row.usuarioEmail} tamano={24} />
-            <Typography variant="body2" noWrap title={p.row.usuarioEmail}>
-              {p.row.usuarioEmail}
+            <Typography variant="body2">
+              <Correo correo={p.row.usuarioEmail} />
             </Typography>
           </Stack>
         ) : (

@@ -32,6 +32,7 @@ import {
   EstadoError,
   IrAlInicio,
   FilaKpis,
+  Correo,
   Iniciales,
   Kpi,
   KpisEsqueleto,
@@ -476,8 +477,8 @@ export default function UsuariosPage() {
               </Typography>
               {p.row.id === yo?.id && <Chip size="small" label="tú" />}
             </Stack>
-            <Typography variant="body2" noWrap title={p.row.email} sx={{ color: 'var(--ae-texto-suave)' }}>
-              {p.row.email}
+            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Correo correo={p.row.email} />
             </Typography>
           </Box>
         </Stack>
