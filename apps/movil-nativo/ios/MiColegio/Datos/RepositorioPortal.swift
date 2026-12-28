@@ -45,6 +45,10 @@ protocol FuenteDelPortal {
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago
     /// `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`…
     func estadoDePago(tenantId: String, pagoId: String) async throws -> String
+    /// La cuota de acceso: un cargo por cobro. Devuelve la dirección de la pasarela.
+    func pagarCuota(tenantId: String, cargoId: String, medio: String) async throws -> String
+    /// Los mismos estados que `estadoDePago`.
+    func estadoDeCuota(tenantId: String, cargoId: String) async throws -> String
     /// Los grupos del maestro con quién ha entrado hoy (solo lectura).
     func jornadaDelMaestro(tenantId: String, ahora: Date) async throws -> JornadaDelMaestro
 
@@ -98,6 +102,7 @@ final class RepositorioPortal: FuenteDelPortal {
     private let acceso: ApiAcceso
     private let familia: ApiFamilia
     private let colegiaturas: ApiColegiaturas
+    private let cuota: ApiCuota
     private let maestro: ApiMaestro
     // Con otro nombre que sus métodos (`avisos(tenantId:)`…): así `avisos.algo` nunca es ambiguo.
     private let apiAvisos: ApiAvisos
@@ -127,6 +132,7 @@ final class RepositorioPortal: FuenteDelPortal {
         self.colegiaturas = colegiaturas ?? ApiColegiaturas(
             cliente: ClienteApi(proveedorDeToken: { almacen.token() })
         )
+        self.cuota = ApiCuota(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.maestro = ApiMaestro(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.apiAvisos = avisos ?? ApiAvisos(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
         self.apiJustificantes = justificantes ?? ApiJustificantes(cliente: ClienteApi(proveedorDeToken: { almacen.token() }))
@@ -275,7 +281,25 @@ final class RepositorioPortal: FuenteDelPortal {
     }
 
     func cuentaDeLaFamilia(tenantId: String) async throws -> CuentaDeLaFamilia {
-        try await colegiaturas.estadoDeCuenta(tenantId: tenantId).aDominio()
+        let cuenta = try await colegiaturas.estadoDeCuenta(tenantId: tenantId).aDominio()
+        guard almacen.leer()?.rol == "TUTOR" else { return cuenta }
+        do {
+            return cuenta.conCuota(try await cuota.cuota(tenantId: tenantId))
+        } catch {
+            // Con 404 (un servidor sin esta ruta todavía) o 403 no hay cuota que enseñar. Cualquier otro fallo sí es
+            // un fallo: enseñar solo la mitad diría «Al corriente» a quien debe.
+            let codigo = Colegiaturas.codigo(de: error)
+            if codigo == 404 || codigo == 403 { return cuenta }
+            throw error
+        }
+    }
+
+    func pagarCuota(tenantId: String, cargoId: String, medio: String) async throws -> String {
+        try await cuota.pagar(tenantId: tenantId, cargoId: cargoId, medio: medio)
+    }
+
+    func estadoDeCuota(tenantId: String, cargoId: String) async throws -> String {
+        try await cuota.estado(tenantId: tenantId, cargoId: cargoId)
     }
 
     func pagar(tenantId: String, cargoIds: [String], medio: String) async throws -> InicioDePago {

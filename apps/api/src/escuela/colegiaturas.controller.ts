@@ -330,7 +330,7 @@ export class ColegiaturasController {
   pagar(
     @Param('tenantId') t: string,
     @Usuario() u: UsuarioActual,
-    @Body() b: { cargoIds?: string[]; medio?: string },
+    @Body() b: { cargoIds?: string[]; medio?: string; origen?: string },
   ) {
     return this.cobro.pagar(t, u, b ?? {});
   }

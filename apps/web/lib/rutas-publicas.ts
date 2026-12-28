@@ -2,13 +2,14 @@
  * Las pantallas que se abren SIN sesión: elegir contraseña con una invitación,
  * pedir un enlace de recuperación, restablecer con él y escribir el código de
  * la verificación en dos pasos (`/verificar`: el correo y la contraseña ya
- * estaban bien, pero todavía no hay sesión).
+ * estaban bien, pero todavía no hay sesión). También `/pago-listo`: a donde
+ * regresa la pasarela a quien pagó desde la app, que en el navegador no entró.
  *
  * `SesionGuard` no les pide entrar y `Chasis` no les pinta el menú: quien llega
  * aquí todavía no es nadie para el panel. Se decide por la ruta, no por un
  * parámetro, para que un enlace pegado a medias nunca muestre el menú de otro.
  */
-export const RUTAS_PUBLICAS = ['/bienvenida', '/olvide', '/restablecer', '/verificar'] as const;
+export const RUTAS_PUBLICAS = ['/bienvenida', '/olvide', '/restablecer', '/verificar', '/pago-listo'] as const;
 
 /**
  * Pantallas que SÍ piden sesión pero se hacen sin el menú del panel: el alta de la verificación en dos pasos es un

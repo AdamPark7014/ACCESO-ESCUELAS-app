@@ -472,12 +472,84 @@ export class PagosService {
     };
   }
 
+  /**
+   * La cuota de acceso de los hijos de este tutor, para la app: solo la que le toca a la familia, y con qué
+   * pasarelas se puede pagar aquí. Sin pasarelas la app lo dice en vez de ofrecer un botón que contesta 503.
+   */
+  async cuotaDeLaFamilia(tenantId: string, actor: UsuarioActual) {
+    const mediosEnLinea = (['STRIPE', 'MERCADOPAGO'] as const).filter((p) => this.hayPasarela(p));
+    const alcance = await this.alcanceDeCargos(tenantId, actor);
+    if (!alcance) return { cargos: [], mediosEnLinea };
+    const cargos = await this.prisma.cargoPlataforma.findMany({
+      where: { ...alcance, quienPaga: 'FAMILIA', estado: { in: ['PENDIENTE', 'VENCIDO', 'PAGADO'] } },
+      select: {
+        id: true,
+        alumnoId: true,
+        estado: true,
+        montoCentavos: true,
+        moneda: true,
+        pagadoEn: true,
+        alumno: { select: { persona: { select: { nombre: true } } } },
+        ciclo: { select: { nombre: true } },
+      },
+      orderBy: { creadoEn: 'desc' },
+    });
+    return {
+      cargos: cargos.map(({ alumno, ciclo, ...c }) => ({
+        ...c,
+        alumno: alumno.persona?.nombre ?? null,
+        descripcion: `Cuota de acceso ${ciclo?.nombre ?? ''}`.trim(),
+      })),
+      mediosEnLinea,
+    };
+  }
+
+  /**
+   * Cómo quedó el pago de una cuota al volver de la pasarela. Si el aviso todavía no llega se le pregunta a ella,
+   * por el mismo camino que la conciliación: la familia no espera las tres horas del repaso automático.
+   */
+  async estadoDeCuota(tenantId: string, cargoId: string, actor: UsuarioActual) {
+    const alcance = await this.alcanceDeCargos(tenantId, actor);
+    const leer = () =>
+      this.prisma.cargoPlataforma.findFirst({
+        where: { AND: [alcance ?? {}, { id: cargoId, tenantId, quienPaga: 'FAMILIA' }] },
+        select: {
+          estado: true,
+          intentos: {
+            orderBy: { creadoEn: 'desc' },
+            take: 1,
+            select: { id: true, proveedor: true, idExterno: true, estado: true },
+          },
+        },
+      });
+    let cargo = alcance ? await leer() : null;
+    if (!cargo) throw new NotFoundException('Cargo no encontrado');
+    const intento = cargo.intentos[0];
+    if (cargo.estado !== 'PAGADO' && intento?.estado === 'PENDIENTE' && intento.idExterno) {
+      await this.conciliarUno(intento, tenantId, { revisados: 0, aplicados: 0, sinPago: 0, errores: 0 });
+      cargo = (await leer()) ?? cargo;
+    }
+    const estado =
+      cargo.estado === 'PAGADO' || cargo.estado === 'CONDONADO'
+        ? 'PAGADO'
+        : (cargo.intentos[0]?.estado ?? 'CANCELADO');
+    return { cargoId, estado };
+  }
+
+  /** A dónde regresa la pasarela. Quien paga desde la app no tiene sesión en el navegador: `/pago-listo` no la pide. */
+  private vuelta(cargoId: string, pago: 'ok' | 'cancel' | 'fail' | 'pending', origen?: string): string {
+    return origen === 'APP'
+      ? `${this.webBase()}/pago-listo?pago=${pago}`
+      : `${this.webBase()}/cobranza?pago=${pago}&cargo=${cargoId}`;
+  }
+
   async checkout(
     tenantId: string,
     cargoId: string,
     proveedorSolicitado: ProveedorCheckout,
     actor: UsuarioActual,
     motivo = '',
+    origen?: string,
   ) {
     const cargo = await this.prisma.cargoPlataforma.findFirst({
       where: { id: cargoId, tenantId },
@@ -512,9 +584,9 @@ export class PagosService {
     }
 
     if (proveedorSolicitado === 'STRIPE') {
-      return this.checkoutStripe(tenantId, cargo);
+      return this.checkoutStripe(tenantId, cargo, origen);
     }
-    return this.checkoutMercadoPago(tenantId, cargo);
+    return this.checkoutMercadoPago(tenantId, cargo, origen);
   }
 
   /**
@@ -647,6 +719,7 @@ export class PagosService {
       moneda: string;
       alumno: { persona: { nombre: string } | null };
     },
+    origen?: string,
   ) {
     const key = this.stripeKey();
     // Defensa en profundidad: `checkout` ya lo comprobó. Lo que cambió es el
@@ -675,8 +748,8 @@ export class PagosService {
 
     const body = new URLSearchParams();
     body.set('mode', 'payment');
-    body.set('success_url', `${this.webBase()}/cobranza?pago=ok&cargo=${cargo.id}`);
-    body.set('cancel_url', `${this.webBase()}/cobranza?pago=cancel&cargo=${cargo.id}`);
+    body.set('success_url', this.vuelta(cargo.id, 'ok', origen));
+    body.set('cancel_url', this.vuelta(cargo.id, 'cancel', origen));
     body.set('client_reference_id', intento.id);
     body.set('metadata[cargoId]', cargo.id);
     body.set('metadata[intentoId]', intento.id);
@@ -734,6 +807,7 @@ export class PagosService {
       moneda: string;
       alumno: { persona: { nombre: string } | null };
     },
+    origen?: string,
   ) {
     const token = this.mpToken();
     if (!token) {
@@ -770,9 +844,9 @@ export class PagosService {
         },
       ],
       back_urls: {
-        success: `${this.webBase()}/cobranza?pago=ok&cargo=${cargo.id}`,
-        failure: `${this.webBase()}/cobranza?pago=fail&cargo=${cargo.id}`,
-        pending: `${this.webBase()}/cobranza?pago=pending&cargo=${cargo.id}`,
+        success: this.vuelta(cargo.id, 'ok', origen),
+        failure: this.vuelta(cargo.id, 'fail', origen),
+        pending: this.vuelta(cargo.id, 'pending', origen),
       },
       auto_return: 'approved',
       // Sin esto había que dar de alta el webhook a mano en el panel de MP.

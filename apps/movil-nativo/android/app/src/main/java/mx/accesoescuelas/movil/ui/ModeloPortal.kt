@@ -29,6 +29,7 @@ import mx.accesoescuelas.movil.dominio.AvisosDeAcceso
 import mx.accesoescuelas.movil.dominio.BorradorDeAusencia
 import mx.accesoescuelas.movil.dominio.Colegiaturas
 import mx.accesoescuelas.movil.dominio.CuentaDeLaFamilia
+import mx.accesoescuelas.movil.dominio.CuotaDeAcceso
 import mx.accesoescuelas.movil.dominio.FechasLegibles
 import mx.accesoescuelas.movil.dominio.Justificante
 import mx.accesoescuelas.movil.dominio.MarcajeDelDia
@@ -91,6 +92,8 @@ data class EstadoPortal(
     val abrirPasarela: String? = null,
     /** Pago abierto en la pasarela: al volver se pregunta cómo quedó. */
     val pagoEnCurso: String? = null,
+    /** Lo mismo para una cuota de acceso: su cargo. Nunca los dos a la vez. */
+    val cuotaEnCurso: String? = null,
     val resultadoPago: ResultadoPago? = null,
     /** La portada de la familia: los días sin entrada del periodo de cada hijo. `null` = todavía no llega. */
     val acumulados: Map<String, AcumuladoDelHijo>? = null,
@@ -415,7 +418,7 @@ class ModeloPortal(
                         if (!Colegiaturas.esPasarelaValida(inicio.url)) {
                             it.copy(pagando = false, errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió.")
                         } else {
-                            it.copy(pagando = false, abrirPasarela = inicio.url, pagoEnCurso = inicio.pagoId)
+                            it.copy(pagando = false, abrirPasarela = inicio.url, pagoEnCurso = inicio.pagoId, cuotaEnCurso = null)
                         }
                     }
                 }
@@ -433,6 +436,40 @@ class ModeloPortal(
         }
     }
 
+    /** La cuota de acceso de un hijo: un cargo, un cobro. Va a la cuenta de la plataforma, no a la del colegio. */
+    fun pagarCuota(cargoId: String, medio: String) {
+        val antes = _estado.value
+        val tenant = antes.sesion?.tenantId ?: return
+        val token = antes.sesion.token
+        val cuota = antes.cuenta?.let { CuotaDeAcceso.buscar(it, cargoId) } ?: return
+        if (antes.pagando) return // doble toque
+        Colegiaturas.impedimento(medio, cuota.totalCentavos, 1)?.let {
+            _estado.value = antes.copy(errorCuenta = it)
+            return
+        }
+        _estado.value = antes.copy(pagando = true, errorCuenta = null, resultadoPago = null)
+        viewModelScope.launch {
+            runCatching { fuente.pagarCuota(tenant, cargoId, medio) }
+                .onSuccess { url ->
+                    siSigue(token) {
+                        if (!Colegiaturas.esPasarelaValida(url)) {
+                            it.copy(pagando = false, errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió.")
+                        } else {
+                            it.copy(pagando = false, abrirPasarela = url, pagoEnCurso = null, cuotaEnCurso = cargoId)
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    siSigue(token) {
+                        it.copy(
+                            pagando = false,
+                            errorCuenta = MensajeDelServidor.de(err, "No se pudo iniciar el pago. Actualiza e inténtalo de nuevo."),
+                        )
+                    }
+                }
+        }
+    }
+
     /** La pantalla ya abrió la pasarela: no se vuelve a abrir al girar el teléfono. */
     fun pasarelaAbierta() {
         _estado.value = _estado.value.copy(abrirPasarela = null)
@@ -442,6 +479,7 @@ class ModeloPortal(
     fun pasarelaNoSeAbrio() {
         _estado.value = _estado.value.copy(
             pagoEnCurso = null,
+            cuotaEnCurso = null,
             errorCuenta = "No pudimos abrir el navegador para pagar. Inténtalo de nuevo.",
         )
     }
@@ -454,20 +492,23 @@ class ModeloPortal(
     fun alVolver() {
         val antes = _estado.value
         val pagoId = antes.pagoEnCurso
+        val cuotaId = antes.cuotaEnCurso
         val tenant = antes.sesion?.tenantId
         val token = antes.sesion?.token
-        if (pagoId == null || tenant == null) {
+        if ((pagoId == null && cuotaId == null) || tenant == null) {
             if (antes.pestana == Pestana.PAGOS) cargarCuenta()
             else if (antes.sesion?.rol == "DOCENTE") cargarJornada()
             // La campana: quien vuelve a la app quiere saber si su hijo ya entró.
             else if (antes.sesion?.rol == "TUTOR" && antes.dia != null) cargarAvisos()
             return
         }
-        _estado.value = antes.copy(pagoEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
+        _estado.value = antes.copy(pagoEnCurso = null, cuotaEnCurso = null, resultadoPago = ResultadoPago.CONFIRMANDO)
         viewModelScope.launch {
             var resultado = ResultadoPago.SIN_COBRO
             for (i in 0 until 6) {
-                val e = runCatching { fuente.estadoDePago(tenant, pagoId) }.getOrNull()
+                val e = runCatching {
+                    if (cuotaId != null) fuente.estadoDeCuota(tenant, cuotaId) else fuente.estadoDePago(tenant, pagoId!!)
+                }.getOrNull()
                 if (e == "PAGADO") { resultado = ResultadoPago.PAGADO; break }
                 if (e == "CANCELADO" || e == "FALLIDO") { resultado = ResultadoPago.SIN_COBRO; break }
                 if (e == "PENDIENTE") resultado = ResultadoPago.EN_PROCESO

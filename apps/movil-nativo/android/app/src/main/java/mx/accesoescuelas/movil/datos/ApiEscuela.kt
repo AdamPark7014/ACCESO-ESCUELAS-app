@@ -230,13 +230,58 @@ data class EstadoDeCuentaDto(
 )
 
 @JsonClass(generateAdapter = true)
-data class PeticionPago(val cargoIds: List<String>, val medio: String)
+data class PeticionPago(val cargoIds: List<String>, val medio: String, val origen: String = "APP")
 
 @JsonClass(generateAdapter = true)
 data class RespuestaPago(val pagoId: String, val checkoutUrl: String, val reutilizada: Boolean = false)
 
 @JsonClass(generateAdapter = true)
 data class EstadoDePagoDto(val pagoId: String, val estado: String)
+
+/* ── La cuota de acceso (pagos.controller.ts): un cargo por hijo y por ciclo, que cobra la plataforma ── */
+
+@JsonClass(generateAdapter = true)
+data class CuotaDto(
+    val id: String,
+    val alumnoId: String,
+    val alumno: String? = null,
+    val descripcion: String,
+    val montoCentavos: Long,
+    val estado: String,
+    val pagadoEn: String? = null,
+)
+
+/** `GET /cobranza/cuota`: las de los hijos del TUTOR que le toca pagar a la familia. */
+@JsonClass(generateAdapter = true)
+data class CuotaDeLaFamiliaDto(
+    val cargos: List<CuotaDto> = emptyList(),
+    val mediosEnLinea: List<String> = emptyList(),
+)
+
+/** Con `origen` la pasarela regresa a una página que no pide sesión. */
+@JsonClass(generateAdapter = true)
+data class PeticionCuota(val proveedor: String, val origen: String = "APP")
+
+@JsonClass(generateAdapter = true)
+data class RespuestaCuota(val checkoutUrl: String)
+
+@JsonClass(generateAdapter = true)
+data class EstadoDeCuotaDto(val estado: String)
+
+interface ApiCuota {
+    @GET("tenants/{tenantId}/cobranza/cuota")
+    suspend fun cuota(@Path("tenantId") tenantId: String): CuotaDeLaFamiliaDto
+
+    @POST("tenants/{tenantId}/cobranza/cargos/{cargoId}/checkout")
+    suspend fun pagar(
+        @Path("tenantId") tenantId: String,
+        @Path("cargoId") cargoId: String,
+        @Body cuerpo: PeticionCuota,
+    ): RespuestaCuota
+
+    @GET("tenants/{tenantId}/cobranza/cuota/{cargoId}/estado")
+    suspend fun estado(@Path("tenantId") tenantId: String, @Path("cargoId") cargoId: String): EstadoDeCuotaDto
+}
 
 interface ApiColegiaturas {
     @GET("tenants/{tenantId}/colegiaturas/estado-de-cuenta")

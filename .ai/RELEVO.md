@@ -1,5 +1,15 @@
 # RELEVO
 
+- **2026-12-28 06:10 México / 12:10 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): la cuota de acceso ya se ve y se paga desde las apps. En `main`, sin desplegar ni publicar.**
+  - **Pedido de Adam (11-12):** que los papás paguen «en la plataforma o en su aplicación directamente».
+  - **API:** `GET cobranza/cuota` (solo TUTOR: la cuota de sus hijos que paga la familia y con qué pasarelas se puede pagar) y `GET cobranza/cuota/:cargoId/estado` (si el aviso no ha llegado, le pregunta a la pasarela). El checkout de la cuota y el de colegiaturas aceptan `origen: 'APP'`.
+  - **Android e iOS:** la cuota sale en la tarjeta de cada hijo, con su botón, y se suma a «Por pagar hoy» y a la deuda de «Hoy» (antes decía «Al corriente» a quien solo debía la cuota). Se cobra aparte de la colegiatura porque entra a otra cuenta. Sin pasarela no hay botón: «Se paga en la administración del colegio».
+  - **Web:** `/pago-listo`, sin sesión: a donde regresa la pasarela a quien pagó desde la app (antes caía en la pantalla de entrar). No afirma que se cobró; eso lo dice la app.
+  - **Probado:** typecheck; API 1,837, web 602, dominio 339. Android compilado en la nube: 170 pruebas, 0 fallos. Con Postgres real y un Stripe simulado: abrir, pagar, confirmar sin aviso de la pasarela; cargo ajeno 404, administrador 403. Sin cobro real.
+  - **iOS por primera vez compilado en parte:** en Linux (Swift 5.8 con sustitutos de UIKit, Combine y llavero) compilan `Datos`, `Dominio` y `ModeloPortal`, y pasan las 128 pruebas. Se quitaron dos comas finales de `ParidadDiaDelHijoTests.swift` que esa versión no acepta. Las pantallas SwiftUI solo pasaron revisión de sintaxis: falta `ios-pruebas.yml`.
+  - **Orden al desplegar:** primero API y web, después las apps. Con la API vieja la app no enseña la cuota (404) y sigue funcionando.
+  - **Pendiente:** facturación de GitHub Actions; canal del aviso de entrada; correr `capataz.mjs` antes de tiendas y renovar capturas; desplegar solo con la frase de Adam.
+
 - **2026-12-28 05:40 México / 11:40 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): asistencias robustas y pagos de los papás. En `main`, sin desplegar.**
   - **Decisión de Adam (28-12):** seguir con la versión de solo asistencias, «súper robusto y súper amigable», y dejar los pagos.
   - **Lectura de torniquetes (`eventos.service.ts`, `hct-client`):**

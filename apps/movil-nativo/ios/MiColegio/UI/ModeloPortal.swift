@@ -36,6 +36,8 @@ struct EstadoPortal: Equatable {
     var abrirPasarela: URL?
     /// Pago abierto en la pasarela: al volver se pregunta cómo quedó.
     var pagoEnCurso: String?
+    /// Lo mismo para una cuota de acceso: su cargo. Nunca los dos a la vez.
+    var cuotaEnCurso: String?
     var resultadoPago: ResultadoPago?
     /// La portada de la familia: los días sin entrada del periodo de cada hijo. `nil` = todavía no llega.
     var acumulados: [String: AcumuladoDelHijo]?
@@ -389,6 +391,7 @@ final class ModeloPortal: ObservableObject {
                     if let url = URL(string: inicio.url), Colegiaturas.esPasarelaValida(url) {
                         e.abrirPasarela = url
                         e.pagoEnCurso = inicio.pagoId
+                        e.cuotaEnCurso = nil
                     } else {
                         e.errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió."
                     }
@@ -404,6 +407,39 @@ final class ModeloPortal: ObservableObject {
         }
     }
 
+    /// La cuota de acceso de un hijo: un cargo, un cobro. Va a la cuenta de la plataforma, no a la del colegio.
+    func pagarCuota(_ cargoId: String, medio: String) {
+        guard let tenant = estado.sesion?.tenantId, let cuenta = estado.cuenta,
+              let cuota = CuotaDeAcceso.buscar(cuenta, id: cargoId) else { return }
+        if estado.pagando { return } // doble toque
+        let token = estado.sesion?.token
+        if let motivo = Colegiaturas.impedimento(medio: medio, totalCentavos: cuota.totalCentavos, elegidos: 1) {
+            publicar { var e = $0; e.errorCuenta = motivo; return e }
+            return
+        }
+        publicar { var e = $0; e.pagando = true; e.errorCuenta = nil; e.resultadoPago = nil; return e }
+        Task {
+            do {
+                let direccion = try await self.fuente.pagarCuota(tenantId: tenant, cargoId: cargoId, medio: medio)
+                self.siSigue(token) {
+                    var e = $0
+                    e.pagando = false
+                    if let url = URL(string: direccion), Colegiaturas.esPasarelaValida(url) {
+                        e.abrirPasarela = url
+                        e.pagoEnCurso = nil
+                        e.cuotaEnCurso = cargoId
+                    } else {
+                        e.errorCuenta = "La dirección de pago no es de una pasarela conocida. No se abrió."
+                    }
+                    return e
+                }
+            } catch {
+                let mensaje = Colegiaturas.mensaje(de: error, respaldo: "No se pudo iniciar el pago. Actualiza e inténtalo de nuevo.")
+                self.siSigue(token) { var e = $0; e.pagando = false; e.errorCuenta = mensaje; return e }
+            }
+        }
+    }
+
     /// La vista ya abrió la pasarela: no se vuelve a abrir.
     func pasarelaAbierta() {
         publicar { var e = $0; e.abrirPasarela = nil; return e }
@@ -414,6 +450,7 @@ final class ModeloPortal: ObservableObject {
         publicar {
             var e = $0
             e.pagoEnCurso = nil
+            e.cuotaEnCurso = nil
             e.errorCuenta = "No pudimos abrir el navegador para pagar. Inténtalo de nuevo."
             return e
         }
@@ -422,17 +459,24 @@ final class ModeloPortal: ObservableObject {
     /// Al volver a la app con un pago en curso se pregunta unas veces si ya se
     /// acreditó (el webhook puede tardar), igual que la web.
     func alVolver() {
-        guard let pagoId = estado.pagoEnCurso, let tenant = estado.sesion?.tenantId else {
+        let pagoId = estado.pagoEnCurso
+        let cuotaId = estado.cuotaEnCurso
+        guard pagoId != nil || cuotaId != nil, let tenant = estado.sesion?.tenantId else {
             if estado.pestana == .pagos { cargarCuenta() }
             else if estado.sesion?.rol == "DOCENTE" { cargarJornada() }
             return
         }
         let token = estado.sesion?.token
-        publicar { var e = $0; e.pagoEnCurso = nil; e.resultadoPago = .confirmando; return e }
+        publicar { var e = $0; e.pagoEnCurso = nil; e.cuotaEnCurso = nil; e.resultadoPago = .confirmando; return e }
         Task {
             var resultado = ResultadoPago.sinCobro
             for _ in 0..<6 {
-                let estadoPago = try? await self.fuente.estadoDePago(tenantId: tenant, pagoId: pagoId)
+                var estadoPago: String?
+                if let id = cuotaId {
+                    estadoPago = try? await self.fuente.estadoDeCuota(tenantId: tenant, cargoId: id)
+                } else if let id = pagoId {
+                    estadoPago = try? await self.fuente.estadoDePago(tenantId: tenant, pagoId: id)
+                }
                 if estadoPago == "PAGADO" { resultado = .pagado; break }
                 if estadoPago == "CANCELADO" || estadoPago == "FALLIDO" { resultado = .sinCobro; break }
                 if estadoPago == "PENDIENTE" { resultado = .enProceso }

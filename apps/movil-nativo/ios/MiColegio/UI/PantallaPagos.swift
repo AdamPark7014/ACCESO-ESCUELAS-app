@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Pagos de colegiaturas, para la familia. Espejo de `PantallaPagos.kt`.
+/// Lo que la familia debe (cuota de acceso y colegiaturas). Espejo de `PantallaPagos.kt`.
 ///
+/// - La cuota de acceso lleva su propio botón dentro de la tarjeta del hijo: entra a otra cuenta que la colegiatura y
+///   no se puede cobrar junta.
 /// - Lo vencido viene marcado; lo que no vence todavía, no.
 /// - El botón de pago va fijo abajo con el total: es la acción a la que vino.
 /// - El cobro se hace en la pasarela (navegador); al volver se recarga solo.
@@ -43,10 +45,10 @@ struct PantallaPagos: View {
                                 ? "El colegio todavía no recibe pagos en línea. Paga en caja." : nil
                         )
                         if cuenta.hijos.isEmpty {
-                            Text("No hay alumnos con colegiaturas en tu cuenta.")
+                            Text("No hay alumnos con pagos en tu cuenta.")
                         }
                         // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
-                        ForEach(Colegiaturas.conPendientesPrimero(cuenta.hijos)) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty) }
+                        ForEach(Colegiaturas.conPendientesPrimero(cuenta.hijos)) { h in tarjeta(h, indice: modelo.estado.indiceDeHijo(h.alumnoId), seleccionable: !cuenta.mediosEnLinea.isEmpty, mediosDeCuota: cuenta.mediosDeCuota) }
                     }
                 }
                 .padding(16)
@@ -104,7 +106,7 @@ struct PantallaPagos: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func tarjeta(_ h: HijoConCuenta, indice: Int, seleccionable: Bool) -> some View {
+    private func tarjeta(_ h: HijoConCuenta, indice: Int, seleccionable: Bool, mediosDeCuota: [String]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 AvatarDelHijo(nombre: h.nombre, tamano: 36, indice: indice)
@@ -114,12 +116,16 @@ struct PantallaPagos: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            if h.pendientes.isEmpty {
+            if !h.debeAlgo {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Acceso.permitido).accessibilityHidden(true)
                     Text("Sin pagos pendientes").font(.subheadline).foregroundColor(Marca.tinta)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            ForEach(h.cuotas) { c in
+                Divider()
+                renglonCuota(c, medios: mediosDeCuota)
             }
             ForEach(h.pendientes) { c in
                 Divider()
@@ -150,6 +156,45 @@ struct PantallaPagos: View {
         .padding(.vertical, 4)
         .background(Marca.superficie)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    /// La cuota de acceso de un hijo, con su botón. Sin pasarela no hay botón: se dice dónde se paga.
+    private func renglonCuota(_ c: CuotaPorPagar, medios: [String]) -> some View {
+        let detalle = medios.isEmpty ? "Se paga en la administración del colegio" : (c.vencido ? "Vencida" : "Pago único del ciclo")
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.descripcion).foregroundColor(Marca.tinta)
+                    Text(detalle).font(.caption).foregroundColor(c.vencido ? Acceso.denegado : Marca.textoTenue)
+                }
+                Spacer(minLength: 8)
+                Text(Colegiaturas.pesos(c.totalCentavos))
+                    .fontWeight(.bold)
+                    .monospacedDigit()
+                    .foregroundColor(c.vencido ? Acceso.denegado : Marca.tinta)
+            }
+            .accessibilityElement(children: .combine)
+            ForEach(Array(medios.enumerated()), id: \.offset) { i, medio in
+                botonDeCuota(c, medio: medio, principal: i == 0)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private func botonDeCuota(_ c: CuotaPorPagar, medio: String, principal: Bool) -> some View {
+        let etiqueta = Text(modelo.estado.pagando ? "Abriendo el pago…" : "Pagar cuota con \(Colegiaturas.etiquetaMedio(medio))")
+            .frame(maxWidth: .infinity).frame(minHeight: 48)
+        if principal {
+            Button { modelo.pagarCuota(c.id, medio: medio) } label: { etiqueta }
+                .buttonStyle(.borderedProminent)
+                .tint(Marca.azul)
+                .disabled(modelo.estado.pagando)
+        } else {
+            Button { modelo.pagarCuota(c.id, medio: medio) } label: { etiqueta }
+                .buttonStyle(.bordered)
+                .disabled(modelo.estado.pagando)
+        }
     }
 
     @ViewBuilder

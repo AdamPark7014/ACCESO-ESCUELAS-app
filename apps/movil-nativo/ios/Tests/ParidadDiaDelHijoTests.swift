@@ -91,7 +91,7 @@ final class ParidadDiaDelHijoTests: XCTestCase {
                     ocurrioEn: $0.ocurrioEn,
                     sentido: $0.sentido,
                     clasificacion: $0.clasificacion,
-                    origen: $0.origen,
+                    origen: $0.origen
                 )
             }
             guard let ahora = RelojEscolar.instante(caso.entrada.ahora) else {
@@ -103,7 +103,7 @@ final class ParidadDiaDelHijoTests: XCTestCase {
                 marcajes: marcajes,
                 cierreHhMm: caso.entrada.cierreHhMm,
                 zona: RelojEscolar.zonaOSuplente(caso.entrada.zona),
-                ahora: ahora,
+                ahora: ahora
             )
 
             let nombre = Self.nombreDe(obtenido)

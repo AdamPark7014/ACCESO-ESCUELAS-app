@@ -50,7 +50,11 @@ data class HijoConCuenta(
     val grupo: String?,
     val pendientes: List<CargoPorPagar>,
     val pagados: List<PagoHecho>,
-)
+    /** La cuota de acceso sin pagar de este hijo. Se cobra aparte: entra a otra cuenta que la colegiatura. */
+    val cuotas: List<CuotaPorPagar> = emptyList(),
+) {
+    val debeAlgo: Boolean get() = pendientes.isNotEmpty() || cuotas.isNotEmpty()
+}
 
 data class CuentaDeLaFamilia(
     val hijos: List<HijoConCuenta>,
@@ -58,6 +62,8 @@ data class CuentaDeLaFamilia(
     val vencidoCentavos: Long,
     /** Pasarelas conectadas por el colegio. Vacía = solo se paga en caja. */
     val mediosEnLinea: List<String>,
+    /** Con qué se paga la cuota de acceso. No son los de la colegiatura: la cobra la plataforma, no el colegio. */
+    val mediosDeCuota: List<String> = emptyList(),
 )
 
 object Colegiaturas {
@@ -74,7 +80,7 @@ object Colegiaturas {
      * antes que un historial de «Sin pagos pendientes». `sortedByDescending` es estable.
      */
     fun conPendientesPrimero(hijos: List<HijoConCuenta>): List<HijoConCuenta> =
-        hijos.sortedByDescending { it.pendientes.isNotEmpty() }
+        hijos.sortedByDescending { it.debeAlgo }
 
     /** Suma en centavos de los cargos elegidos que siguen pendientes. */
     fun totalElegido(cuenta: CuentaDeLaFamilia, elegidos: Set<String>): Long =

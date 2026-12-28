@@ -253,6 +253,8 @@ struct EstadoDeCuentaDto: Decodable {
 struct PeticionPago: Encodable {
     let cargoIds: [String]
     let medio: String
+    /// Con esto la pasarela regresa a una página que no pide sesión.
+    var origen: String = "APP"
 }
 
 struct RespuestaPago: Decodable {
@@ -292,6 +294,77 @@ struct EstadoDePagoDto: Decodable {
     let estado: String
 }
 
+// MARK: - La cuota de acceso (pagos.controller.ts): un cargo por hijo y por ciclo, que cobra la plataforma
+
+/// Las pasarelas que la app sabe abrir.
+private let pasarelasConocidas: Set<String> = ["STRIPE", "MERCADOPAGO"]
+
+struct CuotaDto: Decodable {
+    let id: String
+    let alumnoId: String
+    let alumno: String?
+    let descripcion: String
+    let montoCentavos: Int64
+    let estado: String
+    let pagadoEn: String?
+}
+
+/// `GET /cobranza/cuota`: las de los hijos del TUTOR que le toca pagar a la familia.
+struct CuotaDeLaFamiliaDto: Decodable {
+    let cargos: [CuotaDto]?
+    let mediosEnLinea: [String]?
+}
+
+struct PeticionCuota: Encodable {
+    let proveedor: String
+    var origen: String = "APP"
+}
+
+struct RespuestaCuota: Decodable { let checkoutUrl: String }
+struct EstadoDeCuotaDto: Decodable { let estado: String }
+
+struct ApiCuota {
+    private let cliente: ClienteApi
+
+    init(cliente: ClienteApi) { self.cliente = cliente }
+
+    func cuota(tenantId: String) async throws -> CuotaDeLaFamiliaDto {
+        let datos = try await cliente.obtener("tenants/\(segmento(tenantId))/cobranza/cuota")
+        return try decodificar(CuotaDeLaFamiliaDto.self, datos)
+    }
+
+    func pagar(tenantId: String, cargoId: String, medio: String) async throws -> String {
+        let datos = try await cliente.publicar(
+            "tenants/\(segmento(tenantId))/cobranza/cargos/\(segmento(cargoId))/checkout",
+            cuerpo: PeticionCuota(proveedor: medio)
+        )
+        return try decodificar(RespuestaCuota.self, datos).checkoutUrl
+    }
+
+    func estado(tenantId: String, cargoId: String) async throws -> String {
+        let datos = try await cliente.obtener(
+            "tenants/\(segmento(tenantId))/cobranza/cuota/\(segmento(cargoId))/estado"
+        )
+        return try decodificar(EstadoDeCuotaDto.self, datos).estado
+    }
+}
+
+extension CuentaDeLaFamilia {
+    /// Las colegiaturas y la cuota de acceso, en un solo estado de cuenta.
+    func conCuota(_ c: CuotaDeLaFamiliaDto) -> CuentaDeLaFamilia {
+        CuotaDeAcceso.unir(
+            self,
+            cuotas: (c.cargos ?? []).map {
+                CuotaDelHijo(
+                    id: $0.id, alumnoId: $0.alumnoId, alumno: $0.alumno ?? "Sin nombre", descripcion: $0.descripcion,
+                    montoCentavos: $0.montoCentavos, estado: $0.estado, pagadoEn: $0.pagadoEn
+                )
+            },
+            medios: (c.mediosEnLinea ?? []).filter { pasarelasConocidas.contains($0) }
+        )
+    }
+}
+
 extension EstadoDeCuentaDto {
     /// Del contrato del servidor al modelo de la pantalla.
     func aDominio() -> CuentaDeLaFamilia {
@@ -321,7 +394,7 @@ extension EstadoDeCuentaDto {
             },
             totalHoyCentavos: totalHoyCentavos ?? 0,
             vencidoCentavos: vencidoCentavos ?? 0,
-            mediosEnLinea: (mediosEnLinea ?? []).filter { $0 == "STRIPE" || $0 == "MERCADOPAGO" }
+            mediosEnLinea: (mediosEnLinea ?? []).filter { pasarelasConocidas.contains($0) }
         )
     }
 }

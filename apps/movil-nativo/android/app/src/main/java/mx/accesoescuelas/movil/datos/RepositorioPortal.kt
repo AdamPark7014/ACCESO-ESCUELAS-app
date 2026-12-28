@@ -88,6 +88,10 @@ interface FuenteDelPortal {
     suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago
     /** `PAGADO`, `PENDIENTE`, `CANCELADO`, `FALLIDO`… */
     suspend fun estadoDePago(tenantId: String, pagoId: String): String
+    /** La cuota de acceso: un cargo por cobro. Devuelve la dirección de la pasarela. */
+    suspend fun pagarCuota(tenantId: String, cargoId: String, medio: String): String
+    /** Los mismos estados que `estadoDePago`. */
+    suspend fun estadoDeCuota(tenantId: String, cargoId: String): String
     /** Los grupos del maestro con quién ha entrado hoy (solo lectura). */
     suspend fun jornadaDelMaestro(tenantId: String, ahora: Instant): JornadaDelMaestro
 
@@ -131,6 +135,7 @@ class RepositorioPortal(
     private val acceso: ApiAcceso = ClienteApi.acceso,
     familia: ApiFamilia? = null,
     colegiaturas: ApiColegiaturas? = null,
+    cuota: ApiCuota? = null,
     maestro: ApiMaestro? = null,
     avisos: ApiAvisos? = null,
     justificantes: ApiJustificantes? = null,
@@ -146,6 +151,7 @@ class RepositorioPortal(
     private val familia: ApiFamilia = familia ?: ClienteApi.familia { almacen.token() }
     private val colegiaturas: ApiColegiaturas =
         colegiaturas ?: ClienteApi.colegiaturas { almacen.token() }
+    private val cuota: ApiCuota = cuota ?: ClienteApi.cuota { almacen.token() }
     private val maestro: ApiMaestro = maestro ?: ClienteApi.maestro { almacen.token() }
     private val avisos: ApiAvisos = avisos ?: ClienteApi.avisos { almacen.token() }
     private val justificantes: ApiJustificantes = justificantes ?: ClienteApi.justificantes { almacen.token() }
@@ -283,8 +289,25 @@ class RepositorioPortal(
             )
         }
 
-    override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia =
-        colegiaturas.estadoDeCuenta(tenantId).aDominio()
+    /**
+     * Colegiaturas y cuota de acceso juntas. Si la cuota falla, falla la cuenta: enseñar solo la mitad diría «Al
+     * corriente» a quien debe. Con 404 (un servidor sin esta ruta todavía) o 403 no hay cuota que enseñar.
+     */
+    override suspend fun cuentaDeLaFamilia(tenantId: String): CuentaDeLaFamilia {
+        val cuenta = colegiaturas.estadoDeCuenta(tenantId).aDominio()
+        if (almacen.leer()?.rol != "TUTOR") return cuenta
+        return try {
+            cuenta.conCuota(cuota.cuota(tenantId))
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 404 || e.code() == 403) cuenta else throw e
+        }
+    }
+
+    override suspend fun pagarCuota(tenantId: String, cargoId: String, medio: String): String =
+        cuota.pagar(tenantId, cargoId, PeticionCuota(medio)).checkoutUrl
+
+    override suspend fun estadoDeCuota(tenantId: String, cargoId: String): String =
+        cuota.estado(tenantId, cargoId).estado
 
     override suspend fun pagar(tenantId: String, cargoIds: List<String>, medio: String): InicioDePago =
         colegiaturas.pagar(tenantId, PeticionPago(cargoIds, medio)).let { InicioDePago(it.pagoId, it.checkoutUrl) }

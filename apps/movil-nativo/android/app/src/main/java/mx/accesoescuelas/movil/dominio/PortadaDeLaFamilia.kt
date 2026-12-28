@@ -72,7 +72,8 @@ object PortadaDeLaFamilia {
         return Deuda(
             totalCentavos = cuenta.totalHoyCentavos,
             vencidoCentavos = cuenta.vencidoCentavos,
-            vencidos = vencidos.size,
+            // La cuota de acceso vencida también cuenta; no tiene fecha, así que nunca es «el más viejo».
+            vencidos = vencidos.size + cuenta.hijos.sumOf { h -> h.cuotas.count { it.vencido } },
             masViejo = viejo?.second,
             hijoDelMasViejo = viejo?.first?.nombre?.let(::nombreDePila),
         )

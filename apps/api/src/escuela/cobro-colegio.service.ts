@@ -405,7 +405,7 @@ export class CobroColegioService {
   async pagar(
     tenantId: string,
     actor: UsuarioActual,
-    dto: { cargoIds?: string[]; medio?: string },
+    dto: { cargoIds?: string[]; medio?: string; origen?: string },
     ahora = new Date(),
   ) {
     if ((ROLES_COBRANZA as readonly string[]).includes(actor.rol)) {
@@ -510,8 +510,17 @@ export class CobroColegioService {
               moneda,
               comision,
               idempotencyKey,
+              dto.origen,
             )
-          : await this.preferenciaMp(tenantId, pago.id, lineas, moneda, comision, idempotencyKey);
+          : await this.preferenciaMp(
+              tenantId,
+              pago.id,
+              lineas,
+              moneda,
+              comision,
+              idempotencyKey,
+              dto.origen,
+            );
       await this.prisma.pagoColegio.update({
         where: { id: pago.id },
         data: { idExterno: sesion.id, checkoutUrl: sesion.url, expiraEn: sesion.expiraEn },
@@ -533,6 +542,13 @@ export class CobroColegioService {
     }
   }
 
+  /** A dónde regresa la pasarela. Quien paga desde la app no tiene sesión en el navegador: `/pago-listo` no la pide. */
+  private vuelta(pagoId: string, pago: 'ok' | 'cancelado' | 'fallo' | 'pendiente', origen?: string): string {
+    return origen === 'APP'
+      ? `${this.webBase()}/pago-listo?pago=${pago}`
+      : `${this.webBase()}/colegiaturas?pago=${pago}&id=${pagoId}`;
+  }
+
   private async sesionStripe(
     tenantId: string,
     acct: string,
@@ -541,13 +557,14 @@ export class CobroColegioService {
     moneda: string,
     comision: number,
     idem: string,
+    origen?: string,
   ) {
     const expiraEn = new Date(Date.now() + 60 * 60_000);
     const p = new URLSearchParams();
     p.set('mode', 'payment');
     p.set('locale', 'es-419');
-    p.set('success_url', `${this.webBase()}/colegiaturas?pago=ok&id=${pagoId}`);
-    p.set('cancel_url', `${this.webBase()}/colegiaturas?pago=cancelado&id=${pagoId}`);
+    p.set('success_url', this.vuelta(pagoId, 'ok', origen));
+    p.set('cancel_url', this.vuelta(pagoId, 'cancelado', origen));
     p.set('client_reference_id', pagoId);
     p.set('metadata[tipo]', 'colegiatura');
     p.set('metadata[pagoId]', pagoId);
@@ -578,6 +595,7 @@ export class CobroColegioService {
     moneda: string,
     comision: number,
     idem: string,
+    origen?: string,
   ) {
     const t = await this.tokenDelColegio(tenantId);
     if (!t)
@@ -605,9 +623,9 @@ export class CobroColegioService {
         })),
         marketplace_fee: comision / 100,
         back_urls: {
-          success: `${this.webBase()}/colegiaturas?pago=ok&id=${pagoId}`,
-          failure: `${this.webBase()}/colegiaturas?pago=fallo&id=${pagoId}`,
-          pending: `${this.webBase()}/colegiaturas?pago=pendiente&id=${pagoId}`,
+          success: this.vuelta(pagoId, 'ok', origen),
+          failure: this.vuelta(pagoId, 'fallo', origen),
+          pending: this.vuelta(pagoId, 'pendiente', origen),
         },
         auto_return: 'approved',
         // `source_news=webhooks`: que llegue como webhook firmado y no como IPN.

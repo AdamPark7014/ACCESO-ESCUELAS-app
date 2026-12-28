@@ -84,13 +84,31 @@ export class PagosController {
     });
   }
 
+  @Roles('TUTOR')
+  @Get('cuota')
+  @ApiOperation({ summary: 'La cuota de acceso de los hijos del tutor y con qué se puede pagar en línea' })
+  cuota(@Param('tenantId') tenantId: string, @Usuario() actor: UsuarioActual) {
+    return this.pagos.cuotaDeLaFamilia(tenantId, actor);
+  }
+
+  @Roles('TUTOR')
+  @Get('cuota/:cargoId/estado')
+  @ApiOperation({ summary: 'Cómo quedó el pago de una cuota: se le pregunta a la pasarela si su aviso no ha llegado' })
+  estadoDeCuota(
+    @Param('tenantId') tenantId: string,
+    @Param('cargoId') cargoId: string,
+    @Usuario() actor: UsuarioActual,
+  ) {
+    return this.pagos.estadoDeCuota(tenantId, cargoId, actor);
+  }
+
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN', 'TUTOR')
   @Ambito(...AMBITO_DE_CAPACIDAD.puedePagar)
   @Post('cargos/:cargoId/checkout')
   checkout(
     @Param('tenantId') tenantId: string,
     @Param('cargoId') cargoId: string,
-    @Body() body: { proveedor?: ProveedorCheckout; motivo?: string },
+    @Body() body: { proveedor?: ProveedorCheckout; motivo?: string; origen?: string },
     @Usuario() actor: UsuarioActual,
   ) {
     // Por omisión, la intención normal: cobrar. Era `?? 'DEMO'`, es decir que
@@ -98,7 +116,7 @@ export class PagosController {
     // Si el colegio no tiene pasarela, el servicio responde 503: ya no cae a
     // simulación. `motivo` solo lo mira DEMO, y ahí es obligatorio.
     const proveedor = body?.proveedor ?? 'STRIPE';
-    return this.pagos.checkout(tenantId, cargoId, proveedor, actor, body?.motivo ?? '');
+    return this.pagos.checkout(tenantId, cargoId, proveedor, actor, body?.motivo ?? '', body?.origen);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

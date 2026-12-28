@@ -3,8 +3,8 @@ import { describe, it } from 'node:test';
 import { esRutaPublica, esRutaSinMenu, leerTokenDelEnlace } from './rutas-publicas';
 
 describe('rutas públicas', () => {
-  it('solo las tres pantallas de contraseña y el código de la verificación en dos pasos se abren sin sesión', () => {
-    for (const r of ['/bienvenida', '/olvide', '/restablecer', '/restablecer/', '/olvide/', '/verificar', '/verificar/']) {
+  it('solo las tres pantallas de contraseña, el código de dos pasos y el regreso del pago de la app se abren sin sesión', () => {
+    for (const r of ['/bienvenida', '/olvide', '/restablecer', '/restablecer/', '/olvide/', '/verificar', '/verificar/', '/pago-listo']) {
       assert.equal(esRutaPublica(r), true, r);
     }
     for (const r of ['/', '/usuarios', '/bienvenida/otra', '/soporte', '/familia', '/cuenta/dos-pasos', '/verificar/otra', '', null, undefined]) {

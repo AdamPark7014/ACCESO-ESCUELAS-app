@@ -103,7 +103,8 @@ enum PortadaDeLaFamilia {
         return Deuda(
             totalCentavos: cuenta.totalHoyCentavos,
             vencidoCentavos: cuenta.vencidoCentavos,
-            vencidos: vencidos.count,
+            // La cuota de acceso vencida también cuenta; no tiene fecha, así que nunca es «el más viejo».
+            vencidos: vencidos.count + cuenta.hijos.flatMap { $0.cuotas }.filter { $0.vencido }.count,
             masViejo: viejo?.1,
             hijoDelMasViejo: viejo.map { nombreDePila($0.0.nombre) }
         )

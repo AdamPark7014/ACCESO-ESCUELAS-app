@@ -143,6 +143,9 @@ object ClienteApi {
     fun colegiaturas(proveedorDeToken: () -> String?): ApiColegiaturas =
         armar(proveedorDeToken).create(ApiColegiaturas::class.java)
 
+    fun cuota(proveedorDeToken: () -> String?): ApiCuota =
+        armar(proveedorDeToken).create(ApiCuota::class.java)
+
     fun maestro(proveedorDeToken: () -> String?): ApiMaestro =
         armar(proveedorDeToken).create(ApiMaestro::class.java)
 }

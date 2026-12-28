@@ -258,3 +258,67 @@ describe('conciliación: casos que se perdían', () => {
   });
 });
 });
+
+describe('la cuota de acceso desde la app', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const tutor = { id: 'u-t', rol: 'TUTOR', email: 't@x.mx', tenantId: 't1', tutorId: 'tu1' } as UsuarioActual;
+
+  function deTutor() {
+    const a = armar();
+    a.prisma.relacionTutorAlumno = {
+      findMany: jest.fn().mockResolvedValue([{ alumnoId: 'al-1' }]),
+      findUnique: jest.fn().mockResolvedValue({ tutorId: 'tu1' }),
+    };
+    return a;
+  }
+
+  it('trae solo lo que paga la familia de sus hijos, con las pasarelas que sí cobran', async () => {
+    const { prisma, svc } = deTutor();
+    prisma.cargoPlataforma.findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'cargo-1', alumnoId: 'al-1', estado: 'PENDIENTE', montoCentavos: 20000, moneda: 'MXN', pagadoEn: null,
+        alumno: { persona: { nombre: 'Sofía' } }, ciclo: { nombre: '2026-2027' },
+      },
+    ]);
+    const r = await svc.cuotaDeLaFamilia('t1', tutor);
+    expect(prisma.cargoPlataforma.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 't1', alumnoId: { in: ['al-1'] }, quienPaga: 'FAMILIA',
+    });
+    expect(r.mediosEnLinea).toEqual(['STRIPE', 'MERCADOPAGO']);
+    expect(r.cargos[0]).toMatchObject({ alumno: 'Sofía', descripcion: 'Cuota de acceso 2026-2027', montoCentavos: 20000 });
+  });
+
+  it('al volver de la pasarela le pregunta a ella si el aviso no ha llegado', async () => {
+    const { prisma, svc } = deTutor();
+    const abierto = { id: 'pi-1', proveedor: 'STRIPE', idExterno: 'cs_1', estado: 'PENDIENTE' };
+    prisma.cargoPlataforma.findFirst
+      .mockResolvedValueOnce({ estado: 'PENDIENTE', intentos: [abierto] })
+      .mockResolvedValueOnce({ estado: 'PAGADO', intentos: [{ ...abierto, estado: 'PAGADO' }] });
+    prisma.pagoIntento.findUnique.mockResolvedValue({ id: 'pi-1', tenantId: 't1', cargoId: 'cargo-1', estado: 'PENDIENTE', cargo });
+    const f = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      respuesta({ id: 'cs_1', payment_status: 'paid', amount_total: 30000, currency: 'mxn' }),
+    );
+    await expect(svc.estadoDeCuota('t1', 'cargo-1', tutor)).resolves.toEqual({ cargoId: 'cargo-1', estado: 'PAGADO' });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('el estado de un cargo que no es de sus hijos no existe para él', async () => {
+    const { prisma, svc } = deTutor();
+    prisma.cargoPlataforma.findFirst.mockResolvedValue(null);
+    await expect(svc.estadoDeCuota('t1', 'ajeno', tutor)).rejects.toMatchObject({ status: 404 });
+    expect(prisma.cargoPlataforma.findFirst.mock.calls[0][0].where.AND[0]).toMatchObject({ alumnoId: { in: ['al-1'] } });
+  });
+
+  it('desde la app la pasarela regresa a una página que no pide sesión; desde la web, a Cobranza', async () => {
+    const vuelta = async (origen?: string) => {
+      const { svc } = deTutor();
+      const f = jest.spyOn(global, 'fetch').mockResolvedValueOnce(respuesta({ id: 'cs_n', url: 'https://checkout.stripe.com/n' }));
+      await svc.checkout('t1', 'cargo-1', 'STRIPE', tutor, '', origen);
+      const url = (f.mock.calls.at(-1)![1]!.body as URLSearchParams).get('success_url');
+      f.mockRestore();
+      return url;
+    };
+    expect(await vuelta('APP')).toBe('https://colegio.mx/pago-listo?pago=ok');
+    expect(await vuelta()).toBe('https://colegio.mx/cobranza?pago=ok&cargo=cargo-1');
+  });
+});

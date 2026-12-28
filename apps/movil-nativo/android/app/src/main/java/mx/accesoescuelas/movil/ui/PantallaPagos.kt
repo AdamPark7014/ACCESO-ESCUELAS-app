@@ -43,12 +43,15 @@ import androidx.compose.ui.unit.dp
 import mx.accesoescuelas.movil.R
 import mx.accesoescuelas.movil.dominio.CargoPorPagar
 import mx.accesoescuelas.movil.dominio.Colegiaturas
+import mx.accesoescuelas.movil.dominio.CuotaPorPagar
 import mx.accesoescuelas.movil.dominio.HijoConCuenta
 import mx.accesoescuelas.movil.dominio.TonoDeEntrada
 
 /**
- * Pagos de colegiaturas, para la familia, con una mano y mala señal.
+ * Lo que la familia debe (cuota de acceso y colegiaturas), con una mano y mala señal.
  *
+ * - La cuota de acceso lleva su propio botón dentro de la tarjeta del hijo: entra a otra cuenta que la colegiatura y no
+ *   se puede cobrar junta.
  * - Lo vencido viene marcado; lo que no vence todavía, no.
  * - El botón de pago va fijo abajo con el total: es la acción a la que vino.
  * - El cobro se hace en la pasarela (navegador); al volver se recarga solo.
@@ -115,12 +118,20 @@ fun PantallaPagos(estado: EstadoPortal, modelo: ModeloPortal) {
                     )
                     if (cuenta.hijos.isEmpty()) {
                         Spacer(Modifier.height(24.dp))
-                        Text("No hay alumnos con colegiaturas en tu cuenta.")
+                        Text("No hay alumnos con pagos en tu cuenta.")
                     }
                     // Primero quien debe: el cargo que la barra de abajo cobra tiene que verse sin bajar por un historial.
                     Colegiaturas.conPendientesPrimero(cuenta.hijos).forEach { h ->
                         Spacer(Modifier.height(16.dp))
-                        TarjetaDeHijo(h, estado.indiceDeHijo(h.alumnoId), estado.elegidos, enabled = !estado.pagando, seleccionable = medios.isNotEmpty()) { modelo.alternar(it) }
+                        TarjetaDeHijo(
+                            h,
+                            estado.indiceDeHijo(h.alumnoId),
+                            estado.elegidos,
+                            enabled = !estado.pagando,
+                            seleccionable = medios.isNotEmpty(),
+                            mediosDeCuota = cuenta.mediosDeCuota,
+                            alPagarCuota = modelo::pagarCuota,
+                        ) { modelo.alternar(it) }
                     }
                 }
                 Spacer(Modifier.height(32.dp))
@@ -184,6 +195,8 @@ private fun TarjetaDeHijo(
     elegidos: Set<String>,
     enabled: Boolean,
     seleccionable: Boolean,
+    mediosDeCuota: List<String>,
+    alPagarCuota: (String, String) -> Unit,
     alternar: (String) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -198,12 +211,16 @@ private fun TarjetaDeHijo(
                     }
                 }
             }
-            if (h.pendientes.isEmpty()) {
+            if (!h.debeAlgo) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Acceso.Permitido, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Sin pagos pendientes", style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+            h.cuotas.forEach { c ->
+                HorizontalDivider()
+                RenglonCuota(c, mediosDeCuota, enabled) { medio -> alPagarCuota(c.id, medio) }
             }
             h.pendientes.forEach { c ->
                 HorizontalDivider()
@@ -232,6 +249,37 @@ private fun TarjetaDeHijo(
                     }
                 }
             }
+        }
+    }
+}
+
+/** La cuota de acceso de un hijo, con su botón. Sin pasarela no hay botón: se dice dónde se paga. */
+@Composable
+private fun RenglonCuota(c: CuotaPorPagar, medios: List<String>, enabled: Boolean, alPagar: (String) -> Unit) {
+    val color = if (c.vencido) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.descripcion, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    when {
+                        medios.isEmpty() -> "Se paga en la administración del colegio"
+                        c.vencido -> "Vencida"
+                        else -> "Pago único del ciclo"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (c.vencido) color else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(Colegiaturas.pesos(c.totalCentavos), fontWeight = FontWeight.Bold, color = color)
+        }
+        medios.forEachIndexed { i, m ->
+            Spacer(Modifier.height(8.dp))
+            val etiqueta = if (enabled) "Pagar cuota con ${Colegiaturas.etiquetaMedio(m)}" else "Abriendo el pago…"
+            val forma = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            if (i == 0) Button(onClick = { alPagar(m) }, enabled = enabled, modifier = forma) { Text(etiqueta) }
+            else OutlinedButton(onClick = { alPagar(m) }, enabled = enabled, modifier = forma) { Text(etiqueta) }
         }
     }
 }
