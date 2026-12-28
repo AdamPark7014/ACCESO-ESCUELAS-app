@@ -157,7 +157,7 @@ export function TablaMovil<T extends GridValidRowModel>({
             size="small"
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista…'}
+            placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista'}
             inputProps={{ 'aria-label': typeof buscar === 'string' ? buscar.replace(/…$/, '') : 'Buscar en la lista' }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           />
@@ -176,7 +176,7 @@ export function TablaMovil<T extends GridValidRowModel>({
             const cuerpo = (
               <Box sx={{ width: '100%', textAlign: 'left', px: 2, py: 1.5 }}>
                 {titulo && (
-                  <Box sx={{ fontWeight: 600, fontSize: 'var(--ae-texto-md, 1rem)', mb: resto.length ? 0.75 : 0, overflowWrap: 'anywhere' }}>
+                  <Box sx={{ fontWeight: 600, fontSize: 'var(--ae-texto-md, 1rem)', mb: resto.length ? 0.75 : 0, overflowWrap: 'anywhere', '& .MuiTypography-noWrap': { whiteSpace: 'normal', overflow: 'visible' } }}>
                     {celda(titulo, fila, id)}
                   </Box>
                 )}
@@ -190,7 +190,7 @@ export function TablaMovil<T extends GridValidRowModel>({
                         <Box component="dt" sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)' }}>
                           {c.headerName ?? c.field}
                         </Box>
-                        <Box component="dd" sx={{ m: 0, fontSize: 'var(--ae-texto-sm)', minWidth: 0, overflowWrap: 'anywhere', // Los botones conservan su ancho mínimo (44 px al tacto): con `min-width: 0` se encogían y se encimaban unos con otros.
+                        <Box component="dd" sx={{ m: 0, fontSize: 'var(--ae-texto-sm)', minWidth: 0, overflowWrap: 'anywhere', '& .MuiTypography-noWrap': { whiteSpace: 'normal', overflow: 'visible' }, // Los botones conservan su ancho mínimo (44 px al tacto): con `min-width: 0` se encogían y se encimaban unos con otros.
                           '& *:not(.MuiButtonBase-root)': { maxWidth: '100%', minWidth: 0 }, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                           {celda(c, fila, id)}
                         </Box>

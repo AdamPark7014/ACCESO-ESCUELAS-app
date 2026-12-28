@@ -57,6 +57,8 @@ export function TablaAdaptable<T extends GridValidRowModel>(
     >
       {tabla.filas.map((f, i) => {
         const m = movil(f);
+        // Con botones, la cifra y ellos comprimían el concepto a tres renglones: bajan a su propia línea.
+        const tieneAccion = Boolean(m.accion) && !tabla.onClicFila;
         const cuerpo = (
           <Stack
             direction="row"
@@ -85,7 +87,7 @@ export function TablaAdaptable<T extends GridValidRowModel>(
                 {m.cifra}
               </Typography>
             )}
-            {m.accion}
+            {!tieneAccion && m.accion}
           </Stack>
         );
         return (
@@ -99,7 +101,12 @@ export function TablaAdaptable<T extends GridValidRowModel>(
                 {cuerpo}
               </ButtonBase>
             ) : (
-              cuerpo
+              <>
+                {cuerpo}
+                {tieneAccion && (
+                  <Box sx={{ px: 2, pb: 1.5, '& .MuiStack-root': { gap: 1, flexWrap: 'wrap' } }}>{m.accion}</Box>
+                )}
+              </>
             )}
           </li>
         );

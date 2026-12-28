@@ -3,8 +3,6 @@
 import * as React from 'react';
 import Link from 'next/link';
 import {
-  Alert,
-  AlertTitle,
   Box,
   Button,
   Card,
@@ -388,7 +386,6 @@ export function PantallaFamilias() {
 
   const acciones = useAccionesDeFamilia({ tenantId, onCambio: recargar });
 
-  const sinEntrar = recuentoSafe.sinPortal + recuentoSafe.portalDesactivado;
 
   /* El diálogo de vínculo necesita el parentesco y la facultad ACTUALES, que
      viven en el hijo y no en el adulto. Si no se encuentra la relación es que
@@ -801,56 +798,6 @@ export function PantallaFamilias() {
           error={error}
           onReintentar={permisoDenegado ? undefined : () => void cargarPagina()}
         />
-      )}
-
-      {/* ── El atasco, con su botón ─────────────────────────────────────
-          «Sin acceso al portal: 231» en un indicador es una cifra que se mira y
-          se olvida. Con el botón al lado es una lista de trabajo: filtra por
-          `sinPortal` en el servidor y cambia a la vista de adultos, que es la
-          unidad en la que se despacha. */}
-      {!cargandoResumen && sinEntrar > 0 && permisos.puedeDarAccesoAlPortal && (
-        <Alert
-          severity="warning"
-          icon={<KeyIcon fontSize="inherit" />}
-          /* A 375 px el `action` de MUI se queda a la derecha en una columna
-             de 40 px y «Ver la lista» se parte en tres renglones, uno por
-             palabra, estirando el aviso media pantalla. Aquí baja debajo del
-             texto y ocupa el ancho, que es lo que hace un botón en un móvil. */
-          sx={{
-            flexWrap: { xs: 'wrap', sm: 'nowrap' },
-            // Sin `minWidth: 0` el texto reclama su ancho mínimo, no cabe junto
-            // al icono y lo deja solo en un renglón, como una viñeta huérfana.
-            '& .MuiAlert-message': { minWidth: 0, flex: 1 },
-            '& .MuiAlert-action': {
-              width: { xs: '100%', sm: 'auto' },
-              // Sin esto el botón se comprime y «Ver la lista» sale en tres
-              // renglones, uno por palabra, también a 1,280 px.
-              flexShrink: 0,
-              pl: { xs: 0, sm: 2 },
-              pt: { xs: 1, sm: 0.5 },
-              mr: { xs: 0, sm: -1 },
-            },
-          }}
-          action={
-            <Button
-              color="inherit"
-              size="small"
-              variant="outlined"
-              onClick={() => fijarFiltroYVista('sin-portal', 'adultos')}
-            >
-              Ver la lista
-            </Button>
-          }
-        >
-          <AlertTitle>
-            {sinEntrar === 1
-              ? 'Un adulto del plantel no puede entrar al portal'
-              : `${numero(sinEntrar)} adultos del plantel no pueden entrar al portal`}
-          </AlertTitle>
-          Mientras no entren, no reciben los avisos del colegio, no autorizan el uso del rostro de
-          sus hijos desde casa y no pagan en línea. La cuenta se les abre de una en una desde aquí;
-          tú eliges la contraseña y tú se la entregas, porque el colegio no manda ningún correo.
-        </Alert>
       )}
 
       {/* ── Indicadores ─────────────────────────────────────────────── */}

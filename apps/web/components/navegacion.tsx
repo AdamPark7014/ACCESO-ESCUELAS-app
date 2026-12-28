@@ -223,7 +223,7 @@ function ItemDeMenu({
         secondary={secundario}
         sx={{ m: 0, minWidth: 0 }}
         primaryTypographyProps={{ fontWeight: activo ? 700 : 500, fontSize: 'var(--ae-texto-sm)', noWrap: true }}
-        secondaryTypographyProps={{ fontSize: 'var(--ae-texto-xs)', color: 'var(--ae-menu-texto-tenue)', noWrap: true }}
+        secondaryTypographyProps={{ fontSize: 'var(--ae-texto-xs)', color: activo ? 'var(--ae-menu-texto)' : 'var(--ae-menu-texto-tenue)', noWrap: true }}
       />
       {cuenta > 0 && (
         <Box
@@ -554,7 +554,7 @@ function BotonBuscar({ onAbrir }: { onAbrir: () => void }) {
     >
       <SearchIcon fontSize="small" aria-hidden />
       <Box component="span" sx={{ flex: 1 }}>
-        Buscar pantalla…
+        Buscar pantalla
       </Box>
       <Box
         component="kbd"

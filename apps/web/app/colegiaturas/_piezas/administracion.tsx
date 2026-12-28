@@ -338,22 +338,31 @@ function Cargos() {
           accion:
             f.estado === 'PENDIENTE' ? (
               <Stack direction="row">
-                <IconButton
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<EventRepeatIcon />}
                   onClick={() => setPlan(f)}
                   aria-label={`Plan de pagos de ${f.descripcion}`}
                 >
-                  <EventRepeatIcon fontSize="small" />
-                </IconButton>
-                <IconButton onClick={() => setCondonar(f)} aria-label={`Condonar ${f.descripcion}`}>
-                  <HandshakeIcon fontSize="small" />
-                </IconButton>
+                  Plan de pagos
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<HandshakeIcon />}
+                  onClick={() => setCondonar(f)}
+                  aria-label={`Condonar ${f.descripcion}`}
+                >
+                  Condonar
+                </Button>
               </Stack>
             ) : undefined,
         })}
         filas={filas ?? []}
         columnas={columnas}
         cargando={filas === null && !error}
-        buscar="Buscar alumno o concepto…"
+        buscar="Buscar alumno o concepto"
         exportar="cargos-colegiaturas"
         etiqueta="Cargos de colegiaturas"
         vacio={{
@@ -891,7 +900,7 @@ function Becas() {
         filas={filas ?? []}
         cargando={filas === null && !error}
         etiqueta="Becas"
-        buscar="Buscar alumno…"
+        buscar="Buscar alumno"
         columnas={[
           {
             field: 'alumno',

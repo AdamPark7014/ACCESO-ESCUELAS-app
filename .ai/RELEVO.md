@@ -1,5 +1,16 @@
 # RELEVO
 
+- **2026-12-28 10:09 México / 16:09 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): correcciones de lo que marcó el capataz en la web. En `main`, sin desplegar.**
+  - **Capataz corrido en la laptop sobre `a0ef5d4`, 11 anchos:** 11 de 34 notas dieron 10 automático; las más bajas, administración y rectoría en 0. Informe: `C:\dev\datos\capataz\_resumen-quillslate-2026-12-28.md`. No se compara con el del 11-12: desde el 13-12 hay una regla nueva que bloquea el texto terminado en «…».
+  - **Dato falso corregido:** en un día sin clases el Panel decía «hoy todos tienen registro de entrada» aunque faltaran. Ahora dice «hoy no hay clases: no se cuentan faltas».
+  - **Tablas (`components/ui/tabla.tsx`):** ningún dato se corta con «…»; el texto baja de renglón y la fila crece. Sin filas se pinta solo el estado vacío, sin rejilla. En teléfono y en la bitácora, igual.
+  - **Saltos al cargar:** Jornada (0.43) y Familias (0.21) quedaron en 0. En Familias se quitó el aviso grande de «no pueden entrar al portal»: repetía el indicador, que ya lleva a la misma lista.
+  - **Otros:** Cargos en teléfono con botones con nombre («Plan de pagos», «Condonar») en su renglón; «Buscar pantalla», «Crear permiso» y los buscadores sin «…»; contraste de «Falta de un hijo» en el menú; ruta de Jornada con su enlace y letra de 14.
+  - **Probado:** typecheck; web 603, 0 fallos. Textos cortados en 18 pantallas y 7 anchos: de 27 casos a 0. 232 capturas con 13 roles: sin desborde, sin fallas de contraste ni errores del servidor.
+  - **Hecho y sin subir:** una sola pestaña «Pagos» para la familia (junta colegiaturas y cuota, con cobros separados). Espera el visto bueno de Adam.
+  - **Pendiente del capataz:** repetirlo sobre este commit; 6 pestañas en Colegiaturas (tope 5); pantallas saturadas a partir de 1920; tarjetas en cero; inicio del alumno de prepa casi vacío; un texto de Caseta en 6.99 de contraste (pide 7).
+  - **Pendiente:** canal del aviso de entrada; facturación de GitHub Actions y luego `ios-pruebas.yml`; capturas de tiendas; desplegar solo con la frase de Adam, después de liberar disco y sacar respaldo.
+
 - **2026-12-28 06:45 México / 12:45 UTC (claude-code en la nube, hilo «Retomar el sistema escolar Quillslate»): revisión de diseño rol por rol, web y Android. En `main`, sin desplegar ni publicar.**
   - **Decisión de Adam (28-12):** la versión de solo asistencias tiene que quedar «súper robusto y súper amigable».
   - **Web, commit `9344205`:**

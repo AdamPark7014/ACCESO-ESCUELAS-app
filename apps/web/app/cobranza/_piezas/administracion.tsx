@@ -497,7 +497,7 @@ export function Administracion() {
     {
       field: 'acciones',
       headerName: 'Acciones',
-      width: 180,
+      width: 210,
       sortable: false,
       renderCell: (p) => {
         const fila = p.row;

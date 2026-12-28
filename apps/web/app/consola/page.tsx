@@ -342,7 +342,7 @@ export default function ConsolaPage() {
             columnas={columnas}
             cargando={escuelas === null && !error}
             etiqueta="Escuelas de la plataforma"
-            buscar="Buscar escuela o clave…"
+            buscar="Buscar escuela o clave"
             // Dos renglones por escuela (nombre y clave): la fila compacta de 36 px los encimaba.
             // La densidad compacta multiplica por 0.7: 80 → 56 px.
             extra={{ rowHeight: 80 }}

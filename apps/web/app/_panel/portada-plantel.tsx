@@ -396,6 +396,13 @@ export function PortadaPlantel() {
    */
   const sinPasos = sinPasosEseDia(inasistencia);
 
+  /**
+   * Alumnos sin clases hoy (vacaciones, puente). Un cero de faltas en esos días no dice que todos entraron: con 283
+   * entradas de 292 el Panel decía «hoy todos tienen registro de entrada» (capataz, 28-12-2026).
+   */
+  const sinClasesHoy = inasistencia?.descartes?.DIA_NO_LABORABLE ?? 0;
+  const nadieTieneClases = sinClasesHoy > 0 && inasistencia?.alumnos.evaluables === 0;
+
   /** Todavía no llega la hora de contar faltas: el servidor descartó a todos por «aún no es hora». */
   const aunNoEsHora =
     !!inasistencia &&
@@ -779,7 +786,7 @@ export function PortadaPlantel() {
     if (datos.reenrolamiento.estado === 'listo') l.push('no falta ningún rostro por enrolar');
     if (datos.arco.estado === 'listo') l.push('no hay plazos legales encima');
     // Solo cuando la lista nominal se pudo leer, y con la hora de contar faltas ya cumplida.
-    if (datos.inasistencia.estado === 'listo' && !sinPasos && !aunNoEsHora) {
+    if (datos.inasistencia.estado === 'listo' && !sinPasos && !aunNoEsHora && !nadieTieneClases) {
       l.push('nadie faltó sin que se avisara');
     }
     if (datos.colaAvisos.estado === 'listo') l.push('la cola de avisos sale sin errores');
@@ -792,6 +799,7 @@ export function PortadaPlantel() {
     datos.colaAvisos.estado,
     sinPasos,
     aunNoEsHora,
+    nadieTieneClases,
   ]);
 
   /** Solo los fallos de verdad. Un `vedado` no es un error. */
@@ -842,16 +850,20 @@ export function PortadaPlantel() {
     if (puedeVerInasistencia) {
       comunes.push({
         etiqueta: 'Sin registro de entrada',
-        valor: aunNoEsHora || !ausencias ? '—' : numero(ausencias.ausencias),
+        valor: aunNoEsHora || nadieTieneClases || !ausencias ? '—' : numero(ausencias.ausencias),
         ayuda: aunNoEsHora
           ? cierre
             ? `aún es temprano: la entrada cierra a las ${hhmmLegible(cierre)}`
             : 'aún es temprano para contar faltas'
+          : nadieTieneClases
+            ? 'hoy no hay clases: no se cuentan faltas'
           : sinPasos
             ? 'sin ni un paso registrado: no se puede saber quién entró'
             : ausencias
               ? ausencias.ausencias === 0
-                ? 'hoy todos tienen registro de entrada'
+                ? sinClasesHoy > 0
+                  ? 'ninguna falta entre quienes sí tienen clases hoy'
+                  : 'hoy no falta nadie'
                 : ausencias.porLlamar > 0
                   ? `${numero(ausencias.porLlamar)} sin avisar a la familia`
                   : 'todas las familias ya están avisadas'

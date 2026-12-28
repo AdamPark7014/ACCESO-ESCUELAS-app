@@ -219,7 +219,7 @@ export function Lanzadera({
             fullWidth
             value={consulta}
             onChange={(e) => setConsulta(e.target.value)}
-            placeholder="Buscar un módulo…"
+            placeholder="Buscar un módulo"
             inputProps={{
               'aria-label': 'Buscar un módulo o una acción',
               'aria-controls': `${idBase}-lista`,

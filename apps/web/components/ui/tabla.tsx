@@ -109,9 +109,6 @@ export interface PropsTabla<T extends GridValidRowModel> {
 /** Alto de la barra de herramientas, para el cálculo del alto automático. */
 const ALTO_BARRA = 60;
 
-/** Lo que mide `EstadoVacio` dentro de la tabla (icono, título y dos renglones), con sitio para su botón si lo lleva. */
-const altoDelVacio = (conAccion: boolean) => (conAccion ? 290 : 230);
-
 /** Barra opcional de la tabla. Fuera del render para que su identidad no cambie. */
 function BarraDeTabla(props: object) {
   const { buscar, exportar } = props as { buscar?: boolean | string; exportar?: string };
@@ -128,7 +125,7 @@ function BarraDeTabla(props: object) {
     >
       {buscar ? (
         <GridToolbarQuickFilter
-          placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista…'}
+          placeholder={typeof buscar === 'string' ? buscar : 'Buscar en la lista'}
           // El placeholder se va al escribir: el nombre accesible se queda.
           inputProps={{
             'aria-label': typeof buscar === 'string' ? buscar.replace(/…$/, '') : 'Buscar en la lista',
@@ -190,6 +187,19 @@ const SIN_OCULTAS: Record<string, boolean> = {};
 
 const TEXTO_ES = esES.components.MuiDataGrid.defaultProps.localeText;
 
+/**
+ * El texto de una celda baja de renglón y la fila crece: nada se corta con «…» (capataz, 28-12-2026). Las pantallas
+ * escriben `noWrap` en sus celdas; aquí se anula para todas a la vez.
+ */
+const CELDA_QUE_CRECE = {
+  '& .MuiDataGrid-cell': { minHeight: 'inherit', lineHeight: 1.35, paddingBlock: '6px', whiteSpace: 'normal', overflowWrap: 'break-word' },
+  // Lo que se pulsa y las etiquetas van enteros en un renglón: «Cobra/r» no es un botón.
+  '& .MuiDataGrid-cell .MuiButton-root, & .MuiDataGrid-cell .MuiChip-root': { whiteSpace: 'nowrap', flexShrink: 0 },
+  '& .MuiDataGrid-cell .MuiTypography-noWrap': { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', lineHeight: 1.35, minWidth: 0 },
+} as const;
+
+const ALTO_AUTOMATICO = () => 'auto' as const;
+
 /** Lo estático del `sx`. El alto, que sí cambia, se mezcla en el render. */
 const ESTILO_BASE = {
   border: 'none',
@@ -243,10 +253,11 @@ function TablaBase<T extends GridValidRowModel>({
   const altoFila = ALTO_FILA[densidad];
   const esqueleto = filas.length === 0 && filasEsperadas ? filasEsperadas : 5;
   const visibles = Math.min(Math.max(filas.length, cargando ? esqueleto : 1), porPagina);
-  // Vacía y ya cargada, el cuerpo no mide una fila: mide lo que pide el estado vacío. Con una fila se veía medio icono.
-  const altoCuerpo = filas.length === 0 && !cargando ? altoDelVacio(Boolean(vacio?.accion)) : visibles * altoFila;
-  const altoAuto = 56 + altoCuerpo + 52 + (conBarra ? ALTO_BARRA : 0);
-  const filasVariables = Boolean(extra?.getRowHeight);
+  /** Sin filas y ya cargada: se pinta el estado vacío solo, sin rejilla. */
+  const sinFilas = filas.length === 0 && !cargando;
+  const altoAuto = 56 + visibles * altoFila + 52 + (conBarra ? ALTO_BARRA : 0);
+  // Con filas a la vista, cada una mide lo que pide su texto. Cargando, el alto se calcula arriba; con `alto` fijo manda ese.
+  const filasVariables = Boolean(extra?.getRowHeight) || (filas.length > 0 && alto === undefined);
 
   /**
    * El nombre accesible de la tabla, puesto donde de verdad cuenta.
@@ -267,7 +278,7 @@ function TablaBase<T extends GridValidRowModel>({
     if (!rejilla) return;
     if (etiqueta) rejilla.setAttribute('aria-label', etiqueta);
     else rejilla.removeAttribute('aria-label');
-  }, [etiqueta]);
+  }, [etiqueta, sinFilas]);
 
   /**
    * Cuántas columnas caben.
@@ -291,7 +302,7 @@ function TablaBase<T extends GridValidRowModel>({
     const o = new ResizeObserver(medir);
     o.observe(el);
     return () => o.disconnect();
-  }, [hayAjuste, telefono]);
+  }, [hayAjuste, telefono, sinFilas]);
 
   const visibilidad = React.useMemo(() => {
     if (!secundarias || secundarias.length === 0) return SIN_OCULTAS;
@@ -316,15 +327,14 @@ function TablaBase<T extends GridValidRowModel>({
       columnas.map((c) => {
         if (c.renderCell) return c.display === undefined ? { ...c, display: 'flex' as const } : c;
         if (c.type === 'actions' || c.type === 'boolean') return c;
-        // Texto plano: se corta con «…» dentro de su celda y el texto completo
-        // queda en `title` (el capataz marcaba celdas que se montaban en la vecina).
+        // Texto plano: baja de renglón dentro de su celda, sin montarse en la vecina.
         return {
           ...c,
           renderCell: (p: { formattedValue?: unknown; value?: unknown }) => {
             const v = p.formattedValue ?? p.value;
             const t = v === null || v === undefined ? '' : String(v);
             return (
-              <span title={t} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block', minWidth: 0 }}>
+              <span style={{ display: 'block', minWidth: 0 }}>
                 {t}
               </span>
             );
@@ -424,6 +434,8 @@ function TablaBase<T extends GridValidRowModel>({
   const estilo = React.useMemo(
     () => ({
       ...ESTILO_BASE,
+      ...CELDA_QUE_CRECE,
+      '& .MuiDataGrid-row': { minHeight: `${altoFila}px !important` },
       // Al tacto, el selector de «filas por página» medía 32 px (capataz).
       '@media (pointer: coarse)': {
         '& .MuiTablePagination-input .MuiSelect-select.MuiTablePagination-select': {
@@ -436,7 +448,7 @@ function TablaBase<T extends GridValidRowModel>({
       height: filasVariables ? 'auto' : (alto ?? altoAuto),
       ...(hayClic ? ESTILO_FILA_PULSABLE : null),
     }),
-    [alto, altoAuto, hayClic, filasVariables],
+    [alto, altoAuto, altoFila, hayClic, filasVariables],
   );
 
   const alPulsarFila = React.useMemo(
@@ -477,6 +489,20 @@ function TablaBase<T extends GridValidRowModel>({
     );
   }
 
+  // Sin filas no hay rejilla: el botón del estado vacío dentro de `role="grid"` es un hijo no permitido (axe).
+  if (sinFilas) {
+    return (
+      <Card component="section" aria-label={etiqueta}>
+        <EstadoVacio
+          enTarjeta={false}
+          titulo={vacio?.titulo ?? 'Sin resultados'}
+          descripcion={vacio?.descripcion}
+          accion={vacio?.accion}
+        />
+      </Card>
+    );
+  }
+
   return (
     <Card>
       {/* El contenedor de scroll es este, no el documento. Es lo que impide
@@ -497,6 +523,8 @@ function TablaBase<T extends GridValidRowModel>({
           // en blanco que dejaba la virtualización al desplazar (capataz).
           disableVirtualization
           autoHeight={filasVariables}
+          getRowHeight={ALTO_AUTOMATICO}
+          getEstimatedRowHeight={() => altoFila}
           onRowClick={alPulsarFila}
           /**
            * La misma acción, con el teclado.

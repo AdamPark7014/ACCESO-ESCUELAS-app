@@ -520,7 +520,7 @@ export function PantallaAlumnos() {
     {
       field: 'nivelTexto',
       headerName: 'Nivel',
-      width: 100,
+      width: 130,
       // Orden pedagógico y no alfabético: preescolar antes que primaria, o la
       // lista ordenada por nivel pone preparatoria la primera y no significa
       // nada.

@@ -95,7 +95,7 @@ export function PantallaJornada() {
 
   const puedeEditar = puedeConfigurarJornada(permisos.rol);
 
-  const { jornada, porNivel, cargando, error, recargar } = useJornada(tenantId);
+  const { porNivel, cargando, error, recargar } = useJornada(tenantId);
 
   const [editando, setEditando] = React.useState<NivelEscolar | null>(null);
   const [guardando, setGuardando] = React.useState(false);
@@ -105,11 +105,15 @@ export function PantallaJornada() {
   // que se ve arriba.
   const hoy = fechaEscolarDeHoy();
   const [resumen, setResumen] = React.useState<ResumenDeJornada | null>(null);
+  // Hasta que contesta no se pinta lo de abajo: «Hoy» llegaba después y lo empujaba todo (CLS 0.36).
+  const [resumenListo, setResumenListo] = React.useState(false);
 
   const cargarResumen = React.useCallback(async () => {
     // `/jornada/resumen`: DOCENTE y TUTOR fuera; RECEPCION sí (caseta).
-    if (!tenantId || !permisos.puedeVerResumenJornada) {
+    if (!tenantId) return;
+    if (!permisos.puedeVerResumenJornada) {
       setResumen(null);
+      setResumenListo(true);
       return;
     }
     try {
@@ -119,6 +123,8 @@ export function PantallaJornada() {
       // días, y lo demás —el horario— sí lo puede ver. Se calla y no se pinta.
       if (!esProhibido(e)) console.warn('No se pudo leer el resumen del día:', e);
       setResumen(null);
+    } finally {
+      setResumenListo(true);
     }
   }, [tenantId, hoy, permisos.puedeVerResumenJornada]);
 
@@ -149,6 +155,9 @@ export function PantallaJornada() {
 
   const sinConfigurar = NIVELES.filter((n) => porNivel.get(n)?.configurada === false);
 
+  // Al guardar se vuelve a leer: con datos ya en pantalla no se regresa al esqueleto.
+  const listo = resumenListo && (!cargando || porNivel.size > 0);
+
   const pasosDeHoy = resumen
     ? resumen.entradas + resumen.retardos + resumen.salidas + resumen.ninguna + resumen.sinClasificar
     : 0;
@@ -156,20 +165,19 @@ export function PantallaJornada() {
   return (
     <Pagina
       titulo="Jornada escolar"
-      migas={
-        <>
-          <Link href="/asistencia">Asistencia</Link>
-          <Typography variant="inherit" color="text.primary">
-            Jornada
-          </Typography>
-        </>
-      }
+      migas={[
+        <Link key="entradas" href="/asistencia" style={{ color: 'var(--ae-enlace)' }}>
+          Entradas
+        </Link>,
+        <Typography key="jornada" variant="inherit" color="text.primary">
+          Jornada
+        </Typography>,
+      ]}
       descripcion={
         <>
           A qué hora abre y cierra la entrada de cada nivel. Es la regla con la que el sistema
-          decide si un paso es puntual o retardo
-          {jornada ? `, leída en la hora del plantel (${jornada.zona})` : ''}. Nunca cierra una
-          puerta: un alumno que llega tarde pasa igual.
+          decide si un paso es puntual o retardo. Nunca cierra una puerta: un alumno que llega tarde
+          pasa igual.
         </>
       }
       acciones={
@@ -187,8 +195,10 @@ export function PantallaJornada() {
         </Alert>
       )}
 
+      {!listo && <Cargando etiqueta="Cargando la jornada del plantel…" alto={420} />}
+
       {/* ── Lo que produjo hoy esta jornada ─────────────────────────────── */}
-      {resumen && pasosDeHoy === 0 && (
+      {listo && resumen && pasosDeHoy === 0 && (
         <Alert severity="info">
           {esFinDeSemana(hoy)
             ? `${fechaLarga(hoy)}: el plantel no abre, así que la jornada de arriba no ha decidido nada hoy.`
@@ -200,7 +210,7 @@ export function PantallaJornada() {
           de hoy tienen veredicto» sobre cero pasos, que es cierto y suena a
           falso. Con datos, en cambio, esta fila es la prueba de que la política
           de arriba se nota abajo. */}
-      {resumen && pasosDeHoy > 0 && (
+      {listo && resumen && pasosDeHoy > 0 && (
         <Seccion
           titulo="Hoy"
           descripcion={`${fechaLarga(hoy)}, según el veredicto guardado en cada paso.`}
@@ -244,11 +254,12 @@ export function PantallaJornada() {
       )}
 
       {/* ── El horario, nivel por nivel ─────────────────────────────────── */}
+      {listo && (
       <Seccion
         titulo="Horario por nivel"
         descripcion="Todos los niveles, siempre. El colegio no tiene por qué usarlos todos."
       >
-        {sinConfigurar.length > 0 && !cargando && (
+        {sinConfigurar.length > 0 && (
           <Alert severity="warning">
             <AlertTitle>
               {sinConfigurar.length === NIVELES.length
@@ -264,9 +275,6 @@ export function PantallaJornada() {
           </Alert>
         )}
 
-        {cargando ? (
-          <Cargando etiqueta="Cargando la jornada del plantel…" alto={200} />
-        ) : (
           <Box
             sx={{
               display: 'grid',
@@ -294,12 +302,12 @@ export function PantallaJornada() {
               );
             })}
           </Box>
-        )}
       </Seccion>
+      )}
 
       {/* ── El pasado ───────────────────────────────────────────────────── */}
       {/* Hasta que llega la jornada no se pinta: al crecer las tarjetas empujaba esta sección (CLS 0.67). */}
-      {puedeEditar && tenantId && !cargando && (
+      {puedeEditar && tenantId && listo && (
         <Seccion
           titulo="Reclasificar el histórico"
           descripcion="Aplicar la jornada de hoy a marcajes ya guardados. Cuenta primero, pide confirmación, y se puede deshacer."
@@ -364,18 +372,18 @@ function TarjetaNivel({
           {jornada ? (
             <>
               <Box>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                   Se puede entrar de
                 </Typography>
                 <Typography variant="h4" component="p" className="ae-cifras">
                   {ventanaLegible(jornada)}
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                   Después de las {hhmmLegible(jornada.entradaHasta)}, retardo.
                 </Typography>
               </Box>
 
-              <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
                 Pasos repetidos:{' '}
                 {jornada.antiPassbackMin === 0
                   ? 'se cuentan todos'

@@ -333,7 +333,7 @@ export function PantallaReglas() {
                         {puedeEditar && (
                           <Stack direction="row" spacing={1}>
                             <Button size="small" variant="outlined" onClick={() => usarPlantilla(pl)}>
-                              {pl.regla.efecto === 'AUTORIZAR_SALIDA' ? 'Crear permiso…' : 'Prender'}
+                              {pl.regla.efecto === 'AUTORIZAR_SALIDA' ? 'Crear permiso' : 'Prender'}
                             </Button>
                             <Button
                               size="small"
