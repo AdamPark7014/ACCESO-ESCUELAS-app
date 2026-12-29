@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-29 12:22 México (claude-code) — Las cuatro propuestas de la maqueta, en main. Sin desplegar.**
+  - **Decidió Adam (12:16):** «Sí, sube las cuatro».
+  - **Colegiaturas (`f91feb6`):** Cobrar, Pagos y Corte del día son pestañas de primer nivel; ya no hay pestañas dentro de «Caja». La caja del rol de caja no cambia.
+  - **Panel (`907f8d0`):** si solo queda un atajo, la fila no se pinta.
+  - **Inasistencia (`199dc41`):** la instrucción va en una línea y el resumen en dos renglones.
+  - **Fechas (`242f936`):** `CampoFecha` (components/ui) reemplaza los 27 `type="date"` de la web. Siempre día/mes/año, vacío dice «DD/MM/AAAA», entra y sale «YYYY-MM-DD». Los campos de hora siguen nativos.
+  - Un commit por propuesta: cada una se deshace con `git revert`. Pruebas en verde (1875).
+  - **Pendiente:** decisión de Adam sobre el lector sin pasos que retiene los avisos de todo el colegio; medir administración con el capataz; revisar los calendarios nuevos en teléfono.
+
 - **2026-12-29 02:55 México (claude-code) — Capataz sobre `7a0d4e6` y un texto del Panel. Sin desplegar.**
   - **Notas (0 bloqueos):** orientación 7.1 → 9.2, rectoría 6.4 → 7.3. Administración sin medir: la laptop no tenía memoria libre.
   - **Confirmado en la laptop:** la cola de avisos se recorta por nivel (dirección de primaria ve 40 y 5; administración y rectoría 64 y 8) y reenviar uno de otro nivel responde «Aviso no encontrado». /familias a 390 px ya no salta.
