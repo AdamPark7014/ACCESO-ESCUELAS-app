@@ -48,6 +48,7 @@ import {
   useConfirmar,
   usePermisos,
 } from '../../components/ui';
+import { CampoFecha } from '../../components/ui/campo-fecha';
 import { aCsv, descargarCsv, nombreDeArchivo } from '../alumnos/_piezas/csv';
 import { useUsuario } from '../../components/sesion-guard';
 import { fechaEscolarDeHoy, fechaLarga } from '../../lib/reloj';
@@ -304,14 +305,7 @@ export default function InasistenciaPage() {
             <IconButton aria-label="Día anterior" onClick={() => moverDia(-1)}>
               <ChevronLeftIcon />
             </IconButton>
-            <TextField
-              type="date"
-              label="Día"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ 'aria-label': 'Fecha escolar' }}
-            />
+            <CampoFecha label="Día" value={fecha} onChange={setFecha} ariaLabel="Fecha escolar" size="small" ancho={170} />
             <IconButton aria-label="Día siguiente" onClick={() => moverDia(1)}>
               <ChevronRightIcon />
             </IconButton>

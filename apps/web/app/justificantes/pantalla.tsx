@@ -83,6 +83,7 @@ import {
 } from './_piezas/justificantes';
 import { SelectorDeMotivo } from './_piezas/selector-motivo';
 
+import { CampoFecha } from '../../components/ui/campo-fecha';
 /* ══════════════════════════════════════════════════════════════════════════
    JUSTIFICANTES
 
@@ -512,28 +513,23 @@ export function PantallaJustificantes() {
                 </TextField>
               ) : null}
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                <TextField
-                  type="date"
+                <CampoFecha
                   size="small"
                   label="Primer día"
                   value={nuevoDesde}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  onChange={(v) => {
                     setNuevoDesde(v);
                     // Lo más común es un solo día: si el último quedaba atrás, se arrastra.
                     if (v && nuevoHasta < v) setNuevoHasta(v);
                   }}
-                  InputLabelProps={{ shrink: true }}
                   fullWidth
                 />
-                <TextField
-                  type="date"
+                <CampoFecha
                   size="small"
                   label="Último día (inclusive)"
                   value={nuevoHasta}
-                  onChange={(e) => setNuevoHasta(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ min: nuevoDesde }}
+                  onChange={(v) => setNuevoHasta(v)}
+                  min={nuevoDesde}
                   error={nuevoHasta < nuevoDesde}
                   helperText={
                     nuevoHasta < nuevoDesde
@@ -656,23 +652,19 @@ export function PantallaJustificantes() {
         <CardContent>
           <Stack spacing={1.5}>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} useFlexGap>
-              <TextField
-                type="date"
+              <CampoFecha
                 size="small"
                 label="Cubre desde"
                 value={desde}
-                onChange={(e) => setDesde(e.target.value)}
-                InputLabelProps={{ shrink: true }}
+                onChange={(v) => setDesde(v)}
                 sx={{ flex: 1, minWidth: 0 }}
                 error={rangoInvertido}
               />
-              <TextField
-                type="date"
+              <CampoFecha
                 size="small"
                 label="Cubre hasta"
                 value={hasta}
-                onChange={(e) => setHasta(e.target.value)}
-                InputLabelProps={{ shrink: true }}
+                onChange={(v) => setHasta(v)}
                 sx={{ flex: 1, minWidth: 0 }}
                 error={rangoInvertido}
               />

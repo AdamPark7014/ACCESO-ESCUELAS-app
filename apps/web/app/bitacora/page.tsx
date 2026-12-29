@@ -66,6 +66,7 @@ import {
   resultadoLegible,
 } from './_piezas/acciones';
 
+import { CampoFecha } from '../../components/ui/campo-fecha';
 /**
  * Bitácora — quién hizo qué en el panel.
  *
@@ -389,26 +390,22 @@ export default function BitacoraPage() {
               ))}
             </TextField>
 
-            <TextField
-              type="date"
+            <CampoFecha
               size="small"
               label="Desde"
               value={filtros.desde}
-              onChange={(e) => fijar({ desde: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ max: filtros.hasta || hoy }}
+              onChange={(v) => fijar({ desde: v })}
+              max={filtros.hasta || hoy}
               error={fechasMal}
               helperText={fechasMal ? 'Tiene que ser antes de «Hasta»' : ' '}
             />
 
-            <TextField
-              type="date"
+            <CampoFecha
               size="small"
               label="Hasta"
               value={filtros.hasta}
-              onChange={(e) => fijar({ hasta: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ min: filtros.desde || undefined, max: hoy }}
+              onChange={(v) => fijar({ hasta: v })}
+              min={filtros.desde || undefined} max={hoy}
               helperText="Incluye el día entero"
             />
           </Box>

@@ -54,6 +54,7 @@ import { VistaCaja } from './caja';
 import { TablaAdaptable } from './tabla-adaptable';
 import { ETIQUETA_MEDIO, ETIQUETA_TIPO, fechaCorta } from './comun';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 /* ══════════════════════════════════════════════════════════════════════════
    COLEGIATURAS — la vista de dirección y administración
 
@@ -496,12 +497,10 @@ function DialogoPlan({
               </MenuItem>
             ))}
           </TextField>
-          <TextField
+          <CampoFecha
             label="Primer pago vence"
-            type="date"
             value={primero}
-            onChange={(e) => setPrimero(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            onChange={(v) => setPrimero(v)}
           />
         </Stack>
       </DialogContent>
@@ -799,12 +798,10 @@ function DialogoGenerar({
             )}
           />
           {unico ? (
-            <TextField
+            <CampoFecha
               label="Vence"
-              type="date"
               value={vence}
-              onChange={(e) => setVence(e.target.value)}
-              InputLabelProps={{ shrink: true }}
+              onChange={(v) => setVence(v)}
             />
           ) : (
             <>
@@ -1054,12 +1051,10 @@ function DialogoBeca({
               onChange={(e) => setF({ ...f, valor: e.target.value })}
             />
           </Stack>
-          <TextField
+          <CampoFecha
             label="Desde"
-            type="date"
             value={f.desde}
-            onChange={(e) => setF({ ...f, desde: e.target.value })}
-            InputLabelProps={{ shrink: true }}
+            onChange={(v) => setF({ ...f, desde: v })}
           />
           <TextField
             label="Motivo"

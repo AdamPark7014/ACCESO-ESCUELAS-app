@@ -52,6 +52,7 @@ import {
 import { IconoEfecto, TONO } from './visual';
 import { ResultadoDictamen } from './resultado';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 const NIVELES: Array<{ v: NivelRegla; t: string }> = [
   { v: 'PREESCOLAR', t: 'Preescolar' },
   { v: 'PRIMARIA', t: 'Primaria' },
@@ -452,20 +453,16 @@ export function EditorRegla({ abierto, inicial, id, tenantId, catalogos, onCerra
                 </TextField>
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
+                <CampoFecha
                   label="Vigente desde"
-                  type="date"
                   value={r.vigenteDesde ?? ''}
-                  onChange={(e) => set('vigenteDesde', e.target.value || null)}
-                  InputLabelProps={{ shrink: true }}
+                  onChange={(v) => set('vigenteDesde', v || null)}
                   helperText="Opcional"
                 />
-                <TextField
+                <CampoFecha
                   label="Vigente hasta"
-                  type="date"
                   value={r.vigenteHasta ?? ''}
-                  onChange={(e) => set('vigenteHasta', e.target.value || null)}
-                  InputLabelProps={{ shrink: true }}
+                  onChange={(v) => set('vigenteHasta', v || null)}
                   error={!!err('vigenteHasta')}
                   helperText={err('vigenteHasta') ?? 'Inclusive. Pon fin a los permisos temporales.'}
                 />
@@ -515,12 +512,11 @@ export function EditorRegla({ abierto, inicial, id, tenantId, catalogos, onCerra
                 <ToggleButton value="ENTRADA">Entrada</ToggleButton>
                 <ToggleButton value="SALIDA">Salida</ToggleButton>
               </ToggleButtonGroup>
-              <TextField
+              <CampoFecha
                 size="small"
-                type="date"
                 value={prueba.fecha}
-                onChange={(e) => (setPrueba((p) => ({ ...p, fecha: e.target.value })), setResultado(null))}
-                inputProps={{ 'aria-label': 'Fecha del paso de prueba' }}
+                onChange={(v) => (setPrueba((p) => ({ ...p, fecha: v })), setResultado(null))}
+                ariaLabel={'Fecha del paso de prueba'}
               />
               <TextField
                 size="small"

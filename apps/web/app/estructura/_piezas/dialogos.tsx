@@ -43,6 +43,7 @@ import {
   type GrupoPorCrear,
 } from './formulario';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 /**
  * Los dos diálogos de la pantalla de estructura: el ciclo y el grupo.
  *
@@ -124,22 +125,18 @@ export function DialogoCiclo({
               fullWidth
             />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField
+              <CampoFecha
                 label="Empieza"
-                type="date"
                 required
                 value={inicia}
-                onChange={(e) => setInicia(e.target.value)}
-                InputLabelProps={{ shrink: true }}
+                onChange={(v) => setInicia(v)}
                 fullWidth
               />
-              <TextField
+              <CampoFecha
                 label="Termina"
-                type="date"
                 required
                 value={termina}
-                onChange={(e) => setTermina(e.target.value)}
-                InputLabelProps={{ shrink: true }}
+                onChange={(v) => setTermina(v)}
                 fullWidth
               />
             </Stack>

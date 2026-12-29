@@ -59,6 +59,7 @@ import {
   plantillaInicial,
 } from './_piezas/alta-plantilla';
 
+import { CampoFecha } from '../../components/ui/campo-fecha';
 /* ══════════════════════════════════════════════════════════════════════════
    CONSOLA DE ESCUELAS — quien opera la plataforma maneja todas las escuelas desde aquí
 
@@ -610,20 +611,16 @@ function DialogoAlta({
               autoComplete="off"
               fullWidth
             />
-            <TextField
+            <CampoFecha
               label="Inicia"
-              type="date"
               value={f.inicia}
-              onChange={set('inicia')}
-              InputLabelProps={{ shrink: true }}
+              onChange={(v) => setF((x) => ({ ...x, inicia: v }))}
               fullWidth
             />
-            <TextField
+            <CampoFecha
               label="Termina"
-              type="date"
               value={f.termina}
-              onChange={set('termina')}
-              InputLabelProps={{ shrink: true }}
+              onChange={(v) => setF((x) => ({ ...x, termina: v }))}
               fullWidth
             />
           </Stack>

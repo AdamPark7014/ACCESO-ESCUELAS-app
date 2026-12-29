@@ -68,6 +68,7 @@ import { EditorRegla } from './_piezas/editor';
 import { ResultadoDictamen } from './_piezas/resultado';
 import { IconoEfecto, TONO } from './_piezas/visual';
 
+import { CampoFecha } from '../../components/ui/campo-fecha';
 type Pestana = 'reglas' | 'simulador' | 'alertas';
 
 export function PantallaReglas() {
@@ -575,7 +576,7 @@ function Simulador({ tenantId, catalogos }: { tenantId: string; catalogos: Catal
           <ToggleButton value="SALIDA">Salida</ToggleButton>
         </ToggleButtonGroup>
         <Stack direction="row" spacing={1.5}>
-          <TextField label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
+          <CampoFecha label="Fecha" value={fecha} onChange={(v) => setFecha(v)} fullWidth />
           <TextField label="Hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
         </Stack>
         <Stack direction="row" alignItems="center" justifyContent="space-between">

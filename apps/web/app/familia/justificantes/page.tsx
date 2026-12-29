@@ -30,6 +30,7 @@ import { diaYMes, fechaEscolarDeHoy } from '../../../lib/reloj';
 import { REVISION_LEGIBLE } from '../../justificantes/_piezas/justificantes';
 import { SelectorDeMotivo } from '../../justificantes/_piezas/selector-motivo';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 const MS_DIA = 86_400_000;
 const MAX_DIAS_TUTOR = 5;
 const RETROACTIVO_MAX = 1;
@@ -204,24 +205,20 @@ export default function JustificantesFamiliaPage() {
                 ))}
               </TextField>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 2, sm: 1 }}>
-                <TextField
-                  type="date"
+                <CampoFecha
                   size="small"
                   label="Desde"
                   value={desde}
-                  onChange={(e) => setDesde(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ min: minDesde }}
+                  onChange={(v) => setDesde(v)}
+                  min={minDesde}
                   fullWidth
                 />
-                <TextField
-                  type="date"
+                <CampoFecha
                   size="small"
                   label="Hasta (inclusive)"
                   value={hasta}
-                  onChange={(e) => setHasta(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ min: minDesde }}
+                  onChange={(v) => setHasta(v)}
+                  min={minDesde}
                   fullWidth
                 />
               </Stack>

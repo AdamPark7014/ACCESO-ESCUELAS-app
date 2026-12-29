@@ -39,6 +39,7 @@ import { ListaDePagos, useAnularCobro } from './caja-pagos';
 import { ETIQUETA_MEDIO, MEDIOS_DE_CAJA, fechaYHoraCorta, horaCorta } from './etiquetas';
 import { DialogoRecibo } from './recibo';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 /* ══════════════════════════════════════════════════════════════════════════
    CAJA · CORTE DEL DÍA
 
@@ -340,13 +341,11 @@ export function VistaCorte() {
               flex: 1,
             }}
           >
-            <TextField
+            <CampoFecha
               label="Día del corte"
-              type="date"
               value={dia}
-              onChange={(e) => e.target.value && setDia(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ max: hoy }}
+              onChange={(v) => v && setDia(v)}
+              max={hoy}
             />
             <TextField
               select

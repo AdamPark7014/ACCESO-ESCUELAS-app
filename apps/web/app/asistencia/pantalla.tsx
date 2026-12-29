@@ -48,6 +48,7 @@ import {
   type EstadoAcceso,
   type GridColDef,
 } from '../../components/ui';
+import { CampoFecha } from '../../components/ui/campo-fecha';
 import { asistenciaEscolar } from '../../lib/api';
 import { useUsuario } from '../../components/sesion-guard';
 
@@ -622,14 +623,12 @@ export function PantallaAsistencia() {
               >
                 <ChevronLeftIcon />
               </IconButton>
-              <TextField
-                type="date"
+              <CampoFecha
                 size="small"
                 label="Fecha"
                 fullWidth
-                InputLabelProps={{ shrink: true }}
                 value={filtros.fecha}
-                onChange={(e) => fijar({ fecha: e.target.value })}
+                onChange={(fecha) => fijar({ fecha })}
               />
               <IconButton
                 size="small"

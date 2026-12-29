@@ -40,6 +40,7 @@ import {
   textoDePesos,
 } from './_piezas/asistente';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 /** Lo que se edita: los pesos como texto (como los escribe la escuela) y lo demás como número. */
 interface Formulario {
   inscripcion: string;
@@ -292,13 +293,11 @@ export function PasoCobro({
                 </Typography>
                 <Box sx={rejilla}>
                   {campoPesos('Monto', form.inscripcion, (v) => cambiar({ inscripcion: v }))}
-                  <TextField
+                  <CampoFecha
                     size="small"
-                    type="date"
                     label="Vence"
                     value={form.inscripcionVence}
-                    onChange={(e) => cambiar({ inscripcionVence: e.target.value })}
-                    InputLabelProps={{ shrink: true }}
+                    onChange={(v) => cambiar({ inscripcionVence: v })}
                     helperText={form.inscripcionVence ? undefined : `Vacío: el día que empieza el ciclo.`}
                   />
                 </Box>

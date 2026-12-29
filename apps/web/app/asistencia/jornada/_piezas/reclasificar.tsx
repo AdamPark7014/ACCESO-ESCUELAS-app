@@ -31,6 +31,7 @@ import { useAviso, useConfirmar } from '../../../../components/ui';
 import { correrDias, fechaEscolarDeHoy, fechaLarga } from '../../../../lib/reloj';
 import { diasDelRango, enTandas } from '../../_piezas/jornada';
 
+import { CampoFecha } from '../../../../components/ui/campo-fecha';
 /**
  * Reclasificar el histórico: la parte peligrosa de esta pantalla.
  *
@@ -292,23 +293,19 @@ export function PanelReclasificar({
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
             }}
           >
-            <TextField
-              type="date"
+            <CampoFecha
               size="small"
               label="Desde"
               value={desde}
-              onChange={(e) => setDesde(e.target.value)}
-              InputLabelProps={{ shrink: true }}
+              onChange={(v) => setDesde(v)}
               error={invertido}
               fullWidth
             />
-            <TextField
-              type="date"
+            <CampoFecha
               size="small"
               label="Hasta (incluido)"
               value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
-              InputLabelProps={{ shrink: true }}
+              onChange={(v) => setHasta(v)}
               error={invertido}
               helperText={invertido ? '«Hasta» no puede ser anterior a «desde».' : undefined}
               fullWidth

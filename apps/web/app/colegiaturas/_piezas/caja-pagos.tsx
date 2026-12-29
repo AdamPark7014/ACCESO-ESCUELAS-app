@@ -57,6 +57,7 @@ import {
 import { ETIQUETA_MEDIO, fechaYHoraCorta } from './etiquetas';
 import { DialogoRecibo } from './recibo';
 
+import { CampoFecha } from '../../../components/ui/campo-fecha';
 /* ══════════════════════════════════════════════════════════════════════════
    CAJA · PAGOS — el historial de lo cobrado
 
@@ -438,21 +439,17 @@ export function VistaPagos({ inicial }: { inicial?: Partial<FiltrosPagos> }) {
               gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
             }}
           >
-            <TextField
+            <CampoFecha
               label="Desde"
-              type="date"
               value={filtros.desde}
-              onChange={(e) => cambiar({ desde: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ max: hoy }}
+              onChange={(v) => cambiar({ desde: v })}
+              max={hoy}
             />
-            <TextField
+            <CampoFecha
               label="Hasta"
-              type="date"
               value={filtros.hasta}
-              onChange={(e) => cambiar({ hasta: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ max: hoy }}
+              onChange={(v) => cambiar({ hasta: v })}
+              max={hoy}
             />
             <TextField
               select
