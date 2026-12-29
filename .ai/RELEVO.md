@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-29 02:55 México (claude-code) — Capataz sobre `7a0d4e6` y un texto del Panel. Sin desplegar.**
+  - **Notas (0 bloqueos):** orientación 7.1 → 9.2, rectoría 6.4 → 7.3. Administración sin medir: la laptop no tenía memoria libre.
+  - **Confirmado en la laptop:** la cola de avisos se recorta por nivel (dirección de primaria ve 40 y 5; administración y rectoría 64 y 8) y reenviar uno de otro nivel responde «Aviso no encontrado». /familias a 390 px ya no salta.
+  - **Panel (web):** los avisos que fallaron decían «por inapp»; ahora «por app y portal», con los mismos nombres que Cola de avisos.
+  - **Esperan visto bueno de Adam (en la maqueta, sin subir):** fechas día/mes/año, Cobrar/Pagos/Corte en el primer nivel de Colegiaturas, Panel sin el botón suelto, Inasistencia con menos texto. Parche en los archivos del proyecto.
+  - **Pendiente:** medir administración; mucho texto a 2560 px o más en Alumnos, Justificantes, Cobranza, Reglas, Privacidad y Alta; dos «Sin conectar» en Ajustes; barras fijas de Colegiaturas con el teléfono horizontal.
+
 - **2026-12-29 02:36 México (claude-code) — Maqueta navegable y primer hallazgo de la revisión. Sin desplegar.**
   - **Pidió Adam (02:17 y 02:20):** «hazme una maqueta mega robusta» y revisar el sistema con Fable 5.2 para ver qué mejorar.
   - **Maqueta (fuera del repo):** 52 pantallas reales de la web en 8 roles, con un colegio ficticio un miércoles de clases a las 10:20. Se recorre tocando menú, pestañas y botones. Vive como Artifact privado de Adam; no hay datos reales.

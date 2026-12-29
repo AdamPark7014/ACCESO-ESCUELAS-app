@@ -197,6 +197,14 @@ const LEMA_PAPEL: Record<string, string> = {
   OPERADOR: 'La caseta, las puertas y los lectores del plantel.',
 };
 
+/** El canal como lo diría una persona: «inapp» es jerga nuestra. Mismos nombres que en Cola de avisos. */
+const CANAL_LEGIBLE: Record<string, string> = {
+  INAPP: 'app y portal',
+  CORREO: 'correo',
+  WHATSAPP: 'WhatsApp',
+  SMS: 'SMS',
+};
+
 export function PortadaPlantel() {
   const usuario = useUsuario();
   const permisos = usePermisos();
@@ -732,7 +740,7 @@ export function PortadaPlantel() {
             {avisosPerdidos
               .map(
                 (c) =>
-                  `${numero(c.total)} por ${c.canal.toLowerCase()} ${c.estado === 'FALLIDO' ? 'fallaron' : 'se descartaron'}`,
+                  `${numero(c.total)} por ${CANAL_LEGIBLE[c.canal] ?? c.canal.toLowerCase()} ${c.estado === 'FALLIDO' ? 'fallaron' : 'se descartaron'}`,
               )
               .join(' y ')}
             .
