@@ -77,7 +77,7 @@ import {
 import { numero, pesos } from '../../lib/formato';
 import { useJornada } from '../../lib/jornada';
 import { nombreDePila } from '../../lib/nombre';
-import { esFinDeSemana, fechaCorta, fechaLarga, hhmmLegible, hora } from '../../lib/reloj';
+import { esFinDeSemana, fechaCorta, fechaEscolarDeHoy, fechaLarga, hhmmLegible, hora } from '../../lib/reloj';
 
 import { Alerta, AlertaDelPanel, ordenarAlertas } from './alertas';
 import {
@@ -570,17 +570,24 @@ export function PortadaPlantel() {
           .map((s) => s.reloj.venceRespuesta)
           .sort()
           .at(0);
+        // Con el plazo ya pasado no se puede decir «vence el…»: es una fecha que quedó atrás. Se comparan días
+        // escolares, no instantes: el día en que vence todavía es «vence».
+        const vencida = proxima ? proxima.slice(0, 10) < fechaEscolarDeHoy() : false;
         lista.push({
           clave: 'arco',
           severidad: 'error',
           icono: <GavelIcon />,
           titulo:
             enRiesgo.length === 1
-              ? 'Una solicitud de privacidad con el plazo encima'
-              : `${enRiesgo.length} solicitudes de privacidad con el plazo encima`,
+              ? `Una solicitud de privacidad con el plazo ${vencida ? 'vencido' : 'encima'}`
+              : `${enRiesgo.length} solicitudes de privacidad con el plazo ${vencida ? 'vencido o encima' : 'encima'}`,
           cuerpo: (
             <Typography variant="body2">
-              {proxima ? `La más próxima vence el ${fechaCorta(proxima)}` : 'Quedan cinco días hábiles o menos'}
+              {proxima
+                ? vencida
+                  ? `El plazo para responder venció el ${fechaCorta(proxima)}`
+                  : `La más próxima vence el ${fechaCorta(proxima)}`
+                : 'Quedan cinco días hábiles o menos'}
               {puedeResolverArco ? '.' : '; dirección es quien la resuelve.'}
             </Typography>
           ),

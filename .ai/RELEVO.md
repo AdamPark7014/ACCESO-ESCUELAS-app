@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-29 02:36 México (claude-code) — Maqueta navegable y primer hallazgo de la revisión. Sin desplegar.**
+  - **Pidió Adam (02:17 y 02:20):** «hazme una maqueta mega robusta» y revisar el sistema con Fable 5.2 para ver qué mejorar.
+  - **Maqueta (fuera del repo):** 52 pantallas reales de la web en 8 roles, con un colegio ficticio un miércoles de clases a las 10:20. Se recorre tocando menú, pestañas y botones. Vive como Artifact privado de Adam; no hay datos reales.
+  - **Panel (web):** una solicitud de privacidad con el plazo ya pasado decía «vence el 17 sep»; ahora dice «con el plazo vencido» y «venció el…». Se comparan días escolares, así que el día en que vence sigue diciendo «vence».
+  - **Hallazgos sin tocar (piden visto bueno o decisión):** los campos de fecha siguen el idioma del navegador (en inglés salen mes/día); Colegiaturas → Caja tiene pestañas dentro de pestañas; un solo lector sin pasos retiene los avisos de falta de todo el colegio; en el Panel quedó un botón «Justificantes» solo.
+  - **Pendiente:** nota del capataz de orientación, rectoría y administración sobre `7a0d4e6`.
+
 - **2026-12-29 00:30 México (claude-code) — La cola de avisos respeta el nivel de cada dirección. Sin desplegar.**
   - **Notas del capataz sobre `e8171fa` (0 bloqueos):** dirección ISC 9.2, control escolar 8.7, dirección 7.9, orientación 7.1, rectoría 6.4, administración 5.5. La laptop iba justa de memoria y eso bajó algunas.
   - **Falla de alcance (API):** toda dirección veía la cola de avisos del colegio completo y podía reintentar los de otro nivel. `GET avisos/cola` y `reintentar` ya se recortan a sus alumnos; rectoría y administración ven todo. En local: administración 293 enviados, dirección de primaria 121. Tres pruebas nuevas.
