@@ -61,12 +61,15 @@ import { ETIQUETA_MEDIO, ETIQUETA_TIPO, fechaCorta } from './comun';
    Becas y Ajustes (recargos y cuentas de cobro). Cada pestaña es una tarea.
    ══════════════════════════════════════════════════════════════════════════ */
 
-const PESTANAS = ['resumen', 'cargos', 'caja', 'conceptos', 'ajustes'] as const;
+// La caja no es una pestaña con otras tres dentro: Cobrar, Pagos y Corte van aquí arriba, a un toque.
+const PESTANAS = ['resumen', 'cargos', 'cobrar', 'pagos', 'corte', 'conceptos', 'ajustes'] as const;
 type Pestana = (typeof PESTANAS)[number];
 const TITULO: Record<Pestana, string> = {
   resumen: 'Resumen',
   cargos: 'Cargos',
-  caja: 'Caja',
+  cobrar: 'Cobrar',
+  pagos: 'Pagos',
+  corte: 'Corte del día',
   conceptos: 'Conceptos y becas',
   ajustes: 'Ajustes',
 };
@@ -90,7 +93,9 @@ export function VistaAdministracion() {
       </Tabs>
       {pestana === 'resumen' && <Resumen irA={setPestana} />}
       {pestana === 'cargos' && <Cargos />}
-      {pestana === 'caja' && <VistaCaja />}
+      {(pestana === 'cobrar' || pestana === 'pagos' || pestana === 'corte') && (
+        <VistaCaja vista={pestana} alCambiar={setPestana} />
+      )}
       {pestana === 'conceptos' && (
         <>
           <Seccion titulo="Conceptos de cobro">

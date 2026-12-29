@@ -59,7 +59,7 @@ import { DialogoRecibo, MarcasCargo, fechaCorta } from './comun';
    arriba va «cómo va el día» (cada cifra lleva a su lista) y los últimos cobros.
    ══════════════════════════════════════════════════════════════════════════ */
 
-type Vista = 'cobrar' | 'pagos' | 'corte';
+export type Vista = 'cobrar' | 'pagos' | 'corte';
 const VISTAS: ReadonlyArray<{ id: Vista; etiqueta: string }> = [
   { id: 'cobrar', etiqueta: 'Cobrar' },
   { id: 'pagos', etiqueta: 'Pagos' },
@@ -532,36 +532,55 @@ function CobrarEnCaja({
  * La caja: tres vistas. La que se abre sale de `?vista=` (así un enlace o el capataz llegan directo),
  * y las cifras de «Cobrar» llevan a «Pagos» con el filtro puesto.
  */
-export function VistaCaja() {
-  const [vista, setVista] = React.useState<Vista>('cobrar');
+export function VistaCaja({
+  vista: vistaDeFuera,
+  alCambiar,
+}: {
+  /** Con las dos, las pestañas las pone quien la monta (administración) y aquí no se repiten debajo. */
+  vista?: Vista;
+  alCambiar?: (v: Vista) => void;
+} = {}) {
+  const [vistaPropia, setVista] = React.useState<Vista>('cobrar');
+  const vista = vistaDeFuera ?? vistaPropia;
   const [filtros, setFiltros] = React.useState<Partial<FiltrosPagos> | undefined>(undefined);
   // `?vista=` solo se lee al abrir: no se usa `useSearchParams` porque la caja también va
   // dentro de las pestañas de administración, que no están en la dirección.
   React.useEffect(() => {
     const v = new URLSearchParams(window.location.search).get('vista');
-    if (esVista(v)) setVista(v);
+    if (esVista(v)) {
+      setVista(v);
+      alCambiar?.(v);
+    }
+    // Solo al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const irA = React.useCallback((v: Vista, f?: Partial<FiltrosPagos>) => {
-    setFiltros(f);
-    setVista(v);
-  }, []);
+  const irA = React.useCallback(
+    (v: Vista, f?: Partial<FiltrosPagos>) => {
+      setFiltros(f);
+      setVista(v);
+      alCambiar?.(v);
+    },
+    [alCambiar],
+  );
 
   return (
     <Stack spacing={3}>
-      <Tabs
-        value={vista}
-        onChange={(_e, v: Vista) => irA(v)}
-        aria-label="Vistas de la caja"
-        variant="scrollable"
-        allowScrollButtonsMobile
-        data-scroll-x
-      >
-        {VISTAS.map((v) => (
-          <Tab key={v.id} value={v.id} label={v.etiqueta} id={`caja-vista-${v.id}`} />
-        ))}
-      </Tabs>
-      <Box role="tabpanel" aria-labelledby={`caja-vista-${vista}`}>
+{!vistaDeFuera && (
+        <Tabs
+          value={vista}
+          onChange={(_e, v: Vista) => irA(v)}
+          aria-label="Vistas de la caja"
+          variant="scrollable"
+          allowScrollButtonsMobile
+          data-scroll-x
+        >
+          {VISTAS.map((v) => (
+            <Tab key={v.id} value={v.id} label={v.etiqueta} id={`caja-vista-${v.id}`} />
+          ))}
+        </Tabs>
+      )}
+      <Box role="tabpanel" aria-labelledby={vistaDeFuera ? undefined : `caja-vista-${vista}`}>
         {vista === 'cobrar' && <CobrarEnCaja irA={irA} />}
         {/* `key`: un filtro que llega de una cifra reinicia la lista con ese filtro. */}
         {vista === 'pagos' && <VistaPagos key={JSON.stringify(filtros ?? {})} inicial={filtros} />}
