@@ -38,6 +38,7 @@ import {
   api,
   arcoAbierta,
   avisosEscolares,
+  gobiernoPadron,
   colegiaturas,
   inasistenciaEscolar,
   normalizarError,
@@ -119,6 +120,8 @@ import { PuertasADistancia } from './puertas';
 interface Datos {
   resumen: Traido<ResumenTenant>;
   salud: Traido<SaludEscuela>;
+  /** Los mismos conteos que `/alumnos`, ya recortados a lo que dirige quien mira. */
+  padron: Traido<Awaited<ReturnType<typeof gobiernoPadron.resumen>>>;
   puertas: Traido<SaludPuerta[]>;
   reenrolamiento: Traido<ReenrolamientoPendiente>;
   arco: Traido<SolicitudArcoConReloj[]>;
@@ -139,6 +142,7 @@ interface Datos {
 const TODO_CARGANDO: Datos = {
   resumen: CARGANDO,
   salud: CARGANDO,
+  padron: CARGANDO,
   puertas: CARGANDO,
   reenrolamiento: CARGANDO,
   arco: CARGANDO,
@@ -154,7 +158,8 @@ const TODO_CARGANDO: Datos = {
 /** Cómo se llama, para quien lee, lo que no se pudo traer. */
 const DE_QUE_FALLO: Record<keyof Datos, string> = {
   resumen: 'los números del día',
-  salud: 'los rostros por autorizar',
+  salud: 'la configuración del servidor',
+  padron: 'los rostros por autorizar',
   puertas: 'los lectores',
   reenrolamiento: 'los rostros por volver a enrolar',
   arco: 'los plazos de privacidad',
@@ -277,8 +282,9 @@ export function PortadaPlantel() {
     Promise.all([
       // El resumen lo pueden pedir todos los roles de plantel (`ResumenController`).
       pedir(true, () => panelPortada.resumen(tenantId)),
-      // /health/escuela solo exige tener tenant, pero los recuentos son de trabajo interno.
-      pedir(puedeGestionarAlumnos, () => panelPortada.salud()),
+      // De aquí solo se usan las advertencias del servidor, y solo las ve quien puede arreglarlas.
+      pedir(puedeGestionarAlumnos && puedeHacerOnboarding, () => panelPortada.salud()),
+      pedir(puedeGestionarAlumnos, () => gobiernoPadron.resumen(tenantId)),
       pedir(puedeVerAcceso, () => api.saludPuertas()),
       pedir(puedeVerReenrolamiento, () => panelPortada.reenrolamiento(tenantId)),
       pedir(puedeVerPrivacidad, () => panelPortada.arco(tenantId)),
@@ -302,6 +308,7 @@ export function PortadaPlantel() {
       ([
         resumen,
         salud,
+        padron,
         puertas,
         reenrolamiento,
         arco,
@@ -317,6 +324,7 @@ export function PortadaPlantel() {
         setDatos({
           resumen,
           salud,
+          padron,
           puertas,
           reenrolamiento,
           arco,
@@ -375,6 +383,7 @@ export function PortadaPlantel() {
 
   const resumen = dato(datos.resumen);
   const salud = dato(datos.salud);
+  const padron = dato(datos.padron);
 
   const visitasHoy = React.useMemo(() => {
     const lista = dato(datos.visitas);
@@ -1020,9 +1029,11 @@ export function PortadaPlantel() {
     }
 
     if (puedeGestionarAlumnos) {
-      const sinRostro = salud?.alumnosSinConsentimientoFacial ?? null;
+      // Del padrón y no de `/health/escuela`: aquel cuenta todo el colegio y con bajas, y la dirección de un nivel
+      // leía «87 de 13 alumnos». Así la cifra es la misma que la lista a la que lleva.
+      const sinRostro = padron?.sinAutorizacion ?? null;
       tablero.push({
-        etiqueta: 'Sin rostro autorizado',
+        etiqueta: 'Rostro por autorizar',
         valor: sinRostro !== null ? numero(sinRostro) : '—',
         ayuda:
           alumnos !== null ? `de ${numero(alumnos)} alumnos; pasan con credencial` : 'sin consentimiento del tutor',
@@ -1055,7 +1066,7 @@ export function PortadaPlantel() {
   }, [
     rolPortada,
     resumen,
-    salud,
+    padron,
     visitasHoy,
     visitasAhora,
     ausencias,

@@ -34,6 +34,7 @@ import {
   Seccion,
   Tabla,
   useAviso,
+  useConfirmar,
   type GridColDef,
 } from '../../../components/ui';
 import { useUsuario } from '../../../components/sesion-guard';
@@ -876,6 +877,7 @@ function DialogoGenerar({
 function Becas() {
   const t = useTenant();
   const aviso = useAviso();
+  const confirmar = useConfirmar();
   const [filas, setFilas] = React.useState<BecaColegio[] | null>(null);
   const [error, setError] = React.useState<unknown>(null);
   const [nueva, setNueva] = React.useState(false);
@@ -891,10 +893,18 @@ function Becas() {
     void cargar();
   }, [cargar]);
 
-  const darDeBaja = async (id: string) => {
+  const darDeBaja = async (b: BecaColegio) => {
     if (!t) return;
+    const alumno = b.alumno.persona?.nombre ?? 'este alumno';
+    const r = await confirmar({
+      titulo: `¿Dar de baja «${b.nombre}» de ${alumno}?`,
+      descripcion: 'Sus cargos pendientes se recalculan sin este descuento, así que su familia puede deber más. Lo ya pagado no cambia.',
+      textoConfirmar: 'Dar de baja',
+      destructivo: true,
+    });
+    if (!r.confirmado) return;
     try {
-      await colegiaturas.desactivarBeca(t, id);
+      await colegiaturas.desactivarBeca(t, b.id);
       aviso.exito('Beca dada de baja; los cargos pendientes se recalcularon.');
       void cargar();
     } catch (e) {
@@ -916,7 +926,7 @@ function Becas() {
           titulo: f.alumno.persona?.nombre ?? 'Alumno',
           detalle: `${f.nombre} · ${f.tipo === 'PORCENTAJE' ? `${f.valor / 100} %` : pesos(f.valor)}${f.activa ? '' : ' · inactiva'}`,
           accion: f.activa ? (
-            <Button size="small" onClick={() => void darDeBaja(f.id)}>
+            <Button size="small" onClick={() => void darDeBaja(f)}>
               Dar de baja
             </Button>
           ) : undefined,
@@ -953,7 +963,7 @@ function Becas() {
             sortable: false,
             renderCell: ({ row }) =>
               row.activa ? (
-                <Button size="small" onClick={() => void darDeBaja(row.id)}>
+                <Button size="small" onClick={() => void darDeBaja(row)}>
                   Dar de baja
                 </Button>
               ) : (

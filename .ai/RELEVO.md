@@ -1,5 +1,14 @@
 # RELEVO
 
+- **2026-12-28 21:04 México (claude-code) — Tres fallas de fondo corregidas en la web. Sin desplegar.**
+  - **Notas del capataz sobre `3f5890f` (0 bloqueos):** caja 9.5, dirección ISC 7.9, rectoría 7.0, dirección 6.8, administración 5.7.
+  - **Panel de una dirección de nivel:** decía «87 de 13 alumnos» sin rostro autorizado porque contaba todo el colegio. Ahora usa el conteo de `/alumnos/resumen`, igual a la lista que abre. `/health/escuela` ya no cuenta bajas.
+  - **Al iniciar sesión:** hasta recargar, esa dirección veía Colegiaturas y «No tienes permiso para esto». El login ahora completa la sesión con `/auth/yo`.
+  - **Becas:** «Dar de baja» pide confirmación; antes la quitaba al primer toque.
+  - **Textos más cortos** en Alumnos y en los justificantes por revisar.
+  - **Probado:** typecheck, 608 pruebas de la web, 1,872 de la API, y los tres casos en el navegador.
+  - **Pendiente:** propuesta visual para el Panel y Alumnos en monitores grandes (visto bueno de Adam).
+
 - **2026-12-28 19:39 México (claude-code) — Correcciones tras medir la tira compacta (`12d5293`). Sin desplegar.**
   - **Notas del capataz sobre `12d5293`:** prefectura 9.2, docente 8.7, control escolar 8.6, orientación 8.6, recepción 8.2, operación 8.0, dirección ISC 7.8, dirección 6.5, caja 5.9, rectoría 3.0, administración 2.1. Las tres últimas bajaron por la fecha cortada en Caja.
   - **Corregido:** columna de fecha de Caja (cortaba «11:15 a.m.»; ya existía); en el teléfono el rótulo de la tira va bajo la cifra, para que quepan montos de siete cifras; nombre accesible en el orden que se lee; un tamaño de letra menos; color al pasar el mouse; «Nueva beca» en contorno.

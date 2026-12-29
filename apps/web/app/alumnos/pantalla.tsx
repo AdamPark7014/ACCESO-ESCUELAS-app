@@ -661,7 +661,7 @@ export function PantallaAlumnos() {
   return (
     <Pagina
       titulo="Alumnos"
-      descripcion="El padrón del plantel: quién está inscrito, en qué grupo va y quién responde por él. No hay fotografías de menores en esta plataforma; el rostro vive en los torniquetes y aquí solo consta la autorización."
+      descripcion="Quién está inscrito, en qué grupo va y quién responde por él. Aquí no se guardan fotos de menores."
       acciones={
         permisos.puedeGestionarAlumnos ? (
           <Button

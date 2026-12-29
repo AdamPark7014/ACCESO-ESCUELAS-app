@@ -64,6 +64,8 @@ export async function contarEscuela(
     prisma.alumno.count({
       where: {
         ...tenantWhere,
+        // Una baja ya no pasa por el torniquete: no está pendiente de nada.
+        activo: true,
         consentimientos: {
           none: { proposito: 'FACIAL_BIOMETRICO', estado: 'OTORGADO' },
         },

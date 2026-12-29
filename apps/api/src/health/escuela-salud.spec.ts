@@ -89,6 +89,7 @@ describe('contarEscuela', () => {
     expect(prisma.tenant.count).toHaveBeenCalledWith({ where: {} });
     expect(prisma.alumno.count).toHaveBeenCalledWith({
       where: {
+        activo: true,
         consentimientos: {
           none: { proposito: 'FACIAL_BIOMETRICO', estado: 'OTORGADO' },
         },

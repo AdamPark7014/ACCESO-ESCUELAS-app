@@ -988,7 +988,7 @@ function FilaJustificante({
             el motivo, que algunos roles no reciben) quedaba con el texto dominante por debajo del canon. */}
         {j.estado === 'PENDIENTE' ? (
           <Typography variant="body2" sx={{ display: 'block', color: 'var(--ae-texto-suave)', mt: 0.5 }}>
-            {REVISION_LEGIBLE.PENDIENTE.ayuda}
+            Todavía no vale: mientras no se apruebe, el día cuenta como sin registro.
           </Typography>
         ) : null}
         {j.estado === 'RECHAZADO' ? (

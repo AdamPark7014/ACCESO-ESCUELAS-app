@@ -114,7 +114,10 @@ export function SesionGuard({ children }: { children: React.ReactNode }) {
     setEnviando(true);
     setError(null);
     try {
-      setUsuario(await api.login(String(datos.get('email')), String(datos.get('password'))));
+      const quien = await api.login(String(datos.get('email')), String(datos.get('password')));
+      // El alcance de la dirección y el nivel del alumno solo llegan en `/auth/yo`. Sin ellos, hasta recargar, la
+      // dirección de un nivel veía Colegiaturas y un «No tienes permiso para esto» en su Panel (28-12-2026).
+      setUsuario({ ...quien, ...(await api.yo().catch(() => null)) });
     } catch (err) {
       if (err instanceof RequiereDosPasos) {
         // Correo y contraseña bien: falta el código de la aplicación. El desafío (5 minutos) no abre sesión por sí solo.
