@@ -270,7 +270,8 @@ export function ListaDePagos({
       <Table size="small" aria-label={etiqueta} sx={TABLA_DE_PAGOS}>
         <colgroup>
           <col style={{ width: 112 }} />
-          <col style={{ width: 128 }} />
+          {/* «28 dic, 11:15 a.m.» mide 111 px más el relleno; con 128 se cortaba en las horas de dos cifras. */}
+          <col style={{ width: 144 }} />
           <col />
           <col style={{ width: 248 }} />
           <col style={{ width: 104 }} />

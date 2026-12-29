@@ -139,26 +139,40 @@ export function Kpi(props: PropsKpi) {
 
 /** Un cero no pide nada: la tira solo enseña lo que hay. La lista de abajo se sigue filtrando igual. */
 function KpiCompacto({ etiqueta, valor, tono = 'neutro', href, alPulsar, etiquetaEnlace = 'Ver detalle', detalle, cargando }: PropsKpi) {
-  if (cargando) return <Box sx={{ px: 2, minHeight: 48, display: 'flex', alignItems: 'center' }}><Skeleton width="70%" /></Box>;
+  if (cargando) return <Box sx={{ px: 2, minHeight: { xs: 60, sm: 48 }, display: 'flex', alignItems: 'center' }}><Skeleton width="70%" /></Box>;
   if (EN_CERO.test(String(valor))) return null;
   const enlace = Boolean(href) || Boolean(alPulsar);
   const cuerpo = (
     <>
-      <Box component="span" className="ae-cifras" sx={{ color: COLOR[tono], fontWeight: 700, fontSize: 'var(--ae-texto-lg)' }}>
+      <Box component="span" className="ae-cifras" sx={{ color: COLOR[tono], fontWeight: 700, fontSize: 'var(--ae-texto-base)', whiteSpace: 'nowrap' }}>
         {valor}
-      </Box>
+      </Box>{' '}
       <Box component="span" sx={{ color: 'var(--ae-texto-suave)', fontSize: 'var(--ae-texto-sm)', lineHeight: 1.25 }}>
         {etiqueta}
       </Box>
     </>
   );
-  const sx = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 1, px: 2, minHeight: 48, textAlign: 'left', fontFamily: 'inherit', borderRadius: 0 } as const;
+  const sx = {
+    display: 'flex',
+    // Teléfono: el rótulo va debajo de la cifra; al lado, «$1,237,825.00» se salía de media tarjeta (capataz).
+    flexDirection: { xs: 'column', sm: 'row' },
+    alignItems: { xs: 'flex-start', sm: 'center' },
+    justifyContent: { xs: 'center', sm: 'flex-start' },
+    gap: { xs: 0, sm: 1 },
+    px: 2,
+    py: 1,
+    minHeight: { xs: 60, sm: 48 },
+    '&:hover': enlace ? { backgroundColor: 'var(--ae-superficie-hundida)' } : undefined,
+    textAlign: 'left',
+    fontFamily: 'inherit',
+    borderRadius: 0,
+  } as const;
   const pieza = !enlace ? (
     <Box sx={sx}>{cuerpo}</Box>
   ) : (
     <CardActionArea
       {...(href ? { component: Link, href } : { component: 'button', type: 'button', onClick: alPulsar })}
-      aria-label={`${etiqueta}, ${String(valor)}: ${etiquetaEnlace}`}
+      aria-label={`${String(valor)} ${etiqueta}: ${etiquetaEnlace}`}
       sx={sx}
     >
       {cuerpo}
@@ -426,7 +440,7 @@ export function FilaKpis({ children, compacta = false }: { children: React.React
           '&:empty': { display: 'none' },
           '& > *': { flex: '1 1 0', width: 'auto', minWidth: 0, boxShadow: '1px 1px 0 var(--ae-borde)' },
           // Impares en el teléfono: el último ocupa el renglón entero.
-          '& > :last-child:nth-of-type(odd)': { gridColumn: { xs: '1 / -1' } },
+          '& > :last-child:nth-child(odd)': { gridColumn: { xs: '1 / -1' } },
         }}
       >
         {children}

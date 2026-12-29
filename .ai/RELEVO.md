@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-28 19:39 México (claude-code) — Correcciones tras medir la tira compacta (`12d5293`). Sin desplegar.**
+  - **Notas del capataz sobre `12d5293`:** prefectura 9.2, docente 8.7, control escolar 8.6, orientación 8.6, recepción 8.2, operación 8.0, dirección ISC 7.8, dirección 6.5, caja 5.9, rectoría 3.0, administración 2.1. Las tres últimas bajaron por la fecha cortada en Caja.
+  - **Corregido:** columna de fecha de Caja (cortaba «11:15 a.m.»; ya existía); en el teléfono el rótulo de la tira va bajo la cifra, para que quepan montos de siete cifras; nombre accesible en el orden que se lee; un tamaño de letra menos; color al pasar el mouse; «Nueva beca» en contorno.
+  - **Además:** «Dar de baja» una beca ya se puede desde el teléfono; antes solo estaba en la tabla de escritorio.
+  - **Pendiente:** volver a medir.
+
 - **2026-12-28 17:25 México (claude-code) — Tira compacta de cifras en 6 pantallas. Sin desplegar.**
   - **Decidió Adam (17:21):** «Procede» sobre el antes y después.
   - **Cambio:** Alumnos, Familias, Visitas, Usuarios, Acceso y Colegiaturas muestran sus cifras en una tira (`FilaKpis compacta`) que oculta los ceros; Becas pasa a la pestaña «Conceptos y becas» (5 en vez de 6). Va en un commit aparte: se deshace con `git revert`.

@@ -891,11 +891,23 @@ function Becas() {
     void cargar();
   }, [cargar]);
 
+  const darDeBaja = async (id: string) => {
+    if (!t) return;
+    try {
+      await colegiaturas.desactivarBeca(t, id);
+      aviso.exito('Beca dada de baja; los cargos pendientes se recalcularon.');
+      void cargar();
+    } catch (e) {
+      aviso.desdeError(e);
+    }
+  };
+
   return (
     <Stack spacing={2}>
       {error != null && <EstadoError error={error} onReintentar={() => void cargar()} />}
       <Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setNueva(true)}>
+        {/* En contorno: comparte pestaña con «Nuevo concepto», que es el principal. */}
+        <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setNueva(true)}>
           Nueva beca
         </Button>
       </Box>
@@ -903,6 +915,11 @@ function Becas() {
         movil={(f) => ({
           titulo: f.alumno.persona?.nombre ?? 'Alumno',
           detalle: `${f.nombre} · ${f.tipo === 'PORCENTAJE' ? `${f.valor / 100} %` : pesos(f.valor)}${f.activa ? '' : ' · inactiva'}`,
+          accion: f.activa ? (
+            <Button size="small" onClick={() => void darDeBaja(f.id)}>
+              Dar de baja
+            </Button>
+          ) : undefined,
         })}
         filas={filas ?? []}
         cargando={filas === null && !error}
@@ -936,18 +953,7 @@ function Becas() {
             sortable: false,
             renderCell: ({ row }) =>
               row.activa ? (
-                <Button
-                  size="small"
-                  onClick={async () => {
-                    try {
-                      await colegiaturas.desactivarBeca(t!, row.id);
-                      aviso.exito('Beca dada de baja; los cargos pendientes se recalcularon.');
-                      void cargar();
-                    } catch (e) {
-                      aviso.desdeError(e);
-                    }
-                  }}
-                >
+                <Button size="small" onClick={() => void darDeBaja(row.id)}>
                   Dar de baja
                 </Button>
               ) : (
