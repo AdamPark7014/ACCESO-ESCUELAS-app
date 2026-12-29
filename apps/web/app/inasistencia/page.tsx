@@ -340,11 +340,12 @@ export default function InasistenciaPage() {
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}
       {/* B-41 — antes hablaba del servidor («cron», variables de entorno). Quien lee esto es un prefecto o
           dirección: qué pasa con los avisos y qué hace ella. */}
-      <Alert severity="info">
+      {/* Una línea y no un recuadro: es la instrucción de la pantalla, no una alerta. */}
+      <Typography variant="body2" sx={{ color: 'var(--ae-texto-tenue)' }}>
         {puedeEncolar
-          ? 'Revisa la lista y pulsa «Avisar a las familias». Si el colegio tiene encendido el envío automático, los avisos también salen solos.'
-          : 'Los avisos los manda dirección. A quien aparezca sin aviso hay que llamarle: su teléfono está en la lista. Con «Solo por llamar» ves únicamente a esas familias.'}
-      </Alert>
+          ? 'Revisa la lista y pulsa «Avisar a las familias».'
+          : 'Los avisos los manda dirección. Llama a quien aparezca sin aviso: su teléfono está en la lista.'}
+      </Typography>
 
       {/* Debajo del aviso fijo y no encima: al llegar el resumen el esqueleto se quita y el aviso no sube (CLS 0.1 a 390). */}
       {!resumen && !error ? <Cargando alto={320} /> : null}
@@ -377,7 +378,7 @@ export default function InasistenciaPage() {
                   ? ' · a todas las familias se les avisa'
                   : ''}
             </Typography>
-            <Typography variant="body2" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--ae-texto-tenue)' }}>
               {cuentas.ausencias > 0
                 ? `${numero(cuentas.yaAvisados)} ya con su aviso · ${numero(cuentas.porAvisar)} por avisar${resumen.alumnos?.evaluables ? ' · ' : ''}`
                 : ''}
@@ -386,12 +387,10 @@ export default function InasistenciaPage() {
                     resumen.alumnos.evaluables,
                   )} con entrada registrada`
                 : ''}
+              {descartes.length > 0
+                ? ` · no cuentan como falta: ${descartes.map((d) => `${numero(d.cuantos)} ${d.texto}`).join(', ')}`
+                : ''}
             </Typography>
-            {descartes.length > 0 ? (
-              <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--ae-texto-tenue)' }}>
-                No cuentan como falta: {descartes.map((d) => `${numero(d.cuantos)} ${d.texto}`).join(' · ')}.
-              </Typography>
-            ) : null}
           </Alert>
 
           {/* Lo que SALIÓ de verdad. «Avisables» es una previsión: mientras el
