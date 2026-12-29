@@ -643,8 +643,15 @@ export function PantallaAlumnos() {
 
   /* Sin el estado del rostro (caja, prefectura) la columna «Rostro» no existe: ni «Sin autorizar» ni nada. */
   const columnasVisibles = React.useMemo(
-    () => (verRostro ? columnas : columnas.filter((c) => c.field !== 'autorizoRostro')),
-    [columnas, verRostro],
+    () =>
+      columnas.filter(
+        (c) =>
+          (verRostro || c.field !== 'autorizoRostro') &&
+          // «Familia» repite los apellidos del alumno, y «Inscrito» en cada renglón repite el filtro.
+          c.field !== 'familia' &&
+          (c.field !== 'activo' || criterios.situacion !== 'activos'),
+      ),
+    [columnas, verRostro, criterios.situacion],
   );
   const secundariasVisibles = React.useMemo(
     () => (verRostro ? COLUMNAS_SECUNDARIAS : COLUMNAS_SECUNDARIAS.filter((c) => c !== 'autorizoRostro')),

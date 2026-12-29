@@ -1169,6 +1169,9 @@ export function PortadaPlantel() {
   const urgentes = alertas.filter((a) => a.severidad === 'error').length;
   const porRevisar = alertas.length - urgentes;
 
+  /* Un atajo a donde ya lleva una tarjeta de arriba es el mismo botón dos veces. */
+  const atajosUtiles = atajos.filter((a) => !tarjetas.some((k) => k.href?.split('?')[0] === a.href));
+
   return (
     <Pagina
       titulo="Panel"
@@ -1225,7 +1228,7 @@ export function PortadaPlantel() {
       </Seccion>
 
       {/* ══ 2. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
-      {atajos.length > 0 && (
+      {atajosUtiles.length > 0 && (
         <Stack
           // En el teléfono van una debajo de otra y del mismo ancho (capataz `botones-apilados-desparejos`); desde
           // 600 px, en fila.
@@ -1240,7 +1243,7 @@ export function PortadaPlantel() {
             },
           }}
         >
-          {atajos.map((a, i) => (
+          {atajosUtiles.map((a, i) => (
             <Button
               key={a.href}
               component={Link}

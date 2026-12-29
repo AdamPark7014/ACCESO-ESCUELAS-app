@@ -1,5 +1,11 @@
 # RELEVO
 
+- **2026-12-28 21:32 México (claude-code) — Panel y Alumnos sin lo repetido. Sin desplegar.**
+  - **Decidió Adam (21:32):** «Sí, quítalo», sobre el antes y después en monitor grande.
+  - **Panel:** se van los atajos que llevan a donde ya lleva una tarjeta de arriba.
+  - **Alumnos:** la tabla ya no trae «Familia» (repite los apellidos; sigue en la ficha) ni «Situación» cuando el filtro es «Solo inscritos». Commit aparte: se deshace con `git revert`.
+  - **Pendiente:** volver a pasar el capataz.
+
 - **2026-12-28 21:04 México (claude-code) — Tres fallas de fondo corregidas en la web. Sin desplegar.**
   - **Notas del capataz sobre `3f5890f` (0 bloqueos):** caja 9.5, dirección ISC 7.9, rectoría 7.0, dirección 6.8, administración 5.7.
   - **Panel de una dirección de nivel:** decía «87 de 13 alumnos» sin rostro autorizado porque contaba todo el colegio. Ahora usa el conteo de `/alumnos/resumen`, igual a la lista que abre. `/health/escuela` ya no cuenta bajas.
