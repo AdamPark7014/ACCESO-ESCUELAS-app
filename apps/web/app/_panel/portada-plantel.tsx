@@ -1237,7 +1237,8 @@ export function PortadaPlantel() {
       </Seccion>
 
       {/* ══ 2. A DÓNDE IR AHORA ═════════════════════════════════════════ */}
-      {atajosUtiles.length > 0 && (
+      {/* Un botón solo no es una fila de atajos: queda huérfano y ya está en el menú. */}
+      {atajosUtiles.length > 1 && (
         <Stack
           // En el teléfono van una debajo de otra y del mismo ancho (capataz `botones-apilados-desparejos`); desde
           // 600 px, en fila.
