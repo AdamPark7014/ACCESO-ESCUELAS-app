@@ -13,6 +13,9 @@ import { refDeAviso, type RefAviso } from './dominio/avisos-academicos';
 import { claveDeInasistencia } from './dominio/inasistencia';
 import { fechaEnZona, zonaEscolar } from './dominio/zona-escolar';
 import { CADUCIDAD_MINUTOS } from './avisos/politica-reintento';
+import type { Prisma } from '@prisma/client';
+import type { UsuarioActual } from '../auth/tipos';
+import { alcanceParaListar, dondeAlumno } from './alcance-direccion';
 
 type RelacionAviso = {
   puedeConsentir: boolean;
@@ -432,14 +435,15 @@ export class NotificacionesService {
    * Cómo va la cola en este plantel. Es lo que necesita la dirección para
    * responder «¿se le avisó a esa familia?» sin abrir la base.
    */
-  async resumenDeCola(tenantId: string) {
+  async resumenDeCola(tenantId: string, quien: UsuarioActual) {
+    const recorte = await this.recorteDeCola(tenantId, quien);
     const porEstado = await this.prisma.notificacion.groupBy({
       by: ['estado', 'canal'],
-      where: { tenantId },
+      where: { tenantId, ...recorte },
       _count: { _all: true },
     });
     const problemas = await this.prisma.notificacion.findMany({
-      where: { tenantId, estado: { in: ['FALLIDO', 'DESCARTADO'] } },
+      where: { tenantId, estado: { in: ['FALLIDO', 'DESCARTADO'] }, ...recorte },
       orderBy: { creadoEn: 'desc' },
       take: 20,
       // Sin cuerpo: el resumen de la cola no necesita el texto del aviso.
@@ -464,12 +468,29 @@ export class NotificacionesService {
   }
 
   /**
+   * La dirección de un nivel o carrera solo ve los avisos de sus alumnos: el que habla de uno, el que recibe él en su
+   * cuenta o, si no habla de ninguno, el de una familia con un hijo suyo. `{}` para quien ve todo el plantel.
+   */
+  private async recorteDeCola(tenantId: string, quien: UsuarioActual): Promise<Prisma.NotificacionWhereInput> {
+    const alcance = await alcanceParaListar(this.prisma, tenantId, quien);
+    if (alcance.tipo === 'TODO') return {};
+    const alumno = dondeAlumno(alcance);
+    return {
+      OR: [
+        { alumno: { is: alumno } },
+        { alumnoDestino: { is: alumno } },
+        { alumnoId: null, tutor: { is: { relaciones: { some: { alumno: { is: alumno } } } } } },
+      ],
+    };
+  }
+
+  /**
    * Un FALLIDO vuelve a la cola. Si ya tiene `enviadaEn`, no se toca: reenviar
    * un aviso entregado es la forma más rápida de quemar la confianza del papá.
    */
-  async reintentarFallido(tenantId: string, id: string) {
+  async reintentarFallido(tenantId: string, id: string, quien: UsuarioActual) {
     const aviso = await this.prisma.notificacion.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(await this.recorteDeCola(tenantId, quien)) },
       select: { id: true, estado: true, enviadaEn: true, intentos: true },
     });
     if (!aviso) throw new NotFoundException('Aviso no encontrado');

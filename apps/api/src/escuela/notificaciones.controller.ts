@@ -123,8 +123,8 @@ export class NotificacionesController {
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')
   @Get('cola')
   @ApiOperation({ summary: 'Estado de la cola de avisos y los últimos que no salieron' })
-  cola(@Param('tenantId') tenantId: string) {
-    return this.avisos.resumenDeCola(tenantId);
+  cola(@Param('tenantId') tenantId: string, @Usuario() quien: UsuarioActual) {
+    return this.avisos.resumenDeCola(tenantId, quien);
   }
 
   @Auditar('avisos.cola.reintentar')
@@ -133,8 +133,8 @@ export class NotificacionesController {
   @ApiOperation({
     summary: 'Vuelve a PENDIENTE un FALLIDO sin enviadaEn. Nunca reenvía lo ya entregado.',
   })
-  reintentar(@Param('tenantId') tenantId: string, @Param('id') id: string) {
-    return this.avisos.reintentarFallido(tenantId, id);
+  reintentar(@Param('tenantId') tenantId: string, @Param('id') id: string, @Usuario() quien: UsuarioActual) {
+    return this.avisos.reintentarFallido(tenantId, id, quien);
   }
 
   @Roles('ADMIN', 'DIRECTOR', 'SUPER_ADMIN')

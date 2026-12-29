@@ -1,5 +1,12 @@
 # RELEVO
 
+- **2026-12-29 00:30 México (claude-code) — La cola de avisos respeta el nivel de cada dirección. Sin desplegar.**
+  - **Notas del capataz sobre `e8171fa` (0 bloqueos):** dirección ISC 9.2, control escolar 8.7, dirección 7.9, orientación 7.1, rectoría 6.4, administración 5.5. La laptop iba justa de memoria y eso bajó algunas.
+  - **Falla de alcance (API):** toda dirección veía la cola de avisos del colegio completo y podía reintentar los de otro nivel. `GET avisos/cola` y `reintentar` ya se recortan a sus alumnos; rectoría y administración ven todo. En local: administración 293 enviados, dirección de primaria 121. Tres pruebas nuevas.
+  - **Justificantes:** «todavía no valen» se dice una vez arriba y no en cada tarjeta.
+  - **Panel:** se va también el atajo «Avisos sin entregar», repetido con el aviso de abajo.
+  - **Pendiente:** los avisos del capataz por textos que empiezan con «Sin…» en Usuarios, Acceso, Visitas y Ajustes son falsos: son datos, no vacíos. Pantallas con mucho texto a 2560 px o más.
+
 - **2026-12-28 21:32 México (claude-code) — Panel y Alumnos sin lo repetido. Sin desplegar.**
   - **Decidió Adam (21:32):** «Sí, quítalo», sobre el antes y después en monitor grande.
   - **Panel:** se van los atajos que llevan a donde ya lleva una tarjeta de arriba.

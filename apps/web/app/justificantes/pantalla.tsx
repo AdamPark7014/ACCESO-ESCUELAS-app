@@ -811,6 +811,12 @@ export function PantallaJustificantes() {
                 </Button>
               </Stack>
             </Stack>
+            {/* Una vez arriba y no en cada tarjeta: con diez por revisar era la misma frase diez veces. */}
+            {filtrados.some((j) => j.estado === 'PENDIENTE') ? (
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+                Los que están por revisar todavía no valen: hasta aprobarlos, el día cuenta como sin registro.
+              </Typography>
+            ) : null}
             {filtrados.length === 0 ? (
               <EstadoVacio
                 titulo="Ningún justificante coincide"
@@ -984,13 +990,6 @@ function FilaJustificante({
           {j.tutor ? `Avisó ${j.tutor} · ` : ''}
           Registrado {new Date(j.creadoEn).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
         </Typography>
-        {/* Cuerpo y no «caption»: es lo que explica por qué la falta sigue contando; en 12 px la tarjeta (sobre todo sin
-            el motivo, que algunos roles no reciben) quedaba con el texto dominante por debajo del canon. */}
-        {j.estado === 'PENDIENTE' ? (
-          <Typography variant="body2" sx={{ display: 'block', color: 'var(--ae-texto-suave)', mt: 0.5 }}>
-            Todavía no vale: mientras no se apruebe, el día cuenta como sin registro.
-          </Typography>
-        ) : null}
         {j.estado === 'RECHAZADO' ? (
           <Typography variant="body2" sx={{ display: 'block', color: 'var(--ae-texto-suave)', overflowWrap: 'anywhere', mt: 0.5 }}>
             Rechazado{j.revisadoPor ? ` por ${j.revisadoPor}` : ''}

@@ -1095,9 +1095,8 @@ export function PortadaPlantel() {
 
   const atajos = React.useMemo<Array<{ href: string; etiqueta: string; icono: React.ReactNode }>>(() => {
     const l: Array<{ href: string; etiqueta: string; icono: React.ReactNode }> = [];
-    // `/inasistencia` encabeza y `/avisos` entra cuando hay algo roto. El orden de esta lista decide cuáles
-    // sobreviven al tope, así que va por urgencia y no por el orden del menú de la izquierda. `/avisos` es
-    // condicional a propósito: un atajo permanente a una cola vacía es un botón que nadie pulsa nunca.
+    // `/inasistencia` encabeza. El orden de esta lista decide cuáles sobreviven al tope, así que va por urgencia y no
+    // por el orden del menú. Los avisos sin entregar no van aquí: ya tienen su botón en «Requiere atención».
     if (puedeVerInasistencia) {
       l.push({ href: '/inasistencia', etiqueta: 'Quién faltó hoy', icono: <PersonOffIcon /> });
     }
@@ -1113,9 +1112,6 @@ export function PortadaPlantel() {
     }
     if (permisos.puedeGestionarAlumnos) {
       l.push({ href: '/alumnos', etiqueta: 'Alumnos', icono: <PeopleIcon /> });
-    }
-    if (puedeVerColaAvisos && avisosRotos > 0) {
-      l.push({ href: '/avisos', etiqueta: 'Avisos sin entregar', icono: <CampaignIcon /> });
     }
     if (permisos.puedeOperarCaseta) {
       l.push({ href: '/caseta', etiqueta: 'Abrir la caseta', icono: <DoorIcon /> });
@@ -1151,8 +1147,6 @@ export function PortadaPlantel() {
     puedeGestionarVisitas,
     puedeCobrar,
     puedeVerInasistencia,
-    puedeVerColaAvisos,
-    avisosRotos,
   ]);
 
   /* ── Pintura ────────────────────────────────────────────────────────── */

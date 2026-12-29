@@ -50,6 +50,8 @@ function prismaMock() {
   };
 }
 
+const ADMIN = { id: 'u-admin', rol: 'ADMIN', tenantId: 't1' } as never;
+
 describe('NotificacionesService', () => {
   it('encola PENDIENTE y elegible ya: no manda nada en la llamada', async () => {
     const prisma = prismaMock();
@@ -375,7 +377,7 @@ describe('NotificacionesService', () => {
       error: 'timeout',
     });
     const svc = new NotificacionesService(prisma as never);
-    const out = await svc.reintentarFallido('t1', 'n-fail');
+    const out = await svc.reintentarFallido('t1', 'n-fail', ADMIN);
     expect(out.estado).toBe('PENDIENTE');
     expect(out.intentos).toBe(0);
     expect(prisma._filas[0].error).toBeNull();
@@ -391,6 +393,48 @@ describe('NotificacionesService', () => {
       intentos: 1,
     });
     const svc = new NotificacionesService(prisma as never);
-    await expect(svc.reintentarFallido('t1', 'n-ok')).rejects.toThrow(/enviadaEn/i);
+    await expect(svc.reintentarFallido('t1', 'n-ok', ADMIN)).rejects.toThrow(/enviadaEn/i);
+  });
+
+  describe('la cola se recorta a lo que dirige quien mira', () => {
+    const director = { id: 'u-dir', rol: 'DIRECTOR', tenantId: 't1' } as never;
+    const armar = (asignaciones: object[]) => {
+      const groupBy = jest.fn(async () => []);
+      const findMany = jest.fn(async () => []);
+      const findFirst = jest.fn(async () => null);
+      const prisma = {
+        notificacion: { groupBy, findMany, findFirst },
+        asignacionDeAlcance: { findMany: jest.fn(async () => asignaciones) },
+      };
+      return { svc: new NotificacionesService(prisma as never), groupBy, findMany, findFirst };
+    };
+    const PRIMARIA = [{ papel: 'COORDINADOR_NIVEL', nivel: 'PRIMARIA', programaId: null }];
+    const alumno = { OR: [{ nivel: { in: ['PRIMARIA'] } }] };
+    const recorte = {
+      OR: [
+        { alumno: { is: alumno } },
+        { alumnoDestino: { is: alumno } },
+        { alumnoId: null, tutor: { is: { relaciones: { some: { alumno: { is: alumno } } } } } },
+      ],
+    };
+
+    it('dirección de primaria: conteos y problemas solo de primaria', async () => {
+      const { svc, groupBy, findMany } = armar(PRIMARIA);
+      await svc.resumenDeCola('t1', director);
+      expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 't1', ...recorte } }));
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining(recorte) }));
+    });
+
+    it('dirección de primaria no reintenta el aviso de otro nivel', async () => {
+      const { svc, findFirst } = armar(PRIMARIA);
+      await expect(svc.reintentarFallido('t1', 'n-ajeno', director)).rejects.toThrow(/no encontrado/i);
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'n-ajeno', tenantId: 't1', ...recorte } }));
+    });
+
+    it('administración ve la cola completa', async () => {
+      const { svc, groupBy } = armar([]);
+      await svc.resumenDeCola('t1', ADMIN);
+      expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 't1' } }));
+    });
   });
 });
