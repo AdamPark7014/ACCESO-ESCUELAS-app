@@ -3,7 +3,7 @@
 Adam es el único programador. Este repo tiene **una sola rama: `main`**, para Claude, Cursor (editor, CLI y
 Cloud/Background Agents), Grok y cualquier otro agente.
 
-- Flujo: `git pull --rebase origin main` → cambios pequeños → **verificaciones en verde** (`npm run typecheck && npm run test`) → commit con la
+- Flujo: `git pull --rebase origin main` → cambios pequeños → **verificaciones en verde** (`npm run verificar`) → commit con la
   línea `Agente: <quién>` → `git pull --rebase origin main` → `git push origin main`.
 - **Nunca**: ramas (`git branch X`, `git checkout -b`, `git switch -c`), worktrees, PRs (`gh pr create` o el PR
   automático de los Cloud Agents), push a otra rama ni `--force`.
@@ -37,6 +37,17 @@ de tocar nada.
 
 Reglas completas: `C:\dev\scripts\relevo\PROTOCOLO-RELEVO.md`
 Estado vivo del proyecto: `.ai/RELEVO.md`
+
+## Gastar pocos tokens sin perder contexto
+
+- **Verificar:** `npm run verificar` corre `npm run typecheck` y `npm run test` tal cual y enseña un renglón por
+  paso; si algo falla, solo las pruebas que fallaron. La salida completa queda en `.verificar/*.log`. No corras
+  `npm run test` a secas dentro de un agente: sin terminal imprime ~240 KB.
+- **Bitácora corta:** `.ai/RELEVO.md` lleva «No tocar» y las entradas recientes, de unos pocos renglones cada una
+  (qué cambió, commit, qué queda pendiente). Si pasa de ~40 KB, al cerrar mueve las entradas más viejas, sin
+  cambiarles nada, al principio de un archivo en `.ai/historial/`. El historial se consulta con grep, no se lee entero.
+- **Archivos grandes** (`capataz.config.json`, `apps/web/lib/api.ts`, el historial): busca con grep y lee el tramo;
+  no los imprimas completos.
 <!-- RELEVO:FIN -->
 
 # Antes de nada

@@ -13,6 +13,7 @@
     "build": "turbo run build --concurrency=1",
     "typecheck": "turbo run typecheck",
     "test": "npm run test --workspace=packages/hct-client && npm run test --workspace=packages/diseno && npm run test --workspace=packages/dominio && npm run test --workspace=apps/api && npx --yes tsx --test apps/api/src/auditoria/redact.spec.ts && npm run test --workspace=apps/web",
+    "verificar": "node scripts/verificar.mjs",
     "paridad:movil": "tsx scripts/paridad-movil.mjs",
     "smoke": "pwsh -File scripts/smoke-piloto.ps1",
     "local:setup": "npm run build --workspace=packages/hct-client && npm run prisma:generate && npm run prisma:migrate -- --name auto && npm run prisma:seed",
