@@ -60,6 +60,12 @@
 
 ## Entradas recientes
 
+- **2026-12-29 21:55 México (claude-code) — Un lector mudo ya no retiene los avisos de todo el colegio. Sin desplegar.**
+  - **Decidió la coordinación, no Adam** (él no había contestado): va en commit aparte, `7e4b338`, y se deshace con `git revert`.
+  - **Qué cambió (API):** con un lector de entrada mudo se retiene el aviso de falta de quien el torniquete leyó por esa puerta en los últimos 30 días y de quien no tiene historial. Los demás siguen con los otros candados. Tres pruebas nuevas (1878 en verde).
+  - **Probado en local:** en el colegio de muestra, con el torniquete de secundaria mudo, los 9 ausentes (ninguno entra por ahí) pasan de retenidos a «por avisar». El calendario de fechas en teléfono abre en español, respeta la fecha mínima y guarda día/mes/año.
+  - **Pendiente:** que Adam confirme o deshaga la regla; medir administración con el capataz; el deploy sigue esperando su frase.
+
 - **2026-12-29 21:55 México (claude-code) — Menos tokens por turno, sin perder contexto. Sin desplegar.**
   - **Pidió Adam (21:45):** bajar el gasto de tokens sin perder contexto ni habilidad.
   - **Bitácora:** este archivo pasó de 397 KB a 33 KB. Las 100 entradas del 2026-11-14 al 2026-12-11 y las secciones de septiembre están íntegras en `.ai/historial/RELEVO-hasta-2026-12-11.md`. «No tocar» subió al principio (antes estaba en el renglón 2023).
