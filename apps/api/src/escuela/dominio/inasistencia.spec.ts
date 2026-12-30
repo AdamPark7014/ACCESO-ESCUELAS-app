@@ -289,7 +289,38 @@ describe('candado 1: la salud de los lectores', () => {
     cuentaParaEntrada: true,
   };
 
-  it('con un lector de entrada mudo no sale ni un aviso', () => {
+  it('el lector mudo solo retiene a quien suele entrar por él', () => {
+    const r = evaluar({
+      puertas: [puertaViva(), muda],
+      // Cada uno en su grupo y sin tope de plantel: aquí solo se prueba el candado de los lectores.
+      umbralPlantelPct: 100,
+      alumnos: [
+        alumno({ alumnoId: 'kinder', grupoId: 'g1', puertasHabituales: ['p-entrada'] }),
+        alumno({ alumnoId: 'primaria', grupoId: 'g2', puertasHabituales: ['p-primaria'] }),
+        alumno({ alumnoId: 'las-dos', grupoId: 'g3', puertasHabituales: ['p-entrada', 'p-primaria'] }),
+        alumno({ alumnoId: 'nuevo', grupoId: 'g4', puertasHabituales: [] }),
+        alumno({ alumnoId: 'sin-dato', grupoId: 'g5' }),
+      ],
+    });
+    expect(r.candados.puertas.verde).toBe(false);
+    expect(r.avisables.map((a) => a.alumnoId)).toEqual(['kinder']);
+    expect(r.bloqueados.map((b) => [b.ausente.alumnoId, b.motivo])).toEqual([
+      ['primaria', 'PUERTAS_EN_RIESGO'],
+      ['las-dos', 'PUERTAS_EN_RIESGO'],
+      ['nuevo', 'PUERTAS_EN_RIESGO'],
+      ['sin-dato', 'PUERTAS_EN_RIESGO'],
+    ]);
+  });
+
+  it('quien pasa el candado del lector sigue sujeto a los otros candados', () => {
+    const r = evaluar({
+      puertas: [puertaViva(), muda],
+      alumnos: [alumno({ alumnoId: 'a1', puertasHabituales: ['p-entrada'], tutorId: null })],
+    });
+    expect(r.bloqueados[0].motivo).toBe('SIN_TUTOR');
+  });
+
+  it('con un lector de entrada mudo y sin historial no sale ni un aviso', () => {
     const r = evaluar({
       puertas: [puertaViva(), muda],
       alumnos: [alumno({ alumnoId: 'a1' }), alumno({ alumnoId: 'a2' })],
@@ -306,7 +337,7 @@ describe('candado 1: la salud de los lectores', () => {
     expect(r.candados.puertas.enRiesgo).toEqual([
       expect.objectContaining({ puertaId: 'p-primaria', minutosSinEventos: 2_880 }),
     ]);
-    expect(r.bloqueados[0].detalle).toContain('no se avisa a nadie');
+    expect(r.bloqueados[0].detalle).toContain('Se retiene el aviso de quien suele entrar por ahí');
   });
 
   it('un torniquete de SALIDA mudo no bloquea nada: por ahí no se entra', () => {

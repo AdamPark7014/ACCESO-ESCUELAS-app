@@ -131,6 +131,12 @@ export interface AlumnoParaEvaluar {
   tutorId: string | null;
   /** ¿Ya existe una `Notificacion` con la clave de hoy? */
   yaAvisado: boolean;
+  /**
+   * Puertas por las que el torniquete lo ha leído en las últimas semanas. Solo importa cuando hay un lector
+   * mudo: si ninguna de las suyas es la muda, ese lector no puede estar escondiendo su entrada y su aviso
+   * sale. Vacío, null o sin dato = no se sabe por dónde entra, y entonces se retiene como siempre.
+   */
+  puertasHabituales?: string[] | null;
 }
 
 /**
@@ -457,7 +463,8 @@ export function evaluarInasistencias(entrada: EntradaEvaluacion): ResultadoInasi
         ? `Lectores de entrada al día. ${advertencias.length} puerta(s) nunca han registrado un paso: revisa el mapeo.`
         : 'Todos los lectores de entrada registraron pasos dentro de la ventana.'
       : `${enRiesgo.length} lector(es) de entrada llevan rato mudos mientras el plantel sí registraba pasos: ` +
-        `${enRiesgo.map((p) => p.nombre).join(', ')}. Sin marcaje fiable no se avisa a nadie.`,
+        `${enRiesgo.map((p) => p.nombre).join(', ')}. Se retiene el aviso de quien suele entrar por ahí ` +
+        `y de quien no tiene historial de entrada.`,
   };
 
   // ── Candado 2: concentración ──────────────────────────────────────────────
@@ -518,10 +525,20 @@ export function evaluarInasistencias(entrada: EntradaEvaluacion): ResultadoInasi
   let sinTutor = 0;
   const yaAvisadoPorId = new Map(entrada.alumnos.map((a) => [a.alumnoId, a.yaAvisado]));
 
+  // Un lector mudo solo puede esconder la entrada de quien pasa por él. Antes retenía el aviso del plantel
+  // entero: el torniquete de secundaria caído dejaba sin aviso a preescolar. Ahora retiene a quien lo ha usado
+  // en las últimas semanas y a quien no tiene historial (alumno nuevo, regreso de vacaciones): con la duda,
+  // no se le dice a una mamá que su hijo no llegó.
+  const mudas = new Set(enRiesgo.map((p) => p.puertaId));
+  const habitualesPorId = new Map(entrada.alumnos.map((a) => [a.alumnoId, a.puertasHabituales ?? []]));
+
   for (const a of ausentes) {
     if (!puertasVerde) {
-      bloqueados.push({ ausente: a, motivo: 'PUERTAS_EN_RIESGO', detalle: candadoPuertas.detalle });
-      continue;
+      const suyas = habitualesPorId.get(a.alumnoId) ?? [];
+      if (suyas.length === 0 || suyas.some((id) => mudas.has(id))) {
+        bloqueados.push({ ausente: a, motivo: 'PUERTAS_EN_RIESGO', detalle: candadoPuertas.detalle });
+        continue;
+      }
     }
     if (plantelDisparado) {
       bloqueados.push({

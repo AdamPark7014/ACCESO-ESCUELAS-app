@@ -74,6 +74,9 @@ export interface ResultadoEjecucion extends ResultadoInasistencia {
  * `canal` se deja al valor por omisión de la columna a propósito: elegirlo
  * aquí sería decidir por la familia, y esa decisión es de S1.
  */
+/** Días hacia atrás que cuentan como «por dónde suele entrar». */
+const DIAS_DE_COSTUMBRE = 30;
+
 @Injectable()
 export class InasistenciaService {
   private readonly logger = new Logger(InasistenciaService.name);
@@ -133,6 +136,15 @@ export class InasistenciaService {
       this.saludDePuertas(tenantId, ahora),
     ]);
 
+    // Solo se pregunta por dónde entra cada quien cuando hay un lector mudo que podría retener avisos.
+    const ignoradas = new Set(puertasIgnoradas);
+    const hayLectorMudo = puertas.some(
+      (p) => p.cuentaParaEntrada && p.estado === 'SILENCIOSA' && !ignoradas.has(p.puertaId),
+    );
+    const habituales = hayLectorMudo
+      ? await this.puertasHabituales(tenantId, fecha, zona)
+      : new Map<string, string[]>();
+
     const claves = alumnos.map((a) => claveDeInasistencia(a.id, fecha));
     const yaAvisados = new Set(
       (
@@ -154,6 +166,7 @@ export class InasistenciaService {
       justificante: justificantes.get(a.id) ?? null,
       tutorId: this.tutorPrincipal(a.tutores),
       yaAvisado: yaAvisados.has(claveDeInasistencia(a.id, fecha)),
+      puertasHabituales: habituales.get(a.id) ?? null,
     }));
 
     return evaluarInasistencias({
@@ -731,6 +744,41 @@ export class InasistenciaService {
       where: { tenantId, ocurrioEn: { gte: inicio, lt: fin } },
     });
     return new Set(filas.map((f) => f.alumnoId));
+  }
+
+  /**
+   * Por qué puertas ha leído el torniquete a cada alumno en los días anteriores a `fecha`.
+   *
+   * Solo pasos de TORNIQUETE: un marcaje a mano no dice por dónde entró. La ventana es de treinta días para
+   * que sobreviva a un puente o a unas vacaciones cortas; tras unas largas nadie tiene historial y el candado
+   * vuelve a retener a todos, que es el lado seguro. El día evaluado queda fuera: se pregunta por la
+   * costumbre, no por hoy.
+   */
+  private async puertasHabituales(
+    tenantId: string,
+    fecha: string,
+    zona: string,
+  ): Promise<Map<string, string[]>> {
+    const { inicio } = ventanaDelDia(fecha, zona);
+    const desde = new Date(inicio.getTime() - DIAS_DE_COSTUMBRE * 24 * 60 * 60 * 1000);
+    const filas = await this.prisma.asistenciaMarcaje.findMany({
+      where: {
+        tenantId,
+        origen: 'TORNIQUETE',
+        ocurrioEn: { gte: desde, lt: inicio },
+        evento: { puertaId: { not: null } },
+      },
+      select: { alumnoId: true, evento: { select: { puertaId: true } } },
+    });
+    const porAlumno = new Map<string, Set<string>>();
+    for (const f of filas) {
+      const puertaId = f.evento?.puertaId;
+      if (!puertaId) continue;
+      const suyas = porAlumno.get(f.alumnoId) ?? new Set<string>();
+      suyas.add(puertaId);
+      porAlumno.set(f.alumnoId, suyas);
+    }
+    return new Map([...porAlumno].map(([id, suyas]) => [id, [...suyas]]));
   }
 
   private async justificantesVigentes(

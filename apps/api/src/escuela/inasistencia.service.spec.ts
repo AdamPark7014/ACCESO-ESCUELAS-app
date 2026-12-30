@@ -35,7 +35,7 @@ function prismaMock(over: Record<string, any> = {}) {
     // base y no solo en `over` para que el tipo lo tenga y las pruebas puedan
     // mirar CON QUÉ se llamó, que es donde vive el recorte del docente.
     tutor: { findMany: jest.fn().mockResolvedValue([]) },
-    asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]) },
+    asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]), findMany: jest.fn().mockResolvedValue([]) },
     justificante: { findMany: jest.fn().mockResolvedValue([]) },
     diaNoLaborable: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -183,7 +183,7 @@ describe('InasistenciaService.detectar', () => {
     // que el lector de entrada se comió el paso, y avisar sería mentir.
     const prisma = prismaMock({
       alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
-      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]) },
+      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]), findMany: jest.fn().mockResolvedValue([]) },
       puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
     });
     const { svc } = armar(prisma);
@@ -240,6 +240,34 @@ describe('InasistenciaService.detectar', () => {
     expect(r.candados.puertas.verde).toBe(false);
     expect(r.avisables).toHaveLength(0);
     expect(r.bloqueados[0].motivo).toBe('PUERTAS_EN_RIESGO');
+  });
+
+  it('con esa puerta muda, a quien siempre entra por otra sí se le avisa', async () => {
+    const marcajes = jest.fn().mockResolvedValue([{ alumnoId: 'a1', evento: { puertaId: 'p1' } }]);
+    const prisma = prismaMock({
+      alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
+      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([]), findMany: marcajes },
+      puerta: {
+        findMany: jest.fn().mockResolvedValue([
+          puertaFila(),
+          puertaFila({
+            id: 'p2',
+            nombre: 'Torniquete primaria',
+            sentido: 'ENTRADA',
+            eventos: [{ ocurrioEn: new Date('2026-09-01T21:00:00.000Z') }],
+          }),
+        ]),
+      },
+    });
+    const { svc } = armar(prisma);
+    const r = await svc.detectar(TENANT, { fecha: '2026-09-02' });
+
+    expect(r.candados.puertas.verde).toBe(false);
+    expect(r.bloqueados.filter((b) => b.motivo === 'PUERTAS_EN_RIESGO')).toHaveLength(0);
+    // La costumbre se lee del torniquete y de los días ANTERIORES: hoy no cuenta.
+    const where = marcajes.mock.calls[0][0].where;
+    expect(where.origen).toBe('TORNIQUETE');
+    expect(where.ocurrioEn.lt.toISOString()).toBe('2026-09-02T06:00:00.000Z');
   });
 
   it('el tutor del aviso es el que puede consentir, y es determinista', async () => {
@@ -805,7 +833,7 @@ describe('InasistenciaService.resumen — el teléfono del tutor', () => {
   it('un día sin ausentes no consulta ningún teléfono', async () => {
     const prisma = prismaMock({
       alumno: { findMany: jest.fn().mockResolvedValue([alumnoFila()]) },
-      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]) },
+      asistenciaMarcaje: { groupBy: jest.fn().mockResolvedValue([{ alumnoId: 'a1' }]), findMany: jest.fn().mockResolvedValue([]) },
       puerta: { findMany: jest.fn().mockResolvedValue([puertaFila()]) },
       tutor: { findMany: jest.fn().mockResolvedValue([]) },
     });
