@@ -60,6 +60,15 @@
 
 ## Entradas recientes
 
+- **2026-12-29 22:05 México (claude-code, laptop) — `b4b7929` DESPLEGADO en producción (antes `8803f5d`).**
+  - **Decidió Adam (21:56):** «Si despliega pero mejora porfa».
+  - **Respaldo:** `/root/pre-migracion/quillslate-antes-b4b7929-20261230-0359.dump` (1.4 MB, 100 tablas, comprobado). Árbol viejo en `/root/respaldos/quillslate/20261230-arbol-8803f5d`; imágenes `previo-8803f5d`. Regresar no es solo cambiar imágenes: la versión vieja no conoce el ciclo separado de universidad.
+  - **Migraciones aplicadas:** `20261211050000_calendarios_separados` y `20261228180000_notificacion_al_celular` (51 en total, ninguna a medias). Conteos de grupos, boletas, cargos y planes, iguales.
+  - **Verificado:** `/api/health` 200, app 200, 0 errores en registros, script en `QUILLSLATE_LISTO`. **Falta** entrar como administración y ver Panel, Entradas, Inasistencia, Colegiaturas y Bitácora (no se teclean contraseñas en producción).
+  - **`.env` sin tocar:** `CORREO_PROVEEDOR=bitacora`, `INASISTENCIA_AUTOMATICA` vacío, `AVISOS_ACCESO_CANALES` sin definir (con esta versión eso es celular y correo; hoy no sale correo por el proveedor). Tenerlo presente antes de encender Brevo.
+  - **Ojo:** disco del servidor en 89 % (8.3 GB libres), limpiar antes del próximo; `quillslate-clamav` no está sano desde antes del despliegue (sin él la API rechaza archivos subidos).
+  - **En main y sin desplegar:** `fc9388d` (textos más cortos en Alta, Reglas y Ajustes de cobro).
+
 - **2026-12-29 21:55 México (claude-code) — Un lector mudo ya no retiene los avisos de todo el colegio. Sin desplegar.**
   - **Decidió la coordinación, no Adam** (él no había contestado): va en commit aparte, `7e4b338`, y se deshace con `git revert`.
   - **Qué cambió (API):** con un lector de entrada mudo se retiene el aviso de falta de quien el torniquete leyó por esa puerta en los últimos 30 días y de quien no tiene historial. Los demás siguen con los otros candados. Tres pruebas nuevas (1878 en verde).
