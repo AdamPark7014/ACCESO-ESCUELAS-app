@@ -1225,13 +1225,12 @@ function Ajustes() {
                 <Typography variant="body2" fontWeight={600}>
                   {p === 'STRIPE' ? 'Tarjeta (Stripe)' : 'Mercado Pago'}
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  {!c
-                    ? 'Sin conectar'
-                    : c.cobrosHabilitados
-                      ? 'Recibiendo pagos'
-                      : `Alta en proceso (${c.estado.toLowerCase()})`}
-                </Typography>
+                {/* Sin cuenta no hace falta decir «Sin conectar»: el botón «Conectar» ya lo dice. */}
+                {c && (
+                  <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+                    {c.cobrosHabilitados ? 'Recibiendo pagos' : `Alta en proceso (${c.estado.toLowerCase()})`}
+                  </Typography>
+                )}
               </Box>
               {!c?.cobrosHabilitados && (
                 <Button variant="outlined" onClick={() => void conectar(p)}>

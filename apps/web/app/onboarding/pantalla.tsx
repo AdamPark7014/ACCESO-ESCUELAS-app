@@ -310,7 +310,7 @@ export function PantallaOnboarding() {
   return (
     <Pagina
       titulo="Alta del colegio"
-      descripcion="Lo que le falta al colegio para empezar a operar: marca, ciclo, grupos, personal y familias. Cada paso se comprueba contra el sistema."
+      descripcion="Lo que le falta al colegio para empezar a operar. Cada paso se comprueba contra el sistema."
       acciones={
         <Button
           variant="outlined"

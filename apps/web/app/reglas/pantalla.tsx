@@ -175,7 +175,7 @@ export function PantallaReglas() {
   return (
     <Pagina
       titulo="Reglas de acceso"
-      descripcion="Cómo se comporta la puerta de tu plantel: tolerancias, permisos, alertas de salida y avisos a las familias. Cada regla se explica y se puede probar antes de prenderla."
+      descripcion="Cómo se comporta la puerta: tolerancias, permisos, alertas de salida y avisos a las familias. Cada regla se puede probar antes de prenderla."
       acciones={
         puedeEditar ? (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditor({ id: null, inicial: reglaNueva() })}>
@@ -257,7 +257,7 @@ export function PantallaReglas() {
               <EstadoVacio
                 icono={<AutoAwesomeIcon />}
                 titulo="Tu plantel todavía no tiene reglas"
-                descripcion="Sin reglas, la puerta funciona como siempre: entrada puntual o retardo según la jornada de cada nivel, y aviso a la familia en cada paso. Empieza con una plantilla; se prende en un clic y se ajusta cuando quieras."
+                descripcion="Sin reglas, la puerta funciona como siempre: puntual o retardo según la jornada, y aviso a la familia en cada paso. Empieza con una plantilla y ajústala cuando quieras."
               />
             ) : (
               <Box>
@@ -597,7 +597,7 @@ function Simulador({ tenantId, catalogos }: { tenantId: string; catalogos: Catal
           <EstadoVacio
             icono={<ScienceIcon />}
             titulo="Prueba antes de que pase"
-            descripcion="Elige quién, por dónde y a qué hora. Verás cómo contaría el paso, si la familia recibiría aviso, qué alertas saldrían y por qué cada regla aplicó o no. Nada de esto queda registrado."
+            descripcion="Elige quién, por dónde y a qué hora. Verás cómo contaría el paso, qué avisos y alertas saldrían y por qué. Nada queda registrado."
           />
         )}
       </Box>

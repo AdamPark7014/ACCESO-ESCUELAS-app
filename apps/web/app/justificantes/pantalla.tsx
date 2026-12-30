@@ -805,7 +805,7 @@ export function PantallaJustificantes() {
             </Stack>
             {/* Una vez arriba y no en cada tarjeta: con diez por revisar era la misma frase diez veces. */}
             {filtrados.some((j) => j.estado === 'PENDIENTE') ? (
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mb: 1.5 }}>
                 Los que están por revisar todavía no valen: hasta aprobarlos, el día cuenta como sin registro.
               </Typography>
             ) : null}
