@@ -536,7 +536,7 @@ export function VistaPagos({ inicial }: { inicial?: Partial<FiltrosPagos> }) {
               <>
                 {' · '}
                 <Box component="span" className="ae-cifras">
-                  {datos.totales.anulados.pagos} anulados ({pesos(datos.totales.anulados.centavos)})
+                  {datos.totales.anulados.pagos} {datos.totales.anulados.pagos === 1 ? 'anulado' : 'anulados'} ({pesos(datos.totales.anulados.centavos)})
                 </Box>
               </>
             )}

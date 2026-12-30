@@ -21,7 +21,9 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import EventRepeatIcon from '@mui/icons-material/EventRepeatOutlined';
 import HandshakeIcon from '@mui/icons-material/VolunteerActivismOutlined';
@@ -75,27 +77,37 @@ const TITULO: Record<Pestana, string> = {
   ajustes: 'Ajustes',
 };
 
+const DE_CAJA: readonly Pestana[] = ['cobrar', 'pagos', 'corte'];
+
 export function VistaAdministracion() {
   const [pestana, setPestana] = React.useState<Pestana>('resumen');
+  // En teléfono siete pestañas son demasiadas para una tira (capataz: tope de cinco). Ahí Cobrar, Pagos y Corte
+  // se quedan dentro de «Caja», como antes; de tableta para arriba van las siete a un toque.
+  const angosto = useMediaQuery((t: Theme) => t.breakpoints.down('sm'));
+  const enCaja = DE_CAJA.includes(pestana);
   return (
     <Stack spacing={3}>
       <Tabs
-        value={pestana}
-        onChange={(_e, v) => setPestana(v)}
+        value={angosto && enCaja ? 'caja' : pestana}
+        onChange={(_e, v: Pestana | 'caja') => setPestana(v === 'caja' ? 'cobrar' : v)}
         variant="scrollable"
         allowScrollButtonsMobile
         // Seis secciones no caben en un teléfono: el desplazamiento de lado de las pestañas es a propósito.
         data-scroll-x
         aria-label="Secciones de colegiaturas"
       >
-        {PESTANAS.map((p) => (
-          <Tab key={p} value={p} label={TITULO[p]} />
-        ))}
+        {PESTANAS.filter((p) => !angosto || !DE_CAJA.includes(p) || p === 'cobrar').map((p) =>
+          angosto && p === 'cobrar' ? (
+            <Tab key="caja" value="caja" label="Caja" />
+          ) : (
+            <Tab key={p} value={p} label={TITULO[p]} />
+          ),
+        )}
       </Tabs>
       {pestana === 'resumen' && <Resumen irA={setPestana} />}
       {pestana === 'cargos' && <Cargos />}
       {(pestana === 'cobrar' || pestana === 'pagos' || pestana === 'corte') && (
-        <VistaCaja vista={pestana} alCambiar={setPestana} />
+        <VistaCaja vista={pestana} alCambiar={setPestana} conPestanas={angosto} />
       )}
       {pestana === 'conceptos' && (
         <>

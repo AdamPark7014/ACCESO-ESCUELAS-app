@@ -60,6 +60,12 @@
 
 ## Entradas recientes
 
+- **2026-12-29 23:10 México (claude-code) — Capataz sobre `b4b7929` (ya en producción) y sus correcciones. En main, sin desplegar.**
+  - **Notas (0 bloqueos):** administración 5.5 → 6.0, caseta 9.9, rectoría 7.3 → 6.7. Rectoría bajó por las 7 pestañas de Colegiaturas en teléfono (tope 5) y por 13 controles en Pagos a 390 px.
+  - **Corregido:** en teléfono Colegiaturas vuelve a 5 pestañas, con Cobrar, Pagos y Corte dentro de «Caja»; de 600 px para arriba siguen las 7. `CampoFecha` usa el calendario de teléfono en pantalla angosta (sin botón extra), con días de 44 px, y su botón dice «Elegir fecha: Desde». Inasistencia ya no empieza con un punto suelto; Pagos dice «1 anulado».
+  - **Probado en local a 390 y 1366 px.** Falta que el capataz lo confirme.
+  - **Pendiente:** mucho texto en la primera pantalla a 1920 px o más (Acceso, Jornada, Bitácora, Alumnos, Justificantes, Cobranza, Reglas, Privacidad, Alta); Panel con 28 controles a 2560; barras fijas de Colegiaturas con el teléfono horizontal; /usuarios a 430 px con 13 controles. Los «Sin…» de Usuarios, Acceso y Visitas son datos, no vacíos.
+
 - **2026-12-29 22:05 México (claude-code, laptop) — `b4b7929` DESPLEGADO en producción (antes `8803f5d`).**
   - **Decidió Adam (21:56):** «Si despliega pero mejora porfa».
   - **Respaldo:** `/root/pre-migracion/quillslate-antes-b4b7929-20261230-0359.dump` (1.4 MB, 100 tablas, comprobado). Árbol viejo en `/root/respaldos/quillslate/20261230-arbol-8803f5d`; imágenes `previo-8803f5d`. Regresar no es solo cambiar imágenes: la versión vieja no conoce el ciclo separado de universidad.

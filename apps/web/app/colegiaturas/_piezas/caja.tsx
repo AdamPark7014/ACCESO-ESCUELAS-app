@@ -535,7 +535,10 @@ function CobrarEnCaja({
 export function VistaCaja({
   vista: vistaDeFuera,
   alCambiar,
+  conPestanas,
 }: {
+  /** En teléfono administración sí deja aquí las tres pestañas: arriba solo caben cinco. */
+  conPestanas?: boolean;
   /** Con las dos, las pestañas las pone quien la monta (administración) y aquí no se repiten debajo. */
   vista?: Vista;
   alCambiar?: (v: Vista) => void;
@@ -566,7 +569,7 @@ export function VistaCaja({
 
   return (
     <Stack spacing={3}>
-{!vistaDeFuera && (
+{(!vistaDeFuera || conPestanas) && (
         <Tabs
           value={vista}
           onChange={(_e, v: Vista) => irA(v)}
@@ -580,7 +583,7 @@ export function VistaCaja({
           ))}
         </Tabs>
       )}
-      <Box role="tabpanel" aria-labelledby={vistaDeFuera ? undefined : `caja-vista-${vista}`}>
+      <Box role="tabpanel" aria-labelledby={vistaDeFuera && !conPestanas ? undefined : `caja-vista-${vista}`}>
         {vista === 'cobrar' && <CobrarEnCaja irA={irA} />}
         {/* `key`: un filtro que llega de una cifra reinicia la lista con ese filtro. */}
         {vista === 'pagos' && <VistaPagos key={JSON.stringify(filtros ?? {})} inicial={filtros} />}

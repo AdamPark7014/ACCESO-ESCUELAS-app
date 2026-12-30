@@ -65,12 +65,25 @@ export function CampoFecha({
         minDate={min ? dayjs(min) : undefined}
         maxDate={max ? dayjs(max) : undefined}
         disabled={disabled}
+        // En pantalla angosta siempre el calendario de teléfono: se abre tocando el campo, sin un botón más por
+        // fecha (en Pagos eran dos controles de sobra) y con días que un dedo sí atina.
+        desktopModeMediaQuery="@media (pointer: fine) and (min-width: 600px)"
         // Sale una fecha completa o, si la borran, vacío (igual que el campo nativo). A medio teclear, nada.
         onChange={(d) => {
           if (d === null) onChange('');
           else if (d.isValid()) onChange(d.format('YYYY-MM-DD'));
         }}
         slotProps={{
+          // «Desde» y «Hasta» juntos sonaban igual en el lector de pantalla: el botón dice de qué fecha es.
+          openPickerButton: { 'aria-label': `Elegir fecha: ${label ?? ariaLabel ?? 'fecha'}` },
+          // El calendario de teléfono trae días de 36 px; para tocar hacen falta 44.
+          mobilePaper: {
+            sx: {
+              '& .MuiPickersDay-root, & .MuiDayCalendar-weekDayLabel': { width: 44, height: 44, margin: 0 },
+              '& .MuiPickersSlideTransition-root': { minHeight: 44 * 6 + 8 },
+              '& .MuiDateCalendar-root': { height: 'auto', maxHeight: 'none' },
+            },
+          },
           textField: {
             size,
             fullWidth,

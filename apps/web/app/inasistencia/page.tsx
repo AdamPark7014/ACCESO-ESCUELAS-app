@@ -382,7 +382,7 @@ export default function InasistenciaPage() {
                   )} con entrada registrada`
                 : ''}
               {descartes.length > 0
-                ? ` · no cuentan como falta: ${descartes.map((d) => `${numero(d.cuantos)} ${d.texto}`).join(', ')}`
+                ? `${cuentas.ausencias > 0 || (resumen.alumnos && resumen.alumnos.evaluables > 0) ? ' · no' : 'No'} cuentan como falta: ${descartes.map((d) => `${numero(d.cuantos)} ${d.texto}`).join(', ')}`
                 : ''}
             </Typography>
           </Alert>
