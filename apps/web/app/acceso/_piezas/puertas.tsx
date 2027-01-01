@@ -51,7 +51,8 @@ export function LectoresEnSilencio({ salud }: { salud: SaludPuerta[] }) {
 
   return (
     <Alert severity="error" role="alert">
-      <AlertTitle>Revisa estos lectores antes de dar la asistencia por buena</AlertTitle>
+      {/* Corto a propósito: el «revísala antes de dar la asistencia por buena» ya viene en el motivo de cada lector. */}
+      <AlertTitle>Hay lectores en silencio</AlertTitle>
       <Stack spacing={0.5}>
         {mudos.map((p) => (
           <Stack

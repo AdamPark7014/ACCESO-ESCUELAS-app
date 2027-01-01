@@ -528,8 +528,8 @@ export function PantallaAcceso() {
       titulo="Acceso y enrolamiento"
       descripcion={
         <>
-          Quién puede pasar el torniquete y con qué: rostro, tarjeta o QR. La foto se usa una sola vez para dar de
-          alta el rostro y se borra.
+          Quién pasa el torniquete y con qué: rostro, tarjeta o QR. La foto se usa una vez para dar de alta el
+          rostro y se borra.
         </>
       }
       acciones={

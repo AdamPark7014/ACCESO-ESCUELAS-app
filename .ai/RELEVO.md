@@ -60,6 +60,12 @@
 
 ## Entradas recientes
 
+- **2027-01-01 06:35 México (claude-code) — Monitores grandes: no es el diseño, es cómo cuenta el capataz. En main, sin desplegar.**
+  - **Medido en local a 2560×1440:** el contenido ya va limitado a 1280 px de ancho; el texto de más sale porque en una ventana más alta caben más filas de la misma tabla (Alumnos: la tabla pasa de 76 a 255 palabras, lo demás igual). No se cambió nada de diseño por esto.
+  - **Espera a Adam:** tarjeta abierta sobre si el tope del capataz crece con la altura de la ventana. Mientras, no tocar el capataz.
+  - **Acceso (web):** el aviso de lectores se titula «Hay lectores en silencio» (el resto ya lo dice el motivo de cada lector) y la descripción es más corta; en teléfono estaba una palabra arriba del tope.
+  - **Pendiente:** /usuarios a 430 px con 13 controles (tope 12).
+
 - **2027-01-01 05:36 México (claude-code, laptop) — `6b26397` DESPLEGADO en producción (antes `b4b7929`).**
   - **Decidió Adam (05:29):** «Si limpia el disco y despliega». El antivirus no entró en el permiso: `quillslate-clamav` sigue sin estar sano y sin tocar.
   - **Disco del servidor:** 81 % (15 GB libres) antes y después; se borraron las imágenes `previo-8803f5d` y 4.7 GB de caché de construcción de Docker (compartida: el próximo despliegue de cualquier proyecto puede tardar más).
