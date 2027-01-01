@@ -529,7 +529,7 @@ export function PantallaAcceso() {
       descripcion={
         <>
           Quién puede pasar el torniquete y con qué: rostro, tarjeta o QR. La foto se usa una sola vez para dar de
-          alta el rostro y se borra: en el colegio no queda ninguna imagen de ningún menor.
+          alta el rostro y se borra.
         </>
       }
       acciones={

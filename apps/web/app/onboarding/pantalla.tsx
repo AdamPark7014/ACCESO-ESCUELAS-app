@@ -508,9 +508,12 @@ function TarjetaDePaso({
               )}
             </Stack>
 
-            <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5 }}>
-              {paso.porQue}
-            </Typography>
+            {/* El porqué convence de hacer el paso; en uno ya hecho es texto que estorba a los que faltan. */}
+            {!listo && (
+              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5 }}>
+                {paso.porQue}
+              </Typography>
+            )}
 
             <Typography
               variant="body2"
