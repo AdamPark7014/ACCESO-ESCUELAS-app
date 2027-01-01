@@ -60,6 +60,15 @@
 
 ## Entradas recientes
 
+- **2027-01-01 05:36 México (claude-code, laptop) — `6b26397` DESPLEGADO en producción (antes `b4b7929`).**
+  - **Decidió Adam (05:29):** «Si limpia el disco y despliega». El antivirus no entró en el permiso: `quillslate-clamav` sigue sin estar sano y sin tocar.
+  - **Disco del servidor:** 81 % (15 GB libres) antes y después; se borraron las imágenes `previo-8803f5d` y 4.7 GB de caché de construcción de Docker (compartida: el próximo despliegue de cualquier proyecto puede tardar más).
+  - **Respaldo:** `/root/pre-migracion/quillslate-antes-6b26397-20270101-1131.dump` (1.4 MB, 100 tablas). Para regresar: imágenes `previo-b4b7929` y `/root/respaldos/quillslate/20270101-arbol-b4b7929`.
+  - **Verificado:** `QUILLSLATE_LISTO`, sin migraciones (siguen 51), salud y app en 200, 0 errores en registros, `.env` idéntico. Falta que Adam entre como administración.
+  - **Capataz sobre `6b26397` (0 bloqueos):** administración 6.0 → 7.2, rectoría 6.7 → 8.3 (el capataz cambió el 30-12, parte de la subida puede venir de ahí). Confirmado: 5 pestañas en teléfono, Pagos sin el control de más, sin «Sin conectar» repetido, días de 44 px.
+  - **En main y sin desplegar:** `eef60fd` (Alta y Acceso con menos texto) y este commit («1 pago», nombre propio de cada campo de fecha para el lector de pantalla).
+  - **Pendiente:** a 2560 px o más, 10 pantallas pasan el tope de texto o de controles (Privacidad, Reglas, Justificantes, Alumnos, Cobranza, Alta, Bitácora, Jornada, Acceso, Panel); /usuarios a 430 px con 13 controles; /acceso en teléfono con 131 palabras.
+
 - **2026-12-29 23:10 México (claude-code) — Capataz sobre `b4b7929` (ya en producción) y sus correcciones. En main, sin desplegar.**
   - **Notas (0 bloqueos):** administración 5.5 → 6.0, caseta 9.9, rectoría 7.3 → 6.7. Rectoría bajó por las 7 pestañas de Colegiaturas en teléfono (tope 5) y por 13 controles en Pagos a 390 px.
   - **Corregido:** en teléfono Colegiaturas vuelve a 5 pestañas, con Cobrar, Pagos y Corte dentro de «Caja»; de 600 px para arriba siguen las 7. `CampoFecha` usa el calendario de teléfono en pantalla angosta (sin botón extra), con días de 44 px, y su botón dice «Elegir fecha: Desde». Inasistencia ya no empieza con un punto suelto; Pagos dice «1 anulado».

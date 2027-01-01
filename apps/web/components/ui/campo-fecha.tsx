@@ -92,7 +92,9 @@ export function CampoFecha({
             helperText,
             required,
             InputLabelProps: { shrink: true },
-            inputProps: ariaLabel ? { 'aria-label': ariaLabel } : undefined,
+            // Siempre con nombre propio: en teléfono el campo es el que abre el calendario, y «Desde» y «Hasta»
+            // juntos sonaban igual en el lector de pantalla.
+            inputProps: { 'aria-label': ariaLabel ?? label },
           },
         }}
       />

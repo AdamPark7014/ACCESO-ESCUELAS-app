@@ -192,7 +192,7 @@ function Resumen({ irA }: { irA: (p: Pestana) => void }) {
         <TablaAdaptable
           movil={(f) => ({
             titulo: ETIQUETA_MEDIO[f.medio],
-            detalle: `${numero(f.pagos)} pagos`,
+            detalle: `${numero(f.pagos)} ${f.pagos === 1 ? 'pago' : 'pagos'}`,
             cifra: pesos(f.centavos),
           })}
           filas={r.cobrado.map((c) => ({ id: c.medio, ...c }))}
