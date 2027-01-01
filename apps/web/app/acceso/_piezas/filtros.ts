@@ -30,7 +30,7 @@ export type VistaAlumnos =
 
 export const VISTAS: Array<{ valor: VistaAlumnos; etiqueta: string }> = [
   { valor: 'activos', etiqueta: 'Alumnos activos' },
-  { valor: 'sin-autorizacion', etiqueta: 'Sin autorización del tutor' },
+  { valor: 'sin-autorizacion', etiqueta: 'Falta autorización del tutor' },
   { valor: 'pendientes', etiqueta: 'Rostro pendiente de este ciclo' },
   { valor: 'al-dia', etiqueta: 'Rostro al día' },
   { valor: 'bajas', etiqueta: 'Dados de baja' },

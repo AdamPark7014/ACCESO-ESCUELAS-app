@@ -610,7 +610,7 @@ export function PantallaAcceso() {
                 detalle="Autorizados por su tutor y con el rostro tomado en el ciclo vigente. Es el estado en el que el torniquete les abre solo con la cara."
               />
               <Kpi
-                etiqueta="Sin autorización del tutor"
+                etiqueta="Falta autorización"
                 valor={numero(totales.sinAutorizacion)}
                 ayuda="no se les puede tomar el rostro"
                 tono="denegado"
@@ -650,9 +650,8 @@ export function PantallaAcceso() {
                 : `${numero(totales.pendientes)} alumnos tienen el rostro pendiente de este ciclo`}
             </AlertTitle>
             <Typography variant="body2" sx={{ maxWidth: '56ch' }}>
-              El rostro de un menor cambia y el reconocimiento se degrada solo, así que caduca al
-              cambiar de ciclo escolar (ahora, {cicloNombre}). Mientras no se vuelva a tomar,
-              entran con su credencial alterna.
+              El rostro caduca al cambiar de ciclo (ahora, {cicloNombre}). Mientras no se vuelva a tomar, entran
+              con su credencial alterna.
             </Typography>
             <Button
               size="small"

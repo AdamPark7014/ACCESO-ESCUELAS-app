@@ -150,7 +150,8 @@ export function BarraUsuarios({
               startIcon={<FileDownloadOutlinedIcon />}
               onClick={onExportar}
               disabled={mostrando === 0}
-              sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+              // En teléfono no sale: nadie baja una hoja de cálculo ahí, y era el control que pasaba el tope.
+              sx={{ flexShrink: 0, whiteSpace: 'nowrap', display: { xs: 'none', sm: 'inline-flex' } }}
             >
               Exportar CSV
             </Button>

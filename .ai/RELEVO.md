@@ -60,6 +60,12 @@
 
 ## Entradas recientes
 
+- **2027-01-01 08:10 México (claude-code) — Capataz por altura de ventana y recortes en teléfono. En main, sin desplegar.**
+  - **Decidió Adam (07:01):** «Sí, ajústalo». En QuillSlate el tope de texto y de controles crece con el alto de la ventana desde 1920 px (`"topePorAltura": true` en `capataz.config.json`, `2f4687f`): 260/24 hasta 1536×864, 365/33 a 1080 de alto, 487/45 a 1440. Teléfono, tableta y laptop, igual. Apagado por omisión: los demás proyectos se miden como siempre. El capataz vive en la laptop (`C:\dev\scripts\capataz`, sin Git); originales en `C:\dev\respaldos\capataz-antes-tope-por-altura-20270101`.
+  - **Notas sobre `2f4687f` (0 bloqueos):** rectoría 8.3 → 8.8 (la subida es del ajuste, no de la app), administración 7.2.
+  - **Este commit, para lo que quedaba a 430 px:** Usuarios sin «Exportar CSV» en teléfono (13 controles, tope 12); Alta con el porqué solo arriba en teléfono y «pasos listos»; Acceso con el aviso de rostro pendiente más corto y «Falta autorización» en lugar de «Sin autorización del tutor» (el capataz lo contaba como vacío repetido). En local a 430 px: Alta 86 palabras, Usuarios 10 controles.
+  - **Pendiente:** que el capataz lo confirme; los «Sin estrenar» de Usuarios y el texto de Visitas siguen marcándose como vacíos y son datos. En la laptop quedaron ~586 MB de temporales de medición que no se pudieron borrar, y la prueba propia del capataz falla en `limpia.html` desde antes del ajuste.
+
 - **2027-01-01 06:35 México (claude-code) — Monitores grandes: no es el diseño, es cómo cuenta el capataz. En main, sin desplegar.**
   - **Medido en local a 2560×1440:** el contenido ya va limitado a 1280 px de ancho; el texto de más sale porque en una ventana más alta caben más filas de la misma tabla (Alumnos: la tabla pasa de 76 a 255 palabras, lo demás igual). No se cambió nada de diseño por esto.
   - **Espera a Adam:** tarjeta abierta sobre si el tope del capataz crece con la altura de la ventana. Mientras, no tocar el capataz.

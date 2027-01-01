@@ -343,7 +343,7 @@ export function PantallaOnboarding() {
                     {progreso.listos} de {progreso.total}
                   </Typography>
                   <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)' }}>
-                    pasos listos y comprobados para operar
+                    pasos listos
                   </Typography>
                 </Box>
                 <Typography
@@ -510,7 +510,11 @@ function TarjetaDePaso({
 
             {/* El porqué convence de hacer el paso; en uno ya hecho es texto que estorba a los que faltan. */}
             {!listo && (
-              <Typography variant="body2" sx={{ color: 'var(--ae-texto-suave)', mt: 0.5 }}>
+              <Typography
+                variant="body2"
+                // En teléfono el porqué solo va arriba, en «Por aquí sigues»: en cada paso llenaba la pantalla.
+                sx={{ color: 'var(--ae-texto-suave)', mt: 0.5, display: { xs: 'none', sm: 'block' } }}
+              >
                 {paso.porQue}
               </Typography>
             )}
