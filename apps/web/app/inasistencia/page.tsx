@@ -296,7 +296,7 @@ export default function InasistenciaPage() {
   return (
     <Pagina
       titulo="Inasistencia"
-      descripcion="Quién no tiene registro de entrada, a quién ya se le avisó y por qué no se avisó a los demás."
+      descripcion="Quién no tiene registro de entrada y a quién ya se le avisó."
       acciones={
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
           {/* 8 px entre las flechas y el campo: a 4 px el dedo toca la equivocada (capataz). El campo sin `size="small"`:
@@ -411,8 +411,7 @@ export default function InasistenciaPage() {
 
           {puedeEncolar && cuentas.porAvisar > 0 ? (
             <Alert severity="warning">
-              «Avisar a las familias» deja los avisos listos para salir. Los que ya llegaron a una familia
-              no se vuelven a mandar.
+              Los avisos que ya llegaron a una familia no se vuelven a mandar.
             </Alert>
           ) : null}
 

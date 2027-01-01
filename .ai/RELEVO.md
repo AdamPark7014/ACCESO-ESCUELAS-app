@@ -60,6 +60,11 @@
 
 ## Entradas recientes
 
+- **2027-01-01 17:50 México (claude-code) — Menos texto en teléfono en cuatro pantallas. En main, sin desplegar.**
+  - Solo textos, sin tocar lógica: Acceso (encabezado y aviso de rostro pendiente), Visitas (encabezado y sin la ayuda de «Puede pasar desde»), Inasistencia (encabezado y aviso de reenvío) y Entradas (encabezado).
+  - En local a 430 px, con mi conteo (da unas 8 palabras más que el capataz): Acceso 141 → 127, Visitas 138 → 125, Inasistencia 145 → ~128. Tope 130.
+  - **Pendiente:** el capataz quedó pedido en la laptop sobre `554dc9a` para tener la lista completa de graves y menores de administración; Entradas tiene 13 controles a 430 px (tope 12) y quitar uno es cambio visual. Sin desplegar desde `6b26397`.
+
 - **2027-01-01 08:10 México (claude-code) — Capataz por altura de ventana y recortes en teléfono. En main, sin desplegar.**
   - **Decidió Adam (07:01):** «Sí, ajústalo». En QuillSlate el tope de texto y de controles crece con el alto de la ventana desde 1920 px (`"topePorAltura": true` en `capataz.config.json`, `2f4687f`): 260/24 hasta 1536×864, 365/33 a 1080 de alto, 487/45 a 1440. Teléfono, tableta y laptop, igual. Apagado por omisión: los demás proyectos se miden como siempre. El capataz vive en la laptop (`C:\dev\scripts\capataz`, sin Git); originales en `C:\dev\respaldos\capataz-antes-tope-por-altura-20270101`.
   - **Notas sobre `2f4687f` (0 bloqueos):** rectoría 8.3 → 8.8 (la subida es del ajuste, no de la app), administración 7.2.

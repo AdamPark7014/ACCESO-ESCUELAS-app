@@ -544,7 +544,7 @@ export function PantallaAsistencia() {
         <>
           {permisos.esTutor
             ? `A qué hora entró y salió cada uno de tus hijos el ${fechaLarga(filtros.fecha)}.`
-            : `Quién pasó el torniquete el ${fechaLarga(filtros.fecha)}. Quien no pasó aparece «Sin registro». Los alumnos dados de baja no se cuentan.`}
+            : `Quién pasó el torniquete el ${fechaLarga(filtros.fecha)}. Quien no pasó aparece «Sin registro».`}
         </>
       }
       acciones={

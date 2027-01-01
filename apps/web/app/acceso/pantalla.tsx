@@ -528,8 +528,7 @@ export function PantallaAcceso() {
       titulo="Acceso y enrolamiento"
       descripcion={
         <>
-          Quién pasa el torniquete y con qué: rostro, tarjeta o QR. La foto se usa una vez para dar de alta el
-          rostro y se borra.
+          Quién pasa el torniquete y con qué. La foto del rostro se usa una vez y se borra.
         </>
       }
       acciones={
@@ -650,8 +649,7 @@ export function PantallaAcceso() {
                 : `${numero(totales.pendientes)} alumnos tienen el rostro pendiente de este ciclo`}
             </AlertTitle>
             <Typography variant="body2" sx={{ maxWidth: '56ch' }}>
-              El rostro caduca al cambiar de ciclo (ahora, {cicloNombre}). Mientras no se vuelva a tomar, entran
-              con su credencial alterna.
+              Caduca al cambiar de ciclo ({cicloNombre}). Mientras tanto entran con su credencial alterna.
             </Typography>
             <Button
               size="small"

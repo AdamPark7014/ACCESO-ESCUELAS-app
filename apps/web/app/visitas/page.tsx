@@ -548,7 +548,7 @@ export default function VisitasPage() {
     <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es-mx">
       <Pagina
         titulo="Visitas"
-        descripcion="Pases temporales para quien no tiene el rostro dado de alta: proveedores, papás con cita y mantenimiento. El código abre solo las puertas del nivel que elijas y solo en el horario que le pongas."
+        descripcion="Pases temporales para quien no tiene el rostro dado de alta. El código abre solo las puertas y el horario que elijas."
       >
         {/* Al imprimir sale solo la credencial: el papel es para la visita,
             no el historial del mostrador. */}
@@ -776,7 +776,7 @@ export default function VisitasPage() {
                     ampm={false}
                     format="DD/MM/YYYY HH:mm"
                     slotProps={{
-                      textField: { required: true, helperText: 'Día y hora en que se le espera.' },
+                      textField: { required: true },
                     }}
                   />
                   <DateTimePicker
