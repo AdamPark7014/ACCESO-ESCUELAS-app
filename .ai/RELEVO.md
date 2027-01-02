@@ -60,6 +60,11 @@
 
 ## Entradas recientes
 
+- **2027-01-01 18:40 México (claude-code) — Capataz sobre `554dc9a` y arreglo de lo que marcó. En main, sin desplegar.**
+  - **Notas (0 bloqueos):** administración 7.2 → 8.2 (3 graves, 10 menores), rectoría 8.8 → 9.3 (0 graves, 6 menores), caseta 9.9. Los excesos a 430 px quedaron resueltos. Ojo: ese día otra sesión cambió `medidor.js` y `riqueza.js` del capataz, así que la comparación no es limpia.
+  - **Este commit:** puertas dicen «Último paso hace 3 días» en vez de «Sin marcajes hace 4865 min»; ayuda del buscador «También encuentra sin acentos»; Visitas «Primero copia los grupos de puertas desde Acceso.»; columnas de acciones de Colegiaturas con encabezado «Acciones»; botones de Avisos del mismo ancho en teléfono; «Avisadas por la familia» en la ficha del alumno; las notas largas de Entradas y Reglas partidas en dos.
+  - **Pendiente:** los 3 graves son `vacios-apilados` y en Usuarios y Visitas los causan filtros («Sin estrenar», «Sin acceso», «Sin código») que la regla no ignora por ser `role="button"` (`lib/criterio-sistema.js:141`, capataz, sin tocar). Menores sin atender: en Jornada 3 de 4 cifras no abren su lista, y en Entradas 80 % de botones sin transición al toque. Caseta: bordes a 228/229 px sin investigar. Temporales del capataz en la laptop: ~793 MB sin poder borrarse; laptop con ~82 GB libres.
+
 - **2027-01-01 17:50 México (claude-code) — Menos texto en teléfono en cuatro pantallas. En main, sin desplegar.**
   - Solo textos, sin tocar lógica: Acceso (encabezado y aviso de rostro pendiente), Visitas (encabezado y sin la ayuda de «Puede pasar desde»), Inasistencia (encabezado y aviso de reenvío) y Entradas (encabezado).
   - En local a 430 px, con mi conteo (da unas 8 palabras más que el capataz): Acceso 141 → 127, Visitas 138 → 125, Inasistencia 145 → ~128. Tope 130.

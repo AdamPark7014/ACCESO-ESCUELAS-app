@@ -811,7 +811,7 @@ export default function VisitasPage() {
                     disabled={niveles.length === 0}
                     helperText={
                       niveles.length === 0
-                        ? 'No hay grupos de puertas dados de alta. Se copian desde Acceso u Onboarding.'
+                        ? 'Primero copia los grupos de puertas desde Acceso.'
                         : 'El código solo abre las puertas de este grupo.'
                     }
                   >

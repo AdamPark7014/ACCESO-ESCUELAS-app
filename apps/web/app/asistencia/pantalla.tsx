@@ -989,10 +989,13 @@ export function PantallaAsistencia() {
                 {/* Sin punto final añadido: la frase termina en «a.m.» o «p.m.» y el punto ya está
                     puesto. Añadir otro deja «7:15 a.m..» en pantalla. */}
                 {limiteTexto ? `${limiteTexto.charAt(0).toLocaleUpperCase('es')}${limiteTexto.slice(1)} ` : ''}
-                {permisos.esTutor
-                  ? ''
-                  : 'En gris va lo que no se sabe con certeza: «Sin clasificar» es una entrada sin hora límite con qué compararla, «Paso descartado» es una lectura fallida o repetida que no cuenta, y «Sin hora de entrada» es que salió, pero no quedó registrada su llegada.'}
               </Typography>
+              {!permisos.esTutor && (
+                <Typography variant="caption" sx={{ color: 'var(--ae-texto-tenue)' }}>
+                  En gris, lo incierto: «Sin clasificar» es una entrada sin hora límite, «Paso descartado» una lectura
+                  fallida o repetida, y «Sin hora de entrada» que salió sin llegada registrada.
+                </Typography>
+              )}
             </Seccion>
           )}
         </>

@@ -309,7 +309,7 @@ function Cargos() {
     },
     {
       field: 'acciones',
-      headerName: '',
+      headerName: 'Acciones',
       width: 110,
       sortable: false,
       renderCell: ({ row }) =>
@@ -605,7 +605,7 @@ function Conceptos() {
           },
           {
             field: 'acciones',
-            headerName: '',
+            headerName: 'Acciones',
             width: 160,
             sortable: false,
             renderCell: ({ row }) =>
@@ -972,7 +972,7 @@ function Becas() {
           },
           {
             field: 'activa',
-            headerName: '',
+            headerName: 'Acciones',
             width: 130,
             sortable: false,
             renderCell: ({ row }) =>

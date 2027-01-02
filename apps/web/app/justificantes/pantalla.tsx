@@ -486,8 +486,8 @@ export function PantallaJustificantes() {
                     autoFocus
                     helperText={
                       buscaEnServidor
-                        ? 'Busca por nombre o grupo. Sin acentos también encuentra.'
-                        : 'Busca por nombre, grupo o tutor. Sin acentos también encuentra.'
+                        ? 'Busca por nombre o grupo. También encuentra sin acentos.'
+                        : 'Busca por nombre, grupo o tutor. También encuentra sin acentos.'
                     }
                     error={intentoGuardar && !alumno}
                   />

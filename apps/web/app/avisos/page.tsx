@@ -125,7 +125,7 @@ export default function ColaAvisosPage() {
       titulo="Avisos a las familias"
       descripcion="Qué avisos salieron, cuáles no y por qué. Los que no se pudieron enviar se pueden volver a intentar."
       acciones={
-        <Stack direction="row" spacing={1} flexWrap="wrap">
+        <>
           <Button component={Link} href="/inasistencia" variant="text">
             Inasistencia
           </Button>
@@ -144,7 +144,7 @@ export default function ColaAvisosPage() {
           >
             {ocupado === 'despachar' ? 'Enviando…' : 'Enviar pendientes'}
           </Button>
-        </Stack>
+        </>
       }
     >
       {error ? <EstadoError error={error} onReintentar={cargar} /> : null}

@@ -706,7 +706,7 @@ export function PantallaAcceso() {
                   value={busquedaEnVivo}
                   onChange={(e) => escribirBusqueda(e.target.value)}
                   InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-                  helperText="Sin acentos también encuentra"
+                  helperText="También encuentra sin acentos"
                 />
 
                 <TextField

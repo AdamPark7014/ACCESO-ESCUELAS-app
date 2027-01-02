@@ -364,7 +364,7 @@ function BloqueAsistencia({
             {asistencia.justificantes.length > 0 && (
               <Box>
                 <Typography variant="overline" sx={{ color: 'var(--ae-texto-suave)' }}>
-                  Ausencias avisadas por la familia
+                  Avisadas por la familia
                 </Typography>
                 <Stack spacing={0.5} sx={{ mt: 0.5 }}>
                   {asistencia.justificantes.map((j) => (

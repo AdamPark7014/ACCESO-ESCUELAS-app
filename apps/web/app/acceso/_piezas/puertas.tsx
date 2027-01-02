@@ -45,6 +45,14 @@ const SENTIDOS: Array<{ valor: SentidoPaso; etiqueta: string }> = [
   { valor: 'SALIDA', etiqueta: 'Salida' },
 ];
 
+/** «4865 min» no le dice nada a nadie: minutos, horas o días, lo que se lea de un vistazo. */
+function haceCuanto(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  if (minutos < 1440) return `${Math.round(minutos / 60)} h`;
+  const dias = Math.round(minutos / 1440);
+  return dias === 1 ? '1 día' : `${dias} días`;
+}
+
 export function LectoresEnSilencio({ salud }: { salud: SaludPuerta[] }) {
   const mudos = salud.filter((p) => p.estado !== 'ACTIVA');
   if (mudos.length === 0) return null;
@@ -209,7 +217,9 @@ export function InventarioDePuertas({
                               texto={
                                 estado.estado === 'SIN_DATOS'
                                   ? 'Nunca ha visto pasar a nadie'
-                                  : `Sin marcajes hace ${estado.minutosSinEventos} min`
+                                  : estado.minutosSinEventos === null
+                                    ? 'Lleva rato en silencio'
+                                    : `Último paso hace ${haceCuanto(estado.minutosSinEventos)}`
                               }
                             />
                           )}

@@ -803,7 +803,7 @@ export function PantallaAlumnos() {
                 value={busquedaEnVivo}
                 onChange={(e) => escribirBusqueda(e.target.value)}
                 InputProps={{ startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1 }} /> }}
-                helperText="Sin acentos también encuentra: «gomez» da con Gómez."
+                helperText="También encuentra sin acentos: «gomez» da con Gómez."
               />
 
               <TextField

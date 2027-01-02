@@ -354,7 +354,10 @@ export function PantallaReglas() {
             <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
               Cómo se combinan: un permiso de salida gana a cualquier alerta de salida; el permiso de llegada tarde gana a
               la tolerancia; entre tolerancias manda la más generosa; «sin aviso a la familia» apaga el aviso pero no la
-              alerta de la caseta. Las reglas solo perdonan retardos: nunca crean uno.
+              alerta de la caseta.
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'var(--ae-texto-suave)' }}>
+              Las reglas solo perdonan retardos: nunca crean uno.
             </Typography>
           </Stack>
         ))}
